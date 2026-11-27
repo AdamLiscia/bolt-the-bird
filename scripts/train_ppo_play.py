@@ -13,6 +13,7 @@ rules-based and smart players on unseen decks (lines 512-1023), into results/ppo
 """
 
 import argparse
+import collections
 import json
 import os
 import random
@@ -29,7 +30,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from bolt.backup import upload_quietly  # noqa: E402
-from bolt.play_data import concat, within  # noqa: E402
+from bolt.play_data import concat, finite_rows, within  # noqa: E402
 from bolt.play_net import load_into, pad_optimizer  # noqa: E402
 from bolt.play_ppo import gae, league, ppo_step  # noqa: E402
 from bolt.play_runner import Stopped, run_parallel  # noqa: E402
@@ -85,6 +86,22 @@ def resume_into(net, opt, s, lr=None):
     if lr is not None:
         for group in opt.param_groups:
             group["lr"] = lr
+
+
+def pending_kind(globals_row) -> str:
+    """The pending decision's kind from an encoded globals row (its pending one-hot)."""
+    from bolt.play_encoding import GLOBAL_NAMES, PENDING
+
+    at = GLOBAL_NAMES.index(f"pending_{PENDING[0]}")
+    return PENDING[int(np.argmax(globals_row[at : at + len(PENDING)]))]
+
+
+def by_kind_row(kinds: dict) -> dict:
+    """Per pending kind: its share of the updated decisions, mean entropy, normalized entropy and |ratio - 1|."""
+    total = sum(b[0] for b in kinds.values()) or 1
+    return {k: {"share": round(b[0] / total, 4), "entropy": round(b[1] / b[0], 4),
+                "entropy_norm": round(b[2] / b[0], 4), "ratio_dev": round(b[3] / b[0], 4)}
+            for k, b in sorted(kinds.items(), key=lambda kv: -kv[1][0])}  # fmt: skip
 
 
 def snapshot(net, opt, state):
@@ -247,6 +264,7 @@ def main():
         kl_coef = a.kl + (a.kl_final - a.kl) * min(1.0, (it - 1) / max(1, a.kl_iters))
         net.eval()
         parts, won, ends = [], {}, {"error": 0, "timeout": 0}
+        dropped_error = 0  # decisions of games an engine error ended, dropped before GAE (run_games)
         for k, (seats, n) in enumerate(league(a.games, state["past"], self_only=a.self_play)):
             jobs = []
             for i in range(n):
@@ -275,6 +293,8 @@ def main():
             for x in r["results"]:
                 if x["result"] in ends:
                     ends[x["result"]] += 1
+                if x["result"] == "error":
+                    dropped_error += x.get("dropped_steps", 0)
             beat["t"] = time.time()
         arr = concat(parts)
         n_all = len(arr["action"])
@@ -282,6 +302,15 @@ def main():
         # 213-559 permanents made the update grow 185 -> 344 s). Advantages were computed per game beforehand.
         keep = within(arr, a.max_objects)
         dropped_big = n_all - len(keep)
+        # Rows with anything non-finite are dropped too (2026-11-27: a non-finite loss ended iteration 30)
+        finite = finite_rows(arr)
+        dropped_nan = int((~finite[keep]).sum())
+        if dropped_nan:
+            bad = keep[~finite[keep]]
+            kinds_bad = collections.Counter(pending_kind(arr["globals"][i]) for i in bad)
+            print(f"NAN: {dropped_nan} decisions with non-finite inputs dropped; kinds {dict(kinds_bad)}, results "
+                  f"{dict(collections.Counter(int(arr['z'][i]) for i in bad))}", flush=True)  # fmt: skip
+            keep = keep[finite[keep]]
         n = len(keep)
         adv = arr["adv"]
         if n > 1:
@@ -290,17 +319,48 @@ def main():
         ret = torch.as_tensor(arr["ret"])
         t1 = time.time()
         net.train()
-        sums, steps = {"loss": 0.0, "clipped": 0.0, "kl": 0.0, "value_mse": 0.0, "entropy": 0.0, "ratio_dev": 0.0}, 0
+        sums, steps = (
+            {
+                "loss": 0.0,
+                "clipped": 0.0,
+                "kl": 0.0,
+                "value_mse": 0.0,
+                "entropy": 0.0,
+                "ratio_dev": 0.0,
+                "value_mse_z": 0.0,
+                "entropy_norm": 0.0,
+                "log_legal": 0.0,
+            },
+            0,
+        )
+        kinds: dict = {}  # pending kind -> summed [decisions, entropy, normalized entropy, |ratio - 1|]
         prng = np.random.default_rng(it)
+        skipped = 0
+        nan_dir = ROOT / "results"
+
+        def dump_bad(rows, x, parts, it=it, arr=arr):
+            """A group whose loss wasn't finite: saved for a look, then left out of the step."""
+            path = ROOT / "results" / f"nan_{a.name}_{it}_{int(rows[0])}.pt"
+            torch.save({"rows": np.asarray(rows), "x": x, **parts,
+                        "z": arr["z"][rows], "kinds": [pending_kind(arr["globals"][i]) for i in rows]}, path)  # fmt: skip
+            print(f"NAN: a group of {len(rows)} decisions had a non-finite loss; skipped, saved to {path}", flush=True)
+
         for _ in range(a.epochs):
             perm = keep[prng.permutation(n)]
             for s in range(0, n - a.batch + 1, a.batch):
                 if stopping():
                     return stop_now()
                 idx = np.sort(perm[s : s + a.batch])
-                st = ppo_step(net, ref, opt, arr, idx, adv[idx], a.clip, kl_coef, a.value_coef, ret=ret[idx])
+                st = ppo_step(
+                    net, ref, opt, arr, idx, adv[idx], a.clip, kl_coef, a.value_coef, ret=ret[idx], on_bad=dump_bad
+                )
+                skipped += st["bad_groups"] + st["bad_grad"]
+                if skipped > 3:
+                    raise FloatingPointError(f"iteration {it}: {skipped} groups or steps non-finite; see {nan_dir}")
                 for key in sums:
                     sums[key] += st[key]
+                for kind, b in st["by_kind"].items():
+                    kinds[kind] = [x + y for x, y in zip(kinds.get(kind, [0, 0.0, 0.0, 0.0]), b, strict=True)]
                 steps += 1
                 beat["t"] = time.time()
         state["iter"] = it
@@ -310,10 +370,13 @@ def main():
             state["past"].append(f"iter_{it}.pt")
             if job:
                 job._put(f"{job.prefix}/past/iter_{it}.pt", (ck / f"iter_{it}.pt").read_bytes())
-        row = {"iter": it, "games": a.games, "decisions": n, "dropped_big": dropped_big, "kl_coef": round(kl_coef, 4), "errors": ends["error"],
+        row = {"iter": it, "games": a.games, "decisions": n, "dropped_big": dropped_big, "dropped_nan": dropped_nan,
+               "dropped_error": dropped_error,
+               "skipped_nan": skipped, "kl_coef": round(kl_coef, 4), "errors": ends["error"],
                "timeouts": ends["timeout"],
                **{f"won_{k}": round(float(np.mean(v)), 3) for k, v in won.items()},
                **{k: round(v / max(1, steps), 4) for k, v in sums.items()},
+               "by_kind": by_kind_row(kinds),
                "play_s": round(t1 - t0), "update_s": round(time.time() - t1), "time": time.strftime("%H:%M:%S")}  # fmt: skip
         state["history"].append(row)
         # Saved before its line is printed, so a printed iteration is a saved one (2026-11-27: a SIGTERM 4 s

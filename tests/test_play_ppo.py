@@ -123,3 +123,116 @@ def test_the_value_head_regresses_to_the_given_returns():
     with torch.no_grad():
         after = ((m(x)[1] - target) ** 2).mean().item()
     assert after < before
+
+
+def test_value_mse_z_measures_the_value_against_the_result_whatever_the_target():
+    import numpy as np
+    import torch
+    from test_play_commander import obs
+
+    from bolt.play_data import to_arrays
+    from bolt.play_encoding import encode
+    from bolt.play_net import PlayNet
+    from bolt.play_ppo import ppo_step
+
+    steps = [{"game": 0, "seat": 0, "enc": encode(obs(), 0), "action": 1, "logp": -0.7, "value": 0.0}] * 4
+    arr = to_arrays(steps, [{"result": "p0"}])  # z = +1
+    net = PlayNet(n_cards=8, dim=16, layers=1, heads=2)
+    idx = np.arange(4)
+    with torch.no_grad():
+        v = net(__import__("bolt.play_data", fromlist=["batch"]).batch(arr, idx)[0])[1]
+    opt = torch.optim.SGD(net.parameters(), lr=0.0)
+    ret = torch.full((4,), float(v[0]))  # a target equal to V: value_mse 0, but V is still far from z
+    st = ppo_step(net, None, opt, arr, idx, torch.zeros(4), ret=ret)
+    assert st["value_mse"] < 1e-8
+    assert abs(st["value_mse_z"] - float(((v - 1) ** 2).mean())) < 1e-5
+
+
+def test_a_uniform_policy_has_normalized_entropy_one_whatever_its_move_count():
+    import math
+
+    import numpy as np
+    import torch
+    from test_play_commander import obs
+
+    from bolt.play_data import to_arrays
+    from bolt.play_encoding import encode
+    from bolt.play_net import PlayNet
+    from bolt.play_ppo import ppo_step
+
+    three = obs(legal_actions=[("PassPriority", -1, -1, -1)] * 3, legal_cards=[(-1, -1, -1)] * 3)
+    two = obs()  # Priority, two moves
+    steps = [{"game": 0, "seat": 0, "enc": encode(o, 0), "action": 0, "logp": -1.0, "value": 0.0}
+             for o in (two, two, three, three)]  # fmt: skip
+    arr = to_arrays(steps, [{"result": "p0"}])
+    net = PlayNet(n_cards=8, dim=16, layers=1, heads=2)
+    torch.nn.init.zeros_(net.policy[2].weight)
+    torch.nn.init.zeros_(net.policy[2].bias)  # every move scores 0: uniform
+    st = ppo_step(net, None, torch.optim.SGD(net.parameters(), lr=0.0), arr, np.arange(4), torch.zeros(4))
+    assert abs(st["entropy"] - (math.log(2) + math.log(3)) / 2) < 1e-5, "raw entropy grows with the move count"
+    assert abs(st["entropy_norm"] - 1) < 1e-5, "normalized: 1 for any uniform policy"
+    k = st["by_kind"]["Priority"]
+    assert k[0] == 4 and abs(k[2] / k[0] - 1) < 1e-5
+
+
+def _rows(n, results=("p0",)):
+    from test_play_commander import obs
+
+    from bolt.play_data import to_arrays
+    from bolt.play_encoding import encode
+
+    steps = [{"game": i % len(results), "seat": 0, "enc": encode(obs(), 0), "action": 1, "logp": -0.7, "value": 0.1}
+             for i in range(n)]  # fmt: skip
+    return to_arrays(steps, [{"result": r} for r in results])
+
+
+def test_games_ending_in_draws_timeouts_or_panics_give_finite_advantages():
+    import numpy as np
+
+    from bolt.play_ppo import gae
+
+    arr = _rows(12, results=("draw", "timeout", "error"))  # board-too-large draws, caps, hangs, panics
+    adv, ret = gae(arr, lam=0.95)
+    assert np.isfinite(adv).all() and np.isfinite(ret).all()
+
+
+def test_a_group_with_a_non_finite_loss_is_skipped_and_reported():
+    import numpy as np
+    import torch
+
+    from bolt.play_data import finite_rows, groups
+    from bolt.play_net import PlayNet
+    from bolt.play_ppo import gae, ppo_step
+
+    arr = _rows(130)
+    arr["logp"][3] = np.nan
+    assert finite_rows(arr).sum() == 129 and not finite_rows(arr)[3]
+    adv, ret = gae(arr)
+    idx = np.arange(130)
+    assert len(groups(arr, idx)) == 3
+    net = PlayNet(n_cards=8, dim=16, layers=1, heads=2)
+    before = [p.clone() for p in net.parameters()]
+    seen = []
+    st = ppo_step(net, None, torch.optim.AdamW(net.parameters(), lr=1e-3), arr, idx, torch.as_tensor(adv),
+                  ret=torch.as_tensor(ret), on_bad=lambda rows, x, parts: seen.append(list(rows)))  # fmt: skip
+    assert st["bad_groups"] == 1 and st["bad_grad"] == 0 and np.isfinite(st["loss"])
+    assert len(seen) == 1 and 3 in seen[0]
+    assert all(torch.isfinite(p).all() for p in net.parameters())
+    assert any(not torch.equal(a, b) for a, b in zip(before, net.parameters(), strict=True)), "the rest stepped"
+
+
+def test_huge_numbers_are_capped_so_storage_stays_finite():
+    import numpy as np
+    from test_play_commander import obs
+
+    from bolt.play_data import finite_rows, to_arrays
+    from bolt.play_encoding import CAP, FEATS, encode
+
+    o = obs()
+    o["battlefield"][0]["power"] = 2**40  # doubled turn after turn
+    o["players"][0]["life"] = 10**9
+    e = encode(o, 0)
+    assert max(max(f) for f in e["feats"]) == CAP and max(e["globals"]) == CAP
+    assert e["feats"][1][FEATS.index("power")] == CAP or e["feats"][0][FEATS.index("power")] <= CAP
+    arr = to_arrays([{"game": 0, "seat": 0, "enc": e, "action": 0, "logp": -0.7, "value": 0.0}], [{"result": "p0"}])
+    assert np.isfinite(arr["feats"].astype(np.float32)).all() and finite_rows(arr).all()
