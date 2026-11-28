@@ -43,6 +43,12 @@
     "--lr",
     "5e-5",
     "--lam",
-    "0.95"
+    "0.95",
+    "--ref",
+    "checkpoints/play/cmd_play_1/iter_60.pt",
+    "--kl",
+    "0.03",
+    "--kl-final",
+    "0.03"
   ]
 }
