@@ -49,7 +49,12 @@ pub fn token_defs() -> Vec<CardDef> {
         },
         token("Koma's Coil", "Serpent", 3, 3, Keywords::NONE),
         token("Drake", "Drake", 2, 2, Keywords::FLYING),
-        token("Spirit", "Spirit", 1, 1, Keywords::FLYING),
+        {
+            // "a 1/1 white Spirit creature token with flying" (every maker that uses this slot).
+            let mut t = token("Spirit", "Spirit", 1, 1, Keywords::FLYING);
+            t.colors = [true, false, false, false, false];
+            t
+        },
         {
             // "a 1/1 blue Fish creature token" (Fishing Pole, Fountainport).
             let mut t = token("Fish", "Fish", 1, 1, Keywords::NONE);
@@ -611,8 +616,14 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [false, false, false, true, false];
             t
         },
-        // 133: another lane's token, a placeholder until it lands on tarkir.
-        token("Placeholder 133", "Placeholder", 0, 0, Keywords::NONE),
+        // 133, lane C: Forth Eorlingas!'s "2/2 red Human Knight creature tokens with trample and haste".
+        red(token(
+            "Human Knight",
+            "Human Knight",
+            2,
+            2,
+            Keywords::TRAMPLE.with(Keywords::HASTE),
+        )),
         {
             // 134, lane d1: Wolfwillow Haven's "2/2 green Wolf creature token".
             let mut t = token("Wolf", "Wolf", 2, 2, Keywords::NONE);
@@ -906,8 +917,8 @@ pub struct Tokens {
     pub placeholder_131: usize,
     /// 132, lane d3: Lathliss, Dragon Queen's 5/5 red Dragon with flying.
     pub red_dragon_5: usize,
-    /// 133: another lane's token, a placeholder until it lands on tarkir.
-    pub placeholder_133: usize,
+    /// 133: lane C's Forth Eorlingas! Human Knight, a 2/2 red with trample and haste.
+    pub human_knight_2_trample_haste: usize,
     /// 134: d1's Wolfwillow Haven Wolf, a plain 2/2 green.
     pub wolf_green: usize,
     /// 135, lane d3: Garruk, Primal Hunter's 6/6 green Wurm.
@@ -1052,7 +1063,7 @@ impl Tokens {
             bird_flying_vigilance: base + 130,
             placeholder_131: base + 131,
             red_dragon_5: base + 132,
-            placeholder_133: base + 133,
+            human_knight_2_trample_haste: base + 133,
             wolf_green: base + 134,
             wurm_6: base + 135,
             rat_cant_block: base + 136,
