@@ -1905,7 +1905,9 @@ fn tap_an_untapped_creature_as_a_cost_not_its_mana() {
     let mut shire = CardDef::creature("Shrine", "{1}", 0, 4, Keywords::NONE);
     shire.activated.push(Activated {
         mana: ManaCost::parse("{B}").expect("cost"),
-        tap_untapped_creature: true,
+        tap_named_permanent: Some(
+            bolt_core::effect::Filter::CREATURE.controlled_by(bolt_core::effect::Controller::You),
+        ),
         ability: Ability::new(vec![], vec![Effect::Draw { who: Who::You, n: 1 }]),
         ..Activated::default()
     });
@@ -1918,10 +1920,28 @@ fn tap_an_untapped_creature_as_a_cost_not_its_mana() {
         !g.legal_actions().contains(&Action::Activate(s, 0)),
         "the Dork can't tap for {{B}} and for the cost"
     );
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(s, 0, d)),
+        "the Dork can't tap for {{B}} and for the cost"
+    );
     let bear = put(&mut g, 0, GREEN_BEAR);
-    act(&mut g, Action::Activate(s, 0));
+    let wolf = put(&mut g, 0, GREEN_BEAR);
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::ActivateWith(s, 0, bear))
+            && legal.contains(&Action::ActivateWith(s, 0, wolf))
+    );
+    assert!(
+        !legal.contains(&Action::ActivateWith(s, 0, d)),
+        "the Dork pays the {{B}}"
+    );
+    act(&mut g, Action::ActivateWith(s, 0, wolf));
     settle(&mut g);
-    assert!(g.obj(bear).tapped && g.obj(d).tapped);
+    assert!(
+        g.obj(wolf).tapped && g.obj(d).tapped,
+        "the creature the player named"
+    );
+    assert!(!g.obj(bear).tapped);
     assert!(!g.obj(s).tapped, "no {{T}}");
 }
 
@@ -3443,4 +3463,97 @@ fn remove_a_counter_for_one_mana_of_any_color_without_tapping() {
     settle(&mut g);
     assert_eq!(g.obj(bear).zone, Zone::Battlefield);
     assert_eq!(g.obj(r).kind_counters, 0);
+}
+
+#[test]
+fn tap_a_named_artifact_for_blue() {
+    use batch3::*;
+    use bolt_core::effect::{Controller, Filter};
+    let artifact = Filter {
+        players: false,
+        creatures: false,
+        planeswalkers: false,
+        artifacts: true,
+        ..Filter::ANY
+    };
+    let mut urza = CardDef::creature("Urza Test", "{2}{U}{U}", 1, 4, Keywords::NONE);
+    urza.activated.push(Activated {
+        tap_named_permanent: Some(artifact.controlled_by(Controller::You)),
+        ability: Ability::new(
+            vec![],
+            vec![Effect::AddMana {
+                color: Color::Blue,
+                n: 1,
+            }],
+        ),
+        ..Activated::default()
+    });
+    let mut thing = CardDef::creature("Thing", "{1}", 1, 1, Keywords::NONE);
+    thing.types.artifact = true;
+    let mut g = batch6_board(vec![urza, thing], 0);
+    let u = put(&mut g, 0, 25);
+    let t = put(&mut g, 0, 26);
+    let bear = put(&mut g, 0, GREEN_BEAR);
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::ActivateWith(u, 0, t)), "an artifact");
+    assert!(
+        !legal.contains(&Action::ActivateWith(u, 0, bear)),
+        "not an artifact"
+    );
+    act(&mut g, Action::ActivateWith(u, 0, t));
+    assert!(g.obj(t).tapped);
+    assert_eq!(g.players[0].pool.len(), 1, "a mana ability: no stack");
+    assert!(g.players[0].pool[0].colors[1]);
+}
+
+#[test]
+fn tap_two_named_foods_for_mana() {
+    use bolt_core::effect::{Controller, Filter};
+    let food = Filter {
+        players: false,
+        creatures: false,
+        planeswalkers: false,
+        artifacts: true,
+        subtype: Some("Food"),
+        ..Filter::ANY
+    };
+    let mut merchant = CardDef::creature("Merchant Test", "{2}{G}", 2, 2, Keywords::NONE);
+    merchant.activated.push(Activated {
+        tap_named_permanent: Some(food.controlled_by(Controller::You)),
+        tap_named_count: 2,
+        ability: Ability::new(
+            vec![],
+            vec![Effect::AddMana {
+                color: Color::Green,
+                n: 1,
+            }],
+        ),
+        ..Activated::default()
+    });
+    let mut f = CardDef::creature("Snack", "{1}", 0, 1, Keywords::NONE);
+    f.types.creature = false;
+    f.types.artifact = true;
+    f.subtypes = vec!["Food".to_string()];
+    let mut g = batch6_board(vec![merchant, f], 0);
+    let m = put(&mut g, 0, 25);
+    let a = put(&mut g, 0, 26);
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(m, 0, a)),
+        "one Food isn't enough"
+    );
+    let b = put(&mut g, 0, 26);
+    let c = put(&mut g, 0, 26);
+    act(&mut g, Action::ActivateWith(m, 0, a));
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::Pick(b))
+            && legal.contains(&Action::Pick(c))
+            && !legal.contains(&Action::Pick(a))
+    );
+    act(&mut g, Action::Pick(c));
+    assert!(
+        g.obj(a).tapped && g.obj(c).tapped && !g.obj(b).tapped,
+        "the two the player named"
+    );
+    assert_eq!(g.players[0].pool.len(), 1);
 }
