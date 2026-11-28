@@ -45,7 +45,7 @@
     "--lam",
     "0.95",
     "--ref",
-    "checkpoints/play/cmd_play_1/iter_60.pt",
+    "checkpoints/play/cmd_play_1/iter_100.pt",
     "--kl",
     "0.03",
     "--kl-final",
