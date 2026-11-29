@@ -655,6 +655,28 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        // 138: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 138", "Placeholder", 0, 0, Keywords::NONE),
+        // 139: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 139", "Placeholder", 0, 0, Keywords::NONE),
+        // 140: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 140", "Placeholder", 0, 0, Keywords::NONE),
+        // 141: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 141", "Placeholder", 0, 0, Keywords::NONE),
+        // 142: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 142", "Placeholder", 0, 0, Keywords::NONE),
+        // 143: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 143", "Placeholder", 0, 0, Keywords::NONE),
+        // 144: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 144", "Placeholder", 0, 0, Keywords::NONE),
+        // 145: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 145", "Placeholder", 0, 0, Keywords::NONE),
+        // 146: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 146", "Placeholder", 0, 0, Keywords::NONE),
+        // 147: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 147", "Placeholder", 0, 0, Keywords::NONE),
+        // 148, lane C: Bonehoard Dracosaur's "3/1 red Dinosaur creature token".
+        red(token("Dinosaur", "Dinosaur", 3, 1, Keywords::NONE)),
     ]
 }
 
@@ -938,6 +960,28 @@ pub struct Tokens {
     pub rat_cant_block: usize,
     /// 137, lane d2: Spawning Pit's 2/2 colorless Spawn artifact creature.
     pub spawn_artifact_2: usize,
+    /// 138: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_138: usize,
+    /// 139: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_139: usize,
+    /// 140: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_140: usize,
+    /// 141: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_141: usize,
+    /// 142: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_142: usize,
+    /// 143: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_143: usize,
+    /// 144: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_144: usize,
+    /// 145: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_145: usize,
+    /// 146: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_146: usize,
+    /// 147: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_147: usize,
+    /// 148: lane C's Bonehoard Dracosaur Dinosaur, a 3/1 red.
+    pub dinosaur_3_1_red: usize,
 }
 
 impl Tokens {
@@ -1081,6 +1125,17 @@ impl Tokens {
             wurm_6: base + 135,
             rat_cant_block: base + 136,
             spawn_artifact_2: base + 137,
+            placeholder_138: base + 138,
+            placeholder_139: base + 139,
+            placeholder_140: base + 140,
+            placeholder_141: base + 141,
+            placeholder_142: base + 142,
+            placeholder_143: base + 143,
+            placeholder_144: base + 144,
+            placeholder_145: base + 145,
+            placeholder_146: base + 146,
+            placeholder_147: base + 147,
+            dinosaur_3_1_red: base + 148,
         }
     }
 }
