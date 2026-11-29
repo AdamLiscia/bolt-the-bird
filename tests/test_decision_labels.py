@@ -491,3 +491,38 @@ def test_devour_picks_each_creature_or_stops():
     dec = {"kind": "Devour", "card": [3, 1], "n": 2}
     assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Devour (sacrifice): Llanowar Elves"
     assert label(dec, "No", 0) == "Done devouring"
+
+
+def test_liege_of_the_hollows_asks_how_much_mana():
+    dec = {"kind": "PayAnyAmountForTokens", "player": 0, "max": 3, "def": 9, "paid": []}
+    assert label(dec, "Amount", 2) == "Pay 2 mana (2 Squirrels)"
+    assert label(dec, "Amount", 0) == "Pay nothing"
+
+
+def test_the_cabbage_merchant_names_each_food_to_tap():
+    dec = {"kind": "TapNamedForCost", "source": [3, 1], "n": 0, "chosen": [[4, 1]], "need": 2}
+    assert sv._decision_label(dec, "Pick", 0, "Food") == "Tap (for the cost): Food"
+    assert label(dec, "No", 0) == "Don't activate it"
+
+
+def test_invasion_of_arcavios_searches_the_library_or_graveyard(monkeypatch):
+    dec = {"kind": "SearchLibraryOrGraveyardInstantOrSorcery"}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Put into your hand: Opt"
+    assert label(dec, "No", 0) == "Find nothing"
+
+
+def test_attacking_a_battle_says_so(monkeypatch):
+    monkeypatch.setattr(sv, "BATTLES", {"Invasion of Arcavios // Invocation of the Founders"})
+    battle = sv._label(
+        "AttackPlaneswalker", ["Serra Angel", "Invasion of Arcavios // Invocation of the Founders"], (), 0, (0, 0, 0)
+    )
+    assert battle == "Attack the battle Invasion of Arcavios // Invocation of the Founders with Serra Angel"
+    walker = sv._label("AttackPlaneswalker", ["Serra Angel", "Chandra, Torch of Defiance"], (), 0, (0, 0, 0))
+    assert walker == "Attack Chandra, Torch of Defiance with Serra Angel"
+
+
+def test_sanars_vivid_exile_and_color():
+    dec = {"kind": "VividExile"}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Exile (you may cast it this turn): Opt"
+    assert label(dec, "No", 0) == "Exile nothing more (shuffle)"
+    assert label({"kind": "VividColor"}, "Mode", 3) == "It counts as Red (Sanar)"

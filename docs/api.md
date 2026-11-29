@@ -234,7 +234,8 @@ to the human's first decision.
     "battlefield": [
       {"id": 51, "name": "Llanowar Elves", "controller": 1, "owner": 1, "tapped": false,
        "creature": true, "land": false, "power": 1, "toughness": 1, "damage": 0, "counters": 0,
-       "loyalty": 0, "attached_to": null, "entered_turn": 2, "entered_this_turn": false}
+       "loyalty": 0, "attached_to": null, "entered_turn": 2, "entered_this_turn": false,
+       "battle": false, "defense": 0, "protector": null}
     ],
     "stack": [{"id": 60, "name": "Shock", "controller": 1}],
     "exile": [],
@@ -251,6 +252,8 @@ to the human's first decision.
 ```
 
 - `version` increases with every action; send it back with `act`.
+- A battle (`battle` true) shows its defense counters in `defense` and its `protector` (a seat). It's attacked
+  with an `AttackPlaneswalker` move, labeled "Attack the battle ...".
 - `to_act` is the seat that must decide; it is the human's seat unless `over`.
 - When `pending.kind` is `Bottom` (London mulligan), `pending.left` is how many cards are still to go on the
   bottom.
@@ -417,7 +420,8 @@ game"; show an icon only when present and active.
 |---|---|---|
 | `commander_damage` | per player: a list of `{id, name, card_id, owner, damage}`, one per commander object (see *Commander games*) | Ships with Commander games (see *Commander games* below, Bloomburrow first); the engine already tracks it, Limited games omit it |
 | `poison`, `energy`, `experience` | per player, integers | Not modeled (no Foundations or Tarkir card uses them) |
-| `monarch`, `initiative` | game level: the seat that has it, or null | Not modeled |
+| `monarch` | game level (top of the state): the seat that is the monarch, or null | Modeled (lane C, 2026-11-27) |
+| `initiative` | game level: the seat that has it, or null | Not in the view yet |
 | `city_blessing` | game level: list of seats | Not modeled |
 | `day_night` | game level: `"day"`, `"night"` or null | Not modeled |
 

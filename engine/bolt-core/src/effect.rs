@@ -3096,6 +3096,8 @@ pub enum Effect {
     SacrificeXLandsDrawEach,
     /// "You may play X additional lands this turn." (Nahiri's Lithoforming; X the spell's X)
     ExtraLandsThisTurnX,
+    /// "Exile all nonland permanents that aren't legendary." (Urza's Ruinous Blast)
+    ExileAllNonlandNonlegendary,
     /// "For each token you control, create a `def` token" (Cadira, Caller of the Small), counted
     /// as it resolves.
     CreateTokensPerTokenYouControl {
@@ -3237,6 +3239,60 @@ pub enum Effect {
     /// and phases end." (Klauth, Unrivaled Ancient): held in `Game::spell_mana_eot` as any-color
     /// mana, its colors fixed as it's spent.
     AddSpellManaUntilEotPerAttackingPower,
+    /// "Each player may pay any amount of mana. Then each player creates a number of [`def`]
+    /// tokens equal to the amount of mana they paid this way." (Liege of the Hollows: Squirrels),
+    /// as `Decision::PayAnyAmountForTokens`, starting with the active player.
+    EachPlayerMayPayAnyManaForTokens {
+        def: usize,
+    },
+    /// "Lands you control enter tapped this turn." (Nahiri's Lithoforming), as
+    /// `Game::lands_enter_tapped_turn`.
+    YourLandsEnterTappedThisTurn,
+    /// Create a `def` token for each token you created this turn (`Game::tokens_created_count`,
+    /// counted as it resolves: Thalisse, Reverent Medium's end step Spirits).
+    CreateTokensPerTokenCreatedThisTurn {
+        def: usize,
+    },
+    /// A Siege's defeat (CR 310): exile the source, then its controller may cast it transformed
+    /// without paying its mana cost (a one-card free-cast window, `Pending::FreeCast`).
+    ExileSelfCastTransformed,
+    /// "Search your library, graveyard, and/or outside the game for an instant or sorcery card you
+    /// own, reveal it, and put it into your hand. If you search your library this way, shuffle."
+    /// (Invasion of Arcavios; nothing is outside the game here), as
+    /// `Decision::SearchLibraryOrGraveyardInstantOrSorcery`.
+    SearchLibraryOrGraveyardInstantOrSorcery,
+    /// "An opponent gains control of this artifact." (Wishclaw Talisman): the source, if you control
+    /// it, passes to the opponent for good.
+    OpponentGainsControlOfSource,
+    /// "You become the monarch." (CR 724; `Game::monarch`)
+    BecomeMonarch,
+    /// "Whenever one or more creatures you control deal combat damage to one or more players this
+    /// turn, you become the monarch." (Forth Eorlingas!; `Game::monarch_on_combat_damage`)
+    BecomeMonarchOnCombatDamageThisTurn,
+    /// Create a `monarch` token if you're the monarch, a `other` token otherwise (Court of Grace:
+    /// "If you're the monarch, create a 4/4 white Angel ... instead").
+    CreateTokenIfMonarchElse {
+        monarch: usize,
+        other: usize,
+    },
+    /// "Each nonland permanent you control becomes a copy of" the permanent in `slot`, for good
+    /// (Mirrorform).
+    YourNonlandPermanentsBecomeCopyOf(u8),
+    /// Sanar, Innovative First-Year's vivid trigger: reveal from the top until X nonland cards (X the
+    /// colors among your permanents); for each of those colors you may exile a card of that color
+    /// from among them (`Decision::{VividExile, VividColor}`); then shuffle; you may cast the exiled
+    /// cards this turn.
+    VividRevealExileByColor,
+    /// Descendants' Path: reveal the top card of your library; if it's a creature card that shares a
+    /// creature type with a creature you control, you may cast it free (a one-spell free-cast window
+    /// over the library card); if you don't cast it, it goes to the bottom.
+    RevealTopCastFreeIfSharesCreatureType,
+    /// "For each of them, create a tapped token that's a copy of it." (Kambal, Profiteering Mayor):
+    /// the tokens of the resolving trigger's batch (d2's `Game::token_batch`) still on the battlefield.
+    TappedTokenCopiesOfBatch,
+    /// "Then if you have the city's blessing, for each token you control that entered this turn,
+    /// create a token that's a copy of it." (Ocelot Pride; "entered this turn" is `since_turn`)
+    CopyTokensEnteredThisTurnIfBlessing,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3593,6 +3649,9 @@ pub enum LookTo {
     /// Onto the battlefield tapped and attacking; returned to its owner's hand at end of combat
     /// (Arthur, Marigold Knight; `Game::hand_at_end_combat`).
     BattlefieldAttackingReturnAtEndOfCombat,
+    /// Onto the battlefield, with three +1/+1 counters if its mana value is 3 or less (Turntimber
+    /// Symbiosis).
+    BattlefieldThreeCountersIfMvAtMost3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4405,6 +4464,19 @@ pub enum When {
     OpponentCastsChosenNumber,
     /// "Whenever you cast a spell from exile", the spell in `extra` (Passionate Archaeologist).
     YouCastSpellFromExile,
+    /// "Whenever you cast your first noncreature spell each turn" (Valeria Richards, Precocious).
+    YouCastFirstNoncreature,
+    /// "Whenever another creature or artifact you control enters" (Weftstalker Ardent), once per
+    /// permanent.
+    AnotherCreatureOrArtifactYouControlEnters,
+    /// "Whenever one or more artifacts you control enter", batched like the token batches, with how
+    /// many entered as the amount (Ingenious Artillerist: "deals that much damage").
+    OneOrMoreArtifactsYouControlEnter,
+    /// A battle's last defense counter was removed (CR 310: it's "defeated").
+    BattleDefeated,
+    /// "Whenever you cast an instant or sorcery spell from your hand" (the spell in `extra`;
+    /// Invocation of the Founders).
+    YouCastInstantOrSorceryFromHand,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -4558,3 +4558,196 @@ fn a_walker_enters_with_a_loyalty_counter_per_instant_and_sorcery_cast_this_turn
     play(&mut g, j, false, &[], &[]);
     assert_eq!(g.obj(j).loyalty, 3 + 2, "two instants cast this turn");
 }
+
+// ---- The Earth Crystal (Korvold), Blossombind (Niv-Mizzet idea) ----
+
+#[test]
+fn the_earth_crystal_distributes_two_counters_and_doubles_them() {
+    let mut g = table();
+    let crystal = put(&mut g, 0, "The Earth Crystal");
+    let a = put(&mut g, 0, "Llanowar Elves");
+    let b = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    act(&mut g, Action::Activate(crystal, 0));
+    assert!(!g.legal_actions().contains(&Action::Target(obj(theirs))), "yours");
+    act(&mut g, Action::Target(obj(a)));
+    act(&mut g, Action::Target(obj(b)));
+    if g.legal_actions().contains(&Action::No) {
+        act(&mut g, Action::No);
+    }
+    assert!(matches!(g.pending, Pending::Divide(0)));
+    act(&mut g, Action::Amount(1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(a).counters, g.obj(b).counters),
+        (2, 2),
+        "one each, doubled"
+    );
+}
+
+#[test]
+fn blossombind_taps_and_keeps_the_creature_tapped_and_counterless() {
+    let mut g = table();
+    let champ = put(&mut g, 0, "Setessan Champion");
+    let bind = hand(&mut g, 0, "Blossombind");
+    play(&mut g, bind, false, &[obj(champ)], &[]);
+    assert!(g.obj(champ).tapped, "tapped as it enters");
+    let guardian = hand(&mut g, 0, "Grim Guardian");
+    play(&mut g, guardian, false, &[], &[]);
+    assert_eq!(g.obj(champ).counters, 0, "can't have counters put on it");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(g.obj(champ).tapped, "can't become untapped");
+}
+
+// ---- Legendary sorceries (CR 205.4e), Urza's Ruinous Blast ----
+
+#[test]
+fn a_legendary_sorcery_needs_a_legendary_creature_or_planeswalker() {
+    let mut g = table();
+    let blast = hand(&mut g, 0, "Urza's Ruinous Blast");
+    put(&mut g, 1, "Ms. Bumbleflower");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(blast)),
+        "only the opponent's legend"
+    );
+    put(&mut g, 0, "Bello, Bard of the Brambles");
+    assert!(g.legal_actions().contains(&Action::Cast(blast)));
+}
+
+#[test]
+fn urzas_ruinous_blast_exiles_nonland_permanents_that_arent_legendary() {
+    let mut g = table();
+    let bello = put(&mut g, 0, "Bello, Bard of the Brambles");
+    let theirs = put(&mut g, 1, "Ms. Bumbleflower");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let land = g.permanents(0).find(|&x| g.def_of(x).name == "Plains").unwrap();
+    let blast = hand(&mut g, 0, "Urza's Ruinous Blast");
+    play(&mut g, blast, false, &[], &[]);
+    for x in [elves, ring, lions] {
+        assert_eq!(g.obj(x).zone, Zone::Exile);
+    }
+    for x in [bello, theirs, land] {
+        assert_eq!(g.obj(x).zone, Zone::Battlefield, "legendary or a land");
+    }
+}
+
+// ---- Medomai the Ageless (extra turns) ----
+
+/// Pass (discarding to hand size) until turn `turn` begins, collecting the attack actions offered
+/// along the way.
+fn pass_to_turn(g: &mut Game, turn: u32) -> Vec<Action> {
+    let mut offered = Vec::new();
+    for _ in 0..500 {
+        if g.turn >= turn {
+            break;
+        }
+        let legal = g.legal_actions();
+        offered.extend(legal.iter().copied().filter(|a| matches!(a, Action::Attack(_))));
+        let a = match g.pending {
+            Pending::Discard(p) => Action::Discard(g.players[p].hand[0]),
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            _ if legal.contains(&Action::PassPriority) => Action::PassPriority,
+            _ => legal[0],
+        };
+        act(g, a);
+    }
+    offered
+}
+
+#[test]
+fn medomai_takes_an_extra_turn_and_cant_attack_during_it() {
+    let mut g = table();
+    let medomai = put(&mut g, 0, "Medomai the Ageless");
+    attack(&mut g, &[medomai]);
+    let life = g.players[1].life;
+    pass_to_turn(&mut g, 6);
+    assert_eq!(g.players[1].life, life - 4);
+    assert_eq!((g.active, g.in_extra_turn), (0, true), "an extra turn");
+    let offered = pass_to_turn(&mut g, 7);
+    assert!(
+        !offered.contains(&Action::Attack(medomai)),
+        "can't attack during extra turns"
+    );
+    assert_eq!((g.active, g.in_extra_turn), (1, false), "then the normal order");
+    pass_to_turn(&mut g, 8);
+    assert_eq!((g.active, g.in_extra_turn), (0, false));
+    let offered = pass_to_turn(&mut g, 9);
+    assert!(offered.contains(&Action::Attack(medomai)), "a normal turn");
+}
+
+// ---- Ichormoon Gauntlet (Atraxa) ----
+
+#[test]
+fn ichormoon_gauntlet_gives_your_planeswalkers_proliferate_and_an_extra_turn() {
+    let mut g = table();
+    let ugin = put(&mut g, 0, "Ugin, the Spirit Dragon"); // three loyalty abilities of its own
+    put(&mut g, 0, "Ichormoon Gauntlet");
+    g.objects[ugin.0 as usize].loyalty = 7;
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Loyalty(ugin, 3)), "[0]: Proliferate");
+    assert!(
+        !legal.contains(&Action::Loyalty(ugin, 4)),
+        "[-12] needs 12 loyalty"
+    );
+    g.objects[ugin.0 as usize].loyalty = 12;
+    act(&mut g, Action::Loyalty(ugin, 4));
+    resolve_all(&mut g, &[]);
+    assert!(g.extra_turns.contains(&0), "an extra turn after this one");
+}
+
+#[test]
+fn ichormoon_gauntlet_adds_a_counter_of_the_chosen_kind_on_a_noncreature_cast() {
+    let mut g = table();
+    put(&mut g, 0, "Ichormoon Gauntlet");
+    let elves = put(&mut g, 1, "Llanowar Elves"); // any permanent, an opponent's too
+    g.objects[elves.0 as usize].counters = 1;
+    g.objects[elves.0 as usize].stun = 1;
+    let ring = hand(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::Cast(ring));
+    assert!(
+        matches!(g.pending, Pending::ChooseTarget(0)),
+        "the cast trigger targets"
+    );
+    act(&mut g, Action::Target(obj(elves)));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(
+        g.legal_actions(),
+        vec![Action::Mode(0), Action::Mode(2)],
+        "+1/+1 or stun"
+    );
+    act(&mut g, Action::Mode(2));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.obj(elves).counters, g.obj(elves).stun), (1, 2));
+
+    // A creature spell doesn't trigger it.
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    act(&mut g, Action::Cast(lions));
+    assert!(!matches!(g.pending, Pending::ChooseTarget(_)));
+}
+
+#[test]
+fn kaya_geist_hunters_spirits_are_white_fliers() {
+    let mut g = table();
+    let kaya = put(&mut g, 0, "Kaya, Geist Hunter");
+    g.objects[kaya.0 as usize].loyalty = 6;
+    g.add_card(1, cid("Plains"), Zone::Graveyard);
+    let cards = g.players[0].graveyard.len() + g.players[1].graveyard.len();
+    act(&mut g, Action::Loyalty(kaya, 2)); // −6
+    resolve_all(&mut g, &[]);
+    let spirits = tokens(&g, 0, "Spirit");
+    // Kaya's own "twice that many tokens" doubles the Spirits: two per card exiled.
+    assert_eq!(spirits.len(), 2 * cards, "one per card exiled, doubled by Kaya");
+    assert_eq!(
+        g.colors_of(spirits[0]),
+        [true, false, false, false, false],
+        "white"
+    );
+    assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
+}

@@ -4914,3 +4914,178 @@ fn wizards_staff_gives_prowess_and_doubles_the_equipped_creatures_triggers() {
     );
     assert_eq!(g.power(lions), 2, "not equipped");
 }
+
+/// Passes (finishing blocks) until the free-cast window opens for player 0.
+fn to_free_cast(g: &mut Game) {
+    for _ in 0..200 {
+        if g.pending == Pending::FreeCast(0) {
+            return;
+        }
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+    panic!("no free-cast window: {:?}", g.pending);
+}
+
+#[test]
+fn invasion_of_arcavios_tutors_an_instant_is_defeated_in_combat_and_copies_spells_from_your_hand() {
+    let mut g = table();
+    let gy_opt = g.add_card(0, cid("Opt"), Zone::Graveyard);
+    let lib_bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Library);
+    let lib_lions = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let inv = hand(&mut g, 0, "Invasion of Arcavios // Invocation of the Founders");
+    act(&mut g, Action::Cast(inv));
+    for _ in 0..20 {
+        if matches!(g.pending, Pending::Decide(_)) {
+            break;
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::Pick(gy_opt)),
+        "an instant in the graveyard"
+    );
+    assert!(
+        legal.contains(&Action::Pick(lib_bolt)),
+        "an instant in the library"
+    );
+    assert!(!legal.contains(&Action::Pick(lib_lions)), "not a creature");
+    assert!(legal.contains(&Action::No));
+    resolve_all(&mut g, &[Action::Pick(gy_opt)]);
+    assert_eq!(g.obj(gy_opt).zone, Zone::Hand);
+    assert_eq!(g.obj(inv).zone, Zone::Battlefield);
+    assert!(g.types_of(inv).battle);
+    assert_eq!(g.obj(inv).defense, 7, "it enters with its defense");
+    assert_eq!(g.battle_protector(inv), Some(1), "the opponent protects it");
+
+    // Player 0 attacks its own Siege; 8 combat damage removes all 7 defense counters.
+    let angel = put(&mut g, 0, "Serra Angel");
+    let lions: Vec<ObjId> = (0..2).map(|_| put(&mut g, 0, "Savannah Lions")).collect();
+    g.start_turn(5, 0);
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(g
+        .legal_actions()
+        .contains(&Action::AttackPlaneswalker(angel, inv)));
+    for a in [angel, lions[0], lions[1]] {
+        act(&mut g, Action::AttackPlaneswalker(a, inv));
+    }
+    act(&mut g, Action::FinishAttacks);
+    to_free_cast(&mut g);
+    assert_eq!(g.players[1].life, 40, "the damage went to the battle");
+    assert_eq!(g.obj(inv).zone, Zone::Exile, "defeated: exiled");
+    act(&mut g, Action::Cast(inv));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(inv).zone, Zone::Battlefield);
+    assert!(g.obj(inv).transformed, "cast transformed");
+    assert_eq!(g.def_of(inv).name, "Invocation of the Founders");
+    assert!(g.types_of(inv).enchantment && !g.types_of(inv).battle);
+
+    // Invocation of the Founders: an instant cast from your hand may be copied.
+    while g.step != Step::Main2 {
+        act(&mut g, Action::PassPriority);
+    }
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    resolve_all(&mut g, &[Action::Yes, Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, 34, "the Bolt and its copy");
+}
+
+// ---- round 7: Irregular Cohort, Spawning Pit, Turntimber Symbiosis ----
+
+#[test]
+fn irregular_cohort_is_a_changeling_and_makes_a_changeling_shapeshifter() {
+    let mut g = table();
+    let c = hand(&mut g, 0, "Irregular Cohort");
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert!(g.def_of(c).changeling);
+    let toks = tokens(&g, 0, "Shapeshifter");
+    assert_eq!(toks.len(), 1);
+    let t = toks[0];
+    assert_eq!((g.power(t), g.toughness(t)), (2, 2));
+    assert!(g.def_of(t).changeling);
+    assert_eq!(g.def_of(t).colors, [false; 5], "colorless");
+}
+
+#[test]
+fn spawning_pit_charges_on_a_sacrifice_and_spends_two_for_a_spawn() {
+    let mut g = table();
+    let pit = put(&mut g, 0, "Spawning Pit");
+    let lions: Vec<ObjId> = (0..2).map(|_| put(&mut g, 0, "Savannah Lions")).collect();
+    assert!(!has(&g, Action::Activate(pit, 1)), "no charge counters yet");
+    assert!(!has(&g, Action::ActivateWith(pit, 0, pit)), "not a creature");
+    act(&mut g, Action::ActivateWith(pit, 0, lions[0]));
+    resolve_all(&mut g, &[]);
+    assert!(in_graveyard(&g, 0, lions[0]));
+    assert_eq!(g.obj(pit).kind_counters, 1, "a charge counter");
+    assert!(!has(&g, Action::Activate(pit, 1)), "one counter isn't enough");
+    act(&mut g, Action::ActivateWith(pit, 0, lions[1]));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(pit).kind_counters, 2);
+    assert!(has(&g, Action::Activate(pit, 1)));
+    act(&mut g, Action::Activate(pit, 1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(pit).kind_counters, 0, "two removed");
+    let spawn = tokens(&g, 0, "Spawn");
+    assert_eq!(spawn.len(), 1);
+    assert_eq!((g.power(spawn[0]), g.toughness(spawn[0])), (2, 2));
+    assert!(g.types_of(spawn[0]).artifact && g.types_of(spawn[0]).creature);
+    assert_eq!(g.def_of(spawn[0]).colors, [false; 5], "colorless");
+}
+
+/// Player 0 casts Turntimber Symbiosis over a library topped with Savannah Lions and Serra Angel;
+/// returns the game at the look-pick.
+fn turntimber() -> (Game, ObjId, ObjId) {
+    let mut g = table();
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    let ts = hand(&mut g, 0, "Turntimber Symbiosis // Turntimber, Serpentine Wood");
+    act(&mut g, Action::Cast(ts));
+    for _ in 0..20 {
+        if matches!(g.pending, Pending::Decide(_)) {
+            break;
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(has(&g, Action::Pick(lions)));
+    assert!(has(&g, Action::Pick(angel)));
+    assert!(has(&g, Action::No), "you may");
+    (g, lions, angel)
+}
+
+#[test]
+fn turntimber_symbiosis_gives_a_small_creature_three_counters() {
+    let (mut g, lions, angel) = turntimber();
+    resolve_all(&mut g, &[Action::Pick(lions)]);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lions).counters, 3, "mana value 1");
+    assert_eq!(g.power(lions), 5);
+    let lib = &g.players[0].library;
+    assert!(lib[..6].contains(&angel), "the rest on the bottom");
+
+    let (mut g, _, angel) = turntimber();
+    resolve_all(&mut g, &[Action::Pick(angel)]);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert_eq!(g.obj(angel).counters, 0, "mana value 5");
+}
+
+#[test]
+fn turntimber_serpentine_wood_asks_three_life_or_enters_tapped() {
+    for pay in [true, false] {
+        let mut g = table();
+        let tw = hand(&mut g, 0, "Turntimber Symbiosis // Turntimber, Serpentine Wood");
+        let life = g.players[0].life;
+        act(&mut g, Action::PlayLand(tw));
+        resolve_all(&mut g, &[if pay { Action::Yes } else { Action::No }]);
+        assert_eq!(g.def_of(tw).name, "Turntimber, Serpentine Wood");
+        assert_eq!(g.players[0].life, if pay { life - 3 } else { life });
+        assert_eq!(g.obj(tw).tapped, !pay);
+    }
+}

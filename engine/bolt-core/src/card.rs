@@ -88,6 +88,8 @@ pub struct Types {
     pub basic: bool,
     /// The snow supertype (CR 205.4g): its mana is {S} when spent.
     pub snow: bool,
+    /// The battle card type (CR 310).
+    pub battle: bool,
 }
 
 impl Types {
@@ -107,6 +109,7 @@ impl Types {
                 "Legendary" => t.legendary = true,
                 "Basic" => t.basic = true,
                 "Snow" => t.snow = true,
+                "Battle" => t.battle = true,
                 _ => {}
             }
         }
@@ -427,6 +430,13 @@ pub struct Activated {
     /// isn't the permanent's own {T}); it's tapped before the mana is paid, so it can't also tap for
     /// that mana. Matched with `Game::target_ok` (it isn't targeted, but your own permanents pass).
     pub tap_named_permanent: Option<crate::effect::Filter>,
+    /// With `sacrifice_other_creature`: only a creature of this color (WUBRG index) (Ayara, First
+    /// of Locthwain: "Sacrifice another black creature"), named via `Action::ActivateWith`.
+    pub sacrifice_other_color: Option<u8>,
+    /// With `tap_named_permanent`: how many to tap (The Cabbage Merchant: "Tap two untapped Foods you
+    /// control"). The first is named with `Action::ActivateWith`, the rest one at a time with
+    /// `Decision::TapNamedForCost`; 0 or 1: just the one.
+    pub tap_named_count: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1171,6 +1181,21 @@ pub struct CardDef {
     /// you do, exile a card from your hand." Asked in `Game::pregame_actions`
     /// (`Decision::GemstoneCaverns`); the luck counter is `Object::kind_counters`.
     pub begins_game_with_luck_counter: bool,
+    /// "[This] enters with an additional loyalty counter on [it] for each instant and sorcery spell
+    /// you've cast this turn." (Ral, Leyline Prodigy), from `Game::instants_sorceries_cast`.
+    pub loyalty_plus_instants_sorceries_cast: bool,
+    /// "If one or more +1/+1 counters would be put on a creature you control, twice that many are
+    /// put on it instead." (The Earth Crystal), in `Game::add_counters` and entering with counters.
+    /// Each one doubles again, after Hardened Scales' +1 (the order its controller would pick).
+    pub doubles_plus_counters_on_your_creatures: bool,
+    /// "Enchanted creature can't become untapped" (Blossombind): no untap step and no untap effect
+    /// untaps it (`Game::enchanted_doesnt_untap`, `Game::untap_by_effect`).
+    pub enchanted_cant_become_untapped: bool,
+    /// "Enchanted creature ... can't have counters put on it" (Blossombind): in `add_counters`,
+    /// `add_counter_kind` and `minus_counters_for`.
+    pub enchanted_cant_have_counters: bool,
+    /// "[This] can't attack during extra turns." (Medomai the Ageless), from `Game::in_extra_turn`.
+    pub cant_attack_during_extra_turns: bool,
     /// "As this enters, choose a number between `min` and `max`" (Talion, the Kindly Lord: 1 and
     /// 10), as `Decision::ChooseNumber` while the spell resolves; kept as `Object::chosen_number`.
     pub choose_number: Option<(u8, u8)>,
@@ -1187,9 +1212,9 @@ pub struct CardDef {
     /// Deathmantle: "is a black Zombie"; the Zombie is `enchanted_creature_type_becomes`, which
     /// works for Equipment too), in `Game::colors_of`.
     pub attached_colors_become: Option<[bool; 5]>,
-    /// "[This] enters with an additional loyalty counter on [it] for each instant and sorcery spell
-    /// you've cast this turn." (Ral, Leyline Prodigy), from `Game::instants_sorceries_cast`.
-    pub loyalty_plus_instants_sorceries_cast: bool,
+    /// A battle's printed defense (CR 310): it enters with that many defense counters
+    /// (`Object::defense`). Scryfall's oracle rows don't carry it, so the script sets it.
+    pub defense: Option<i32>,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1476,6 +1501,8 @@ pub struct ManaExt {
     /// permanent is then this power, toughness and colors (`Object::prototyped`) (Cradle
     /// Clearcutter: {2}{G}, 1/3, green).
     pub prototype: Option<(crate::mana::ManaCost, i32, i32, [bool; 5])>,
+    /// "Noncreature spells you cast cost {N} less to cast." (Valeria Richards, Precocious: 1)
+    pub noncreature_spell_discount: u8,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -1861,10 +1888,14 @@ impl CardDef {
             your_planeswalkers_have_loyalty: Vec::new(),
             artifact_tokens_plus_one: None,
             begins_game_with_luck_counter: false,
+            loyalty_plus_instants_sorceries_cast: false,
+            doubles_plus_counters_on_your_creatures: false,
+            enchanted_cant_become_untapped: false,
+            enchanted_cant_have_counters: false,
+            cant_attack_during_extra_turns: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
-            loyalty_plus_instants_sorceries_cast: false,
             protection_chosen_card_type: false,
             skip_draw_step: false,
             creatures_untap_on_others_untap: false,
@@ -1875,6 +1906,7 @@ impl CardDef {
             extra_upkeep_for_enchanted: false,
             zones: ZonesExt::default(),
             choose_number: None,
+            defense: None,
         }
     }
 
@@ -2173,10 +2205,14 @@ impl CardDef {
             your_planeswalkers_have_loyalty: Vec::new(),
             artifact_tokens_plus_one: None,
             begins_game_with_luck_counter: false,
+            loyalty_plus_instants_sorceries_cast: false,
+            doubles_plus_counters_on_your_creatures: false,
+            enchanted_cant_become_untapped: false,
+            enchanted_cant_have_counters: false,
+            cant_attack_during_extra_turns: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
-            loyalty_plus_instants_sorceries_cast: false,
             protection_chosen_card_type: false,
             skip_draw_step: false,
             creatures_untap_on_others_untap: false,
@@ -2187,6 +2223,7 @@ impl CardDef {
             extra_upkeep_for_enchanted: false,
             zones: ZonesExt::default(),
             choose_number: None,
+            defense: None,
         }
     }
 
@@ -2485,10 +2522,14 @@ impl CardDef {
             your_planeswalkers_have_loyalty: Vec::new(),
             artifact_tokens_plus_one: None,
             begins_game_with_luck_counter: false,
+            loyalty_plus_instants_sorceries_cast: false,
+            doubles_plus_counters_on_your_creatures: false,
+            enchanted_cant_become_untapped: false,
+            enchanted_cant_have_counters: false,
+            cant_attack_during_extra_turns: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
-            loyalty_plus_instants_sorceries_cast: false,
             protection_chosen_card_type: false,
             skip_draw_step: false,
             creatures_untap_on_others_untap: false,
@@ -2499,6 +2540,7 @@ impl CardDef {
             extra_upkeep_for_enchanted: false,
             zones: ZonesExt::default(),
             choose_number: None,
+            defense: None,
         }
     }
 }
@@ -2540,6 +2582,9 @@ pub struct ZonesExt {
     /// (Fortune Teller's Talent, level 2): while this permanent is at this Class level or higher (1:
     /// always). 0: none.
     pub top_cards_if_cast_spell_at_level: u8,
+    /// "This artifact enters with N [kind] counters on it." (Wishclaw Talisman: three wish counters,
+    /// `Object::kind_counters`).
+    pub enters_with_kind_counters: u8,
 }
 
 impl Keywords {

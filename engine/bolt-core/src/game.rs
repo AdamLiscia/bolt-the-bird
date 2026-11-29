@@ -361,6 +361,8 @@ pub struct Object {
     /// Cast for its prototype cost and resolved (CR 702.160): its `ManaExt::prototype` power,
     /// toughness and colors; cleared as it leaves.
     pub prototyped: bool,
+    /// Defense counters on a battle (CR 310).
+    pub defense: i32,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -743,6 +745,8 @@ pub enum StackKind {
     /// Undying from the keyword (`Keywords::UNDYING`, printed or granted): "When this creature
     /// dies, if it had no +1/+1 counters on it, return it ... with a +1/+1 counter on it."
     Undying,
+    /// The monarch's "At the beginning of your end step, draw a card." (CR 724.2)
+    MonarchDraw,
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -772,6 +776,12 @@ fn sacrifice_when_targeted_ability() -> &'static Ability {
 }
 
 /// Undying's triggered ability (CR 702.93a), for `StackKind::Undying`.
+/// The monarch's end-step draw (CR 724.2), lane C's (game/zones.rs).
+fn monarch_draw_ability() -> &'static Ability {
+    static A: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
+    A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::Draw { who: Who::You, n: 1 }]))
+}
+
 fn undying_ability() -> &'static Ability {
     static A: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
     A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::Undying]))
@@ -1629,6 +1639,37 @@ pub enum Decision {
     /// Devour `n` for `card`: `Pick` another creature you control to sacrifice (`card` gets `n`
     /// +1/+1 counters for it), or `No` to stop.
     Devour { card: ObjId, n: u8 },
+    /// Liege of the Hollows: `Amount` the mana `player` pays (0 up to what they can pay); then the
+    /// next player is asked, and after the last each creates that many `def` tokens. `paid` holds
+    /// the earlier answers (player, amount).
+    PayAnyAmountForTokens {
+        player: PlayerId,
+        max: u8,
+        def: usize,
+        paid: Vec<(PlayerId, u8)>,
+    },
+    /// `tap_named_count`: `Pick` another untapped permanent matching `source`'s ability `n`'s
+    /// `tap_named_permanent` to tap (`chosen` so far, `need` in all), or `No` to cancel.
+    TapNamedForCost {
+        source: ObjId,
+        n: usize,
+        chosen: Vec<ObjId>,
+        need: u8,
+    },
+    /// `Pick` an instant or sorcery card from your library or graveyard to put into your hand, or
+    /// `No` to find nothing; picking from the library (or finding nothing) shuffles it (Invasion of
+    /// Arcavios).
+    SearchLibraryOrGraveyardInstantOrSorcery,
+    /// Sanar's vivid reveal: `Pick` one of the revealed `cards` with a color still in `colors` to
+    /// exile (you may cast it this turn), or `No` to stop; then the library is shuffled.
+    VividExile { cards: Vec<ObjId>, colors: [bool; 5] },
+    /// Which of its colors the card just exiled counts for: `Mode(i)` for color `i` (WUBRG) among
+    /// `colors`.
+    VividColor {
+        cards: Vec<ObjId>,
+        colors: [bool; 5],
+        card: ObjId,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2120,6 +2161,15 @@ pub struct Game {
     /// Hideaway cards beyond a source's `Object::hideaway`: (source, its zcc, card, the card's zcc
     /// in exile) (Evercoat Ursine's second hideaway).
     pub hideaway_more: Vec<(ObjId, u32, ObjId, u32)>,
+    /// The monarch (CR 724), and the card that made them the monarch (the source of the end-step
+    /// draw trigger).
+    pub monarch: Option<(PlayerId, ObjId)>,
+    /// Forth Eorlingas!: (the turn, the card) on which each player becomes the monarch when their
+    /// creatures deal combat damage to a player.
+    pub monarch_on_combat_damage: [Option<(u32, ObjId)>; 2],
+    /// The open free-cast window offers its cards from the library (Descendants' Path's top card);
+    /// one not cast goes to the bottom as the window closes.
+    pub free_casts_from_library: bool,
     /// The other creatures a crew cost taps with its named one (from `Decision::CrewTap`).
     crew_extra: Vec<ObjId>,
     /// Saddled Mounts (CR 702.171b) and the creatures that saddled them: (mount, its zcc, rider,
@@ -2218,6 +2268,8 @@ pub struct Game {
     /// Why the engine ended the game itself, when it did: one of its loop caps tripped
     /// ([`WORK_BUDGET`], [`MAX_OBJECTS`], [`MAX_PERMANENTS`], [`SETTLE_PASSES`]); the result is a draw.
     pub end_reason: Option<&'static str>,
+    /// Whether the current turn is an extra turn (CR 500.7), set as each turn begins.
+    pub in_extra_turn: bool,
     /// Batched "one or more tokens ... enter" triggers (`When::OneOrMoreTokensYouControlEnter`,
     /// `When::OneOrMoreTokensOpponentsControlEnter`): (source, trigger number, controller, the
     /// tokens that entered with their zcc), one entry per batch, newest last.
@@ -2246,6 +2298,31 @@ pub struct Game {
     /// priority (`give_priority`), as riot is.
     pub devour_pending: Vec<(ObjId, u32)>,
     devour_then: PlayerId,
+    /// The turn each player's lands enter tapped (Nahiri's Lithoforming); 0 for none.
+    pub lands_enter_tapped_turn: [u32; 2],
+    /// The open free-cast window may also play one of its land cards as the caster's land play,
+    /// during their turn with a land play left (Evercoat Ursine: "you may play one of them"; CR 305.2).
+    pub free_casts_lands: bool,
+    /// Tokens each player created this turn: (the turn, how many) (Thalisse, Reverent Medium).
+    pub tokens_created_count: [(u32, u32); 2],
+    /// Set while `Action::AttackPlaneswalker` declares an attacker at a battle: no attack tax
+    /// (Ghostly Prison and the rest tax attacks on a player and their planeswalkers only).
+    pub attacking_battle: bool,
+    /// Roll back a cast or an activated ability whose mana turns out to be unpayable (the legality
+    /// check and the payment disagreeing) instead of panicking. On by default; the rollout pilot's
+    /// imagined games turn it off, since a panic there is caught and the snapshot each cast or
+    /// activation would slow them down.
+    pub cast_guard: bool,
+    /// The game as it was before the cast or activation in progress, and the action that began it.
+    cast_snapshot: Option<(Box<Game>, Action)>,
+    /// Set when a guarded payment failed: what was being paid for, and the cost.
+    pay_failed: Option<String>,
+    /// Casts and activations rolled back as unpayable, not offered again this step: (turn, step,
+    /// action).
+    pub failed_casts: Vec<(u32, Step, Action)>,
+    /// For tests: the next guarded payment fails as if its mana couldn't be paid.
+    #[doc(hidden)]
+    pub fail_next_payment: bool,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2554,6 +2631,7 @@ impl Game {
             artifact_plus_batch: None,
             pregame_asked: Vec::new(),
             sacrifice_enter_counters: Vec::new(),
+            in_extra_turn: false,
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -2561,6 +2639,9 @@ impl Game {
             face_down_exiled: Vec::new(),
             free_casts_max: 0,
             hideaway_more: Vec::new(),
+            monarch: None,
+            monarch_on_combat_damage: [None; 2],
+            free_casts_from_library: false,
             saddled: Vec::new(),
             karador_turn: [0; 2],
             any_graveyard_spells_turn: [0; 2],
@@ -2590,6 +2671,15 @@ impl Game {
             spell_mana_eot: [(0, 0); 2],
             devour_pending: Vec::new(),
             devour_then: 0,
+            lands_enter_tapped_turn: [0; 2],
+            free_casts_lands: false,
+            tokens_created_count: [(0, 0); 2],
+            attacking_battle: false,
+            cast_guard: true,
+            cast_snapshot: None,
+            pay_failed: None,
+            failed_casts: Vec::new(),
+            fail_next_payment: false,
         }
     }
 
@@ -2870,6 +2960,7 @@ impl Game {
             last_toughness: 0,
             chosen_number: None,
             prototyped: false,
+            defense: 0,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -2901,6 +2992,14 @@ impl Game {
             Some(back) if o.transformed => back,
             _ => d,
         }
+    }
+
+    /// A battle's protector (CR 310): a Siege's is the opponent its controller chose as it entered,
+    /// 1v1 always the controller's opponent (a Siege's controller can't protect it). `None` if
+    /// `id` isn't a battle on the battlefield.
+    pub fn battle_protector(&self, id: ObjId) -> Option<PlayerId> {
+        let o = self.obj(id);
+        (o.zone == Zone::Battlefield && self.types_of(id).battle).then(|| opponent(o.controller))
     }
 
     fn modifiers(&self, id: ObjId) -> impl Iterator<Item = &Modifier> + '_ {
@@ -4453,6 +4552,9 @@ impl Game {
     /// An effect untaps a permanent: a tapped one with a stun counter loses the counter instead
     /// (CR 122.1d).
     fn untap_by_effect(&mut self, id: ObjId) {
+        if self.attached_aura_has(id, |d| d.enchanted_cant_become_untapped) {
+            return; // Blossombind
+        }
         let o = self.obj_mut(id);
         let was_tapped = o.tapped;
         if o.tapped && o.stun > 0 {
@@ -4466,13 +4568,24 @@ impl Game {
     }
 
     /// An Aura on it says "Enchanted creature doesn't untap during its controller's untap step."
+    /// (or "can't become untapped", Blossombind).
     fn enchanted_doesnt_untap(&self, id: ObjId) -> bool {
+        self.attached_aura_has(id, |d| {
+            d.enchanted_doesnt_untap || d.enchanted_cant_become_untapped
+        })
+    }
+
+    /// Whether an Aura attached to `id` with its abilities has `what`.
+    fn attached_aura_has(&self, id: ObjId, what: fn(&CardDef) -> bool) -> bool {
         let zcc = self.obj(id).zcc;
         self.battlefield.iter().any(|&a| {
-            self.obj(a).attached_to == Some((id, zcc))
-                && self.def_of(a).enchanted_doesnt_untap
-                && !self.lost_abilities(a)
+            self.obj(a).attached_to == Some((id, zcc)) && what(self.def_of(a)) && !self.lost_abilities(a)
         })
+    }
+
+    /// Blossombind: "Enchanted creature ... can't have counters put on it."
+    fn cant_have_counters(&self, id: ObjId) -> bool {
+        self.attached_aura_has(id, |d| d.enchanted_cant_have_counters)
     }
 
     /// Total toughness of the creatures `p` controls.
@@ -4534,6 +4647,9 @@ impl Game {
     /// How many of `n` -1/-1 counters are put on `id`: one fewer per Vizier of Remedies its
     /// controller controls, if it's a creature.
     fn minus_counters_for(&self, id: ObjId, n: i32) -> i32 {
+        if self.cant_have_counters(id) {
+            return 0;
+        }
         if n <= 0 || !self.types_of(id).creature {
             return n.max(0);
         }
@@ -4542,6 +4658,18 @@ impl Game {
             .filter(|&x| self.def_of(x).your_minus_counters_minus_one && !self.lost_abilities(x))
             .count() as i32;
         (n - viziers).max(0)
+    }
+
+    /// CR 205.4e: "You may cast a legendary sorcery only if you control a legendary creature or
+    /// planeswalker." Whether that stops `p` casting `c`.
+    fn legendary_sorcery_blocked(&self, p: PlayerId, c: ObjId) -> bool {
+        let t = self.def_of(c).types;
+        t.legendary
+            && t.sorcery
+            && !self.permanents(p).any(|x| {
+                let t = self.types_of(x);
+                t.legendary && (t.creature || t.planeswalker)
+            })
     }
 
     /// Whether Drannith Magistrate stops `p` casting the card in `zone` (anywhere but a hand).
@@ -4704,6 +4832,43 @@ impl Game {
         v
     }
 
+    /// Liege of the Hollows: asks `q` how much mana to pay (up to what they can pay now).
+    fn ask_pay_any_amount(&mut self, q: PlayerId, def: usize, paid: Vec<(PlayerId, u8)>) {
+        let mut max = 0u8;
+        while max < 40
+            && self.can_pay_for(
+                q,
+                &ManaCost {
+                    generic: max + 1,
+                    ..ManaCost::default()
+                },
+                None,
+                PayFor::Other,
+            )
+        {
+            max += 1;
+        }
+        self.ask(
+            q,
+            Decision::PayAnyAmountForTokens {
+                player: q,
+                max,
+                def,
+                paid,
+            },
+        );
+    }
+
+    /// The untapped permanents `p` could tap for `id`'s ability `n`'s `tap_named_permanent` cost.
+    fn tap_named_options(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<ObjId> {
+        let Some(f) = self.activated_of(id, n).tap_named_permanent else {
+            return Vec::new();
+        };
+        self.permanents(p)
+            .filter(|&c| c != id && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c)))
+            .collect()
+    }
+
     /// Whether `card`'s controller has another creature it could devour.
     fn devour_options(&self, card: ObjId) -> bool {
         let p = self.obj(card).controller;
@@ -4747,6 +4912,9 @@ impl Game {
     /// `add_counters` and lore through `add_lore` (a Saga's next chapter triggers, CR 714.2c), which
     /// report their own placement; for the rest it returns 1 for the caller to report.
     fn add_counter_kind(&mut self, id: ObjId, k: u8) -> i32 {
+        if self.cant_have_counters(id) {
+            return 0;
+        }
         match k {
             0 => {
                 self.add_counters(id, 1);
@@ -5129,6 +5297,7 @@ impl Game {
         }
         // Emblems' triggered abilities and the initiative (lane d4's subsystems).
         self.fire_subsystems(p, when);
+        self.fire_monarch(p, when); // the monarch (CR 724), game/zones.rs
     }
 
     /// "If a creature attacking causes a triggered ability of a permanent you control to trigger,
@@ -5991,8 +6160,9 @@ impl Game {
             self.commander_choice && matches!(to, Zone::Graveyard | Zone::Exile) && self.is_commander(id);
         // A modal double-faced card cast as its back face is its front again off the stack, unless
         // it resolves onto the battlefield (CR 712.14).
+        // So is a transforming card cast transformed (a defeated Siege's back face).
         let mdfc_spell_leaves =
-            from == Zone::Stack && to != Zone::Battlefield && self.defs[self.obj(id).def].modal_back;
+            from == Zone::Stack && to != Zone::Battlefield && self.defs[self.obj(id).def].back.is_some();
         let o = self.obj_mut(id);
         o.zone = to;
         o.void_counter = void && to == Zone::Exile;
@@ -6314,9 +6484,26 @@ impl Game {
         if to == Zone::Battlefield && from != Zone::Battlefield && self.is_token(id) {
             let c = self.obj(id).controller;
             self.token_created_turn[c] = self.turn;
+            let (t, n) = self.tokens_created_count[c];
+            self.tokens_created_count[c] = (self.turn, if t == self.turn { n + 1 } else { 1 });
             self.fire(c, When::TokenYouControlEnters, Some(id));
             self.fire_token_batch(c, id, false);
             self.fire_token_batch(opponent(c), id, true);
+        }
+        if to == Zone::Battlefield && from != Zone::Battlefield && self.types_of(id).artifact {
+            // "Whenever one or more artifacts you control enter" (Ingenious Artillerist).
+            let c = self.obj(id).controller;
+            for src in self.permanents(c).collect::<Vec<_>>() {
+                if self.lost_abilities(src) {
+                    continue;
+                }
+                let whens: Vec<When> = self.def_of(src).triggers.iter().map(|tr| tr.when).collect();
+                for (n, w) in whens.into_iter().enumerate() {
+                    if w == When::OneOrMoreArtifactsYouControlEnter {
+                        self.batch_trigger(src, n, c);
+                    }
+                }
+            }
         }
         if to == Zone::Battlefield && from != Zone::Battlefield && self.types_of(id).enchantment {
             let c = self.obj(id).controller;
@@ -6715,6 +6902,10 @@ impl Game {
             for t in &mut self.triggered[entering..] {
                 t.extra = Some(id); // the entering permanent (Kodama of the East Tree)
             }
+            if self.types_of(id).creature || self.types_of(id).artifact {
+                self.fire(c, When::AnotherCreatureOrArtifactYouControlEnters, Some(id));
+                // Weftstalker
+            }
             let before = self.triggered.len();
             if self.types_of(id).artifact {
                 self.fire(c, When::ArtifactYouControlEnters, None);
@@ -6804,6 +6995,13 @@ impl Game {
                 self.obj_mut(id).loyalty = l; // CR 306.5b
                 let controller = self.obj(id).controller;
                 self.counters_placed(controller, l);
+            }
+            if def.types.battle {
+                // CR 310: a battle enters with its printed defense in defense counters.
+                let controller = self.obj(id).controller;
+                let n = def.defense.unwrap_or(0).max(0) * self.doubling(controller);
+                self.obj_mut(id).defense = n;
+                self.counters_placed(controller, n);
             }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
@@ -6947,9 +7145,10 @@ impl Game {
                 let controller = self.obj(id).controller;
                 self.counters_placed(controller, def.vanishing as i32);
             }
+            self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
             let bonus = bonus + flat + non + chauffeur;
             if bonus > 0 {
-                let n = bonus * self.doubling(controller);
+                let n = bonus * self.doubling(controller) * self.creature_counter_doubling(id);
                 self.obj_mut(id).counters += n;
                 self.counters_placed(controller, n);
                 self.counter_put_on(id); // CR 122.6: entering with counters counts
@@ -6969,7 +7168,7 @@ impl Game {
                     _ => false,
                 };
                 if yes {
-                    let n = n * self.doubling(controller);
+                    let n = n * self.doubling(controller) * self.creature_counter_doubling(id);
                     self.obj_mut(id).counters += n;
                     self.counters_placed(controller, n);
                     self.counter_put_on(id);
@@ -7313,6 +7512,19 @@ impl Game {
 
     /// Every action the deciding player may take now. Empty only when the game is over.
     pub fn legal_actions(&self) -> Vec<Action> {
+        let mut v = self.legal_actions_unfiltered();
+        if !self.failed_casts.is_empty() {
+            v.retain(|a| {
+                !self
+                    .failed_casts
+                    .iter()
+                    .any(|f| (f.0, f.1, f.2) == (self.turn, self.step, *a))
+            });
+        }
+        v
+    }
+
+    fn legal_actions_unfiltered(&self) -> Vec<Action> {
         match self.pending {
             Pending::GameOver => Vec::new(),
             Pending::Mulligan(p) => {
@@ -7336,6 +7548,14 @@ impl Game {
                     .permanents(opponent(p))
                     .filter(|&w| self.types_of(w).planeswalker)
                     .collect();
+                // CR 310: a battle can be attacked by anyone but its protector (a Siege's
+                // controller and its allies; 1v1, the battles you control).
+                let battles: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&b| self.battle_protector(b).is_some_and(|q| q != p))
+                    .collect();
                 let mut v: Vec<Action> = Vec::new();
                 let (at_player, at_walker) = (
                     self.attack_tax_payable(p, false),
@@ -7348,6 +7568,7 @@ impl Game {
                     if at_walker {
                         v.extend(walkers.iter().map(|&w| Action::AttackPlaneswalker(c, w)));
                     }
+                    v.extend(battles.iter().map(|&b| Action::AttackPlaneswalker(c, b)));
                 }
                 // CR 508.1d: creatures that attack each combat if able must be declared.
                 let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
@@ -7636,6 +7857,7 @@ impl Game {
             StackKind::Room { .. } | StackKind::InitiativeVenture => self.subsystem_ability(item.kind),
             StackKind::SacrificeWhenTargeted { .. } => sacrifice_when_targeted_ability(),
             StackKind::Undying => undying_ability(),
+            StackKind::MonarchDraw => monarch_draw_ability(),
         }
     }
 
@@ -7740,8 +7962,11 @@ impl Game {
                     && f.creature_max_power.is_none_or(|m| self.power(id) <= m)
                     && (!f.in_combat || in_combat)
                     && (!f.was_dealt_damage || o.damage > 0);
+                // CR 115.4: "any target" (a player, creature or planeswalker filter) includes battles.
+                let any_target = f.players && f.creatures && f.planeswalkers;
                 let kind_ok = creature_ok
                     || (ty.planeswalker && f.planeswalkers)
+                    || (ty.battle && any_target)
                     || (ty.artifact && f.artifacts)
                     || (ty.land && f.lands)
                     || (ty.enchantment && f.enchantments)
@@ -8307,21 +8532,10 @@ impl Game {
                 def.modal_back && !def.types.land && def.back.as_ref().is_some_and(|b| b.types.land);
             if def.types.land || mdfc_land {
                 // CR 305.2: one land per turn, at sorcery timing.
-                let drops = 1
-                    + self.extra_lands_this_turn[p]
-                    + self
-                        .permanents(p)
-                        .map(|x| self.def_of(x).extra_land_drops)
-                        .sum::<u8>()
-                    + self
-                        .battlefield
-                        .iter()
-                        .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
-                        .count() as u8;
-                if sorcery_timing && self.players[p].lands_played < drops {
+                if sorcery_timing && self.land_play_left(p) {
                     v.push(Action::PlayLand(c));
                 }
-                if def.types.land {
+                if def.types.land && def.omen.is_none() {
                     continue;
                 }
             }
@@ -8351,6 +8565,9 @@ impl Game {
                 {
                     v.push(Action::CastOmen(c));
                 }
+            }
+            if def.types.land {
+                continue; // a land with an Adventure (Midgar): only its spell half is cast
             }
             // A modal double-faced card's nonland back face, cast from hand (game/zones.rs).
             if self.back_face_castable(p, c, sorcery_timing || flash_all) {
@@ -8532,7 +8749,9 @@ impl Game {
             | Action::CastFromGraveyard(c)
             | Action::CastFromGraveyardAs(c, _)
             | Action::CastHarmonize(c, _)
-            | Action::CastOmen(c) => !self.cast_zone_blocked(p, self.obj(c).zone),
+            | Action::CastOmen(c) => {
+                !self.cast_zone_blocked(p, self.obj(c).zone) && !self.legendary_sorcery_blocked(p, c)
+            }
             _ => true,
         });
         v.extend(self.activations(p));
@@ -9403,6 +9622,9 @@ impl Game {
             if t.instant || t.sorcery || mode.mode == Some(OMEN_MODE) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
             }
+            if !creature {
+                n += e.noncreature_spell_discount as usize; // Valeria Richards
+            }
             if let Some((sub, less)) = e.subtype_spell_discount {
                 if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
                     n += less as usize; // Nogi: Dragon spells
@@ -9503,6 +9725,20 @@ impl Game {
         self.mode_affordable_now(p, c, mode)
     }
 
+    /// A copy of the game with card `c` taken out of its zone and onto the stack, as it is when its
+    /// cost is paid (CR 601.2a), for pricing a spell whose cost reads the board: one with a cost
+    /// reduction. `None` when it's on the stack already or its cost can't depend on where it is.
+    fn lifted_for_pricing(&self, c: ObjId) -> Option<Game> {
+        if self.obj(c).zone == Zone::Stack || self.def_of(c).reduction.is_none() {
+            return None;
+        }
+        let mut h = self.clone();
+        let (owner, zone) = (h.obj(c).owner, h.obj(c).zone);
+        h.zone_list(owner, zone).retain(|&x| x != c);
+        h.obj_mut(c).zone = Zone::Stack;
+        Some(h)
+    }
+
     /// Harmonize: the creature tapped to reduce the cost, which payment excludes as a mana source
     /// (even a Devotee's untapped "{1}: Add" ability), so affordability excludes it too.
     fn harmonize_creature(&self, c: ObjId, mode: CastMode) -> Option<ObjId> {
@@ -9535,6 +9771,12 @@ impl Game {
     }
 
     fn mode_affordable_now(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        // CR 601.2a, 601.2f: the card is on the stack before its cost is locked in, so a cost that
+        // reads the board is priced without the card where it is now (The Great Henge with Psychosis
+        // Crawler, whose power is the hand Henge is leaving).
+        if let Some(h) = self.lifted_for_pricing(c) {
+            return h.mode_affordable_now(p, c, mode);
+        }
         let mut cost = self.spell_cost(p, c, mode, &[]);
         cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
         let exclude = self.harmonize_creature(c, mode);
@@ -9568,7 +9810,13 @@ impl Game {
                                 pay_for_spell(c, mode.mode),
                             )
                         }
-                        Target::Player(_) => false,
+                        // A player is neither tapped nor of a subtype: the cost as it is.
+                        Target::Player(_) => self.can_pay_for(
+                            p,
+                            &self.spell_cost(p, c, mode, &[]),
+                            exclude,
+                            pay_for_spell(c, mode.mode),
+                        ),
                     })
             });
         }
@@ -9689,11 +9937,21 @@ impl Game {
         let sources = self.payment_sources(p, exclude, spell);
         let pool = self.players[p].pool.clone();
         let all: Vec<ManaSource> = pool.iter().copied().chain(sources.iter().map(|s| s.1)).collect();
-        let mut paid = if self.smart_pay {
+        let paid = if self.smart_pay {
             let keep = self.keep_weights(p, &all, spell);
-            mana::pay_ranked(cost, &all, pool.len(), &keep).expect("payable")
+            mana::pay_ranked(cost, &all, pool.len(), &keep)
         } else {
-            mana::pay(cost, &all).expect("payable")
+            mana::pay(cost, &all)
+        };
+        let paid =
+            paid.filter(|_| !(self.cast_snapshot.is_some() && std::mem::take(&mut self.fail_next_payment)));
+        let Some(mut paid) = paid else {
+            let what = format!("{spell:?}, cost {cost:?}");
+            if self.cast_guard && self.cast_snapshot.is_some() {
+                self.pay_failed = Some(what); // `apply` rolls the cast back
+                return;
+            }
+            panic!("payable: {what}");
         };
         paid.sort_unstable_by(|a, b| b.cmp(a));
         // Pain lands: 1 damage for each one whose colored mana the payment needed, i.e.
@@ -10888,8 +11146,10 @@ impl Game {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
                     let cost = Game::ability_discounted(a, ability_discount, a.mana);
+                    let enough = self.tap_named_options(p, id, n).len() >= a.tap_named_count.max(1) as usize;
                     v.extend(
                         self.permanents(p)
+                            .filter(|_| enough)
                             .filter(|&c| {
                                 c != id && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c))
                             })
@@ -10965,6 +11225,10 @@ impl Game {
                     v.extend(
                         self.creatures(p)
                             .filter(|&c| c != id && !self.cant_be_sacrificed(c))
+                            .filter(|&c| {
+                                a.sacrifice_other_color
+                                    .is_none_or(|k| self.colors_of(c)[k as usize])
+                            })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if let Some(sub) = a.sacrifice_subtype {
@@ -11106,12 +11370,18 @@ impl Game {
         }
         if self.is_mana_ability(id, n) {
             self.pay_activation(p, id, n, victim, 0);
+            if self.pay_failed.is_some() {
+                return; // unpayable: `apply` rolls it back
+            }
             self.resolve_mana_ability(p, item);
             return;
         }
         self.passes = 0;
         if self.activated_of(id, n).ability.targets.is_empty() {
             self.pay_activation(p, id, n, victim, 0);
+            if self.pay_failed.is_some() {
+                return; // unpayable: `apply` rolls it back
+            }
             self.push_item(item);
             self.give_priority(p);
         } else {
@@ -11137,6 +11407,9 @@ impl Game {
         };
         if self.is_mana_ability(id, n) {
             self.pay_activation(p, id, n, victim, x);
+            if self.pay_failed.is_some() {
+                return; // unpayable: `apply` rolls it back
+            }
             self.resolve_mana_ability(p, item);
             return;
         }
@@ -11144,6 +11417,9 @@ impl Game {
         let a = &self.activated_of(id, n).ability;
         if a.targets.is_empty() || (a.targets_exactly_x && x == 0) {
             self.pay_activation(p, id, n, victim, x);
+            if self.pay_failed.is_some() {
+                return; // unpayable: `apply` rolls it back
+            }
             self.push_item(item);
             self.give_priority(p);
         } else {
@@ -11234,6 +11510,9 @@ impl Game {
             self.become_tapped(v);
         }
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(id));
+        if self.pay_failed.is_some() {
+            return; // unpayable: `apply` rolls the activation back
+        }
         if life > 0 && a.mana.x == 0 {
             self.lose_life(p, life);
         }
@@ -12003,6 +12282,8 @@ impl Game {
                     || self.permanents(p).filter(|&x| self.types_of(x).artifact).count()
                         >= self.def_of(id).attacks_only_with_artifacts as usize)
                 && (!arbiter || declared.is_empty())
+                // Medomai the Ageless: "can't attack during extra turns."
+                && !(self.in_extra_turn && self.def_of(id).cant_attack_during_extra_turns)
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
@@ -12018,6 +12299,9 @@ impl Game {
 
     /// The defending player's attack tax on one more attacker, as a cost (0 when there's none).
     fn attack_tax_cost(&self, p: PlayerId, at_planeswalker: bool) -> ManaCost {
+        if self.attacking_battle {
+            return ManaCost::default(); // attacking a battle isn't attacking a player or planeswalker
+        }
         ManaCost {
             generic: self.attack_tax(opponent(p), at_planeswalker).min(u8::MAX as u32) as u8,
             ..ManaCost::default()
@@ -12481,6 +12765,9 @@ impl Game {
     /// The d1 theme's "enters tapped unless" rules (see [`crate::card::ManaExt`]): whether `id`,
     /// entering under `p`'s control, enters tapped.
     fn mana_ext_enters_tapped(&self, id: ObjId, p: PlayerId) -> bool {
+        if self.types_of(id).land && self.lands_enter_tapped_turn[p] == self.turn && self.turn > 0 {
+            return true; // Nahiri's Lithoforming: "Lands you control enter tapped this turn."
+        }
         let e = &self.def_of(id).mana_ext;
         let other_lands = self
             .permanents(p)
@@ -12599,6 +12886,11 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
+        if self.cast_guard && Game::begins_payment(action) {
+            self.cast_snapshot = None;
+            self.cast_snapshot = Some((Box::new(self.clone()), action));
+        }
         // In a free-cast window, casting works as it does with priority.
         let pending = match (self.pending, action) {
             (Pending::FreeCast(p), a) if a != Action::PassPriority => Pending::Priority(p),
@@ -12640,6 +12932,8 @@ impl Game {
             (Pending::Priority(p), Action::PassPriority) => self.pass(p),
             (Pending::Priority(p), Action::TapForMana(id, c)) => self.tap_for_mana(p, id, c),
             (Pending::Priority(p), Action::PlayLand(c)) => {
+                // Evercoat Ursine's window: the land play is the one card it allows.
+                let from_window = matches!(self.pending, Pending::FreeCast(_));
                 if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
@@ -12652,6 +12946,9 @@ impl Game {
                 self.passes = 0;
                 for q in 0..2 {
                     self.fire(q, When::PlayerPlaysLand, None); // Horn of Greed
+                }
+                if from_window {
+                    self.close_free_casts(); // the rest stay hidden away
                 }
                 // "As this land enters, choose a creature type" (Secluded Courtyard).
                 let options = if self.def_of(c).choose_creature_type {
@@ -12668,7 +12965,9 @@ impl Game {
                     // "As it enters, choose a color" (the Thriving lands).
                     self.ask(p, Decision::ChooseColor { card: c });
                 } else if options.is_empty() {
-                    self.give_priority(p);
+                    if !from_window {
+                        self.give_priority(p);
+                    }
                 } else {
                     self.ask(p, Decision::ChooseCreatureType { card: c, options });
                 }
@@ -12732,8 +13031,10 @@ impl Game {
             (Pending::Priority(p), Action::Loyalty(id, n)) => self.activate_loyalty(p, id, n),
             (Pending::DeclareAttackers(_), Action::AttackPlaneswalker(c, pw)) => {
                 self.attacking_planeswalker = true;
+                self.attacking_battle = self.types_of(pw).battle;
                 let declared = self.apply(Action::Attack(c));
                 self.attacking_planeswalker = false;
+                self.attacking_battle = false;
                 declared.expect("the attacker is legal");
                 self.combat
                     .as_mut()
@@ -12842,7 +13143,20 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
-                if crew > 0 && self.power(victim).max(0) < crew {
+                if a.tap_named_permanent.is_some() && a.tap_named_count > 1 {
+                    // The Cabbage Merchant: name the other Food(s) too.
+                    let need = a.tap_named_count;
+                    let chosen = vec![victim];
+                    self.ask(
+                        p,
+                        Decision::TapNamedForCost {
+                            source: id,
+                            n,
+                            chosen,
+                            need,
+                        },
+                    );
+                } else if crew > 0 && self.power(victim).max(0) < crew {
                     // Crew with more than one creature: pick the rest first (CR 702.122a).
                     let chosen = vec![victim];
                     self.ask(
@@ -13148,8 +13462,53 @@ impl Game {
             }
             (pending, action) => unreachable!("legal action {action:?} unhandled in {pending:?}"),
         }
+        if let Some(what) = self.pay_failed.take() {
+            return Ok(self.roll_back_cast(&what));
+        }
+        if !self.choosing.as_ref().is_some_and(|c| c.cast || c.pay.is_some()) {
+            self.cast_snapshot = None; // the cast or activation is paid for (or none began)
+        }
         self.settle();
         Ok(self.take_events())
+    }
+
+    /// Whether `action` begins casting a spell or activating an ability (which pay mana).
+    fn begins_payment(action: Action) -> bool {
+        matches!(
+            action,
+            Action::Activate(..)
+                | Action::ActivateWith(..)
+                | Action::ActivateX { .. }
+                | Action::Cast(_)
+                | Action::CastAlternative(_)
+                | Action::CastFlashback(_)
+                | Action::CastFromGraveyard(_)
+                | Action::CastFromGraveyardAs(..)
+                | Action::CastHarmonize(..)
+                | Action::CastKicked(_)
+                | Action::CastModal(..)
+                | Action::CastOmen(_)
+                | Action::CastWith(..)
+                | Action::CastX(..)
+        )
+    }
+
+    /// A guarded cast or activation couldn't pay its mana: the game goes back to just before it (the
+    /// card where it was, nothing paid), logged once, and that action isn't offered again this step.
+    fn roll_back_cast(&mut self, what: &str) -> Vec<Event> {
+        let (snap, action) = self
+            .cast_snapshot
+            .take()
+            .expect("a guarded payment has a snapshot");
+        eprintln!(
+            "bolt engine: {action:?} offered as legal but its mana can't be paid ({what}): rolled back"
+        );
+        *self = *snap;
+        self.cast_snapshot = None;
+        let (turn, step) = (self.turn, self.step);
+        self.failed_casts.retain(|f| (f.0, f.1) == (turn, step));
+        self.failed_casts.push((turn, step, action));
+        Vec::new()
     }
 
     fn after_keep(&mut self, p: PlayerId) {
@@ -13616,6 +13975,9 @@ impl Game {
             }
         }
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
+        if self.pay_failed.is_some() {
+            return; // unpayable: `apply` rolls the cast back
+        }
         if self.def_of(card).mana_ext.pay_x_life && item.x > 0 {
             self.lose_life(p, item.x as i32); // "As an additional cost ..., pay X life."
         }
@@ -13973,6 +14335,7 @@ impl Game {
             }
         }
         if noncreature && self.noncreature_casts[p] == (self.turn, 1) {
+            self.fire(p, When::YouCastFirstNoncreature, None);
             self.fire(opponent(p), When::OpponentCastsFirstNoncreature, None);
         }
         if self.types_of(card).legendary {
@@ -14139,6 +14502,13 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.extra.get_or_insert(card); // the spell (Metallurgic Summonings: its mana value)
             }
+            if self.obj(card).from_hand {
+                let before = self.triggered.len();
+                self.fire(p, When::YouCastInstantOrSorceryFromHand, None);
+                for t in &mut self.triggered[before..] {
+                    t.extra = Some(card); // Invocation of the Founders: "copy that spell"
+                }
+            }
             let earlier = self.instants_sorceries_cast[p];
             self.instants_sorceries_cast[p] += 1;
             let before = self.triggered.len();
@@ -14232,7 +14602,24 @@ impl Game {
         }
     }
 
-    /// The casts open in a free-cast window: spells only (no lands), any timing (CR 608.2g).
+    /// Whether `p` has a land play left this turn (CR 305.2: one, plus any extra land drops).
+    fn land_play_left(&self, p: PlayerId) -> bool {
+        let drops = 1
+            + self.extra_lands_this_turn[p]
+            + self
+                .permanents(p)
+                .map(|x| self.def_of(x).extra_land_drops)
+                .sum::<u8>()
+            + self
+                .battlefield
+                .iter()
+                .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
+                .count() as u8;
+        self.players[p].lands_played < drops
+    }
+
+    /// The casts open in a free-cast window: spells only, any timing (CR 608.2g); with
+    /// `free_casts_lands`, an exiled land too, as a land play on `p`'s turn (CR 305.2, 305.3).
     fn free_cast_actions(&self, p: PlayerId) -> Vec<Action> {
         let mut v = Vec::new();
         if self.cant_cast_now(p) {
@@ -14240,7 +14627,12 @@ impl Game {
         }
         // A one-spell window may also offer cards in hand or a graveyard (see `free_casts_one`).
         let one = self.free_casts_one;
-        let free_zone = |z: Zone| z == Zone::Exile || (one && matches!(z, Zone::Hand | Zone::Graveyard));
+        let lib = self.free_casts_from_library; // Descendants' Path
+        let free_zone = |z: Zone| {
+            z == Zone::Exile
+                || (one && matches!(z, Zone::Hand | Zone::Graveyard))
+                || (lib && z == Zone::Library)
+        };
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
         }
@@ -14249,7 +14641,19 @@ impl Game {
         }
         for &c in &self.free_casts {
             let def = self.def_of(c);
-            if !free_zone(self.obj(c).zone) || def.types.land || self.cast_zone_blocked(p, self.obj(c).zone) {
+            if def.types.land {
+                // Evercoat Ursine: a hidden land, played (not cast) with a land play left.
+                let zone = self.obj(c).zone;
+                if self.free_casts_lands && zone == Zone::Exile && p == self.active && self.land_play_left(p)
+                {
+                    v.push(Action::PlayLand(c));
+                }
+                continue;
+            }
+            if !free_zone(self.obj(c).zone)
+                || self.cast_zone_blocked(p, self.obj(c).zone)
+                || self.legendary_sorcery_blocked(p, c)
+            {
                 continue;
             }
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -14285,7 +14689,9 @@ impl Game {
         let to_hand = std::mem::take(&mut self.free_casts_to_hand);
         let to_bottom = std::mem::take(&mut self.free_casts_to_bottom);
         self.free_casts_one = false;
+        self.free_casts_lands = false;
         self.free_casts_max = 0;
+        self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         for c in std::mem::take(&mut self.free_casts_rest_to_graveyard) {
             if self.obj(c).zone == Zone::Exile {
                 self.move_to(c, Zone::Graveyard); // Epic Experiment: those not cast
@@ -14293,6 +14699,9 @@ impl Game {
         }
         for c in std::mem::take(&mut self.free_casts) {
             self.obj_mut(c).cast_free = false;
+            if self.obj(c).zone == Zone::Exile {
+                self.obj_mut(c).transformed = false; // a defeated Siege not cast: front face up
+            }
             if to_hand && self.obj(c).zone == Zone::Exile {
                 self.move_to(c, Zone::Hand); // Breaching Dragonstorm: "If you don't, put that card into your hand."
             }
@@ -14348,6 +14757,9 @@ impl Game {
                     }
                 }
                 self.pay_activation(c.item.controller, c.item.source, n, victim, c.item.x);
+                if self.pay_failed.is_some() {
+                    return; // unpayable: `apply` rolls it back
+                }
             }
             self.ward_check(&c.item);
             self.crime_check(&c.item);
@@ -15086,18 +15498,19 @@ impl Game {
     }
 
     fn add_counters(&mut self, id: ObjId, n: i32) {
-        if n <= 0 || self.obj(id).zone != Zone::Battlefield {
+        if n <= 0 || self.obj(id).zone != Zone::Battlefield || self.cant_have_counters(id) {
             return;
         }
-        let n = n * self.doubling(self.obj(id).controller);
-        // Hardened Scales: "that many plus one" on a creature you control.
-        let n = n + if self.types_of(id).creature {
+        // Replacements in the order the controller would pick (CR 616.1): Hardened Scales' "that
+        // many plus one" on a creature you control first, then each doubler.
+        let plus = if self.types_of(id).creature {
             self.permanents(self.obj(id).controller)
                 .filter(|&x| self.def_of(x).counters_plus_one && !self.lost_abilities(x))
                 .count() as i32
         } else {
             0
         };
+        let n = (n + plus) * self.doubling(self.obj(id).controller) * self.creature_counter_doubling(id);
         self.obj_mut(id).counters += n;
         let controller = self.obj(id).controller;
         self.counters_placed(controller, n);
@@ -15423,6 +15836,19 @@ impl Game {
             }
             Decision::ChooseEnterMode { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::Riot { .. } => vec![Action::Mode(0), Action::Mode(1)],
+            Decision::PayAnyAmountForTokens { max, .. } => (0..=*max).map(Action::Amount).collect(),
+            Decision::TapNamedForCost {
+                source, n, chosen, ..
+            } => {
+                let mut v: Vec<Action> = self
+                    .tap_named_options(p, *source, *n)
+                    .into_iter()
+                    .filter(|c| !chosen.contains(c))
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::Devour { card, .. } => {
                 let mut v: Vec<Action> = self
                     .creatures(p)
@@ -16122,6 +16548,22 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::SearchLibraryOrGraveyardInstantOrSorcery => {
+                let mut v: Vec<Action> = self
+                    .library_matches(p, SearchFor::InstantOrSorcery)
+                    .into_iter()
+                    .chain(
+                        self.players[p]
+                            .graveyard
+                            .iter()
+                            .copied()
+                            .filter(|&c| self.def_of(c).types.instant || self.def_of(c).types.sorcery),
+                    )
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::NameCardInLibrary { .. } => {
                 let mut seen: Vec<&str> = Vec::new();
                 let mut v = Vec::new();
@@ -16617,6 +17059,8 @@ impl Game {
             Decision::PatronOfChaosSacrifice { first, .. } => self.patron_of_chaos_actions(p, *first),
             Decision::ExileFromHandUntilSourceLeaves { victim, .. } => self.hand_link_actions(*victim),
             Decision::MayPutExiledLandOntoBattlefield { .. } => vec![Action::Yes, Action::No],
+            Decision::VividExile { cards, colors } => self.vivid_exile_actions(cards, colors),
+            Decision::VividColor { colors, card, .. } => self.vivid_color_actions(*card, colors),
             Decision::SacrificeNontokenCreatureOrPlaneswalker => self
                 .nontoken_creature_or_planeswalker_options(p)
                 .into_iter()
@@ -16832,6 +17276,38 @@ impl Game {
             }
             return;
         }
+        if let Decision::TapNamedForCost {
+            source,
+            n,
+            mut chosen,
+            need,
+        } = d.clone()
+        {
+            match a {
+                Action::Pick(x) => {
+                    chosen.push(x);
+                    if chosen.len() < need as usize {
+                        self.ask(
+                            p,
+                            Decision::TapNamedForCost {
+                                source,
+                                n,
+                                chosen,
+                                need,
+                            },
+                        );
+                    } else {
+                        // The first is the activation's victim (tapped as it's paid); tap the rest now.
+                        for &c in &chosen[1..] {
+                            self.become_tapped(c);
+                        }
+                        self.activate(p, source, n, Some(chosen[0]));
+                    }
+                }
+                _ => self.give_priority(p), // cancelled: nothing was tapped
+            }
+            return;
+        }
         if let Decision::SacrificeCreaturesForCost {
             source,
             n,
@@ -16979,6 +17455,38 @@ impl Game {
             self.give_priority(then);
             return;
         }
+        if let Decision::PayAnyAmountForTokens {
+            player,
+            def,
+            mut paid,
+            ..
+        } = d.clone()
+        {
+            if let Action::Amount(x) = a {
+                if x > 0 {
+                    let cost = ManaCost {
+                        generic: x,
+                        ..ManaCost::default()
+                    };
+                    self.pay_mana(player, &cost, None);
+                }
+                paid.push((player, x));
+                if paid.len() < 2 {
+                    self.ask_pay_any_amount(opponent(player), def, paid);
+                    return;
+                }
+                // "Then each player creates" that many tokens.
+                for (q, n) in paid {
+                    for _ in 0..n {
+                        self.create_token(q, def);
+                    }
+                }
+                if self.decision.is_none() {
+                    self.continue_resolving();
+                }
+                return;
+            }
+        }
         if let Decision::Devour { card, n } = d {
             if let Action::Pick(x) = a {
                 if self.obj(x).zone == Zone::Battlefield {
@@ -17075,6 +17583,16 @@ impl Game {
                 self.sacrificed(c, p);
             }
             (Decision::SacrificeNontokenCreatureOrLoseLife { life }, _) => self.lose_life(p, life),
+            (Decision::SearchLibraryOrGraveyardInstantOrSorcery, Action::Pick(c)) => {
+                let from_library = self.obj(c).zone == Zone::Library;
+                self.move_to(c, Zone::Hand);
+                if from_library {
+                    self.finish_search(p, SearchTo::Hand, Some(c));
+                }
+            }
+            (Decision::SearchLibraryOrGraveyardInstantOrSorcery, _) => {
+                self.finish_search(p, SearchTo::Hand, None); // searched the library, found nothing
+            }
             (Decision::MayTapElseOpponentToken { card, .. }, Action::Yes) => {
                 if self.obj(card).zone == Zone::Battlefield {
                     self.obj_mut(card).tapped = true;
@@ -17271,6 +17789,13 @@ impl Game {
                         }
                         LookTo::BattlefieldAttackingReturnAtEndOfCombat => {
                             self.put_attacking_until_end_of_combat(c, p)
+                        }
+                        LookTo::BattlefieldThreeCountersIfMvAtMost3 => {
+                            let small = self.def_of(c).cost.mana_value() <= 3;
+                            self.move_to(c, Zone::Battlefield);
+                            if small {
+                                self.add_counters(c, 3);
+                            }
                         }
                         LookTo::Top => {
                             let lib = &mut self.players[p].library;
@@ -18660,6 +19185,12 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
+            (Decision::VividExile { cards, colors }, a) => self.vivid_exile_decide(p, cards, colors, a),
+            (Decision::VividColor { cards, colors, .. }, Action::Mode(i)) => {
+                let mut colors = colors;
+                colors[i as usize % 5] = false;
+                self.vivid_next(p, cards, colors);
+            }
             (Decision::MayPutExiledLandOntoBattlefield { card }, a) => {
                 if a == Action::Yes && self.obj(card).zone == Zone::Exile {
                     self.obj_mut(card).controller = p;
@@ -19789,6 +20320,13 @@ impl Game {
                 } else {
                     self.fabricate_servos(item.controller, n, servo); // CR 702.123b
                 }
+            }
+            Effect::YourLandsEnterTappedThisTurn => {
+                self.lands_enter_tapped_turn[item.controller] = self.turn;
+            }
+            Effect::EachPlayerMayPayAnyManaForTokens { def } => {
+                let first = self.active;
+                self.ask_pay_any_amount(first, def, Vec::new());
             }
             Effect::AddSpellManaUntilEotPerAttackingPower => {
                 let p = item.controller;
@@ -27891,6 +28429,37 @@ impl Game {
                     self.deal_damage(src, target, mv);
                 }
             }
+            Effect::ExileSelfCastTransformed => {
+                // A defeated Siege: exile it, then its controller may cast it transformed free.
+                let alive = self.obj(src).zone == Zone::Battlefield
+                    && item.source_zcc.is_none_or(|z| z == self.obj(src).zcc);
+                if alive {
+                    let p = item.controller;
+                    self.move_to(src, Zone::Exile);
+                    if self.obj(src).zone == Zone::Exile && self.defs[self.obj(src).def].back.is_some() {
+                        let o = self.obj_mut(src);
+                        o.transformed = true; // cast transformed: its back face
+                        o.cast_free = true;
+                        self.free_casts.push(src);
+                        self.free_caster = p;
+                    }
+                }
+            }
+            Effect::SearchLibraryOrGraveyardInstantOrSorcery => {
+                self.ask(
+                    item.controller,
+                    Decision::SearchLibraryOrGraveyardInstantOrSorcery,
+                );
+            }
+            Effect::CreateTokensPerTokenCreatedThisTurn { def } => {
+                let p = item.controller;
+                let (t, n) = self.tokens_created_count[p];
+                if t == self.turn {
+                    for _ in 0..n {
+                        self.create_token(p, def);
+                    }
+                }
+            }
             Effect::DiscoverSourceToughness => {
                 let t = if self.obj(src).zone == Zone::Battlefield {
                     self.toughness(src)
@@ -28215,6 +28784,14 @@ impl Game {
                     .collect();
                 for c in all {
                     self.destroy(c);
+                }
+            }
+            Effect::ExileAllNonlandNonlegendary => {
+                for x in self.battlefield.clone() {
+                    let t = self.types_of(x);
+                    if self.obj(x).zone == Zone::Battlefield && !t.land && !t.legendary {
+                        self.move_to(x, Zone::Exile);
+                    }
                 }
             }
             Effect::ExileAllPermanents => {
@@ -28572,6 +29149,30 @@ impl Game {
                 }
             }
             Effect::HideawayAnother(n) => self.hideaway_another(src, item.controller, n),
+            Effect::OpponentGainsControlOfSource => self.give_source_to_opponent(src, item.controller),
+            Effect::BecomeMonarch => self.monarch = Some((item.controller, src)),
+            Effect::VividRevealExileByColor => self.vivid_reveal(item.controller),
+            Effect::RevealTopCastFreeIfSharesCreatureType => self.descendants_path(item.controller),
+            Effect::CopyTokensEnteredThisTurnIfBlessing => {
+                self.copy_tokens_entered_this_turn(item.controller)
+            }
+            Effect::TappedTokenCopiesOfBatch => {
+                let batch = self.token_batch(item);
+                self.tapped_token_copies(item.controller, batch);
+            }
+            Effect::YourNonlandPermanentsBecomeCopyOf(slot) => {
+                if let Some(t) = Game::slot_object(item, legal, slot) {
+                    self.nonland_permanents_become_copy(item.controller, t);
+                }
+            }
+            Effect::BecomeMonarchOnCombatDamageThisTurn => {
+                self.monarch_on_combat_damage[item.controller] = Some((self.turn, src))
+            }
+            Effect::CreateTokenIfMonarchElse { monarch, other } => {
+                let mine = self.monarch.is_some_and(|(q, _)| q == item.controller);
+                self.create_token(item.controller, if mine { monarch } else { other });
+            }
+
             Effect::CountersOnAttachedBySubtype { n, subtype, n_if } => {
                 self.counters_on_attached_by_subtype(src, n, subtype, n_if)
             }
@@ -29063,6 +29664,19 @@ impl Game {
     }
 
     /// How many times over tokens and counters for `p` are made: 2 per Doubling Season.
+    /// The Earth Crystal: 2 for each one its controller controls if `id` is a creature they
+    /// control, else 1 (+1/+1 counters only).
+    fn creature_counter_doubling(&self, id: ObjId) -> i32 {
+        if !self.types_of(id).creature {
+            return 1;
+        }
+        let n = self
+            .permanents(self.obj(id).controller)
+            .filter(|&x| self.def_of(x).doubles_plus_counters_on_your_creatures && !self.lost_abilities(x))
+            .count();
+        1 << n.min(10)
+    }
+
     fn doubling(&self, p: PlayerId) -> i32 {
         let n = self
             .permanents(p)
@@ -29517,6 +30131,7 @@ impl Game {
         self.turn += 1;
         // CR 500.7: an extra turn is inserted; afterward the normal order resumes with the player
         // who would have been next (an opponent's gifted turn doesn't replace their own).
+        self.in_extra_turn = !self.extra_turns.is_empty();
         self.active = match self.extra_turns.pop() {
             Some(q) => {
                 let normal = opponent(self.active);
@@ -29769,8 +30384,9 @@ impl Game {
                 self.give_priority(a);
             }
             Step::End => {
-                // Ilharg: "Return that creature to your hand at the beginning of the next end step."
-                // Warp: exiled at the beginning of the next end step; its owner may cast it from exile.
+                self.monarch_end_step(); // the monarch draws (CR 724.2), game/zones.rs
+                                         // Ilharg: "Return that creature to your hand at the beginning of the next end step."
+                                         // Warp: exiled at the beginning of the next end step; its owner may cast it from exile.
                 let warped: Vec<ObjId> = self
                     .battlefield
                     .iter()
@@ -30937,6 +31553,16 @@ impl Game {
                     }
                 }
             }
+            Target::Object(id) if self.types_of(id).battle && !self.types_of(id).creature => {
+                // CR 120.3: damage to a battle removes that many defense counters; removing the
+                // last one defeats it (a Siege's "When it's defeated").
+                let before = self.obj(id).defense;
+                let after = (before - amount.max(0)).max(0);
+                self.obj_mut(id).defense = after;
+                if before > 0 && after == 0 {
+                    self.fire_source(id, When::BattleDefeated);
+                }
+            }
             Target::Object(id) if self.types_of(id).planeswalker && !self.types_of(id).creature => {
                 self.obj_mut(id).loyalty -= amount; // CR 120.3c
             }
@@ -31111,6 +31737,21 @@ impl Game {
                     .copied()
                     .filter(|&w| self.types_of(w).planeswalker && self.obj(w).loyalty <= 0),
             );
+            // CR 704.5v: a battle with no defense goes to the graveyard, unless an ability of it
+            // has triggered and not yet left the stack (a Siege's defeat trigger).
+            for &id in &self.battlefield {
+                if self.types_of(id).battle && !self.types_of(id).creature && self.obj(id).defense <= 0 {
+                    let waiting = self
+                        .items
+                        .iter()
+                        .chain(self.triggered.iter())
+                        .any(|i| i.source == id && matches!(i.kind, StackKind::Trigger(_)));
+                    let resolving = self.resolving.as_ref().is_some_and(|r| r.item.source == id);
+                    if !waiting && !resolving {
+                        dies.push(id);
+                    }
+                }
+            }
             // CR 704.5m-n: an Aura attached to nothing legal goes to the graveyard; an Equipment
             // becomes unattached.
             for &id in &self.battlefield.clone() {

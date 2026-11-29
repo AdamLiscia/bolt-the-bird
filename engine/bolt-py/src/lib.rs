@@ -342,6 +342,18 @@ impl Game {
         })
     }
 
+    /// Whether a cast or activation whose mana turns out to be unpayable is rolled back (on by
+    /// default) instead of raising. Each guarded cast or activation copies the game once.
+    #[getter]
+    fn get_cast_guard(&self) -> bool {
+        self.g.cast_guard
+    }
+
+    #[setter]
+    fn set_cast_guard(&mut self, on: bool) {
+        self.g.cast_guard = on;
+    }
+
     /// Why the engine ended the game itself (a loop cap tripped; the result is a draw), or None.
     #[getter]
     fn end_reason(&self) -> Option<&'static str> {
@@ -761,6 +773,8 @@ impl Game {
         d.set_item("commanders", commanders)?;
         // Each player's starting life total (20, or 40 in Commander): the network scales life by it.
         d.set_item("starting_life", g.starting_life)?;
+        // The monarch (CR 724): a seat, or None.
+        d.set_item("monarch", g.monarch.map(|(p, _)| p))?;
         let field = PyList::empty(py);
         for &c in &g.battlefield {
             let o = g.obj(c);
@@ -780,6 +794,10 @@ impl Game {
             e.set_item("damage", o.damage)?;
             e.set_item("counters", o.counters)?;
             e.set_item("loyalty", o.loyalty)?;
+            // A battle (CR 310): its defense counters and its protector (None if not a battle).
+            e.set_item("battle", t.battle)?;
+            e.set_item("defense", if t.battle { o.defense } else { 0 })?;
+            e.set_item("protector", g.battle_protector(c))?;
             e.set_item("attached_to", o.attached_to.map(|(a, _)| id(a)))?;
             e.set_item("entered_turn", o.since_turn)?;
             // A transformed double-faced permanent shows its back face (`card` stays the card).
