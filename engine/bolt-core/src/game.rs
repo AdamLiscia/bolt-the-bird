@@ -2838,6 +2838,18 @@ impl Game {
             || self.mode_chosen_ever(source, m)
     }
 
+    /// Olivia's Attendants: `source` dealt `amount` damage (one event, or a combat damage step).
+    fn fire_deals_damage_amount(&mut self, source: ObjId, amount: i32) {
+        if self.obj(source).zone != Zone::Battlefield {
+            return;
+        }
+        let before = self.triggered.len();
+        self.fire_source(source, When::DealsDamageAmount);
+        for t in &mut self.triggered[before..] {
+            t.amount = amount;
+        }
+    }
+
     /// Treasure Nabber: an artifact was tapped for mana; its controller's opponent's "whenever an
     /// opponent taps an artifact for mana" triggers, with the artifact as the triggering object.
     fn fire_opponent_taps_artifact_for_mana(&mut self, id: ObjId) {
@@ -25988,6 +26000,19 @@ impl Game {
                     });
                 }
             }
+            Effect::DoubleLifeOfAttachedController => {
+                if let Some((c, zcc)) = self.obj(src).attached_to {
+                    if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Battlefield {
+                        let p = self.obj(c).controller;
+                        let life = self.players[p].life;
+                        if life > 0 {
+                            self.gain_life(p, life);
+                        } else if life < 0 {
+                            self.lose_life(p, -life);
+                        }
+                    }
+                }
+            }
             Effect::DrawPerCardYouDiscardedThisTurn => {
                 let p = item.controller;
                 let (t, n) = self.discarded_turn[p];
@@ -31073,6 +31098,21 @@ impl Game {
                 self.fire_source(source, When::DealsDamageToOneOrMoreCreatures);
             }
         }
+        // Olivia's Attendants: "Whenever this creature deals damage", once for the step.
+        let mut dealt: Vec<(ObjId, i32)> = Vec::new();
+        for e in &self.events[events_before..] {
+            if let Event::Damage { source, amount, .. } = *e {
+                if amount > 0 {
+                    match dealt.iter_mut().find(|d| d.0 == source) {
+                        Some(d) => d.1 += amount,
+                        None => dealt.push((source, amount)),
+                    }
+                }
+            }
+        }
+        for (source, amount) in dealt {
+            self.fire_deals_damage_amount(source, amount);
+        }
         // "Whenever a creature you control deals combat damage during your turn": once per creature
         // per step, with the total it dealt (CR 510.3a).
         let active = self.active;
@@ -31160,11 +31200,14 @@ impl Game {
                 }
             }
         }
-        for &(a, _) in &hit_player {
+        for &(a, amount) in &hit_player {
             let controller = self.obj(a).controller;
             let before = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayerIt, None);
             self.fill_triggering(before, a); // "that creature"
+            for t in &mut self.triggered[before..] {
+                t.amount = amount; // "that many" (Necropolis Regent)
+            }
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayer, None);
             if self.is_token(a) {
                 self.fire(controller, When::YourCreatureTokenDealsCombatDamageToPlayer, None);
@@ -31770,6 +31813,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if amount > 0 && !self.in_combat_damage {
+            self.fire_deals_damage_amount(source, amount);
         }
         if let Target::Object(id) = target {
             // Briarbridge Patrol, outside combat (combat damage is batched in `combat_damage`).

@@ -172,6 +172,38 @@ pub fn script(name: &str) -> Option<Script> {
         "Change of Fortune" => s(&["Discard your hand, then draw a card for each card you've discarded this turn."], |d, _| {
             spell(d, vec![], vec![Effect::YouDiscardHand, Effect::DrawPerCardYouDiscardedThisTurn]);
         }),
+        // ---- round 8: Bruna and Olivia (DonSpider) ----
+        "Dragon Mage" => s(
+            &["Whenever this creature deals combat damage to a player, each player discards their hand, then draws seven cards."],
+            |d, _| on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::EachPlayerDiscardsHandThenDraws(7)]),
+        ),
+        "Necropolis Regent" => s(
+            &["Whenever a creature you control deals combat damage to a player, put that many +1/+1 counters on it."],
+            |d, _| {
+                let it = Filter { triggering: true, ..YOUR_CREATURE };
+                on(d, When::YourCreatureDealsCombatDamageToPlayerIt, vec![it], vec![Effect::CountersAmount(0)]);
+            },
+        ),
+        "Celestial Mantle" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature gets +3/+3.",
+                "Whenever enchanted creature deals combat damage to a player, double its controller's life total.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 3, 3, Keywords::NONE);
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![Effect::DoubleLifeOfAttachedController]);
+            },
+        ),
+        "Olivia's Attendants" => s(
+            &["Whenever this creature deals damage, create that many Blood tokens.", "{2}{R}: This creature deals 1 damage to any target."],
+            |d, t| {
+                on(d, When::DealsDamageAmount, vec![], vec![Effect::CreateTokensAmount { def: t.blood }]);
+                activated(d, "{2}{R}", false, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -2854,4 +2886,8 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Caretaker's Talent",
     "Treasure Nabber",
     "Change of Fortune",
+    "Dragon Mage",
+    "Necropolis Regent",
+    "Celestial Mantle",
+    "Olivia's Attendants",
 ];

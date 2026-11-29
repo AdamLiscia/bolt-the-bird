@@ -3425,3 +3425,34 @@ fn discarded_turn_counts_this_turns_discards_only() {
     play(&mut g, b, false, &[], &[]);
     assert_eq!(g.discarded_turn[0], (g.turn, n + 1), "added to this turn's count");
 }
+
+#[test]
+fn deals_damage_amount_fires_once_for_a_combat_damage_step_with_the_total() {
+    let mut g = game_with(|d| {
+        let angel = cid("Serra Angel");
+        d[angel]
+            .triggers
+            .push(trigger(When::DealsDamageAmount, None, vec![Effect::DrawAmount]));
+    });
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
+    g.start_turn(5, 0);
+    while g.pending != bolt_core::Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(angel));
+    act(&mut g, Action::FinishAttacks);
+    let n = g.players[0].hand.len();
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            legal[0]
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 36);
+    assert_eq!(g.players[0].hand.len(), n + 4, "that many: 4");
+}

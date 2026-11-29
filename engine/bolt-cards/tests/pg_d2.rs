@@ -5499,3 +5499,73 @@ fn change_of_fortune_draws_for_every_card_discarded_this_turn() {
     );
     assert_eq!(g.players[0].library.len(), lib - held.len() - 2);
 }
+
+// ---- round 8, batch 3: Bruna and Olivia ----
+
+/// Attacks with `attackers` on turn 5, no blocks, through combat damage to the second main phase.
+fn hit(g: &mut Game, attackers: &[ObjId]) {
+    attack(g, attackers);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            legal[0]
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn dragon_mage_wheels_both_players_for_seven() {
+    let mut g = table();
+    let m = put(&mut g, 0, "Dragon Mage");
+    let theirs = g.players[1].hand.clone();
+    hit(&mut g, &[m]);
+    assert_eq!(g.players[1].life, 35);
+    assert_eq!(g.players[0].hand.len(), 7);
+    assert_eq!(g.players[1].hand.len(), 7);
+    assert!(
+        theirs.iter().all(|&c| g.obj(c).zone == Zone::Graveyard),
+        "their hand discarded"
+    );
+}
+
+#[test]
+fn necropolis_regent_puts_that_many_counters_on_each_creature_that_connected() {
+    let mut g = table();
+    put(&mut g, 0, "Necropolis Regent");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let angel = put(&mut g, 0, "Serra Angel");
+    hit(&mut g, &[lions, angel]);
+    assert_eq!(g.obj(lions).counters, 2);
+    assert_eq!(g.obj(angel).counters, 4);
+}
+
+#[test]
+fn celestial_mantle_pumps_and_doubles_life_on_combat_damage() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let mantle = hand(&mut g, 0, "Celestial Mantle");
+    play(&mut g, mantle, false, &[Target::Object(lions)], &[]);
+    assert_eq!((g.power(lions), g.toughness(lions)), (5, 4));
+    hit(&mut g, &[lions]);
+    assert_eq!(g.players[1].life, 35);
+    assert_eq!(g.players[0].life, 80, "doubled");
+}
+
+#[test]
+fn olivias_attendants_makes_blood_for_each_damage_it_deals() {
+    let mut g = table();
+    let o = put(&mut g, 0, "Olivia's Attendants");
+    act(&mut g, Action::Activate(o, 0));
+    act(&mut g, Action::Target(Target::Player(1)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, 39);
+    assert_eq!(tokens(&g, 0, "Blood").len(), 1, "1 damage, 1 Blood");
+    hit(&mut g, &[o]);
+    assert_eq!(g.players[1].life, 33);
+    assert_eq!(tokens(&g, 0, "Blood").len(), 7, "6 more");
+}

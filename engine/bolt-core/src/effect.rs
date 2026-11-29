@@ -3318,6 +3318,10 @@ pub enum Effect {
     /// You draw a card for each card you've discarded this turn (`Game::discarded_turn`; Change of
     /// Fortune, after `YouDiscardHand`).
     DrawPerCardYouDiscardedThisTurn,
+    /// Double the life total of the controller of the creature the source is attached to
+    /// (Celestial Mantle: "double its controller's life total"; CR 107.1b: gain or lose the
+    /// difference).
+    DoubleLifeOfAttachedController,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4514,6 +4518,9 @@ pub enum When {
     /// "Whenever an opponent taps an artifact for mana" (Treasure Nabber): fired for the tapper's
     /// opponent, once per tap, with the artifact in slot 0 (a `triggering` filter) and as `extra`.
     OpponentTapsArtifactForMana,
+    /// "Whenever this creature deals damage" (Olivia's Attendants), to anything, combat or not:
+    /// once per damage event (once for a combat damage step), with the damage dealt as the amount.
+    DealsDamageAmount,
 }
 
 #[derive(Clone, Debug, PartialEq)]
