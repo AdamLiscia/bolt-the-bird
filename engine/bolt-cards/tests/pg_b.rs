@@ -4936,7 +4936,8 @@ fn soul_shatter_takes_the_greatest_mana_value() {
     let elves = put(&mut g, 1, "Llanowar Elves");
     let champ = put(&mut g, 1, "Setessan Champion");
     let c = hand(&mut g, 0, "Soul Shatter");
-    play(&mut g, c, false, &[], &[]);
+    // d3's effect asks the opponent even with one creature of the greatest mana value.
+    play(&mut g, c, false, &[], &[Action::Pick(champ)]);
     assert_eq!(
         (g.obj(elves).zone, g.obj(champ).zone),
         (Zone::Battlefield, Zone::Graveyard)
@@ -5270,23 +5271,26 @@ fn oath_of_teferi_flickers_a_permanent_until_the_end_step() {
 fn oath_of_teferi_lets_a_planeswalker_activate_twice_a_turn() {
     for oath in [false, true] {
         let mut g = table();
-        let jace = put(&mut g, 0, "Jace Beleren");
-        g.objects[jace.0 as usize].loyalty = 3;
+        let ugin = put(&mut g, 0, "Ugin, the Spirit Dragon");
+        g.objects[ugin.0 as usize].loyalty = 7;
         if oath {
             put(&mut g, 0, "Oath of Teferi");
         }
-        act(&mut g, Action::Loyalty(jace, 0)); // +2: each player draws a card
+        // +2: Ugin deals 3 damage to any target.
+        act(&mut g, Action::Loyalty(ugin, 0));
+        act(&mut g, Action::Target(Target::Player(1)));
         resolve_all(&mut g, &[]);
-        let again = g.legal_actions().contains(&Action::Loyalty(jace, 0));
+        let again = g.legal_actions().contains(&Action::Loyalty(ugin, 0));
         assert_eq!(again, oath, "a second activation only with the Oath");
         if oath {
-            act(&mut g, Action::Loyalty(jace, 0));
+            act(&mut g, Action::Loyalty(ugin, 0));
+            act(&mut g, Action::Target(Target::Player(1)));
             resolve_all(&mut g, &[]);
             assert!(
-                !g.legal_actions().contains(&Action::Loyalty(jace, 0)),
+                !g.legal_actions().contains(&Action::Loyalty(ugin, 0)),
                 "not a third"
             );
-            assert_eq!(g.obj(jace).loyalty, 7);
+            assert_eq!(g.obj(ugin).loyalty, 11);
         }
     }
 }
