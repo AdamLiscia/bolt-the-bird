@@ -229,6 +229,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--kl-final", type=float, default=0.005)
     ap.add_argument("--kl-iters", type=int, default=100)
     ap.add_argument("--value-coef", type=float, default=0.5)
+    ap.add_argument("--ent-coef", type=float, default=0.0,
+                    help="entropy bonus on the policy loss (0 = none): keeps the policy from sharpening too far")  # fmt: skip
     ap.add_argument("--lam", type=float, default=1.0, help="GAE lambda: 1 = result minus value; lower = per-step")
     ap.add_argument("--past-every", type=int, default=10)
     ap.add_argument("--eval-every", type=int, default=10)
@@ -439,7 +441,18 @@ def main():
                     return stop_now()
                 idx = np.sort(perm[s : s + a.batch])
                 st = ppo_step(
-                    net, ref, opt, arr, idx, adv[idx], a.clip, kl_coef, a.value_coef, ret=ret[idx], on_bad=dump_bad
+                    net,
+                    ref,
+                    opt,
+                    arr,
+                    idx,
+                    adv[idx],
+                    a.clip,
+                    kl_coef,
+                    a.value_coef,
+                    ret=ret[idx],
+                    on_bad=dump_bad,
+                    ent_coef=a.ent_coef,
                 )
                 skipped += st["bad_groups"] + st["bad_grad"]
                 if skipped > 3:
