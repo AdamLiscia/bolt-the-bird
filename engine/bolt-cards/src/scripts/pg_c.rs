@@ -2664,6 +2664,74 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{4}{G/W}{G/W}", true, vec![], vec![Effect::CopyEachCreatureTokenYouControl]);
             },
         ),
+        "Eerie Interlude" => s(
+            &["Exile any number of target creatures you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step."],
+            |d, _| {
+                // "Any number": ten optional slots of one target word (CR 115.3), each flickered.
+                let slots = 10u8;
+                let mut ability = Ability::new(vec![YOUR_CREATURE; slots as usize], (0..slots).map(Effect::Flicker).collect());
+                ability.min_targets = Some(0);
+                d.spell = Some(ability);
+            },
+        ),
+        "Bonehoard Dracosaur" => s(
+            &[
+                "Flying, first strike",
+                "At the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::FIRST_STRIKE);
+                let dig = Effect::ExileTopPlayableThisTurnTokensByType { n: 2, land: t.dinosaur_3_1_red, nonland: t.treasure };
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![dig]);
+            },
+        ),
+        "Ixhel, Scion of Atraxa" => s(
+            &[
+                "Flying, vigilance, toxic 2",
+                "Corrupted — At the beginning of your end step, each opponent who has three or more poison counters exiles the top card of their library face down. You may look at and play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast those spells.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::VIGILANCE);
+                d.toxic = 2;
+                // Looking at them is information only.
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::CorruptedOpponentExilesTopFaceDownPlayable]);
+            },
+        ),
+        "Aftermath Analyst" => s(
+            &[
+                "When this creature enters, mill three cards.",
+                "{3}{G}, Sacrifice this creature: Return all land cards from your graveyard to the battlefield tapped.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
+                let n = activated(d, "{3}{G}", false, vec![], vec![Effect::ReturnLandsFromGraveyardTapped]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Phyrexian Delver" => s(
+            &["When this creature enters, return target creature card from your graveyard to the battlefield. You lose life equal to that card's mana value."],
+            |d, _| {
+                // The life loss reads the card before it moves (`LoseLifeSlotManaValue`).
+                on(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::LoseLifeSlotManaValue(0), Effect::Reanimate(0)]);
+            },
+        ),
+        "Unearth" => s(&["Return target creature card with mana value 3 or less from your graveyard to the battlefield.", "Cycling {2}"], |d, _| {
+            let card = Filter { max_mana_value: Some(3), ..graveyard_cards(true, Controller::You) };
+            spell(d, vec![card], vec![Effect::Reanimate(0)]);
+            cycling(d, "{2}");
+        }),
+        "Morcant's Loyalist" => s(
+            &["Other Elves you control get +1/+1.", "When this creature dies, return another target Elf card from your graveyard to your hand."],
+            |d, _| {
+                lord(d, "Elf");
+                let elf = Filter { subtype: Some("Elf"), other: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::Dies, vec![elf], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Phyrexian Reclamation" => s(&["{1}{B}, Pay 2 life: Return target creature card from your graveyard to your hand."], |d, _| {
+            let n = activated(d, "{1}{B}", false, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+            d.activated[n].life = 2;
+        }),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3043,5 +3111,13 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Essence Flux",
     "Humble Defector",
     "Rhys the Redeemed",
+    "Eerie Interlude",
+    "Bonehoard Dracosaur",
+    "Ixhel, Scion of Atraxa",
+    "Aftermath Analyst",
+    "Phyrexian Delver",
+    "Unearth",
+    "Morcant's Loyalist",
+    "Phyrexian Reclamation",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

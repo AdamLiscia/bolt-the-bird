@@ -1449,4 +1449,57 @@ impl Game {
             }
         }
     }
+
+    /// Bonehoard Dracosaur: the top `n` cards playable this turn, then a `land` token if one was a
+    /// land and a `nonland` token if one wasn't.
+    pub(super) fn exile_top_playable_tokens_by_type(
+        &mut self,
+        p: PlayerId,
+        n: u8,
+        land: usize,
+        nonland: usize,
+    ) {
+        let turn = self.turn;
+        let (mut lands, mut others) = (false, false);
+        for _ in 0..n {
+            let Some(&c) = self.players[p].library.last() else {
+                break;
+            };
+            self.move_to(c, Zone::Exile);
+            if self.obj(c).zone == Zone::Exile {
+                self.obj_mut(c).playable = Some((p, turn));
+                if self.def_of(c).types.land {
+                    lands = true;
+                } else {
+                    others = true;
+                }
+            }
+        }
+        if lands {
+            self.create_token(p, land);
+        }
+        if others {
+            self.create_token(p, nonland);
+        }
+    }
+
+    /// Ixhel: an opponent with three or more poison counters exiles their top card face down; `p`
+    /// may play it while it remains exiled, with mana of any color.
+    pub(super) fn corrupted_face_down_playable(&mut self, p: PlayerId) {
+        let q = opponent(p);
+        if self.players[q].poison < 3 {
+            return;
+        }
+        let Some(&c) = self.players[q].library.last() else {
+            return;
+        };
+        self.move_to(c, Zone::Exile);
+        if self.obj(c).zone == Zone::Exile {
+            let zcc = self.obj(c).zcc;
+            self.face_down_exiled.push((c, zcc));
+            let o = self.obj_mut(c);
+            o.playable = Some((p, u32::MAX));
+            o.any_color_mana = true;
+        }
+    }
 }
