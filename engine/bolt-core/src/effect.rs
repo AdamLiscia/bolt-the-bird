@@ -3330,6 +3330,9 @@ pub enum Effect {
     /// the beginning of the next end step. The player picks it
     /// (`Decision::ExiledWithToBattlefieldFinality`).
     ExiledWithSourceCreatureToBattlefieldFinality,
+    /// Counter the triggering spell (the trigger's `extra`) if no mana was spent to cast it
+    /// (`Object::mana_spent`; Lavinia, Azorius Renegade).
+    CounterTriggeringSpellIfNoManaSpent,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

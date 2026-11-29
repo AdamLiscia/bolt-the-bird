@@ -261,6 +261,16 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::PlusCountersPutOnThis, vec![], vec![Effect::ExiledWithSourceCreatureToBattlefieldFinality]);
             },
         ),
+        "Lavinia, Azorius Renegade" => s(
+            &[
+                "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls.",
+                "Whenever an opponent casts a spell, if no mana was spent to cast it, counter that spell.",
+            ],
+            |d, _| {
+                d.opponents_noncreature_mv_at_most_lands = true;
+                on(d, When::OpponentCasts, vec![], vec![Effect::CounterTriggeringSpellIfNoManaSpent]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -2951,4 +2961,5 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Archaeomancer's Map",
     "Invasion of Theros // Ephara, Ever-Sheltering",
     "Emperor of Bones",
+    "Lavinia, Azorius Renegade",
 ];

@@ -8874,6 +8874,15 @@ impl Game {
         {
             return Vec::new();
         }
+        // Lavinia: an opponent's noncreature spells with mana value above their land count.
+        if !def.types.creature
+            && self
+                .permanents(opponent(p))
+                .any(|x| self.def_of(x).opponents_noncreature_mv_at_most_lands && !self.lost_abilities(x))
+            && def.cost.mana_value() as usize > self.permanents(p).filter(|&x| self.types_of(x).land).count()
+        {
+            return Vec::new();
+        }
         if def.mana_ext.pay_x_life && !from_graveyard {
             // "Pay X life": X is chosen as it's cast, up to your life total (CR 119.4).
             let max = self.players[p].life.clamp(0, 30) as u8;
@@ -14238,7 +14247,11 @@ impl Game {
         if p != self.active {
             self.fire(p, When::YouCastOnOpponentsTurn, None);
         }
+        let before = self.triggered.len();
         self.fire(opponent(p), When::OpponentCasts, None);
+        for t in &mut self.triggered[before..] {
+            t.extra = t.extra.or(Some(card)); // "that spell" (Lavinia)
+        }
         if noncreature {
             // Uncover the Moon-Letters: X is the mana spent to cast it.
             let before = self.triggered.len();
@@ -26030,6 +26043,20 @@ impl Game {
                         keywords: Keywords::NONE,
                         dies: None,
                     });
+                }
+            }
+            Effect::CounterTriggeringSpellIfNoManaSpent => {
+                if let Some(id) = item.extra {
+                    if let Some(pos) = self
+                        .items
+                        .iter()
+                        .position(|i| i.kind == StackKind::Spell && i.source == id)
+                    {
+                        if self.obj(id).mana_spent == 0 && !self.uncounterable(id) {
+                            let countered = self.items.remove(pos);
+                            self.leave_stack(id, countered.flashback);
+                        }
+                    }
                 }
             }
             Effect::ExiledWithSourceCreatureToBattlefieldFinality => {

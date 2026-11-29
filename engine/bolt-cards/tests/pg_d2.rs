@@ -5717,3 +5717,28 @@ fn emperor_of_bones_exiles_then_reanimates_with_finality_haste_and_end_step_sacr
     to_end_step(&mut g);
     assert_eq!(g.obj(angel).zone, Zone::Exile, "sacrificed; finality exiles it");
 }
+
+#[test]
+fn lavinia_caps_an_opponents_noncreature_spells_at_their_land_count() {
+    let mut g = game(&["Mountain"]);
+    put(&mut g, 1, "Lavinia, Azorius Renegade");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let ring = hand(&mut g, 0, "Mind Stone");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(bolt)), "mana value 1, one land");
+    assert!(!legal.contains(&Action::Cast(ring)), "mana value 2");
+}
+
+#[test]
+fn lavinia_counters_a_spell_cast_without_mana() {
+    let mut g = table();
+    put(&mut g, 1, "Lavinia, Azorius Renegade");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    g.objects[bolt.0 as usize].cast_free = true;
+    play(&mut g, bolt, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, 40, "countered");
+    assert!(in_graveyard(&g, 0, bolt));
+    let paid = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, paid, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, 37, "mana was spent");
+}
