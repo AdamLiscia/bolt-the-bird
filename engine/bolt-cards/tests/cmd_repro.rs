@@ -607,3 +607,38 @@ fn the_rules_player_puts_sylvan_library_cards_back_at_low_life() {
     }
     assert_eq!(g.players[0].life, 22, "put both cards back rather than go to 14");
 }
+
+/// Self-play review: the rules player cast its biggest spell with no look at the board, so
+/// symmetric wipes swept its own side. It now casts one only when the opponent loses more (mana
+/// value plus power), and Crux of Fate takes the mode that does.
+#[test]
+fn the_rules_player_casts_a_wipe_only_when_the_opponent_loses_more() {
+    let wipe = |mine: usize, theirs: usize| {
+        let mut g = table();
+        let act_ = g.add_card(0, cid("Blasphemous Act"), Zone::Hand);
+        for _ in 0..mine {
+            g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
+        }
+        for _ in 0..theirs {
+            g.add_card(1, cid("Serra Angel"), Zone::Battlefield);
+        }
+        let legal = g.legal_actions();
+        assert!(legal.contains(&Action::Cast(act_)));
+        baseline::choose(&g, &legal) == Action::Cast(act_)
+    };
+    assert!(!wipe(3, 1), "not into our own bigger board");
+    assert!(wipe(1, 3), "when they have more");
+
+    let mut g = table();
+    let crux = g.add_card(0, cid("Crux of Fate"), Zone::Hand);
+    for _ in 0..3 {
+        g.add_card(1, cid("Shivan Dragon"), Zone::Battlefield);
+    }
+    g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
+    let legal = g.legal_actions();
+    assert_eq!(
+        baseline::choose(&g, &legal),
+        Action::CastModal(crux, 0),
+        "destroy all Dragons: theirs"
+    );
+}
