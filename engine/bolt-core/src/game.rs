@@ -58,6 +58,11 @@ pub const MAX_CHAIN_COPIES: u8 = 10;
 /// could want (CR 732: a shortcut names how many times); an ability with a real cost isn't capped.
 pub const MAX_FREE_ACTIVATIONS: u8 = 20;
 
+/// The most times one declare blockers step offers to reset the blocks while the blocks as declared
+/// are legal. Declaring, resetting and declaring again looped forever in self-play; a reset is still
+/// offered past this whenever the blocks as they stand couldn't be finished (menace).
+pub const MAX_BLOCK_RESETS: u8 = 3;
+
 /// The most passes `settle` makes for players with nothing else to do before the game is a draw:
 /// turns that go by forever with no one able to act or lose.
 pub const SETTLE_PASSES: u32 = 10_000;
@@ -2351,6 +2356,9 @@ pub struct Game {
     /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
     /// decision to ask again once it's cast, instead of giving priority.
     cast_return: Option<(PlayerId, Decision)>,
+    /// Blocks reset in this declare blockers step: (turn, combat number this turn, resets). See
+    /// [`MAX_BLOCK_RESETS`].
+    pub block_resets: (u32, u8, u8),
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2711,6 +2719,7 @@ impl Game {
             fail_next_payment: false,
             chain_copies: Vec::new(),
             free_activations: Vec::new(),
+            block_resets: (0, 0, 0),
         }
     }
 
@@ -12883,10 +12892,11 @@ impl Game {
                 attacker: a,
             }));
         }
-        if !combat.blocks.is_empty() {
+        let legal_now = self.blocks_are_legal(combat);
+        if !combat.blocks.is_empty() && (self.block_resets_this_step() < MAX_BLOCK_RESETS || !legal_now) {
             v.push(Action::ResetBlocks);
         }
-        if self.blocks_are_legal(combat) {
+        if legal_now {
             v.push(Action::FinishBlocks);
         }
         v
@@ -13491,6 +13501,8 @@ impl Game {
             }
             (Pending::DeclareBlockers(_), Action::ResetBlocks) => {
                 self.combat.as_mut().expect("in combat").blocks.clear();
+                let n = self.block_resets_this_step();
+                self.block_resets = (self.turn, self.combats_this_turn, n.saturating_add(1));
             }
             (Pending::DeclareBlockers(_), Action::FinishBlocks) => {
                 let blockers: Vec<ObjId> = self
@@ -13546,6 +13558,16 @@ impl Game {
         }
         self.settle();
         Ok(self.take_events())
+    }
+
+    /// How many times the blocks have been reset in this declare blockers step.
+    fn block_resets_this_step(&self) -> u8 {
+        let (turn, combat, n) = self.block_resets;
+        if (turn, combat) == (self.turn, self.combats_this_turn) {
+            n
+        } else {
+            0
+        }
     }
 
     /// Whether activated ability `n` of `id` costs nothing: no mana, no {T}, no life, and no
