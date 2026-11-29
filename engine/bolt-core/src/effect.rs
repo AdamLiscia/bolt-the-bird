@@ -3314,6 +3314,20 @@ pub enum Effect {
     /// "Add {R} for each 1 life your opponents have lost this turn." (Neheb, the Eternal; 1v1: the
     /// opponent's `Game::life_lost_now`)
     AddRedPerOpponentLifeLostThisTurn,
+    /// "Draw cards equal to the number of cards in your hand." (The Great Synthesis I), counted as
+    /// it resolves.
+    DrawPerCardInHand,
+    /// "Return all non-[subtype] creatures to their owners' hands." (The Great Synthesis II:
+    /// Phyrexian)
+    BounceAllCreaturesExceptSubtype(&'static str),
+    /// "You may cast any number of spells from your hand without paying their mana costs." (The
+    /// Great Synthesis III): a free-cast window over the nonland cards in your hand
+    /// (`Game::free_casts_from_hand`), open as the ability finishes resolving (CR 608.2g).
+    MayCastAnyFromHandFree,
+    /// "Copy that ability." (Rings of Brighthearth): the topmost ability on the stack from the
+    /// source in `StackItem::extra`, if you control it; the copy goes on the stack after this
+    /// ability finishes resolving, choosing new targets (`Game::pending_copies`).
+    CopyExtraAbility,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4502,6 +4516,10 @@ pub enum When {
     /// Rimebound): fired on the permanent after it transforms on the battlefield, for the face it is
     /// now (its triggers are that face's). A d2-theme piece added by d1.
     TransformsIntoThisFace,
+    /// "Whenever you activate an ability, if it isn't a mana ability" (Rings of Brighthearth):
+    /// fired as its costs are paid (loyalty abilities too), with the ability's source in the
+    /// trigger's `StackItem::extra`.
+    YouActivateNonManaAbility,
 }
 
 #[derive(Clone, Debug, PartialEq)]

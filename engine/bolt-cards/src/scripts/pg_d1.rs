@@ -2625,6 +2625,48 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].once_each_turn = true;
             },
         ),
+        // ---- Ral (Time's deck): a Praetor's Saga, a splitting Horror ----
+        "Jin-Gitaxias // The Great Synthesis" => s(
+            &[
+                "Ward {2}",
+                "Whenever you cast a noncreature spell with mana value 3 or greater, draw a card.",
+                "{3}{U}: Exile Jin-Gitaxias, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery and only if you have seven or more cards in hand.",
+                "Back: I — Draw cards equal to the number of cards in your hand. You have no maximum hand size for as long as you control this Saga.",
+                "Back: II — Return all non-Phyrexian creatures to their owners' hands.",
+                "Back: III — You may cast any number of spells from your hand without paying their mana costs. Exile this Saga, then return it to the battlefield .",
+            ],
+            |d, _| {
+                d.ward = ManaCost::parse("{2}");
+                on(d, When::YouCastNoncreatureMvAtLeast(3), vec![], vec![draw(1)]);
+                let n = activated(d, "{3}{U}", false, vec![], vec![Effect::ExileSelfReturn { transformed: true }]);
+                d.activated[n].sorcery = true;
+                d.activated[n].min_cards_in_hand = 7;
+                let b = d.back.as_mut().expect("The Great Synthesis");
+                b.no_max_hand_size = true;
+                chapter(b, 1, Ability::new(vec![], vec![Effect::DrawPerCardInHand]));
+                chapter(b, 2, Ability::new(vec![], vec![Effect::BounceAllCreaturesExceptSubtype("Phyrexian")]));
+                let free = Effect::MayCastAnyFromHandFree;
+                chapter(b, 3, Ability::new(vec![], vec![free, Effect::ExileSelfReturn { transformed: false }]));
+            },
+        ),
+        "Rings of Brighthearth" => s(
+            &["Whenever you activate an ability, if it isn't a mana ability, you may pay {2}. If you do, copy that ability. You may choose new targets for the copy."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{2}").expect("cost"));
+                on(d, When::YouActivateNonManaAbility, vec![], vec![pay, Effect::CopyExtraAbility]);
+            },
+        ),
+        "Pink Horror" => s(
+            &[
+                "Coruscating Flames — Whenever you cast an instant or sorcery spell, this creature deals 2 damage to any target.",
+                "Split — When this creature dies, create two 2/2 blue and red Demon Horror creature tokens named Blue Horror with \"Whenever you cast an instant or sorcery spell, this token deals 1 damage to any target.\"",
+            ],
+            |d, t| {
+                let two = Effect::Damage { amount: 2, kicked: None, to: Recipient::Target(0) };
+                on(d, When::YouCastInstantOrSorcery, vec![Filter::ANY], vec![two]);
+                on(d, When::Dies, vec![], vec![Effect::CreateToken { who: Who::You, def: t.blue_horror, n: 2 }]);
+            },
+        ),
         // ---- Wave A lands and rocks (coverage plan) ----
         "Boros Garrison" => s(
             &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {R}{W}."],
@@ -3012,4 +3054,8 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Talisman of Conviction",
     "Talisman of Unity",
     "Temple of Silence",
+    // Ral
+    "Jin-Gitaxias // The Great Synthesis",
+    "Pink Horror",
+    "Rings of Brighthearth",
 ];

@@ -5741,3 +5741,140 @@ fn temple_of_silence_enters_tapped_scries_and_taps_for_white_or_black() {
     g.objects[l.0 as usize].tapped = false;
     assert_eq!(makes(&g, l), ([true, false, true, false, false], false));
 }
+
+// ---- Ral (Time's deck): Jin-Gitaxias // The Great Synthesis, Pink Horror ----
+
+/// Starts player 0's turn `turn` and plays it to its first main phase, resolving what triggers (a
+/// Saga's lore counter after the draw step) and passing every choice.
+fn main_of_turn(g: &mut Game, turn: u32) {
+    g.start_turn(turn, 0);
+    while g.step != Step::Main1 || !g.items.is_empty() {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn jin_gitaxias_draws_on_big_noncreature_spells_and_transforms_with_seven_in_hand() {
+    let mut g = table();
+    let jin = put(&mut g, 0, "Jin-Gitaxias // The Great Synthesis");
+    assert!(g.def_of(jin).ward.is_some());
+    let n = g.players[0].hand.len();
+    let arena = hand(&mut g, 0, "Phyrexian Arena"); // an enchantment, mana value 3
+    act(&mut g, Action::Cast(arena));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), n + 1, "drew one");
+    let small = hand(&mut g, 0, "Night's Whisper"); // mana value 2
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Cast(small));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2, "Night's Whisper's two only");
+    while g.players[0].hand.len() > 6 {
+        let c = g.players[0].hand[0];
+        g.move_card(c, Zone::Library);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(jin, 0)),
+        "six cards"
+    );
+    hand(&mut g, 0, "Plains");
+    assert!(g.legal_actions().contains(&Action::Activate(jin, 0)));
+}
+
+#[test]
+fn the_great_synthesis_draws_bounces_non_phyrexians_and_casts_from_hand_free() {
+    let mut g = table();
+    let jin = put(&mut g, 0, "Jin-Gitaxias // The Great Synthesis");
+    while g.players[0].hand.len() < 7 {
+        hand(&mut g, 0, "Plains");
+    }
+    act(&mut g, Action::Activate(jin, 0));
+    let n = g.players[0].hand.len();
+    resolve_all(&mut g, &[]);
+    // Chapter I: draw as many as are in hand.
+    assert!(g.obj(jin).transformed);
+    assert_eq!(g.def_of(jin).name, "The Great Synthesis");
+    assert_eq!(g.players[0].hand.len(), 2 * n, "doubled");
+    assert!(g.def_of(jin).no_max_hand_size);
+    // Chapter II: non-Phyrexian creatures return to their owners' hands.
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let augur = put(&mut g, 0, "Jin-Gitaxias, Core Augur");
+    main_of_turn(&mut g, 5);
+    assert_eq!(g.obj(jin).lore, 2);
+    assert_eq!(g.obj(elves).zone, Zone::Hand);
+    assert_eq!(g.obj(augur).zone, Zone::Battlefield, "a Phyrexian stays");
+    // Chapter III: cast any number of spells from hand free, then it returns front face up.
+    let a = hand(&mut g, 0, "Night's Whisper");
+    let b = hand(&mut g, 0, "Phyrexian Arena");
+    g.start_turn(7, 0);
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let life = g.players[0].life;
+    act(&mut g, Action::Cast(a));
+    assert!(
+        matches!(g.pending, Pending::FreeCast(_)),
+        "still open for another"
+    );
+    act(&mut g, Action::Cast(b));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].life, life - 2, "Night's Whisper resolved");
+    assert_eq!(g.obj(jin).zone, Zone::Battlefield);
+    assert!(!g.obj(jin).transformed, "front face up");
+}
+
+#[test]
+fn pink_horror_pings_for_two_and_splits_into_two_blue_horrors() {
+    let mut g = table();
+    let pink = put(&mut g, 0, "Pink Horror");
+    let life = g.players[1].life;
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(whisper));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, life - 2);
+    let putrefy = hand(&mut g, 0, "Putrefy");
+    act(&mut g, Action::Cast(putrefy));
+    act(&mut g, Action::Target(obj(pink)));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.obj(pink).zone, Zone::Graveyard);
+    let blues = tokens(&g, 0, "Blue Horror");
+    assert_eq!(blues.len(), 2);
+    for &b in &blues {
+        assert_eq!((g.power(b), g.toughness(b)), (2, 2));
+        assert!(g.has_subtype(b, "Demon") && g.has_subtype(b, "Horror"));
+    }
+    let life = g.players[1].life;
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(whisper));
+    resolve_all(
+        &mut g,
+        &[
+            Action::Target(Target::Player(1)),
+            Action::Target(Target::Player(1)),
+        ],
+    );
+    assert_eq!(g.players[1].life, life - 2, "1 from each Blue Horror");
+}
+
+#[test]
+fn rings_of_brighthearth_may_pay_two_to_copy_a_non_mana_ability() {
+    let mut g = table();
+    put(&mut g, 0, "Rings of Brighthearth");
+    let forge = put(&mut g, 0, "Mystic Forge");
+    let a = g.add_card(0, cid("Plains"), Zone::Library);
+    let b = g.add_card(0, cid("Plains"), Zone::Library);
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(forge, 0));
+    resolve_all(&mut g, &[Action::Yes]); // pay {2}: copy it
+    assert_eq!(g.obj(a).zone, Zone::Exile, "the copy");
+    assert_eq!(g.obj(b).zone, Zone::Exile, "the original");
+    assert_eq!(g.players[0].life, life - 1, "the copy's cost isn't paid again");
+    let c = g.add_card(0, cid("Plains"), Zone::Library);
+    let d = g.add_card(0, cid("Plains"), Zone::Library);
+    let forge = put(&mut g, 0, "Mystic Forge"); // the first is tapped
+    act(&mut g, Action::Activate(forge, 0));
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!(g.obj(d).zone, Zone::Exile);
+    assert_eq!(g.obj(c).zone, Zone::Library, "declined: no copy");
+}

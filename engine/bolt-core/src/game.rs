@@ -2347,6 +2347,9 @@ pub struct Game {
     /// Ashling, Rimebound's mana, per player: per color (WUBRG), the turn and step it was made in
     /// (it empties as the step ends), and the least mana value a spell needs to spend it.
     pub big_spell_color_mana: [([u32; 5], u32, Step, u32); 2],
+    /// The open free-cast window also offers the cards in its caster's hand, any number of them
+    /// (The Great Synthesis III; see `Effect::MayCastAnyFromHandFree`).
+    pub free_casts_from_hand: bool,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2698,6 +2701,7 @@ impl Game {
             lands_enter_tapped_turn: [0; 2],
             free_casts_lands: false,
             big_spell_color_mana: [([0; 5], 0, Step::PreGame, 0); 2],
+            free_casts_from_hand: false,
 
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
@@ -10855,8 +10859,20 @@ impl Game {
         v
     }
 
+    /// "Whenever you activate an ability, if it isn't a mana ability" (Rings of Brighthearth): the
+    /// triggers learn the ability's source (`StackItem::extra`).
+    fn fire_you_activate(&mut self, p: PlayerId, id: ObjId) {
+        let before = self.triggered.len();
+        self.fire(p, When::YouActivateNonManaAbility, None);
+        for t in &mut self.triggered[before..] {
+            t.extra = Some(id);
+        }
+    }
+
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
-        // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
+        let controller = self.obj(id).controller;
+        self.fire_you_activate(controller, id); // a loyalty ability is activated too
+                                                // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
             cost * self.doubling(self.obj(id).controller)
         } else {
@@ -11110,6 +11126,7 @@ impl Game {
                     || (self.instants_sorceries_cast[p] < a.min_instants_sorceries_this_turn as u32)
                     || (a.opponent_min_graveyard > 0
                         && self.players[opponent(p)].graveyard.len() < a.opponent_min_graveyard as usize)
+                    || (self.players[p].hand.len() < a.min_cards_in_hand as usize)
                     || (a.min_attackers_this_turn > 0
                         && !(p == self.active
                             && self.attacked_creatures_this_turn.len() >= a.min_attackers_this_turn as usize))
@@ -11636,6 +11653,9 @@ impl Game {
     }
 
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
+        if !self.is_mana_ability(id, n) {
+            self.fire_you_activate(p, id);
+        }
         let a = self.activated_of(id, n).clone();
         if n >= self.def_of(id).activated.len() {
             self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
@@ -14948,10 +14968,12 @@ impl Game {
         // A one-spell window may also offer cards in hand or a graveyard (see `free_casts_one`).
         let one = self.free_casts_one;
         let lib = self.free_casts_from_library; // Descendants' Path
+        let hand = self.free_casts_from_hand; // The Great Synthesis
         let free_zone = |z: Zone| {
             z == Zone::Exile
                 || (one && matches!(z, Zone::Hand | Zone::Graveyard))
                 || (lib && z == Zone::Library)
+                || (hand && z == Zone::Hand)
         };
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
@@ -15009,6 +15031,7 @@ impl Game {
         let to_hand = std::mem::take(&mut self.free_casts_to_hand);
         let to_bottom = std::mem::take(&mut self.free_casts_to_bottom);
         self.free_casts_one = false;
+        self.free_casts_from_hand = false;
         self.free_casts_lands = false;
         self.free_casts_max = 0;
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
@@ -29029,6 +29052,49 @@ impl Game {
                     self.obj_mut(t).tapped = true;
                 }
                 self.fire(item.controller, When::YouGiveGift, None);
+            }
+            Effect::CopyExtraAbility => {
+                if let Some(n) = item.extra.and_then(|src| self.ability_on_stack(src)) {
+                    if self.items[n].controller == item.controller {
+                        let copy = self.items[n].clone();
+                        self.pending_copies.push(copy);
+                    }
+                }
+            }
+            Effect::DrawPerCardInHand => {
+                let p = item.controller;
+                let n = self.players[p].hand.len();
+                for _ in 0..n {
+                    self.draw(p);
+                }
+            }
+            Effect::BounceAllCreaturesExceptSubtype(sub) => {
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.types_of(c).creature && !self.has_subtype(c, sub))
+                    .collect();
+                for c in all {
+                    self.move_to(c, Zone::Hand);
+                }
+            }
+            Effect::MayCastAnyFromHandFree => {
+                let p = item.controller;
+                let cards: Vec<ObjId> = self.players[p]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|&c| !self.types_of(c).land)
+                    .collect();
+                if !cards.is_empty() {
+                    for &c in &cards {
+                        self.obj_mut(c).cast_free = true;
+                    }
+                    self.free_casts.extend(cards);
+                    self.free_caster = p;
+                    self.free_casts_from_hand = true;
+                }
             }
             Effect::AddRedPerOpponentLifeLostThisTurn => {
                 let p = item.controller;

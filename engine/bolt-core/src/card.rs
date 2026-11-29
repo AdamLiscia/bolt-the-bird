@@ -453,6 +453,8 @@ pub struct Activated {
     /// card's text allows it (Heritage Druid: "Tap three untapped Elves you control"; Captivating
     /// Vampire). Default false: the source is excluded.
     pub tap_named_includes_source: bool,
+    /// "Activate only if you have N or more cards in hand." (Jin-Gitaxias: 7)
+    pub min_cards_in_hand: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,

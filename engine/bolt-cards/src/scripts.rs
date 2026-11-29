@@ -655,6 +655,27 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        // 138: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 138", "Placeholder", 0, 0, Keywords::NONE),
+        {
+            // 139, lane d1: Pink Horror's "2/2 blue and red Demon Horror creature tokens named Blue
+            // Horror with 'Whenever you cast an instant or sorcery spell, this token deals 1 damage
+            // to any target.'"
+            let mut t = token("Blue Horror", "Demon Horror", 2, 2, Keywords::NONE);
+            t.colors = [false, true, false, true, false];
+            let ping = Effect::Damage {
+                amount: 1,
+                kicked: None,
+                to: Recipient::Target(0),
+            };
+            on(
+                &mut t,
+                When::YouCastInstantOrSorcery,
+                vec![Filter::ANY],
+                vec![ping],
+            );
+            t
+        },
     ]
 }
 
@@ -938,6 +959,11 @@ pub struct Tokens {
     pub rat_cant_block: usize,
     /// 137, lane d2: Spawning Pit's 2/2 colorless Spawn artifact creature.
     pub spawn_artifact_2: usize,
+    /// 138: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_138: usize,
+    /// 139, lane d1: Pink Horror's Blue Horror, a 2/2 blue and red Demon Horror that pings any
+    /// target whenever you cast an instant or sorcery spell.
+    pub blue_horror: usize,
 }
 
 impl Tokens {
@@ -1081,6 +1107,8 @@ impl Tokens {
             wurm_6: base + 135,
             rat_cant_block: base + 136,
             spawn_artifact_2: base + 137,
+            placeholder_138: base + 138,
+            blue_horror: base + 139,
         }
     }
 }
