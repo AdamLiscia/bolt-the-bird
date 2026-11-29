@@ -8483,14 +8483,7 @@
    "lane": "d1",
    "theme": "mana",
    "owner": "d1"
-  },
-  {
-   "card": "Thran Portal",
-   "deck": "",
-   "missing": "[d1 batch 61: scripted. Simplification: the basic land type is chosen (Decision::ChooseBasicLandType) when it's played as a land; put onto the battlefield another way, it has no chosen type and makes no mana]",
-   "lane": "d1",
-   "theme": "mana",
-   "owner": "d1"
+
   }
  ]
 }

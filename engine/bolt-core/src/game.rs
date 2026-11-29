@@ -1691,8 +1691,8 @@ pub enum Decision {
         need: u8,
         kicked: bool,
     },
-    /// "As this land enters, choose a basic land type" (Thran Portal): `Mode(n)`, n in Plains,
-    /// Island, Swamp, Mountain, Forest order; kept in `card`'s `Object::chosen_type`.
+    /// "As this land enters, choose a basic land type" (Thran Portal), however it entered: `Mode(n)`,
+    /// n in Plains, Island, Swamp, Mountain, Forest order; kept in `card`'s `Object::chosen_type`.
     ChooseBasicLandType { card: ObjId },
 }
 
@@ -2353,6 +2353,8 @@ pub struct Game {
     /// The open free-cast window also offers the cards in its caster's hand, any number of them
     /// (The Great Synthesis III; see `Effect::MayCastAnyFromHandFree`).
     pub free_casts_from_hand: bool,
+    /// Who gets priority once a Thran Portal's basic land type is chosen (see `give_priority`).
+    basic_land_type_then: PlayerId,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2705,6 +2707,7 @@ impl Game {
             free_casts_lands: false,
             big_spell_color_mana: [([0; 5], 0, Step::PreGame, 0); 2],
             free_casts_from_hand: false,
+            basic_land_type_then: 0,
 
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
@@ -18035,11 +18038,8 @@ impl Game {
         }
         if let (Decision::ChooseBasicLandType { card }, Action::Mode(c)) = (&d, a) {
             self.obj_mut(*card).chosen_type = LAND_TYPES.get(c as usize).map(|t| t.to_string());
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            let then = self.basic_land_type_then;
+            self.give_priority(then);
             return;
         }
         if let (Decision::ChooseColor { card }, Action::Mode(c)) = (&d, a) {
@@ -30601,6 +30601,18 @@ impl Game {
                     self.ask(owner, Decision::Riot { card: c });
                     return;
                 }
+            }
+            // Thran Portal: "As this land enters, choose a basic land type", however it entered
+            // (played, or put onto the battlefield by an effect); asked of its controller before
+            // anyone can act again.
+            let portal = self.battlefield.iter().copied().find(|&x| {
+                self.def_of(x).mana_ext.choose_basic_land_type && self.obj(x).chosen_type.is_none()
+            });
+            if let Some(c) = portal {
+                self.basic_land_type_then = p;
+                let owner = self.obj(c).controller;
+                self.ask(owner, Decision::ChooseBasicLandType { card: c });
+                return;
             }
             // Devour: the sacrifices, before anyone can act again.
             while !self.devour_pending.is_empty() {

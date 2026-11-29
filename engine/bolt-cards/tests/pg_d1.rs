@@ -6225,3 +6225,33 @@ fn forsaken_monument_adds_c_to_a_talisman_tapped_for_c_by_hand() {
     let c = g.players[0].pool.iter().filter(|m| m.colorless).count();
     assert_eq!(c, 2, "{{C}} and the additional {{C}}");
 }
+
+#[test]
+fn circuitous_route_fetches_thran_portal_and_its_type_is_still_chosen() {
+    let mut g = table();
+    let portal = g.add_card(0, cid("Thran Portal"), Zone::Library);
+    let c = hand(&mut g, 0, "Circuitous Route");
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(portal)); // a Gate card
+    let modes: Vec<Action> = (0..5).map(Action::Mode).collect();
+    for _ in 0..20 {
+        if g.legal_actions() == modes {
+            break;
+        }
+        let a = if matches!(g.pending, Pending::Decide(_)) {
+            Action::No
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a); // no second card
+    }
+    assert_eq!(g.obj(portal).zone, Zone::Battlefield);
+    assert_eq!(g.legal_actions(), modes, "the type is asked");
+    act(&mut g, Action::Mode(4)); // Forest
+    assert!(g.has_subtype(portal, "Forest"));
+    g.objects[portal.0 as usize].tapped = false;
+    assert_eq!(makes(&g, portal), ([false, false, false, false, true], false));
+}

@@ -1566,8 +1566,9 @@ pub struct ManaExt {
     /// Nature)
     pub enters_tapped_unless_legendary_green_creature: bool,
     /// "As this land enters, choose a basic land type. This land is the chosen type in addition to
-    /// its other types." (Thran Portal): asked as `Decision::ChooseBasicLandType` when it's played,
-    /// kept in `Object::chosen_type`; it taps for that type's mana (CR 305.6).
+    /// its other types." (Thran Portal): asked as `Decision::ChooseBasicLandType` however it enters
+    /// (`Game::give_priority`), kept in `Object::chosen_type`; it taps for that type's mana (CR
+    /// 305.6).
     pub choose_basic_land_type: bool,
 }
 
