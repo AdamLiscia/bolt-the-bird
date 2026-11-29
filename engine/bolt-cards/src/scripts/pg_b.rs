@@ -2611,6 +2611,25 @@ pub fn script(name: &str) -> Option<Script> {
                 d.paradigm = true;
             },
         ),
+        "Oath of Teferi" => s(
+            &[
+                "When Oath of Teferi enters, exile another target permanent you control. Return it to the battlefield under its owner's control at the beginning of the next end step.",
+                "You may activate the loyalty abilities of planeswalkers you control twice each turn rather than only once.",
+            ],
+            |d, _| {
+                let mine = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    other: true,
+                    controller: Controller::You,
+                    ..Filter::ANY
+                };
+                on(d, When::Enters, vec![mine], vec![Effect::Flicker(0)]);
+                d.loyalty_twice_each_turn = true;
+            },
+        ),
         "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
             d.castable_while_searching = true;
         }),
@@ -2911,6 +2930,7 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Evin, Waterdeep Opportunist",
     "Improvisation Capstone",
     "Echocasting Symposium",
+    "Oath of Teferi",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

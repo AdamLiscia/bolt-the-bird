@@ -1298,3 +1298,14 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
 - Improvisation Capstone: `ExileTopUntilTotalMvCastAnyFree(4)` opens a free-cast window for the
   nonland cards exiled.
 - Echocasting Symposium: `TargetPlayerCreatesTokenCopyOf { player: 0, slot: 1 }`.
+
+### Oath of Teferi (2026-11-29)
+
+- Enters: `Effect::Flicker(0)` on "another target permanent you control" (`Filter::ANY` with
+  `any_permanent`, `other`, controlled by you), returned at the next end step through the existing
+  `delayed_returns`.
+- `CardDef::loyalty_twice_each_turn`. `pay_loyalty` counts each planeswalker's activations per
+  turn in `Game::loyalty_uses`. `loyalty_actions` allows a second activation while its controller
+  controls a permanent with the flag (`Game::loyalty_use_left`). `loyalty_turn` is still set, so
+  everything else that reads it is unchanged. Tests: Jace Beleren activates once without the Oath,
+  and twice but not three times with it.

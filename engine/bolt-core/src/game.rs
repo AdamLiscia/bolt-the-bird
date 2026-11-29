@@ -2400,6 +2400,9 @@ pub struct Game {
     /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
     /// from the first time that player resolved a spell with the name.
     pub paradigms: Vec<(PlayerId, ObjId, u32)>,
+    /// Loyalty abilities activated this turn: (planeswalker, its zone change count, the turn, how
+    /// many), for Oath of Teferi's second activation.
+    pub loyalty_uses: Vec<(ObjId, u32, u32, u8)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2713,6 +2716,7 @@ impl Game {
             paid_now: Vec::new(),
             spent_sources: Vec::new(),
             paradigms: Vec::new(),
+            loyalty_uses: Vec::new(),
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -10796,7 +10800,9 @@ impl Game {
         }
         for id in self.permanents(p) {
             let o = self.obj(id);
-            if (o.loyalty_turn == self.turn && self.turn > 0) || self.activation_stopped(id) {
+            if (o.loyalty_turn == self.turn && self.turn > 0 && !self.loyalty_use_left(id))
+                || self.activation_stopped(id)
+            {
                 continue;
             }
             let any_time = self.def_of(id).loyalty_at_instant_speed && !self.lost_abilities(id);
@@ -10816,6 +10822,22 @@ impl Game {
             }
         }
         v
+    }
+
+    /// Oath of Teferi: whether `id`, already activated this turn, may activate again (twice each
+    /// turn while its controller controls an Oath).
+    fn loyalty_use_left(&self, id: ObjId) -> bool {
+        let p = self.obj(id).controller;
+        let twice = self
+            .permanents(p)
+            .any(|x| self.def_of(x).loyalty_twice_each_turn && !self.lost_abilities(x));
+        let (zcc, turn) = (self.obj(id).zcc, self.turn);
+        let used = self
+            .loyalty_uses
+            .iter()
+            .find(|e| e.0 == id && e.1 == zcc && e.2 == turn)
+            .map_or(1, |e| e.3);
+        twice && used < 2
     }
 
     /// A planeswalker's loyalty abilities: its own, then those granted by permanents its controller
@@ -10841,6 +10863,12 @@ impl Game {
             cost
         };
         let turn = self.turn;
+        let zcc = self.obj(id).zcc;
+        self.loyalty_uses.retain(|e| e.2 == turn);
+        match self.loyalty_uses.iter_mut().find(|e| e.0 == id && e.1 == zcc) {
+            Some(e) => e.3 = e.3.saturating_add(1),
+            None => self.loyalty_uses.push((id, zcc, turn, 1)),
+        }
         let o = self.obj_mut(id);
         o.loyalty += cost;
         o.loyalty_turn = turn;

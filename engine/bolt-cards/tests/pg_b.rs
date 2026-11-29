@@ -5244,3 +5244,49 @@ fn improvisation_capstone_exiles_to_four_mana_value_and_offers_them_free() {
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(ring).zone, Zone::Battlefield, "cast without paying");
 }
+
+// ---- Oath of Teferi ----
+
+#[test]
+fn oath_of_teferi_flickers_a_permanent_until_the_end_step() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let oath = hand(&mut g, 0, "Oath of Teferi");
+    play(&mut g, oath, false, &[], &[Action::Target(obj(lions))]);
+    assert_eq!(g.obj(lions).zone, Zone::Exile);
+    while g.step != Step::End {
+        let a = if matches!(g.pending, Pending::DeclareAttackers(_)) {
+            Action::FinishAttacks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield, "back at the next end step");
+}
+
+#[test]
+fn oath_of_teferi_lets_a_planeswalker_activate_twice_a_turn() {
+    for oath in [false, true] {
+        let mut g = table();
+        let jace = put(&mut g, 0, "Jace Beleren");
+        g.objects[jace.0 as usize].loyalty = 3;
+        if oath {
+            put(&mut g, 0, "Oath of Teferi");
+        }
+        act(&mut g, Action::Loyalty(jace, 0)); // +2: each player draws a card
+        resolve_all(&mut g, &[]);
+        let again = g.legal_actions().contains(&Action::Loyalty(jace, 0));
+        assert_eq!(again, oath, "a second activation only with the Oath");
+        if oath {
+            act(&mut g, Action::Loyalty(jace, 0));
+            resolve_all(&mut g, &[]);
+            assert!(
+                !g.legal_actions().contains(&Action::Loyalty(jace, 0)),
+                "not a third"
+            );
+            assert_eq!(g.obj(jace).loyalty, 7);
+        }
+    }
+}

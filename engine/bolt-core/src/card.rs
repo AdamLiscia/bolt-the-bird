@@ -1226,6 +1226,9 @@ pub struct CardDef {
     /// cast a copy of it from exile without paying its mana cost at the beginning of each of your
     /// first main phases." Kept in `Game::paradigms`; asked as `Decision::ParadigmCast`.
     pub paradigm: bool,
+    /// "You may activate the loyalty abilities of planeswalkers you control twice each turn rather
+    /// than only once." (Oath of Teferi), counted in `Game::loyalty_uses`.
+    pub loyalty_twice_each_turn: bool,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1907,6 +1910,7 @@ impl CardDef {
             castable_while_searching: false,
             ward_sacrifice_creature: false,
             paradigm: false,
+            loyalty_twice_each_turn: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2227,6 +2231,7 @@ impl CardDef {
             castable_while_searching: false,
             ward_sacrifice_creature: false,
             paradigm: false,
+            loyalty_twice_each_turn: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2547,6 +2552,7 @@ impl CardDef {
             castable_while_searching: false,
             ward_sacrifice_creature: false,
             paradigm: false,
+            loyalty_twice_each_turn: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
