@@ -3307,6 +3307,16 @@ pub enum Effect {
     /// blessing); then each opponent sacrifices a creature of their choice, or with the blessing,
     /// half the creatures they control rounded up (as `SacrificeCreatures`).
     AscendThenOpponentSacrificesCreatureOrHalf,
+    /// "Defending player sacrifices a creature of their choice. If they do, you create a [def]
+    /// token." (Gisa's Favorite Shovel: a Walker; one opponent): the token is made when they have a
+    /// creature that can be sacrificed, then they sacrifice one (as `SacrificeCreatures`).
+    OpponentSacrificesCreatureThenToken {
+        def: usize,
+    },
+    /// Make an Example: the opponent separates the creatures they control into two piles
+    /// (`Decision::CreaturePiles`), you choose one (`Decision::SacrificePile`), and they sacrifice
+    /// the creatures in it.
+    OpponentSeparatesCreaturesYouChoosePile,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

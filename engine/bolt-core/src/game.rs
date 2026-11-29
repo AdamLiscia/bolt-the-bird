@@ -1680,6 +1680,19 @@ pub enum Decision {
     },
     /// `Pick` one of your permanents of `kind` to sacrifice (`Effect::OpponentSacrificesOfKind`).
     OpponentSacrificesOfKind { kind: u8 },
+    /// Make an Example, asked of the opponent: `Yes` puts the first of `rest` (their creatures) in
+    /// pile `a`, `No` in pile `b`; then `Decision::SacrificePile`.
+    CreaturePiles {
+        rest: Vec<ObjId>,
+        a: Vec<ObjId>,
+        b: Vec<ObjId>,
+    },
+    /// Make an Example, asked of the caster: `Yes` has `owner` sacrifice pile `a`, `No` pile `b`.
+    SacrificePile {
+        a: Vec<ObjId>,
+        b: Vec<ObjId>,
+        owner: PlayerId,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -16920,6 +16933,7 @@ impl Game {
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
+            Decision::CreaturePiles { .. } | Decision::SacrificePile { .. } => vec![Action::Yes, Action::No],
             Decision::OpponentSacrificesOfKind { kind } => self
                 .sacrifice_kind_options(p, *kind)
                 .into_iter()
@@ -19043,6 +19057,36 @@ impl Game {
                     kept.push(c);
                 }
                 self.next_keep_nonland_for(p, owner, ty + 1, kept, last);
+            }
+            (
+                Decision::CreaturePiles {
+                    mut rest,
+                    mut a,
+                    mut b,
+                },
+                answer,
+            ) => {
+                let c = rest.remove(0);
+                if answer == Action::Yes {
+                    a.push(c);
+                } else {
+                    b.push(c);
+                }
+                if rest.is_empty() {
+                    self.ask(opponent(p), Decision::SacrificePile { a, b, owner: p });
+                } else {
+                    self.ask(p, Decision::CreaturePiles { rest, a, b });
+                }
+            }
+            (Decision::SacrificePile { a, b, owner }, answer) => {
+                let pile = if answer == Action::Yes { a } else { b };
+                for c in pile {
+                    let o = self.obj(c);
+                    if o.zone == Zone::Battlefield && o.controller == owner && !self.cant_be_sacrificed(c) {
+                        self.move_to(c, Zone::Graveyard);
+                        self.sacrificed(c, owner);
+                    }
+                }
             }
             (Decision::OpponentSacrificesOfKind { .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
@@ -27228,6 +27272,34 @@ impl Game {
                     self.next_keep_nonland_for(item.controller, first, 0, Vec::new(), false);
                 } else {
                     self.next_keep_nonland(first, 0, Vec::new(), false);
+                }
+            }
+            Effect::OpponentSacrificesCreatureThenToken { def } => {
+                let q = opponent(item.controller);
+                if self.creatures(q).any(|c| !self.cant_be_sacrificed(c)) {
+                    self.create_token(item.controller, def);
+                    self.run_effect(
+                        item,
+                        legal,
+                        Effect::SacrificeCreatures {
+                            who: Who::EachOpponent,
+                            n: 1,
+                        },
+                    );
+                }
+            }
+            Effect::OpponentSeparatesCreaturesYouChoosePile => {
+                let q = opponent(item.controller);
+                let rest: Vec<ObjId> = self.creatures(q).collect();
+                if !rest.is_empty() {
+                    self.ask(
+                        q,
+                        Decision::CreaturePiles {
+                            rest,
+                            a: Vec::new(),
+                            b: Vec::new(),
+                        },
+                    );
                 }
             }
             Effect::OpponentSacrificesOfKind(kind) => {

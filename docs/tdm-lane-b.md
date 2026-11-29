@@ -1233,3 +1233,20 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   either color, since the payer chooses. With {B}{R}, the caster picks for both players
   (`Decision::KeepNonlandOfTypeFor`); otherwise each player keeps as for Cataclysmic Gearhulk.
   Wistfulness's "{G}{G} was spent" can use the same check.
+
+### Malik, batch 2 (2026-11-29): Kaya's Guile, Make an Example, Gisa's Favorite Shovel
+
+- Tokens: 138 `spirit_wb` (Kaya's Guile's 1/1 white and black Spirit with flying) and 139
+  `walker` (a 2/2 black Zombie named Walker). The coordinator named 148 as the next free slot,
+  but every branch ends at 137 and a slot is its position in `token_defs`, so these are 138 and
+  139 here. If 138–147 are taken by the time this is merged, move these two to the end.
+- Kaya's Guile: the six pairs as modes 0–5, then all four as mode 6, entwined with
+  `entwine = {3}`. Each part reuses an existing effect: `SacrificeCreatures`, `ExileGraveyard`,
+  `CreateToken`, `GainLife`.
+- Make an Example: `OpponentSeparatesCreaturesYouChoosePile`. The opponent answers
+  `Decision::CreaturePiles` once per creature (Yes is pile A, No is pile B); then the caster
+  answers `Decision::SacrificePile`. The piles are in the observation like `SplitPiles` and
+  `ChoosePile`, and have labels.
+- Gisa's Favorite Shovel: `OpponentSacrificesCreatureThenToken { def: walker }` on
+  `EquippedAttacks`. "If they do" means they had a creature that could be sacrificed. The Walker
+  is created just before the sacrifice, not after it.

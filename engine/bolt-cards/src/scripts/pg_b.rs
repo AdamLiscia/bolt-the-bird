@@ -2500,6 +2500,50 @@ pub fn script(name: &str) -> Option<Script> {
             &["Each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest. If {B}{R} was spent to cast this spell, you choose the permanents for each player instead."],
             |d, _| spell(d, vec![], vec![Effect::EachKeepsOneNonlandOfEachTypeYouChooseIfSpent([0, 0, 1, 1, 0])]),
         ),
+        "Kaya's Guile" => s(
+            &[
+                "Choose two —",
+                "• Each opponent sacrifices a creature of their choice.",
+                "• Exile all opponents' graveyards.",
+                "• Create a 1/1 white and black Spirit creature token with flying.",
+                "• You gain 4 life.",
+                "Entwine {3}",
+            ],
+            |d, t| {
+                let parts = [
+                    Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 },
+                    Effect::ExileGraveyard { who: Who::EachOpponent },
+                    Effect::CreateToken { who: Who::You, def: t.spirit_wb, n: 1 },
+                    Effect::GainLife { who: Who::You, n: 4 },
+                ];
+                // The six pairs, then every mode (entwined: the last mode, for {3} more).
+                let mut list: Vec<Ability> = Vec::new();
+                for (i, &first) in parts.iter().enumerate() {
+                    for &second in &parts[i + 1..] {
+                        list.push(Ability::new(vec![], vec![first, second]));
+                    }
+                }
+                list.push(Ability::new(vec![], parts.to_vec()));
+                modes(d, list);
+                d.entwine = ManaCost::parse("{3}");
+            },
+        ),
+        "Make an Example" => s(
+            &["Each opponent separates the creatures they control into two piles. For each opponent, you choose one of their piles. Each opponent sacrifices the creatures in their chosen pile."],
+            |d, _| spell(d, vec![], vec![Effect::OpponentSeparatesCreaturesYouChoosePile]),
+        ),
+        "Gisa's Favorite Shovel" => s(
+            &[
+                "Equipped creature gets +2/+0 and has menace.",
+                "Whenever equipped creature attacks, defending player sacrifices a creature of their choice. If they do, you create a Walker token.",
+                "Equip {4}",
+            ],
+            |d, t| {
+                attached(d, false, 2, 0, Keywords::MENACE);
+                on(d, When::EquippedAttacks, vec![], vec![Effect::OpponentSacrificesCreatureThenToken { def: t.walker }]);
+                equip(d, "{4}");
+            },
+        ),
         "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
             d.castable_while_searching = true;
         }),
@@ -2791,6 +2835,9 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Sheoldred's Edict",
     "Vona's Hunger",
     "Mythos of Snapdax",
+    "Kaya's Guile",
+    "Make an Example",
+    "Gisa's Favorite Shovel",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

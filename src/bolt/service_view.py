@@ -303,6 +303,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "ShockLand": (f"Pay {dec.get('life', 2)} life: {subject} enters untapped", f"{subject} enters tapped"),
         "CommanderToCommandZone": (f"Move {subject} to the command zone", f"Leave {subject} there"),
         "ChoosePile": ("Choose pile A", "Choose pile B"),
+        "CreaturePiles": (f"Put {subject} in pile A", f"Put {subject} in pile B"),
+        "SacrificePile": ("They sacrifice pile A", "They sacrifice pile B"),
         "PayToStop": (f"Pay {dec.get('cost', '')}", "Don't pay"),
         "MayDrawGainOne": ("Draw a card and gain 1 life", "Don't draw"),
         "SylvanDraw": ("Draw two additional cards", "Don't draw"),

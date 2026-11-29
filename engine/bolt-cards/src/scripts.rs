@@ -655,6 +655,15 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        {
+            // 138, lane B: Kaya's Guile's "1/1 white and black Spirit creature token with flying".
+            let mut t = token("Spirit", "Spirit", 1, 1, Keywords::FLYING);
+            t.colors = [true, false, true, false, false];
+            t
+        },
+        // 139, lane B: Gisa's Favorite Shovel's Walker, "a 2/2 black Zombie creature token named
+        // Walker".
+        black(token("Walker", "Zombie", 2, 2, Keywords::NONE)),
     ]
 }
 
@@ -938,6 +947,10 @@ pub struct Tokens {
     pub rat_cant_block: usize,
     /// 137, lane d2: Spawning Pit's 2/2 colorless Spawn artifact creature.
     pub spawn_artifact_2: usize,
+    /// 138, lane B: Kaya's Guile's 1/1 white and black Spirit with flying.
+    pub spirit_wb: usize,
+    /// 139, lane B: Gisa's Favorite Shovel's Walker, a 2/2 black Zombie.
+    pub walker: usize,
 }
 
 impl Tokens {
@@ -1081,6 +1094,8 @@ impl Tokens {
             wurm_6: base + 135,
             rat_cant_block: base + 136,
             spawn_artifact_2: base + 137,
+            spirit_wb: base + 138,
+            walker: base + 139,
         }
     }
 }

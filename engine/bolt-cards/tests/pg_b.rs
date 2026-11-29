@@ -4997,3 +4997,92 @@ fn mythos_of_snapdax_lets_you_choose_for_everyone_with_black_and_red_spent() {
         );
     }
 }
+
+// ---- Malik, batch 2: Kaya's Guile, Make an Example, Gisa's Favorite Shovel ----
+
+#[test]
+fn kayas_guile_does_the_two_chosen_modes_or_all_four_entwined() {
+    // Mode 0: sacrifice, then exile their graveyard (the sacrificed creature with it).
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let dead = g.add_card(1, cid("Savannah Lions"), Zone::Graveyard);
+    let guile = hand(&mut g, 0, "Kaya's Guile");
+    act(&mut g, Action::CastModal(guile, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.obj(elves).zone, g.obj(dead).zone), (Zone::Exile, Zone::Exile));
+    // Mode 5: the white and black Spirit and 4 life.
+    let mut g = table();
+    let life = g.players[0].life;
+    let guile = hand(&mut g, 0, "Kaya's Guile");
+    act(&mut g, Action::CastModal(guile, 5));
+    resolve_all(&mut g, &[]);
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 1);
+    assert_eq!(
+        g.colors_of(spirits[0]),
+        [true, false, true, false, false],
+        "white and black"
+    );
+    assert_eq!(g.players[0].life, life + 4);
+    // Mode 6: entwined, all four.
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let life = g.players[0].life;
+    let guile = hand(&mut g, 0, "Kaya's Guile");
+    act(&mut g, Action::CastModal(guile, 6));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Exile);
+    assert_eq!((tokens(&g, 0, "Spirit").len(), g.players[0].life), (1, life + 4));
+}
+
+#[test]
+fn make_an_example_sacrifices_the_pile_you_choose() {
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let champ = put(&mut g, 1, "Setessan Champion");
+    let c = hand(&mut g, 0, "Make an Example");
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::Decide(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    // They put the Lions alone in pile B.
+    while let Some(bolt_core::Decision::CreaturePiles { rest, .. }) = g.decision.clone() {
+        act(&mut g, if rest[0] == lions { Action::No } else { Action::Yes });
+    }
+    assert_eq!(g.pending, Pending::Decide(0), "you choose");
+    act(&mut g, Action::Yes); // pile A
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(elves).zone, g.obj(champ).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+}
+
+#[test]
+fn gisas_favorite_shovel_makes_them_sacrifice_and_you_get_a_walker() {
+    let mut g = table();
+    let shovel = put(&mut g, 0, "Gisa's Favorite Shovel");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    act(&mut g, Action::Activate(shovel, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.power(lions), 4, "+2/+0");
+    assert!(g.keywords(lions).has(Keywords::MENACE));
+    attack(&mut g, &[lions]);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        g.obj(elves).zone,
+        Zone::Graveyard,
+        "defending player sacrificed it"
+    );
+    let walkers = tokens(&g, 0, "Walker");
+    assert_eq!(walkers.len(), 1);
+    assert_eq!(
+        (g.power(walkers[0]), g.colors_of(walkers[0])[2]),
+        (2, true),
+        "a 2/2 black Zombie"
+    );
+}

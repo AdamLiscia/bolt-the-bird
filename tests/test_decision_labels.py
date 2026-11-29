@@ -539,3 +539,12 @@ def test_mythos_of_snapdax_and_sheoldreds_edict_name_the_permanent():
     assert sv._decision_label(keep, "Pick", 0, "Llanowar Elves") == "Keep Llanowar Elves"
     edict = {"kind": "OpponentSacrificesOfKind"}
     assert sv._decision_label(edict, "Pick", 0, "Llanowar Elves") == "Sacrifice Llanowar Elves"
+
+
+def test_make_an_example_splits_then_picks_the_pile_to_sacrifice():
+    split = {"kind": "CreaturePiles", "card": [7, 2], "a": [], "b": []}
+    assert label(split, "Yes", 0) == "Put Secluded Courtyard in pile A"
+    assert label(split, "No", 0) == "Put Secluded Courtyard in pile B"
+    pick = {"kind": "SacrificePile", "a": [], "b": []}
+    assert label(pick, "Yes", 0) == "They sacrifice pile A"
+    assert label(pick, "No", 0) == "They sacrifice pile B"
