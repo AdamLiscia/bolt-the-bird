@@ -3293,6 +3293,14 @@ pub enum Effect {
     /// "Then if you have the city's blessing, for each token you control that entered this turn,
     /// create a token that's a copy of it." (Ocelot Pride; "entered this turn" is `since_turn`)
     CopyTokensEnteredThisTurnIfBlessing,
+    /// The player in `slot` puts all the cards from their graveyard on the bottom of their library in
+    /// a random order (Endurance).
+    PlayerGraveyardToBottomRandom(u8),
+    /// "If you haven't added mana with this ability this turn, ... add X mana of any one color, where
+    /// X is the number of [subtype] target opponent controls." (Carpet of Flowers: Island; 1v1, the
+    /// opponent). Asked as `Decision::ManaOfOneColor`; adding mana counts the source's
+    /// `Object::resolved_this_turn`, and a counted source adds none.
+    AddManaOneColorPerOpponentSubtypeOnceEachTurn(&'static str),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

@@ -435,7 +435,8 @@ pub struct Activated {
     pub sacrifice_other_color: Option<u8>,
     /// With `tap_named_permanent`: how many to tap (The Cabbage Merchant: "Tap two untapped Foods you
     /// control"). The first is named with `Action::ActivateWith`, the rest one at a time with
-    /// `Decision::TapNamedForCost`; 0 or 1: just the one.
+    /// `Decision::TapNamedForCost`; 0 or 1: just the one. Without {T} in the cost, the source itself
+    /// may be one of them (Heritage Druid: "Tap three untapped Elves you control").
     pub tap_named_count: u8,
 }
 
@@ -1503,6 +1504,15 @@ pub struct ManaExt {
     pub prototype: Option<(crate::mana::ManaCost, i32, i32, [bool; 5])>,
     /// "Noncreature spells you cast cost {N} less to cast." (Valeria Richards, Precocious: 1)
     pub noncreature_spell_discount: u8,
+    /// "As long as you've cast N or more noncreature spells this turn, [this] has double strike."
+    /// (Lyse Hext: 2), from `Game::noncreature_casts`.
+    pub double_strike_after_noncreature_casts: u8,
+    /// With `evoke` and `pitch_with_life`: the evoke cost is the pitch ("Evoke—Exile a green card
+    /// from your hand.", Endurance: `pitch_with_life` (green, 0 life)); a cast pitching a card is
+    /// evoked.
+    pub evoke_by_pitch: bool,
+    /// "Artifacts your opponents control enter tapped." (Manglehorn)
+    pub opponents_artifacts_enter_tapped: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

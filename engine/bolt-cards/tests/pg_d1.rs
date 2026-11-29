@@ -5192,3 +5192,176 @@ fn evercoat_ursine_casts_a_hidden_spell_and_no_land_without_a_land_play() {
     assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
     assert_eq!(g.obj(forest).zone, Zone::Exile);
 }
+
+// ---- Heritage Druid (Toski), Lyse Hext (Y'shtola) ----
+
+#[test]
+fn heritage_druid_taps_three_elves_itself_included_for_three_green() {
+    let mut g = table();
+    let druid = put(&mut g, 0, "Heritage Druid");
+    let a = put(&mut g, 0, "Llanowar Elves");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|x| matches!(x, Action::ActivateWith(d, 0, _) if *d == druid)),
+        "two Elves aren't enough"
+    );
+    let b = put(&mut g, 0, "Llanowar Elves");
+    let bear = put(&mut g, 0, "Eternal Witness");
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::ActivateWith(druid, 0, druid)),
+        "summoning sick, but no {{T}}"
+    );
+    assert!(
+        !legal.contains(&Action::ActivateWith(druid, 0, bear)),
+        "not an Elf"
+    );
+    act(&mut g, Action::ActivateWith(druid, 0, druid));
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::Pick(a))
+            && legal.contains(&Action::Pick(b))
+            && !legal.contains(&Action::Pick(druid))
+    );
+    act(&mut g, Action::Pick(b));
+    act(&mut g, Action::Pick(a));
+    assert!(g.obj(druid).tapped && g.obj(a).tapped && g.obj(b).tapped);
+    assert_eq!(
+        g.players[0].pool.iter().filter(|m| m.colors[4]).count(),
+        3,
+        "{{G}}{{G}}{{G}}, no stack"
+    );
+}
+
+#[test]
+fn lyse_hext_discounts_noncreature_spells_and_double_strikes_after_two() {
+    let mut g = game(&["Swamp", "Swamp"]);
+    let lyse = put(&mut g, 0, "Lyse Hext");
+    let first = hand(&mut g, 0, "Night's Whisper");
+    let second = hand(&mut g, 0, "Night's Whisper");
+    play(&mut g, first, false, &[], &[]);
+    assert_eq!(g.power(lyse), 3, "prowess");
+    assert!(
+        !g.keywords(lyse).has(Keywords::DOUBLE_STRIKE),
+        "one noncreature spell"
+    );
+    assert!(
+        g.legal_actions().contains(&Action::Cast(second)),
+        "{{1}}{{B}} for {{B}}: one Swamp left"
+    );
+    play(&mut g, second, false, &[], &[]);
+    assert_eq!(g.power(lyse), 4);
+    assert!(g.keywords(lyse).has(Keywords::DOUBLE_STRIKE), "two this turn");
+    g.start_turn(4, 1);
+    assert!(!g.keywords(lyse).has(Keywords::DOUBLE_STRIKE), "only this turn");
+}
+
+// ---- Endurance, Manglehorn, Carpet of Flowers (Toski) ----
+
+/// Passes and answers until `g` is at `step` with an empty stack: trigger targets with `target`,
+/// a yes/no with `yes`, a color with `color`. Returns how many colors were asked.
+fn pass_to(g: &mut Game, step: Step, target: Option<Target>, yes: bool, color: u8) -> usize {
+    let mut asked = 0;
+    while g.step != step || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(target.expect("a target")),
+            Pending::Decide(_) if legal.contains(&Action::Yes) => {
+                if yes {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            Pending::Decide(_) if legal.contains(&Action::Mode(color)) => {
+                asked += 1;
+                Action::Mode(color)
+            }
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+    asked
+}
+
+#[test]
+fn endurance_evoked_by_a_green_card_bottoms_a_graveyard_then_is_sacrificed() {
+    let mut g = game(&[]);
+    let e = hand(&mut g, 0, "Endurance");
+    let green = hand(&mut g, 0, "Llanowar Elves");
+    let blue = hand(&mut g, 0, "Brainstorm");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastWith(e, green)) && !legal.contains(&Action::CastWith(e, blue)));
+    let dead: Vec<ObjId> = (0..3)
+        .map(|_| g.add_card(1, cid("Lightning Bolt"), Zone::Graveyard))
+        .collect();
+    let lib = g.players[1].library.len();
+    act(&mut g, Action::CastWith(e, green));
+    pass_to(&mut g, Step::Main1, Some(Target::Player(1)), true, 0);
+    assert_eq!(g.obj(green).zone, Zone::Exile, "the pitched card");
+    assert!(g.players[1].graveyard.is_empty());
+    assert_eq!(g.players[1].library.len(), lib + 3);
+    for c in dead {
+        assert!(g.players[1].library[..3].contains(&c), "on the bottom");
+    }
+    assert_eq!(g.obj(e).zone, Zone::Graveyard, "evoked: sacrificed");
+}
+
+#[test]
+fn endurance_hard_cast_stays_and_may_target_no_one() {
+    let mut g = table();
+    let e = hand(&mut g, 0, "Endurance");
+    let mine = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    act(&mut g, Action::Cast(e));
+    while g.pending != Pending::Priority(0) || !g.items.is_empty() {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::No,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(e).zone, Zone::Battlefield);
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard, "no player chosen");
+}
+
+#[test]
+fn manglehorn_destroys_an_artifact_and_taps_opposing_artifacts_as_they_enter() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let horn = hand(&mut g, 0, "Manglehorn");
+    act(&mut g, Action::Cast(horn));
+    pass_to(&mut g, Step::Main1, Some(obj(ring)), true, 0);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    // Its static: opposing artifacts enter tapped, its controller's don't.
+    let mut g = table();
+    put(&mut g, 1, "Manglehorn");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, false, &[], &[]);
+    assert!(g.obj(ring).tapped, "an opponent's Manglehorn");
+    let mut g = table();
+    put(&mut g, 0, "Manglehorn");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, false, &[], &[]);
+    assert!(!g.obj(ring).tapped, "my own Manglehorn");
+}
+
+#[test]
+fn carpet_of_flowers_adds_mana_per_opposing_island_once_each_turn() {
+    let mut g = game(&[]);
+    put(&mut g, 0, "Carpet of Flowers");
+    // Turn 5: declined in the first main phase, so the second main phase can still add it.
+    g.start_turn(5, 0);
+    assert_eq!(pass_to(&mut g, Step::Main1, None, false, 4), 0);
+    assert_eq!(pooled(&g, 4), 0, "declined");
+    assert_eq!(pass_to(&mut g, Step::Main2, None, true, 4), 1);
+    assert_eq!(pooled(&g, 4), 5, "five Islands");
+    // Turn 7: added in the first main phase, so not again in the second.
+    g.start_turn(7, 0);
+    assert_eq!(pass_to(&mut g, Step::Main1, None, true, 1), 1);
+    assert_eq!(pooled(&g, 1), 5);
+    assert_eq!(pass_to(&mut g, Step::Main2, None, true, 1), 0, "once this turn");
+    assert_eq!(pooled(&g, 1), 0);
+}

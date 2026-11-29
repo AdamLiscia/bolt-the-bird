@@ -4089,6 +4089,13 @@ impl Game {
         if self.has_emblem(id, EmblemKind::GarrukAnthem) {
             k = k.with(Keywords::TRAMPLE);
         }
+        let need = self.def_of(id).mana_ext.double_strike_after_noncreature_casts;
+        if need > 0 && o.zone == Zone::Battlefield && !self.lost_abilities(id) {
+            let (t, n) = self.noncreature_casts[o.controller];
+            if t == self.turn && n >= need {
+                k = k.with(Keywords::DOUBLE_STRIKE); // Lyse Hext
+            }
+        }
         if self.has_emblem(id, EmblemKind::VivienAnthem) {
             k = k
                 .with(Keywords::VIGILANCE)
@@ -4861,11 +4868,16 @@ impl Game {
 
     /// The untapped permanents `p` could tap for `id`'s ability `n`'s `tap_named_permanent` cost.
     fn tap_named_options(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<ObjId> {
-        let Some(f) = self.activated_of(id, n).tap_named_permanent else {
+        let a = self.activated_of(id, n);
+        let Some(f) = a.tap_named_permanent else {
             return Vec::new();
         };
+        // Without {T} in the cost, the source can tap itself (Heritage Druid, an Elf).
+        let self_ok = !a.tap;
         self.permanents(p)
-            .filter(|&c| c != id && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c)))
+            .filter(|&c| {
+                (c != id || self_ok) && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c))
+            })
             .collect()
     }
 
@@ -6923,10 +6935,14 @@ impl Game {
             // Replacement effects on entering (CR 614.1c-d).
             let def = self.def_of(id).clone();
             let controller_now = self.obj(id).controller;
-            let opponent_forces_tapped = def.types.creature
+            let opponent_forces_tapped = (def.types.creature
                 && self
                     .permanents(opponent(controller_now))
-                    .any(|c| self.def_of(c).opponents_creatures_enter_tapped);
+                    .any(|c| self.def_of(c).opponents_creatures_enter_tapped))
+                || (def.types.artifact
+                    && self.permanents(opponent(controller_now)).any(|c| {
+                        self.def_of(c).mana_ext.opponents_artifacts_enter_tapped && !self.lost_abilities(c)
+                    }));
             let unless_ok = def.enters_tapped_unless.is_some_and(|subs| {
                 self.permanents(controller_now)
                     .any(|x| x != id && subs.iter().any(|&sub| self.has_subtype(x, sub)))
@@ -11151,7 +11167,9 @@ impl Game {
                         self.permanents(p)
                             .filter(|_| enough)
                             .filter(|&c| {
-                                c != id && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c))
+                                (c != id || !a.tap)
+                                    && !self.obj(c).tapped
+                                    && self.target_ok(&f, p, Target::Object(c))
                             })
                             .filter(|&c| {
                                 cost == ManaCost::default() || {
@@ -13854,7 +13872,9 @@ impl Game {
             self.any_graveyard_casts.push((card, self.obj(card).zcc));
         }
         self.obj_mut(card).citadel_cast = citadel;
-        if mode.alt && self.def_of(card).mana_ext.evoke {
+        let pitch_evoked =
+            self.def_of(card).mana_ext.evoke_by_pitch && mode.extra.is_some() && !mode.flashback;
+        if (mode.alt || pitch_evoked) && self.def_of(card).mana_ext.evoke {
             // Evoked: remembered for the object it becomes on the battlefield.
             let zcc = self.obj(card).zcc + 1;
             self.evoked.retain(|e| e.0 != card);
@@ -28595,6 +28615,38 @@ impl Game {
             }
             Effect::AddManaOneColor(n) => {
                 self.ask(item.controller, Decision::ManaOfOneColor { source: src, n });
+            }
+            Effect::PlayerGraveyardToBottomRandom(slot) => {
+                if let (Some(&Chosen::Player(q)), true) = (
+                    item.targets.get(slot as usize),
+                    legal.get(slot as usize).copied().unwrap_or(false),
+                ) {
+                    let mut cards = self.players[q].graveyard.clone();
+                    self.rng.shuffle(&mut cards);
+                    for c in cards {
+                        self.put_on_bottom(c);
+                    }
+                }
+            }
+            Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn(subtype) => {
+                let p = item.controller;
+                let turn = self.turn;
+                if self.obj(src).resolved_this_turn.0 != turn {
+                    let n = self
+                        .permanents(opponent(p))
+                        .filter(|&x| self.has_subtype(x, subtype))
+                        .count();
+                    if n > 0 {
+                        self.obj_mut(src).resolved_this_turn = (turn, 1);
+                        self.ask(
+                            p,
+                            Decision::ManaOfOneColor {
+                                source: src,
+                                n: n.min(255) as u8,
+                            },
+                        );
+                    }
+                }
             }
             Effect::ConniveDiedThisTurn(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {

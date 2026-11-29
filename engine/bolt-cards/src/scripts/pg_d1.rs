@@ -2375,6 +2375,58 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![], vec![Effect::AddManaSourcePower(Color::Green)]);
             },
         ),
+        // ---- d1 core, batch 50: the source among its tapped-for-cost permanents; double strike after N noncreature spells ----
+        "Heritage Druid" => s(&["Tap three untapped Elves you control: Add {G}{G}{G}."], |d, _| {
+            // A mana ability; the Druid may be one of the three, summoning sick or not (no {T}).
+            let n = activated(d, "", false, vec![], vec![Effect::AddMana { color: Color::Green, n: 3 }]);
+            d.activated[n].tap_named_permanent = Some(Filter { subtype: Some("Elf"), ..YOUR_CREATURE });
+            d.activated[n].tap_named_count = 3;
+        }),
+        "Lyse Hext" => s(
+            &[
+                "Prowess",
+                "Noncreature spells you cast cost {1} less to cast.",
+                "As long as you've cast two or more noncreature spells this turn, Lyse Hext has double strike.",
+            ],
+            |d, _| {
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+                d.mana_ext.noncreature_spell_discount = 1;
+                d.mana_ext.double_strike_after_noncreature_casts = 2;
+            },
+        ),
+        // ---- d1 core, batch 50: evoke by pitching; opponents' artifacts enter tapped; mana once each turn ----
+        "Endurance" => s(
+            &[
+                "When this creature enters, up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.",
+                "Evoke—Exile a green card from your hand.",
+            ],
+            |d, _| {
+                d.triggers.push(Trigger {
+                    when: When::Enters,
+                    ability: up_to(vec![Filter::PLAYER], vec![Effect::PlayerGraveyardToBottomRandom(0)]),
+                });
+                d.mana_ext.pitch_with_life = Some((4, 0)); // a green card, no life
+                d.mana_ext.evoke = true;
+                d.mana_ext.evoke_by_pitch = true;
+                on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
+            },
+        ),
+        "Manglehorn" => s(
+            &["When this creature enters, you may destroy target artifact.", "Artifacts your opponents control enter tapped."],
+            |d, _| {
+                may(d, When::Enters, vec![ARTIFACT], vec![Effect::Destroy(0)]);
+                d.mana_ext.opponents_artifacts_enter_tapped = true;
+            },
+        ),
+        "Carpet of Flowers" => s(
+            &["At the beginning of each of your main phases, if you haven't added mana with this ability this turn, you may add X mana of any one color, where X is the number of Islands target opponent controls."],
+            // 1v1: "target opponent" is the opponent.
+            |d, _| {
+                for when in [When::FirstMainPhaseYourTurn, When::PostcombatMainYourTurn] {
+                    may(d, when, vec![], vec![Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn("Island")]);
+                }
+            },
+        ),
         "Valeria Richards, Precocious" => s(
             &["Noncreature spells you cast cost {1} less to cast.", "Whenever you cast your first noncreature spell each turn, draw a card."],
             |d, _| {
@@ -2733,4 +2785,9 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Weftstalker Ardent",
     "Liege of the Hollows",
     "Nahiri's Lithoforming",
+    "Heritage Druid",
+    "Lyse Hext",
+    "Endurance",
+    "Manglehorn",
+    "Carpet of Flowers",
 ];
