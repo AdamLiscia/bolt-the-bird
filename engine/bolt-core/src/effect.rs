@@ -3293,6 +3293,86 @@ pub enum Effect {
     /// "Then if you have the city's blessing, for each token you control that entered this turn,
     /// create a token that's a copy of it." (Ocelot Pride; "entered this turn" is `since_turn`)
     CopyTokensEnteredThisTurnIfBlessing,
+    /// "search your library and/or graveyard for a non-Human creature card with mana value X or
+    /// less and put it onto the battlefield. If you search your library this way, shuffle."
+    /// (Invasion of Ikoria): X is the source permanent's X as cast; one `Decision::LookPick` over
+    /// both zones, after the library is shuffled (as Finale of Devastation's).
+    NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX,
+    /// "Create a token that's a copy of it, except the token isn't legendary." for the creature in
+    /// `slot`, if it has `subtype` (Miirym, Sentinel Wyrm: a nontoken Dragon).
+    TokenCopyOfSlotNonlegendaryIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+    },
+    /// Exile the creature in `slot`, then return it under its owner's control; if it has `subtype`,
+    /// put a +1/+1 counter on it (Essence Flux: a Spirit).
+    BlinkSlotCounterIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+    },
+    /// "For each creature token you control, create a token that's a copy of that creature." (Rhys
+    /// the Redeemed)
+    CopyEachCreatureTokenYouControl,
+    /// Exile the top `n` cards of your library; you may play them this turn. If a land card was
+    /// exiled this way, create a `land` token; if a nonland card was, a `nonland` token (Bonehoard
+    /// Dracosaur: 2, a 3/1 Dinosaur, a Treasure).
+    ExileTopPlayableThisTurnTokensByType {
+        n: u8,
+        land: usize,
+        nonland: usize,
+    },
+    /// Ixhel, Scion of Atraxa (corrupted): if the opponent has three or more poison counters, they
+    /// exile the top card of their library face down (`Game::face_down_exiled`); you may play it for
+    /// as long as it remains exiled, spending mana as though it were any color (`any_color_mana`).
+    CorruptedOpponentExilesTopFaceDownPlayable,
+    /// "Each player chooses an artifact, a creature, an enchantment, and a planeswalker from among
+    /// the nonland permanents they control, then sacrifices the rest. If {B}{R} was spent to cast
+    /// this spell, you choose the permanents for each player instead." (Mythos of Snapdax: the
+    /// extra pips by color, WUBRG), as `EachKeepsOneNonlandOfEachType`, or with
+    /// `Decision::KeepNonlandOfTypeFor` when the spell's paying sources could have spent them
+    /// (`Game::spent_could_include`).
+    EachKeepsOneNonlandOfEachTypeYouChooseIfSpent([u8; 5]),
+    /// Each opponent sacrifices one of their choice: `0` a nontoken creature, `1` a creature token,
+    /// `2` a planeswalker (Sheoldred's Edict's modes), as `Decision::OpponentSacrificesOfKind`.
+    OpponentSacrificesOfKind(u8),
+    /// Vona's Hunger: ascend as it resolves (CR 702.131a: ten or more permanents, the city's
+    /// blessing); then each opponent sacrifices a creature of their choice, or with the blessing,
+    /// half the creatures they control rounded up (as `SacrificeCreatures`).
+    AscendThenOpponentSacrificesCreatureOrHalf,
+    /// "Defending player sacrifices a creature of their choice. If they do, you create a [def]
+    /// token." (Gisa's Favorite Shovel: a Walker; one opponent): the token is made when they have a
+    /// creature that can be sacrificed, then they sacrifice one (as `SacrificeCreatures`).
+    OpponentSacrificesCreatureThenToken {
+        def: usize,
+    },
+    /// Make an Example: the opponent separates the creatures they control into two piles
+    /// (`Decision::CreaturePiles`), you choose one (`Decision::SacrificePile`), and they sacrifice
+    /// the creatures in it.
+    OpponentSeparatesCreaturesYouChoosePile,
+    /// Malik, Grim Manipulator: "you and target opponent each secretly choose a creature that
+    /// player controls. Then those choices are revealed, and that player sacrifices those
+    /// creatures." The player in target slot `n` chooses first, then you
+    /// (`Decision::SecretlyChooseCreature`); their choice isn't in your observation.
+    EachChoosesCreatureTargetPlayerSacrifices(u8),
+    /// "Exile cards from the top of your library until you exile cards with total mana value `n`
+    /// or greater. You may cast any number of spells from among them without paying their mana
+    /// costs." (Improvisation Capstone: 4), as a free-cast window after it resolves.
+    ExileTopUntilTotalMvCastAnyFree(u8),
+    /// "Target player creates a token that's a copy of target creature you control."
+    /// (Echocasting Symposium): the player in target slot `player`, the creature in `slot`.
+    TargetPlayerCreatesTokenCopyOf {
+        player: u8,
+        slot: u8,
+    },
+    /// A token copy of the creature in `slot` for you (doubled like any token), if it has `subtype`
+    /// (`None`: any); with `nonlegendary`, "except it isn't legendary". The copies are the
+    /// `last_created`, so `GrantCreated` and `SacrificeCreatedAtEnd` can follow (Kiki-Jiki,
+    /// Necroduality, Quantum Misalignment).
+    TokenCopyOfSlot {
+        slot: u8,
+        subtype: Option<&'static str>,
+        nonlegendary: bool,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3631,6 +3711,8 @@ pub enum Pick {
     CreatureOrPlaneswalker,
     /// A noncreature, nonland card (Narset, Parter of Veils).
     NoncreatureNonland,
+    /// A non-Human creature card with mana value at most this (Invasion of Ikoria).
+    NonHumanCreatureManaValueAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4477,6 +4559,11 @@ pub enum When {
     /// "Whenever you cast an instant or sorcery spell from your hand" (the spell in `extra`;
     /// Invocation of the Founders).
     YouCastInstantOrSorceryFromHand,
+    /// "Whenever an opponent sacrifices a creature" (Malik, Grim Manipulator), each one.
+    OpponentSacrificesCreature,
+    /// "Whenever one or more players sacrifice one or more creatures, ... This ability triggers only
+    /// once each turn." (Evin, Waterdeep Opportunist), with `Game::first_trigger_this_turn`.
+    PlayersSacrificeCreaturesOnceEachTurn,
 }
 
 #[derive(Clone, Debug, PartialEq)]

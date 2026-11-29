@@ -4751,3 +4751,546 @@ fn kaya_geist_hunters_spirits_are_white_fliers() {
     );
     assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
 }
+
+// ---- Malik: Ingenious Artillerist, Thalisse, Reverent Medium (d2's pieces) ----
+
+#[test]
+fn ingenious_artillerist_deals_damage_per_artifact_entering_together() {
+    let mut g = table();
+    put(&mut g, 0, "Ingenious Artillerist");
+    let life = g.players[1].life;
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, false, &[], &[]);
+    assert_eq!(g.players[1].life, life - 1, "one artifact");
+    let rain = hand(&mut g, 0, "Rain of Riches"); // enters: two Treasures at once
+    play(&mut g, rain, false, &[], &[]);
+    assert_eq!(
+        g.players[1].life,
+        life - 3,
+        "two artifacts in one event: 2 damage"
+    );
+}
+
+#[test]
+fn thalisse_makes_a_spirit_per_token_you_created_this_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Thalisse, Reverent Medium");
+    g.tokens_created_count[0] = (g.turn, 2);
+    g.tokens_created_count[1] = (g.turn, 5);
+    while g.step != Step::End {
+        let a = if matches!(g.pending, Pending::DeclareAttackers(_)) {
+            Action::FinishAttacks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    resolve_all(&mut g, &[]);
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 2, "yours, not the opponent's");
+    assert!(spirits.iter().all(|&s| g.keywords(s).has(Keywords::FLYING)));
+}
+
+// ---- Panglacial Wurm (Raggadragga) ----
+
+#[test]
+fn panglacial_wurm_is_cast_from_the_library_mid_search_then_the_search_finishes() {
+    let mut g = table();
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let tutor = hand(&mut g, 0, "Vampiric Tutor");
+    act(&mut g, Action::Cast(tutor));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(matches!(g.decision, Some(bolt_core::Decision::Search { .. })));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(wurm)),
+        "payable: offered"
+    );
+    act(&mut g, Action::Cast(wurm));
+    assert_eq!(g.obj(wurm).zone, Zone::Stack);
+    assert!(
+        matches!(g.decision, Some(bolt_core::Decision::Search { .. })),
+        "the same search"
+    );
+    assert!(!g.legal_actions().contains(&Action::Cast(wurm)));
+    act(&mut g, Action::Pick(ring));
+    assert_eq!(g.players[0].library.last(), Some(&ring), "the search finished");
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+}
+
+#[test]
+fn panglacial_wurm_isnt_offered_when_it_cant_be_paid() {
+    let mut g = game(&["Swamp"]);
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let tutor = hand(&mut g, 0, "Vampiric Tutor");
+    act(&mut g, Action::Cast(tutor));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(wurm)),
+        "one land: not payable"
+    );
+}
+
+// ---- Wastes (Zhulodok) ----
+
+#[test]
+fn wastes_is_a_basic_in_the_cmd_pool_that_taps_for_colorless() {
+    let t = set("CMD").unwrap();
+    let w = t.index_of("Wastes").expect("in the CMD pool");
+    assert!(t.supported[w]);
+    let d = &t.defs[w];
+    assert!(d.types.basic && d.types.land);
+    let colorless = bolt_core::ManaSource {
+        colorless: true,
+        ..Default::default()
+    };
+    assert_eq!(d.mana, Some(colorless), "{{C}}, not a color");
+    assert!(
+        bolt_cards::singleton_problems(t, &[w, w, w, w]).is_empty(),
+        "any number in a Commander deck"
+    );
+    let forest = &t.defs[t.index_of("Forest").unwrap()];
+    assert_eq!(
+        forest.mana,
+        Some(bolt_core::ManaSource::of(&[bolt_core::Color::Green]))
+    );
+}
+
+/// Cast `spell` (no targets) and pass until player 0 is asked a decision.
+fn to_decision(g: &mut Game, spell: ObjId) {
+    act(g, Action::Cast(spell));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn panglacial_wurm_is_cast_during_demonic_tutor_and_rampant_growth() {
+    for (spell, find) in [("Demonic Tutor", "Sol Ring"), ("Rampant Growth", "Forest")] {
+        let mut g = table();
+        let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+        let found = g.add_card(0, cid(find), Zone::Library);
+        let s = hand(&mut g, 0, spell);
+        to_decision(&mut g, s);
+        act(&mut g, Action::Cast(wurm));
+        assert_eq!(g.obj(wurm).zone, Zone::Stack, "{spell}");
+        act(&mut g, Action::Pick(found));
+        assert_ne!(g.obj(found).zone, Zone::Library, "{spell}: the search finished");
+        resolve_all(&mut g, &[]);
+        assert_eq!(g.obj(wurm).zone, Zone::Battlefield, "{spell}");
+    }
+}
+
+#[test]
+fn panglacial_wurm_is_cast_during_a_search_with_its_own_decision() {
+    let mut g = table();
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let signal = hand(&mut g, 0, "Signal the Clans");
+    to_decision(&mut g, signal);
+    assert!(matches!(
+        g.decision,
+        Some(bolt_core::Decision::SignalTheClans { .. })
+    ));
+    assert!(g.legal_actions().contains(&Action::Cast(wurm)));
+    act(&mut g, Action::Cast(wurm));
+    assert_eq!(g.obj(wurm).zone, Zone::Stack);
+    assert!(
+        matches!(g.decision, Some(bolt_core::Decision::SignalTheClans { .. })),
+        "the same search"
+    );
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+}
+
+// ---- Malik, batch 1: Agent of the Iron Throne, Soul Shatter, Sheoldred's Edict, Vona's Hunger,
+// Mythos of Snapdax ----
+
+fn token_id(g: &Game, name: &str) -> usize {
+    (0..g.defs.len())
+        .find(|&i| g.defs[i].token && g.defs[i].name == name)
+        .expect("a token")
+}
+
+#[test]
+fn agent_of_the_iron_throne_gives_your_commander_the_drain() {
+    let mut g = table();
+    put(&mut g, 0, "Agent of the Iron Throne");
+    let bello = put(&mut g, 0, "Bello, Bard of the Brambles");
+    g.commanders[0] = Some(bello);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let life = g.players[1].life;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(lions)], &[]);
+    assert_eq!(g.players[1].life, life - 1, "a creature you control died");
+}
+
+#[test]
+fn soul_shatter_takes_the_greatest_mana_value() {
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let champ = put(&mut g, 1, "Setessan Champion");
+    let c = hand(&mut g, 0, "Soul Shatter");
+    // d3's effect asks the opponent even with one creature of the greatest mana value.
+    play(&mut g, c, false, &[], &[Action::Pick(champ)]);
+    assert_eq!(
+        (g.obj(elves).zone, g.obj(champ).zone),
+        (Zone::Battlefield, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn sheoldreds_edict_modes_pick_nontoken_token_or_planeswalker() {
+    for (mode, gone) in [(0u8, "nontoken"), (1, "token")] {
+        let mut g = table();
+        let elves = put(&mut g, 1, "Llanowar Elves");
+        let soldier = token_id(&g, "Soldier");
+        let token = g.add_card(1, soldier, Zone::Battlefield);
+        let edict = hand(&mut g, 0, "Sheoldred's Edict");
+        act(&mut g, Action::CastModal(edict, mode));
+        resolve_all(&mut g, &[]);
+        let (lost, kept) = if mode == 0 { (elves, token) } else { (token, elves) };
+        assert_ne!(g.obj(lost).zone, Zone::Battlefield, "{gone}");
+        assert_eq!(g.obj(kept).zone, Zone::Battlefield, "{gone}");
+    }
+}
+
+#[test]
+fn vonas_hunger_takes_half_with_the_citys_blessing() {
+    // Three lands: no blessing, one creature.
+    let mut g = game(&["Swamp", "Swamp", "Swamp"]);
+    let theirs: Vec<ObjId> = (0..3).map(|_| put(&mut g, 1, "Llanowar Elves")).collect();
+    let c = hand(&mut g, 0, "Vona's Hunger");
+    play(&mut g, c, false, &[], &[Action::Pick(theirs[0])]);
+    assert!(!g.city_blessing[0]);
+    assert_eq!(
+        theirs
+            .iter()
+            .filter(|&&x| g.obj(x).zone == Zone::Battlefield)
+            .count(),
+        2
+    );
+    // Twenty-five lands: ascend, then half of three rounded up.
+    let mut g = table();
+    let theirs: Vec<ObjId> = (0..3).map(|_| put(&mut g, 1, "Llanowar Elves")).collect();
+    let c = hand(&mut g, 0, "Vona's Hunger");
+    play(
+        &mut g,
+        c,
+        false,
+        &[],
+        &[Action::Pick(theirs[0]), Action::Pick(theirs[1])],
+    );
+    assert!(g.city_blessing[0], "ascend as it resolves");
+    assert_eq!(
+        theirs
+            .iter()
+            .filter(|&&x| g.obj(x).zone == Zone::Battlefield)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn mythos_of_snapdax_lets_you_choose_for_everyone_with_black_and_red_spent() {
+    for br in [true, false] {
+        let lands: &[&str] = if br {
+            &["Plains", "Plains", "Swamp", "Mountain"]
+        } else {
+            &["Plains", "Plains", "Plains", "Plains"]
+        };
+        let mut g = game(lands);
+        let (mine, my_other) = (put(&mut g, 0, "Llanowar Elves"), put(&mut g, 0, "Savannah Lions"));
+        let (theirs, their_other) = (put(&mut g, 1, "Llanowar Elves"), put(&mut g, 1, "Savannah Lions"));
+        let c = hand(&mut g, 0, "Mythos of Snapdax");
+        act(&mut g, Action::Cast(c));
+        while !matches!(g.pending, Pending::Decide(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Pick(mine));
+        if br {
+            assert!(
+                matches!(
+                    g.decision,
+                    Some(bolt_core::Decision::KeepNonlandOfTypeFor { owner: 1, .. })
+                ),
+                "you choose the opponent's too"
+            );
+            assert_eq!(g.pending, Pending::Decide(0));
+        } else {
+            assert_eq!(g.pending, Pending::Decide(1), "each player chooses");
+        }
+        act(&mut g, Action::Pick(theirs));
+        resolve_all(&mut g, &[]);
+        assert_eq!(
+            (g.obj(mine).zone, g.obj(theirs).zone),
+            (Zone::Battlefield, Zone::Battlefield)
+        );
+        assert_eq!(
+            (g.obj(my_other).zone, g.obj(their_other).zone),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+    }
+}
+
+// ---- Malik, batch 2: Kaya's Guile, Make an Example, Gisa's Favorite Shovel ----
+
+#[test]
+fn kayas_guile_does_the_two_chosen_modes_or_all_four_entwined() {
+    // Mode 0: sacrifice, then exile their graveyard (the sacrificed creature with it).
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let dead = g.add_card(1, cid("Savannah Lions"), Zone::Graveyard);
+    let guile = hand(&mut g, 0, "Kaya's Guile");
+    act(&mut g, Action::CastModal(guile, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.obj(elves).zone, g.obj(dead).zone), (Zone::Exile, Zone::Exile));
+    // Mode 5: the white and black Spirit and 4 life.
+    let mut g = table();
+    let life = g.players[0].life;
+    let guile = hand(&mut g, 0, "Kaya's Guile");
+    act(&mut g, Action::CastModal(guile, 5));
+    resolve_all(&mut g, &[]);
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 1);
+    assert_eq!(
+        g.colors_of(spirits[0]),
+        [true, false, true, false, false],
+        "white and black"
+    );
+    assert_eq!(g.players[0].life, life + 4);
+    // Mode 6: entwined, all four.
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let life = g.players[0].life;
+    let guile = hand(&mut g, 0, "Kaya's Guile");
+    act(&mut g, Action::CastModal(guile, 6));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Exile);
+    assert_eq!((tokens(&g, 0, "Spirit").len(), g.players[0].life), (1, life + 4));
+}
+
+#[test]
+fn make_an_example_sacrifices_the_pile_you_choose() {
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let champ = put(&mut g, 1, "Setessan Champion");
+    let c = hand(&mut g, 0, "Make an Example");
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::Decide(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    // They put the Lions alone in pile B.
+    while let Some(bolt_core::Decision::CreaturePiles { rest, .. }) = g.decision.clone() {
+        act(&mut g, if rest[0] == lions { Action::No } else { Action::Yes });
+    }
+    assert_eq!(g.pending, Pending::Decide(0), "you choose");
+    act(&mut g, Action::Yes); // pile A
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(elves).zone, g.obj(champ).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+}
+
+#[test]
+fn gisas_favorite_shovel_makes_them_sacrifice_and_you_get_a_walker() {
+    let mut g = table();
+    let shovel = put(&mut g, 0, "Gisa's Favorite Shovel");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    act(&mut g, Action::Activate(shovel, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.power(lions), 4, "+2/+0");
+    assert!(g.keywords(lions).has(Keywords::MENACE));
+    attack(&mut g, &[lions]);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        g.obj(elves).zone,
+        Zone::Graveyard,
+        "defending player sacrificed it"
+    );
+    let walkers = tokens(&g, 0, "Walker");
+    assert_eq!(walkers.len(), 1);
+    assert_eq!(
+        (g.power(walkers[0]), g.colors_of(walkers[0])[2]),
+        (2, true),
+        "a 2/2 black Zombie"
+    );
+}
+
+// ---- Malik, batch 3: Malik, Grim Manipulator; Evin, Waterdeep Opportunist ----
+
+#[test]
+fn malik_has_both_choices_sacrificed_and_makes_a_treasure_for_each() {
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let champ = put(&mut g, 1, "Setessan Champion");
+    let malik = hand(&mut g, 0, "Malik, Grim Manipulator");
+    let answers = [
+        Action::Target(Target::Player(1)),
+        Action::Pick(elves),
+        Action::Pick(lions),
+    ];
+    play(&mut g, malik, false, &[], &answers);
+    assert_eq!(
+        (g.obj(elves).zone, g.obj(lions).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(g.obj(champ).zone, Zone::Battlefield);
+    assert_eq!(
+        tokens(&g, 0, "Treasure").len(),
+        2,
+        "a Treasure per creature they sacrificed"
+    );
+}
+
+#[test]
+fn evin_grows_with_treasures_and_makes_one_tapped_treasure_a_turn() {
+    let mut g = table();
+    let evin = put(&mut g, 0, "Evin, Waterdeep Opportunist");
+    assert_eq!(g.power(evin), 2);
+    for _ in 0..2 {
+        put(&mut g, 1, "Llanowar Elves");
+        let edict = hand(&mut g, 0, "Sheoldred's Edict");
+        act(&mut g, Action::CastModal(edict, 0));
+        resolve_all(&mut g, &[]);
+    }
+    let treasures = tokens(&g, 0, "Treasure");
+    assert_eq!(treasures.len(), 1, "only once each turn");
+    assert!(g.obj(treasures[0]).tapped);
+    assert_eq!(g.power(evin), 4, "+2/+0 for the Treasure");
+}
+
+// ---- Paradigm: Echocasting Symposium, Improvisation Capstone ----
+
+/// Start player 0's turn `turn` and pass until their first main phase asks or gives priority.
+fn to_first_main(g: &mut Game, turn: u32) {
+    g.start_turn(turn, 0);
+    while g.step != Step::Main1 {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn echocasting_symposium_is_exiled_then_a_copy_is_offered_each_first_main_phase() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let sym = hand(&mut g, 0, "Echocasting Symposium");
+    play(&mut g, sym, false, &[Target::Player(0), obj(lions)], &[]);
+    assert_eq!(g.obj(sym).zone, Zone::Exile, "then exile this spell");
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1);
+    for turn in [5, 7] {
+        to_first_main(&mut g, turn);
+        assert!(matches!(g.decision, Some(bolt_core::Decision::ParadigmCast { card, .. }) if card == sym));
+        act(&mut g, Action::Yes);
+        act(&mut g, Action::Target(Target::Player(0)));
+        act(&mut g, Action::Target(obj(lions)));
+        resolve_all(&mut g, &[]);
+        assert_eq!(g.obj(sym).zone, Zone::Exile, "the card stays in exile");
+    }
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 3, "a copy each turn");
+    assert_eq!(g.paradigms.len(), 1, "one per name");
+}
+
+#[test]
+fn a_paradigm_copy_isnt_offered_without_a_legal_target() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let sym = hand(&mut g, 0, "Echocasting Symposium");
+    play(&mut g, sym, false, &[Target::Player(0), obj(lions)], &[]);
+    for x in g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).creature)
+        .collect::<Vec<_>>()
+    {
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        play(&mut g, bolt, false, &[obj(x)], &[]);
+    }
+    to_first_main(&mut g, 5);
+    assert_eq!(
+        g.pending,
+        Pending::Priority(0),
+        "no creature you control: no copy offered"
+    );
+}
+
+#[test]
+fn improvisation_capstone_exiles_to_four_mana_value_and_offers_them_free() {
+    let mut g = table();
+    let growth = g.add_card(0, cid("Rampant Growth"), Zone::Library);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Library); // the top
+    let cap = hand(&mut g, 0, "Improvisation Capstone");
+    act(&mut g, Action::Cast(cap));
+    while matches!(g.pending, Pending::Priority(_)) && !g.items.is_empty() {
+        act(&mut g, Action::PassPriority);
+    }
+    for c in [growth, ring, elves] {
+        assert_eq!(g.obj(c).zone, Zone::Exile, "1 + 1 + 2: total mana value 4");
+    }
+    assert_eq!(g.obj(cap).zone, Zone::Exile, "paradigm: exiled");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(ring)) && legal.contains(&Action::Cast(elves)));
+    act(&mut g, Action::Cast(ring));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield, "cast without paying");
+}
+
+// ---- Oath of Teferi ----
+
+#[test]
+fn oath_of_teferi_flickers_a_permanent_until_the_end_step() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let oath = hand(&mut g, 0, "Oath of Teferi");
+    play(&mut g, oath, false, &[], &[Action::Target(obj(lions))]);
+    assert_eq!(g.obj(lions).zone, Zone::Exile);
+    while g.step != Step::End {
+        let a = if matches!(g.pending, Pending::DeclareAttackers(_)) {
+            Action::FinishAttacks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield, "back at the next end step");
+}
+
+#[test]
+fn oath_of_teferi_lets_a_planeswalker_activate_twice_a_turn() {
+    for oath in [false, true] {
+        let mut g = table();
+        let ugin = put(&mut g, 0, "Ugin, the Spirit Dragon");
+        g.objects[ugin.0 as usize].loyalty = 7;
+        if oath {
+            put(&mut g, 0, "Oath of Teferi");
+        }
+        // +2: Ugin deals 3 damage to any target.
+        act(&mut g, Action::Loyalty(ugin, 0));
+        act(&mut g, Action::Target(Target::Player(1)));
+        resolve_all(&mut g, &[]);
+        let again = g.legal_actions().contains(&Action::Loyalty(ugin, 0));
+        assert_eq!(again, oath, "a second activation only with the Oath");
+        if oath {
+            act(&mut g, Action::Loyalty(ugin, 0));
+            act(&mut g, Action::Target(Target::Player(1)));
+            resolve_all(&mut g, &[]);
+            assert!(
+                !g.legal_actions().contains(&Action::Loyalty(ugin, 0)),
+                "not a third"
+            );
+            assert_eq!(g.obj(ugin).loyalty, 11);
+        }
+    }
+}

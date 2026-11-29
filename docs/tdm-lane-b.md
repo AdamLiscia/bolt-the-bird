@@ -1178,3 +1178,134 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   Awakener; Court of Grace (when you aren't the monarch); Twilight Drover (d2); and Thalisse.
 - The token_defs entry now sets white, in place, with no slot change. Test: Kaya's −6 Spirit is a
   white flier.
+### Malik: Ingenious Artillerist, Thalisse (on d2's af3e77f pieces; branch tarkir-b-malik)
+
+- Ingenious Artillerist: d2's batched `When::OneOrMoreArtifactsYouControlEnter`, with
+  `Effect::DamageEachOpponentAmount` ("that much damage").
+- Thalisse, Reverent Medium: `When::EndStep { your_turn_only: false }` ("each end step") and
+  `CreateTokensPerTokenCreatedThisTurn { def: t.spirit }`. The `spirit` slot is the 1/1 flying
+  Spirit every white-Spirit maker uses (Kaya, Geist Hunter; Hanged Executioner; Ethereal
+  Investigator), but its def sets no color, so these Spirits are colorless. That's a token-data
+  gap shared by all of them, not something new here; I left token_defs as tarkir has it.
+- These need d2's pieces, so they sit on `tarkir-b-malik`, which isn't merged into tarkir-b until
+  tarkir has af3e77f.
+
+### Panglacial Wurm (Raggadragga, 2026-11-29)
+
+- `CardDef::castable_while_searching`. While `Decision::Search` is asked, its legal answers
+  include `Action::Cast(card)` for each such card in the searcher's library that can be cast now
+  and paid for. It needs no targets, isn't blocked by Drannith Magistrate, Silence or the
+  legendary sorcery rule, and is priced by `mode_affordable`, which goes through
+  `lifted_for_pricing`. No new `Action` variant.
+- The re-entrant path: answering `Cast` keeps the decision in `Game::cast_return` and runs
+  `cast_now`. `finish_cast`'s last step asks that same decision again instead of giving priority.
+  The Wurm goes on the stack above the resolving spell's place, and its cast triggers wait until a
+  player next gets priority (CR 117.3b). An unpayable cast rolls back through the usual
+  `cast_snapshot`, since `Action::Cast` begins a payment wherever it's taken.
+- Only `Decision::Search` offers it. The other searches that use their own decisions don't yet.
+- Label: "Cast Panglacial Wurm". Tests: it's cast mid-search and the search then finishes; it
+  isn't offered with one land.
+
+### Wastes (Zhulodok, 2026-11-29)
+
+- Wastes is appended to assets/PG_oracle.json, so `scripts/make_cmd_set.py` places it last in
+  CMD. Regenerating wrote CMD_oracle, CMD_card_info and CMD_card_images with only the Wastes rows
+  added, at card number 3303; every existing number is unchanged. Its collector number is null,
+  because the source row has none to copy.
+- `definition` used to give any basic without one of the five land types green mana. Wastes
+  ("Basic Land", no subtype) now taps for {C}, and Forest is matched by name. `any_number_allowed`
+  already lets a deck run any number of them.
+- Trained CMD nets have a card row for each of the 3303 old cards; scripts/pad_cmd_net.py adds a
+  row for the new one.
+- Extended (2026-11-29): the cast is now offered for every decision that is its player searching
+  their own library (`Game::is_library_search`): `Search` (Demonic Tutor, Rampant Growth and every
+  `search()` card), `SearchMonoNames`, `HulkSearch`, `SearchToGraveyardCounter`,
+  `BasicsTappedUpTo`, `SignalTheClans`, `SearchLibraryOrGraveyardInstantOrSorcery`, and
+  `AttachAura { library: true }`. It's added in one place: `decision_actions` now wraps the old
+  match, renamed `decision_answers`. Decisions over the top N cards (LookPick, IterationPick,
+  TakeTwoBottomRest and the like) aren't searches (CR 701.19) and don't offer it. Tests: Demonic
+  Tutor, Rampant Growth, and Signal the Clans (its own decision).
+
+### Malik, batch 1 (2026-11-29): Agent of the Iron Throne, Soul Shatter, Sheoldred's Edict, Vona's Hunger, Mythos of Snapdax
+
+- Agent of the Iron Throne: d4's `commanders_have_trigger` and
+  `ThisOrAnotherCreatureOrArtifactYouControlDies`, in the same shape as d4's core test.
+- Soul Shatter: d3's `OpponentSacrificesGreatestMvCreatureOrPlaneswalker` (Flare of Malice has the
+  same text).
+- Sheoldred's Edict: three modes of `Effect::OpponentSacrificesOfKind(0 | 1 | 2)` (nontoken
+  creature, creature token, planeswalker). `Decision::OpponentSacrificesOfKind` is asked with two
+  or more options; with one, it's sacrificed without asking.
+- Vona's Hunger: `AscendThenOpponentSacrificesCreatureOrHalf`. Ascend happens as the spell
+  resolves (CR 702.131a: ten or more permanents), then `SacrificeCreatures` takes 1, or half
+  rounded up with the blessing.
+- Mythos of Snapdax: `finish_cast` now keeps each spell's paying sources and its colored pips
+  (`Game::spent_sources`). `Game::spent_could_include(card, extra)` is a matching check: can the
+  pips plus the extra ({B}{R}) each come from a different paying source? Dual lands count as
+  either color, since the payer chooses. With {B}{R}, the caster picks for both players
+  (`Decision::KeepNonlandOfTypeFor`); otherwise each player keeps as for Cataclysmic Gearhulk.
+  Wistfulness's "{G}{G} was spent" can use the same check.
+
+### Malik, batch 2 (2026-11-29): Kaya's Guile, Make an Example, Gisa's Favorite Shovel
+
+- Tokens: Kaya's Guile's 1/1 white and black Spirit with flying is slot 149 (`spirit_wb`).
+  tarkir-next2 fills 138–147 with placeholders and puts lane C's Dinosaur at 148, so 149 is the
+  next free slot. The Walker is d2's existing slot 94 (`walker`, a 2/2 black Zombie named Walker).
+- Kaya's Guile: the six pairs as modes 0–5, then all four as mode 6, entwined with
+  `entwine = {3}`. Each part reuses an existing effect: `SacrificeCreatures`, `ExileGraveyard`,
+  `CreateToken`, `GainLife`.
+- Make an Example: `OpponentSeparatesCreaturesYouChoosePile`. The opponent answers
+  `Decision::CreaturePiles` once per creature (Yes is pile A, No is pile B); then the caster
+  answers `Decision::SacrificePile`. The piles are in the observation like `SplitPiles` and
+  `ChoosePile`, and have labels.
+- Gisa's Favorite Shovel: `OpponentSacrificesCreatureThenToken { def: walker }` on
+  `EquippedAttacks`. "If they do" means they had a creature that could be sacrificed. The Walker
+  is created just before the sacrifice, not after it.
+
+### Malik, batch 3 (2026-11-29): Malik, Grim Manipulator; Evin, Waterdeep Opportunist
+
+- Malik: on entering, `EachChoosesCreatureTargetPlayerSacrifices(0)` (target opponent). The
+  opponent picks first, then you (`Decision::SecretlyChooseCreature`); their pick is kept on the
+  decision and isn't in your observation. They then sacrifice both, or one if both picked the
+  same creature. With only one creature it's sacrificed without asking.
+  Simplification: the picks are made one after the other, so a search-based AI reading the game
+  state could see the opponent's pick.
+- Malik's Treasure: new `When::OpponentSacrificesCreature`, fired from `Game::sacrificed` for each
+  creature.
+- Evin: `ward_sacrifice = 1` with the new `CardDef::ward_sacrifice_creature`, which limits the
+  payment to creatures. A `Scope::This` static gives +2/+0 per Treasure. New
+  `When::PlayersSacrificeCreaturesOnceEachTurn` is fired for both players on any creature
+  sacrifice and kept to once each turn with `first_trigger_this_turn`, as Jin-Gitaxias's triggers
+  are; it makes a tapped Treasure (`CreateTokensTapped`). Menace comes from the card data.
+- Malik's deck (playgroup 31) is complete with these 10 plus Ingenious Artillerist and Thalisse.
+
+### Paradigm: Improvisation Capstone, Echocasting Symposium (2026-11-29)
+
+- First merged origin/tarkir-next2 (c607fd5), which has the pool rows for these cards. It fills
+  token slots 138–147 with placeholders and puts lane C's Dinosaur at 148, so Kaya's Spirit moved
+  to 149 and the Shovel now uses d2's Walker (slot 94). Two hunks lost their closing lines in the
+  merge (Zilortha's `AssignAsThoughUnblocked` variant, the end of Thalisse's script); both are
+  restored, and the brace scan, rustfmt and the variant prefix check all pass.
+- `CardDef::paradigm`. A paradigm spell that resolves is exiled. The first time its controller
+  resolves a spell with that name, the exiled card is recorded in `Game::paradigms` (one per
+  player and name, and only while that card stays in exile). Copies aren't recorded.
+- As that player's first main phase begins, `Decision::ParadigmCast` is asked for each recorded
+  card, and only when a copy could be cast: it has legal targets, and the player isn't under a
+  Silence-style lock. `Yes` adds a `copy_token` copy of the card in exile, marked free, and casts
+  it through `cast_now`. The Wurm's `cast_return` then moves to the next paradigm, or the caster
+  gets priority. The copy is exiled when it resolves and then stops existing (state-based actions
+  remove tokens outside the battlefield).
+  Simplification: the copy is cast right away rather than from a triggered ability on the stack.
+- Improvisation Capstone: `ExileTopUntilTotalMvCastAnyFree(4)` opens a free-cast window for the
+  nonland cards exiled.
+- Echocasting Symposium: `TargetPlayerCreatesTokenCopyOf { player: 0, slot: 1 }`.
+
+### Oath of Teferi (2026-11-29)
+
+- Enters: `Effect::Flicker(0)` on "another target permanent you control" (`Filter::ANY` with
+  `any_permanent`, `other`, controlled by you), returned at the next end step through the existing
+  `delayed_returns`.
+- `CardDef::loyalty_twice_each_turn`. `pay_loyalty` counts each planeswalker's activations per
+  turn in `Game::loyalty_uses`. `loyalty_actions` allows a second activation while its controller
+  controls a permanent with the flag (`Game::loyalty_use_left`). `loyalty_turn` is still set, so
+  everything else that reads it is unchanged. Tests: Jace Beleren activates once without the Oath,
+  and twice but not three times with it.

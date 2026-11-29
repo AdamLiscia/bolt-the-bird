@@ -1215,6 +1215,20 @@ pub struct CardDef {
     /// A battle's printed defense (CR 310): it enters with that many defense counters
     /// (`Object::defense`). Scryfall's oracle rows don't carry it, so the script sets it.
     pub defense: Option<i32>,
+    /// "While you're searching your library, you may cast [this] from your library." (Panglacial
+    /// Wurm): offered as `Action::Cast` inside `Decision::Search` when payable; the search is asked
+    /// again once it's cast (`Game::cast_return`).
+    pub castable_while_searching: bool,
+    /// With `ward_sacrifice`: only creatures can pay it (Evin, Waterdeep Opportunist: "Ward—Sacrifice
+    /// a creature."), in `Game::ward_sacrifice_candidate`.
+    pub ward_sacrifice_creature: bool,
+    /// Paradigm: "Then exile this spell. After you first resolve a spell with this name, you may
+    /// cast a copy of it from exile without paying its mana cost at the beginning of each of your
+    /// first main phases." Kept in `Game::paradigms`; asked as `Decision::ParadigmCast`.
+    pub paradigm: bool,
+    /// "You may activate the loyalty abilities of planeswalkers you control twice each turn rather
+    /// than only once." (Oath of Teferi), counted in `Game::loyalty_uses`.
+    pub loyalty_twice_each_turn: bool,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1893,6 +1907,10 @@ impl CardDef {
             enchanted_cant_become_untapped: false,
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
+            castable_while_searching: false,
+            ward_sacrifice_creature: false,
+            paradigm: false,
+            loyalty_twice_each_turn: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2210,6 +2228,10 @@ impl CardDef {
             enchanted_cant_become_untapped: false,
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
+            castable_while_searching: false,
+            ward_sacrifice_creature: false,
+            paradigm: false,
+            loyalty_twice_each_turn: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2527,6 +2549,10 @@ impl CardDef {
             enchanted_cant_become_untapped: false,
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
+            castable_while_searching: false,
+            ward_sacrifice_creature: false,
+            paradigm: false,
+            loyalty_twice_each_turn: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2585,6 +2611,17 @@ pub struct ZonesExt {
     /// "This artifact enters with N [kind] counters on it." (Wishclaw Talisman: three wish counters,
     /// `Object::kind_counters`).
     pub enters_with_kind_counters: u8,
+    /// "For each non-Human creature you control, you may have that creature assign its combat
+    /// damage as though it weren't blocked." (Zilortha, Apex of Ikoria; `Decision::AssignAsThoughUnblocked`)
+    pub nonhuman_assign_as_unblocked: bool,
+    /// Spark Double: with `enter_as_copy`, it copies a creature or planeswalker you control, enters
+    /// with an additional +1/+1 counter (a creature) or loyalty counter (a planeswalker), and isn't
+    /// legendary.
+    pub copy_spark_double: bool,
+    /// With `enter_as_copy`: it may copy an artifact only (Sculpting Steel), or with
+    /// `copy_equipment_only` an Equipment only (Masterwork of Ingenuity).
+    pub copy_artifact_only: bool,
+    pub copy_equipment_only: bool,
 }
 
 impl Keywords {
