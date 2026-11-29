@@ -4790,3 +4790,120 @@ fn thalisse_makes_a_spirit_per_token_you_created_this_turn() {
     assert_eq!(spirits.len(), 2, "yours, not the opponent's");
     assert!(spirits.iter().all(|&s| g.keywords(s).has(Keywords::FLYING)));
 }
+
+// ---- Panglacial Wurm (Raggadragga) ----
+
+#[test]
+fn panglacial_wurm_is_cast_from_the_library_mid_search_then_the_search_finishes() {
+    let mut g = table();
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let tutor = hand(&mut g, 0, "Vampiric Tutor");
+    act(&mut g, Action::Cast(tutor));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(matches!(g.decision, Some(bolt_core::Decision::Search { .. })));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(wurm)),
+        "payable: offered"
+    );
+    act(&mut g, Action::Cast(wurm));
+    assert_eq!(g.obj(wurm).zone, Zone::Stack);
+    assert!(
+        matches!(g.decision, Some(bolt_core::Decision::Search { .. })),
+        "the same search"
+    );
+    assert!(!g.legal_actions().contains(&Action::Cast(wurm)));
+    act(&mut g, Action::Pick(ring));
+    assert_eq!(g.players[0].library.last(), Some(&ring), "the search finished");
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+}
+
+#[test]
+fn panglacial_wurm_isnt_offered_when_it_cant_be_paid() {
+    let mut g = game(&["Swamp"]);
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let tutor = hand(&mut g, 0, "Vampiric Tutor");
+    act(&mut g, Action::Cast(tutor));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(wurm)),
+        "one land: not payable"
+    );
+}
+
+// ---- Wastes (Zhulodok) ----
+
+#[test]
+fn wastes_is_a_basic_in_the_cmd_pool_that_taps_for_colorless() {
+    let t = set("CMD").unwrap();
+    let w = t.index_of("Wastes").expect("in the CMD pool");
+    assert!(t.supported[w]);
+    let d = &t.defs[w];
+    assert!(d.types.basic && d.types.land);
+    let colorless = bolt_core::ManaSource {
+        colorless: true,
+        ..Default::default()
+    };
+    assert_eq!(d.mana, Some(colorless), "{{C}}, not a color");
+    assert!(
+        bolt_cards::singleton_problems(t, &[w, w, w, w]).is_empty(),
+        "any number in a Commander deck"
+    );
+    let forest = &t.defs[t.index_of("Forest").unwrap()];
+    assert_eq!(
+        forest.mana,
+        Some(bolt_core::ManaSource::of(&[bolt_core::Color::Green]))
+    );
+}
+
+/// Cast `spell` (no targets) and pass until player 0 is asked a decision.
+fn to_decision(g: &mut Game, spell: ObjId) {
+    act(g, Action::Cast(spell));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn panglacial_wurm_is_cast_during_demonic_tutor_and_rampant_growth() {
+    for (spell, find) in [("Demonic Tutor", "Sol Ring"), ("Rampant Growth", "Forest")] {
+        let mut g = table();
+        let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+        let found = g.add_card(0, cid(find), Zone::Library);
+        let s = hand(&mut g, 0, spell);
+        to_decision(&mut g, s);
+        act(&mut g, Action::Cast(wurm));
+        assert_eq!(g.obj(wurm).zone, Zone::Stack, "{spell}");
+        act(&mut g, Action::Pick(found));
+        assert_ne!(g.obj(found).zone, Zone::Library, "{spell}: the search finished");
+        resolve_all(&mut g, &[]);
+        assert_eq!(g.obj(wurm).zone, Zone::Battlefield, "{spell}");
+    }
+}
+
+#[test]
+fn panglacial_wurm_is_cast_during_a_search_with_its_own_decision() {
+    let mut g = table();
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let signal = hand(&mut g, 0, "Signal the Clans");
+    to_decision(&mut g, signal);
+    assert!(matches!(
+        g.decision,
+        Some(bolt_core::Decision::SignalTheClans { .. })
+    ));
+    assert!(g.legal_actions().contains(&Action::Cast(wurm)));
+    act(&mut g, Action::Cast(wurm));
+    assert_eq!(g.obj(wurm).zone, Zone::Stack);
+    assert!(
+        matches!(g.decision, Some(bolt_core::Decision::SignalTheClans { .. })),
+        "the same search"
+    );
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+}

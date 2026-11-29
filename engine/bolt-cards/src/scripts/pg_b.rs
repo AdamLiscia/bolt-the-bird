@@ -2479,6 +2479,9 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EndStep { your_turn_only: false }, vec![], vec![spirits]);
             },
         ),
+        "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
+            d.castable_while_searching = true;
+        }),
         _ => None,
     }
 }
@@ -2763,6 +2766,7 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Ichormoon Gauntlet",
     "Ingenious Artillerist",
     "Thalisse, Reverent Medium",
+    "Panglacial Wurm",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

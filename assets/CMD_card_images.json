@@ -3301,5 +3301,6 @@
  "Wrenn's Resolve": "https://api.scryfall.com/cards/named?exact=Wrenn%27s+Resolve&format=image&version=normal",
  "Y'shtola Rhul": "https://api.scryfall.com/cards/named?exact=Y%27shtola+Rhul&format=image&version=normal",
  "Y'shtola, Night's Blessed": "https://api.scryfall.com/cards/named?exact=Y%27shtola%2C+Night%27s+Blessed&format=image&version=normal",
- "You Find Some Prisoners": "https://api.scryfall.com/cards/named?exact=You+Find+Some+Prisoners&format=image&version=normal"
+ "You Find Some Prisoners": "https://api.scryfall.com/cards/named?exact=You+Find+Some+Prisoners&format=image&version=normal",
+ "Wastes": "https://api.scryfall.com/cards/named?exact=Wastes&format=image&version=normal"
 }

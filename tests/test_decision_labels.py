@@ -532,3 +532,9 @@ def test_zilorthas_unblocked_damage_choice_names_the_attacker():
     dec = {"kind": "AssignAsThoughUnblocked", "card": [5, 1], "first_strike": False}
     assert label(dec, "Yes", 0) == "Thriving Heath assigns its combat damage as though it weren't blocked"
     assert label(dec, "No", 0) == "Thriving Heath deals its combat damage to its blockers"
+
+
+def test_panglacial_wurm_is_cast_from_inside_the_search():
+    dec = {"kind": "Search", "what": "Any", "left": 1}
+    assert sv._decision_label(dec, "Cast", 0, "Panglacial Wurm") == "Cast Panglacial Wurm"
+    assert sv._decision_label(dec, "Pick", 0, "Sol Ring") == "Take Sol Ring"

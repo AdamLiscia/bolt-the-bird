@@ -1215,6 +1215,10 @@ pub struct CardDef {
     /// A battle's printed defense (CR 310): it enters with that many defense counters
     /// (`Object::defense`). Scryfall's oracle rows don't carry it, so the script sets it.
     pub defense: Option<i32>,
+    /// "While you're searching your library, you may cast [this] from your library." (Panglacial
+    /// Wurm): offered as `Action::Cast` inside `Decision::Search` when payable; the search is asked
+    /// again once it's cast (`Game::cast_return`).
+    pub castable_while_searching: bool,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1893,6 +1897,7 @@ impl CardDef {
             enchanted_cant_become_untapped: false,
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
+            castable_while_searching: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2210,6 +2215,7 @@ impl CardDef {
             enchanted_cant_become_untapped: false,
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
+            castable_while_searching: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2527,6 +2533,7 @@ impl CardDef {
             enchanted_cant_become_untapped: false,
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
+            castable_while_searching: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,

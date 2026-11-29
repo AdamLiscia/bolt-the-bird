@@ -64486,5 +64486,23 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "169"
+ },
+ {
+  "name": "Wastes",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Basic Land",
+  "oracle_text": "({T}: Add {C}.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": null
  }
 ]

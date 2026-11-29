@@ -2348,6 +2348,9 @@ pub struct Game {
     pub chain_copies: Vec<(ObjId, u32, u8)>,
     /// Free activations this turn, per (source, ability, turn): see [`MAX_FREE_ACTIVATIONS`].
     pub free_activations: Vec<(ObjId, usize, u32, u8)>,
+    /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
+    /// decision to ask again once it's cast, instead of giving priority.
+    cast_return: Option<(PlayerId, Decision)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2657,6 +2660,7 @@ impl Game {
             pregame_asked: Vec::new(),
             sacrifice_enter_counters: Vec::new(),
             in_extra_turn: false,
+            cast_return: None,
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -14751,11 +14755,35 @@ impl Game {
             self.ask(p, Decision::FlashbackSacrifice { left: sacrifice });
             return;
         }
+        if let Some((q, d)) = self.cast_return.take() {
+            // Cast in the middle of a decision: back to it (its triggers wait for priority).
+            return self.ask(q, d);
+        }
         if self.free_casts.is_empty() {
             self.give_priority(p);
         } else {
             self.open_free_casts();
         }
+    }
+
+    /// Panglacial Wurm: the cards in `p`'s library they may cast while searching it, those they
+    /// can cast now and pay for (priced as on the stack; no targets to choose).
+    fn castable_while_searching(&self, p: PlayerId) -> Vec<ObjId> {
+        if self.cant_cast_now(p) || self.cast_zone_blocked(p, Zone::Library) {
+            return Vec::new();
+        }
+        self.players[p]
+            .library
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let d = self.def_of(c);
+                d.castable_while_searching
+                    && d.spell.as_ref().is_none_or(|s| s.targets.is_empty())
+                    && !self.legendary_sorcery_blocked(p, c)
+                    && self.mode_affordable(p, c, CastMode::default())
+            })
+            .collect()
     }
 
     /// Whether `p` has a land play left this turn (CR 305.2: one, plus any extra land drops).
@@ -15975,6 +16003,33 @@ impl Game {
     }
 
     fn decision_actions(&self, p: PlayerId) -> Vec<Action> {
+        let mut v = self.decision_answers(p);
+        // Panglacial Wurm: "While you're searching your library, you may cast this card from your
+        // library."
+        if self.decision.as_ref().is_some_and(Game::is_library_search) {
+            v.extend(self.castable_while_searching(p).into_iter().map(Action::Cast));
+        }
+        v
+    }
+
+    /// Whether answering `d` is its player searching their own library (CR 701.19), which
+    /// Panglacial Wurm can be cast during. Looking at the top cards isn't a search.
+    fn is_library_search(d: &Decision) -> bool {
+        matches!(
+            d,
+            Decision::Search { .. }
+                | Decision::SearchMonoNames { .. }
+                | Decision::HulkSearch { .. }
+                | Decision::SearchToGraveyardCounter { .. }
+                | Decision::BasicsTappedUpTo { .. }
+                | Decision::SignalTheClans { .. }
+                | Decision::SearchLibraryOrGraveyardInstantOrSorcery
+                | Decision::AttachAura { library: true, .. }
+        )
+    }
+
+    /// The answers to the pending decision, before any cast offered during a search.
+    fn decision_answers(&self, p: PlayerId) -> Vec<Action> {
         let hand = &self.players[p].hand;
         match self.decision.as_ref().expect("a decision") {
             Decision::ScryOrder { kept, .. } => kept.iter().copied().map(Action::Pick).collect(),
@@ -17286,6 +17341,11 @@ impl Game {
             }
             self.ask_unblocked_damage(rest, first_strike);
             return;
+        }
+        if let (true, Action::Cast(c)) = (Game::is_library_search(&d), a) {
+            // Panglacial Wurm: cast from the library mid-search, then the same search goes on.
+            self.cast_return = Some((p, d));
+            return self.cast_now(p, c, CastMode::default());
         }
         if let Decision::EnterAsCopy { card } = d {
             if let Action::Pick(of) = a {

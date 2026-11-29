@@ -1189,3 +1189,39 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   gap shared by all of them, not something new here; I left token_defs as tarkir has it.
 - These need d2's pieces, so they sit on `tarkir-b-malik`, which isn't merged into tarkir-b until
   tarkir has af3e77f.
+
+### Panglacial Wurm (Raggadragga, 2026-11-29)
+
+- `CardDef::castable_while_searching`. While `Decision::Search` is asked, its legal answers
+  include `Action::Cast(card)` for each such card in the searcher's library that can be cast now
+  and paid for. It needs no targets, isn't blocked by Drannith Magistrate, Silence or the
+  legendary sorcery rule, and is priced by `mode_affordable`, which goes through
+  `lifted_for_pricing`. No new `Action` variant.
+- The re-entrant path: answering `Cast` keeps the decision in `Game::cast_return` and runs
+  `cast_now`. `finish_cast`'s last step asks that same decision again instead of giving priority.
+  The Wurm goes on the stack above the resolving spell's place, and its cast triggers wait until a
+  player next gets priority (CR 117.3b). An unpayable cast rolls back through the usual
+  `cast_snapshot`, since `Action::Cast` begins a payment wherever it's taken.
+- Only `Decision::Search` offers it. The other searches that use their own decisions don't yet.
+- Label: "Cast Panglacial Wurm". Tests: it's cast mid-search and the search then finishes; it
+  isn't offered with one land.
+
+### Wastes (Zhulodok, 2026-11-29)
+
+- Wastes is appended to assets/PG_oracle.json, so `scripts/make_cmd_set.py` places it last in
+  CMD. Regenerating wrote CMD_oracle, CMD_card_info and CMD_card_images with only the Wastes rows
+  added, at card number 3303; every existing number is unchanged. Its collector number is null,
+  because the source row has none to copy.
+- `definition` used to give any basic without one of the five land types green mana. Wastes
+  ("Basic Land", no subtype) now taps for {C}, and Forest is matched by name. `any_number_allowed`
+  already lets a deck run any number of them.
+- Trained CMD nets have a card row for each of the 3303 old cards; scripts/pad_cmd_net.py adds a
+  row for the new one.
+- Extended (2026-11-29): the cast is now offered for every decision that is its player searching
+  their own library (`Game::is_library_search`): `Search` (Demonic Tutor, Rampant Growth and every
+  `search()` card), `SearchMonoNames`, `HulkSearch`, `SearchToGraveyardCounter`,
+  `BasicsTappedUpTo`, `SignalTheClans`, `SearchLibraryOrGraveyardInstantOrSorcery`, and
+  `AttachAura { library: true }`. It's added in one place: `decision_actions` now wraps the old
+  match, renamed `decision_answers`. Decisions over the top N cards (LookPick, IterationPick,
+  TakeTwoBottomRest and the like) aren't searches (CR 701.19) and don't offer it. Tests: Demonic
+  Tutor, Rampant Growth, and Signal the Clans (its own decision).
