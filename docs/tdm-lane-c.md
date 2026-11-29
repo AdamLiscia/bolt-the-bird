@@ -1362,3 +1362,24 @@ Humble Defector reuses `OpponentGainsControlOfSource` ("target opponent" is the 
 core_objects (104).
 Next from the queue (in the pool): Caretaker's Talent, Light Up the Stage, Springheart Nantuko, Improvisation
 Capstone, Eerie Interlude, Treasure Nabber, Bonehoard Dracosaur, Captivating Vampire, Ixhel.
+
+## Batch 31 (unbuilt): Eerie Interlude, Bonehoard Dracosaur, Ixhel
+
+- Eerie Interlude: ten optional slots of one target word (`min_targets: Some(0)`, `No` stops), each the
+  existing `Flicker`.
+- Bonehoard Dracosaur: `Effect::ExileTopPlayableThisTurnTokensByType { n: 2, land, nonland }`; the land token is
+  **token 148, `dinosaur_3_1_red`** (a 3/1 red Dinosaur; the row is appended at the build, after 138-147).
+- Ixhel: `toxic = 2`; `Effect::CorruptedOpponentExilesTopFaceDownPlayable` (Rev's `face_down_exiled`,
+  `playable` for good, d1's `any_color_mana`).
+Tests in core_objects (107).
+Not done from the queue, by blocker: Caretaker's Talent (its draw needs "only once each turn" on d2's
+`OneOrMoreTokensYouControlEnter`, which has no flag), Light Up the Stage (spectacle, d1), Springheart Nantuko
+(bestow), Improvisation Capstone (Lesson paradigm), Treasure Nabber (a tapped-for-mana trigger, d2),
+Captivating Vampire ("tap five untapped Vampires" cost, d1; becomes a Vampire, d3).
+Not in the CMD pool (for the next append), from the top of the queue: Elrond, Moon-Reader; Sculpting Steel;
+Ragavan, Nimble Pilferer; Ripples of Potential; Oath of Teferi; The Scarab God; Avacyn, Angel of Horror;
+Kiki-Jiki, Mirror Breaker; Brudiclad, Telchor Engineer; Mirage Mirror; Grenzo, Havoc Raiser; Chameleon, Master
+of Disguise; Emiel the Blessed; The Great Goblin; Containment Construct; Ultron, Artificial Malevolence;
+Scouring Swarm; Rundvelt Hordemaster; Feldon of the Third Path; Ondu Spiritdancer; Sarkhan, Soul Aflame;
+Flickerwisp; Shuri, Wakandan Inventor; Moria Marauder; Saheeli, Sublime Artificer; Aminatou, the Fateshifter;
+Necroduality; Quantum Misalignment; Masterwork of Ingenuity; Tevesh Szat, Doom of Fools; Echocasting Symposium.

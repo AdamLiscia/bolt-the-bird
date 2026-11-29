@@ -29169,6 +29169,12 @@ impl Game {
                 }
             }
             Effect::CopyEachCreatureTokenYouControl => self.copy_each_creature_token(item.controller),
+            Effect::ExileTopPlayableThisTurnTokensByType { n, land, nonland } => {
+                self.exile_top_playable_tokens_by_type(item.controller, n, land, nonland)
+            }
+            Effect::CorruptedOpponentExilesTopFaceDownPlayable => {
+                self.corrupted_face_down_playable(item.controller)
+            }
             Effect::CopyTokensEnteredThisTurnIfBlessing => {
                 self.copy_tokens_entered_this_turn(item.controller)
             }

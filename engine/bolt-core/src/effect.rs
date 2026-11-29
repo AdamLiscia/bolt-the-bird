@@ -3308,6 +3308,18 @@ pub enum Effect {
     /// "For each creature token you control, create a token that's a copy of that creature." (Rhys
     /// the Redeemed)
     CopyEachCreatureTokenYouControl,
+    /// Exile the top `n` cards of your library; you may play them this turn. If a land card was
+    /// exiled this way, create a `land` token; if a nonland card was, a `nonland` token (Bonehoard
+    /// Dracosaur: 2, a 3/1 Dinosaur, a Treasure).
+    ExileTopPlayableThisTurnTokensByType {
+        n: u8,
+        land: usize,
+        nonland: usize,
+    },
+    /// Ixhel, Scion of Atraxa (corrupted): if the opponent has three or more poison counters, they
+    /// exile the top card of their library face down (`Game::face_down_exiled`); you may play it for
+    /// as long as it remains exiled, spending mana as though it were any color (`any_color_mana`).
+    CorruptedOpponentExilesTopFaceDownPlayable,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

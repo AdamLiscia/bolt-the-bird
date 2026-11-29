@@ -2664,6 +2664,39 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{4}{G/W}{G/W}", true, vec![], vec![Effect::CopyEachCreatureTokenYouControl]);
             },
         ),
+        "Eerie Interlude" => s(
+            &["Exile any number of target creatures you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step."],
+            |d, _| {
+                // "Any number": ten optional slots of one target word (CR 115.3), each flickered.
+                let slots = 10u8;
+                let mut ability = Ability::new(vec![YOUR_CREATURE; slots as usize], (0..slots).map(Effect::Flicker).collect());
+                ability.min_targets = Some(0);
+                d.spell = Some(ability);
+            },
+        ),
+        "Bonehoard Dracosaur" => s(
+            &[
+                "Flying, first strike",
+                "At the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::FIRST_STRIKE);
+                let dig = Effect::ExileTopPlayableThisTurnTokensByType { n: 2, land: t.dinosaur_3_1_red, nonland: t.treasure };
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![dig]);
+            },
+        ),
+        "Ixhel, Scion of Atraxa" => s(
+            &[
+                "Flying, vigilance, toxic 2",
+                "Corrupted — At the beginning of your end step, each opponent who has three or more poison counters exiles the top card of their library face down. You may look at and play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast those spells.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::VIGILANCE);
+                d.toxic = 2;
+                // Looking at them is information only.
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::CorruptedOpponentExilesTopFaceDownPlayable]);
+            },
+        ),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3043,5 +3076,8 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Essence Flux",
     "Humble Defector",
     "Rhys the Redeemed",
+    "Eerie Interlude",
+    "Bonehoard Dracosaur",
+    "Ixhel, Scion of Atraxa",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

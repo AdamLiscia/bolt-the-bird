@@ -2473,3 +2473,65 @@ fn rhys_copies_each_creature_token_you_control() {
         "a copy of each creature token"
     );
 }
+
+// ---- Batch 31: Eerie Interlude, Bonehoard Dracosaur, Ixhel ----
+
+#[test]
+fn eerie_interlude_flickers_any_number_of_your_creatures_at_end_step() {
+    let mut g = table();
+    let a = put(&mut g, 0, "Hungry Ghoul");
+    let b = put(&mut g, 0, "Llanowar Elves");
+    let eerie = hand(&mut g, 0, "Eerie Interlude");
+    act(&mut g, Action::Cast(eerie));
+    act(&mut g, Action::Target(obj(a)));
+    act(&mut g, Action::Target(obj(b)));
+    act(&mut g, Action::No); // done choosing ("any number")
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.obj(a).zone, g.obj(b).zone), (Zone::Exile, Zone::Exile));
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(a).zone, g.obj(b).zone),
+        (Zone::Battlefield, Zone::Battlefield),
+        "back at the end step"
+    );
+}
+
+#[test]
+fn bonehoard_dracosaur_exiles_two_to_play_with_a_dinosaur_and_a_treasure() {
+    let mut g = table();
+    put(&mut g, 0, "Bonehoard Dracosaur");
+    let bolt = top(&mut g, "Lightning Bolt");
+    let land = top(&mut g, "Mountain");
+    to_main1(&mut g, 5, 0);
+    assert_eq!((g.obj(bolt).zone, g.obj(land).zone), (Zone::Exile, Zone::Exile));
+    assert_eq!(tokens(&g, 0, "Dinosaur").len(), 1, "a land: a 3/1 Dinosaur");
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1, "a nonland: a Treasure");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::PlayLand(land)) && legal.contains(&Action::Cast(bolt)));
+}
+
+#[test]
+fn ixhel_takes_a_poisoned_opponents_top_card_face_down_to_play() {
+    let mut g = table();
+    put(&mut g, 0, "Ixhel, Scion of Atraxa");
+    let card = g.add_card(1, cid("Lightning Bolt"), Zone::Library);
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        g.obj(card).zone,
+        Zone::Library,
+        "fewer than three poison counters"
+    );
+    g.players[1].poison = 3;
+    to_main1(&mut g, 5, 0);
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(card).zone, Zone::Exile);
+    assert!(g.exiled_face_down(card));
+    to_main1(&mut g, 7, 0);
+    assert!(
+        g.legal_actions().contains(&Action::Cast(card)),
+        "for as long as it remains exiled"
+    );
+}
