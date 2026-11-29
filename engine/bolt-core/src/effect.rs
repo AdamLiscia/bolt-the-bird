@@ -3320,6 +3320,8 @@ pub enum Effect {
     /// Living Death: each player exiles all creature cards from their graveyard, then sacrifices all
     /// creatures they control, then puts all cards they exiled this way onto the battlefield.
     LivingDeath,
+    /// "Draw a card for each Aura you control that's attached to a creature." (Sage's Reverie)
+    DrawPerYourAuraAttachedToCreature,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3534,6 +3536,15 @@ pub enum Scale {
     PerOtherYourCreatureWithFlying,
     /// Lands you control (Blackblade Reforged).
     PerLandYouControl,
+    /// Enchantments you control (Ethereal Armor).
+    PerEnchantmentYouControl,
+    /// Artifacts and/or enchantments you control (All That Glitters).
+    PerArtifactOrEnchantmentYouControl,
+    /// Auras attached to the permanent this is attached to, anyone's, this one included
+    /// (Auramancer's Guise).
+    PerAuraAttachedToIt,
+    /// Auras you control that are attached to a creature (Sage's Reverie).
+    PerYourAuraAttachedToCreature,
 }
 
 /// A condition on a static ability ("as long as ...").

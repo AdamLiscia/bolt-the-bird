@@ -6083,3 +6083,41 @@ fn living_death_swaps_graveyards_and_battlefields() {
     assert_eq!(g.obj(dead).zone, Zone::Battlefield);
     assert_eq!(g.obj(dead).controller, 1);
 }
+
+/// Casts the Aura `name` from player 0's hand onto `host`.
+fn enchant(g: &mut Game, name: &str, host: ObjId) -> ObjId {
+    let a = hand(g, 0, name);
+    play(g, a, false, &[obj(host)], &[]);
+    assert_eq!(g.obj(a).zone, Zone::Battlefield, "{name} entered");
+    a
+}
+
+#[test]
+fn ethereal_armor_and_all_that_glitters_scale() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    enchant(&mut g, "Ethereal Armor", lions);
+    assert_eq!((g.power(lions), g.toughness(lions)), (3, 2), "one enchantment");
+    assert!(g.keywords(lions).has(Keywords::FIRST_STRIKE));
+    enchant(&mut g, "All That Glitters", lions);
+    // Two enchantments: Armor +2/+2, Glitters +2/+2.
+    assert_eq!((g.power(lions), g.toughness(lions)), (6, 5));
+}
+
+#[test]
+fn auramancers_guise_and_sages_reverie_count_auras() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    enchant(&mut g, "Auramancer's Guise", lions);
+    assert_eq!((g.power(lions), g.toughness(lions)), (4, 3), "+2/+2 for itself");
+    assert!(g.keywords(lions).has(Keywords::VIGILANCE));
+    let hand_before = g.players[0].hand.len();
+    enchant(&mut g, "Sage's Reverie", lions);
+    assert_eq!(
+        g.players[0].hand.len(),
+        hand_before + 2,
+        "drew two: two Auras on creatures"
+    );
+    // Guise: +4/+4 (two Auras on it); Reverie: +2/+2 (two of your Auras on creatures).
+    assert_eq!((g.power(lions), g.toughness(lions)), (8, 7));
+}

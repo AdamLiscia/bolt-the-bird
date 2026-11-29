@@ -3916,6 +3916,23 @@ impl Game {
                                     .filter(|&x| self.types_of(x).land)
                                     .count(),
                             ),
+                            Some(Scale::PerEnchantmentYouControl) => Some(
+                                self.permanents(so.controller)
+                                    .filter(|&x| self.types_of(x).enchantment)
+                                    .count(),
+                            ),
+                            Some(Scale::PerArtifactOrEnchantmentYouControl) => Some(
+                                self.permanents(so.controller)
+                                    .filter(|&x| {
+                                        let t = self.types_of(x);
+                                        t.artifact || t.enchantment
+                                    })
+                                    .count(),
+                            ),
+                            Some(Scale::PerAuraAttachedToIt) => Some(self.auras_attached_to_host_of(src)),
+                            Some(Scale::PerYourAuraAttachedToCreature) => {
+                                Some(self.your_auras_on_creatures(so.controller))
+                            }
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -24777,6 +24794,10 @@ impl Game {
             Effect::EachCreatureDealsDamageToItsController(n) => self.each_creature_damages_its_controller(n),
             Effect::EachPlayerReturnsCreatureCard => self.exhume(item.controller, Vec::new(), 2),
             Effect::LivingDeath => self.living_death(item.controller),
+            Effect::DrawPerYourAuraAttachedToCreature => {
+                let n = self.your_auras_on_creatures(item.controller) as u32;
+                self.draws_with_dredge(vec![(item.controller, n)], false);
+            }
             Effect::GainControlBecomesSubtypes(n, subs) => {
                 self.gain_control_becomes_subtypes(item, legal, n, subs)
             }

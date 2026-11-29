@@ -4071,3 +4071,20 @@ fn exhume_skips_empty_graveyards_and_living_death_with_none_exiled() {
     assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
     assert_eq!(g.creatures(0).count() + g.creatures(1).count(), 0);
 }
+
+/// The Aura scales on an unattached Aura: `Scale::PerAuraAttachedToIt` counts nothing (it's attached
+/// to nothing), and `Effect::DrawPerYourAuraAttachedToCreature` draws none.
+#[test]
+fn aura_scales_count_nothing_when_unattached() {
+    let (mut g, n) = game_with(vec![sorcery(
+        vec![],
+        vec![Effect::DrawPerYourAuraAttachedToCreature],
+    )]);
+    let guise = g.add_card(0, cid("Auramancer's Guise"), Zone::Battlefield);
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    assert_eq!(g.power(lions), 2, "the loose Aura pumps nothing");
+    let hand = g.players[0].hand.len();
+    cast_test(&mut g, n, &[], &[]);
+    assert_eq!(g.players[0].hand.len(), hand, "no Aura is on a creature");
+    assert_eq!(g.obj(guise).zone, Zone::Battlefield);
+}

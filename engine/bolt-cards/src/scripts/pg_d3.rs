@@ -2722,6 +2722,47 @@ pub fn script(name: &str) -> Option<Script> {
             &["Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield."],
             |d, _| spell(d, vec![], vec![Effect::LivingDeath]),
         ),
+        "Ethereal Armor" => s(
+            &["Enchant creature", "Enchanted creature gets +1/+1 for each enchantment you control and has first strike."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::FIRST_STRIKE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerEnchantmentYouControl);
+            },
+        ),
+        "All That Glitters" => s(
+            &["Enchant creature", "Enchanted creature gets +1/+1 for each artifact and/or enchantment you control."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerArtifactOrEnchantmentYouControl);
+            },
+        ),
+        "Auramancer's Guise" => s(
+            &["Enchant creature", "Enchanted creature gets +2/+2 for each Aura attached to it and has vigilance."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 2, 2, Keywords::VIGILANCE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerAuraAttachedToIt);
+            },
+        ),
+        "Sage's Reverie" => s(
+            &[
+                "Enchant creature",
+                "When this Aura enters, draw a card for each Aura you control that's attached to a creature.",
+                "Enchanted creature gets +1/+1 for each Aura you control that's attached to a creature.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerYourAuraAttachedToCreature);
+                on(d, When::Enters, vec![], vec![Effect::DrawPerYourAuraAttachedToCreature]);
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3104,4 +3145,9 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Rakdos Charm",
     "Exhume",
     "Living Death",
+    // Core theme d3, batch 53
+    "Ethereal Armor",
+    "All That Glitters",
+    "Auramancer's Guise",
+    "Sage's Reverie",
 ];

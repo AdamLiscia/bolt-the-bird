@@ -5731,7 +5731,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 53 (Scale::PerEnchantmentYouControl, PerArtifactOrEnchantmentYouControl, PerAuraAttachedToIt, PerYourAuraAttachedToCreature; Effect::DrawPerYourAuraAttachedToCreature)"
   },
   {
    "card": "Ethereal Armor",
@@ -5739,7 +5740,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 53 (Scale::PerEnchantmentYouControl, PerArtifactOrEnchantmentYouControl, PerAuraAttachedToIt, PerYourAuraAttachedToCreature; Effect::DrawPerYourAuraAttachedToCreature)"
   },
   {
    "card": "Sage's Reverie",
@@ -5747,7 +5749,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 53 (Scale::PerEnchantmentYouControl, PerArtifactOrEnchantmentYouControl, PerAuraAttachedToIt, PerYourAuraAttachedToCreature; Effect::DrawPerYourAuraAttachedToCreature)"
   },
   {
    "card": "Auramancer's Guise",
@@ -5755,7 +5758,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 53 (Scale::PerEnchantmentYouControl, PerArtifactOrEnchantmentYouControl, PerAuraAttachedToIt, PerYourAuraAttachedToCreature; Effect::DrawPerYourAuraAttachedToCreature)"
   },
   {
    "card": "Face of Divinity",

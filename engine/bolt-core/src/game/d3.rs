@@ -247,4 +247,35 @@ impl Game {
             }
         }
     }
+
+    /// Whether `a` is an Aura (by its card: read from the statics, so no `has_subtype`).
+    fn is_aura_card(&self, a: ObjId) -> bool {
+        let d = self.def_of(a);
+        d.aura || d.reanimating_aura
+    }
+
+    /// The Auras attached to whatever `src` is attached to (`src` included, if it's an Aura); 0 when
+    /// `src` isn't attached.
+    pub(super) fn auras_attached_to_host_of(&self, src: ObjId) -> usize {
+        let Some((x, z)) = self.obj(src).attached_to.filter(|&(x, z)| self.obj(x).zcc == z) else {
+            return 0;
+        };
+        self.battlefield
+            .iter()
+            .filter(|&&a| self.obj(a).attached_to == Some((x, z)) && self.is_aura_card(a))
+            .count()
+    }
+
+    /// The Auras `p` controls that are attached to a creature.
+    pub(super) fn your_auras_on_creatures(&self, p: PlayerId) -> usize {
+        self.permanents(p)
+            .filter(|&a| {
+                self.is_aura_card(a)
+                    && self
+                        .obj(a)
+                        .attached_to
+                        .is_some_and(|(x, z)| self.obj(x).zcc == z && self.types_of(x).creature)
+            })
+            .count()
+    }
 }
