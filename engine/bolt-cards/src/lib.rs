@@ -248,14 +248,19 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
             None => rest.push(line),
         }
     }
-    let basic_color = types
+    // A basic land's mana from its land type; Wastes ("Basic Land", no subtype) adds {C}.
+    let basic_mana = types
         .basic
         .then(|| match o.type_line.rsplit(' ').next().unwrap_or("") {
-            "Plains" => Color::White,
-            "Island" => Color::Blue,
-            "Swamp" => Color::Black,
-            "Mountain" => Color::Red,
-            _ => Color::Green,
+            "Plains" => ManaSource::of(&[Color::White]),
+            "Island" => ManaSource::of(&[Color::Blue]),
+            "Swamp" => ManaSource::of(&[Color::Black]),
+            "Mountain" => ManaSource::of(&[Color::Red]),
+            "Forest" => ManaSource::of(&[Color::Green]),
+            _ => ManaSource {
+                colorless: true,
+                ..ManaSource::default()
+            },
         });
     let stat = |s: &Option<String>| s.as_deref().and_then(|v| v.parse().ok()).unwrap_or(0);
     let mut def = CardDef {
@@ -266,7 +271,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         power: stat(&o.power),
         toughness: stat(&o.toughness),
         keywords,
-        mana: basic_color.map(|c| ManaSource::of(&[c])),
+        mana: basic_mana,
         spell: None,
         modes: Vec::new(),
         aura: false,
@@ -570,6 +575,10 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         enchanted_cant_become_untapped: false,
         enchanted_cant_have_counters: false,
         cant_attack_during_extra_turns: false,
+        castable_while_searching: false,
+        ward_sacrifice_creature: false,
+        paradigm: false,
+        loyalty_twice_each_turn: false,
         choose_number: None,
         enchanted_card_types_become: None,
         your_nontoken_creatures_are_forest_lands: false,
@@ -666,7 +675,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         }
     }
     let castable = types.is_permanent() || def.spell.is_some() || !def.modes.is_empty(); // lands: played
-    let supported = basic_color.is_some() || (castable && claimed && matches!(cost, Some(Some(_))));
+    let supported = basic_mana.is_some() || (castable && claimed && matches!(cost, Some(Some(_))));
     (def, supported)
 }
 

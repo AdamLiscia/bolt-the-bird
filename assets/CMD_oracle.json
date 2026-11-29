@@ -64486,5 +64486,608 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "169"
+ },
+ {
+  "name": "Wastes",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Basic Land",
+  "oracle_text": "({T}: Add {C}.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": null
+ },
+ {
+  "name": "Elrond, Moon-Reader",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Elf Noble",
+  "oracle_text": "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.\n{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Sculpting Steel",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact",
+  "oracle_text": "You may have this artifact enter as a copy of any artifact on the battlefield.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Ragavan, Nimble Pilferer",
+  "mana_cost": "{R}",
+  "cmc": 1.0,
+  "type_line": "Legendary Creature \u2014 Monkey Pirate",
+  "oracle_text": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it's returned from the battlefield to its owner's hand at the beginning of the next end step.)",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [
+   "Treasure",
+   "Dash"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Ripples of Potential",
+  "mana_cost": "{1}{U}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Proliferate, then choose any number of permanents you control that had a counter put on them this way. Those permanents phase out. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there. Treat phased-out permanents and anything attached to them as though they don't exist until their controller's next turn.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Proliferate"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Oath of Teferi",
+  "mana_cost": "{3}{W}{U}",
+  "cmc": 5.0,
+  "type_line": "Legendary Enchantment",
+  "oracle_text": "When Oath of Teferi enters, exile another target permanent you control. Return it to the battlefield under its owner's control at the beginning of the next end step.\nYou may activate the loyalty abilities of planeswalkers you control twice each turn rather than only once.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "The Scarab God",
+  "mana_cost": "{3}{U}{B}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 God",
+  "oracle_text": "At the beginning of your upkeep, each opponent loses X life and you scry X, where X is the number of Zombies you control.\n{2}{U}{B}: Exile target creature card from a graveyard. Create a token that's a copy of it, except it's a 4/4 black Zombie.\nWhen The Scarab God dies, return it to its owner's hand at the beginning of the next end step.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "Scry"
+  ],
+  "colors": [
+   "B",
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Avacyn, Angel of Horror",
+  "mana_cost": "{5}{B}{B}{B}",
+  "cmc": 8.0,
+  "type_line": "Legendary Creature \u2014 Angel",
+  "oracle_text": "Flying, deathtouch\nWhenever Avacyn or another nontoken creature you control dies, return that card to the battlefield under your control at the beginning of the next end step.",
+  "power": "8",
+  "toughness": "8",
+  "keywords": [
+   "Deathtouch",
+   "Flying"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Kiki-Jiki, Mirror Breaker",
+  "mana_cost": "{2}{R}{R}{R}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Goblin Shaman",
+  "oracle_text": "Haste\n{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Haste"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Brudiclad, Telchor Engineer",
+  "mana_cost": "{4}{U}{R}",
+  "cmc": 6.0,
+  "type_line": "Legendary Artifact Creature \u2014 Phyrexian Artificer",
+  "oracle_text": "Creature tokens you control have haste.\nAt the beginning of combat on your turn, create a 2/1 blue Phyrexian Myr artifact creature token. Then you may choose a token you control. If you do, each other token you control becomes a copy of that token.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "R",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Mirage Mirror",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact",
+  "oracle_text": "{2}: This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Grenzo, Havoc Raiser",
+  "mana_cost": "{R}{R}",
+  "cmc": 2.0,
+  "type_line": "Legendary Creature \u2014 Goblin Rogue",
+  "oracle_text": "Whenever a creature you control deals combat damage to a player, choose one \u2014\n\u2022 Goad target creature that player controls.\n\u2022 Exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though it were mana of any color to cast that spell.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Goad"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Chameleon, Master of Disguise",
+  "mana_cost": "{3}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Shapeshifter Villain",
+  "oracle_text": "You may have Chameleon enter as a copy of a creature you control, except his name is Chameleon, Master of Disguise.\nMayhem {2}{U} (You may cast this card from your graveyard for {2}{U} if you discarded it this turn. Timing rules still apply.)",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [
+   "Mayhem"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Emiel the Blessed",
+  "mana_cost": "{2}{W}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Unicorn",
+  "oracle_text": "{3}: Exile another target creature you control, then return it to the battlefield under its owner's control.\nWhenever another creature you control enters, you may pay {G/W}. If you do, put a +1/+1 counter on it. If it's a Unicorn, put two +1/+1 counters on it instead. ({G/W} can be paid with either {G} or {W}.)",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "The Great Goblin",
+  "mana_cost": "{1}{B/R}{B/R}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Goblin Noble",
+  "oracle_text": "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.\nWhenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.",
+  "power": "3",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "B",
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Containment Construct",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Artifact Creature \u2014 Construct",
+  "oracle_text": "Whenever you discard a card, you may exile that card from your graveyard. If you do, you may play that card this turn.",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Ultron, Artificial Malevolence",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Legendary Artifact Creature \u2014 Robot Villain",
+  "oracle_text": "Whenever another nontoken artifact you control enters, you may pay {2}. If you do, create a token that's a copy of it. If the token isn't a creature, it becomes a 2/2 Robot Villain creature in addition to its other types.",
+  "power": "2",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Scouring Swarm",
+  "mana_cost": "{1}{B}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Insect",
+  "oracle_text": "Flying\nWhenever you sacrifice a land, create a tapped token that's a copy of this creature if seven or more land cards are in your graveyard. Otherwise, create a tapped 1/1 black Insect creature token with flying.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "B",
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Rundvelt Hordemaster",
+  "mana_cost": "{1}{R}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Goblin Warrior",
+  "oracle_text": "Other Goblins you control get +1/+1.\nWhenever this creature or another Goblin you control dies, exile the top card of your library. If it's a Goblin creature card, you may cast that card until the end of your next turn.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Feldon of the Third Path",
+  "mana_cost": "{1}{R}{R}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Human Artificer",
+  "oracle_text": "{2}{R}, {T}: Create a token that's a copy of target creature card in your graveyard, except it's an artifact in addition to its other types. It gains haste. Sacrifice it at the beginning of the next end step.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Ondu Spiritdancer",
+  "mana_cost": "{4}{W}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Kor Cleric",
+  "oracle_text": "Whenever an enchantment you control enters, you may create a token that's a copy of it. Do this only once each turn.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Sarkhan, Soul Aflame",
+  "mana_cost": "{1}{U}{R}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Human Shaman",
+  "oracle_text": "Dragon spells you cast cost {1} less to cast.\nWhenever a Dragon you control enters, you may have Sarkhan become a copy of it until end of turn, except its name is Sarkhan, Soul Aflame and it's legendary in addition to its other types.",
+  "power": "2",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "R",
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Flickerwisp",
+  "mana_cost": "{1}{W}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Elemental",
+  "oracle_text": "Flying\nWhen this creature enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+  "power": "3",
+  "toughness": "1",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Shuri, Wakandan Inventor",
+  "mana_cost": "{1}{U}",
+  "cmc": 2.0,
+  "type_line": "Legendary Creature \u2014 Human Artificer Hero",
+  "oracle_text": "Artifact spells you cast cost {1} less to cast.\n{1}, {T}: Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn't legendary. Activate only as a sorcery.",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Moria Marauder",
+  "mana_cost": "{R}{R}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Goblin Warrior",
+  "oracle_text": "Double strike\nWhenever a Goblin or Orc you control deals combat damage to a player, exile the top card of your library. You may play that card this turn.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Double strike"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Saheeli, Sublime Artificer",
+  "mana_cost": "{1}{U/R}{U/R}",
+  "cmc": 3.0,
+  "type_line": "Legendary Planeswalker \u2014 Saheeli",
+  "oracle_text": "Whenever you cast a noncreature spell, create a 1/1 colorless Servo artifact creature token.\n\u22122: Target artifact you control becomes a copy of another target artifact or creature you control until end of turn, except it's an artifact in addition to its other types.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "R",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": "5",
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Aminatou, the Fateshifter",
+  "mana_cost": "{W}{U}{B}",
+  "cmc": 3.0,
+  "type_line": "Legendary Planeswalker \u2014 Aminatou",
+  "oracle_text": "+1: Draw a card, then put a card from your hand on top of your library.\n\u22121: Exile another target permanent you own, then return it to the battlefield under your control.\n\u22126: Choose left or right. Each player gains control of all nonland permanents other than Aminatou controlled by the next player in the chosen direction.\nAminatou, the Fateshifter can be your commander.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": "3",
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Necroduality",
+  "mana_cost": "{3}{U}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever a nontoken Zombie you control enters, create a token that's a copy of that creature.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Quantum Misalignment",
+  "mana_cost": "{4}{U}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Create a token that's a copy of target creature you control, except it isn't legendary.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Rebound"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Masterwork of Ingenuity",
+  "mana_cost": "{1}",
+  "cmc": 1.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "You may have this Equipment enter as a copy of any Equipment on the battlefield.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Tevesh Szat, Doom of Fools",
+  "mana_cost": "{4}{B}",
+  "cmc": 5.0,
+  "type_line": "Legendary Planeswalker \u2014 Szat",
+  "oracle_text": "+2: Create two 0/1 black Thrull creature tokens.\n+1: You may sacrifice another creature or planeswalker. If you do, draw two cards, then draw another card if the sacrificed permanent was a commander.\n\u221210: Gain control of all commanders. Put all commanders from the command zone onto the battlefield under your control.\nTevesh Szat, Doom of Fools can be your commander.\nPartner",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Partner"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": "4",
+  "produced_mana": null,
+  "collector_number": null
+ },
+ {
+  "name": "Echocasting Symposium",
+  "mana_cost": "{4}{U}{U}",
+  "cmc": 6.0,
+  "type_line": "Sorcery \u2014 Lesson",
+  "oracle_text": "Target player creates a token that's a copy of target creature you control.\nParadigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Paradigm"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": null
  }
 ]

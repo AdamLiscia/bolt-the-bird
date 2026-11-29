@@ -145,7 +145,7 @@ pub fn script(name: &str) -> Option<Script> {
                     tokens_only: true,
                     ..Filter::ANY
                 };
-                on(d, When::ClassBecomesLevel(2), vec![token.controlled_by(Controller::You)], vec![Effect::TokenCopyOfTarget(0)]);
+                on(d, When::ClassBecomesLevel(2), vec![token.controlled_by(Controller::You)], vec![Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false }]);
                 let n = activated(d, "{3}{W}", false, vec![], vec![Effect::ClassLevelUp(3)]);
                 d.activated[n].sorcery = true;
                 d.activated[n].level_up_to = 3;
@@ -2558,6 +2558,18 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.shapeshifter_changeling_2, n: 1 }]);
             },
         ),
+        "Invasion of Ikoria // Zilortha, Apex of Ikoria" => s(
+            &[
+                "When this Siege enters, search your library and/or graveyard for a non-Human creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle.",
+                "Back: For each non-Human creature you control, you may have that creature assign its combat damage as though it weren't blocked.",
+            ],
+            |d, _| {
+                siege_battle(d, 6);
+                on(d, When::Enters, vec![], vec![Effect::NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX]);
+                let b = d.back.as_mut().expect("Zilortha, Apex of Ikoria");
+                b.zones.nonhuman_assign_as_unblocked = true;
+            },
+        ),
         "Spawning Pit" => s(
             &[
                 "Sacrifice a creature: Put a charge counter on this artifact.",
@@ -2942,6 +2954,7 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     // round 7
     "Irregular Cohort",
     "Spawning Pit",
+    "Invasion of Ikoria // Zilortha, Apex of Ikoria",
     "Turntimber Symbiosis // Turntimber, Serpentine Wood",
     // round 8
     "Warlock Class",

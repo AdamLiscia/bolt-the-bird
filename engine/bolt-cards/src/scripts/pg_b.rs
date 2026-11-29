@@ -2468,6 +2468,171 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastNoncreature, vec![permanent], vec![Effect::AddCounterOfChosenKind(0)]);
             },
         ),
+        "Ingenious Artillerist" => s(
+            &["Whenever one or more artifacts you control enter, this creature deals that much damage to each opponent."],
+            |d, _| on(d, When::OneOrMoreArtifactsYouControlEnter, vec![], vec![Effect::DamageEachOpponentAmount]),
+        ),
+        "Thalisse, Reverent Medium" => s(
+            &["At the beginning of each end step, create X 1/1 white Spirit creature tokens with flying, where X is the number of tokens you created this turn."],
+            |d, t| {
+                let spirits = Effect::CreateTokensPerTokenCreatedThisTurn { def: t.spirit };
+                on(d, When::EndStep { your_turn_only: false }, vec![], vec![spirits]);
+            },
+        ),
+        "Agent of the Iron Throne" => s(
+            &["Commander creatures you own have \"Whenever an artifact or creature you control is put into a graveyard from the battlefield, each opponent loses 1 life.\""],
+            |d, _| {
+                let drain = Effect::LoseLife { who: Who::EachOpponent, n: 1 };
+                on(d, When::ThisOrAnotherCreatureOrArtifactYouControlDies, vec![], vec![drain]);
+                d.subsystems.commanders_have_trigger = Some(d.triggers.len() - 1);
+            },
+        ),
+        "Soul Shatter" => s(
+            &["Each opponent sacrifices a creature or planeswalker with the greatest mana value among creatures and planeswalkers they control."],
+            |d, _| spell(d, vec![], vec![Effect::OpponentSacrificesGreatestMvCreatureOrPlaneswalker]),
+        ),
+        "Sheoldred's Edict" => s(
+            &[
+                "Choose one —",
+                "• Each opponent sacrifices a nontoken creature of their choice.",
+                "• Each opponent sacrifices a creature token of their choice.",
+                "• Each opponent sacrifices a planeswalker of their choice.",
+            ],
+            |d, _| modes(d, (0..3).map(|k| Ability::new(vec![], vec![Effect::OpponentSacrificesOfKind(k)])).collect()),
+        ),
+        "Vona's Hunger" => s(
+            &[
+                "Ascend",
+                "Each opponent sacrifices a creature of their choice. If you have the city's blessing, instead each opponent sacrifices half the creatures they control of their choice, rounded up.",
+            ],
+            |d, _| spell(d, vec![], vec![Effect::AscendThenOpponentSacrificesCreatureOrHalf]),
+        ),
+        "Mythos of Snapdax" => s(
+            &["Each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest. If {B}{R} was spent to cast this spell, you choose the permanents for each player instead."],
+            |d, _| spell(d, vec![], vec![Effect::EachKeepsOneNonlandOfEachTypeYouChooseIfSpent([0, 0, 1, 1, 0])]),
+        ),
+        "Kaya's Guile" => s(
+            &[
+                "Choose two —",
+                "• Each opponent sacrifices a creature of their choice.",
+                "• Exile all opponents' graveyards.",
+                "• Create a 1/1 white and black Spirit creature token with flying.",
+                "• You gain 4 life.",
+                "Entwine {3}",
+            ],
+            |d, t| {
+                let parts = [
+                    Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 },
+                    Effect::ExileGraveyard { who: Who::EachOpponent },
+                    Effect::CreateToken { who: Who::You, def: t.spirit_wb, n: 1 },
+                    Effect::GainLife { who: Who::You, n: 4 },
+                ];
+                // The six pairs, then every mode (entwined: the last mode, for {3} more).
+                let mut list: Vec<Ability> = Vec::new();
+                for (i, &first) in parts.iter().enumerate() {
+                    for &second in &parts[i + 1..] {
+                        list.push(Ability::new(vec![], vec![first, second]));
+                    }
+                }
+                list.push(Ability::new(vec![], parts.to_vec()));
+                modes(d, list);
+                d.entwine = ManaCost::parse("{3}");
+            },
+        ),
+        "Make an Example" => s(
+            &["Each opponent separates the creatures they control into two piles. For each opponent, you choose one of their piles. Each opponent sacrifices the creatures in their chosen pile."],
+            |d, _| spell(d, vec![], vec![Effect::OpponentSeparatesCreaturesYouChoosePile]),
+        ),
+        "Gisa's Favorite Shovel" => s(
+            &[
+                "Equipped creature gets +2/+0 and has menace.",
+                "Whenever equipped creature attacks, defending player sacrifices a creature of their choice. If they do, you create a Walker token.",
+                "Equip {4}",
+            ],
+            |d, t| {
+                attached(d, false, 2, 0, Keywords::MENACE);
+                on(d, When::EquippedAttacks, vec![], vec![Effect::OpponentSacrificesCreatureThenToken { def: t.walker }]);
+                equip(d, "{4}");
+            },
+        ),
+        "Malik, Grim Manipulator" => s(
+            &[
+                "When Malik, Grim Manipulator enters, you and target opponent each secretly choose a creature that player controls. Then those choices are revealed, and that player sacrifices those creatures.",
+                "Whenever an opponent sacrifices a creature, you create a Treasure token.",
+            ],
+            |d, t| {
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                on(d, When::Enters, vec![opp], vec![Effect::EachChoosesCreatureTargetPlayerSacrifices(0)]);
+                on(d, When::OpponentSacrificesCreature, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+            },
+        ),
+        "Evin, Waterdeep Opportunist" => s(
+            &[
+                "Ward—Sacrifice a creature.",
+                "Evin gets +2/+0 for each Treasure you control.",
+                "Whenever one or more players sacrifice one or more creatures, you create a tapped Treasure token. This ability triggers only once each turn.",
+            ],
+            |d, t| {
+                d.ward_sacrifice = 1;
+                d.ward_sacrifice_creature = true;
+                d.statics.push(Static {
+                    subtype: None,
+                    lose_abilities: false,
+                    base_pt: None,
+                    protection: [false; 5],
+                    scale: Some(Scale::PerYouControlSubtype("Treasure")),
+                    scope: Scope::This,
+                    your_turn_only: false,
+                    condition: None,
+                    power: 2,
+                    toughness: 0,
+                    keywords: Keywords::NONE,
+                    set_colors: None,
+                    becomes_land: false,
+                });
+                on(d, When::PlayersSacrificeCreaturesOnceEachTurn, vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);
+            },
+        ),
+        "Improvisation Capstone" => s(
+            &[
+                "Exile cards from the top of your library until you exile cards with total mana value 4 or greater. You may cast any number of spells from among them without paying their mana costs.",
+                "Paradigm",
+            ],
+            |d, _| {
+                spell(d, vec![], vec![Effect::ExileTopUntilTotalMvCastAnyFree(4)]);
+                d.paradigm = true;
+            },
+        ),
+        "Echocasting Symposium" => s(
+            &["Target player creates a token that's a copy of target creature you control.", "Paradigm"],
+            |d, _| {
+                let copy = Effect::TargetPlayerCreatesTokenCopyOf { player: 0, slot: 1 };
+                spell(d, vec![Filter::PLAYER, YOUR_CREATURE], vec![copy]);
+                d.paradigm = true;
+            },
+        ),
+        "Oath of Teferi" => s(
+            &[
+                "When Oath of Teferi enters, exile another target permanent you control. Return it to the battlefield under its owner's control at the beginning of the next end step.",
+                "You may activate the loyalty abilities of planeswalkers you control twice each turn rather than only once.",
+            ],
+            |d, _| {
+                let mine = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    other: true,
+                    controller: Controller::You,
+                    ..Filter::ANY
+                };
+                on(d, When::Enters, vec![mine], vec![Effect::Flicker(0)]);
+                d.loyalty_twice_each_turn = true;
+            },
+        ),
+        "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
+            d.castable_while_searching = true;
+        }),
         _ => None,
     }
 }
@@ -2750,6 +2915,22 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Urza's Ruinous Blast",
     "Medomai the Ageless",
     "Ichormoon Gauntlet",
+    "Ingenious Artillerist",
+    "Thalisse, Reverent Medium",
+    "Panglacial Wurm",
+    "Agent of the Iron Throne",
+    "Soul Shatter",
+    "Sheoldred's Edict",
+    "Vona's Hunger",
+    "Mythos of Snapdax",
+    "Kaya's Guile",
+    "Make an Example",
+    "Gisa's Favorite Shovel",
+    "Malik, Grim Manipulator",
+    "Evin, Waterdeep Opportunist",
+    "Improvisation Capstone",
+    "Echocasting Symposium",
+    "Oath of Teferi",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

@@ -1334,3 +1334,79 @@ core_objects (96, on an edited Inkshield making two Soldiers for player 1). need
 - Decadent Dragon // Expensive Taste: the Omen/Adventure cast path exists, but the oracle data (idea_next11.json)
   has only the creature face ("Flying, trample", the attack Treasure); the Expensive Taste half isn't in it yet.
   It needs the pool push with its `omen` field, then a script with an "Omen: ..." line and `d.adventure = true`.
+
+## Batch 29 (unbuilt): DonSpider's Olivia and Bruna, from live_missing.json (02d8f10)
+
+tarkir-c fast-forwarded to origin/tarkir efff9c5. Of the 39 cards live_missing lists (Bruna 18, Olivia 21), none
+is scripted on origin/lane-d* or origin/tarkir-*, and only one has its pieces in:
+- Summon: Bahamut (Olivia): a Saga creature (d4's lore counters and final chapter), I and II "up to one"
+  destroy of a nonland permanent, III draw two, IV d4's `DamageEachOpponentTotalManaValueOfOthers`. Test in
+  core_objects (99).
+The other 38 still wait on their owners' pieces; needs_core.json's entries are unchanged (lane C's 2026-11-26
+routing): d1 (additional costs: discard or pay life, discard two, sacrifice an artifact or discard; afflict and
+mana per life lost; convoke from exile; gift), d2 (combat-damage and enter triggers, Blood per damage, Lavinia's
+restrictions), d3 (scaled Aura statics per enchantment/Aura/artifact, Aura-or-Equipment search, protection
+grants, mass "each player chooses" effects, Exhume, Living Death, Burning Inquiry, Change of Fortune, Rakdos
+Charm, Gifts Ungiven), d4 (Heliod's transform, Invasion of Theros's battle).
+
+## Batch 30 (unbuilt): coverage queue, copies/blinks/control: Spark Double, Miirym, Essence Flux, Humble Defector, Rhys the Redeemed
+
+From ~/bolt-handoff/coverage/val.json (ranked by decks missing them; not in lane T's Wave A families; in the CMD
+pool; not on origin/lane-d* or tarkir-*). Core (appended; game/zones.rs):
+- `ZonesExt::copy_spark_double`: one clause in `copy_option` (a creature or planeswalker you control) and one
+  call in the `EnterAsCopy` answer after the loyalty line (`spark_double_exceptions`: `not_legendary`, +1/+1
+  counter or +1 loyalty). **Edits in existing functions (copies, lane C's theme).**
+- `Effect::{TokenCopyOfSlotNonlegendaryIfSubtype { slot, subtype }, BlinkSlotCounterIfSubtype { slot, subtype },
+  CopyEachCreatureTokenYouControl}`.
+Humble Defector reuses `OpponentGainsControlOfSource` ("target opponent" is the one opponent). Tests in
+core_objects (104).
+Next from the queue (in the pool): Caretaker's Talent, Light Up the Stage, Springheart Nantuko, Improvisation
+Capstone, Eerie Interlude, Treasure Nabber, Bonehoard Dracosaur, Captivating Vampire, Ixhel.
+
+## Batch 31 (unbuilt): Eerie Interlude, Bonehoard Dracosaur, Ixhel
+
+- Eerie Interlude: ten optional slots of one target word (`min_targets: Some(0)`, `No` stops), each the
+  existing `Flicker`.
+- Bonehoard Dracosaur: `Effect::ExileTopPlayableThisTurnTokensByType { n: 2, land, nonland }`; the land token is
+  **token 148, `dinosaur_3_1_red`** (a 3/1 red Dinosaur; the row is appended at the build, after 138-147).
+- Ixhel: `toxic = 2`; `Effect::CorruptedOpponentExilesTopFaceDownPlayable` (Rev's `face_down_exiled`,
+  `playable` for good, d1's `any_color_mana`).
+Tests in core_objects (107).
+Not done from the queue, by blocker: Caretaker's Talent (its draw needs "only once each turn" on d2's
+`OneOrMoreTokensYouControlEnter`, which has no flag), Light Up the Stage (spectacle, d1), Springheart Nantuko
+(bestow), Improvisation Capstone (Lesson paradigm), Treasure Nabber (a tapped-for-mana trigger, d2),
+Captivating Vampire ("tap five untapped Vampires" cost, d1; becomes a Vampire, d3).
+Not in the CMD pool (for the next append), from the top of the queue: Elrond, Moon-Reader; Sculpting Steel;
+Ragavan, Nimble Pilferer; Ripples of Potential; Oath of Teferi; The Scarab God; Avacyn, Angel of Horror;
+Kiki-Jiki, Mirror Breaker; Brudiclad, Telchor Engineer; Mirage Mirror; Grenzo, Havoc Raiser; Chameleon, Master
+of Disguise; Emiel the Blessed; The Great Goblin; Containment Construct; Ultron, Artificial Malevolence;
+Scouring Swarm; Rundvelt Hordemaster; Feldon of the Third Path; Ondu Spiritdancer; Sarkhan, Soul Aflame;
+Flickerwisp; Shuri, Wakandan Inventor; Moria Marauder; Saheeli, Sublime Artificer; Aminatou, the Fateshifter;
+Necroduality; Quantum Misalignment; Masterwork of Ingenuity; Tevesh Szat, Doom of Fools; Echocasting Symposium.
+
+## Batch 32 (unbuilt): graveyard returns, all on existing pieces
+
+Aftermath Analyst (`Mill`, `ReturnLandsFromGraveyardTapped` with `sacrifice_self`), Phyrexian Delver
+(`LoseLifeSlotManaValue` before `Reanimate`), Unearth (`max_mana_value: Some(3)` graveyard creature, `cycling`),
+Morcant's Loyalist (`lord("Elf")`, a dies trigger targeting another Elf card in your graveyard, `Bounce`),
+Phyrexian Reclamation (`Activated::life = 2`, `Bounce` from the graveyard). No core changes. Tests in
+core_objects (112).
+Passed over from the same ranking: the spell//land MDFCs (Fell the Profane, Revitalizing Repast, Bridgeworks
+Battle: Wave A's "MDFC spell//land" family), Trystan and Ashling-style "transforms into" triggers (d2), Life
+from the Loam (its own dredge: only lands-have-dredge exists, Mac B), Bloodline Bidding (convoke, d1),
+Legion's Landing ("attack with three or more", d2).
+
+## Batch 33 (unbuilt): new pool cards from tarkir-next2 (c607fd5): copies and flickers
+
+Flickerwisp (existing `Flicker` on another target permanent), Sculpting Steel and Masterwork of Ingenuity
+(`enter_as_copy` with new `ZonesExt::{copy_artifact_only, copy_equipment_only}`: two clauses in `copy_option`),
+Necroduality, Quantum Misalignment (with `Rebound`), Kiki-Jiki (with `GrantCreated(HASTE)` and
+`SacrificeCreatedAtEnd`), all on a new `Effect::TokenCopyOfSlot { slot, subtype, nonlegendary }` (zones.rs:
+the copies become `last_created`), and Mirage Mirror (existing `BecomeCopyOfSlotUntilEot`). Tests in
+core_objects (118). **Compiles and tests only once tarkir-next2's pool is on tarkir.** Token 148 is written
+on tarkir-next2, so no append is needed at my build.
+Passed over for now: Elrond (an "activate an ability of a creature" trigger, d2), Ragavan (dash, d1), Oath of
+Teferi (twice-each-turn loyalty, the merger's timing), The Scarab God (a 4/4 black Zombie copy exception and
+the dies-return), Avacyn (a delayed return per dying creature, d2), Emiel (a pay-{G/W} enters trigger),
+Feldon (a token copy of a graveyard card), Ondu Spiritdancer, Containment Construct (discard trigger, d2),
+Echocasting Symposium (Lesson paradigm), Moria Marauder (Goblin/Orc damage trigger, d2).
