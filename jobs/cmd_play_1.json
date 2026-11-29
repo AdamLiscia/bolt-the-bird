@@ -17,7 +17,7 @@
     "checkpoints/play/cmd_init_from_tdm.pt",
     "--self-play",
     "--iters",
-    "500",
+    "2000",
     "--games",
     "256",
     "--workers",
