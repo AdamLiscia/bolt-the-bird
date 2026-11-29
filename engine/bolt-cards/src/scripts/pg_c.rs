@@ -2676,11 +2676,10 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Bonehoard Dracosaur" => s(
             &[
-                "Flying, first strike",
                 "At the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token.",
             ],
             |d, t| {
-                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::FIRST_STRIKE);
+                // "Flying, first strike" is a keyword line, claimed from the card's keywords.
                 let dig = Effect::ExileTopPlayableThisTurnTokensByType { n: 2, land: t.dinosaur_3_1_red, nonland: t.treasure };
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![dig]);
             },
