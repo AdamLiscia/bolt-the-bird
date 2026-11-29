@@ -15841,6 +15841,33 @@ impl Game {
     }
 
     fn decision_actions(&self, p: PlayerId) -> Vec<Action> {
+        let mut v = self.decision_answers(p);
+        // Panglacial Wurm: "While you're searching your library, you may cast this card from your
+        // library."
+        if self.decision.as_ref().is_some_and(Game::is_library_search) {
+            v.extend(self.castable_while_searching(p).into_iter().map(Action::Cast));
+        }
+        v
+    }
+
+    /// Whether answering `d` is its player searching their own library (CR 701.19), which
+    /// Panglacial Wurm can be cast during. Looking at the top cards isn't a search.
+    fn is_library_search(d: &Decision) -> bool {
+        matches!(
+            d,
+            Decision::Search { .. }
+                | Decision::SearchMonoNames { .. }
+                | Decision::HulkSearch { .. }
+                | Decision::SearchToGraveyardCounter { .. }
+                | Decision::BasicsTappedUpTo { .. }
+                | Decision::SignalTheClans { .. }
+                | Decision::SearchLibraryOrGraveyardInstantOrSorcery
+                | Decision::AttachAura { library: true, .. }
+        )
+    }
+
+    /// The answers to the pending decision, before any cast offered during a search.
+    fn decision_answers(&self, p: PlayerId) -> Vec<Action> {
         let hand = &self.players[p].hand;
         match self.decision.as_ref().expect("a decision") {
             Decision::ScryOrder { kept, .. } => kept.iter().copied().map(Action::Pick).collect(),
@@ -16812,7 +16839,6 @@ impl Game {
                     .into_iter()
                     .map(Action::Pick)
                     .collect();
-                v.extend(self.castable_while_searching(p).into_iter().map(Action::Cast));
                 v.push(Action::No);
                 v
             }
@@ -17123,7 +17149,7 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
-        if let (Decision::Search { .. }, Action::Cast(c)) = (&d, a) {
+        if let (true, Action::Cast(c)) = (Game::is_library_search(&d), a) {
             // Panglacial Wurm: cast from the library mid-search, then the same search goes on.
             self.cast_return = Some((p, d));
             return self.cast_now(p, c, CastMode::default());

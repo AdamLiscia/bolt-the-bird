@@ -1206,3 +1206,11 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   already lets a deck run any number of them.
 - Trained CMD nets have a card row for each of the 3303 old cards; scripts/pad_cmd_net.py adds a
   row for the new one.
+- Extended (2026-11-29): the cast is now offered for every decision that is its player searching
+  their own library (`Game::is_library_search`): `Search` (Demonic Tutor, Rampant Growth and every
+  `search()` card), `SearchMonoNames`, `HulkSearch`, `SearchToGraveyardCounter`,
+  `BasicsTappedUpTo`, `SignalTheClans`, `SearchLibraryOrGraveyardInstantOrSorcery`, and
+  `AttachAura { library: true }`. It's added in one place: `decision_actions` now wraps the old
+  match, renamed `decision_answers`. Decisions over the top N cards (LookPick, IterationPick,
+  TakeTwoBottomRest and the like) aren't searches (CR 701.19) and don't offer it. Tests: Demonic
+  Tutor, Rampant Growth, and Signal the Clans (its own decision).

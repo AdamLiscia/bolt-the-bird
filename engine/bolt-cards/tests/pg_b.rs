@@ -4821,3 +4821,50 @@ fn wastes_is_a_basic_in_the_cmd_pool_that_taps_for_colorless() {
         Some(bolt_core::ManaSource::of(&[bolt_core::Color::Green]))
     );
 }
+
+/// Cast `spell` (no targets) and pass until player 0 is asked a decision.
+fn to_decision(g: &mut Game, spell: ObjId) {
+    act(g, Action::Cast(spell));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn panglacial_wurm_is_cast_during_demonic_tutor_and_rampant_growth() {
+    for (spell, find) in [("Demonic Tutor", "Sol Ring"), ("Rampant Growth", "Forest")] {
+        let mut g = table();
+        let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+        let found = g.add_card(0, cid(find), Zone::Library);
+        let s = hand(&mut g, 0, spell);
+        to_decision(&mut g, s);
+        act(&mut g, Action::Cast(wurm));
+        assert_eq!(g.obj(wurm).zone, Zone::Stack, "{spell}");
+        act(&mut g, Action::Pick(found));
+        assert_ne!(g.obj(found).zone, Zone::Library, "{spell}: the search finished");
+        resolve_all(&mut g, &[]);
+        assert_eq!(g.obj(wurm).zone, Zone::Battlefield, "{spell}");
+    }
+}
+
+#[test]
+fn panglacial_wurm_is_cast_during_a_search_with_its_own_decision() {
+    let mut g = table();
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let signal = hand(&mut g, 0, "Signal the Clans");
+    to_decision(&mut g, signal);
+    assert!(matches!(
+        g.decision,
+        Some(bolt_core::Decision::SignalTheClans { .. })
+    ));
+    assert!(g.legal_actions().contains(&Action::Cast(wurm)));
+    act(&mut g, Action::Cast(wurm));
+    assert_eq!(g.obj(wurm).zone, Zone::Stack);
+    assert!(
+        matches!(g.decision, Some(bolt_core::Decision::SignalTheClans { .. })),
+        "the same search"
+    );
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+}
