@@ -8475,6 +8475,22 @@
    "lane": "d1",
    "theme": "mana",
    "owner": "d1"
+  },
+  {
+   "card": "Forsaken Monument",
+   "deck": "Zhulodok, Void Gorger (Adam)",
+   "missing": "[d1 batch 61: scripted. Known limit: 'whenever you tap a permanent for {C}' adds the extra {C} for colorless-only sources, and for a source that can also make colors (a Talisman, a pain land) only when tapped for {C} by hand (manual mana); the automatic payer doesn't give the extra {C} to such a source]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Thran Portal",
+   "deck": "",
+   "missing": "[d1 batch 61: scripted. Simplification: the basic land type is chosen (Decision::ChooseBasicLandType) when it's played as a land; put onto the battlefield another way, it has no chosen type and makes no mana]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
   }
  ]
 }

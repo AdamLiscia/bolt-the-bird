@@ -1691,6 +1691,9 @@ pub enum Decision {
         need: u8,
         kicked: bool,
     },
+    /// "As this land enters, choose a basic land type" (Thran Portal): `Mode(n)`, n in Plains,
+    /// Island, Swamp, Mountain, Forest order; kept in `card`'s `Object::chosen_type`.
+    ChooseBasicLandType { card: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3632,6 +3635,12 @@ impl Game {
         }
         if s == "Forest" && self.nontoken_forest_land(id) && self.types_of(id).creature {
             return true; // Ashaya, Soul of the Wild
+        }
+        if LAND_TYPES.contains(&s)
+            && self.def_of(id).mana_ext.choose_basic_land_type
+            && self.obj(id).chosen_type.as_deref() == Some(s)
+        {
+            return true; // Thran Portal: the chosen basic land type
         }
         self.has_base_subtype(id, s)
             || self.statics_on(id).any(|st| st.subtype == Some(s))
@@ -10350,6 +10359,12 @@ impl Game {
             .filter(|s| s.0 == id)
             .map(|s| s.1)
             .collect();
+        // Forsaken Monument: a source that can make {C} or colors, tapped for {C}, adds the
+        // additional {C} here (a colorless-only source has it among its sources already).
+        let mixed_c = c == 5
+            && made
+                .first()
+                .is_some_and(|m| m.colorless && m.colors.iter().any(|&b| b));
         let vivid = self.def_of(id).vivid_mana;
         let counter_mana = self.def_of(id).mana_ext.counter_mana_no_tap;
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
@@ -10364,6 +10379,19 @@ impl Game {
                 ManaSource::of(&[crate::Color::ALL[c as usize]])
             };
             self.players[p].pool.push(one);
+        }
+        if mixed_c {
+            let monuments = self
+                .permanents(p)
+                .filter(|&x| self.def_of(x).mana_ext.colorless_adds_c && !self.lost_abilities(x))
+                .count();
+            let colorless = ManaSource {
+                colorless: true,
+                ..ManaSource::default()
+            };
+            self.players[p]
+                .pool
+                .extend(std::iter::repeat_n(colorless, monuments));
         }
         if (self.def_of(id).pain_colored && c != 5)
             || (c < 5 && self.def_of(id).mana_ext.pain_colors[c as usize])
@@ -12396,6 +12424,12 @@ impl Game {
                         )
                     });
                 }
+                if d.mana_ext.choose_basic_land_type {
+                    // Thran Portal: the chosen basic land type's mana ability (CR 305.6).
+                    let t = self.obj(id).chosen_type.as_deref();
+                    let i = LAND_TYPES.iter().position(|&b| Some(b) == t)?;
+                    return Some((id, ManaSource::of(&[crate::Color::ALL[i]])));
+                }
                 if self.every_basic_type(id) {
                     // Every basic land type: each one's mana ability (CR 305.6).
                     let mut m = d.mana.unwrap_or_default();
@@ -13185,6 +13219,8 @@ impl Game {
                 } else if self.def_of(c).choose_color {
                     // "As it enters, choose a color" (the Thriving lands).
                     self.ask(p, Decision::ChooseColor { card: c });
+                } else if self.def_of(c).mana_ext.choose_basic_land_type {
+                    self.ask(p, Decision::ChooseBasicLandType { card: c }); // Thran Portal
                 } else if options.is_empty() {
                     if !from_window {
                         self.give_priority(p);
@@ -16293,6 +16329,7 @@ impl Game {
                 v
             }
             Decision::ChooseLandFace { .. } => vec![Action::Mode(0), Action::Mode(1)],
+            Decision::ChooseBasicLandType { .. } => (0..5).map(Action::Mode).collect(),
             Decision::ChooseCreatureType { options, .. } => {
                 (0..options.len() as u8).map(Action::Mode).collect()
             }
@@ -17989,6 +18026,15 @@ impl Game {
         }
         if let (Decision::ChooseNumber { card, .. }, Action::Amount(n)) = (&d, a) {
             self.obj_mut(*card).chosen_number = Some(n);
+            if self.end_turn {
+                self.end_the_turn();
+            } else {
+                self.give_priority(self.active);
+            }
+            return;
+        }
+        if let (Decision::ChooseBasicLandType { card }, Action::Mode(c)) = (&d, a) {
+            self.obj_mut(*card).chosen_type = LAND_TYPES.get(c as usize).map(|t| t.to_string());
             if self.end_turn {
                 self.end_the_turn();
             } else {

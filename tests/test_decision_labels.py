@@ -5,7 +5,7 @@ import pytest
 
 import bolt.service_view as sv
 
-CARDS = {0: "Darkbore Pathway // Slitherbore Pathway", 1: "Thriving Heath", 2: "Secluded Courtyard"}
+CARDS = {0: "Darkbore Pathway // Slitherbore Pathway", 1: "Thriving Heath", 2: "Secluded Courtyard", 3: "Thran Portal"}
 
 
 @pytest.fixture(autouse=True)
@@ -543,3 +543,8 @@ def test_cathartic_reunion_picks_the_cards_to_discard():
     dec = {"kind": "DiscardCardsForCost", "card": [3, 1], "chosen": [], "need": 2, "kicked": False}
     assert sv._decision_label(dec, "Pick", 0, "Opt") == "Discard (for its cost): Opt"
     assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_a_basic_land_type_choice_names_the_type():
+    dec = {"kind": "ChooseBasicLandType", "card": [7, 3]}
+    assert label(dec, "Mode", 1) == "Thran Portal: choose Island"

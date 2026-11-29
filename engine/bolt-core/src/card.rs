@@ -1565,6 +1565,10 @@ pub struct ManaExt {
     /// "This land enters tapped unless you control a legendary green creature." (Argoth, Sanctum of
     /// Nature)
     pub enters_tapped_unless_legendary_green_creature: bool,
+    /// "As this land enters, choose a basic land type. This land is the chosen type in addition to
+    /// its other types." (Thran Portal): asked as `Decision::ChooseBasicLandType` when it's played,
+    /// kept in `Object::chosen_type`; it taps for that type's mana (CR 305.6).
+    pub choose_basic_land_type: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

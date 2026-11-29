@@ -6189,3 +6189,39 @@ fn argoth_enters_untapped_with_a_legendary_green_creature_and_makes_bears() {
     assert_eq!(tokens(&g, 0, "Bear").len(), 1);
     assert_eq!(g.players[0].library.len(), lib - 3);
 }
+
+#[test]
+fn thran_portal_becomes_the_chosen_basic_type_and_its_mana_costs_life() {
+    let mut g = game(&["Plains", "Plains"]);
+    let portal = hand(&mut g, 0, "Thran Portal");
+    act(&mut g, Action::PlayLand(portal));
+    assert!(!g.obj(portal).tapped, "two other lands");
+    assert_eq!(
+        g.legal_actions(),
+        (0..5).map(Action::Mode).collect::<Vec<_>>(),
+        "the player chooses"
+    );
+    act(&mut g, Action::Mode(1)); // Island
+    assert!(g.has_subtype(portal, "Island") && g.has_subtype(portal, "Gate"));
+    assert!(!g.has_subtype(portal, "Swamp"));
+    assert_eq!(makes(&g, portal), ([false, true, false, false, false], false));
+    let life = g.players[0].life;
+    let brainstorm = hand(&mut g, 0, "Brainstorm"); // {U}
+    act(&mut g, Action::Cast(brainstorm));
+    assert_eq!(g.players[0].life, life - 1, "1 life for its mana");
+    assert!(enters_tapped_with(
+        &["Plains", "Plains", "Plains"],
+        "Thran Portal"
+    ));
+}
+
+#[test]
+fn forsaken_monument_adds_c_to_a_talisman_tapped_for_c_by_hand() {
+    let mut g = table();
+    put(&mut g, 0, "Forsaken Monument");
+    let t = put(&mut g, 0, "Talisman of Unity");
+    g.manual_mana[0] = true; // a player tapping by hand
+    act(&mut g, Action::TapForMana(t, 5));
+    let c = g.players[0].pool.iter().filter(|m| m.colorless).count();
+    assert_eq!(c, 2, "{{C}} and the additional {{C}}");
+}

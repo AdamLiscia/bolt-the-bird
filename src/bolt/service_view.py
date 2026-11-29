@@ -12,6 +12,7 @@ import bolt_engine as be
 SET = os.environ.get("BOLT_SET", "FDN").upper()
 _NAMES = be.card_names() if SET == "FDN" else be.card_names(SET)
 COLORS = ("White", "Blue", "Black", "Red", "Green")  # the engine's Mode index for ChooseColor (WUBRG)
+LAND_TYPES = ("Plains", "Island", "Swamp", "Mountain", "Forest")  # the Mode index for ChooseBasicLandType
 SACRIFICE_FOR_MANA = {"Treasure"}  # tokens whose mana ability sacrifices them
 
 
@@ -173,6 +174,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"It counts as {COLORS[value]} (Sanar)"
         if d == "ChooseColor" and 0 <= value < 5:
             return f"{src}: choose {COLORS[value]}"
+        if d == "ChooseBasicLandType" and 0 <= value < 5:
+            return f"{src}: choose {LAND_TYPES[value]}"
         if d == "ChooseCreatureType" and 0 <= value < len(dec.get("options", [])):
             return f"{src}: choose {dec['options'][value]}"
         if d == "KindredSummonsType" and 0 <= value < len(dec.get("options", [])):

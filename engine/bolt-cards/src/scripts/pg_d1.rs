@@ -2954,6 +2954,19 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        "Thran Portal" => s(
+            &[
+                "This land enters tapped unless you control two or fewer other lands.",
+                "As this land enters, choose a basic land type.",
+                "This land is the chosen type in addition to its other types.",
+                "Mana abilities of this land cost an additional 1 life to activate.",
+            ],
+            |d, _| {
+                d.enters_tapped_unless_at_most_lands = Some(2);
+                d.mana_ext.choose_basic_land_type = true;
+                d.mana_ext.mana_life_cost = 1;
+            },
+        ),
         _ => None,
     }
 }
@@ -3298,4 +3311,5 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Forsaken Monument",
     "Glistening Sphere",
     "Argoth, Sanctum of Nature",
+    "Thran Portal",
 ];
