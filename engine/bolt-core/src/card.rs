@@ -1215,6 +1215,9 @@ pub struct CardDef {
     /// A battle's printed defense (CR 310): it enters with that many defense counters
     /// (`Object::defense`). Scryfall's oracle rows don't carry it, so the script sets it.
     pub defense: Option<i32>,
+    /// A modal trigger's "choose one that hasn't been chosen" (Henrika Domnathi): each mode once
+    /// for this object (a new object starts over, CR 400.7); see `Game::modes_chosen_ever`.
+    pub modes_once_ever: bool,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1907,6 +1910,7 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
         }
     }
 
@@ -2224,6 +2228,7 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
         }
     }
 
@@ -2541,6 +2546,7 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
         }
     }
 }

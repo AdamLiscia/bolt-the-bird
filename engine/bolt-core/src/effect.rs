@@ -3293,6 +3293,15 @@ pub enum Effect {
     /// "Then if you have the city's blessing, for each token you control that entered this turn,
     /// create a token that's a copy of it." (Ocelot Pride; "entered this turn" is `since_turn`)
     CopyTokensEnteredThisTurnIfBlessing,
+    /// The creature in `slot` gets -X/-X until end of turn, X the ability's X (Grim Hireling).
+    PumpMinusXMinusX(u8),
+    /// Each creature you control with any of `keywords` (printed or granted) gets +P/+T until end
+    /// of turn ("with flying, deathtouch, and/or lifelink": Henrika, Infernal Seer).
+    PumpYoursWithAnyKeyword {
+        keywords: crate::Keywords,
+        power: i32,
+        toughness: i32,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3824,6 +3833,10 @@ pub enum Condition {
     PlayerLostLifeThisTurnAtLeast(i32),
     /// You control no permanent with this subtype other than the source (Thopter Assembly).
     ControlNoOtherSubtype(&'static str),
+    /// No spells were cast last turn, by any player (the werewolves' front faces).
+    NoSpellsCastLastTurn,
+    /// A player cast two or more spells last turn (the werewolves' back faces).
+    PlayerCastTwoOrMoreSpellsLastTurn,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

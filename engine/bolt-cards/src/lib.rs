@@ -575,6 +575,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         your_nontoken_creatures_are_forest_lands: false,
         attached_colors_become: None,
         defense: None,
+        modes_once_ever: false,
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;

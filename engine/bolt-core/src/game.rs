@@ -2323,6 +2323,10 @@ pub struct Game {
     /// For tests: the next guarded payment fails as if its mana couldn't be paid.
     #[doc(hidden)]
     pub fail_next_payment: bool,
+    /// Spells each player cast last turn (`spells_cast` as the turn ended): the werewolves.
+    pub spells_cast_last_turn: [u32; 2],
+    /// Modes chosen for a `modes_once_ever` trigger: (source, its zone-change count, mode).
+    pub modes_chosen_ever: Vec<(ObjId, u32, u8)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2680,6 +2684,8 @@ impl Game {
             pay_failed: None,
             failed_casts: Vec::new(),
             fail_next_payment: false,
+            spells_cast_last_turn: [0; 2],
+            modes_chosen_ever: Vec::new(),
         }
     }
 
@@ -2813,11 +2819,23 @@ impl Game {
     /// Monument to Endurance: whether `source`'s once-each-turn modal trigger has used mode `m`
     /// this turn (always false for other cards).
     fn mode_chosen_this_turn(&self, source: ObjId, m: u8) -> bool {
-        self.def_of(source).modes_once_each_turn
+        (self.def_of(source).modes_once_each_turn
             && self
                 .modes_chosen
                 .iter()
-                .any(|&(s, t, k)| s == source && t == self.turn && k == m)
+                .any(|&(s, t, k)| s == source && t == self.turn && k == m))
+            || self.mode_chosen_ever(source, m)
+    }
+
+    /// Henrika Domnathi: whether `source`'s "hasn't been chosen" modal trigger has used mode `m`
+    /// (for this object; always false for other cards).
+    fn mode_chosen_ever(&self, source: ObjId, m: u8) -> bool {
+        let zcc = self.obj(source).zcc;
+        self.def_of(source).modes_once_ever
+            && self
+                .modes_chosen_ever
+                .iter()
+                .any(|&(s, z, k)| s == source && z == zcc && k == m)
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7162,6 +7180,10 @@ impl Game {
                     Condition::Attacked => self.attacked_this_turn[controller],
                     Condition::Always => true,
                     Condition::CastTwoSpellsThisTurn => self.spells_cast[controller] >= 2,
+                    Condition::NoSpellsCastLastTurn => self.spells_cast_last_turn == [0; 2],
+                    Condition::PlayerCastTwoOrMoreSpellsLastTurn => {
+                        self.spells_cast_last_turn.iter().any(|&n| n >= 2)
+                    }
                     Condition::OpponentLostLifeThisTurn => false,
                     Condition::SourceWasNot(_) => false,
                     Condition::HadRevival => false,
@@ -17549,6 +17571,10 @@ impl Game {
                 self.modes_chosen.retain(|e| e.1 == turn);
                 self.modes_chosen.push((item.source, turn, m));
             }
+            if self.def_of(item.source).modes_once_ever {
+                let zcc = self.obj(item.source).zcc;
+                self.modes_chosen_ever.push((item.source, zcc, m));
+            }
             self.triggered.insert(0, item);
             self.triggered_scanned += 1; // already looked at by Roaming Throne
             self.give_priority(then);
@@ -25874,6 +25900,45 @@ impl Game {
                     }
                 }
             }
+            Effect::PumpMinusXMinusX(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    let zcc = self.obj(id).zcc;
+                    let x = item.x as i32;
+                    self.until_eot.push(Modifier {
+                        obj: id,
+                        zcc,
+                        power: -x,
+                        toughness: -x,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
+            Effect::PumpYoursWithAnyKeyword {
+                keywords,
+                power,
+                toughness,
+            } => {
+                let p = item.controller;
+                let ids: Vec<ObjId> = self
+                    .creatures(p)
+                    .filter(|&c| {
+                        let k = self.keywords(c);
+                        k.without(keywords) != k
+                    })
+                    .collect();
+                for id in ids {
+                    let zcc = self.obj(id).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: id,
+                        zcc,
+                        power,
+                        toughness,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
             Effect::PumpXMinusX(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let zcc = self.obj(id).zcc;
@@ -29335,6 +29400,10 @@ impl Game {
                     >= *n as usize
             }
             Some(Condition::CastTwoSpellsThisTurn) => self.spells_cast[controller] >= 2,
+            Some(Condition::NoSpellsCastLastTurn) => self.spells_cast_last_turn == [0; 2],
+            Some(Condition::PlayerCastTwoOrMoreSpellsLastTurn) => {
+                self.spells_cast_last_turn.iter().any(|&n| n >= 2)
+            }
             Some(Condition::ChosenMode(m)) => self.obj(source).chosen_mode == Some(*m),
             Some(Condition::CreatureDiedUnderYourControlThisTurn) => self.creature_died_under[controller],
             Some(Condition::TotalToughnessAtLeast(n)) => self.total_toughness(controller) >= *n,
@@ -30094,6 +30163,7 @@ impl Game {
     fn begin_next_turn(&mut self) {
         self.ready_foretold();
         self.instants_sorceries_cast = [0; 2];
+        self.spells_cast_last_turn = self.spells_cast;
         self.spells_cast = [0; 2];
         self.cast_creature_noncreature = [[false; 2]; 2];
         self.delayed_on_attack.clear();

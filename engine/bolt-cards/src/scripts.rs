@@ -655,6 +655,14 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        // 138, lane d2: Rise of the Dread Marn's "2/2 black Zombie Berserker creature tokens".
+        black(token(
+            "Zombie Berserker",
+            "Zombie Berserker",
+            2,
+            2,
+            Keywords::NONE,
+        )),
     ]
 }
 
@@ -938,6 +946,8 @@ pub struct Tokens {
     pub rat_cant_block: usize,
     /// 137, lane d2: Spawning Pit's 2/2 colorless Spawn artifact creature.
     pub spawn_artifact_2: usize,
+    /// 138, lane d2: Rise of the Dread Marn's 2/2 black Zombie Berserker.
+    pub zombie_berserker: usize,
 }
 
 impl Tokens {
@@ -1081,6 +1091,7 @@ impl Tokens {
             wurm_6: base + 135,
             rat_cant_block: base + 136,
             spawn_artifact_2: base + 137,
+            zombie_berserker: base + 138,
         }
     }
 }

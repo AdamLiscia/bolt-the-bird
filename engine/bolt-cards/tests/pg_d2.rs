@@ -5089,3 +5089,248 @@ fn turntimber_serpentine_wood_asks_three_life_or_enters_tapped() {
         assert_eq!(g.obj(tw).tapped, !pay);
     }
 }
+
+// ---- round 8: Henrika (Warlock Class, Rise of the Dread Marn), Toski (Duskwatch Recruiter) ----
+
+/// Passes priority until this turn's end step, with its triggers resolved.
+fn to_end_step(g: &mut Game) {
+    while g.step != Step::End {
+        act(g, Action::PassPriority);
+    }
+    resolve_all(g, &[]);
+}
+
+fn bolt_hit(g: &mut Game, t: Target) {
+    let bolt = hand(g, 0, "Lightning Bolt");
+    play(g, bolt, false, &[t], &[]);
+}
+
+#[test]
+fn warlock_class_drains_one_at_your_end_step_only_after_a_death() {
+    let mut g = table();
+    put(&mut g, 0, "Warlock Class");
+    to_end_step(&mut g);
+    assert_eq!(g.players[1].life, 40, "no creature died this turn");
+    to_step(&mut g, 5, 0, Step::Main1);
+    let lions = put(&mut g, 1, "Savannah Lions");
+    bolt_hit(&mut g, Target::Object(lions));
+    assert!(in_graveyard(&g, 1, lions));
+    to_end_step(&mut g);
+    assert_eq!(g.players[1].life, 39, "a creature died");
+}
+
+#[test]
+fn warlock_class_level_two_looks_at_three_and_level_three_doubles_the_loss() {
+    let mut g = table();
+    let class = put(&mut g, 0, "Warlock Class");
+    let cards: Vec<ObjId> = ["Savannah Lions", "Plains", "Serra Angel"]
+        .iter()
+        .map(|&c| g.add_card(0, cid(c), Zone::Library))
+        .collect();
+    assert!(!has(&g, Action::Activate(class, 1)), "not level 3 before level 2");
+    act(&mut g, Action::Activate(class, 0));
+    resolve_all(&mut g, &[Action::Pick(cards[2])]);
+    assert_eq!(g.class_level(class), 2);
+    assert_eq!(g.obj(cards[2]).zone, Zone::Hand);
+    assert!(
+        in_graveyard(&g, 0, cards[0]) && in_graveyard(&g, 0, cards[1]),
+        "the rest"
+    );
+
+    bolt_hit(&mut g, Target::Player(1));
+    to_end_step(&mut g);
+    assert_eq!(
+        g.players[1].life, 37,
+        "level 2: no level-3 drain, and no creature died"
+    );
+
+    to_step(&mut g, 5, 0, Step::Main1);
+    act(&mut g, Action::Activate(class, 1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.class_level(class), 3);
+    bolt_hit(&mut g, Target::Player(1));
+    to_end_step(&mut g);
+    assert_eq!(g.players[1].life, 31, "3 from the Bolt, then 3 more");
+}
+
+#[test]
+fn rise_of_the_dread_marn_makes_a_berserker_per_nontoken_death() {
+    let mut g = table();
+    let a = put(&mut g, 0, "Savannah Lions");
+    let b = put(&mut g, 1, "Savannah Lions");
+    let tok = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    g.objects[tok.0 as usize].copy_token = true;
+    for x in [a, b, tok] {
+        bolt_hit(&mut g, Target::Object(x));
+    }
+    let r = hand(&mut g, 0, "Rise of the Dread Marn");
+    play(&mut g, r, false, &[], &[]);
+    let z = tokens(&g, 0, "Zombie Berserker");
+    assert_eq!(z.len(), 2, "two nontoken creatures died");
+    assert_eq!((g.power(z[0]), g.toughness(z[0])), (2, 2));
+    assert!(g.has_subtype(z[0], "Zombie") && g.has_subtype(z[0], "Berserker"));
+    assert_eq!(g.def_of(z[0]).colors, [false, false, true, false, false], "black");
+}
+
+#[test]
+fn rise_of_the_dread_marn_is_foretold_then_cast_for_b() {
+    let mut g = table();
+    let r = hand(&mut g, 0, "Rise of the Dread Marn");
+    act(&mut g, Action::Activate(r, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(r).zone, Zone::Exile, "foretold for {{2}}");
+    assert!(!has(&g, Action::Cast(r)), "not the turn it was foretold");
+    to_step(&mut g, 5, 0, Step::Main1);
+    let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+    let swamp = *lands.iter().find(|&&x| g.def_of(x).name == "Swamp").unwrap();
+    for &l in &lands {
+        g.objects[l.0 as usize].tapped = l != swamp;
+    }
+    act(&mut g, Action::Cast(r));
+    resolve_all(&mut g, &[]);
+    assert!(in_graveyard(&g, 0, r), "{{B}} from one Swamp");
+}
+
+#[test]
+fn duskwatch_recruiter_digs_for_a_creature() {
+    let mut g = table();
+    let d = put(&mut g, 0, "Duskwatch Recruiter // Krallenhorde Howler");
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let plains = g.add_card(0, cid("Plains"), Zone::Library);
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    act(&mut g, Action::Activate(d, 0));
+    for _ in 0..20 {
+        if matches!(g.pending, Pending::Decide(_)) {
+            break;
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(has(&g, Action::Pick(lions)) && has(&g, Action::Pick(angel)));
+    assert!(!has(&g, Action::Pick(plains)), "a creature card only");
+    resolve_all(&mut g, &[Action::Pick(angel)]);
+    assert_eq!(g.obj(angel).zone, Zone::Hand);
+    let lib = &g.players[0].library;
+    assert!(
+        lib[..2].contains(&lions) && lib[..2].contains(&plains),
+        "the rest on the bottom"
+    );
+}
+
+#[test]
+fn duskwatch_recruiter_transforms_after_a_quiet_turn_and_back_after_two_spells() {
+    let mut g = table();
+    let d = put(&mut g, 0, "Duskwatch Recruiter // Krallenhorde Howler");
+    bolt_hit(&mut g, Target::Player(1));
+    to_step(&mut g, 4, 1, Step::Main1);
+    assert!(!g.obj(d).transformed, "a spell was cast last turn");
+    to_step(&mut g, 5, 0, Step::Main1);
+    assert!(g.obj(d).transformed, "no spells last turn, on any upkeep");
+    assert_eq!(g.def_of(d).name, "Krallenhorde Howler");
+    assert_eq!((g.power(d), g.toughness(d)), (3, 3));
+    assert_eq!(g.def_of(d).creature_spell_discount, 1);
+    bolt_hit(&mut g, Target::Player(1));
+    to_step(&mut g, 6, 1, Step::Main1);
+    assert!(g.obj(d).transformed, "one spell isn't two");
+    g.spells_cast[1] = 2; // the opponent casts two spells on turn 6
+    to_step(&mut g, 7, 0, Step::Main1);
+    assert!(!g.obj(d).transformed, "a player cast two spells last turn");
+}
+
+#[test]
+fn grim_hireling_makes_two_treasures_and_spends_them_for_minus_x() {
+    let mut g = table();
+    let h = put(&mut g, 0, "Grim Hireling");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    attack(&mut g, &[h, lions]);
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    let treasures = tokens(&g, 0, "Treasure");
+    assert_eq!(treasures.len(), 2, "once for both attackers");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let x2 = Action::ActivateX {
+        id: h,
+        n: 0,
+        victim: None,
+        x: 2,
+    };
+    assert!(has(&g, x2));
+    assert!(!has(
+        &g,
+        Action::ActivateX {
+            id: h,
+            n: 0,
+            victim: None,
+            x: 3
+        }
+    ));
+    act(&mut g, x2);
+    act(&mut g, Action::Target(Target::Object(angel)));
+    resolve_all(&mut g, &[]);
+    assert!(tokens(&g, 0, "Treasure").is_empty(), "both sacrificed");
+    assert_eq!((g.power(angel), g.toughness(angel)), (2, 2), "-2/-2");
+}
+
+/// Passes to player 0's beginning of combat on `turn`, answering Henrika's mode with `mode`
+/// (asserting the modes offered), then on to the second main phase.
+fn henrika_turn(g: &mut Game, turn: u32, offered: &[u8], mode: u8) {
+    g.start_turn(turn, 0);
+    while g.pending != Pending::Decide(0) {
+        act(g, Action::PassPriority);
+    }
+    let modes: Vec<u8> = g
+        .legal_actions()
+        .iter()
+        .filter_map(|a| if let Action::Mode(m) = a { Some(*m) } else { None })
+        .collect();
+    assert_eq!(modes, offered);
+    act(g, Action::Mode(mode));
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::Decide(_) | Pending::ChooseTarget(_) => g.legal_actions()[0],
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn henrika_chooses_each_mode_once_then_transforms() {
+    let mut g = table();
+    let h = put(&mut g, 0, "Henrika Domnathi // Henrika, Infernal Seer");
+    let theirs = put(&mut g, 1, "Savannah Lions");
+    let life = g.players[0].life;
+    let n = g.players[0].hand.len();
+    henrika_turn(&mut g, 5, &[0, 1, 2], 1);
+    assert_eq!(g.players[0].life, life - 1);
+    assert_eq!(g.players[0].hand.len(), n + 2, "the draw step and Henrika");
+    henrika_turn(&mut g, 7, &[0, 2], 0);
+    assert!(in_graveyard(&g, 1, theirs), "each player sacrifices");
+    assert!(in_graveyard(&g, 0, h), "Henrika was player 0's only creature");
+
+    let mut g = table();
+    let h = put(&mut g, 0, "Henrika Domnathi // Henrika, Infernal Seer");
+    henrika_turn(&mut g, 5, &[0, 1, 2], 2);
+    assert!(g.obj(h).transformed);
+    assert_eq!(g.def_of(h).name, "Henrika, Infernal Seer");
+    assert!(g.keywords(h).has(Keywords::DEATHTOUCH) && g.keywords(h).has(Keywords::LIFELINK));
+    assert_eq!((g.power(h), g.toughness(h)), (3, 4));
+    g.start_turn(7, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(g.items.is_empty(), "no trigger on the back face");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let angel = put(&mut g, 0, "Serra Angel");
+    act(&mut g, Action::Activate(h, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.power(h), 4);
+    assert_eq!(g.power(angel), 5, "flying");
+    assert_eq!(g.power(lions), 2, "none of the three");
+}

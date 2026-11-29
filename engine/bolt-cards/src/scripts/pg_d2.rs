@@ -5,9 +5,104 @@
 use super::*;
 use bolt_core::{EntryDoubler, Suppression, TriggerDoubler};
 
+/// Foretell (CR 702.143): "During your turn, you may pay {2} and exile this card from your hand
+/// face down. Cast it on a later turn for its foretell cost." The card is exiled face up here
+/// (as d1's `foretell` in pg_d1.rs).
+fn foretell(d: &mut CardDef, cost: &str) {
+    d.mana_ext.foretell = ManaCost::parse(cost);
+    let n = activated(d, "{2}", false, vec![], vec![]);
+    d.activated[n].foretell = true;
+    d.activated[n].your_turn_only = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
+        // ---- round 8 (Henrika) ----
+        "Warlock Class" => s(
+            &[
+                "At the beginning of your end step, if a creature died this turn, each opponent loses 1 life.",
+                "{1}{B}: Level 2",
+                "When this Class becomes level 2, look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.",
+                "{6}{B}: Level 3",
+                "At the beginning of your end step, each opponent loses life equal to the life they lost this turn.",
+            ],
+            |d, _| {
+                let end = When::EndStep { your_turn_only: true };
+                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }];
+                conditional(d, end, Condition::CreatureDiedThisTurn, vec![], drain);
+                let n = activated(d, "{1}{B}", false, vec![], vec![Effect::ClassLevelUp(2)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 2;
+                let look = Effect::LookAtTop { n: 3, pick: Pick::Any, chosen_to: LookTo::Hand, rest_to: LookRest::GraveyardTakeOne };
+                on(d, When::ClassBecomesLevel(2), vec![], vec![look]);
+                let n = activated(d, "{6}{B}", false, vec![], vec![Effect::ClassLevelUp(3)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 3;
+                // 1v1: "each opponent" is the one opponent.
+                conditional(d, end, Condition::ClassLevelAtLeast(3), vec![], vec![Effect::LoseLifeLostThisTurn(Who::EachOpponent)]);
+            },
+        ),
+        "Duskwatch Recruiter // Krallenhorde Howler" => s(
+            &[
+                "{2}{G}: Look at the top three cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order.",
+                "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+                "Back: Creature spells you cast cost {1} less to cast.",
+                "Back: At the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+            ],
+            |d, _| {
+                // "Any order" on the bottom: a random order (hidden cards; it plays the same).
+                let creature = Pick::CreatureManaValueAtMost(u32::MAX);
+                let look = Effect::LookAtTop { n: 3, pick: creature, chosen_to: LookTo::Hand, rest_to: LookRest::BottomRandom };
+                activated(d, "{2}{G}", false, vec![], vec![look]);
+                let each_upkeep = When::Upkeep { your_turn_only: false };
+                conditional(d, each_upkeep, Condition::NoSpellsCastLastTurn, vec![], vec![Effect::TransformSelf]);
+                let b = d.back.as_mut().expect("Krallenhorde Howler");
+                b.creature_spell_discount = 1;
+                conditional(b, each_upkeep, Condition::PlayerCastTwoOrMoreSpellsLastTurn, vec![], vec![Effect::TransformSelf]);
+            },
+        ),
+        "Grim Hireling" => s(
+            &[
+                "Whenever one or more creatures you control deal combat damage to a player, create two Treasure tokens.",
+                "{B}, Sacrifice X Treasures: Target creature gets -X/-X until end of turn. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 2 }]);
+                let n = activated(d, "{B}", false, vec![CREATURE], vec![Effect::PumpMinusXMinusX(0)]);
+                d.activated[n].sacrifice_x_of_subtype = Some("Treasure");
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Henrika Domnathi // Henrika, Infernal Seer" => s(
+            &[
+                "At the beginning of combat on your turn, choose one that hasn't been chosen \u{2014}",
+                "\u{2022} Each player sacrifices a creature of their choice.",
+                "\u{2022} You draw a card and you lose 1 life.",
+                "\u{2022} Transform Henrika.",
+                "Back: {1}{B}{B}: Each creature you control with flying, deathtouch, and/or lifelink gets +1/+0 until end of turn.",
+            ],
+            |d, _| {
+                let each_sacrifices = [Who::You, Who::EachOpponent].map(|who| Effect::SacrificeCreatures { who, n: 1 });
+                let modes = vec![
+                    Ability::new(vec![], each_sacrifices.to_vec()),
+                    Ability::new(vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]),
+                    Ability::new(vec![], vec![Effect::TransformSelf]),
+                ];
+                on_modal(d, When::BeginCombatYourTurn, None, modes);
+                d.modes_once_ever = true;
+                let b = d.back.as_mut().expect("Henrika, Infernal Seer");
+                let any = Keywords::FLYING.with(Keywords::DEATHTOUCH).with(Keywords::LIFELINK);
+                activated(b, "{1}{B}{B}", false, vec![], vec![Effect::PumpYoursWithAnyKeyword { keywords: any, power: 1, toughness: 0 }]);
+            },
+        ),
+        "Rise of the Dread Marn" => s(
+            &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
+            |d, t| {
+                spell(d, vec![], vec![Effect::CreateTokenPerNontokenCreatureDiedThisTurn { def: t.zombie_berserker }]);
+                foretell(d, "{B}");
+            },
+        ),
         // ---- Core: triggers, batch 1 (trigger conditions and amounts) ----
         "Lifeblood Hydra" => s(
             &[
@@ -2673,4 +2768,10 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Irregular Cohort",
     "Spawning Pit",
     "Turntimber Symbiosis // Turntimber, Serpentine Wood",
+    // round 8
+    "Warlock Class",
+    "Duskwatch Recruiter // Krallenhorde Howler",
+    "Rise of the Dread Marn",
+    "Grim Hireling",
+    "Henrika Domnathi // Henrika, Infernal Seer",
 ];
