@@ -526,3 +526,9 @@ def test_sanars_vivid_exile_and_color():
     assert sv._decision_label(dec, "Pick", 0, "Opt") == "Exile (you may cast it this turn): Opt"
     assert label(dec, "No", 0) == "Exile nothing more (shuffle)"
     assert label({"kind": "VividColor"}, "Mode", 3) == "It counts as Red (Sanar)"
+
+
+def test_chain_of_vapor_sacrifices_a_land_to_copy():
+    dec = {"kind": "SacrificeLandToCopy", "source": [3, 1]}
+    assert sv._decision_label(dec, "Pick", 0, "Island") == "Sacrifice (and copy the spell): Island"
+    assert label(dec, "No", 0) == "Don't sacrifice (no copy)"

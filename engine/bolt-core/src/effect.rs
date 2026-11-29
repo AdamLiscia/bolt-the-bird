@@ -3293,6 +3293,10 @@ pub enum Effect {
     /// "Then if you have the city's blessing, for each token you control that entered this turn,
     /// create a token that's a copy of it." (Ocelot Pride; "entered this turn" is `since_turn`)
     CopyTokensEnteredThisTurnIfBlessing,
+    /// Chain of Vapor: return the permanent in slot `n` to its owner's hand; then its controller may
+    /// sacrifice a land (`Decision::SacrificeLandToCopy`). If they do, they copy this spell and choose
+    /// a new target for the copy (`Game::pending_copies`).
+    BounceThenMaySacrificeLandToCopy(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4477,6 +4481,8 @@ pub enum When {
     /// "Whenever you cast an instant or sorcery spell from your hand" (the spell in `extra`;
     /// Invocation of the Founders).
     YouCastInstantOrSorceryFromHand,
+    /// "Whenever you sacrifice a land" (Hearthhull, the Worldseed), fired in `Game::sacrificed`.
+    YouSacrificeLand,
 }
 
 #[derive(Clone, Debug, PartialEq)]

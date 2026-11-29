@@ -437,6 +437,9 @@ pub struct Activated {
     /// control"). The first is named with `Action::ActivateWith`, the rest one at a time with
     /// `Decision::TapNamedForCost`; 0 or 1: just the one.
     pub tap_named_count: u8,
+    /// Activatable only while the source has this many of its kind counters (`Object::kind_counters`)
+    /// or more: a Spacecraft's "N+ |" station ability (Hearthhull, the Worldseed: 2).
+    pub min_kind_counters: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1215,6 +1218,10 @@ pub struct CardDef {
     /// A battle's printed defense (CR 310): it enters with that many defense counters
     /// (`Object::defense`). Scryfall's oracle rows don't carry it, so the script sets it.
     pub defense: Option<i32>,
+    /// Station (CR 702.184): a Spacecraft that's an artifact creature while it has this many charge
+    /// counters (`Object::kind_counters`) or more, on the battlefield (Hearthhull, the Worldseed: 8).
+    /// 0: not a Spacecraft.
+    pub station_creature_at: u8,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1907,6 +1914,7 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            station_creature_at: 0,
         }
     }
 
@@ -2224,6 +2232,7 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            station_creature_at: 0,
         }
     }
 
@@ -2541,6 +2550,7 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            station_creature_at: 0,
         }
     }
 }

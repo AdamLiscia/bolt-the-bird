@@ -5829,3 +5829,103 @@ fn broodcaller_scourge_puts_a_permanent_up_to_its_combat_damage() {
     act(&mut g, Action::Pick(pippin));
     assert_eq!(g.obj(pippin).zone, Zone::Battlefield);
 }
+
+#[test]
+fn hearthhull_stations_with_a_tapped_creatures_power_and_unlocks_at_two_and_eight() {
+    let mut g = table();
+    let hh = put(&mut g, 0, "Hearthhull, the Worldseed");
+    let bears = put(&mut g, 0, "Savannah Lions");
+    let forest = g.permanents(0).find(|&x| g.def_of(x).name == "Forest").unwrap();
+    assert!(
+        !g.types_of(hh).creature,
+        "a noncreature Spacecraft with no counters"
+    );
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::ActivateWith(s, 1, _) if *s == hh)),
+        "2+ needs two charge counters"
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(hh, 0, hh)),
+        "another creature"
+    );
+    act(&mut g, Action::ActivateWith(hh, 0, bears));
+    resolve_all(&mut g, &[]);
+    assert!(g.obj(bears).tapped);
+    assert_eq!(g.obj(hh).kind_counters, 2, "the Bears' power");
+    let (hand, life) = (g.players[0].hand.len(), g.players[1].life);
+    act(&mut g, Action::ActivateWith(hh, 1, forest));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(forest).zone, Zone::Graveyard);
+    assert!(g.obj(hh).tapped);
+    assert_eq!(g.players[0].hand.len(), hand + 2);
+    assert_eq!(
+        g.players[1].life,
+        life - 2,
+        "sacrificing a land drains each opponent"
+    );
+    g.objects[hh.0 as usize].kind_counters = 8;
+    assert!(
+        g.types_of(hh).creature && g.types_of(hh).artifact,
+        "an artifact creature at 8+"
+    );
+    assert!(g.keywords(hh).has(Keywords::FLYING) && g.keywords(hh).has(Keywords::HASTE));
+}
+
+#[test]
+fn hearthhull_station_is_sorcery_speed() {
+    let mut g = table();
+    let hh = put(&mut g, 0, "Hearthhull, the Worldseed");
+    let bears = put(&mut g, 0, "Savannah Lions");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(hh, 0, bears)),
+        "not with a spell on the stack"
+    );
+}
+
+#[test]
+fn chain_of_vapor_lets_the_bounced_permanents_controller_copy_it_for_a_land() {
+    let mut g = table();
+    let chain = hand(&mut g, 0, "Chain of Vapor");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Savannah Lions");
+    let land = g.permanents(1).find(|&x| g.def_of(x).name == "Island").unwrap();
+    act(&mut g, Action::Cast(chain));
+    act(&mut g, Action::Target(obj(theirs)));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(
+        g.pending,
+        Pending::Decide(1),
+        "the bounced permanent's controller chooses"
+    );
+    assert_eq!(g.obj(theirs).zone, Zone::Hand);
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(land)) && legal.contains(&Action::No));
+    // They sacrifice a land and aim the copy at our Bears; then we decline.
+    resolve_all(
+        &mut g,
+        &[Action::Pick(land), Action::Target(obj(mine)), Action::No],
+    );
+    assert_eq!(g.obj(land).zone, Zone::Graveyard);
+    assert_eq!(g.obj(mine).zone, Zone::Hand, "the copy bounced our Bears");
+    assert_eq!(g.obj(chain).zone, Zone::Graveyard);
+}
+
+#[test]
+fn chain_of_vapor_stops_when_they_decline() {
+    let mut g = table();
+    let chain = hand(&mut g, 0, "Chain of Vapor");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Savannah Lions");
+    let lands = g.permanents(1).count();
+    play(&mut g, chain, false, &[obj(theirs)], &[Action::No]);
+    assert_eq!(g.obj(theirs).zone, Zone::Hand);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    assert_eq!(g.permanents(1).count(), lands - 1, "only the Lions left");
+}

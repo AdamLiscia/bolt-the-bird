@@ -3951,3 +3951,53 @@ fn stop_unless_an_opponent_has_the_most_life() {
     cast_test(&mut g, t, &[], &[]);
     assert_eq!(g.players[0].life, 45, "you have more: stops");
 }
+
+/// Station's pieces on a test Spacecraft: `CardDef::station_creature_at` makes it a creature at N+
+/// counters, `Activated::min_kind_counters` gates an ability, and `When::YouSacrificeLand` fires for
+/// a land sacrificed as a cost.
+#[test]
+fn station_threshold_gate_and_land_sacrifice_trigger() {
+    let mut ship = CardDef {
+        name: "Test Spacecraft".into(),
+        cost: ManaCost::parse("{0}").unwrap(),
+        types: Types {
+            artifact: true,
+            ..Types::default()
+        },
+        power: 3,
+        toughness: 3,
+        station_creature_at: 3,
+        ..CardDef::default()
+    };
+    ship.activated.push(bolt_core::Activated {
+        ability: Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]),
+        sacrifice_land: true,
+        min_kind_counters: 1,
+        ..Default::default()
+    });
+    ship.triggers.push(Trigger {
+        when: When::YouSacrificeLand,
+        ability: Ability::new(
+            vec![],
+            vec![Effect::LoseLife {
+                who: Who::EachOpponent,
+                n: 2,
+            }],
+        ),
+    });
+    let (mut g, n) = game_with(vec![ship]);
+    let s = g.add_card(0, n, Zone::Battlefield);
+    let land = g.permanents(0).find(|&x| g.def_of(x).name == "Forest").unwrap();
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(s, 0, land)),
+        "no counters yet"
+    );
+    g.objects[s.0 as usize].kind_counters = 2;
+    assert!(!g.types_of(s).creature);
+    let life = g.players[1].life;
+    act(&mut g, Action::ActivateWith(s, 0, land));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, life - 2);
+    g.objects[s.0 as usize].kind_counters = 3;
+    assert!(g.types_of(s).creature);
+}

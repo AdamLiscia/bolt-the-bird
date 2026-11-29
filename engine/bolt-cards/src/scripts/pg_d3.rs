@@ -14,6 +14,15 @@ const PERMANENT: Filter = Filter {
     ..Filter::ANY
 };
 
+/// "target nonland permanent": anyone's.
+const NONLAND_PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    nonland_permanents: true,
+    ..Filter::ANY
+};
+
 /// "{T}: Add {A} or {B}." (or more colors).
 fn lands_mana(d: &mut CardDef, colors: &[Color]) {
     d.mana = Some(ManaSource::of(colors));
@@ -2613,6 +2622,36 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YourSubtypeDealCombatDamageToPlayer("Dragon"), vec![], vec![Effect::MayPutPermanentFromHandMvAtMostAmount]);
             },
         ),
+        "Hearthhull, the Worldseed" => s(
+            &[
+                "Station",
+                "2+ | {1}, {T}, Sacrifice a land: Draw two cards. You may play an additional land this turn.",
+                "8+ | Flying, vigilance, haste",
+                "Whenever you sacrifice a land, each opponent loses 2 life.",
+            ],
+            |d, _| {
+                // Station: the player names the other creature to tap (`ActivateWith`); its power in
+                // charge counters (the source's kind counters).
+                let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].sorcery = true;
+                d.activated[n].amount_from_victim_power = true;
+                let n = activated(d, "{1}", true, vec![], vec![draw(2), Effect::ExtraLandThisTurn]);
+                d.activated[n].sacrifice_land = true;
+                d.activated[n].min_kind_counters = 2;
+                // 8+: an artifact creature (`Game::types_of`); the keywords are printed, and only
+                // matter while it's a creature.
+                d.station_creature_at = 8;
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::VIGILANCE).with(Keywords::HASTE);
+                on(d, When::YouSacrificeLand, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }]);
+            },
+        ),
+        "Chain of Vapor" => s(
+            &["Return target nonland permanent to its owner's hand. Then that permanent's controller may sacrifice a land of their choice. If the player does, they may copy this spell and may choose a new target for that copy."],
+            |d, _| {
+                spell(d, vec![NONLAND_PERMANENT], vec![Effect::BounceThenMaySacrificeLandToCopy(0)]);
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -2982,4 +3021,7 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Regrowth",
     "Bala Ged Recovery // Bala Ged Sanctuary",
     "Broodcaller Scourge",
+    // Core theme d3, batch 50
+    "Hearthhull, the Worldseed",
+    "Chain of Vapor",
 ];

@@ -16,6 +16,7 @@ use crate::mana::{self, ManaCost, ManaSource};
 use crate::rng::Rng;
 
 // The d4 subsystems (dungeons and the initiative, emblems' triggers, dice): game/d4.rs.
+mod d3;
 mod d4;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
@@ -1670,6 +1671,9 @@ pub enum Decision {
         colors: [bool; 5],
         card: ObjId,
     },
+    /// Chain of Vapor: `Pick` a land you control to sacrifice and copy `source` (you choose the
+    /// copy's new target), or `No`.
+    SacrificeLandToCopy { source: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3052,6 +3056,9 @@ impl Game {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
                 t.creature = false; // the Theros gods
             }
+        }
+        if self.station_is_creature(id) {
+            t.creature = true; // Station: an artifact creature at N+ (game/d3.rs)
         }
         // The common case: nothing on the battlefield changes types.
         if self.bello_animates(id) {
@@ -5760,6 +5767,9 @@ impl Game {
             self.clues_sacrificed[p] = (turn, if t == turn { n } else { 0 } + 1);
         }
         self.fire(p, When::YouSacrifice, None);
+        if self.types_of(id).land {
+            self.fire(p, When::YouSacrificeLand, None); // Hearthhull
+        }
         if self.types_of(id).artifact {
             self.fire(p, When::YouSacrificeArtifact, None);
         }
@@ -10902,6 +10912,7 @@ impl Game {
                     || (a.once && self.obj(id).used_once)
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
+                    || self.obj(id).kind_counters < a.min_kind_counters as i32
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
                     || (a.remove_counters_self as i32 > self.counter_total(id))
                     || (a.sacrifice_n_creatures > 0
@@ -16514,6 +16525,7 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::SacrificeLandToCopy { .. } => self.sacrifice_land_to_copy_actions(p),
             Decision::MaySacrificeLand { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -17566,6 +17578,7 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
+            (Decision::SacrificeLandToCopy { .. }, a) => self.sacrifice_land_to_copy(p, a),
             (Decision::MaySacrificeLand { .. }, Action::Pick(c))
             | (Decision::MaySacrificeArtifactOrCreature { .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
@@ -24737,6 +24750,9 @@ impl Game {
                     self.counters_placed(item.controller, item.amount);
                     self.kind_counters_reached(src, before);
                 }
+            }
+            Effect::BounceThenMaySacrificeLandToCopy(n) => {
+                self.bounce_then_may_sacrifice_land_to_copy(item, legal, n)
             }
             Effect::SacrificeYourSubtype(sub) => {
                 let p = item.controller;
