@@ -3,8 +3,8 @@
     PYTHONPATH=src python scripts/game_report.py results/games_cmd_play_1*.jsonl* [--phase self] [--min-casts 5]
 
 For each deck (by its line in the deck file): games, win rate, average turn of its wins, and how its games ended;
-then its 5 best and 5 worst cards by win rate in the games where it cast or played them (at least --min-casts
-such games), names from be.card_names(--set).
+then its 5 best and 5 worst cards by lift: the deck's win rate in games where it cast or played the card minus in
+games where it didn't (at least --min-casts games each way), names from be.card_names(--set).
 """
 
 import argparse
@@ -28,7 +28,7 @@ def load(paths, phases=None) -> list[dict]:
 
 def report(rows: list[dict], names: list[str], min_casts: int = 5) -> dict:
     """{deck key: {"name", "games", "win_rate", "avg_win_turn", "ends", "best", "worst"}}; best and worst are
-    [(card name, games cast, win rate)]."""
+    [(card name, games cast, win rate when cast, lift)], ranked by lift: win rate when cast minus when not."""
     decks: dict = {}
     for r in rows:
         winner = {"p0": 0, "p1": 1}.get(r["result"])
@@ -47,9 +47,15 @@ def report(rows: list[dict], names: list[str], min_casts: int = 5) -> dict:
                 d["cards"][c][1] += won
     out = {}
     for k, d in sorted(decks.items()):
-        rated = [(names[c] if 0 <= c < len(names) else str(c), n, w / n) for c, (n, w) in d["cards"].items()
-                 if n >= min_casts]  # fmt: skip
-        rated.sort(key=lambda x: (-x[2], -x[1], x[0]))
+        # Baseline-corrected: the deck's win rate in games where it played the card minus in games where it didn't
+        # ("lift"), so cards it plays nearly every game (lands) sit near 0 instead of at its own win rate.
+        # Needs min_casts games on each side.
+        rated = []
+        for c, (n, w) in d["cards"].items():
+            rest_n, rest_w = d["games"] - n, d["wins"] - w
+            if n >= min_casts and rest_n >= min_casts:
+                rated.append((names[c] if 0 <= c < len(names) else str(c), n, w / n, w / n - rest_w / rest_n))
+        rated.sort(key=lambda x: (-x[3], -x[1], x[0]))
         out[k] = {"name": d["name"], "games": d["games"], "win_rate": d["wins"] / d["games"],
                   "avg_win_turn": sum(d["win_turns"]) / len(d["win_turns"]) if d["win_turns"] else None,
                   "ends": dict(d["ends"].most_common()), "best": rated[:5],
@@ -75,7 +81,7 @@ def main():
         print("   ends: " + ", ".join(f"{e} {n}" for e, n in d["ends"].items()))
         for label, cards in (("best", d["best"]), ("worst", d["worst"])):
             if cards:
-                print(f"   {label}: " + "; ".join(f"{n} {w:.2f} ({g})" for n, g, w in cards))
+                print(f"   {label}: " + "; ".join(f"{n} {lift:+.2f} ({w:.2f} in {g})" for n, g, w, lift in cards))
 
 
 if __name__ == "__main__":
