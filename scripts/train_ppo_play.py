@@ -82,6 +82,30 @@ class GameLog:
             names = []
         self.names = names
 
+    def rotate(self, today: str | None = None) -> Path | None:
+        """Once a day: the log written on an earlier day is gzipped to games_<run>.<that day>.jsonl.gz (~870 B a
+        line, ~51 MB per 60k lines uncompressed) and a fresh file started. Returns the archive, if one was made."""
+        import datetime
+        import gzip
+        import shutil
+
+        if not self.path.exists() or self.path.stat().st_size == 0:
+            return None
+        day = datetime.date.fromtimestamp(self.path.stat().st_mtime).isoformat()
+        if day >= (today or datetime.date.today().isoformat()):
+            return None
+        out = self.path.with_name(f"{self.path.stem}.{day}.jsonl.gz")
+        k = 1
+        while out.exists():  # a second rotation on the same day keeps both
+            out = self.path.with_name(f"{self.path.stem}.{day}.{k}.jsonl.gz")
+            k += 1
+        tmp = out.with_suffix(".tmp")
+        with open(self.path, "rb") as src, gzip.open(tmp, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+        tmp.replace(out)
+        self.path.unlink()
+        return out
+
     def deck(self, k: int, decks=None) -> dict:
         d = (decks or self.decks)[k]
         cmd = d[0] if COMMANDER else []
@@ -91,6 +115,7 @@ class GameLog:
     def write(self, it: int, phase: str, pairs: list, jobs: list, seats, results: list, decks=None) -> None:
         """`pairs`: each game's deck indices into `decks` (default the training decks; keys are deck-file lines in
         Commander, where every deck both trains and evaluates)."""
+        self.rotate()
         with open(self.path, "a") as f:
             for (a, b), job, r in zip(pairs, jobs, results, strict=True):
                 res = r["result"]
@@ -323,6 +348,7 @@ def main():
         net.eval()
         parts, won, ends = [], {}, {"error": 0, "timeout": 0}
         dropped_error = 0  # decisions of games an engine error ended, dropped before GAE (run_games)
+        loops = 0  # games ended by the per-turn move cap (run_games' TURN_MOVES), counted in timeouts too
         for k, (seats, n) in enumerate(league(a.games, state["past"], self_only=a.self_play)):
             jobs, pairs = [], []
             for i in range(n):
@@ -355,6 +381,7 @@ def main():
                     ends[x["result"]] += 1
                 if x["result"] == "error":
                     dropped_error += x.get("dropped_steps", 0)
+                loops += bool(x.get("loop"))
             beat["t"] = time.time()
         arr = concat(parts)
         n_all = len(arr["action"])
@@ -432,6 +459,7 @@ def main():
                 job._put(f"{job.prefix}/past/iter_{it}.pt", (ck / f"iter_{it}.pt").read_bytes())
         row = {"iter": it, "games": a.games, "decisions": n, "dropped_big": dropped_big, "dropped_nan": dropped_nan,
                "dropped_error": dropped_error,
+               "loops": loops,
                "skipped_nan": skipped, "kl_coef": round(kl_coef, 4), "errors": ends["error"],
                "timeouts": ends["timeout"],
                **{f"won_{k}": round(float(np.mean(v)), 3) for k, v in won.items()},
