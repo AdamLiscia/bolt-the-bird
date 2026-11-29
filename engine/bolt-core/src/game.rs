@@ -1725,6 +1725,9 @@ pub enum Decision {
         caster: PlayerId,
         theirs: Option<ObjId>,
     },
+    /// Paradigm, as your first main phase begins: `Yes` casts a copy of the exiled `card` without
+    /// paying its mana cost, `No` doesn't; `asked` are this phase's paradigms already offered.
+    ParadigmCast { card: ObjId, asked: Vec<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2394,6 +2397,9 @@ pub struct Game {
     /// Each spell's paying sources and its cost's colored pips, for "if {B}{R} was spent to cast
     /// this spell" (`Game::spent_could_include`).
     spent_sources: Vec<(ObjId, Vec<ManaSource>, [u8; 5])>,
+    /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
+    /// from the first time that player resolved a spell with the name.
+    pub paradigms: Vec<(PlayerId, ObjId, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2706,6 +2712,7 @@ impl Game {
             cast_return: None,
             paid_now: Vec::new(),
             spent_sources: Vec::new(),
+            paradigms: Vec::new(),
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -15512,7 +15519,21 @@ impl Game {
             let omen = r.item.mode == Some(OMEN_MODE) && !self.def_of(source).subsystems.split_card;
             let shuffles = self.def_of(source).shuffle_on_resolve;
             let aftermath = r.item.mode == Some(OMEN_MODE) && self.def_of(source).aftermath;
-            if aftermath && self.obj(source).zone == Zone::Stack {
+            if r.acts && self.def_of(source).paradigm && self.obj(source).zone == Zone::Stack {
+                // Paradigm: "Then exile this spell." The first one of this name its controller
+                // resolves is the card later copies are cast from.
+                self.move_to(source, Zone::Exile);
+                let p = r.item.controller;
+                let name = self.def_of(source).name.clone();
+                let known = self
+                    .paradigms
+                    .iter()
+                    .any(|&(q, c, _)| q == p && self.def_of(c).name == name);
+                if !self.obj(source).copy_token && !known {
+                    let zcc = self.obj(source).zcc;
+                    self.paradigms.push((p, source, zcc));
+                }
+            } else if aftermath && self.obj(source).zone == Zone::Stack {
                 self.move_to(source, Zone::Exile); // Aftermath: "Then exile it."
             } else if omen && self.def_of(source).adventure && self.obj(source).zone == Zone::Stack {
                 // An Adventure: exiled, and its owner may cast the card from exile later (CR 715.4).
@@ -17162,6 +17183,7 @@ impl Game {
                 .map(Action::Pick)
                 .collect(),
             Decision::CreaturePiles { .. } | Decision::SacrificePile { .. } => vec![Action::Yes, Action::No],
+            Decision::ParadigmCast { .. } => vec![Action::Yes, Action::No],
             Decision::SecretlyChooseCreature { victim, .. } => {
                 self.creatures(*victim).map(Action::Pick).collect()
             }
@@ -17441,6 +17463,22 @@ impl Game {
             }
             self.ask_unblocked_damage(rest, first_strike);
             return;
+        }
+        if let Decision::ParadigmCast { card, mut asked } = d {
+            asked.push(card);
+            let next = self.paradigm_offer(p, asked);
+            if a == Action::Yes {
+                // A copy of the card, cast from exile for free (CR 707.12); then the next paradigm.
+                let copy = self.add_card(p, self.obj(card).def, Zone::Exile);
+                self.obj_mut(copy).copy_token = true;
+                self.obj_mut(copy).cast_free = true;
+                self.cast_return = next.map(|d| (p, d));
+                return self.cast_now(p, copy, CastMode::default());
+            }
+            return match next {
+                Some(d) => self.ask(p, d),
+                None => self.give_priority(p),
+            };
         }
         if let (true, Action::Cast(c)) = (Game::is_library_search(&d), a) {
             // Panglacial Wurm: cast from the library mid-search, then the same search goes on.
@@ -19957,6 +19995,22 @@ impl Game {
         for x in doomed {
             self.move_to(x, Zone::Graveyard);
         }
+    }
+
+    /// Paradigm: the next of `a`'s paradigm cards still in exile, not in `asked`, whose copy could
+    /// be cast now: it has legal targets for its spell ability, if it has any.
+    fn paradigm_offer(&self, a: PlayerId, asked: Vec<ObjId>) -> Option<Decision> {
+        let card = self.paradigms.iter().find_map(|&(q, c, zcc)| {
+            let o = self.obj(c);
+            let ready = q == a && o.zone == Zone::Exile && o.zcc == zcc && !asked.contains(&c);
+            let targets = self
+                .def_of(c)
+                .spell
+                .as_ref()
+                .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
+            (ready && targets && !self.cant_cast_now(a)).then_some(c)
+        })?;
+        Some(Decision::ParadigmCast { card, asked })
     }
 
     /// `owner` sacrifices each of `chosen` still on the battlefield under their control (once each).
@@ -27581,6 +27635,39 @@ impl Game {
                     }
                 }
             }
+            Effect::ExileTopUntilTotalMvCastAnyFree(n) => {
+                let p = item.controller;
+                let mut total = 0u32;
+                while total < n as u32 {
+                    let Some(&c) = self.players[p].library.last() else {
+                        break;
+                    };
+                    self.move_to(c, Zone::Exile);
+                    total += self.def_of(c).cost.mana_value();
+                    if !self.def_of(c).types.land {
+                        self.obj_mut(c).cast_free = true;
+                        self.free_casts.push(c);
+                        self.free_caster = p;
+                    }
+                }
+            }
+            Effect::TargetPlayerCreatesTokenCopyOf { player, slot } => {
+                let ok = legal.get(player as usize).copied().unwrap_or(false);
+                let who = match (item.targets.get(player as usize), ok) {
+                    (Some(&Chosen::Player(q)), true) => Some(q),
+                    _ => None,
+                };
+                if let (Some(q), Some(o)) = (who, Game::slot_object(item, legal, slot)) {
+                    let def = self.obj(o).def;
+                    self.last_created.clear();
+                    for _ in 0..self.token_doubling(q) {
+                        let id = self.add_card(q, def, Zone::Hand);
+                        self.obj_mut(id).copy_token = true;
+                        self.move_to(id, Zone::Battlefield);
+                        self.last_created.push(id);
+                    }
+                }
+            }
             Effect::OpponentSacrificesCreatureThenToken { def } => {
                 let q = opponent(item.controller);
                 if self.creatures(q).any(|c| !self.cant_be_sacrificed(c)) {
@@ -31298,7 +31385,10 @@ impl Game {
                     }
                 }
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
-                self.give_priority(a);
+                match self.paradigm_offer(a, Vec::new()) {
+                    Some(d) => self.ask(a, d),
+                    None => self.give_priority(a),
+                }
             }
             Step::Main2 => {
                 self.next_main_mana(a);

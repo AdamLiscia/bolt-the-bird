@@ -559,3 +559,9 @@ def test_make_an_example_splits_then_picks_the_pile_to_sacrifice():
 def test_malik_secretly_chooses_a_creature_to_be_sacrificed():
     dec = {"kind": "SecretlyChooseCreature"}
     assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Secretly choose (to be sacrificed): Llanowar Elves"
+
+
+def test_paradigm_offers_a_free_copy_each_first_main_phase():
+    dec = {"kind": "ParadigmCast", "card": [7, 2]}
+    assert label(dec, "Yes", 0) == "Cast a copy of Secluded Courtyard (paradigm, free)"
+    assert label(dec, "No", 0) == "Don't cast it"

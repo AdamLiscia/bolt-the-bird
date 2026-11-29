@@ -1277,3 +1277,24 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   sacrifice and kept to once each turn with `first_trigger_this_turn`, as Jin-Gitaxias's triggers
   are; it makes a tapped Treasure (`CreateTokensTapped`). Menace comes from the card data.
 - Malik's deck (playgroup 31) is complete with these 10 plus Ingenious Artillerist and Thalisse.
+
+### Paradigm: Improvisation Capstone, Echocasting Symposium (2026-11-29)
+
+- First merged origin/tarkir-next2 (c607fd5), which has the pool rows for these cards. It fills
+  token slots 138–147 with placeholders and puts lane C's Dinosaur at 148, so Kaya's Spirit moved
+  to 149 and the Shovel now uses d2's Walker (slot 94). Two hunks lost their closing lines in the
+  merge (Zilortha's `AssignAsThoughUnblocked` variant, the end of Thalisse's script); both are
+  restored, and the brace scan, rustfmt and the variant prefix check all pass.
+- `CardDef::paradigm`. A paradigm spell that resolves is exiled. The first time its controller
+  resolves a spell with that name, the exiled card is recorded in `Game::paradigms` (one per
+  player and name, and only while that card stays in exile). Copies aren't recorded.
+- As that player's first main phase begins, `Decision::ParadigmCast` is asked for each recorded
+  card, and only when a copy could be cast: it has legal targets, and the player isn't under a
+  Silence-style lock. `Yes` adds a `copy_token` copy of the card in exile, marked free, and casts
+  it through `cast_now`. The Wurm's `cast_return` then moves to the next paradigm, or the caster
+  gets priority. The copy is exiled when it resolves and then stops existing (state-based actions
+  remove tokens outside the battlefield).
+  Simplification: the copy is cast right away rather than from a triggered ability on the stack.
+- Improvisation Capstone: `ExileTopUntilTotalMvCastAnyFree(4)` opens a free-cast window for the
+  nonland cards exiled.
+- Echocasting Symposium: `TargetPlayerCreatesTokenCopyOf { player: 0, slot: 1 }`.

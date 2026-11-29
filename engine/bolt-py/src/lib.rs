@@ -606,6 +606,7 @@ impl Game {
                         e.set_item("a", objs(a))?;
                         e.set_item("b", objs(b))?;
                     }
+                    D::ParadigmCast { card, .. } => e.set_item("card", one(*card))?,
                     D::MayPay { cost } => e.set_item("cost", cost_text(cost))?,
                     D::PayOrLoseGame { cost } => e.set_item("cost", cost_text(cost))?,
                     D::PayXDrawX { max } => e.set_item("max", *max)?,

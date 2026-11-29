@@ -310,6 +310,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "ChoosePile": ("Choose pile A", "Choose pile B"),
         "CreaturePiles": (f"Put {subject} in pile A", f"Put {subject} in pile B"),
         "SacrificePile": ("They sacrifice pile A", "They sacrifice pile B"),
+        "ParadigmCast": (f"Cast a copy of {subject} (paradigm, free)", "Don't cast it"),
         "PayToStop": (f"Pay {dec.get('cost', '')}", "Don't pay"),
         "MayDrawGainOne": ("Draw a card and gain 1 life", "Don't draw"),
         "SylvanDraw": ("Draw two additional cards", "Don't draw"),

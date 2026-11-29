@@ -2593,6 +2593,24 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::PlayersSacrificeCreaturesOnceEachTurn, vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);
             },
         ),
+        "Improvisation Capstone" => s(
+            &[
+                "Exile cards from the top of your library until you exile cards with total mana value 4 or greater. You may cast any number of spells from among them without paying their mana costs.",
+                "Paradigm",
+            ],
+            |d, _| {
+                spell(d, vec![], vec![Effect::ExileTopUntilTotalMvCastAnyFree(4)]);
+                d.paradigm = true;
+            },
+        ),
+        "Echocasting Symposium" => s(
+            &["Target player creates a token that's a copy of target creature you control.", "Paradigm"],
+            |d, _| {
+                let copy = Effect::TargetPlayerCreatesTokenCopyOf { player: 0, slot: 1 };
+                spell(d, vec![Filter::PLAYER, YOUR_CREATURE], vec![copy]);
+                d.paradigm = true;
+            },
+        ),
         "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
             d.castable_while_searching = true;
         }),
@@ -2891,6 +2909,8 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Gisa's Favorite Shovel",
     "Malik, Grim Manipulator",
     "Evin, Waterdeep Opportunist",
+    "Improvisation Capstone",
+    "Echocasting Symposium",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

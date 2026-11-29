@@ -5169,3 +5169,78 @@ fn evin_grows_with_treasures_and_makes_one_tapped_treasure_a_turn() {
     assert!(g.obj(treasures[0]).tapped);
     assert_eq!(g.power(evin), 4, "+2/+0 for the Treasure");
 }
+
+// ---- Paradigm: Echocasting Symposium, Improvisation Capstone ----
+
+/// Start player 0's turn `turn` and pass until their first main phase asks or gives priority.
+fn to_first_main(g: &mut Game, turn: u32) {
+    g.start_turn(turn, 0);
+    while g.step != Step::Main1 {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn echocasting_symposium_is_exiled_then_a_copy_is_offered_each_first_main_phase() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let sym = hand(&mut g, 0, "Echocasting Symposium");
+    play(&mut g, sym, false, &[Target::Player(0), obj(lions)], &[]);
+    assert_eq!(g.obj(sym).zone, Zone::Exile, "then exile this spell");
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1);
+    for turn in [5, 7] {
+        to_first_main(&mut g, turn);
+        assert!(matches!(g.decision, Some(bolt_core::Decision::ParadigmCast { card, .. }) if card == sym));
+        act(&mut g, Action::Yes);
+        act(&mut g, Action::Target(Target::Player(0)));
+        act(&mut g, Action::Target(obj(lions)));
+        resolve_all(&mut g, &[]);
+        assert_eq!(g.obj(sym).zone, Zone::Exile, "the card stays in exile");
+    }
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 3, "a copy each turn");
+    assert_eq!(g.paradigms.len(), 1, "one per name");
+}
+
+#[test]
+fn a_paradigm_copy_isnt_offered_without_a_legal_target() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let sym = hand(&mut g, 0, "Echocasting Symposium");
+    play(&mut g, sym, false, &[Target::Player(0), obj(lions)], &[]);
+    for x in g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).creature)
+        .collect::<Vec<_>>()
+    {
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        play(&mut g, bolt, false, &[obj(x)], &[]);
+    }
+    to_first_main(&mut g, 5);
+    assert_eq!(
+        g.pending,
+        Pending::Priority(0),
+        "no creature you control: no copy offered"
+    );
+}
+
+#[test]
+fn improvisation_capstone_exiles_to_four_mana_value_and_offers_them_free() {
+    let mut g = table();
+    let growth = g.add_card(0, cid("Rampant Growth"), Zone::Library);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Library); // the top
+    let cap = hand(&mut g, 0, "Improvisation Capstone");
+    act(&mut g, Action::Cast(cap));
+    while matches!(g.pending, Pending::Priority(_)) && !g.items.is_empty() {
+        act(&mut g, Action::PassPriority);
+    }
+    for c in [growth, ring, elves] {
+        assert_eq!(g.obj(c).zone, Zone::Exile, "1 + 1 + 2: total mana value 4");
+    }
+    assert_eq!(g.obj(cap).zone, Zone::Exile, "paradigm: exiled");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(ring)) && legal.contains(&Action::Cast(elves)));
+    act(&mut g, Action::Cast(ring));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield, "cast without paying");
+}

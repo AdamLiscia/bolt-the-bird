@@ -3354,6 +3354,16 @@ pub enum Effect {
     /// creatures." The player in target slot `n` chooses first, then you
     /// (`Decision::SecretlyChooseCreature`); their choice isn't in your observation.
     EachChoosesCreatureTargetPlayerSacrifices(u8),
+    /// "Exile cards from the top of your library until you exile cards with total mana value `n`
+    /// or greater. You may cast any number of spells from among them without paying their mana
+    /// costs." (Improvisation Capstone: 4), as a free-cast window after it resolves.
+    ExileTopUntilTotalMvCastAnyFree(u8),
+    /// "Target player creates a token that's a copy of target creature you control."
+    /// (Echocasting Symposium): the player in target slot `player`, the creature in `slot`.
+    TargetPlayerCreatesTokenCopyOf {
+        player: u8,
+        slot: u8,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

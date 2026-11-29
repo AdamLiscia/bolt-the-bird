@@ -1222,6 +1222,10 @@ pub struct CardDef {
     /// With `ward_sacrifice`: only creatures can pay it (Evin, Waterdeep Opportunist: "Ward—Sacrifice
     /// a creature."), in `Game::ward_sacrifice_candidate`.
     pub ward_sacrifice_creature: bool,
+    /// Paradigm: "Then exile this spell. After you first resolve a spell with this name, you may
+    /// cast a copy of it from exile without paying its mana cost at the beginning of each of your
+    /// first main phases." Kept in `Game::paradigms`; asked as `Decision::ParadigmCast`.
+    pub paradigm: bool,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1902,6 +1906,7 @@ impl CardDef {
             cant_attack_during_extra_turns: false,
             castable_while_searching: false,
             ward_sacrifice_creature: false,
+            paradigm: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2221,6 +2226,7 @@ impl CardDef {
             cant_attack_during_extra_turns: false,
             castable_while_searching: false,
             ward_sacrifice_creature: false,
+            paradigm: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2540,6 +2546,7 @@ impl CardDef {
             cant_attack_during_extra_turns: false,
             castable_while_searching: false,
             ward_sacrifice_creature: false,
+            paradigm: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
