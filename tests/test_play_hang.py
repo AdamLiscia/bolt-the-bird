@@ -269,3 +269,37 @@ def test_a_games_summary_has_its_ending_life_casts_and_commander(monkeypatch):
     assert s["cards_played"] == [[[1, 5], [1, 9], [2, 5]], [[1, 7], [1, 9], [2, 9]]]
     assert s["lands_played"] == [1, 2] and s["commander_casts"] == [2, 0] and s["commander_cast_turn"] == [1, None]
     assert s["loop_capped"] is False and s["board_too_large"] is False and s["max_permanents"][0] >= 1
+
+
+class LoopingGame(CrawlingGame):
+    """Turn 3 forever: the same free activation, again and again (Blessing of Leeches' {0}: Regenerate)."""
+
+    def __init__(self):
+        super().__init__(crawl=False)
+        self.turn = 3
+
+    def is_over(self):
+        return False
+
+    def legal_actions(self):
+        return [("Activate", 4, -1, -1), ("PassPriority", -1, -1, -1)]
+
+    def observation(self, who):
+        return {"legal_actions": self.legal_actions(), "legal_cards": [(3, -1, -1), (-1, -1, -1)],
+                "battlefield": [{"controller": 0, "card": 3}]}  # fmt: skip
+
+
+def test_too_many_moves_in_one_turn_is_a_loop_draw_with_its_last_moves(monkeypatch):
+    import bolt.play_runner as pr
+
+    monkeypatch.setattr(pr, "TURN_MOVES", 50)
+    monkeypatch.setattr(pr, "new_game", lambda a, b, s, f: LoopingGame() if s == 666 else CrawlingGame(False))
+    monkeypatch.setattr(pr, "encode", lambda obs, who: {"act_kind": [0, 0]})
+    out = pr.run_games(None, [("a", "b", 666, 0), ("a", "b", 1, 0)], seats=("rules", "rules"), record=(0, 1),
+                       game_s=0, max_moves=10**6)  # fmt: skip
+    r = out["results"][0]
+    assert r["result"] == "timeout" and r["loop"] and r["moves"] == 50
+    s = r["summary"]
+    assert s["end_reason"] == "loop" and len(s["last_actions"]) == 30 and s["last_actions"][-1][0] == "Activate"
+    assert {st["game"] for st in out["steps"]} == {1}, "the loop game's samples are dropped"
+    assert "last_actions" not in out["results"][1]["summary"]
