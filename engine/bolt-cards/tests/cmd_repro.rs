@@ -48,6 +48,15 @@ fn table() -> Game {
     g
 }
 
+/// Empties both hands (the opening sevens of Plains) into the libraries, so a test sets the hand.
+fn empty_hands(g: &mut Game) {
+    for p in 0..2 {
+        for c in g.players[p].hand.clone() {
+            g.move_card(c, Zone::Library);
+        }
+    }
+}
+
 #[test]
 fn misdirection_in_hand_while_a_permanent_spell_is_on_the_stack() {
     let mut g = table();
@@ -615,6 +624,7 @@ fn the_rules_player_puts_sylvan_library_cards_back_at_low_life() {
 fn the_rules_player_casts_a_wipe_only_when_the_opponent_loses_more() {
     let wipe = |mine: usize, theirs: usize| {
         let mut g = table();
+        empty_hands(&mut g); // no land to play first
         let act_ = g.add_card(0, cid("Blasphemous Act"), Zone::Hand);
         for _ in 0..mine {
             g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
@@ -630,6 +640,7 @@ fn the_rules_player_casts_a_wipe_only_when_the_opponent_loses_more() {
     assert!(wipe(1, 3), "when they have more");
 
     let mut g = table();
+    empty_hands(&mut g);
     let crux = g.add_card(0, cid("Crux of Fate"), Zone::Hand);
     for _ in 0..3 {
         g.add_card(1, cid("Shivan Dragon"), Zone::Battlefield);
@@ -677,16 +688,26 @@ fn a_chain_of_smog_accepted_every_time_still_ends() {
 #[test]
 fn a_chain_of_smog_isnt_copied_at_an_empty_hand() {
     let mut g = table();
+    empty_hands(&mut g);
     let smog = g.add_card(0, cid("Chain of Smog"), Zone::Hand);
     g.add_card(1, cid("Plains"), Zone::Hand); // player 1 discards it; then no one has a card
     act(&mut g, Action::Cast(smog));
     act(&mut g, Action::Target(Target::Player(1)));
-    act(&mut g, Action::PassPriority);
-    act(&mut g, Action::PassPriority);
-    assert!(g.players[0].hand.is_empty() && g.players[1].hand.is_empty());
-    if let Pending::Decide(_) = g.pending {
-        assert_eq!(g.legal_actions(), vec![Action::No], "a copy would change nothing");
+    let mut asked = false;
+    for _ in 0..50 {
+        if matches!(g.decision, Some(bolt_core::Decision::ChainCopy { .. })) {
+            assert!(g.players[0].hand.is_empty() && g.players[1].hand.is_empty());
+            assert_eq!(g.legal_actions(), vec![Action::No], "a copy would change nothing");
+            asked = true;
+        }
+        if g.items.is_empty() && matches!(g.pending, Pending::Priority(_)) {
+            break;
+        }
+        let legal = g.legal_actions();
+        let a = baseline::choose(&g, &legal);
+        act(&mut g, a);
     }
+    assert!(asked, "player 1 was asked whether to copy it");
 }
 
 /// Equip {0} moved back and forth: a free ability is offered MAX_FREE_ACTIVATIONS times a turn,
