@@ -5947,3 +5947,82 @@ fn wave_a_cycling_lands_enter_tapped_and_cycle_from_hand() {
         assert_eq!(g.players[0].hand.len(), n, "{name}: discarded one, drew one");
     }
 }
+
+// ---- Wave A, batch 58: Triomes, mana creatures, removal ----
+
+#[test]
+fn sparas_headquarters_and_xanders_lounge_are_tapped_three_color_cycling_lands() {
+    for (name, colors) in [
+        ("Spara's Headquarters", [true, true, false, false, true]),
+        ("Xander's Lounge", [false, true, true, true, false]),
+    ] {
+        assert!(enters_tapped_with(&[], name), "{name}");
+        let mut g = game(&[]);
+        let l = put(&mut g, 0, name);
+        assert_eq!(makes(&g, l), (colors, false), "{name}");
+        assert!(g.def_of(l).activated[0].from_hand_discard, "{name}: cycling");
+    }
+}
+
+#[test]
+fn wave_a_mana_creatures_tap_for_their_colors() {
+    for (name, colors) in [
+        ("Leaden Myr", [false, false, true, false, false]),
+        ("Copper Myr", [false, false, false, false, true]),
+        ("Great Forest Druid", [true; 5]),
+    ] {
+        let g = game(&[name]);
+        let c = named(&g, 0, name);
+        assert_eq!(makes(&g, c), (colors, false), "{name}");
+    }
+}
+
+#[test]
+fn magus_of_the_coffers_adds_black_per_swamp() {
+    let mut g = game(&[
+        "Swamp",
+        "Swamp",
+        "Swamp",
+        "Plains",
+        "Plains",
+        "Magus of the Coffers",
+    ]);
+    let magus = named(&g, 0, "Magus of the Coffers");
+    act(&mut g, Action::Activate(magus, 0));
+    assert_eq!(pooled(&g, 2), 3);
+}
+
+#[test]
+fn magus_of_the_library_draws_only_with_exactly_seven_in_hand() {
+    let mut g = game(&["Magus of the Library"]);
+    let magus = named(&g, 0, "Magus of the Library");
+    while g.players[0].hand.len() > 7 {
+        let c = g.players[0].hand[0];
+        g.move_card(c, Zone::Library);
+    }
+    while g.players[0].hand.len() < 7 {
+        hand(&mut g, 0, "Plains");
+    }
+    assert!(g.legal_actions().contains(&Action::Activate(magus, 0)));
+    hand(&mut g, 0, "Plains");
+    assert!(!g.legal_actions().contains(&Action::Activate(magus, 0)), "eight");
+    let c = g.players[0].hand[0];
+    g.move_card(c, Zone::Library);
+    act(&mut g, Action::Activate(magus, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), 8);
+    assert!(g.def_of(magus).mana.unwrap().colorless, "and {{C}}");
+}
+
+#[test]
+fn bedevil_and_vindicate_destroy_their_targets() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bedevil = hand(&mut g, 0, "Bedevil");
+    play(&mut g, bedevil, false, &[obj(ring)], &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    let land = g.permanents(1).next().unwrap();
+    let vindicate = hand(&mut g, 0, "Vindicate");
+    play(&mut g, vindicate, false, &[obj(land)], &[]);
+    assert_eq!(g.obj(land).zone, Zone::Graveyard);
+}

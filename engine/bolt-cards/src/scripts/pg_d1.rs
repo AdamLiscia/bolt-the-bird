@@ -2820,6 +2820,43 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
         }),
+        // ---- Wave A: Triomes, mana creatures, removal ----
+        "Spara's Headquarters" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Green, Color::White, Color::Blue]));
+            let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Xander's Lounge" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black, Color::Red]));
+            let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Leaden Myr" => s(&["{T}: Add {B}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Black]))),
+        "Copper Myr" => s(&["{T}: Add {G}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Green]))),
+        "Great Forest Druid" => s(&["{T}: Add one mana of any color."], |d, _| {
+            d.mana = Some(ManaSource::of(&Color::ALL));
+        }),
+        "Magus of the Coffers" => s(&["{2}, {T}: Add {B} for each Swamp you control."], |d, _| {
+            let count = ManaCount::YouControlSubtype("Swamp");
+            activated(d, "{2}", true, vec![], vec![Effect::AddManaPerCount { color: Color::Black, count }]);
+        }),
+        "Magus of the Library" => s(
+            &["{T}: Add {C}.", "{T}: Draw a card. Activate only if you have exactly seven cards in hand."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "", true, vec![], vec![draw(1)]);
+                d.activated[n].exact_cards_in_hand = 7;
+            },
+        ),
+        "Bedevil" => s(&["Destroy target artifact, creature, or planeswalker."], |d, _| {
+            spell(d, vec![Filter { artifacts: true, ..CREATURE_OR_PLANESWALKER }], vec![Effect::Destroy(0)]);
+        }),
+        "Vindicate" => s(&["Destroy target permanent."], |d, _| {
+            let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+            spell(d, vec![any], vec![Effect::Destroy(0)]);
+        }),
         _ => None,
     }
 }
@@ -3141,4 +3178,14 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Scattered Groves",
     "Raugrin Triome",
     "Indatha Triome",
+    // Wave A, batch 58
+    "Spara's Headquarters",
+    "Xander's Lounge",
+    "Leaden Myr",
+    "Copper Myr",
+    "Great Forest Druid",
+    "Magus of the Coffers",
+    "Magus of the Library",
+    "Bedevil",
+    "Vindicate",
 ];

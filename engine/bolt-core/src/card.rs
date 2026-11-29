@@ -455,6 +455,8 @@ pub struct Activated {
     pub tap_named_includes_source: bool,
     /// "Activate only if you have N or more cards in hand." (Jin-Gitaxias: 7)
     pub min_cards_in_hand: u8,
+    /// "Activate only if you have exactly N cards in hand." (Magus of the Library: 7; 0: no limit)
+    pub exact_cards_in_hand: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,

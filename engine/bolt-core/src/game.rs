@@ -11127,6 +11127,8 @@ impl Game {
                     || (a.opponent_min_graveyard > 0
                         && self.players[opponent(p)].graveyard.len() < a.opponent_min_graveyard as usize)
                     || (self.players[p].hand.len() < a.min_cards_in_hand as usize)
+                    || (a.exact_cards_in_hand > 0
+                        && self.players[p].hand.len() != a.exact_cards_in_hand as usize)
                     || (a.min_attackers_this_turn > 0
                         && !(p == self.active
                             && self.attacked_creatures_this_turn.len() >= a.min_attackers_this_turn as usize))
