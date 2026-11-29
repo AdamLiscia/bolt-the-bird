@@ -1392,4 +1392,61 @@ impl Game {
             }
         }
     }
+
+    /// Spark Double's exceptions, after it became the copy: not legendary, and an additional +1/+1
+    /// counter (a creature) or loyalty counter (a planeswalker).
+    pub(super) fn spark_double_exceptions(&mut self, card: ObjId, printed: usize) {
+        if !self.defs[printed].zones.copy_spark_double {
+            return;
+        }
+        self.obj_mut(card).not_legendary = true;
+        let t = self.types_of(card);
+        if t.creature {
+            self.add_counters(card, 1);
+        }
+        if t.planeswalker {
+            self.obj_mut(card).loyalty += 1;
+        }
+    }
+
+    /// Miirym: a token copy of `c` (doubled like any token) that isn't legendary, if `c` has
+    /// `subtype`.
+    pub(super) fn token_copy_nonlegendary_if_subtype(&mut self, p: PlayerId, c: ObjId, subtype: &str) {
+        if !self.has_subtype(c, subtype) {
+            return;
+        }
+        for _ in 0..self.token_doubling(p) {
+            if let Some(id) = self.token_copy_of(p, c) {
+                self.obj_mut(id).not_legendary = true;
+            }
+        }
+    }
+
+    /// Essence Flux: exile `c` and return it under its owner's control (a new object); a +1/+1
+    /// counter on it if it has `subtype`.
+    pub(super) fn blink_counter_if_subtype(&mut self, c: ObjId, subtype: &str) {
+        if self.obj(c).zone != Zone::Battlefield {
+            return;
+        }
+        self.move_to(c, Zone::Exile);
+        self.move_to(c, Zone::Battlefield);
+        let owner = self.obj(c).owner;
+        self.obj_mut(c).controller = owner;
+        if self.obj(c).zone == Zone::Battlefield && self.has_subtype(c, subtype) {
+            self.add_counters(c, 1);
+        }
+    }
+
+    /// Rhys the Redeemed: a token copy of each creature token `p` controls (doubled like any token).
+    pub(super) fn copy_each_creature_token(&mut self, p: PlayerId) {
+        let tokens: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| self.is_token(x) && self.types_of(x).creature)
+            .collect();
+        for t in tokens {
+            for _ in 0..self.token_doubling(p) {
+                self.token_copy_of(p, t);
+            }
+        }
+    }
 }

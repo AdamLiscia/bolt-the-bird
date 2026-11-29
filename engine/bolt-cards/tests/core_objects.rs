@@ -2384,3 +2384,92 @@ fn summon_bahamut_destroys_then_mega_flares_by_your_other_permanents() {
     assert_eq!(g.players[1].life, them - 1, "IV: Mega Flare");
     assert_eq!(g.obj(bahamut).zone, Zone::Graveyard, "sacrificed after IV");
 }
+
+// ---- Copies, blinks, control (batch 30, from the coverage queue) ----
+
+#[test]
+fn spark_double_copies_your_legend_with_a_counter_and_isnt_legendary() {
+    let mut g = table();
+    let rhys = put(&mut g, 0, "Rhys the Redeemed");
+    let theirs = put(&mut g, 1, "Hungry Ghoul");
+    let spark = hand(&mut g, 0, "Spark Double");
+    act(&mut g, Action::Cast(spark));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(theirs)),
+        "one you control"
+    );
+    resolve_all(&mut g, &[Action::Pick(rhys)]);
+    assert_eq!(g.def_of(spark).name, "Rhys the Redeemed");
+    assert_eq!(g.obj(spark).counters, 1, "an additional +1/+1 counter");
+    assert_eq!(
+        (g.obj(rhys).zone, g.obj(spark).zone),
+        (Zone::Battlefield, Zone::Battlefield),
+        "not legendary"
+    );
+}
+
+#[test]
+fn miirym_copies_each_nontoken_dragon_as_a_nonlegendary_token() {
+    let mut g = table();
+    put(&mut g, 0, "Miirym, Sentinel Wyrm");
+    let gadrak = hand(&mut g, 0, "Gadrak, the Crown-Scourge");
+    play(&mut g, gadrak, false, &[], &[]);
+    let copies: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == "Gadrak, the Crown-Scourge")
+        .collect();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(g.obj(gadrak).zone, Zone::Battlefield, "the copy isn't legendary");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elves, false, &[], &[]);
+    assert!(
+        !g.permanents(0)
+            .any(|x| g.is_token(x) && g.def_of(x).name == "Llanowar Elves"),
+        "Dragons only"
+    );
+}
+
+#[test]
+fn essence_flux_blinks_and_counters_a_spirit() {
+    let mut g = table();
+    let sailor = put(&mut g, 0, "Spectral Sailor");
+    let zcc = g.obj(sailor).zcc;
+    let flux = hand(&mut g, 0, "Essence Flux");
+    play(&mut g, flux, false, &[obj(sailor)], &[]);
+    assert_eq!(g.obj(sailor).zone, Zone::Battlefield);
+    assert!(g.obj(sailor).zcc > zcc, "a new object");
+    assert_eq!(g.obj(sailor).counters, 1, "a Spirit gets a counter");
+}
+
+#[test]
+fn humble_defector_draws_two_then_changes_sides() {
+    let mut g = table();
+    let defector = put(&mut g, 0, "Humble Defector");
+    to_main1(&mut g, 5, 0);
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Activate(defector, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), cards + 2);
+    assert_eq!(g.obj(defector).controller, 1);
+}
+
+#[test]
+fn rhys_copies_each_creature_token_you_control() {
+    let mut g = table();
+    let rhys = put(&mut g, 0, "Rhys the Redeemed");
+    to_main1(&mut g, 5, 0);
+    act(&mut g, Action::Activate(rhys, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 1);
+    to_main1(&mut g, 7, 0);
+    act(&mut g, Action::Activate(rhys, 1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        tokens(&g, 0, "Elf Warrior").len(),
+        2,
+        "a copy of each creature token"
+    );
+}

@@ -13744,6 +13744,10 @@ impl Game {
         if d.zones.copy_artifact_or_enchantment {
             return (t.artifact || t.enchantment) && !self.def_of(x).aura;
         }
+        // Spark Double: a creature or planeswalker you control (game/zones.rs adds its exceptions).
+        if d.zones.copy_spark_double {
+            return (t.creature || t.planeswalker) && self.obj(x).controller == self.obj(clone).controller;
+        }
         // Mockingbird: mana value at most the mana spent to cast it.
         if d.zones.copy_mv_at_most_spent && self.def_of(x).cost.mana_value() > self.obj(clone).mana_spent {
             return false;
@@ -17381,7 +17385,8 @@ impl Game {
                 if let Some(l) = self.defs[def].loyalty {
                     self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
                 }
-                // It entered as the copy: the copied creature's "when this enters" triggers apply.
+                self.spark_double_exceptions(card, printed); // game/zones.rs
+                                                             // It entered as the copy: the copied creature's "when this enters" triggers apply.
                 let enters: Vec<usize> = self
                     .def_of(card)
                     .triggers
@@ -29435,6 +29440,17 @@ impl Game {
             Effect::BecomeMonarch => self.monarch = Some((item.controller, src)),
             Effect::VividRevealExileByColor => self.vivid_reveal(item.controller),
             Effect::RevealTopCastFreeIfSharesCreatureType => self.descendants_path(item.controller),
+            Effect::TokenCopyOfSlotNonlegendaryIfSubtype { slot, subtype } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.token_copy_nonlegendary_if_subtype(item.controller, c, subtype);
+                }
+            }
+            Effect::BlinkSlotCounterIfSubtype { slot, subtype } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.blink_counter_if_subtype(c, subtype);
+                }
+            }
+            Effect::CopyEachCreatureTokenYouControl => self.copy_each_creature_token(item.controller),
             Effect::CopyTokensEnteredThisTurnIfBlessing => {
                 self.copy_tokens_entered_this_turn(item.controller)
             }

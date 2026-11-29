@@ -3298,6 +3298,21 @@ pub enum Effect {
     /// (Invasion of Ikoria): X is the source permanent's X as cast; one `Decision::LookPick` over
     /// both zones, after the library is shuffled (as Finale of Devastation's).
     NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX,
+    /// "Create a token that's a copy of it, except the token isn't legendary." for the creature in
+    /// `slot`, if it has `subtype` (Miirym, Sentinel Wyrm: a nontoken Dragon).
+    TokenCopyOfSlotNonlegendaryIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+    },
+    /// Exile the creature in `slot`, then return it under its owner's control; if it has `subtype`,
+    /// put a +1/+1 counter on it (Essence Flux: a Spirit).
+    BlinkSlotCounterIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+    },
+    /// "For each creature token you control, create a token that's a copy of that creature." (Rhys
+    /// the Redeemed)
+    CopyEachCreatureTokenYouControl,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
