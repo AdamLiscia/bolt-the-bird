@@ -3320,6 +3320,15 @@ pub enum Effect {
     /// exile the top card of their library face down (`Game::face_down_exiled`); you may play it for
     /// as long as it remains exiled, spending mana as though it were any color (`any_color_mana`).
     CorruptedOpponentExilesTopFaceDownPlayable,
+    /// A token copy of the creature in `slot` for you (doubled like any token), if it has `subtype`
+    /// (`None`: any); with `nonlegendary`, "except it isn't legendary". The copies are the
+    /// `last_created`, so `GrantCreated` and `SacrificeCreatedAtEnd` can follow (Kiki-Jiki,
+    /// Necroduality, Quantum Misalignment).
+    TokenCopyOfSlot {
+        slot: u8,
+        subtype: Option<&'static str>,
+        nonlegendary: bool,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

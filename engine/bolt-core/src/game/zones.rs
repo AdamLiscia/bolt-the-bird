@@ -1502,4 +1502,26 @@ impl Game {
             o.any_color_mana = true;
         }
     }
+
+    /// `TokenCopyOfSlot`: token copies of `c` for `p` (doubled), recorded as `last_created`.
+    pub(super) fn token_copy_of_slot(
+        &mut self,
+        p: PlayerId,
+        c: ObjId,
+        subtype: Option<&str>,
+        nonlegendary: bool,
+    ) {
+        self.last_created.clear();
+        if subtype.is_some_and(|s| !self.has_subtype(c, s)) {
+            return;
+        }
+        for _ in 0..self.token_doubling(p) {
+            if let Some(id) = self.token_copy_of(p, c) {
+                if nonlegendary {
+                    self.obj_mut(id).not_legendary = true;
+                }
+                self.last_created.push(id);
+            }
+        }
+    }
 }
