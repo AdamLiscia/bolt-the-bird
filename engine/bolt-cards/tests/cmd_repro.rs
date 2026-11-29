@@ -739,3 +739,38 @@ fn a_free_regenerate_is_capped_but_still_regenerates() {
         g.obj(angel).regen_shields
     );
 }
+
+/// Lane T's fourth training loop: a blocker declaring, resetting and declaring again forever. A
+/// reset is offered MAX_BLOCK_RESETS times a step while the blocks are legal; then only more blocks
+/// or finishing, so a pilot that always resets still gets through combat.
+#[test]
+fn a_pilot_that_always_resets_blocks_still_finishes() {
+    let mut g = table();
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
+    g.objects[angel.0 as usize].since_turn = 1; // no summoning sickness
+    for _ in 0..2 {
+        g.add_card(1, cid("Serra Angel"), Zone::Battlefield);
+    }
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(angel));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let (mut resets, mut steps) = (0, 0);
+    while matches!(g.pending, Pending::DeclareBlockers(1)) {
+        let legal = g.legal_actions();
+        let a = [Action::ResetBlocks]
+            .into_iter()
+            .find(|a| legal.contains(a))
+            .or_else(|| legal.iter().copied().find(|a| matches!(a, Action::Block { .. })))
+            .unwrap_or(Action::FinishBlocks);
+        resets += (a == Action::ResetBlocks) as u8;
+        act(&mut g, a);
+        steps += 1;
+        assert!(steps < 100, "blocks never finished");
+    }
+    assert_eq!(resets, bolt_core::game::MAX_BLOCK_RESETS);
+}
