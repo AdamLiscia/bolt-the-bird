@@ -2652,6 +2652,34 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![NONLAND_PERMANENT], vec![Effect::BounceThenMaySacrificeLandToCopy(0)]);
             },
         ),
+        "Whirlwind Denial" => s(
+            &["For each spell and ability your opponents control, counter it unless its controller pays {4}."],
+            |d, _| {
+                spell(d, vec![], vec![Effect::CounterOpponentItemsUnlessPay { generic: 4, at: 0, len: 0 }]);
+            },
+        ),
+        "Saw in Half" => s(
+            &["Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each time."],
+            |d, _| {
+                spell(d, vec![CREATURE], vec![Effect::DestroyThenTwoHalfCopies(0)]);
+            },
+        ),
+        "Captivating Vampire" => s(
+            &[
+                "Other Vampire creatures you control get +1/+1.",
+                "Tap five untapped Vampires you control: Gain control of target creature. It becomes a Vampire in addition to its other types.",
+            ],
+            |d, _| {
+                lord(d, "Vampire");
+                let n = activated(d, "", false, vec![CREATURE], vec![Effect::GainControlBecomesSubtypes(0, &["Vampire"])]);
+                // The player names each Vampire (`ActivateWith`, then `Decision::TapNamedForCost`).
+                d.activated[n].tap_named_permanent = Some(Filter {
+                    subtype: Some("Vampire"),
+                    ..YOUR_CREATURE
+                });
+                d.activated[n].tap_named_count = 5;
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3024,4 +3052,8 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     // Core theme d3, batch 50
     "Hearthhull, the Worldseed",
     "Chain of Vapor",
+    // Core theme d3, batch 51
+    "Whirlwind Denial",
+    "Saw in Half",
+    "Captivating Vampire",
 ];

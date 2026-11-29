@@ -1218,7 +1218,8 @@
    "missing": "counter each opponent spell and ability unless paid {4}",
    "lane": "d1",
    "theme": "objects_zones",
-   "owner": "mac-c"
+   "owner": "d3",
+   "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes)"
   },
   {
    "card": "Words of War",
@@ -5438,7 +5439,8 @@
    "missing": "BLC (lane B's routing, 2026-11-26)",
    "lane": "mac-b",
    "theme": "objects_zones",
-   "owner": "mac-c"
+   "owner": "d3",
+   "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes)"
   },
   {
    "card": "Arthur, Marigold Knight",
@@ -8445,6 +8447,15 @@
    "theme": "effects",
    "owner": "d3",
    "status": "done: d3 batch 50 (Station: Activated::min_kind_counters, CardDef::station_creature_at; When::YouSacrificeLand; Effect::BounceThenMaySacrificeLandToCopy, Decision::SacrificeLandToCopy)"
+  },
+  {
+   "card": "Captivating Vampire",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes)"
   }
  ]
 }

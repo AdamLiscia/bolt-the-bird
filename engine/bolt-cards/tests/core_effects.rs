@@ -4001,3 +4001,57 @@ fn station_threshold_gate_and_land_sacrifice_trigger() {
     g.objects[s.0 as usize].kind_counters = 3;
     assert!(g.types_of(s).creature);
 }
+
+/// `Effect::DestroyThenTwoHalfCopies` on an indestructible creature: it doesn't die, so no copies.
+#[test]
+fn destroy_then_half_copies_needs_the_creature_to_die() {
+    let wall = CardDef {
+        name: "Test Indestructible".into(),
+        types: Types {
+            creature: true,
+            ..Types::default()
+        },
+        power: 2,
+        toughness: 2,
+        keywords: Keywords::INDESTRUCTIBLE,
+        ..CardDef::default()
+    };
+    let (mut g, n) = game_with(vec![
+        sorcery(vec![Filter::CREATURE], vec![Effect::DestroyThenTwoHalfCopies(0)]),
+        wall,
+    ]);
+    let c = g.add_card(1, n + 1, Zone::Battlefield);
+    let before = g.creatures(1).count();
+    cast_test(&mut g, n, &[obj(c)], &[]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!(g.creatures(1).count(), before);
+}
+
+/// `Effect::CounterOpponentItemsUnlessPay` with no opponent item on the stack does nothing.
+#[test]
+fn counter_opponent_items_with_none_does_nothing() {
+    let (mut g, n) = game_with(vec![sorcery(
+        vec![],
+        vec![Effect::CounterOpponentItemsUnlessPay {
+            generic: 4,
+            at: 0,
+            len: 0,
+        }],
+    )]);
+    cast_test(&mut g, n, &[], &[]);
+    assert!(g.items.is_empty());
+}
+
+/// `Effect::GainControlBecomesSubtypes`: control and the creature type last past the turn.
+#[test]
+fn gain_control_becomes_subtypes_lasts() {
+    let (mut g, n) = game_with(vec![sorcery(
+        vec![Filter::CREATURE],
+        vec![Effect::GainControlBecomesSubtypes(0, &["Vampire"])],
+    )]);
+    let c = g.add_card(1, cid("Savannah Lions"), Zone::Battlefield);
+    cast_test(&mut g, n, &[obj(c)], &[]);
+    assert_eq!(g.obj(c).controller, 0);
+    g.turn += 1;
+    assert!(g.has_subtype(c, "Vampire") && g.has_subtype(c, "Cat"));
+}

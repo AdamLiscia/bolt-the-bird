@@ -24754,6 +24754,13 @@ impl Game {
             Effect::BounceThenMaySacrificeLandToCopy(n) => {
                 self.bounce_then_may_sacrifice_land_to_copy(item, legal, n)
             }
+            Effect::CounterOpponentItemsUnlessPay { generic, at, len } => {
+                self.counter_opponent_items_unless_pay(item, generic, at, len)
+            }
+            Effect::DestroyThenTwoHalfCopies(n) => self.destroy_then_two_half_copies(item, legal, n),
+            Effect::GainControlBecomesSubtypes(n, subs) => {
+                self.gain_control_becomes_subtypes(item, legal, n, subs)
+            }
             Effect::SacrificeYourSubtype(sub) => {
                 let p = item.controller;
                 if self

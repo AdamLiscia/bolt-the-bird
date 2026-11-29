@@ -3297,6 +3297,21 @@ pub enum Effect {
     /// sacrifice a land (`Decision::SacrificeLandToCopy`). If they do, they copy this spell and choose
     /// a new target for the copy (`Game::pending_copies`).
     BounceThenMaySacrificeLandToCopy(u8),
+    /// Whirlwind Denial: "For each spell and ability your opponents control, counter it unless its
+    /// controller pays {generic}": top of the stack down, one `Decision::PayOrCountered` each. Script
+    /// it with `at` and `len` 0; it re-queues itself with the next item (`len`: how many opponent
+    /// items there were when the last one was asked, so a countered one doesn't skip the next).
+    CounterOpponentItemsUnlessPay {
+        generic: u8,
+        at: u8,
+        len: u8,
+    },
+    /// Saw in Half: destroy the creature in slot `n`; if it dies this way, its controller creates two
+    /// token copies of it with half its power and toughness, rounded up (`Object::copy_base_pt`).
+    DestroyThenTwoHalfCopies(u8),
+    /// Captivating Vampire: gain control of the creature in slot `n` for as long as it stays; it
+    /// becomes these creature types in addition to its other types.
+    GainControlBecomesSubtypes(u8, &'static [&'static str]),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

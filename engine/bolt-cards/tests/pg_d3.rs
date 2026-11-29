@@ -5929,3 +5929,77 @@ fn chain_of_vapor_stops_when_they_decline() {
     assert_eq!(g.obj(mine).zone, Zone::Battlefield);
     assert_eq!(g.permanents(1).count(), lands - 1, "only the Lions left");
 }
+
+#[test]
+fn whirlwind_denial_counters_each_opponent_item_unless_paid() {
+    let mut g = table();
+    let mine = hand(&mut g, 0, "Lightning Bolt");
+    let denial = hand(&mut g, 0, "Whirlwind Denial");
+    let their_bolt = hand(&mut g, 1, "Lightning Bolt");
+    let opt = hand(&mut g, 1, "Opt");
+    act(&mut g, Action::Cast(mine));
+    act(&mut g, Action::Target(Target::Player(1)));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(their_bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::Cast(opt));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(denial));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(
+        g.pending,
+        Pending::Decide(1),
+        "the opponent pays or not, top of the stack first"
+    );
+    act(&mut g, Action::No); // Opt is countered
+    assert_eq!(g.obj(opt).zone, Zone::Graveyard);
+    assert_eq!(g.pending, Pending::Decide(1), "then their Bolt");
+    act(&mut g, Action::Yes); // they pay {4}
+    let life = g.players[0].life;
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, life - 3, "their paid-for Bolt resolves");
+    assert_eq!(g.obj(their_bolt).zone, Zone::Graveyard);
+}
+
+#[test]
+fn saw_in_half_makes_two_half_size_copies() {
+    let mut g = table();
+    let saw = hand(&mut g, 0, "Saw in Half");
+    let nighthawk = put(&mut g, 1, "Vampire Nighthawk");
+    play(&mut g, saw, false, &[obj(nighthawk)], &[]);
+    assert_eq!(g.obj(nighthawk).zone, Zone::Graveyard);
+    let copies: Vec<ObjId> = g
+        .creatures(1)
+        .filter(|&c| g.def_of(c).name == "Vampire Nighthawk")
+        .collect();
+    assert_eq!(copies.len(), 2, "its controller gets two copies");
+    for c in copies {
+        assert_eq!((g.power(c), g.toughness(c)), (1, 2), "2/3 halved, rounded up");
+        assert!(g.keywords(c).has(Keywords::FLYING), "copies keep its abilities");
+    }
+}
+
+#[test]
+fn captivating_vampire_taps_five_vampires_to_steal_and_vampirize() {
+    let mut g = table();
+    let cv = put(&mut g, 0, "Captivating Vampire");
+    let vamps: Vec<ObjId> = (0..5).map(|_| put(&mut g, 0, "Vampire Nighthawk")).collect();
+    let lions = put(&mut g, 1, "Savannah Lions");
+    assert_eq!(g.power(vamps[0]), 3, "other Vampires get +1/+1");
+    assert_eq!(g.power(cv), 2, "not itself");
+    act(&mut g, Action::ActivateWith(cv, 0, vamps[0]));
+    let mut next = vamps[1..].iter();
+    while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(lions)),
+            Pending::Decide(_) => Action::Pick(*next.next().expect("another Vampire")),
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(vamps.iter().all(|&v| g.obj(v).tapped), "all five tapped");
+    assert_eq!(g.obj(lions).controller, 0);
+    assert!(g.has_subtype(lions, "Vampire"));
+    assert_eq!(g.power(lions), 3, "now a Vampire of ours: +1/+1");
+}

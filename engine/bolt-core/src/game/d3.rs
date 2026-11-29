@@ -64,4 +64,105 @@ impl Game {
         });
         self.copied_or_cast_instant_sorcery(p, card);
     }
+
+    /// Whirlwind Denial: asks about the next opponent spell or ability on the stack (top down) and
+    /// re-queues itself for the one after. A countered item leaves the stack, so the next is at the
+    /// same position; a paid (or uncounterable) one stays, so the next is one further down.
+    pub(super) fn counter_opponent_items_unless_pay(
+        &mut self,
+        item: &StackItem,
+        generic: u8,
+        at: u8,
+        len: u8,
+    ) {
+        let me = item.controller;
+        let theirs: Vec<(ObjId, PlayerId, bool)> = self
+            .items
+            .iter()
+            .rev()
+            .filter(|i| i.controller != me)
+            .map(|i| (i.source, i.controller, i.kind == StackKind::Spell))
+            .collect();
+        let at = if len == 0 {
+            0
+        } else if theirs.len() == len as usize {
+            at + 1
+        } else {
+            at
+        };
+        let Some(&(id, payer, spell)) = theirs.get(at as usize) else {
+            return;
+        };
+        let next = Effect::CounterOpponentItemsUnlessPay {
+            generic,
+            at,
+            len: theirs.len().min(u8::MAX as usize) as u8,
+        };
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining.push_front(next);
+        }
+        if spell && self.uncounterable(id) {
+            return; // it stays; the next call moves on
+        }
+        let cost = ManaCost {
+            generic,
+            ..ManaCost::default()
+        };
+        self.ask(payer, Decision::PayOrCountered { cost, against: id });
+    }
+
+    /// Saw in Half: destroy; if it died (it's in a graveyard), its controller creates two token
+    /// copies of it whose base power and toughness are half its power and toughness, rounded up.
+    pub(super) fn destroy_then_two_half_copies(&mut self, item: &StackItem, legal: &[bool], slot: u8) {
+        let Some(id) = Game::slot_object(item, legal, slot) else {
+            return;
+        };
+        let (p, def) = (self.obj(id).controller, self.obj(id).def);
+        let (power, toughness) = (self.power(id), self.toughness(id));
+        let copy = self.obj(id).copy_token || !self.defs[def].token;
+        self.destroy(id);
+        if self.obj(id).zone != Zone::Graveyard {
+            return; // it didn't die (indestructible, regenerated, or moved elsewhere)
+        }
+        let half = |x: i32| (x + 1).div_euclid(2);
+        self.last_created.clear();
+        for _ in 0..2 {
+            for _ in 0..self.token_doubling(p) {
+                let t = self.add_card(p, def, Zone::Hand);
+                let o = self.obj_mut(t);
+                o.copy_token = copy;
+                o.copy_base_pt = Some((half(power), half(toughness)));
+                self.move_to(t, Zone::Battlefield);
+                self.last_created.push(t);
+            }
+        }
+    }
+
+    /// Captivating Vampire: gain control of the creature in `slot` for good; it becomes `subs` in
+    /// addition to its other creature types (a lasting `TypeChange`).
+    pub(super) fn gain_control_becomes_subtypes(
+        &mut self,
+        item: &StackItem,
+        legal: &[bool],
+        slot: u8,
+        subs: &'static [&'static str],
+    ) {
+        let Some(id) = Game::slot_object(item, legal, slot) else {
+            return;
+        };
+        let (me, turn) = (item.controller, self.turn);
+        if self.obj(id).controller != me {
+            let o = self.obj_mut(id);
+            o.controller = me;
+            o.since_turn = turn; // CR 302.6
+        }
+        self.add_type_change(
+            id,
+            TypeChange {
+                turn: u32::MAX,
+                subtypes: subs,
+                ..TypeChange::default()
+            },
+        );
+    }
 }
