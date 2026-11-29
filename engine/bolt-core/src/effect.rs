@@ -3333,6 +3333,28 @@ pub enum Effect {
     /// `who` sacrifices a nontoken creature of their choice (Vile Mutilator), as
     /// `Decision::SacrificeNontokenCreatureEach` with no next player.
     SacrificeNontokenCreature(Who),
+    /// Each player, you first, chooses a creature or planeswalker they control, then sacrifices
+    /// the rest (Single Combat), as `Decision::KeepOne`.
+    EachKeepsCreatureOrPlaneswalkerSacrificesRest,
+    /// Players can't cast creature or planeswalker spells until the end of your next turn (Single
+    /// Combat), in `Game::creature_walker_spells_locked_until`.
+    NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn,
+    /// Each player, you first, chooses a nonland permanent they control; all other nonland
+    /// permanents return to their owners' hands (Consuming Tide), as `Decision::KeepOne`.
+    EachKeepsNonlandBouncesRest,
+    /// You draw a card for each opponent with more cards in hand than you (Consuming Tide).
+    DrawPerOpponentWithMoreCardsInHand,
+    /// Search your library for up to `max` cards with different names (`exactly`: exactly `max`,
+    /// none named like the source, or nothing; a "may"), as `Decision::SearchDifferentNames`; the
+    /// opponent then chooses `picks` of them (`Decision::SplitFoundCards`). The chosen go to your
+    /// hand if `picked_to_hand`, otherwise to your graveyard, the rest the other way; then shuffle
+    /// (Gifts Ungiven: 4, 2, graveyard; Burning-Rune Demon: exactly 2, 1, hand).
+    SearchDifferentNamesOpponentSplits {
+        max: u8,
+        exactly: bool,
+        picks: u8,
+        picked_to_hand: bool,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

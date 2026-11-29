@@ -6224,3 +6224,118 @@ fn vile_mutilator_sacrifices_for_its_cost_then_each_opponent_sacrifices_twice() 
     assert_eq!(g.obj(c1).zone, Zone::Graveyard);
     assert_eq!(g.obj(c2).zone, Zone::Battlefield);
 }
+
+#[test]
+fn single_combat_each_keeps_one_and_locks_creature_spells() {
+    let mut g = table();
+    let keep = put(&mut g, 0, "Savannah Lions");
+    let lose = put(&mut g, 0, "Llanowar Elves");
+    let their_keep = put(&mut g, 1, "Llanowar Elves");
+    let their_lose = put(&mut g, 1, "Savannah Lions");
+    let later = hand(&mut g, 0, "Savannah Lions");
+    let sc = hand(&mut g, 0, "Single Combat");
+    play(
+        &mut g,
+        sc,
+        false,
+        &[],
+        &[Action::Pick(keep), Action::Pick(their_keep)],
+    );
+    assert_eq!(g.obj(keep).zone, Zone::Battlefield);
+    assert_eq!(g.obj(their_keep).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lose).zone, Zone::Graveyard);
+    assert_eq!(g.obj(their_lose).zone, Zone::Graveyard);
+    assert_eq!(g.creature_walker_spells_locked_until, g.turn + 2);
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(later)),
+        "no creature spells"
+    );
+}
+
+#[test]
+fn consuming_tide_bounces_all_but_one_each_then_draws() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let consuls = put(&mut g, 0, "Authority of the Consuls");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let obedience = put(&mut g, 1, "Blind Obedience");
+    let tide = hand(&mut g, 0, "Consuming Tide");
+    let (h0, h1) = (g.players[0].hand.len(), g.players[1].hand.len());
+    play(
+        &mut g,
+        tide,
+        false,
+        &[],
+        &[Action::Pick(consuls), Action::Pick(elves)],
+    );
+    assert_eq!(g.obj(consuls).zone, Zone::Battlefield);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lions).zone, Zone::Hand);
+    assert_eq!(g.obj(obedience).zone, Zone::Hand);
+    // Cast the Tide, got the Lions back; a card if the opponent then has more.
+    let drew = usize::from(h1 + 1 > h0);
+    assert_eq!(g.players[0].hand.len(), h0 + drew);
+    assert_eq!(g.players[1].hand.len(), h1 + 1);
+}
+
+#[test]
+fn gifts_ungiven_finds_four_names_and_the_opponent_bins_two() {
+    let mut g = table();
+    let a = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let a2 = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let b = g.add_card(0, cid("Llanowar Elves"), Zone::Library);
+    let c = g.add_card(0, cid("Vampire Nighthawk"), Zone::Library);
+    let d = g.add_card(0, cid("Ethereal Armor"), Zone::Library);
+    let gifts = hand(&mut g, 0, "Gifts Ungiven");
+    act(&mut g, Action::Cast(gifts));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(a));
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::Pick(a2)), "a different name each");
+    assert!(legal.contains(&Action::No), "up to four");
+    resolve_all(
+        &mut g,
+        &[
+            Action::Pick(b),
+            Action::Pick(c),
+            Action::Pick(d),
+            Action::Pick(a),
+            Action::Pick(c),
+        ],
+    );
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Hand);
+    assert_eq!(g.obj(d).zone, Zone::Hand);
+    assert_eq!(g.obj(a2).zone, Zone::Library);
+}
+
+#[test]
+fn burning_rune_demon_finds_exactly_two_and_the_opponent_picks_one_for_your_hand() {
+    let mut g = table();
+    let other_demon = g.add_card(0, cid("Burning-Rune Demon"), Zone::Library);
+    let a = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let b = g.add_card(0, cid("Llanowar Elves"), Zone::Library);
+    let demon = hand(&mut g, 0, "Burning-Rune Demon");
+    act(&mut g, Action::Cast(demon));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::No), "a may");
+    assert!(
+        !legal.contains(&Action::Pick(other_demon)),
+        "not named Burning-Rune Demon"
+    );
+    act(&mut g, Action::Pick(a));
+    assert!(!g.legal_actions().contains(&Action::No), "exactly two");
+    resolve_all(&mut g, &[Action::Pick(b), Action::Pick(b)]);
+    assert_eq!(
+        g.obj(b).zone,
+        Zone::Hand,
+        "the opponent's choice goes to your hand"
+    );
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+}

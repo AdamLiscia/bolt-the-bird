@@ -2824,6 +2824,35 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], effects);
             },
         ),
+        "Single Combat" => s(
+            &["Each player chooses a creature or planeswalker they control, then sacrifices the rest. Players can't cast creature or planeswalker spells until the end of your next turn."],
+            |d, _| {
+                let effects = vec![
+                    Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest,
+                    Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn,
+                ];
+                spell(d, vec![], effects);
+            },
+        ),
+        "Consuming Tide" => s(
+            &["Each player chooses a nonland permanent they control. Return all nonland permanents not chosen this way to their owners' hands. Then you draw a card for each opponent who has more cards in their hand than you."],
+            |d, _| spell(d, vec![], vec![Effect::EachKeepsNonlandBouncesRest, Effect::DrawPerOpponentWithMoreCardsInHand]),
+        ),
+        "Gifts Ungiven" => s(
+            &["Search your library for up to four cards with different names and reveal them. Target opponent chooses two of those cards. Put the chosen cards into your graveyard and the rest into your hand. Then shuffle."],
+            |d, _| {
+                // 1v1: "target opponent" is the opponent.
+                let e = Effect::SearchDifferentNamesOpponentSplits { max: 4, exactly: false, picks: 2, picked_to_hand: false };
+                spell(d, vec![], vec![e]);
+            },
+        ),
+        "Burning-Rune Demon" => s(
+            &["When this creature enters, you may search your library for exactly two cards not named Burning-Rune Demon that have different names. If you do, reveal those cards. An opponent chooses one of them. Put the chosen card into your hand and the other into your graveyard, then shuffle."],
+            |d, _| {
+                let e = Effect::SearchDifferentNamesOpponentSplits { max: 2, exactly: true, picks: 1, picked_to_hand: true };
+                on(d, When::Enters, vec![], vec![e]);
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3217,4 +3246,9 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Daybreak Coronet",
     "Super State",
     "Vile Mutilator",
+    // Core theme d3, batch 55
+    "Single Combat",
+    "Consuming Tide",
+    "Gifts Ungiven",
+    "Burning-Rune Demon",
 ];

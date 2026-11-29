@@ -389,4 +389,258 @@ impl Game {
             }
         }
     }
+
+    /// Single Combat: whether creature and planeswalker spells can't be cast now (`c` is one).
+    pub(super) fn creature_walker_spell_locked(&self, c: ObjId) -> bool {
+        let t = self.def_of(c).types;
+        (t.creature || t.planeswalker) && self.turn <= self.creature_walker_spells_locked_until
+    }
+
+    /// The permanents `p` may keep: nonland permanents (`bounce`), or creatures and planeswalkers.
+    pub(super) fn keep_one_options(&self, p: PlayerId, bounce: bool) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| {
+                let t = self.types_of(x);
+                if bounce {
+                    !t.land
+                } else {
+                    t.creature || t.planeswalker
+                }
+            })
+            .collect()
+    }
+
+    /// Single Combat, Consuming Tide: `p` chooses the one to keep (asked only with a choice to
+    /// make), then the other player; then the rest go.
+    pub(super) fn keep_one_choose(
+        &mut self,
+        p: PlayerId,
+        caster: PlayerId,
+        mut kept: Vec<ObjId>,
+        last: bool,
+        bounce: bool,
+    ) {
+        let mine = self.keep_one_options(p, bounce);
+        if mine.len() > 1 {
+            self.ask(
+                p,
+                Decision::KeepOne {
+                    caster,
+                    kept,
+                    last,
+                    bounce,
+                },
+            );
+            return;
+        }
+        kept.extend(mine);
+        self.keep_one_after(p, caster, kept, last, bounce);
+    }
+
+    pub(super) fn keep_one_after(
+        &mut self,
+        p: PlayerId,
+        caster: PlayerId,
+        kept: Vec<ObjId>,
+        last: bool,
+        bounce: bool,
+    ) {
+        if !last {
+            self.keep_one_choose(opponent(p), caster, kept, true, bounce);
+            return;
+        }
+        let rest: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !kept.contains(&x))
+            .filter(|&x| {
+                let t = self.types_of(x);
+                if bounce {
+                    !t.land
+                } else {
+                    (t.creature || t.planeswalker) && !self.cant_be_sacrificed(x)
+                }
+            })
+            .collect();
+        for x in rest {
+            if self.obj(x).zone != Zone::Battlefield {
+                continue; // an Aura that went with its creature
+            }
+            if bounce {
+                self.move_to(x, Zone::Hand);
+            } else {
+                let q = self.obj(x).controller;
+                self.move_to(x, Zone::Graveyard);
+                self.sacrificed(x, q);
+            }
+        }
+    }
+
+    /// The library cards `p` may find next for `d` (a `Decision::SearchDifferentNames`).
+    fn different_names_options(&self, p: PlayerId, d: &Decision) -> Vec<ObjId> {
+        let Decision::SearchDifferentNames {
+            source,
+            found,
+            exactly,
+            ..
+        } = d
+        else {
+            return Vec::new();
+        };
+        let mut names: Vec<&str> = found.iter().map(|&c| self.def_of(c).name.as_str()).collect();
+        if *exactly {
+            names.push(self.def_of(*source).name.as_str());
+        }
+        let mut seen: Vec<&str> = Vec::new();
+        self.players[p]
+            .library
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let n = self.def_of(c).name.as_str();
+                !names.contains(&n)
+            })
+            .filter(|&c| {
+                // One card per name is enough to offer.
+                let n = self.def_of(c).name.as_str();
+                if seen.contains(&n) {
+                    false
+                } else {
+                    seen.push(n);
+                    true
+                }
+            })
+            .collect()
+    }
+
+    pub(super) fn search_different_names_actions(&self, p: PlayerId, d: &Decision) -> Vec<Action> {
+        let mut v: Vec<Action> = self
+            .different_names_options(p, d)
+            .into_iter()
+            .map(Action::Pick)
+            .collect();
+        let first = matches!(d, Decision::SearchDifferentNames { found, .. } if found.is_empty());
+        let exactly = matches!(d, Decision::SearchDifferentNames { exactly: true, .. });
+        if !exactly || first || v.is_empty() {
+            v.push(Action::No);
+        }
+        v
+    }
+
+    /// Asks for the next card, or finishes: shuffle, then the opponent splits what was found.
+    pub(super) fn search_different_names_next(&mut self, p: PlayerId, d: Decision) {
+        let Decision::SearchDifferentNames {
+            found,
+            max,
+            exactly,
+            picks,
+            picked_to_hand,
+            ..
+        } = &d
+        else {
+            return;
+        };
+        if found.len() < *max as usize && !self.different_names_options(p, &d).is_empty() {
+            self.ask(p, d);
+            return;
+        }
+        let (found, max, exactly, picks, to_hand) = (found.clone(), *max, *exactly, *picks, *picked_to_hand);
+        self.search_different_names_finish(p, found, max, exactly, picks, to_hand);
+    }
+
+    fn search_different_names_finish(
+        &mut self,
+        p: PlayerId,
+        found: Vec<ObjId>,
+        max: u8,
+        exactly: bool,
+        picks: u8,
+        to_hand: bool,
+    ) {
+        self.shuffle_library(p);
+        if found.is_empty() || (exactly && found.len() < max as usize) {
+            return; // Burning-Rune Demon: exactly two, or nothing
+        }
+        self.split_found_next(opponent(p), p, found, Vec::new(), picks, to_hand);
+    }
+
+    pub(super) fn search_different_names_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
+        let Decision::SearchDifferentNames {
+            source,
+            mut found,
+            max,
+            exactly,
+            picks,
+            picked_to_hand,
+        } = d
+        else {
+            return;
+        };
+        match a {
+            Action::Pick(c) => {
+                found.push(c);
+                let d = Decision::SearchDifferentNames {
+                    source,
+                    found,
+                    max,
+                    exactly,
+                    picks,
+                    picked_to_hand,
+                };
+                self.search_different_names_next(p, d);
+            }
+            _ => {
+                let found = if exactly && found.len() < max as usize {
+                    Vec::new()
+                } else {
+                    found
+                };
+                self.search_different_names_finish(p, found, max, exactly, picks, picked_to_hand);
+            }
+        }
+    }
+
+    /// The opponent `q` chooses `left` more of `cards` (all of them, unasked, when that's every
+    /// one left); then the cards go.
+    pub(super) fn split_found_next(
+        &mut self,
+        q: PlayerId,
+        owner: PlayerId,
+        cards: Vec<ObjId>,
+        mut chosen: Vec<ObjId>,
+        left: u8,
+        to_hand: bool,
+    ) {
+        let open: Vec<ObjId> = cards.iter().copied().filter(|c| !chosen.contains(c)).collect();
+        if left > 0 && open.len() > left as usize {
+            self.ask(
+                q,
+                Decision::SplitFoundCards {
+                    owner,
+                    cards,
+                    chosen,
+                    left,
+                    to_hand,
+                },
+            );
+            return;
+        }
+        if left > 0 {
+            chosen.extend(open);
+        }
+        for c in cards {
+            if self.obj(c).zone != Zone::Library {
+                continue;
+            }
+            let picked = chosen.contains(&c);
+            let zone = if picked == to_hand {
+                Zone::Hand
+            } else {
+                Zone::Graveyard
+            };
+            self.move_to(c, zone);
+        }
+        let _ = owner;
+    }
 }

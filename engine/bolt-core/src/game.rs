@@ -1685,6 +1685,37 @@ pub enum Decision {
     },
     /// `Pick` a nontoken enchantment you control to sacrifice (Vile Mutilator).
     SacrificeNontokenEnchantment,
+    /// `Pick` the one permanent you keep: a nonland permanent you control (`bounce`: the rest
+    /// return to their owners' hands; Consuming Tide), or a creature or planeswalker you control
+    /// (the rest are sacrificed; Single Combat). `kept`: both players' so far; `last`: the second
+    /// player is choosing; `caster` cast the spell.
+    KeepOne {
+        caster: PlayerId,
+        kept: Vec<ObjId>,
+        last: bool,
+        bounce: bool,
+    },
+    /// `Pick` a library card whose name differs from each `found` one (and, with `exactly`, from
+    /// `source`'s), or `No` to stop (with `exactly`, only before the first pick: then nothing is
+    /// found). See `Effect::SearchDifferentNamesOpponentSplits`.
+    SearchDifferentNames {
+        source: ObjId,
+        found: Vec<ObjId>,
+        max: u8,
+        exactly: bool,
+        picks: u8,
+        picked_to_hand: bool,
+    },
+    /// The searcher's opponent `Pick`s one of `cards` (`left` more to choose, this one included;
+    /// `chosen` so far). The chosen go to `owner`'s hand if `to_hand`, else their graveyard; the
+    /// rest the other way (Gifts Ungiven, Burning-Rune Demon).
+    SplitFoundCards {
+        owner: PlayerId,
+        cards: Vec<ObjId>,
+        chosen: Vec<ObjId>,
+        left: u8,
+        to_hand: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2338,6 +2369,9 @@ pub struct Game {
     /// For tests: the next guarded payment fails as if its mana couldn't be paid.
     #[doc(hidden)]
     pub fail_next_payment: bool,
+    /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
+    /// none).
+    pub creature_walker_spells_locked_until: u32,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2695,6 +2729,7 @@ impl Game {
             pay_failed: None,
             failed_casts: Vec::new(),
             fail_next_payment: false,
+            creature_walker_spells_locked_until: 0,
         }
     }
 
@@ -8798,7 +8833,9 @@ impl Game {
             | Action::CastFromGraveyardAs(c, _)
             | Action::CastHarmonize(c, _)
             | Action::CastOmen(c) => {
-                !self.cast_zone_blocked(p, self.obj(c).zone) && !self.legendary_sorcery_blocked(p, c)
+                !self.cast_zone_blocked(p, self.obj(c).zone)
+                    && !self.legendary_sorcery_blocked(p, c)
+                    && !self.creature_walker_spell_locked(c)
             }
             _ => true,
         });
@@ -14712,6 +14749,7 @@ impl Game {
             if !free_zone(self.obj(c).zone)
                 || self.cast_zone_blocked(p, self.obj(c).zone)
                 || self.legendary_sorcery_blocked(p, c)
+                || self.creature_walker_spell_locked(c)
             {
                 continue;
             }
@@ -16584,6 +16622,17 @@ impl Game {
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
+            Decision::KeepOne { bounce, .. } => self
+                .keep_one_options(p, *bounce)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
+            d @ Decision::SearchDifferentNames { .. } => self.search_different_names_actions(p, d),
+            Decision::SplitFoundCards { cards, chosen, .. } => cards
+                .iter()
+                .filter(|c| !chosen.contains(c))
+                .map(|&c| Action::Pick(c))
+                .collect(),
             Decision::MaySacrificeLand { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -17644,6 +17693,32 @@ impl Game {
             (Decision::SacrificeNontokenEnchantment, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
+            }
+            (
+                Decision::KeepOne {
+                    caster,
+                    mut kept,
+                    last,
+                    bounce,
+                },
+                Action::Pick(c),
+            ) => {
+                kept.push(c);
+                self.keep_one_after(p, caster, kept, last, bounce);
+            }
+            (d @ Decision::SearchDifferentNames { .. }, a) => self.search_different_names_decide(p, d, a),
+            (
+                Decision::SplitFoundCards {
+                    owner,
+                    cards,
+                    mut chosen,
+                    left,
+                    to_hand,
+                },
+                Action::Pick(c),
+            ) => {
+                chosen.push(c);
+                self.split_found_next(p, owner, cards, chosen, left.saturating_sub(1), to_hand);
             }
             (Decision::MaySacrificeLand { .. }, Action::Pick(c))
             | (Decision::MaySacrificeArtifactOrCreature { .. }, Action::Pick(c)) => {
@@ -24838,6 +24913,41 @@ impl Game {
                         return;
                     }
                 }
+            }
+            Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest => {
+                let p = item.controller;
+                self.keep_one_choose(p, p, Vec::new(), false, false);
+            }
+            Effect::EachKeepsNonlandBouncesRest => {
+                let p = item.controller;
+                self.keep_one_choose(p, p, Vec::new(), false, true);
+            }
+            Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn => {
+                // "Until the end of your next turn": two turns on, or the next one if it's yours.
+                let ahead = if self.active == item.controller { 2 } else { 1 };
+                self.creature_walker_spells_locked_until = self.turn + ahead;
+            }
+            Effect::DrawPerOpponentWithMoreCardsInHand => {
+                let p = item.controller;
+                if self.players[opponent(p)].hand.len() > self.players[p].hand.len() {
+                    self.draws_with_dredge(vec![(p, 1)], false);
+                }
+            }
+            Effect::SearchDifferentNamesOpponentSplits {
+                max,
+                exactly,
+                picks,
+                picked_to_hand,
+            } => {
+                let d = Decision::SearchDifferentNames {
+                    source: src,
+                    found: Vec::new(),
+                    max,
+                    exactly,
+                    picks,
+                    picked_to_hand,
+                };
+                self.search_different_names_next(item.controller, d);
             }
             Effect::SacrificeNontokenCreature(who) => {
                 for p in self.players_for(item, legal, who) {

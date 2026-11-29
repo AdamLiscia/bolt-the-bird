@@ -5835,7 +5835,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 55 (Decision::KeepOne with Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest / EachKeepsNonlandBouncesRest; Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn + Game::creature_walker_spells_locked_until; Effect::DrawPerOpponentWithMoreCardsInHand; Effect::SearchDifferentNamesOpponentSplits with Decision::SearchDifferentNames and Decision::SplitFoundCards). 1v1 simplification, revisit for 4-player: \"target opponent\" is the opponent (no target chosen)."
   },
   {
    "card": "Consuming Tide",
@@ -5843,7 +5844,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 55 (Decision::KeepOne with Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest / EachKeepsNonlandBouncesRest; Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn + Game::creature_walker_spells_locked_until; Effect::DrawPerOpponentWithMoreCardsInHand; Effect::SearchDifferentNamesOpponentSplits with Decision::SearchDifferentNames and Decision::SplitFoundCards)"
   },
   {
    "card": "Single Combat",
@@ -5851,7 +5853,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 55 (Decision::KeepOne with Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest / EachKeepsNonlandBouncesRest; Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn + Game::creature_walker_spells_locked_until; Effect::DrawPerOpponentWithMoreCardsInHand; Effect::SearchDifferentNamesOpponentSplits with Decision::SearchDifferentNames and Decision::SplitFoundCards)"
   },
   {
    "card": "Fabled Passage",
@@ -6191,7 +6194,8 @@
    "missing": "lane C's routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 55 (Decision::KeepOne with Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest / EachKeepsNonlandBouncesRest; Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn + Game::creature_walker_spells_locked_until; Effect::DrawPerOpponentWithMoreCardsInHand; Effect::SearchDifferentNamesOpponentSplits with Decision::SearchDifferentNames and Decision::SplitFoundCards)"
   },
   {
    "card": "Rakdos Charm",
