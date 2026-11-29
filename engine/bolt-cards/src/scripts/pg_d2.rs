@@ -245,6 +245,22 @@ pub fn script(name: &str) -> Option<Script> {
                 on(b, When::AnotherEnchantmentYouControlEnters, vec![], vec![draw(1)]);
             },
         ),
+        "Emperor of Bones" => s(
+            &[
+                "At the beginning of combat on your turn, exile up to one target card from a graveyard.",
+                "{1}{B}: Adapt 2.",
+                "Whenever one or more +1/+1 counters are put on this creature, put a creature card exiled with this creature onto the battlefield under your control with a finality counter on it. It gains haste. Sacrifice it at the beginning of the next end step.",
+            ],
+            |d, _| {
+                let card = graveyard_cards(false, Controller::Any);
+                d.triggers.push(Trigger {
+                    when: When::BeginCombatYourTurn,
+                    ability: up_to(vec![card], vec![Effect::ExileCardWithSource(0)]),
+                });
+                activated(d, "{1}{B}", false, vec![], vec![Effect::AdaptSelf(2)]);
+                on(d, When::PlusCountersPutOnThis, vec![], vec![Effect::ExiledWithSourceCreatureToBattlefieldFinality]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -2934,4 +2950,5 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Twilight Prophet",
     "Archaeomancer's Map",
     "Invasion of Theros // Ephara, Ever-Sheltering",
+    "Emperor of Bones",
 ];

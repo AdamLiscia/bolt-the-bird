@@ -8439,10 +8439,10 @@
   {
    "card": "Emperor of Bones",
    "deck": "Henrika Domnathi",
-   "missing": "lane B: finality counters (CR 122.1h: 'If a permanent with a finality counter would go to a graveyard from the battlefield, exile it instead'), a replacement. The rest: 'exile up to one target card from a graveyard' at your beginning of combat, linked to this creature (Game::exiled_with); adapt 2 (Effect::AdaptSelf); 'whenever one or more +1/+1 counters are put on this creature, put a creature card exiled with it onto the battlefield under your control with a finality counter; it gains haste; sacrifice it at the beginning of the next end step'. Handed back by d2, round 8.",
+   "missing": "d2: put a creature card exiled with it onto the battlefield with a finality counter (Object::finality exists, lane B's), haste, sacrificed at the next end step; the player picks the card. [done: lane-d2 round 8, Effect::ExiledWithSourceCreatureToBattlefieldFinality and Decision::ExiledWithToBattlefieldFinality]",
    "lane": "d2",
-   "theme": "replace_filter",
-   "owner": "mac-b"
+   "theme": "triggers",
+   "owner": "d2"
   }
  ]
 }

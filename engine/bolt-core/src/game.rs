@@ -1670,6 +1670,10 @@ pub enum Decision {
         colors: [bool; 5],
         card: ObjId,
     },
+    /// Emperor of Bones: `Pick` one of `cards` (creature cards exiled with it) to put onto the
+    /// battlefield under your control with a finality counter, haste, and sacrificed at the next
+    /// end step.
+    ExiledWithToBattlefieldFinality { cards: Vec<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -16230,6 +16234,9 @@ impl Game {
             Decision::ExiledWithToGraveyard { cards, .. } => {
                 cards.iter().copied().map(Action::Pick).collect()
             }
+            Decision::ExiledWithToBattlefieldFinality { cards } => {
+                cards.iter().copied().map(Action::Pick).collect()
+            }
             Decision::PickOneOf { cards, .. } => cards.iter().copied().map(Action::Pick).collect(),
             Decision::LandOrCreatureFromHandTapped { creature } => {
                 let creature = *creature;
@@ -18559,6 +18566,28 @@ impl Game {
                 self.create_token(p, if is_land { land } else { nonland });
             }
             (Decision::ExiledWithToGraveyard { .. }, _) => {}
+            (Decision::ExiledWithToBattlefieldFinality { .. }, Action::Pick(c)) => {
+                self.exiled_with.retain(|e| e.2 != c);
+                self.move_to(c, Zone::Battlefield);
+                if self.obj(c).zone == Zone::Battlefield {
+                    let turn = self.turn;
+                    let o = self.obj_mut(c);
+                    o.controller = p;
+                    o.since_turn = turn;
+                    o.finality = true;
+                    o.sacrifice_at_end = true;
+                    let zcc = o.zcc;
+                    self.until_eot.push(Modifier {
+                        obj: c,
+                        zcc,
+                        power: 0,
+                        toughness: 0,
+                        keywords: Keywords::HASTE,
+                        dies: None,
+                    });
+                }
+            }
+            (Decision::ExiledWithToBattlefieldFinality { .. }, _) => {}
             (Decision::LetDrawOrMill { player, .. }, Action::Yes) => {
                 self.draw(player);
             }
@@ -26001,6 +26030,27 @@ impl Game {
                         keywords: Keywords::NONE,
                         dies: None,
                     });
+                }
+            }
+            Effect::ExiledWithSourceCreatureToBattlefieldFinality => {
+                let szcc = self.obj(src).zcc;
+                let cards: Vec<ObjId> = self
+                    .exiled_with
+                    .iter()
+                    .filter(|&&(s, sz, c, cz)| {
+                        s == src
+                            && sz == szcc
+                            && self.obj(c).zone == Zone::Exile
+                            && self.obj(c).zcc == cz
+                            && self.def_of(c).types.creature
+                    })
+                    .map(|e| e.2)
+                    .collect();
+                if !cards.is_empty() {
+                    self.ask(
+                        item.controller,
+                        Decision::ExiledWithToBattlefieldFinality { cards },
+                    );
                 }
             }
             Effect::RevealTopToHandDrainManaValue => {

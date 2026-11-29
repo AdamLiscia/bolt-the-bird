@@ -5675,3 +5675,45 @@ fn ephara_draws_for_other_enchantments_and_is_protected_by_three() {
     assert_eq!(g.players[0].hand.len(), n + 1, "drew one");
     assert!(g.keywords(e).has(Keywords::LIFELINK) && g.keywords(e).has(Keywords::INDESTRUCTIBLE));
 }
+
+#[test]
+fn emperor_of_bones_exiles_then_reanimates_with_finality_haste_and_end_step_sacrifice() {
+    let mut g = table();
+    let e = put(&mut g, 0, "Emperor of Bones");
+    let angel = g.add_card(1, cid("Serra Angel"), Zone::Graveyard);
+    g.start_turn(5, 0);
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Target(Target::Object(angel)));
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishAttacks) {
+            Action::FinishAttacks
+        } else if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            legal[0]
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(angel).zone, Zone::Exile);
+    act(&mut g, Action::Activate(e, 0));
+    for _ in 0..20 {
+        if matches!(g.pending, Pending::Decide(_)) {
+            assert!(has(&g, Action::Pick(angel)), "the player picks");
+            act(&mut g, Action::Pick(angel));
+        } else if !g.items.is_empty() {
+            act(&mut g, Action::PassPriority);
+        } else {
+            break;
+        }
+    }
+    assert_eq!(g.obj(e).counters, 2, "adapt 2");
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert_eq!(g.obj(angel).controller, 0);
+    assert!(g.obj(angel).finality);
+    assert!(g.keywords(angel).has(Keywords::HASTE));
+    to_end_step(&mut g);
+    assert_eq!(g.obj(angel).zone, Zone::Exile, "sacrificed; finality exiles it");
+}

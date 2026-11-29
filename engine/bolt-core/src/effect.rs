@@ -3325,6 +3325,11 @@ pub enum Effect {
     /// Reveal the top card of your library and put it into your hand; each opponent loses X life
     /// and you gain X life, X its mana value (Twilight Prophet).
     RevealTopToHandDrainManaValue,
+    /// Emperor of Bones: put a creature card exiled with the source (`Game::exiled_with`) onto the
+    /// battlefield under your control with a finality counter; it gains haste and is sacrificed at
+    /// the beginning of the next end step. The player picks it
+    /// (`Decision::ExiledWithToBattlefieldFinality`).
+    ExiledWithSourceCreatureToBattlefieldFinality,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
