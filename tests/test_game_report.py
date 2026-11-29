@@ -23,3 +23,24 @@ def test_per_deck_rows_and_cards_by_win_rate_when_cast(tmp_path):
     assert a["best"][0] == ("card3", 7, 1.0) and ("card4", 3, 0.0) in a["best"]
     assert b["best"] == [("card8", 10, 0.3)] and a["worst"] == []
     assert len(load(path)) == 11
+
+
+def test_the_log_rotates_daily_to_gzip_and_the_report_reads_both(tmp_path, monkeypatch):
+    import os
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import train_ppo_play as t
+
+    monkeypatch.setattr(t, "PLAY_SET", None)
+    log = t.GameLog(tmp_path / "games_run.jsonl", [[1], [2]])
+    r = {"result": "p0", "turn": 5, "moves": 40}
+    log.write(1, "self", [(0, 1)], [("a", "b", 7, 0)], ("net", "net"), [r])
+    os.utime(log.path, (1_700_000_000, 1_700_000_000))  # written on an earlier day (2023-11-14)
+    log.write(2, "self", [(1, 0)], [("b", "a", 8, 1)], ("net", "net"), [r])
+    archives = sorted(tmp_path.glob("games_run.*.jsonl.gz"))
+    assert len(archives) == 1 and log.path.exists()
+    rows = load([*archives, log.path])
+    assert [x["iter"] for x in rows] == [1, 2]
+    assert log.rotate() is None, "today's file stays"

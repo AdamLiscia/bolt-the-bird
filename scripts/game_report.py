@@ -1,6 +1,6 @@
 """Per-deck results from a trainer's game log (results/games_<run>.jsonl, train_ppo_play.GameLog).
 
-    PYTHONPATH=src python scripts/game_report.py results/games_cmd_play_1.jsonl [--phase self] [--min-casts 5]
+    PYTHONPATH=src python scripts/game_report.py results/games_cmd_play_1*.jsonl* [--phase self] [--min-casts 5]
 
 For each deck (by its line in the deck file): games, win rate, average turn of its wins, and how its games ended;
 then its 5 best and 5 worst cards by win rate in the games where it cast or played them (at least --min-casts
@@ -13,8 +13,16 @@ import json
 from pathlib import Path
 
 
-def load(path, phases=None) -> list[dict]:
-    rows = [json.loads(x) for x in Path(path).read_text().splitlines() if x.strip()]
+def load(paths, phases=None) -> list[dict]:
+    """Game-log lines from one or more files (games_<run>.jsonl, or its daily .jsonl.gz archives)."""
+    import gzip
+
+    rows = []
+    for path in [paths] if isinstance(paths, (str, Path)) else paths:
+        path = Path(path)
+        opener = gzip.open if path.suffix == ".gz" else open
+        with opener(path, "rt") as f:
+            rows += [json.loads(x) for x in f if x.strip()]
     return [r for r in rows if not phases or r["phase"] in phases]
 
 
@@ -51,7 +59,7 @@ def report(rows: list[dict], names: list[str], min_casts: int = 5) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("games")
+    ap.add_argument("games", nargs="+", help="games_<run>.jsonl and/or its daily .jsonl.gz archives")
     ap.add_argument("--phase", nargs="*", help="self, opp, eval_rules, eval_smart (default: all)")
     ap.add_argument("--min-casts", type=int, default=5)
     ap.add_argument("--set", default="CMD")
