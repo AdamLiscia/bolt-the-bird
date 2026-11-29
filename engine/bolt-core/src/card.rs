@@ -1518,6 +1518,9 @@ pub struct ManaExt {
     pub noncreature_spell_discount: u8,
     /// "Spells you cast from exile have convoke." (Hoarding Broodlord; see `Object::from_exile`)
     pub exile_spells_convoke: bool,
+    /// "Spells you cast cost {1} less to cast for each card your opponents have drawn this turn."
+    /// (Heliod, the Warped Eclipse)
+    pub discount_per_card_opponents_drew: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

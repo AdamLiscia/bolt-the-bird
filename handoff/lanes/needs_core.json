@@ -5966,7 +5966,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "subsystems",
-   "owner": "d4"
+   "owner": "d3",
+   "status": "done: d3 batch 56 (Filter::enchantment_cards; ManaExt::discount_per_card_opponents_drew; transform via Effect::TransformSelf with a phyrexian {U/P}; the back's flash is CardDef::grants_flash)"
   },
   {
    "card": "Invasion of Theros // Ephara, Ever-Sheltering",

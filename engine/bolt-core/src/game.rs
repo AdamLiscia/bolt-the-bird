@@ -8101,6 +8101,9 @@ impl Game {
         if f.with_another_aura && self.auras_attached_except(id, None) == 0 {
             return false;
         }
+        if f.enchantment_cards && !self.types_of(id).enchantment {
+            return false;
+        }
         if let Some(m) = f.creature_power_or_toughness_at_most {
             if !(on_stack || self.power(id) <= m || self.toughness(id) <= m) {
                 return false;
@@ -9717,6 +9720,9 @@ impl Game {
             }
             if !creature {
                 n += e.noncreature_spell_discount as usize; // Valeria Richards
+            }
+            if e.discount_per_card_opponents_drew {
+                n += self.cards_drawn_this_turn_by(opponent(p)); // Heliod, the Warped Eclipse
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
                 if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {

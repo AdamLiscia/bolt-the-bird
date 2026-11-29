@@ -2853,6 +2853,28 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![e]);
             },
         ),
+        "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse" => s(
+            &[
+                "When Heliod enters, return target enchantment card that isn't a God from your graveyard to your hand.",
+                "{3}{U/P}: Transform Heliod. Activate only as a sorcery.",
+                "Back: You may cast spells as though they had flash.",
+                "Back: Spells you cast cost {1} less to cast for each card your opponents have drawn this turn.",
+            ],
+            |d, _| {
+                let card = Filter {
+                    enchantment_cards: true,
+                    not_subtype: Some("God"),
+                    ..graveyard_cards(false, Controller::You)
+                };
+                on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+                let n = activated(d, "{3}{U}", false, vec![], vec![Effect::TransformSelf]);
+                d.activated[n].phyrexian = [0, 1, 0, 0, 0];
+                d.activated[n].sorcery = true;
+                let b = d.back.as_mut().expect("Heliod, the Warped Eclipse");
+                b.grants_flash = true;
+                b.mana_ext.discount_per_card_opponents_drew = true;
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3251,4 +3273,6 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Consuming Tide",
     "Gifts Ungiven",
     "Burning-Rune Demon",
+    // Core theme d3, batch 56
+    "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse",
 ];

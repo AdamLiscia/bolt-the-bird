@@ -158,6 +158,8 @@ pub struct Filter {
     /// Aura attached to it"; the Aura spell isn't attached yet, and the state-based check leaves
     /// itself out).
     pub with_another_aura: bool,
+    /// Enchantment cards or permanents only (Heliod, the Radiant Dawn: "target enchantment card").
+    pub enchantment_cards: bool,
 }
 
 impl Filter {
@@ -231,6 +233,7 @@ impl Filter {
         land_cards: false,
         basic_only: false,
         with_another_aura: false,
+        enchantment_cards: false,
     };
 
     pub const CREATURE: Filter = Filter {

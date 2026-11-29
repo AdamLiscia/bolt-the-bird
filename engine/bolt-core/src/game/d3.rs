@@ -643,4 +643,13 @@ impl Game {
         }
         let _ = owner;
     }
+
+    /// The cards `q` has drawn this turn (Heliod, the Warped Eclipse).
+    pub(super) fn cards_drawn_this_turn_by(&self, q: PlayerId) -> usize {
+        let turn = self.turn;
+        self.drawn_this_turn
+            .iter()
+            .filter(|e| e.2 == turn && self.obj(e.0).owner == q)
+            .count()
+    }
 }

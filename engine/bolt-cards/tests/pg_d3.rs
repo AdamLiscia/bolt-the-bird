@@ -6339,3 +6339,30 @@ fn burning_rune_demon_finds_exactly_two_and_the_opponent_picks_one_for_your_hand
     );
     assert_eq!(g.obj(a).zone, Zone::Graveyard);
 }
+
+#[test]
+fn heliod_returns_an_enchantment_transforms_and_discounts_per_opponent_draw() {
+    let mut lands = vec!["Plains"; 4];
+    lands.extend(["Island"; 4]);
+    let mut g = game(&lands);
+    let armor = g.add_card(0, cid("Ethereal Armor"), Zone::Graveyard);
+    let heliod = hand(
+        &mut g,
+        0,
+        "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse",
+    );
+    play(&mut g, heliod, false, &[], &[Action::Target(obj(armor))]);
+    assert_eq!(g.obj(armor).zone, Zone::Hand);
+    act(&mut g, Action::Activate(heliod, 0));
+    resolve_all(&mut g, &[]);
+    assert!(g.obj(heliod).transformed);
+    assert!(g.def_of(heliod).grants_flash, "spells as though they had flash");
+    // Every land is tapped. The opponent drew a card this turn: Sol Ring costs {0}.
+    let ring = hand(&mut g, 0, "Sol Ring");
+    assert!(!g.legal_actions().contains(&Action::Cast(ring)));
+    let drawn = g.players[1].hand[0];
+    let zcc = g.obj(drawn).zcc;
+    let turn = g.turn;
+    g.drawn_this_turn.push((drawn, zcc, turn));
+    assert!(g.legal_actions().contains(&Action::Cast(ring)));
+}
