@@ -435,9 +435,13 @@ pub struct Activated {
     pub sacrifice_other_color: Option<u8>,
     /// With `tap_named_permanent`: how many to tap (The Cabbage Merchant: "Tap two untapped Foods you
     /// control"). The first is named with `Action::ActivateWith`, the rest one at a time with
-    /// `Decision::TapNamedForCost`; 0 or 1: just the one. Without {T} in the cost, the source itself
-    /// may be one of them (Heritage Druid: "Tap three untapped Elves you control").
+    /// `Decision::TapNamedForCost`; 0 or 1: just the one. With `tap_named_includes_source`, the
+    /// source itself may be one of them.
     pub tap_named_count: u8,
+    /// With `tap_named_permanent`: the source itself may be one of the permanents tapped, when the
+    /// card's text allows it (Heritage Druid: "Tap three untapped Elves you control"; Captivating
+    /// Vampire). Default false: the source is excluded.
+    pub tap_named_includes_source: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1513,6 +1517,25 @@ pub struct ManaExt {
     pub evoke_by_pitch: bool,
     /// "Artifacts your opponents control enter tapped." (Manglehorn)
     pub opponents_artifacts_enter_tapped: bool,
+    /// "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana
+    /// cost plus exile N other cards from your graveyard." (Underworld Breach: 3): cast with
+    /// `Action::CastFromGraveyard`, the cards picked first with `Decision::EscapeExile`.
+    pub graveyard_nonland_escape: u8,
+    /// Level up (CR 702.87): level counters are its `Object::kind_counters` (the level-up ability
+    /// is an activated `Effect::KindCounterSelf(1)` at sorcery speed). Its level tiers' base P/T as
+    /// (level needed, power, toughness); a 0 level is no tier (Joraga Treespeaker: 1: 1/2, 5: 1/4).
+    pub level_pt: [(u8, i32, i32); 2],
+    /// Its own `mana` ability works only with at least this many kind counters on it (Joraga
+    /// Treespeaker's "LEVEL 1-4 ... {T}: Add {G}{G}": 1).
+    pub mana_min_kind_counters: u8,
+    /// "[Subtype]s you control have '{T}: Add {G}{G}.'" while this has at least N kind counters
+    /// (Joraga Treespeaker, LEVEL 5+: ("Elf", 5)). One with no mana ability gains it; one whose own
+    /// ability makes only {G} makes {G}{G} instead (a simplification: an Elf with another mana
+    /// ability keeps just its own).
+    pub your_subtype_taps_for_two_green_at: Option<(&'static str, u8)>,
+    /// Spectacle (CR 702.137): `alt_cost` is offered only if an opponent lost life this turn
+    /// (Light Up the Stage: {R}).
+    pub spectacle: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

@@ -526,3 +526,9 @@ def test_sanars_vivid_exile_and_color():
     assert sv._decision_label(dec, "Pick", 0, "Opt") == "Exile (you may cast it this turn): Opt"
     assert label(dec, "No", 0) == "Exile nothing more (shuffle)"
     assert label({"kind": "VividColor"}, "Mode", 3) == "It counts as Red (Sanar)"
+
+
+def test_underworld_breach_picks_the_cards_to_exile_for_escape():
+    dec = {"kind": "EscapeExile", "card": [3, 1], "chosen": [], "need": 3}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Exile (for its escape cost): Opt"
+    assert label(dec, "No", 0) == "Don't cast it"

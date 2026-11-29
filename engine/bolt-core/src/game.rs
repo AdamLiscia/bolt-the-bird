@@ -1670,6 +1670,13 @@ pub enum Decision {
         colors: [bool; 5],
         card: ObjId,
     },
+    /// Underworld Breach's escape cost: `Pick` another card from your graveyard to exile (`need` in
+    /// all, then `card` is cast for its mana cost), or `No` to cancel (nothing is exiled).
+    EscapeExile {
+        card: ObjId,
+        chosen: Vec<ObjId>,
+        need: u8,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -4479,6 +4486,17 @@ impl Game {
         {
             return pt;
         }
+        // Level up (CR 711.2): the highest level tier it has reached.
+        if let Some(&(_, p, t)) = d
+            .mana_ext
+            .level_pt
+            .iter()
+            .rev()
+            .find(|e| e.0 > 0 && o.kind_counters >= e.0 as i32)
+            .filter(|_| o.zone == Zone::Battlefield && !self.lost_abilities(id))
+        {
+            return (p, t);
+        }
         (1..=o.stage as usize)
             .rev()
             .find_map(|s| d.stages[s - 1].base_pt)
@@ -4872,8 +4890,8 @@ impl Game {
         let Some(f) = a.tap_named_permanent else {
             return Vec::new();
         };
-        // Without {T} in the cost, the source can tap itself (Heritage Druid, an Elf).
-        let self_ok = !a.tap;
+        // Heritage Druid, Captivating Vampire: the source may be one of them.
+        let self_ok = a.tap_named_includes_source;
         self.permanents(p)
             .filter(|&c| {
                 (c != id || self_ok) && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c))
@@ -8753,6 +8771,29 @@ impl Game {
                 v.push(Action::CastFromGraveyard(c));
             }
         }
+        // Underworld Breach: each nonland card has escape (its mana cost, plus exiling others).
+        let breach = self.breach_exile_count(p);
+        if breach > 0 && self.players[p].graveyard.len() > breach as usize {
+            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            for &c in &self.players[p].graveyard {
+                let def = self.def_of(c);
+                let timing =
+                    sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                if def.types.land || !def.modes.is_empty() || def.zones.no_mana_cost || !timing {
+                    continue; // no modal spells this way (a known limit)
+                }
+                if let Some(ability) = &def.spell {
+                    if !self.trigger_can_target(&Game::casting(c, p), ability) {
+                        continue;
+                    }
+                }
+                if self.mode_affordable(p, c, CastMode::default())
+                    && !v.contains(&Action::CastFromGraveyard(c))
+                {
+                    v.push(Action::CastFromGraveyard(c));
+                }
+            }
+        }
         // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
             Action::Cast(c)
@@ -9172,8 +9213,9 @@ impl Game {
                         }
                     }
                 }
-                let commander_ok =
-                    !def.alt_cost_needs_commander || self.permanents(p).any(|x| self.is_commander(x));
+                let commander_ok = (!def.alt_cost_needs_commander
+                    || self.permanents(p).any(|x| self.is_commander(x)))
+                    && (!def.mana_ext.spectacle || self.life_lost_this_turn[opponent(p)]);
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
                     let creatures = self
                         .battlefield
@@ -11167,7 +11209,7 @@ impl Game {
                         self.permanents(p)
                             .filter(|_| enough)
                             .filter(|&c| {
-                                (c != id || !a.tap)
+                                (c != id || a.tap_named_includes_source)
                                     && !self.obj(c).tapped
                                     && self.target_ok(&f, p, Target::Object(c))
                             })
@@ -11946,6 +11988,12 @@ impl Game {
             } else {
                 n
             };
+            // Joraga Treespeaker: an Elf's {G} ability is "{T}: Add {G}{G}." instead.
+            let n = if m == ManaSource::of(&[crate::Color::Green]) && self.taps_for_two_green_granted(p, id) {
+                n.max(2)
+            } else {
+                n
+            };
             // Alchemist's Talent: "Treasures you control have '... Add two mana of any one color.'"
             let n = if treasures_two && self.has_subtype(id, "Treasure") {
                 n.max(2)
@@ -12166,6 +12214,9 @@ impl Game {
                 if d.mana_ext.mana_per_kind_counter && self.obj(id).kind_counters <= 0 {
                     return None; // Everflowing Chalice with no charge counters makes no mana
                 }
+                if d.mana.is_some() && self.obj(id).kind_counters < d.mana_ext.mana_min_kind_counters as i32 {
+                    return None; // Joraga Treespeaker below level 1
+                }
                 if d.mana_ext.colors_if_you_control.iter().any(Option::is_some) {
                     // Nimbus Maze: "{T}: Add {W}. Activate only if you control an Island."
                     let mut m = d.mana.unwrap_or_default();
@@ -12237,6 +12288,9 @@ impl Game {
                     })
                 {
                     return Some((id, ManaSource::of(&[crate::Color::Green]))); // Brightcap Badger
+                }
+                if d.mana.is_none() && self.taps_for_two_green_granted(p, id) {
+                    return Some((id, ManaSource::of(&[crate::Color::Green]))); // Joraga Treespeaker
                 }
                 if d.mana.is_none()
                     && self.types_of(id).creature
@@ -12998,6 +13052,22 @@ impl Game {
                     self.graveyard_types_used[p][t as usize] = true;
                 }
                 self.cast(p, c, CastMode::default());
+            }
+            (Pending::Priority(p), Action::CastFromGraveyard(c))
+                if self.breach_exile_count(p) > 0
+                    && self.def_of(c).graveyard_cast_remove_counters == 0
+                    && !self.def_of(c).cast_from_graveyard_finality =>
+            {
+                // Underworld Breach: the player picks the cards to exile, then it's cast.
+                let need = self.breach_exile_count(p);
+                self.ask(
+                    p,
+                    Decision::EscapeExile {
+                        card: c,
+                        chosen: Vec::new(),
+                        need,
+                    },
+                );
             }
             (Pending::Priority(p), Action::CastFromGraveyard(c)) => {
                 self.removal_to_cast = self.def_of(c).graveyard_cast_remove_counters;
@@ -14638,6 +14708,29 @@ impl Game {
         self.players[p].lands_played < drops
     }
 
+    /// How many other cards Underworld Breach's escape exiles for `p` (0: no Breach).
+    fn breach_exile_count(&self, p: PlayerId) -> u8 {
+        self.permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .map(|x| self.def_of(x).mana_ext.graveyard_nonland_escape)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Joraga Treespeaker at level 5+: `id` has "{T}: Add {G}{G}." from a permanent `p` controls.
+    fn taps_for_two_green_granted(&self, p: PlayerId, id: ObjId) -> bool {
+        self.permanents(p).any(|x| {
+            !self.lost_abilities(x)
+                && self
+                    .def_of(x)
+                    .mana_ext
+                    .your_subtype_taps_for_two_green_at
+                    .is_some_and(|(s, lvl)| {
+                        self.obj(x).kind_counters >= lvl as i32 && self.has_subtype(id, s)
+                    })
+        })
+    }
+
     /// The casts open in a free-cast window: spells only, any timing (CR 608.2g); with
     /// `free_casts_lands`, an exiled land too, as a land play on `p`'s turn (CR 305.2, 305.3).
     fn free_cast_actions(&self, p: PlayerId) -> Vec<Action> {
@@ -15857,6 +15950,17 @@ impl Game {
             Decision::ChooseEnterMode { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::Riot { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::PayAnyAmountForTokens { max, .. } => (0..=*max).map(Action::Amount).collect(),
+            Decision::EscapeExile { card, chosen, .. } => {
+                let mut v: Vec<Action> = self.players[p]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|x| x != card && !chosen.contains(x))
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::TapNamedForCost {
                 source, n, chosen, ..
             } => {
@@ -17293,6 +17397,28 @@ impl Game {
                 self.give_priority(active);
             } else if self.resolving.is_some() {
                 self.continue_resolving();
+            }
+            return;
+        }
+        if let Decision::EscapeExile {
+            card,
+            mut chosen,
+            need,
+        } = d.clone()
+        {
+            match a {
+                Action::Pick(x) => {
+                    chosen.push(x);
+                    if chosen.len() < need as usize {
+                        self.ask(p, Decision::EscapeExile { card, chosen, need });
+                    } else {
+                        for c in chosen {
+                            self.move_to(c, Zone::Exile);
+                        }
+                        self.cast(p, card, CastMode::default());
+                    }
+                }
+                _ => self.give_priority(p), // cancelled: nothing was exiled
             }
             return;
         }

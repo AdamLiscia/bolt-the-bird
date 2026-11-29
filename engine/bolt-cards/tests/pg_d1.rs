@@ -5365,3 +5365,113 @@ fn carpet_of_flowers_adds_mana_per_opposing_island_once_each_turn() {
     assert_eq!(pass_to(&mut g, Step::Main2, None, true, 1), 0, "once this turn");
     assert_eq!(pooled(&g, 1), 0);
 }
+
+// ---- Underworld Breach (Kenrith), Joraga Treespeaker (Toski) ----
+
+#[test]
+fn underworld_breach_escapes_a_nonland_card_exiling_three_picked_then_is_sacrificed() {
+    let mut g = table();
+    let breach = put(&mut g, 0, "Underworld Breach");
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    let forest = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    let others: Vec<ObjId> = (0..3)
+        .map(|_| g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard))
+        .collect();
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastFromGraveyard(bolt)));
+    assert!(
+        !legal.contains(&Action::CastFromGraveyard(forest)),
+        "nonland only"
+    );
+    act(&mut g, Action::CastFromGraveyard(bolt));
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::Pick(forest))
+            && !legal.contains(&Action::Pick(bolt))
+            && legal.contains(&Action::No)
+    );
+    act(&mut g, Action::Pick(others[0]));
+    act(&mut g, Action::Pick(forest));
+    act(&mut g, Action::Pick(others[1]));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, 37);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard, "escaped, not exiled");
+    assert!([others[0], forest, others[1]]
+        .iter()
+        .all(|&c| g.obj(c).zone == Zone::Exile));
+    assert_eq!(g.obj(others[2]).zone, Zone::Graveyard, "the one not picked");
+    // Two cards left: not enough for another escape.
+    assert!(!g.legal_actions().contains(&Action::CastFromGraveyard(others[2])));
+    // Cancelled picks exile nothing; then the end step sacrifices it.
+    for _ in 0..3 {
+        g.add_card(0, cid("Brainstorm"), Zone::Graveyard);
+    }
+    act(&mut g, Action::CastFromGraveyard(bolt));
+    act(&mut g, Action::Pick(others[2]));
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(others[2]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    for _ in 0..50 {
+        if g.obj(breach).zone != Zone::Battlefield {
+            break;
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.step, Step::End);
+    assert_eq!(g.obj(breach).zone, Zone::Graveyard, "sacrificed at the end step");
+}
+
+#[test]
+fn joraga_treespeaker_levels_up_for_mana_and_bigger_and_grants_elves_two_green() {
+    let mut g = game(&[
+        "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest",
+    ]);
+    let j = put(&mut g, 0, "Joraga Treespeaker");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    g.start_turn(5, 0);
+    pass_to(&mut g, Step::Main1, None, true, 0);
+    g.manual_mana[0] = true;
+    assert_eq!((g.power(j), g.toughness(j)), (1, 1));
+    assert!(
+        !g.legal_actions().contains(&Action::TapForMana(j, 4)),
+        "level 0: no mana ability"
+    );
+    act(&mut g, Action::Activate(j, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.power(j), g.toughness(j)), (1, 2), "level 1");
+    act(&mut g, Action::TapForMana(elf, 4));
+    assert_eq!(pooled(&g, 4), 1, "Elves get {{G}}{{G}} only at level 5");
+    act(&mut g, Action::TapForMana(j, 4));
+    assert_eq!(pooled(&g, 4), 3, "{{T}}: Add {{G}}{{G}}");
+    // Level 5: three more level-ups this turn, then the next turn's untapped Elves.
+    for _ in 0..4 {
+        act(&mut g, Action::Activate(j, 0));
+        resolve_all(&mut g, &[]);
+    }
+    assert_eq!(g.obj(j).kind_counters, 5);
+    assert_eq!((g.power(j), g.toughness(j)), (1, 4), "level 5");
+    g.start_turn(7, 0);
+    pass_to(&mut g, Step::Main1, None, true, 0);
+    act(&mut g, Action::TapForMana(elf, 4));
+    assert_eq!(pooled(&g, 4), 2, "Elves you control have {{T}}: Add {{G}}{{G}}");
+}
+
+#[test]
+fn light_up_the_stage_costs_r_with_spectacle_and_exiles_two_to_play() {
+    let mut g = game(&["Mountain"]);
+    let c = hand(&mut g, 0, "Light Up the Stage");
+    assert!(
+        !g.legal_actions().contains(&Action::CastAlternative(c)),
+        "no opponent lost life yet"
+    );
+    g.life_lost_this_turn[1] = true;
+    assert!(g.legal_actions().contains(&Action::CastAlternative(c)));
+    let top: Vec<ObjId> = g.players[0].library.iter().rev().take(2).copied().collect();
+    act(&mut g, Action::CastAlternative(c));
+    resolve_all(&mut g, &[]);
+    assert!(top.iter().all(|&x| g.obj(x).zone == Zone::Exile));
+    assert!(
+        g.legal_actions().contains(&Action::PlayLand(top[0])),
+        "a Plains, playable from exile"
+    );
+}

@@ -3557,3 +3557,52 @@ fn tap_two_named_foods_for_mana() {
     );
     assert_eq!(g.players[0].pool.len(), 1);
 }
+
+// ---- d1 batch 51: tap_named_includes_source ----
+
+#[test]
+fn tap_named_permanent_excludes_the_source_unless_the_flag_allows_it() {
+    let cmd = bolt_cards::set("CMD").unwrap();
+    let druid = cmd.index_of("Heritage Druid").unwrap();
+    let elves = cmd.index_of("Llanowar Elves").unwrap();
+    let mut defs: Vec<CardDef> = (*cmd.defs).clone();
+    // Heritage Druid without the flag: it needs three other Elves.
+    let mut plain = defs[druid].clone();
+    plain.name = "Plain Druid".into();
+    plain.activated[0].tap_named_includes_source = false;
+    defs.push(plain);
+    let plain = defs.len() - 1;
+    for (ix, with_flag) in [(druid, true), (plain, false)] {
+        let mut g = Game::empty(Arc::new(defs.clone()), 1, 0);
+        g.auto_pass = false;
+        let d = g.add_card(0, ix, Zone::Battlefield);
+        let a = g.add_card(0, elves, Zone::Battlefield);
+        let b = g.add_card(0, elves, Zone::Battlefield);
+        for p in 0..2 {
+            for _ in 0..5 {
+                g.add_card(p, elves, Zone::Library);
+            }
+        }
+        g.start_turn(3, 0);
+        while g.step != Step::Main1 {
+            g.apply(Action::PassPriority).unwrap();
+        }
+        let legal = g.legal_actions();
+        assert_eq!(
+            legal.contains(&Action::ActivateWith(d, 0, d)),
+            with_flag,
+            "the source as one of three"
+        );
+        assert_eq!(
+            legal.contains(&Action::ActivateWith(d, 0, a)),
+            with_flag,
+            "two others are enough only with it"
+        );
+        let c = g.add_card(0, elves, Zone::Battlefield);
+        let legal = g.legal_actions();
+        assert!([a, b, c]
+            .iter()
+            .all(|&e| legal.contains(&Action::ActivateWith(d, 0, e))));
+        assert_eq!(legal.contains(&Action::ActivateWith(d, 0, d)), with_flag);
+    }
+}

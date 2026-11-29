@@ -2381,6 +2381,7 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "", false, vec![], vec![Effect::AddMana { color: Color::Green, n: 3 }]);
             d.activated[n].tap_named_permanent = Some(Filter { subtype: Some("Elf"), ..YOUR_CREATURE });
             d.activated[n].tap_named_count = 3;
+            d.activated[n].tap_named_includes_source = true;
         }),
         "Lyse Hext" => s(
             &[
@@ -2425,6 +2426,37 @@ pub fn script(name: &str) -> Option<Script> {
                 for when in [When::FirstMainPhaseYourTurn, When::PostcombatMainYourTurn] {
                     may(d, when, vec![], vec![Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn("Island")]);
                 }
+            },
+        ),
+        // ---- d1 core, batch 51: escape for every nonland card in your graveyard; level up ----
+        "Underworld Breach" => s(
+            &[
+                "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard.",
+                "At the beginning of the end step, sacrifice this enchantment.",
+            ],
+            |d, _| {
+                d.mana_ext.graveyard_nonland_escape = 3;
+                on(d, When::EndStep { your_turn_only: false }, vec![], vec![Effect::SacrificeSource]);
+            },
+        ),
+        "Joraga Treespeaker" => s(
+            &["Level up {1}{G}", "LEVEL 1-4", "1/2", "{T}: Add {G}{G}.", "LEVEL 5+", "1/4", "Elves you control have \"{T}: Add {G}{G}.\""],
+            |d, _| {
+                let n = activated(d, "{1}{G}", false, vec![], vec![Effect::KindCounterSelf(1)]);
+                d.activated[n].sorcery = true; // "Level up only as a sorcery."
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                d.mana_amount = 2;
+                d.mana_ext.mana_min_kind_counters = 1;
+                d.mana_ext.level_pt = [(1, 1, 2), (5, 1, 4)];
+                d.mana_ext.your_subtype_taps_for_two_green_at = Some(("Elf", 5));
+            },
+        ),
+        "Light Up the Stage" => s(
+            &["Spectacle {R}", "Exile the top two cards of your library. Until the end of your next turn, you may play those cards."],
+            |d, _| {
+                spell(d, vec![], vec![Effect::ExileTopToPlayAll(2)]);
+                d.alt_cost = Some((ManaCost::parse("{R}").expect("cost"), 0));
+                d.mana_ext.spectacle = true;
             },
         ),
         "Valeria Richards, Precocious" => s(
@@ -2790,4 +2822,7 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Endurance",
     "Manglehorn",
     "Carpet of Flowers",
+    "Underworld Breach",
+    "Joraga Treespeaker",
+    "Light Up the Stage",
 ];
