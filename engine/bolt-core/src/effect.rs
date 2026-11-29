@@ -3407,6 +3407,13 @@ pub enum SearchFor {
     CreatureOrLand,
     /// An enchantment card with mana value at most this (Zur the Enchanter: 3).
     EnchantmentMvAtMost(u32),
+    /// "a basic land card or Gate card" (Open the Gates, Circuitous Route).
+    BasicLandOrGate,
+    /// A card with mana value N or less (Beseech the Queen, resolved from `ManaValueAtMostLands`).
+    ManaValueAtMost(u32),
+    /// "a card with mana value less than or equal to the number of lands you control" (Beseech the
+    /// Queen): counted as the search resolves, into `ManaValueAtMost`.
+    ManaValueAtMostLands,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

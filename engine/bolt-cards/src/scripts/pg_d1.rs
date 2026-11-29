@@ -2857,6 +2857,28 @@ pub fn script(name: &str) -> Option<Script> {
             let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
             spell(d, vec![any], vec![Effect::Destroy(0)]);
         }),
+        // ---- Wave A: tutors and ramp ----
+        "Fabricate" => s(&["Search your library for an artifact card, reveal it, put it into your hand, then shuffle."], |d, _| {
+            spell(d, vec![], vec![search(SearchFor::Artifact, SearchTo::Hand)]);
+        }),
+        "Beseech the Queen" => s(
+            &["Search your library for a card with mana value less than or equal to the number of lands you control, reveal it, put it into your hand, then shuffle."],
+            |d, _| spell(d, vec![], vec![search(SearchFor::ManaValueAtMostLands, SearchTo::Hand)]),
+        ),
+        "Sylvan Scrying" => s(&["Search your library for a land card, reveal it, put it into your hand, then shuffle."], |d, _| {
+            spell(d, vec![], vec![search(SearchFor::Land, SearchTo::Hand)]);
+        }),
+        "Circuitous Route" => s(
+            &["Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let what = SearchFor::BasicLandOrGate;
+                spell(d, vec![], vec![Effect::Search { what, to: SearchTo::Battlefield { tapped: true }, n: 2, kicked_n: None }]);
+            },
+        ),
+        "Open the Gates" => s(
+            &["Search your library for a basic land card or Gate card, reveal it, put it into your hand, then shuffle."],
+            |d, _| spell(d, vec![], vec![search(SearchFor::BasicLandOrGate, SearchTo::Hand)]),
+        ),
         _ => None,
     }
 }
@@ -3188,4 +3210,10 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Magus of the Library",
     "Bedevil",
     "Vindicate",
+    // Wave A, batch 59
+    "Fabricate",
+    "Beseech the Queen",
+    "Sylvan Scrying",
+    "Circuitous Route",
+    "Open the Gates",
 ];

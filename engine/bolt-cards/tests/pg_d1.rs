@@ -6026,3 +6026,74 @@ fn bedevil_and_vindicate_destroy_their_targets() {
     play(&mut g, vindicate, false, &[obj(land)], &[]);
     assert_eq!(g.obj(land).zone, Zone::Graveyard);
 }
+
+// ---- Wave A, batch 59: tutors and ramp ----
+
+#[test]
+fn fabricate_finds_an_artifact() {
+    let mut g = table();
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let f = hand(&mut g, 0, "Fabricate");
+    play(&mut g, f, false, &[], &[Action::Pick(ring)]);
+    assert_eq!(g.obj(ring).zone, Zone::Hand);
+}
+
+#[test]
+fn beseech_the_queen_finds_a_card_with_mana_value_at_most_your_lands() {
+    let mut g = table(); // 25 lands
+    let big = g.add_card(0, cid("Jin-Gitaxias, Core Augur"), Zone::Library); // 10
+    let b = hand(&mut g, 0, "Beseech the Queen");
+    play(&mut g, b, false, &[], &[Action::Pick(big)]);
+    assert_eq!(g.obj(big).zone, Zone::Hand);
+    let mut g = game(&["Swamp", "Swamp", "Swamp", "Swamp", "Swamp", "Swamp"]);
+    let big = g.add_card(0, cid("Jin-Gitaxias, Core Augur"), Zone::Library);
+    let ok = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let b = hand(&mut g, 0, "Beseech the Queen");
+    act(&mut g, Action::Cast(b));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(ok)));
+    assert!(
+        !legal.contains(&Action::Pick(big)),
+        "mana value 10 with six lands"
+    );
+}
+
+#[test]
+fn sylvan_scrying_and_open_the_gates_find_lands() {
+    let mut g = table();
+    let land = g.add_card(0, cid("Shipwreck Marsh"), Zone::Library);
+    let s = hand(&mut g, 0, "Sylvan Scrying");
+    play(&mut g, s, false, &[], &[Action::Pick(land)]);
+    assert_eq!(g.obj(land).zone, Zone::Hand);
+    let mut g = table();
+    let marsh = g.add_card(0, cid("Shipwreck Marsh"), Zone::Library);
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let o = hand(&mut g, 0, "Open the Gates");
+    act(&mut g, Action::Cast(o));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(marsh)),
+        "not basic, not a Gate"
+    );
+    act(&mut g, Action::Pick(forest));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(forest).zone, Zone::Hand);
+}
+
+#[test]
+fn circuitous_route_puts_two_basics_onto_the_battlefield_tapped() {
+    let mut g = table();
+    let a = g.add_card(0, cid("Forest"), Zone::Library);
+    let b = g.add_card(0, cid("Island"), Zone::Library);
+    let c = hand(&mut g, 0, "Circuitous Route");
+    play(&mut g, c, false, &[], &[Action::Pick(a), Action::Pick(b)]);
+    for l in [a, b] {
+        assert_eq!(g.obj(l).zone, Zone::Battlefield);
+        assert!(g.obj(l).tapped);
+    }
+}

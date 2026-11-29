@@ -16152,6 +16152,11 @@ impl Game {
                     }
                     SearchFor::ColorlessCreature => d.types.creature && !d.colors.iter().any(|&c| c),
                     SearchFor::EnchantmentMvAtMost(mv) => d.types.enchantment && d.cost.mana_value() <= mv,
+                    SearchFor::BasicLandOrGate => {
+                        (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Gate")
+                    }
+                    SearchFor::ManaValueAtMost(mv) => d.cost.mana_value() <= mv,
+                    SearchFor::ManaValueAtMostLands => false, // resolved first
                 }
             })
             .collect()
@@ -20846,6 +20851,12 @@ impl Game {
                 let what = match what {
                     SearchFor::CreatureMvAtMostX => SearchFor::CreatureMvAtMost(item.x as u32),
                     SearchFor::GreenCreatureMvAtMostX => SearchFor::ColoredCreatureMvAtMost(4, item.x as u32),
+                    SearchFor::ManaValueAtMostLands => {
+                        let p = item.controller;
+                        SearchFor::ManaValueAtMost(
+                            self.permanents(p).filter(|&x| self.types_of(x).land).count() as u32,
+                        )
+                    }
                     w => w,
                 };
                 let to = match to {
