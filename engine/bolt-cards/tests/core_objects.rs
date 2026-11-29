@@ -2362,3 +2362,25 @@ fn ocelot_pride_does_nothing_without_lifegain() {
     resolve_all(&mut g, &[]);
     assert!(tokens(&g, 0, "Cat").is_empty());
 }
+
+// ---- Olivia and Bruna (DonSpider), batch 29 ----
+
+#[test]
+fn summon_bahamut_destroys_then_mega_flares_by_your_other_permanents() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bahamut = hand(&mut g, 0, "Summon: Bahamut");
+    play(&mut g, bahamut, false, &[], &[Action::Target(obj(ring))]);
+    assert_eq!(
+        g.obj(ring).zone,
+        Zone::Graveyard,
+        "I: destroy up to one nonland permanent"
+    );
+    put(&mut g, 0, "Sol Ring"); // mana value 1; lands are 0
+    g.objects[bahamut.0 as usize].lore = 3;
+    let them = g.players[1].life;
+    to_main1(&mut g, 5, 0);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, them - 1, "IV: Mega Flare");
+    assert_eq!(g.obj(bahamut).zone, Zone::Graveyard, "sacrificed after IV");
+}

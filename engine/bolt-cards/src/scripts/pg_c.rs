@@ -2608,6 +2608,23 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::EndStep { your_turn_only: true }, Condition::YouGainedLifeThisTurn, vec![], vec![cat, Effect::CopyTokensEnteredThisTurnIfBlessing]);
             },
         ),
+        "Summon: Bahamut" => s(
+            &[
+                "I, II — Destroy up to one target nonland permanent.",
+                "III — Draw two cards.",
+                "IV — Mega Flare — This creature deals damage equal to the total mana value of other permanents you control to each opponent.",
+            ],
+            |d, _| {
+                // A Saga creature: d4's lore counters; IV is d4's Mega Flare.
+                let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, controller: Controller::Any, ..Filter::ANY };
+                for n in [1, 2] {
+                    chapter(d, n, up_to(vec![nonland], vec![Effect::Destroy(0)]));
+                }
+                chapter(d, 3, Ability::new(vec![], vec![draw(2)]));
+                let flare = Effect::Subsystem(bolt_core::SubsystemEffect::DamageEachOpponentTotalManaValueOfOthers);
+                chapter(d, 4, Ability::new(vec![], vec![flare]));
+            },
+        ),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -2981,5 +2998,6 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Descendants' Path",
     "Kambal, Profiteering Mayor",
     "Ocelot Pride",
+    "Summon: Bahamut",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

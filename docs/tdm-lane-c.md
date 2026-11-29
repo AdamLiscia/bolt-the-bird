@@ -1334,3 +1334,17 @@ core_objects (96, on an edited Inkshield making two Soldiers for player 1). need
 - Decadent Dragon // Expensive Taste: the Omen/Adventure cast path exists, but the oracle data (idea_next11.json)
   has only the creature face ("Flying, trample", the attack Treasure); the Expensive Taste half isn't in it yet.
   It needs the pool push with its `omen` field, then a script with an "Omen: ..." line and `d.adventure = true`.
+
+## Batch 29 (unbuilt): DonSpider's Olivia and Bruna, from live_missing.json (02d8f10)
+
+tarkir-c fast-forwarded to origin/tarkir efff9c5. Of the 39 cards live_missing lists (Bruna 18, Olivia 21), none
+is scripted on origin/lane-d* or origin/tarkir-*, and only one has its pieces in:
+- Summon: Bahamut (Olivia): a Saga creature (d4's lore counters and final chapter), I and II "up to one"
+  destroy of a nonland permanent, III draw two, IV d4's `DamageEachOpponentTotalManaValueOfOthers`. Test in
+  core_objects (99).
+The other 38 still wait on their owners' pieces; needs_core.json's entries are unchanged (lane C's 2026-11-26
+routing): d1 (additional costs: discard or pay life, discard two, sacrifice an artifact or discard; afflict and
+mana per life lost; convoke from exile; gift), d2 (combat-damage and enter triggers, Blood per damage, Lavinia's
+restrictions), d3 (scaled Aura statics per enchantment/Aura/artifact, Aura-or-Equipment search, protection
+grants, mass "each player chooses" effects, Exhume, Living Death, Burning Inquiry, Change of Fortune, Rakdos
+Charm, Gifts Ungiven), d4 (Heliod's transform, Invasion of Theros's battle).
