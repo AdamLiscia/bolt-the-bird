@@ -5878,3 +5878,72 @@ fn rings_of_brighthearth_may_pay_two_to_copy_a_non_mana_ability() {
     assert_eq!(g.obj(d).zone, Zone::Exile);
     assert_eq!(g.obj(c).zone, Zone::Library, "declined: no copy");
 }
+
+// ---- Wave A lands, batch 57: slow lands, a fast land, cycling lands, Grand Coliseum ----
+
+/// Plays `name` from player 0's hand with `lands` already out; whether it entered tapped.
+fn enters_tapped_with(lands: &[&str], name: &str) -> bool {
+    let mut g = game(lands);
+    let l = hand(&mut g, 0, name);
+    act(&mut g, Action::PlayLand(l));
+    g.obj(l).tapped
+}
+
+#[test]
+fn wave_a_slow_lands_enter_untapped_with_two_other_lands() {
+    for (name, pair) in [
+        ("Dreamroot Cascade", [false, true, false, false, true]),
+        ("Stormcarved Coast", [false, true, false, true, false]),
+        ("Deathcap Glade", [false, false, true, false, true]),
+        ("Shipwreck Marsh", [false, true, true, false, false]),
+        ("Rockfall Vale", [false, false, false, true, true]),
+    ] {
+        assert!(enters_tapped_with(&["Forest"], name), "{name}: one other land");
+        assert!(!enters_tapped_with(&["Forest", "Island"], name), "{name}: two");
+        let mut g = game(&[]);
+        let l = put(&mut g, 0, name);
+        assert_eq!(makes(&g, l), (pair, false), "{name}");
+    }
+}
+
+#[test]
+fn spirebluff_canal_enters_tapped_with_three_other_lands() {
+    assert!(!enters_tapped_with(&["Forest", "Island"], "Spirebluff Canal"));
+    assert!(enters_tapped_with(
+        &["Forest", "Island", "Swamp"],
+        "Spirebluff Canal"
+    ));
+    let mut g = game(&[]);
+    let l = put(&mut g, 0, "Spirebluff Canal");
+    assert_eq!(makes(&g, l), ([false, true, false, true, false], false));
+}
+
+#[test]
+fn grand_coliseum_enters_tapped_and_pains_for_any_color() {
+    assert!(enters_tapped_with(&[], "Grand Coliseum"));
+    let mut g = game(&[]);
+    let l = put(&mut g, 0, "Grand Coliseum");
+    assert_eq!(makes(&g, l), ([true; 5], true));
+    assert!(g.def_of(l).pain_colored);
+}
+
+#[test]
+fn wave_a_cycling_lands_enter_tapped_and_cycle_from_hand() {
+    for (name, colors) in [
+        ("Scattered Groves", [true, false, false, false, true]),
+        ("Raugrin Triome", [true, true, false, true, false]),
+        ("Indatha Triome", [true, false, true, false, true]),
+    ] {
+        assert!(enters_tapped_with(&[], name), "{name}");
+        let mut g = game(&[]);
+        let l = put(&mut g, 0, name);
+        assert_eq!(makes(&g, l), (colors, false), "{name}");
+        let mut g = table();
+        let l = hand(&mut g, 0, name);
+        let n = g.players[0].hand.len();
+        act(&mut g, Action::Activate(l, 0));
+        resolve_all(&mut g, &[]);
+        assert_eq!(g.obj(l).zone, Zone::Graveyard, "{name}: cycled");
+        assert_eq!(g.players[0].hand.len(), n, "{name}: discarded one, drew one");
+    }
+}

@@ -2748,6 +2748,78 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
             },
         ),
+        // ---- Wave A: slow, fast and cycling lands, Grand Coliseum ----
+        "Dreamroot Cascade" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {G} or {U}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Green, Color::Blue]));
+            },
+        ),
+        "Stormcarved Coast" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {U} or {R}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red]));
+            },
+        ),
+        "Deathcap Glade" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {B} or {G}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Black, Color::Green]));
+            },
+        ),
+        "Shipwreck Marsh" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {U} or {B}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black]));
+            },
+        ),
+        "Rockfall Vale" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {R} or {G}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Red, Color::Green]));
+            },
+        ),
+        "Spirebluff Canal" => s(
+            &["This land enters tapped unless you control two or fewer other lands.", "{T}: Add {U} or {R}."],
+            |d, _| {
+                d.enters_tapped_unless_at_most_lands = Some(2);
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red]));
+            },
+        ),
+        "Grand Coliseum" => s(
+            &["This land enters tapped.", "{T}: Add {C}.", "{T}: Add one mana of any color. This land deals 1 damage to you."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::of(&Color::ALL)
+                });
+                d.pain_colored = true;
+            },
+        ),
+        "Scattered Groves" => s(&["This land enters tapped.", "Cycling {2}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Green, Color::White]));
+            let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Raugrin Triome" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red, Color::White]));
+            let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Indatha Triome" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::White, Color::Black, Color::Green]));
+            let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
         _ => None,
     }
 }
@@ -3058,4 +3130,15 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Jin-Gitaxias // The Great Synthesis",
     "Pink Horror",
     "Rings of Brighthearth",
+    // Wave A lands, batch 57
+    "Dreamroot Cascade",
+    "Stormcarved Coast",
+    "Deathcap Glade",
+    "Shipwreck Marsh",
+    "Rockfall Vale",
+    "Spirebluff Canal",
+    "Grand Coliseum",
+    "Scattered Groves",
+    "Raugrin Triome",
+    "Indatha Triome",
 ];
