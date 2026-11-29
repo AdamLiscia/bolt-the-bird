@@ -457,6 +457,9 @@ pub struct Activated {
     pub min_cards_in_hand: u8,
     /// "Activate only if you have exactly N cards in hand." (Magus of the Library: 7; 0: no limit)
     pub exact_cards_in_hand: u8,
+    /// "Activate only if an opponent has N or more poison counters." (Glistening Sphere's
+    /// corrupted: 3; 1v1, the opponent)
+    pub opponent_min_poison: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1556,6 +1559,12 @@ pub struct ManaExt {
     pub unspent_mana_becomes_red: bool,
     /// "[This] has flying and indestructible as long as you have N or more unspent mana." (Ozai: 6)
     pub flying_indestructible_with_unspent_mana: u8,
+    /// "Whenever you tap a permanent for {C}, add an additional {C}." (Forsaken Monument): for a
+    /// permanent whose mana is colorless only.
+    pub colorless_adds_c: bool,
+    /// "This land enters tapped unless you control a legendary green creature." (Argoth, Sanctum of
+    /// Nature)
+    pub enters_tapped_unless_legendary_green_creature: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

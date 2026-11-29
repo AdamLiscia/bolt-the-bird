@@ -11129,6 +11129,7 @@ impl Game {
                     || (self.players[p].hand.len() < a.min_cards_in_hand as usize)
                     || (a.exact_cards_in_hand > 0
                         && self.players[p].hand.len() != a.exact_cards_in_hand as usize)
+                    || (self.players[opponent(p)].poison < a.opponent_min_poison as i32)
                     || (a.min_attackers_this_turn > 0
                         && !(p == self.active
                             && self.attacked_creatures_this_turn.len() >= a.min_attackers_this_turn as usize))
@@ -12164,6 +12165,18 @@ impl Game {
                     nissas,
                 ));
             }
+            // Forsaken Monument: a permanent tapped for {C} adds an additional {C}.
+            if m.colorless && !m.colors.iter().any(|&c| c) {
+                let monuments = self
+                    .permanents(p)
+                    .filter(|&x| self.def_of(x).mana_ext.colorless_adds_c && !self.lost_abilities(x))
+                    .count();
+                let c = ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                };
+                out.extend(std::iter::repeat_n((id, c), monuments));
+            }
         }
         out
     }
@@ -12986,6 +12999,10 @@ impl Game {
             })
             || (e.enters_tapped_unless_legendary_creature
                 && !self.creatures(p).any(|x| x != id && self.types_of(x).legendary))
+            || (e.enters_tapped_unless_legendary_green_creature
+                && !self
+                    .creatures(p)
+                    .any(|x| x != id && self.types_of(x).legendary && self.colors_of(x)[4]))
     }
 
     fn block_actions(&self, p: PlayerId) -> Vec<Action> {
@@ -26885,6 +26902,7 @@ impl Game {
                         .iter()
                         .filter(|&&x| self.def_of(x).types.creature && self.def_of(x).colors[k as usize])
                         .count(),
+                    crate::effect::ManaCount::PlusCountersOnSource => self.obj(src).counters.max(0) as usize,
                 };
                 self.players[p]
                     .pool
@@ -29065,6 +29083,22 @@ impl Game {
                     self.obj_mut(t).tapped = true;
                 }
                 self.fire(item.controller, When::YouGiveGift, None);
+            }
+            Effect::SacrificeCreatureElseSource => {
+                let p = item.controller;
+                let mine: Vec<ObjId> = self
+                    .creatures(p)
+                    .filter(|&c| !self.cant_be_sacrificed(c))
+                    .collect();
+                if mine.len() > 1 {
+                    self.ask(p, Decision::SacrificeCreatures { left: 1 });
+                } else if let Some(&c) = mine.first() {
+                    self.move_to(c, Zone::Graveyard);
+                    self.sacrificed(c, p);
+                } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
+                    self.move_to(src, Zone::Graveyard);
+                    self.sacrificed(src, p);
+                }
             }
             Effect::CopyExtraAbility => {
                 if let Some(n) = item.extra.and_then(|src| self.ability_on_stack(src)) {

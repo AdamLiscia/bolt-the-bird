@@ -2879,6 +2879,81 @@ pub fn script(name: &str) -> Option<Script> {
             &["Search your library for a basic land card or Gate card, reveal it, put it into your hand, then shuffle."],
             |d, _| spell(d, vec![], vec![search(SearchFor::BasicLandOrGate, SearchTo::Hand)]),
         ),
+        // ---- Wave A: evolve and offspring dorks, Monuments, Sphere, Argoth ----
+        "Gyre Sage" => s(
+            &["Evolve", "{T}: Add {G} for each +1/+1 counter on this creature."],
+            |d, _| {
+                let that = Filter { triggering: true, ..CREATURE };
+                on(d, When::AnotherCreatureYouControlEnters, vec![that], vec![Effect::Evolve(0)]);
+                let count = ManaCount::PlusCountersOnSource;
+                activated(d, "", true, vec![], vec![Effect::AddManaPerCount { color: Color::Green, count }]);
+            },
+        ),
+        "Tender Wildguide" => s(
+            &["Offspring {2}", "{T}: Add one mana of any color.", "{T}: Put a +1/+1 counter on this creature."],
+            |d, _| {
+                d.offspring = ManaCost::parse("{2}");
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                activated(d, "", true, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Eldrazi Monument" => s(
+            &[
+                "Creatures you control get +1/+1 and have flying and indestructible.",
+                "At the beginning of your upkeep, sacrifice a creature. If you can't, sacrifice this artifact.",
+            ],
+            |d, _| {
+                static_on(d, Scope::YourCreatures, false, Keywords::FLYING.with(Keywords::INDESTRUCTIBLE));
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::SacrificeCreatureElseSource]);
+            },
+        ),
+        "Forsaken Monument" => s(
+            &[
+                "Colorless creatures you control get +2/+2.",
+                "Whenever you tap a permanent for {C}, add an additional {C}.",
+                "Whenever you cast a colorless spell, you gain 2 life.",
+            ],
+            |d, _| {
+                static_on(d, Scope::OtherYourColorlessCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 2;
+                st.toughness = 2;
+                d.mana_ext.colorless_adds_c = true;
+                on(d, When::YouCastColorless, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+            },
+        ),
+        "Glistening Sphere" => s(
+            &[
+                "This artifact enters tapped.",
+                "When this artifact enters, proliferate.",
+                "{T}: Add one mana of any color.",
+                "Corrupted — {T}: Add three mana of any one color. Activate only if an opponent has three or more poison counters.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::Proliferate]);
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaOneColor(3)]);
+                d.activated[n].opponent_min_poison = 3;
+            },
+        ),
+        "Argoth, Sanctum of Nature" => s(
+            &[
+                "This land enters tapped unless you control a legendary green creature.",
+                "{T}: Add {G}.",
+                "{2}{G}{G}, {T}: Create a 2/2 green Bear creature token, then mill three cards. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                d.mana_ext.enters_tapped_unless_legendary_green_creature = true;
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                let bear = Effect::CreateToken { who: Who::You, def: t.bear, n: 1 };
+                let n = activated(d, "{2}{G}{G}", true, vec![], vec![bear, Effect::Mill { who: Who::You, n: 3 }]);
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -3216,4 +3291,11 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Sylvan Scrying",
     "Circuitous Route",
     "Open the Gates",
+    // Wave A, batch 60
+    "Gyre Sage",
+    "Tender Wildguide",
+    "Eldrazi Monument",
+    "Forsaken Monument",
+    "Glistening Sphere",
+    "Argoth, Sanctum of Nature",
 ];

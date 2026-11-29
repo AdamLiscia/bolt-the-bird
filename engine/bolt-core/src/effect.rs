@@ -3328,6 +3328,9 @@ pub enum Effect {
     /// source in `StackItem::extra`, if you control it; the copy goes on the stack after this
     /// ability finishes resolving, choosing new targets (`Game::pending_copies`).
     CopyExtraAbility,
+    /// "Sacrifice a creature. If you can't, sacrifice this [permanent]." (Eldrazi Monument): the
+    /// creature is the controller's choice (`Decision::SacrificeCreatures`).
+    SacrificeCreatureElseSource,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3341,6 +3344,8 @@ pub enum ManaCount {
     OnBattlefieldSubtype(&'static str),
     /// Creature cards of this color (WUBRG index) in your graveyard (Crypt of Agadeem: black).
     CreatureCardsOfColorInYourGraveyard(u8),
+    /// The +1/+1 counters on the source (Gyre Sage).
+    PlusCountersOnSource,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

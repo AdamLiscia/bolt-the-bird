@@ -6097,3 +6097,95 @@ fn circuitous_route_puts_two_basics_onto_the_battlefield_tapped() {
         assert!(g.obj(l).tapped);
     }
 }
+
+// ---- Wave A, batch 60: Gyre Sage, Tender Wildguide, the Monuments, Glistening Sphere, Argoth ----
+
+#[test]
+fn gyre_sage_evolves_and_taps_for_green_per_counter() {
+    let mut g = game(&["Gyre Sage", "Plains"]);
+    let sage = named(&g, 0, "Gyre Sage");
+    let lions = hand(&mut g, 0, "Savannah Lions"); // 2/1: greater power
+    play(&mut g, lions, false, &[], &[]);
+    assert_eq!(g.obj(sage).counters, 1, "evolved");
+    act(&mut g, Action::Activate(sage, 0));
+    assert_eq!(pooled(&g, 4), 1);
+}
+
+#[test]
+fn tender_wildguide_taps_for_any_color_or_grows() {
+    let mut g = game(&["Tender Wildguide"]);
+    let w = named(&g, 0, "Tender Wildguide");
+    assert!(g.def_of(w).offspring.is_some());
+    assert_eq!(makes(&g, w), ([true; 5], false));
+    act(&mut g, Action::Activate(w, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(w).counters, 1);
+}
+
+#[test]
+fn eldrazi_monument_pumps_and_eats_a_creature_or_itself_each_upkeep() {
+    let mut g = table();
+    let monument = put(&mut g, 0, "Eldrazi Monument");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    assert_eq!((g.power(elves), g.toughness(elves)), (2, 2));
+    let k = g.keywords(elves);
+    assert!(k.has(Keywords::FLYING) && k.has(Keywords::INDESTRUCTIBLE));
+    main_of_turn(&mut g, 5);
+    assert_eq!(
+        g.obj(elves).zone,
+        Zone::Graveyard,
+        "sacrificed despite indestructible"
+    );
+    assert_eq!(g.obj(monument).zone, Zone::Battlefield);
+    main_of_turn(&mut g, 7);
+    assert_eq!(g.obj(monument).zone, Zone::Graveyard, "no creature: itself");
+}
+
+#[test]
+fn forsaken_monument_pumps_colorless_creatures_doubles_c_and_gains_on_colorless_spells() {
+    let mut g = table();
+    let ring = put(&mut g, 0, "Sol Ring");
+    let before = g.mana_sources(0).iter().filter(|&&(x, _)| x == ring).count();
+    put(&mut g, 0, "Forsaken Monument");
+    let after = g.mana_sources(0).iter().filter(|&&(x, _)| x == ring).count();
+    assert_eq!(after, before + 1, "an additional {{C}}");
+    let myr = put(&mut g, 0, "Copper Myr");
+    assert_eq!((g.power(myr), g.toughness(myr)), (3, 3));
+    let life = g.players[0].life;
+    let r = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, r, false, &[], &[]);
+    assert_eq!(g.players[0].life, life + 2);
+}
+
+#[test]
+fn glistening_sphere_enters_tapped_and_its_corrupted_ability_needs_three_poison() {
+    let mut g = table();
+    let s = hand(&mut g, 0, "Glistening Sphere");
+    play(&mut g, s, false, &[], &[]);
+    assert!(g.obj(s).tapped);
+    g.objects[s.0 as usize].tapped = false;
+    assert_eq!(makes(&g, s), ([true; 5], false));
+    assert!(!g.legal_actions().contains(&Action::Activate(s, 0)));
+    g.players[1].poison = 3;
+    assert!(g.legal_actions().contains(&Action::Activate(s, 0)));
+}
+
+#[test]
+fn argoth_enters_untapped_with_a_legendary_green_creature_and_makes_bears() {
+    assert!(
+        enters_tapped_with(&["Gyre Sage"], "Argoth, Sanctum of Nature"),
+        "not legendary"
+    );
+    assert!(!enters_tapped_with(
+        &["Marwyn, the Nurturer"],
+        "Argoth, Sanctum of Nature"
+    ));
+    let mut g = table();
+    let argoth = put(&mut g, 0, "Argoth, Sanctum of Nature");
+    g.objects[argoth.0 as usize].since_turn = 0;
+    let lib = g.players[0].library.len();
+    act(&mut g, Action::Activate(argoth, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Bear").len(), 1);
+    assert_eq!(g.players[0].library.len(), lib - 3);
+}
