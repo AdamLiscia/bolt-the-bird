@@ -154,6 +154,17 @@ pub enum ExtraCost {
     /// 1, {3}; Wild Unraveling: 2, {1}): `Action::Cast` pays the mana, `Action::CastWith` names a
     /// creature you control to put N -1/-1 counters on (to blight N).
     BlightOrPay(u8, ManaCost),
+    /// "As an additional cost to cast this spell, discard a card or pay N life." (Bitter Triumph:
+    /// 3): `Action::Cast` pays the life (with at least that much), `Action::CastWith` names the card
+    /// to discard.
+    DiscardOrPayLife(i32),
+    /// "As an additional cost to cast this spell, sacrifice an artifact or discard a card." (Demand
+    /// Answers): `Action::CastWith` names an artifact you control or a card in your hand.
+    SacrificeArtifactOrDiscard,
+    /// "As an additional cost to cast this spell, discard N cards." (Cathartic Reunion: 2; Sazacap's
+    /// Brew: 1, with its gift): `Action::Cast` (or `CastKicked`, a gift promised), then the player
+    /// picks the cards with `Decision::DiscardCardsForCost` before it's cast.
+    DiscardCards(u8),
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -1537,6 +1548,10 @@ pub struct ManaExt {
     /// Spectacle (CR 702.137): `alt_cost` is offered only if an opponent lost life this turn
     /// (Light Up the Stage: {R}).
     pub spectacle: bool,
+    /// "If you would lose unspent mana, that mana becomes red instead." (Ozai, the Phoenix King)
+    pub unspent_mana_becomes_red: bool,
+    /// "[This] has flying and indestructible as long as you have N or more unspent mana." (Ozai: 6)
+    pub flying_indestructible_with_unspent_mana: u8,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

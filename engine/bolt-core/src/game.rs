@@ -1682,6 +1682,15 @@ pub enum Decision {
     /// Ashling, Rimebound's restricted mana: `Mode(i)` adds `n` mana of color `i` (WUBRG) that only
     /// spells with mana value `min_mv` or greater can spend (`Game::big_spell_color_mana`).
     ManaOfOneColorForBigSpells { source: ObjId, n: u8, min_mv: u8 },
+    /// An additional cost of discarding `need` cards (Cathartic Reunion: 2): `Pick` a card in your
+    /// hand other than `card` (one at a time), then `card` is cast (`kicked`: a gift promised); `No`
+    /// cancels (nothing is discarded).
+    DiscardCardsForCost {
+        card: ObjId,
+        chosen: Vec<ObjId>,
+        need: u8,
+        kicked: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -4112,6 +4121,14 @@ impl Game {
             if t == self.turn && n >= need {
                 k = k.with(Keywords::DOUBLE_STRIKE); // Lyse Hext
             }
+        }
+        let unspent = self.def_of(id).mana_ext.flying_indestructible_with_unspent_mana;
+        if unspent > 0
+            && o.zone == Zone::Battlefield
+            && !self.lost_abilities(id)
+            && self.players[o.controller].pool.len() >= unspent as usize
+        {
+            k = k.with(Keywords::FLYING).with(Keywords::INDESTRUCTIBLE); // Ozai
         }
         if self.has_emblem(id, EmblemKind::VivienAnthem) {
             k = k
@@ -9074,6 +9091,48 @@ impl Game {
                 })
                 .map(|&x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect(),
+            Some(ExtraCost::DiscardOrPayLife(life)) => {
+                // Bitter Triumph: pay the life, or name the card to discard.
+                let mut v = Vec::new();
+                if self.players[p].life >= *life {
+                    v.push((Action::Cast(c), CastMode::default()));
+                }
+                for &x in &self.players[p].hand {
+                    if x != c {
+                        v.push((Action::CastWith(c, x), CastMode::with(x)));
+                    }
+                }
+                v
+            }
+            Some(ExtraCost::SacrificeArtifactOrDiscard) => {
+                // Demand Answers: an artifact to sacrifice or a card to discard, named.
+                let artifacts = self
+                    .permanents(p)
+                    .filter(|&x| self.types_of(x).artifact && !self.cant_be_sacrificed(x));
+                let cards = self.players[p].hand.iter().copied().filter(|&x| x != c);
+                artifacts
+                    .chain(cards)
+                    .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
+                    .collect()
+            }
+            Some(ExtraCost::DiscardCards(n)) => {
+                // Cathartic Reunion: the cards are picked once it's cast (Decision::DiscardCardsForCost).
+                let others = self.players[p].hand.iter().filter(|&&x| x != c).count();
+                if others < *n as usize {
+                    return Vec::new();
+                }
+                let mut v = vec![(Action::Cast(c), CastMode::default())];
+                if def.kicker.is_some() {
+                    v.push((
+                        Action::CastKicked(c),
+                        CastMode {
+                            kicked: true,
+                            ..CastMode::default()
+                        },
+                    ));
+                }
+                v
+            }
             Some(ExtraCost::ForageOrPay(_)) => {
                 // Pay the mana, sacrifice a Food, or exile three graveyard cards (named by the
                 // first one the engine would exile).
@@ -13095,6 +13154,26 @@ impl Game {
                     self.ask(p, Decision::ChooseCreatureType { card: c, options });
                 }
             }
+            (Pending::Priority(p), Action::Cast(c)) if self.discard_cards_cost(c) > 0 => {
+                let need = self.discard_cards_cost(c);
+                let d = Decision::DiscardCardsForCost {
+                    card: c,
+                    chosen: Vec::new(),
+                    need,
+                    kicked: false,
+                };
+                self.ask(p, d);
+            }
+            (Pending::Priority(p), Action::CastKicked(c)) if self.discard_cards_cost(c) > 0 => {
+                let need = self.discard_cards_cost(c);
+                let d = Decision::DiscardCardsForCost {
+                    card: c,
+                    chosen: Vec::new(),
+                    need,
+                    kicked: true,
+                };
+                self.ask(p, d);
+            }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
@@ -14282,6 +14361,14 @@ impl Game {
             Some(ExtraCost::BlightOrPay(n, _)) if !item.flashback => Some(n),
             _ => None,
         };
+        // Bitter Triumph: cast without naming a card, it pays the life.
+        let triumph = match &self.def_of(card).extra_cost {
+            Some(ExtraCost::DiscardOrPayLife(n)) if item.extra.is_none() && !item.flashback => *n,
+            _ => 0,
+        };
+        if triumph > 0 {
+            self.lose_life(p, triumph);
+        }
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
                 self.obj_mut(x).counters -= n as i32;
@@ -14812,6 +14899,14 @@ impl Game {
             self.big_spell_color_mana_now(p)
         } else {
             [0; 5]
+        }
+    }
+
+    /// How many cards `c`'s "discard N cards" additional cost asks for, from the hand (0: none).
+    fn discard_cards_cost(&self, c: ObjId) -> u8 {
+        match self.def_of(c).extra_cost {
+            Some(ExtraCost::DiscardCards(n)) if self.obj(c).zone == Zone::Hand => n,
+            _ => 0,
         }
     }
 
@@ -16062,6 +16157,17 @@ impl Game {
             Decision::ChooseEnterMode { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::Riot { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::PayAnyAmountForTokens { max, .. } => (0..=*max).map(Action::Amount).collect(),
+            Decision::DiscardCardsForCost { card, chosen, .. } => {
+                let mut v: Vec<Action> = self.players[p]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|x| x != card && !chosen.contains(x))
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::EscapeExile { card, chosen, .. } => {
                 let mut v: Vec<Action> = self.players[p]
                     .graveyard
@@ -17510,6 +17616,42 @@ impl Game {
                 self.give_priority(active);
             } else if self.resolving.is_some() {
                 self.continue_resolving();
+            }
+            return;
+        }
+        if let Decision::DiscardCardsForCost {
+            card,
+            mut chosen,
+            need,
+            kicked,
+        } = d.clone()
+        {
+            match a {
+                Action::Pick(x) => {
+                    chosen.push(x);
+                    if chosen.len() < need as usize {
+                        let d = Decision::DiscardCardsForCost {
+                            card,
+                            chosen,
+                            need,
+                            kicked,
+                        };
+                        self.ask(p, d);
+                    } else {
+                        for c in chosen {
+                            self.move_to(c, Zone::Graveyard); // discarded (CR 701.9)
+                        }
+                        self.cast(
+                            p,
+                            card,
+                            CastMode {
+                                kicked,
+                                ..CastMode::default()
+                            },
+                        );
+                    }
+                }
+                _ => self.give_priority(p), // cancelled: nothing was discarded
             }
             return;
         }
@@ -28878,6 +29020,23 @@ impl Game {
             Effect::AddManaOneColor(n) => {
                 self.ask(item.controller, Decision::ManaOfOneColor { source: src, n });
             }
+            Effect::GiftTappedToken(def) => {
+                let opp = opponent(item.controller);
+                let before: Vec<ObjId> = self.permanents(opp).collect();
+                self.create_token(opp, def);
+                let made: Vec<ObjId> = self.permanents(opp).filter(|x| !before.contains(x)).collect();
+                for t in made {
+                    self.obj_mut(t).tapped = true;
+                }
+                self.fire(item.controller, When::YouGiveGift, None);
+            }
+            Effect::AddRedPerOpponentLifeLostThisTurn => {
+                let p = item.controller;
+                let n = self.life_lost_now(opponent(p)).max(0);
+                for _ in 0..n {
+                    self.players[p].pool.push(ManaSource::of(&[crate::Color::Red]));
+                }
+            }
             Effect::AddManaOneColorForBigSpells { n, min_mv } => {
                 self.ask(
                     item.controller,
@@ -30489,8 +30648,19 @@ impl Game {
                     .any(|x| self.def_of(x).unspent_mana_becomes_colorless && !self.lost_abilities(x))
             })
             .collect();
+        // Ozai, the Phoenix King: it becomes red instead (after Kruphix's, which would make it {C}).
+        let ozai: Vec<bool> = (0..2)
+            .map(|q| {
+                self.permanents(q)
+                    .any(|x| self.def_of(x).mana_ext.unspent_mana_becomes_red && !self.lost_abilities(x))
+            })
+            .collect();
         for (q, pl) in self.players.iter_mut().enumerate() {
-            if kruphix[q] {
+            if ozai[q] {
+                for m in pl.pool.iter_mut() {
+                    *m = ManaSource::of(&[crate::Color::Red]);
+                }
+            } else if kruphix[q] {
                 for m in pl.pool.iter_mut() {
                     if !(omnath[q] && Game::is_green_mana(m)) {
                         *m = ManaSource {

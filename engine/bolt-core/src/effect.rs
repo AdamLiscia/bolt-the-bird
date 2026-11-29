@@ -3308,6 +3308,12 @@ pub enum Effect {
         n: u8,
         min_mv: u8,
     },
+    /// "Gift a tapped [token]": the opponent creates `def` tapped (the gift was promised: the spell
+    /// was cast kicked), and "whenever you give a gift" triggers (Sazacap's Brew: a Fish).
+    GiftTappedToken(usize),
+    /// "Add {R} for each 1 life your opponents have lost this turn." (Neheb, the Eternal; 1v1: the
+    /// opponent's `Game::life_lost_now`)
+    AddRedPerOpponentLifeLostThisTurn,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

@@ -5557,3 +5557,113 @@ fn ashling_transforms_for_u_into_mana_only_big_spells_can_spend() {
     assert_eq!(g.players[0].hand.len(), hand_before, "cast, then drew one");
     assert_eq!(g.big_spell_color_mana[0].0, [0; 5], "spent");
 }
+
+// ---- Bruna and Olivia (DonSpider): Bitter Triumph, Cathartic Reunion, Demand Answers, Neheb, Ozai, Sazacap's Brew ----
+
+#[test]
+fn bitter_triumph_pays_3_life_or_discards_a_named_card() {
+    let mut g = table();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let bear = put(&mut g, 1, "Eternal Witness");
+    let a = hand(&mut g, 0, "Bitter Triumph");
+    let b = hand(&mut g, 0, "Bitter Triumph");
+    let card = hand(&mut g, 0, "Brainstorm");
+    play(&mut g, a, false, &[obj(elf)], &[]);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].life, 37, "paid 3 life");
+    assert!(g.legal_actions().contains(&Action::CastWith(b, card)));
+    act(&mut g, Action::CastWith(b, card));
+    act(&mut g, Action::Target(obj(bear)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard, "discarded instead");
+    assert_eq!(g.players[0].life, 37);
+}
+
+#[test]
+fn cathartic_reunion_discards_two_picked_cards_then_draws_three() {
+    let mut g = table();
+    let c = hand(&mut g, 0, "Cathartic Reunion");
+    let x = hand(&mut g, 0, "Brainstorm");
+    let y = hand(&mut g, 0, "Lightning Bolt");
+    let z = hand(&mut g, 0, "Opt");
+    act(&mut g, Action::Cast(c));
+    assert!(g.legal_actions().contains(&Action::No), "can cancel");
+    act(&mut g, Action::Pick(x));
+    act(&mut g, Action::Pick(z));
+    let n = g.players[0].hand.len();
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    assert_eq!(g.obj(z).zone, Zone::Graveyard);
+    assert_eq!(g.obj(y).zone, Zone::Hand, "not picked");
+    assert_eq!(g.players[0].hand.len(), n + 3);
+}
+
+#[test]
+fn demand_answers_sacrifices_an_artifact_or_discards_to_draw_two() {
+    let mut g = table();
+    let ring = put(&mut g, 0, "Sol Ring");
+    let c = hand(&mut g, 0, "Demand Answers");
+    let card = hand(&mut g, 0, "Brainstorm");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastWith(c, ring)) && legal.contains(&Action::CastWith(c, card)));
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::CastWith(c, ring));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard, "sacrificed");
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2);
+}
+
+#[test]
+fn neheb_adds_red_for_the_life_the_opponent_lost_this_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Neheb, the Eternal");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, 37);
+    pass_to(&mut g, Step::Main2, None, true, 0);
+    assert_eq!(pooled(&g, 3), 3, "three red");
+}
+
+#[test]
+fn ozai_keeps_unspent_mana_as_red_and_flies_with_six() {
+    let mut g = table();
+    let ozai = put(&mut g, 0, "Ozai, the Phoenix King");
+    g.manual_mana[0] = true;
+    let lands: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.def_of(x).name == "Forest")
+        .collect();
+    for &l in &lands[..5] {
+        act(&mut g, Action::TapForMana(l, 4));
+    }
+    assert!(!g.keywords(ozai).has(Keywords::FLYING), "five");
+    let island = g.permanents(0).find(|&x| g.def_of(x).name == "Island").unwrap();
+    act(&mut g, Action::TapForMana(island, 1));
+    assert!(g.keywords(ozai).has(Keywords::FLYING) && g.keywords(ozai).has(Keywords::INDESTRUCTIBLE));
+    while g.step == Step::Main1 {
+        act(&mut g, Action::PassPriority); // on to combat: the pool would empty
+    }
+    assert_eq!(pooled(&g, 3), 6, "all of it, red");
+    assert!(g.keywords(ozai).has(Keywords::FLYING));
+}
+
+#[test]
+fn sazacaps_brew_promised_gifts_a_tapped_fish_and_pumps() {
+    let mut g = table();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let brew = hand(&mut g, 0, "Sazacap's Brew");
+    let card = hand(&mut g, 0, "Brainstorm");
+    act(&mut g, Action::CastKicked(brew));
+    act(&mut g, Action::Pick(card));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::Target(obj(elf)));
+    let n = g.players[0].hand.len();
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard, "discarded");
+    assert_eq!(g.players[0].hand.len(), n + 2);
+    let fish = tokens(&g, 1, "Fish");
+    assert_eq!(fish.len(), 1);
+    assert!(g.obj(fish[0]).tapped, "a tapped Fish");
+    assert_eq!(g.power(elf), 3);
+}

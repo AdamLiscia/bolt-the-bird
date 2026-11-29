@@ -2481,6 +2481,73 @@ pub fn script(name: &str) -> Option<Script> {
                 on(b, When::FirstMainPhaseYourTurn, vec![], vec![pay_r, Effect::TransformSelf]);
             },
         ),
+        // ---- d1 core, batch 54 (Bruna, Olivia): discard-or-life, sacrifice-or-discard and discard-N costs ----
+        "Bitter Triumph" => s(
+            &["As an additional cost to cast this spell, discard a card or pay 3 life.", "Destroy target creature or planeswalker."],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::DiscardOrPayLife(3));
+                spell(d, vec![Filter { players: false, ..Filter::ANY }], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Cathartic Reunion" => s(
+            &["As an additional cost to cast this spell, discard two cards.", "Draw three cards."],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::DiscardCards(2));
+                spell(d, vec![], vec![draw(3)]);
+            },
+        ),
+        "Demand Answers" => s(
+            &["As an additional cost to cast this spell, sacrifice an artifact or discard a card.", "Draw two cards."],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::SacrificeArtifactOrDiscard);
+                spell(d, vec![], vec![draw(2)]);
+            },
+        ),
+        "Neheb, the Eternal" => s(
+            &[
+                "Afflict 3",
+                "At the beginning of each of your postcombat main phases, add {R} for each 1 life your opponents have lost this turn.",
+            ],
+            |d, _| {
+                // Afflict 3 (CR 702.130): "Whenever this creature becomes blocked, defending player loses 3 life."
+                on(d, When::BecomesBlocked, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 3 }]);
+                on(d, When::PostcombatMainYourTurn, vec![], vec![Effect::AddRedPerOpponentLifeLostThisTurn]);
+            },
+        ),
+        "Ozai, the Phoenix King" => s(
+            &[
+                "Trample, firebending 4, haste",
+                "If you would lose unspent mana, that mana becomes red instead.",
+                "Ozai has flying and indestructible as long as you have six or more unspent mana.",
+            ],
+            |d, _| {
+                // Firebending 4: "Whenever this creature attacks, add {R}{R}{R}{R}. This mana lasts
+                // until end of combat." Ozai's own replacement keeps it (as red) past combat anyway.
+                on(d, When::Attacks, vec![], vec![Effect::AddMana { color: Color::Red, n: 4 }]);
+                d.mana_ext.unspent_mana_becomes_red = true;
+                d.mana_ext.flying_indestructible_with_unspent_mana = 6;
+            },
+        ),
+        "Sazacap's Brew" => s(
+            &[
+                "Gift a tapped Fish",
+                "As an additional cost to cast this spell, discard a card.",
+                "Target player draws two cards. If the gift was promised, target creature you control gets +2/+0 until end of turn.",
+            ],
+            |d, t| {
+                d.kicker = Some(ManaCost::default()); // the gift is promised: cast kicked
+                d.extra_cost = Some(ExtraCost::DiscardCards(1));
+                spell(d, vec![Filter::PLAYER], vec![Effect::Draw { who: Who::TargetPlayer(0), n: 2 }]);
+                d.kicked_spell = Some(Ability::new(
+                    vec![Filter::PLAYER, YOUR_CREATURE],
+                    vec![
+                        Effect::GiftTappedToken(t.fish),
+                        Effect::Draw { who: Who::TargetPlayer(0), n: 2 },
+                        Effect::Pump { slot: 1, power: 2, toughness: 0 },
+                    ],
+                ));
+            },
+        ),
         "Valeria Richards, Precocious" => s(
             &["Noncreature spells you cast cost {1} less to cast.", "Whenever you cast your first noncreature spell each turn, draw a card."],
             |d, _| {
@@ -2848,4 +2915,10 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Joraga Treespeaker",
     "Light Up the Stage",
     "Ashling, Rekindled // Ashling, Rimebound",
+    "Bitter Triumph",
+    "Cathartic Reunion",
+    "Demand Answers",
+    "Neheb, the Eternal",
+    "Ozai, the Phoenix King",
+    "Sazacap's Brew",
 ];

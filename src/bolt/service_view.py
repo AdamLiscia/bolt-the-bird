@@ -237,6 +237,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SacrificeNontokenCreatureOrPlaneswalker": "Sacrifice"}.get(d)
         verb = verb or {"VividExile": "Exile (you may cast it this turn):"}.get(d)
         verb = verb or {"EscapeExile": "Exile (for its escape cost):"}.get(d)
+        verb = verb or {"DiscardCardsForCost": "Discard (for its cost):"}.get(d)
         verb = verb or {"SacrificeNontokenArtifact": "Sacrifice", "ExileThreeForFood": "Exile (three for a Food):"}.get(d)  # fmt: skip
         verb = verb or {"SylvanPick": "Choose (pay 4 life or put it back):"}.get(d)
         verb = verb or {"CrewTap": "Also tap (to crew or saddle):"}.get(d)
@@ -387,7 +388,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "GenesisPick": "Done choosing", "EnterAsCopy": "Don't copy anything",
                 "MaySacrificeLand": "Don't sacrifice", "MaySacrificeArtifactOrCreature": "Don't sacrifice",
                 "NameCardInLibrary": "Name a card that isn't in your library",
-                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it"}.get(d)  # fmt: skip
+                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it"}.get(d)  # fmt: skip
     return None
 
 

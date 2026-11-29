@@ -537,3 +537,9 @@ def test_underworld_breach_picks_the_cards_to_exile_for_escape():
 def test_ashling_rimebound_adds_mana_only_big_spells_can_spend():
     dec = {"kind": "ManaOfOneColorForBigSpells", "source": [3, 1], "n": 2, "min_mv": 4}
     assert label(dec, "Mode", 1) == "Add 2 blue mana (only for spells with mana value 4+)"
+
+
+def test_cathartic_reunion_picks_the_cards_to_discard():
+    dec = {"kind": "DiscardCardsForCost", "card": [3, 1], "chosen": [], "need": 2, "kicked": False}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Discard (for its cost): Opt"
+    assert label(dec, "No", 0) == "Don't cast it"
