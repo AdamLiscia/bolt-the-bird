@@ -2327,6 +2327,14 @@ pub struct Game {
     pub spells_cast_last_turn: [u32; 2],
     /// Modes chosen for a `modes_once_ever` trigger: (source, its zone-change count, mode).
     pub modes_chosen_ever: Vec<(ObjId, u32, u8)>,
+    /// Delayed "return it to the battlefield under your control at the beginning of the next end
+    /// step" (CR 603.7): (card, zcc, the new controller).
+    pub delayed_returns_yours: Vec<(ObjId, u32, PlayerId)>,
+    /// Control until the end of a player's next turn: (permanent, zcc, controller before, the
+    /// player, the turn it began). Ends at the end of a later turn of that player.
+    pub control_until_your_next_turn: Vec<(ObjId, u32, PlayerId, PlayerId, u32)>,
+    /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
+    pub discarded_turn: [(u32, u32); 2],
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2686,6 +2694,9 @@ impl Game {
             fail_next_payment: false,
             spells_cast_last_turn: [0; 2],
             modes_chosen_ever: Vec::new(),
+            delayed_returns_yours: Vec::new(),
+            control_until_your_next_turn: Vec::new(),
+            discarded_turn: [(0, 0); 2],
         }
     }
 
@@ -2825,6 +2836,24 @@ impl Game {
                 .iter()
                 .any(|&(s, t, k)| s == source && t == self.turn && k == m))
             || self.mode_chosen_ever(source, m)
+    }
+
+    /// Treasure Nabber: an artifact was tapped for mana; its controller's opponent's "whenever an
+    /// opponent taps an artifact for mana" triggers, with the artifact as the triggering object.
+    fn fire_opponent_taps_artifact_for_mana(&mut self, id: ObjId) {
+        if !self.types_of(id).artifact || self.obj(id).zone != Zone::Battlefield {
+            return;
+        }
+        let before = self.triggered.len();
+        self.fire(
+            opponent(self.obj(id).controller),
+            When::OpponentTapsArtifactForMana,
+            None,
+        );
+        self.fill_triggering(before, id);
+        for t in &mut self.triggered[before..] {
+            t.extra = Some(id);
+        }
     }
 
     /// Henrika Domnathi: whether `source`'s "hasn't been chosen" modal trigger has used mode `m`
@@ -3674,6 +3703,7 @@ impl Game {
                                     && self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id))
                             }
                             Scope::YourCreatures => mine && creature,
+                            Scope::YourCreatureTokens => mine && creature && self.is_token(id),
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
@@ -5711,6 +5741,7 @@ impl Game {
             for (n, w) in whens.into_iter().enumerate() {
                 let once = match w {
                     When::OneOrMoreTokensYouControlEnter if !opponents => false,
+                    When::OneOrMoreTokensYouControlEnterOnceEachTurn if !opponents => true,
                     When::OneOrMoreTokensOpponentsControlEnter { once_each_turn } if opponents => {
                         once_each_turn
                     }
@@ -6434,6 +6465,8 @@ impl Game {
             // A card going from hand to graveyard was discarded (CR 701.9).
             let owner = self.obj(id).owner;
             let now = self.obj(id).zcc;
+            let (t, n) = self.discarded_turn[owner];
+            self.discarded_turn[owner] = (self.turn, if t == self.turn { n + 1 } else { 1 });
             let before = self.triggered.len();
             self.fire(opponent(owner), When::OpponentDiscards, None);
             for t in &mut self.triggered[before..] {
@@ -7956,6 +7989,7 @@ impl Game {
                         && (!f.noncreature_nonland || (!d.types.creature && !d.types.land))
                         && (!f.creature_or_land || d.types.creature || d.types.land)
                         && (!f.put_there_this_turn || o.graveyard_turn == self.turn)
+                        && (!f.nonlegendary || !d.types.legendary)
                         && f.max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
                         && (!f.nonland_cards || !d.types.land);
@@ -10069,6 +10103,7 @@ impl Game {
             self.land_tapped_for_mana(p, id);
             if first_unit {
                 self.fire_source(id, When::TappedForMana);
+                self.fire_opponent_taps_artifact_for_mana(id);
             }
             if self.def_of(id).mana_taps_creature {
                 if let Some(c) = self.relic_partner(p, exclude) {
@@ -10257,6 +10292,7 @@ impl Game {
         let before = self.triggered.len();
         self.fire_source(id, When::TappedForMana);
         let tapped_trigger = self.triggered.len() > before;
+        self.fire_opponent_taps_artifact_for_mana(id);
         if self.def_of(id).mana_taps_creature {
             if let Some(partner) = self.relic_partner(p, None) {
                 self.become_tapped(partner);
@@ -10690,7 +10726,20 @@ impl Game {
                     ..Game::casting(id, p)
                 };
                 let affordable = *cost == crate::card::LOYALTY_MINUS_X || o.loyalty + cost >= 0;
-                if affordable && self.trigger_can_target(&item, ability) {
+                // A −X ability whose target depends on X (Liliana, Defiant Necromancer: "mana value
+                // X"): legal if some X up to the loyalty has a target.
+                let targetable = if *cost == crate::card::LOYALTY_MINUS_X {
+                    (0..=o.loyalty.clamp(0, 255)).any(|x| {
+                        let with_x = StackItem {
+                            x: x as u8,
+                            ..item.clone()
+                        };
+                        self.trigger_can_target(&with_x, ability)
+                    })
+                } else {
+                    self.trigger_can_target(&item, ability)
+                };
+                if affordable && targetable {
                     v.push(Action::Loyalty(id, n));
                 }
             }
@@ -25939,6 +25988,47 @@ impl Game {
                     });
                 }
             }
+            Effect::DrawPerCardYouDiscardedThisTurn => {
+                let p = item.controller;
+                let (t, n) = self.discarded_turn[p];
+                if t == self.turn && n > 0 {
+                    self.draws_with_dredge(vec![(p, n)], false);
+                }
+            }
+            Effect::StopUnlessSourceTransformed => {
+                let o = self.obj(src);
+                if !(o.zone == Zone::Battlefield && o.transformed) {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
+            }
+            Effect::ReturnSlotAtNextEndStepUnderYourControl(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let o = self.obj(c);
+                    if matches!(o.zone, Zone::Graveyard | Zone::Exile) && !self.is_token(c) {
+                        self.delayed_returns_yours.push((c, o.zcc, item.controller));
+                    }
+                }
+            }
+            Effect::TokenCopyOfTarget(slot) => {
+                if let Some(of) = Game::slot_object(item, legal, slot) {
+                    for _ in 0..self.token_doubling(item.controller) {
+                        self.token_copy_of(item.controller, of);
+                    }
+                }
+            }
+            Effect::GainControlUntilEndOfYourNextTurn(n) => {
+                if let Some(id) = Game::slot_object(item, legal, n) {
+                    let (before, zcc) = (self.obj(id).controller, self.obj(id).zcc);
+                    if before != item.controller && self.obj(id).zone == Zone::Battlefield {
+                        let turn = self.turn;
+                        self.control_until_your_next_turn
+                            .push((id, zcc, before, item.controller, turn));
+                        let o = self.obj_mut(id);
+                        o.controller = item.controller;
+                        o.since_turn = turn; // CR 302.6
+                    }
+                }
+            }
             Effect::PumpXMinusX(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let zcc = self.obj(id).zcc;
@@ -30553,6 +30643,16 @@ impl Game {
                         self.counters_placed(owner, n);
                     }
                 }
+                // Liliana's emblem: under the ability's controller's control.
+                for (c, zcc, p) in std::mem::take(&mut self.delayed_returns_yours) {
+                    let o = self.obj(c);
+                    if o.zcc == zcc && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
+                        self.move_to(c, Zone::Battlefield);
+                        if self.obj(c).zone == Zone::Battlefield {
+                            self.obj_mut(c).controller = p;
+                        }
+                    }
+                }
                 // Golden Argosy: its crewers come back tapped.
                 for (c, zcc) in std::mem::take(&mut self.delayed_returns_tapped) {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Exile {
@@ -30759,6 +30859,18 @@ impl Game {
                 if self.obj(id).printed_def == Some(before) {
                     self.obj_mut(id).printed_def = None;
                 }
+            }
+        }
+        let (active, turn) = (self.active, self.turn);
+        let (done, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.control_until_your_next_turn)
+            .into_iter()
+            .partition(|&(_, _, _, p, t)| p == active && turn > t);
+        self.control_until_your_next_turn = keep;
+        for (id, zcc, before, _, _) in done {
+            if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
+                let o = self.obj_mut(id);
+                o.controller = before;
+                o.since_turn = turn;
             }
         }
         for (id, zcc, before) in std::mem::take(&mut self.control_until_eot) {

@@ -96,6 +96,82 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(b, "{1}{B}{B}", false, vec![], vec![Effect::PumpYoursWithAnyKeyword { keywords: any, power: 1, toughness: 0 }]);
             },
         ),
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer" => s(
+            &[
+                "Whenever another nontoken creature you control dies, exile Liliana, Heretical Healer, then return her to the battlefield transformed under her owner's control. If you do, create a 2/2 black Zombie creature token.",
+                "Back: +2: Each player discards a card.",
+                "Back: \u{2212}X: Return target nonlegendary creature card with mana value X from your graveyard to the battlefield.",
+                "Back: \u{2212}8: You get an emblem with \"Whenever a creature dies, return it to the battlefield under your control at the beginning of the next end step.\"",
+            ],
+            |d, t| {
+                // Trigger 0 on both faces: the emblem's ability (it reads the card's current face).
+                let it = Filter { triggering: true, ..graveyard_cards(true, Controller::Any) };
+                let back = vec![Effect::ReturnSlotAtNextEndStepUnderYourControl(0)];
+                on(d, When::Never, vec![it], back.clone());
+                let flip = vec![
+                    Effect::ExileSelfReturn { transformed: true },
+                    Effect::StopUnlessSourceTransformed,
+                    Effect::CreateToken { who: Who::You, def: t.zombie, n: 1 },
+                ];
+                on(d, When::AnotherNontokenCreatureYouControlDies, vec![], flip);
+                let b = d.back.as_mut().expect("Liliana, Defiant Necromancer");
+                on(b, When::Never, vec![it], back);
+                let each_discards = [Who::You, Who::EachOpponent].map(|who| Effect::Discard { who, n: 1 });
+                loyalty(b, 2, Ability::new(vec![], each_discards.to_vec()));
+                let x_card = Filter { nonlegendary: true, mana_value_is_x: true, ..graveyard_cards(true, Controller::You) };
+                loyalty(b, bolt_core::card::LOYALTY_MINUS_X, Ability::new(vec![x_card], vec![Effect::Reanimate(0)]));
+                let emblem = EmblemKind::Triggered { when: When::AnotherCreatureDiesIt, trigger: 0 };
+                loyalty(b, -8, Ability::new(vec![], vec![Effect::Emblem(emblem)]));
+            },
+        ),
+        "Caretaker's Talent" => s(
+            &[
+                "Whenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.",
+                "{W}: Level 2",
+                "When this Class becomes level 2, create a token that's a copy of target token you control.",
+                "{3}{W}: Level 3",
+                "Creature tokens you control get +2/+2.",
+            ],
+            |d, _| {
+                on(d, When::OneOrMoreTokensYouControlEnterOnceEachTurn, vec![], vec![draw(1)]);
+                let n = activated(d, "{W}", false, vec![], vec![Effect::ClassLevelUp(2)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 2;
+                let token = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    tokens_only: true,
+                    ..Filter::ANY
+                };
+                on(d, When::ClassBecomesLevel(2), vec![token.controlled_by(Controller::You)], vec![Effect::TokenCopyOfTarget(0)]);
+                let n = activated(d, "{3}{W}", false, vec![], vec![Effect::ClassLevelUp(3)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 3;
+                static_on(d, Scope::YourCreatureTokens, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("the static");
+                (st.power, st.toughness) = (2, 2);
+                st.condition = Some(StaticCondition::ClassLevelAtLeast(3));
+            },
+        ),
+        "Treasure Nabber" => s(
+            &["Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn."],
+            |d, _| {
+                let that = Filter {
+                    triggering: true,
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    artifacts: true,
+                    ..Filter::ANY
+                };
+                on(d, When::OpponentTapsArtifactForMana, vec![that], vec![Effect::GainControlUntilEndOfYourNextTurn(0)]);
+            },
+        ),
+        "Change of Fortune" => s(&["Discard your hand, then draw a card for each card you've discarded this turn."], |d, _| {
+            spell(d, vec![], vec![Effect::YouDiscardHand, Effect::DrawPerCardYouDiscardedThisTurn]);
+        }),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -2774,4 +2850,8 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Rise of the Dread Marn",
     "Grim Hireling",
     "Henrika Domnathi // Henrika, Infernal Seer",
+    "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+    "Caretaker's Talent",
+    "Treasure Nabber",
+    "Change of Fortune",
 ];

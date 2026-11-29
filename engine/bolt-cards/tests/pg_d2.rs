@@ -5334,3 +5334,168 @@ fn henrika_chooses_each_mode_once_then_transforms() {
     assert_eq!(g.power(angel), 5, "flying");
     assert_eq!(g.power(lions), 2, "none of the three");
 }
+
+// ---- round 8, batch 2: Liliana, Caretaker's Talent, Treasure Nabber ----
+
+#[test]
+fn liliana_flips_when_another_nontoken_creature_dies_and_makes_a_zombie() {
+    let mut g = table();
+    let l = put(
+        &mut g,
+        0,
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+    );
+    let tok = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    g.objects[tok.0 as usize].copy_token = true;
+    bolt_hit(&mut g, Target::Object(tok));
+    assert!(!g.obj(l).transformed, "a token isn't nontoken");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    bolt_hit(&mut g, Target::Object(lions));
+    assert_eq!(g.obj(l).zone, Zone::Battlefield);
+    assert!(g.obj(l).transformed);
+    assert_eq!(g.def_of(l).name, "Liliana, Defiant Necromancer");
+    assert_eq!(g.obj(l).loyalty, 3);
+    let z = tokens(&g, 0, "Zombie");
+    assert_eq!(z.len(), 1);
+    assert_eq!((g.power(z[0]), g.toughness(z[0])), (2, 2));
+}
+
+fn liliana_walker(g: &mut Game) -> ObjId {
+    let l = put(g, 0, "Liliana, Heretical Healer // Liliana, Defiant Necromancer");
+    g.objects[l.0 as usize].transformed = true;
+    g.objects[l.0 as usize].loyalty = 3;
+    l
+}
+
+#[test]
+fn liliana_defiant_necromancer_plus_two_makes_each_player_discard() {
+    let mut g = table();
+    let l = liliana_walker(&mut g);
+    let (a, b) = (g.players[0].hand.len(), g.players[1].hand.len());
+    act(&mut g, Action::Loyalty(l, 0));
+    for _ in 0..20 {
+        if matches!(g.pending, Pending::Decide(_)) {
+            let a0 = g.legal_actions()[0];
+            act(&mut g, a0);
+        } else if !g.items.is_empty() {
+            act(&mut g, Action::PassPriority);
+        } else {
+            break;
+        }
+    }
+    assert_eq!(g.obj(l).loyalty, 5);
+    assert_eq!(g.players[0].hand.len(), a - 1);
+    assert_eq!(g.players[1].hand.len(), b - 1);
+}
+
+#[test]
+fn liliana_minus_x_returns_a_nonlegendary_creature_with_mana_value_x() {
+    let mut g = table();
+    let l = liliana_walker(&mut g);
+    let elder = g.add_card(0, cid("Sakura-Tribe Elder"), Zone::Graveyard);
+    let giada = g.add_card(0, cid("Giada, Font of Hope"), Zone::Graveyard);
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    act(&mut g, Action::Loyalty(l, 1));
+    act(&mut g, Action::Amount(2));
+    assert!(has(&g, Action::Target(Target::Object(elder))));
+    assert!(!has(&g, Action::Target(Target::Object(giada))), "legendary");
+    assert!(!has(&g, Action::Target(Target::Object(lions))), "mana value 1");
+    act(&mut g, Action::Target(Target::Object(elder)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elder).zone, Zone::Battlefield);
+    assert_eq!(g.obj(l).loyalty, 1);
+}
+
+#[test]
+fn liliana_emblem_returns_each_dead_creature_under_your_control() {
+    let mut g = table();
+    let l = liliana_walker(&mut g);
+    g.objects[l.0 as usize].loyalty = 8;
+    act(&mut g, Action::Loyalty(l, 2));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard, "0 loyalty");
+    let theirs = put(&mut g, 1, "Savannah Lions");
+    bolt_hit(&mut g, Target::Object(theirs));
+    assert!(in_graveyard(&g, 1, theirs));
+    to_end_step(&mut g);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).controller, 0, "under your control");
+}
+
+#[test]
+fn caretakers_talent_draws_once_a_turn_copies_a_token_and_pumps_tokens() {
+    let mut g = table();
+    let class = put(&mut g, 0, "Caretaker's Talent");
+    put(&mut g, 0, "Young Pyromancer");
+    let n = g.players[0].hand.len();
+    bolt_hit(&mut g, Target::Player(1));
+    bolt_hit(&mut g, Target::Player(1));
+    let elementals = tokens(&g, 0, "Elemental");
+    assert_eq!(elementals.len(), 2);
+    assert_eq!(g.players[0].hand.len(), n + 1, "only once each turn");
+    act(&mut g, Action::Activate(class, 0));
+    act(&mut g, Action::PassPriority);
+    for _ in 0..10 {
+        match g.pending {
+            Pending::ChooseTarget(_) => act(&mut g, Action::Target(Target::Object(elementals[0]))),
+            _ if g.items.is_empty() => break,
+            _ => act(&mut g, Action::PassPriority),
+        };
+    }
+    assert_eq!(g.class_level(class), 2);
+    assert_eq!(tokens(&g, 0, "Elemental").len(), 3, "a copy");
+    assert_eq!(g.players[0].hand.len(), n + 1, "still once this turn");
+    assert_eq!(g.power(elementals[0]), 1);
+    to_step(&mut g, 5, 0, Step::Main1);
+    act(&mut g, Action::Activate(class, 1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.class_level(class), 3);
+    assert_eq!((g.power(elementals[0]), g.toughness(elementals[0])), (3, 3));
+}
+
+#[test]
+fn treasure_nabber_takes_a_tapped_artifact_until_the_end_of_its_controllers_next_turn() {
+    let mut g = game(&["Sol Ring"]);
+    let ring = g.permanents(0).find(|&x| g.def_of(x).name == "Sol Ring").unwrap();
+    put(&mut g, 1, "Treasure Nabber");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    play(&mut g, stone, false, &[], &[]);
+    assert_eq!(g.obj(stone).zone, Zone::Battlefield, "paid with Sol Ring");
+    assert_eq!(g.obj(ring).controller, 1, "the Nabber's controller takes it");
+    to_step(&mut g, 4, 1, Step::End);
+    assert_eq!(
+        g.obj(ring).controller,
+        1,
+        "through the end of the opponent's next turn"
+    );
+    // Through turn 4's cleanup into player 0's turn 5.
+    while !(g.active == 0 && g.step == Step::Main1) {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            legal[0]
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(ring).controller, 0, "back after that turn");
+}
+
+#[test]
+fn change_of_fortune_draws_for_every_card_discarded_this_turn() {
+    let mut g = table();
+    let lib = g.players[0].library.len();
+    let held = g.players[0].hand.clone();
+    let cof = hand(&mut g, 0, "Change of Fortune");
+    g.discarded_turn[0] = (g.turn, 2); // two discarded earlier this turn
+    play(&mut g, cof, false, &[], &[]);
+    for &c in &held {
+        assert_eq!(g.obj(c).zone, Zone::Graveyard, "the hand is discarded");
+    }
+    assert_eq!(
+        g.players[0].hand.len(),
+        held.len() + 2,
+        "two earlier, plus the hand"
+    );
+    assert_eq!(g.players[0].library.len(), lib - held.len() - 2);
+}

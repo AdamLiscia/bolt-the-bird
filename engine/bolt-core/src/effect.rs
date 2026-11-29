@@ -3302,6 +3302,22 @@ pub enum Effect {
         power: i32,
         toughness: i32,
     },
+    /// Stop here unless the source is on the battlefield transformed: the "If you do" after
+    /// `ExileSelfReturn { transformed: true }` (Liliana, Heretical Healer).
+    StopUnlessSourceTransformed,
+    /// Return the card in `slot` (in a graveyard or exile) to the battlefield under the ability's
+    /// controller's control at the beginning of the next end step (`Game::delayed_returns_yours`;
+    /// Liliana, Defiant Necromancer's emblem).
+    ReturnSlotAtNextEndStepUnderYourControl(u8),
+    /// Create a token that's a copy of the permanent in `slot` (Caretaker's Talent: "target token
+    /// you control").
+    TokenCopyOfTarget(u8),
+    /// Gain control of the permanent in `slot` until the end of your next turn
+    /// (`Game::control_until_your_next_turn`; Treasure Nabber).
+    GainControlUntilEndOfYourNextTurn(u8),
+    /// You draw a card for each card you've discarded this turn (`Game::discarded_turn`; Change of
+    /// Fortune, after `YouDiscardHand`).
+    DrawPerCardYouDiscardedThisTurn,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3471,6 +3487,8 @@ pub enum Scope {
     OtherYourTappedCreatures,
     /// Creatures you control with a mana ability, as printed (Raggadragga, Goreguts Boss).
     YourCreaturesWithManaAbility,
+    /// Creature tokens you control (Caretaker's Talent).
+    YourCreatureTokens,
 }
 
 /// What a scaled static ability counts.
@@ -4490,6 +4508,12 @@ pub enum When {
     /// "Whenever you cast an instant or sorcery spell from your hand" (the spell in `extra`;
     /// Invocation of the Founders).
     YouCastInstantOrSorceryFromHand,
+    /// "Whenever one or more tokens you control enter, ... This ability triggers only once each
+    /// turn." (Caretaker's Talent): `OneOrMoreTokensYouControlEnter`, once each turn.
+    OneOrMoreTokensYouControlEnterOnceEachTurn,
+    /// "Whenever an opponent taps an artifact for mana" (Treasure Nabber): fired for the tapper's
+    /// opponent, once per tap, with the artifact in slot 0 (a `triggering` filter) and as `extra`.
+    OpponentTapsArtifactForMana,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -3344,3 +3344,84 @@ fn modes_once_ever_offers_each_mode_once_per_object() {
     assert_eq!(g.players[0].life, 42);
     assert!(g.obj(lions).zone == Zone::Battlefield);
 }
+
+#[test]
+fn one_or_more_tokens_enter_once_each_turn_triggers_once() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        d[lions].triggers.push(trigger(
+            When::OneOrMoreTokensYouControlEnterOnceEachTurn,
+            None,
+            gain_one(),
+        ));
+    });
+    g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    g.add_card(0, cid("Young Pyromancer"), Zone::Battlefield);
+    for _ in 0..2 {
+        let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+        play(&mut g, bolt, false, &[bolt_core::Target::Player(1)], &[]);
+    }
+    assert_eq!(g.players[0].life, 41, "two batches, one trigger");
+}
+
+#[test]
+fn opponent_taps_artifact_for_mana_fires_for_the_tappers_opponent() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        d[lions]
+            .triggers
+            .push(trigger(When::OpponentTapsArtifactForMana, None, gain_one()));
+    });
+    g.add_card(1, cid("Savannah Lions"), Zone::Battlefield);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+    for l in g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land)
+        .collect::<Vec<_>>()
+    {
+        g.objects[l.0 as usize].tapped = true;
+    }
+    let stone = g.add_card(0, cid("Mind Stone"), Zone::Hand);
+    play(&mut g, stone, false, &[], &[]);
+    assert!(g.obj(ring).tapped);
+    assert_eq!(g.players[1].life, 41, "the opponent's trigger");
+    assert_eq!(g.players[0].life, 40);
+}
+
+#[test]
+fn stop_unless_source_transformed_stops_an_untransformed_source() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        d[lions].activated.push(bolt_core::Activated {
+            ability: Ability::new(
+                vec![],
+                vec![
+                    Effect::StopUnlessSourceTransformed,
+                    Effect::GainLife { who: Who::You, n: 1 },
+                ],
+            ),
+            ..bolt_core::Activated::default()
+        });
+    });
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    let n = g.def_of(lions).activated.len() - 1;
+    act(&mut g, Action::Activate(lions, n));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, 40, "not transformed: stops");
+}
+
+#[test]
+fn discarded_turn_counts_this_turns_discards_only() {
+    let mut g = game_with(|defs| {
+        defs[cid("Lightning Bolt")].spell = Some(Ability::new(vec![], vec![Effect::YouDiscardHand]));
+    });
+    let n = g.players[0].hand.len() as u32;
+    let b = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+    play(&mut g, b, false, &[], &[]);
+    assert_eq!(g.discarded_turn[0], (g.turn, n));
+    assert_eq!(g.discarded_turn[1].1, 0);
+    let b = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+    g.add_card(0, cid("Plains"), Zone::Hand);
+    play(&mut g, b, false, &[], &[]);
+    assert_eq!(g.discarded_turn[0], (g.turn, n + 1), "added to this turn's count");
+}
