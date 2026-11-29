@@ -588,3 +588,22 @@ fn an_evoked_creature_phased_out_in_response_isnt_sacrificed() {
     assert_eq!(g.obj(lark).zone, Zone::Battlefield);
     assert!(!g.players[0].graveyard.contains(&lark));
 }
+
+/// Self-play review, 2026-11-29: the rules player (which the smart pilot's lookahead plays) paid
+/// Sylvan Library's 4 life for every card, at any life, even into 0. It now pays only while that
+/// leaves 20 or more, else puts the card back.
+#[test]
+fn the_rules_player_puts_sylvan_library_cards_back_at_low_life() {
+    let mut g = table();
+    g.add_card(0, cid("Sylvan Library"), Zone::Battlefield);
+    g.players[0].life = 22;
+    g.start_turn(5, 0);
+    let mut steps = 0;
+    while g.step != Step::Main1 && steps < 50 {
+        let legal = g.legal_actions();
+        let a = baseline::choose(&g, &legal);
+        act(&mut g, a);
+        steps += 1;
+    }
+    assert_eq!(g.players[0].life, 22, "put both cards back rather than go to 14");
+}

@@ -29,6 +29,14 @@ pub fn choose(g: &Game, legal: &[Action]) -> Action {
                 Action::Mode(opp as u8)
             })
         }
+        // Sylvan Library: pay 4 life to keep a card only while that leaves 20 or more; else put it back.
+        Pending::Decide(p) if matches!(g.decision, Some(Decision::SylvanPayOrTop { .. })) => {
+            Some(if g.players[p].life - 4 >= 20 {
+                Action::Yes
+            } else {
+                Action::No
+            })
+        }
         Pending::Decide(_) => [Action::Yes]
             .into_iter()
             .find(|a| legal.contains(a))
@@ -87,6 +95,12 @@ fn cast_value(g: &Game, a: Action) -> Option<u32> {
         Action::CastX(c, x) => (c, x as u32),
         _ => return None,
     };
+    // Bolas's Citadel: a spell from the top of the library costs life equal to its mana value. Never
+    // pay it down to 10 life or less.
+    let p = g.obj(c).owner;
+    if g.obj(c).zone == Zone::Library && g.players[p].life - mana_value(g, c) as i32 <= 10 {
+        return None;
+    }
     Some(mana_value(g, c) + extra)
 }
 
