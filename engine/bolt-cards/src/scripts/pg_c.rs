@@ -2625,6 +2625,45 @@ pub fn script(name: &str) -> Option<Script> {
                 chapter(d, 4, Ability::new(vec![], vec![flare]));
             },
         ),
+        "Spark Double" => s(
+            &["You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary."],
+            |d, _| {
+                d.enter_as_copy = true;
+                d.zones.copy_spark_double = true;
+            },
+        ),
+        "Miirym, Sentinel Wyrm" => s(
+            &["Flying, ward {2}", "Whenever another nontoken Dragon you control enters, create a token that's a copy of it, except the token isn't legendary."],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.ward = ManaCost::parse("{2}");
+                let it = Filter { triggering: true, ..CREATURE };
+                let copy = Effect::TokenCopyOfSlotNonlegendaryIfSubtype { slot: 0, subtype: "Dragon" };
+                on(d, When::AnotherNontokenCreatureYouControlEnters, vec![it], vec![copy]);
+            },
+        ),
+        "Essence Flux" => s(
+            &["Exile target creature you control, then return that card to the battlefield under its owner's control. If it's a Spirit, put a +1/+1 counter on it."],
+            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlotCounterIfSubtype { slot: 0, subtype: "Spirit" }]),
+        ),
+        "Humble Defector" => s(
+            &["{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."],
+            |d, _| {
+                // One opponent: "target opponent" is that player (no target is chosen).
+                let n = activated(d, "", true, vec![], vec![draw(2), Effect::OpponentGainsControlOfSource]);
+                d.activated[n].your_turn_only = true;
+            },
+        ),
+        "Rhys the Redeemed" => s(
+            &[
+                "{2}{G/W}, {T}: Create a 1/1 green and white Elf Warrior creature token.",
+                "{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature.",
+            ],
+            |d, t| {
+                activated(d, "{2}{G/W}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 1 }]);
+                activated(d, "{4}{G/W}{G/W}", true, vec![], vec![Effect::CopyEachCreatureTokenYouControl]);
+            },
+        ),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -2999,5 +3038,10 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Kambal, Profiteering Mayor",
     "Ocelot Pride",
     "Summon: Bahamut",
+    "Spark Double",
+    "Miirym, Sentinel Wyrm",
+    "Essence Flux",
+    "Humble Defector",
+    "Rhys the Redeemed",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

@@ -2585,6 +2585,10 @@ pub struct ZonesExt {
     /// "This artifact enters with N [kind] counters on it." (Wishclaw Talisman: three wish counters,
     /// `Object::kind_counters`).
     pub enters_with_kind_counters: u8,
+    /// Spark Double: with `enter_as_copy`, it copies a creature or planeswalker you control, enters
+    /// with an additional +1/+1 counter (a creature) or loyalty counter (a planeswalker), and isn't
+    /// legendary.
+    pub copy_spark_double: bool,
 }
 
 impl Keywords {

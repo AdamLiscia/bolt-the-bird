@@ -1348,3 +1348,17 @@ mana per life lost; convoke from exile; gift), d2 (combat-damage and enter trigg
 restrictions), d3 (scaled Aura statics per enchantment/Aura/artifact, Aura-or-Equipment search, protection
 grants, mass "each player chooses" effects, Exhume, Living Death, Burning Inquiry, Change of Fortune, Rakdos
 Charm, Gifts Ungiven), d4 (Heliod's transform, Invasion of Theros's battle).
+
+## Batch 30 (unbuilt): coverage queue, copies/blinks/control: Spark Double, Miirym, Essence Flux, Humble Defector, Rhys the Redeemed
+
+From ~/bolt-handoff/coverage/val.json (ranked by decks missing them; not in lane T's Wave A families; in the CMD
+pool; not on origin/lane-d* or tarkir-*). Core (appended; game/zones.rs):
+- `ZonesExt::copy_spark_double`: one clause in `copy_option` (a creature or planeswalker you control) and one
+  call in the `EnterAsCopy` answer after the loyalty line (`spark_double_exceptions`: `not_legendary`, +1/+1
+  counter or +1 loyalty). **Edits in existing functions (copies, lane C's theme).**
+- `Effect::{TokenCopyOfSlotNonlegendaryIfSubtype { slot, subtype }, BlinkSlotCounterIfSubtype { slot, subtype },
+  CopyEachCreatureTokenYouControl}`.
+Humble Defector reuses `OpponentGainsControlOfSource` ("target opponent" is the one opponent). Tests in
+core_objects (104).
+Next from the queue (in the pool): Caretaker's Talent, Light Up the Stage, Springheart Nantuko, Improvisation
+Capstone, Eerie Interlude, Treasure Nabber, Bonehoard Dracosaur, Captivating Vampire, Ixhel.
