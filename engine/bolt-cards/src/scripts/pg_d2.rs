@@ -204,6 +204,30 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{2}{R}", false, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
             },
         ),
+        "Twilight Prophet" => s(
+            &[
+                "Ascend",
+                "At the beginning of your upkeep, if you have the city's blessing, reveal the top card of your library and put it into your hand. Each opponent loses X life and you gain X life, where X is that card's mana value.",
+            ],
+            |d, _| {
+                d.ascend = true;
+                // 1v1: "each opponent" is the one opponent.
+                let upkeep = When::Upkeep { your_turn_only: true };
+                conditional(d, upkeep, Condition::YouHaveCitysBlessing, vec![], vec![Effect::RevealTopToHandDrainManaValue]);
+            },
+        ),
+        "Archaeomancer's Map" => s(
+            &[
+                "When this artifact enters, search your library for up to two basic Plains cards, reveal them, put them into your hand, then shuffle.",
+                "Whenever a land an opponent controls enters, if that player controls more lands than you, you may put a land card from your hand onto the battlefield.",
+            ],
+            |d, _| {
+                let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: true };
+                on(d, When::Enters, vec![], vec![Effect::Search { what: plains, to: SearchTo::Hand, n: 2, kicked_n: None }]);
+                // 1v1: "that player" is the one opponent.
+                conditional(d, When::LandOpponentControlsEnters, Condition::OpponentControlsMoreLands, vec![], vec![Effect::MayPutLandFromHand]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -2890,4 +2914,6 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Necropolis Regent",
     "Celestial Mantle",
     "Olivia's Attendants",
+    "Twilight Prophet",
+    "Archaeomancer's Map",
 ];

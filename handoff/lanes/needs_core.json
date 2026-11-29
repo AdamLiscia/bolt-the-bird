@@ -8427,6 +8427,22 @@
    "lane": "mac-c",
    "theme": "triggers",
    "owner": "mac-c"
+  },
+  {
+   "card": "Ashling, Rekindled // Ashling, Rimebound",
+   "deck": "Niv-Mizzet (idea)",
+   "missing": "d1: restricted pool mana added by a triggered ability: 'add two mana of any one color. Spend this mana only to cast spells with mana value 4 or greater' (ManaSource in the pool has no spending restriction). The rest is ordinary: an enters-or-transforms-into trigger (may discard, then draw; d2 can add the 'transforms into this face' emit if wanted), and 'at the beginning of your first main phase, you may pay {U}/{R}. If you do, transform' (When::FirstMainPhaseYourTurn + Effect::MayPay + TransformSelf). Handed back by d2, round 8.",
+   "lane": "d2",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Emperor of Bones",
+   "deck": "Henrika Domnathi",
+   "missing": "lane B: finality counters (CR 122.1h: 'If a permanent with a finality counter would go to a graveyard from the battlefield, exile it instead'), a replacement. The rest: 'exile up to one target card from a graveyard' at your beginning of combat, linked to this creature (Game::exiled_with); adapt 2 (Effect::AdaptSelf); 'whenever one or more +1/+1 counters are put on this creature, put a creature card exiled with it onto the battlefield under your control with a finality counter; it gains haste; sacrifice it at the beginning of the next end step'. Handed back by d2, round 8.",
+   "lane": "d2",
+   "theme": "replace_filter",
+   "owner": "mac-b"
   }
  ]
 }

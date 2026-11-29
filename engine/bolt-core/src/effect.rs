@@ -3322,6 +3322,9 @@ pub enum Effect {
     /// (Celestial Mantle: "double its controller's life total"; CR 107.1b: gain or lose the
     /// difference).
     DoubleLifeOfAttachedController,
+    /// Reveal the top card of your library and put it into your hand; each opponent loses X life
+    /// and you gain X life, X its mana value (Twilight Prophet).
+    RevealTopToHandDrainManaValue,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3859,6 +3862,8 @@ pub enum Condition {
     NoSpellsCastLastTurn,
     /// A player cast two or more spells last turn (the werewolves' back faces).
     PlayerCastTwoOrMoreSpellsLastTurn,
+    /// You have the city's blessing (ascend; Twilight Prophet's upkeep trigger).
+    YouHaveCitysBlessing,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -4521,6 +4526,8 @@ pub enum When {
     /// "Whenever this creature deals damage" (Olivia's Attendants), to anything, combat or not:
     /// once per damage event (once for a combat damage step), with the damage dealt as the amount.
     DealsDamageAmount,
+    /// "Whenever a land an opponent controls enters" (Archaeomancer's Map).
+    LandOpponentControlsEnters,
 }
 
 #[derive(Clone, Debug, PartialEq)]

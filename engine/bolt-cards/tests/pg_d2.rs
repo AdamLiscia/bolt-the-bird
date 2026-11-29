@@ -5569,3 +5569,68 @@ fn olivias_attendants_makes_blood_for_each_damage_it_deals() {
     assert_eq!(g.players[1].life, 33);
     assert_eq!(tokens(&g, 0, "Blood").len(), 7, "6 more");
 }
+
+#[test]
+fn twilight_prophet_draws_and_drains_by_mana_value_only_with_the_blessing() {
+    let mut g = game(&["Swamp", "Swamp", "Swamp"]);
+    put(&mut g, 0, "Twilight Prophet");
+    let n = g.players[0].hand.len();
+    to_step(&mut g, 5, 0, Step::Main1);
+    assert_eq!(g.players[0].hand.len(), n + 1, "the draw only: no blessing yet");
+    assert!(!g.city_blessing[0], "four permanents");
+    for _ in 0..6 {
+        put(&mut g, 0, "Plains");
+    }
+    to_step(&mut g, 6, 1, Step::Main1);
+    assert!(g.city_blessing[0], "ascend: ten permanents");
+    g.add_card(0, cid("Plains"), Zone::Library); // drawn in the draw step
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Library); // revealed in the upkeep
+    to_step(&mut g, 7, 0, Step::Main1);
+    assert_eq!(g.obj(angel).zone, Zone::Hand);
+    assert_eq!(g.players[1].life, 35, "Serra Angel's mana value");
+    assert_eq!(g.players[0].life, 45);
+}
+
+#[test]
+fn archaeomancers_map_fetches_two_plains_and_catches_up_on_lands() {
+    let mut g = game(&["Plains", "Plains", "Plains"]);
+    let p1 = g.add_card(0, cid("Plains"), Zone::Library);
+    let p2 = g.add_card(0, cid("Plains"), Zone::Library);
+    let map = hand(&mut g, 0, "Archaeomancer's Map");
+    act(&mut g, Action::Cast(map));
+    for _ in 0..30 {
+        match g.pending {
+            Pending::Decide(_) => {
+                let legal = g.legal_actions();
+                let pick = legal
+                    .iter()
+                    .copied()
+                    .find(|a| matches!(a, Action::Pick(x) if *x == p1 || *x == p2));
+                act(&mut g, pick.unwrap_or(legal[0]));
+            }
+            _ if g.items.is_empty() => break,
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert_eq!(g.obj(p1).zone, Zone::Hand);
+    assert_eq!(g.obj(p2).zone, Zone::Hand);
+    let forest = hand(&mut g, 0, "Forest");
+    // The opponent (25 lands) plays a land: they control more lands than player 0.
+    to_step(&mut g, 4, 1, Step::Main1);
+    let theirs = hand(&mut g, 1, "Island");
+    act(&mut g, Action::PlayLand(theirs));
+    for _ in 0..20 {
+        match g.pending {
+            Pending::Decide(0) => {
+                act(&mut g, Action::Pick(forest));
+            }
+            _ if g.items.is_empty() => break,
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+}

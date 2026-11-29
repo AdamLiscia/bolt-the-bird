@@ -7246,6 +7246,7 @@ impl Game {
             if def.types.land {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
+                self.fire(opponent(controller), When::LandOpponentControlsEnters, None);
             }
             if def.types.creature {
                 let controller = self.obj(id).controller;
@@ -26000,6 +26001,17 @@ impl Game {
                     });
                 }
             }
+            Effect::RevealTopToHandDrainManaValue => {
+                let p = item.controller;
+                if let Some(top) = self.players[p].library.last().copied() {
+                    let mv = self.def_of(top).cost.mana_value() as i32;
+                    self.move_to(top, Zone::Hand);
+                    if mv > 0 {
+                        self.lose_life(opponent(p), mv);
+                        self.gain_life(p, mv);
+                    }
+                }
+            }
             Effect::DoubleLifeOfAttachedController => {
                 if let Some((c, zcc)) = self.obj(src).attached_to {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Battlefield {
@@ -29516,6 +29528,7 @@ impl Game {
             }
             Some(Condition::CastTwoSpellsThisTurn) => self.spells_cast[controller] >= 2,
             Some(Condition::NoSpellsCastLastTurn) => self.spells_cast_last_turn == [0; 2],
+            Some(Condition::YouHaveCitysBlessing) => self.city_blessing[controller],
             Some(Condition::PlayerCastTwoOrMoreSpellsLastTurn) => {
                 self.spells_cast_last_turn.iter().any(|&n| n >= 2)
             }

@@ -3456,3 +3456,43 @@ fn deals_damage_amount_fires_once_for_a_combat_damage_step_with_the_total() {
     assert_eq!(g.players[1].life, 36);
     assert_eq!(g.players[0].hand.len(), n + 4, "that many: 4");
 }
+
+#[test]
+fn land_opponent_controls_enters_fires_for_the_other_player() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        d[lions]
+            .triggers
+            .push(trigger(When::LandOpponentControlsEnters, None, gain_one()));
+    });
+    g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    let mine = g.add_card(0, cid("Forest"), Zone::Hand);
+    act(&mut g, Action::PlayLand(mine));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, 40, "your own land");
+    g.start_turn(4, 1);
+    to_main(&mut g);
+    let theirs = g.add_card(1, cid("Forest"), Zone::Hand);
+    act(&mut g, Action::PlayLand(theirs));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, 41, "an opponent's land");
+}
+
+#[test]
+fn you_have_citys_blessing_gates_a_trigger() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        let upkeep = When::Upkeep { your_turn_only: true };
+        d[lions]
+            .triggers
+            .push(trigger(upkeep, Some(Condition::YouHaveCitysBlessing), gain_one()));
+    });
+    g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    g.start_turn(5, 0);
+    to_main(&mut g);
+    assert_eq!(g.players[0].life, 40);
+    g.city_blessing[0] = true;
+    g.start_turn(7, 0);
+    to_main(&mut g);
+    assert_eq!(g.players[0].life, 41);
+}
