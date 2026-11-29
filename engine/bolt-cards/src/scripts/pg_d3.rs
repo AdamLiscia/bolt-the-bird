@@ -2763,6 +2763,67 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![Effect::DrawPerYourAuraAttachedToCreature]);
             },
         ),
+        "Hoarding Broodlord" => s(
+            &[
+                "Convoke",
+                "When this creature enters, search your library for a card, exile it face down, then shuffle. For as long as that card remains exiled, you may play it.",
+                "Spells you cast from exile have convoke.",
+            ],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                d.mana_ext.exile_spells_convoke = true;
+                on(d, When::Enters, vec![], vec![search(SearchFor::Any, SearchTo::ExileFaceDownPlayable)]);
+            },
+        ),
+        "Unquestioned Authority" => s(
+            &["Enchant creature", "When this Aura enters, draw a card.", "Enchanted creature has protection from creatures."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.attached_type_protection = 1 << 1;
+                on(d, When::Enters, vec![], vec![draw(1)]);
+            },
+        ),
+        "Daybreak Coronet" => s(
+            &[
+                "Enchant creature with another Aura attached to it",
+                "Enchanted creature gets +3/+3 and has first strike, vigilance, and lifelink.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![Filter { with_another_aura: true, ..CREATURE }], vec![]));
+                let k = Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE).with(Keywords::LIFELINK);
+                attached(d, false, 3, 3, k);
+            },
+        ),
+        "Super State" => s(
+            &[
+                "Enchant creature you control",
+                "Enchanted creature has base power and toughness 9/9 and has flying, first strike, trample, and haste.",
+                "Whenever enchanted creature deals combat damage to an opponent, it deals that much damage to each other opponent.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![YOUR_CREATURE], vec![]));
+                let k = Keywords::FLYING.with(Keywords::FIRST_STRIKE).with(Keywords::TRAMPLE).with(Keywords::HASTE);
+                d.statics.push(Static { scope: Scope::Attached, base_pt: Some((9, 9)), keywords: k, ..neutral_static() });
+                // "Each other opponent": a two-player game has none, so the trigger does nothing.
+            },
+        ),
+        "Vile Mutilator" => s(
+            &[
+                "As an additional cost to cast this spell, sacrifice a creature or enchantment.",
+                "When this creature enters, each opponent sacrifices a nontoken enchantment of their choice, then sacrifices a nontoken creature of their choice.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::SacrificeCreatureOrEnchantment);
+                let effects = vec![
+                    Effect::SacrificeNontokenEnchantment(Who::EachOpponent),
+                    Effect::SacrificeNontokenCreature(Who::EachOpponent),
+                ];
+                on(d, When::Enters, vec![], effects);
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3150,4 +3211,10 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "All That Glitters",
     "Auramancer's Guise",
     "Sage's Reverie",
+    // Core theme d3, batch 54
+    "Hoarding Broodlord",
+    "Unquestioned Authority",
+    "Daybreak Coronet",
+    "Super State",
+    "Vile Mutilator",
 ];

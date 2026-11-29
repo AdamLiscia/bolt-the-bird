@@ -6121,3 +6121,106 @@ fn auramancers_guise_and_sages_reverie_count_auras() {
     // Guise: +4/+4 (two Auras on it); Reverie: +2/+2 (two of your Auras on creatures).
     assert_eq!((g.power(lions), g.toughness(lions)), (8, 7));
 }
+
+#[test]
+fn hoarding_broodlord_exiles_a_card_playable_with_convoke() {
+    let mut g = game(&["Swamp"; 8]);
+    let lions_in_play = put(&mut g, 0, "Savannah Lions");
+    let found = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let in_hand = hand(&mut g, 0, "Savannah Lions");
+    let broodlord = hand(&mut g, 0, "Hoarding Broodlord");
+    play(&mut g, broodlord, false, &[], &[Action::Pick(found)]);
+    assert_eq!(g.obj(broodlord).zone, Zone::Battlefield);
+    assert_eq!(g.obj(found).zone, Zone::Exile);
+    assert!(g.exiled_face_down(found), "exiled face down");
+    // No lands left untapped: the exiled Lions convokes (the Lions in play pays {W}); the one in
+    // hand doesn't.
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(found)), "{legal:?}");
+    assert!(!legal.contains(&Action::Cast(in_hand)));
+    play(&mut g, found, false, &[], &[]);
+    assert_eq!(g.obj(found).zone, Zone::Battlefield);
+    assert!(g.obj(lions_in_play).tapped, "convoked");
+}
+
+#[test]
+fn unquestioned_authority_draws_and_gives_protection_from_creatures() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let before = g.players[0].hand.len();
+    enchant(&mut g, "Unquestioned Authority", lions);
+    assert_eq!(g.players[0].hand.len(), before + 1, "drew a card");
+    assert!(
+        g.attached_type_protected(lions, elves),
+        "protection from creatures"
+    );
+    assert!(!g.attached_type_protected(elves, lions));
+}
+
+#[test]
+fn daybreak_coronet_needs_another_aura_and_falls_off_without_one() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let coronet = hand(&mut g, 0, "Daybreak Coronet");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(coronet)),
+        "no creature has an Aura"
+    );
+    let armor = enchant(&mut g, "Ethereal Armor", lions);
+    play(&mut g, coronet, false, &[obj(lions)], &[]);
+    assert_eq!(g.obj(coronet).zone, Zone::Battlefield);
+    // Armor: +2/+2 (two enchantments); Coronet: +3/+3.
+    assert_eq!((g.power(lions), g.toughness(lions)), (7, 6));
+    let k = g.keywords(lions);
+    assert!(k.has(Keywords::VIGILANCE) && k.has(Keywords::LIFELINK));
+    g.move_card(armor, Zone::Graveyard);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(
+        g.obj(coronet).zone,
+        Zone::Graveyard,
+        "no other Aura: it's put into the graveyard"
+    );
+}
+
+#[test]
+fn super_state_makes_your_creature_a_9_9() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let ss = hand(&mut g, 0, "Super State");
+    act(&mut g, Action::Cast(ss));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(theirs))),
+        "creature you control"
+    );
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.power(lions), g.toughness(lions)), (9, 9));
+    let k = g.keywords(lions);
+    assert!(k.has(Keywords::FLYING) && k.has(Keywords::TRAMPLE) && k.has(Keywords::HASTE));
+    assert!(g.has_subtype(lions, "Cat"), "keeps its types");
+}
+
+#[test]
+fn vile_mutilator_sacrifices_for_its_cost_then_each_opponent_sacrifices_twice() {
+    let mut g = table();
+    let fodder = put(&mut g, 0, "Savannah Lions");
+    let e1 = put(&mut g, 1, "Authority of the Consuls");
+    let e2 = put(&mut g, 1, "Blind Obedience");
+    let c1 = put(&mut g, 1, "Llanowar Elves");
+    let c2 = put(&mut g, 1, "Savannah Lions");
+    let vm = hand(&mut g, 0, "Vile Mutilator");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(vm)),
+        "the sacrifice is required"
+    );
+    act(&mut g, Action::CastWith(vm, fodder));
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard);
+    resolve_all(&mut g, &[Action::Pick(e2), Action::Pick(c1)]);
+    assert_eq!(g.obj(vm).zone, Zone::Battlefield);
+    assert_eq!(g.obj(e1).zone, Zone::Battlefield);
+    assert_eq!(g.obj(e2).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c1).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c2).zone, Zone::Battlefield);
+}

@@ -278,4 +278,115 @@ impl Game {
             })
             .count()
     }
+
+    /// Hoarding Broodlord: `c` (just found) exiled face down; `p` may play it for as long as it
+    /// remains exiled (`playable` clears as it leaves exile), a land included.
+    pub(super) fn exile_face_down_playable(&mut self, p: PlayerId, c: ObjId) {
+        self.move_to(c, Zone::Exile);
+        if self.obj(c).zone != Zone::Exile {
+            return;
+        }
+        let zcc = self.obj(c).zcc;
+        self.face_down_exiled.push((c, zcc));
+        self.obj_mut(c).playable = Some((p, u32::MAX));
+    }
+
+    /// "Spells you cast from exile have convoke." (Hoarding Broodlord): `c` is in exile (being
+    /// offered) or was cast from there, and `p` controls such a permanent.
+    pub(super) fn exile_spell_convoke(&self, p: PlayerId, c: ObjId) -> bool {
+        let o = self.obj(c);
+        (o.zone == Zone::Exile || (o.zone == Zone::Stack && o.from_exile))
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).mana_ext.exile_spells_convoke && !self.lost_abilities(x))
+    }
+
+    /// The Auras attached to `id`, `except` left out (Daybreak Coronet's "another Aura").
+    pub(super) fn auras_attached_except(&self, id: ObjId, except: Option<ObjId>) -> usize {
+        let zcc = self.obj(id).zcc;
+        self.battlefield
+            .iter()
+            .filter(|&&a| {
+                Some(a) != except && self.obj(a).attached_to == Some((id, zcc)) && self.is_aura_card(a)
+            })
+            .count()
+    }
+
+    /// The permanents attached to `id` (on the battlefield, abilities intact).
+    fn attached_to_it(&self, id: ObjId) -> impl Iterator<Item = ObjId> + '_ {
+        let zcc = self.obj(id).zcc;
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(move |&a| self.obj(a).attached_to == Some((id, zcc)) && !self.lost_abilities(a))
+    }
+
+    /// Whether an Aura attached to `id` gives it protection from one of `source`'s card types
+    /// (`CardDef::attached_type_protection`).
+    pub fn attached_type_protected(&self, id: ObjId, source: ObjId) -> bool {
+        if self.obj(id).zone != Zone::Battlefield {
+            return false;
+        }
+        let mask = self
+            .attached_to_it(id)
+            .fold(0u8, |m, a| m | self.def_of(a).attached_type_protection);
+        if mask == 0 {
+            return false;
+        }
+        let t = self.types_of(source);
+        let kinds = [
+            t.artifact,
+            t.creature,
+            t.enchantment,
+            t.instant,
+            t.land,
+            t.planeswalker,
+            t.sorcery,
+        ];
+        kinds
+            .iter()
+            .enumerate()
+            .any(|(k, &has)| has && mask & (1 << k) != 0)
+    }
+
+    /// "Enchanted creature has base power and toughness N/N" from an Aura that keeps its
+    /// abilities (Super State), the latest attached.
+    pub(super) fn attached_base_pt(&self, id: ObjId) -> Option<(i32, i32)> {
+        if self.obj(id).zone != Zone::Battlefield {
+            return None;
+        }
+        self.attached_to_it(id)
+            .filter_map(|a| {
+                self.def_of(a)
+                    .statics
+                    .iter()
+                    .find(|s| s.scope == Scope::Attached && !s.lose_abilities && s.base_pt.is_some())
+                    .and_then(|s| s.base_pt)
+            })
+            .last()
+    }
+
+    /// Nontoken enchantments `p` controls that can be sacrificed (Vile Mutilator).
+    pub(super) fn nontoken_enchantments_to_sacrifice(&self, p: PlayerId) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| self.types_of(x).enchantment && !self.is_token(x) && !self.cant_be_sacrificed(x))
+            .collect()
+    }
+
+    /// `p` sacrifices a nontoken enchantment: automatic with one, asked with more (true: asked).
+    pub(super) fn sacrifice_nontoken_enchantment(&mut self, p: PlayerId) -> bool {
+        let mine = self.nontoken_enchantments_to_sacrifice(p);
+        match mine.len() {
+            0 => false,
+            1 => {
+                self.move_to(mine[0], Zone::Graveyard);
+                self.sacrificed(mine[0], p);
+                false
+            }
+            _ => {
+                self.ask(p, Decision::SacrificeNontokenEnchantment);
+                true
+            }
+        }
+    }
 }

@@ -1219,7 +1219,7 @@
    "lane": "d1",
    "theme": "objects_zones",
    "owner": "d3",
-   "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes)"
+   "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes) Known limit (Bolt OK, 2026-11-29): counters the topmost item per source."
   },
   {
    "card": "Words of War",
@@ -5783,7 +5783,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 54 (SearchTo::ExileFaceDownPlayable; ManaExt::exile_spells_convoke + Object::from_exile; CardDef::attached_type_protection; Filter::with_another_aura; Aura base P/T via Game::attached_base_pt; ExtraCost::SacrificeCreatureOrEnchantment; Effect::SacrificeNontokenEnchantment/SacrificeNontokenCreature, Decision::SacrificeNontokenEnchantment)"
   },
   {
    "card": "Super State",
@@ -5791,7 +5792,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 54 (SearchTo::ExileFaceDownPlayable; ManaExt::exile_spells_convoke + Object::from_exile; CardDef::attached_type_protection; Filter::with_another_aura; Aura base P/T via Game::attached_base_pt; ExtraCost::SacrificeCreatureOrEnchantment; Effect::SacrificeNontokenEnchantment/SacrificeNontokenCreature, Decision::SacrificeNontokenEnchantment). 1v1 simplification, revisit for 4-player: \"deals that much damage to each other opponent\" does nothing (a two-player game has no other opponent)."
   },
   {
    "card": "Mother of Runes",
@@ -5815,7 +5817,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 54 (SearchTo::ExileFaceDownPlayable; ManaExt::exile_spells_convoke + Object::from_exile; CardDef::attached_type_protection; Filter::with_another_aura; Aura base P/T via Game::attached_base_pt; ExtraCost::SacrificeCreatureOrEnchantment; Effect::SacrificeNontokenEnchantment/SacrificeNontokenCreature, Decision::SacrificeNontokenEnchantment)"
   },
   {
    "card": "Open the Armory",
@@ -6032,7 +6035,8 @@
    "missing": "lane C's routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "mana",
-   "owner": "d1"
+   "owner": "d3",
+   "status": "done: d3 batch 54 (SearchTo::ExileFaceDownPlayable; ManaExt::exile_spells_convoke + Object::from_exile; CardDef::attached_type_protection; Filter::with_another_aura; Aura base P/T via Game::attached_base_pt; ExtraCost::SacrificeCreatureOrEnchantment; Effect::SacrificeNontokenEnchantment/SacrificeNontokenCreature, Decision::SacrificeNontokenEnchantment)"
   },
   {
    "card": "Neheb, the Eternal",
@@ -6204,7 +6208,8 @@
    "missing": "lane C's routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 54 (SearchTo::ExileFaceDownPlayable; ManaExt::exile_spells_convoke + Object::from_exile; CardDef::attached_type_protection; Filter::with_another_aura; Aura base P/T via Game::attached_base_pt; ExtraCost::SacrificeCreatureOrEnchantment; Effect::SacrificeNontokenEnchantment/SacrificeNontokenCreature, Decision::SacrificeNontokenEnchantment)"
   },
   {
    "card": "Summon: Bahamut",
@@ -8455,7 +8460,7 @@
    "lane": "d3",
    "theme": "effects",
    "owner": "d3",
-   "status": "done: d3 batch 50 (Station: Activated::min_kind_counters, CardDef::station_creature_at; When::YouSacrificeLand; Effect::BounceThenMaySacrificeLandToCopy, Decision::SacrificeLandToCopy)"
+   "status": "done: d3 batch 50 (Station: Activated::min_kind_counters, CardDef::station_creature_at; When::YouSacrificeLand; Effect::BounceThenMaySacrificeLandToCopy, Decision::SacrificeLandToCopy) Known limit (Bolt OK, 2026-11-29): sacrificing the land always copies the spell; the second \"may\" (copy it) is folded into the first."
   },
   {
    "card": "Captivating Vampire",

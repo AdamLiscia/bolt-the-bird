@@ -537,3 +537,8 @@ def test_chain_of_vapor_sacrifices_a_land_to_copy():
 def test_exhume_puts_your_creature_card_onto_the_battlefield():
     dec = {"kind": "ExhumePick", "me": 0, "chosen": [], "left": 2}
     assert sv._decision_label(dec, "Pick", 0, "Savannah Lions") == "Put onto the battlefield: Savannah Lions"
+
+
+def test_vile_mutilator_sacrifices_a_nontoken_enchantment():
+    dec = {"kind": "SacrificeNontokenEnchantment"}
+    assert sv._decision_label(dec, "Pick", 0, "Ethereal Armor") == "Sacrifice Ethereal Armor"

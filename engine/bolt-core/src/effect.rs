@@ -154,6 +154,10 @@ pub struct Filter {
     pub land_cards: bool,
     /// Basic permanents only (Earthcraft: "target basic land").
     pub basic_only: bool,
+    /// A permanent with an Aura attached to it (Daybreak Coronet: "enchant creature with another
+    /// Aura attached to it"; the Aura spell isn't attached yet, and the state-based check leaves
+    /// itself out).
+    pub with_another_aura: bool,
 }
 
 impl Filter {
@@ -226,6 +230,7 @@ impl Filter {
         spell_not_from_hand_unless_alt: false,
         land_cards: false,
         basic_only: false,
+        with_another_aura: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3322,6 +3327,12 @@ pub enum Effect {
     LivingDeath,
     /// "Draw a card for each Aura you control that's attached to a creature." (Sage's Reverie)
     DrawPerYourAuraAttachedToCreature,
+    /// `who` sacrifices a nontoken enchantment of their choice (Vile Mutilator), as
+    /// `Decision::SacrificeNontokenEnchantment` (automatic with one).
+    SacrificeNontokenEnchantment(Who),
+    /// `who` sacrifices a nontoken creature of their choice (Vile Mutilator), as
+    /// `Decision::SacrificeNontokenCreatureEach` with no next player.
+    SacrificeNontokenCreature(Who),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3435,6 +3446,9 @@ pub enum SearchTo {
     /// Onto the battlefield tapped if it's a land card, otherwise into your hand (Archdruid's
     /// Charm).
     TappedIfLandElseHand,
+    /// Exiled face down; the searcher may play it for as long as it remains exiled (Hoarding
+    /// Broodlord).
+    ExileFaceDownPlayable,
 }
 
 /// What a static ability affects.

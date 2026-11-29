@@ -154,6 +154,8 @@ pub enum ExtraCost {
     /// 1, {3}; Wild Unraveling: 2, {1}): `Action::Cast` pays the mana, `Action::CastWith` names a
     /// creature you control to put N -1/-1 counters on (to blight N).
     BlightOrPay(u8, ManaCost),
+    /// Sacrifice a creature or enchantment (Vile Mutilator); cast with `Action::CastWith` naming it.
+    SacrificeCreatureOrEnchantment,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -1222,6 +1224,10 @@ pub struct CardDef {
     /// counters (`Object::kind_counters`) or more, on the battlefield (Hearthhull, the Worldseed: 8).
     /// 0: not a Spacecraft.
     pub station_creature_at: u8,
+    /// "Enchanted creature has protection from [card types]": `Game::type_protection_grants`'s bits
+    /// (0 artifact, 1 creature, 2 enchantment, 3 instant, 4 land, 5 planeswalker, 6 sorcery)
+    /// (Unquestioned Authority: creatures).
+    pub attached_type_protection: u8,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1510,6 +1516,8 @@ pub struct ManaExt {
     pub prototype: Option<(crate::mana::ManaCost, i32, i32, [bool; 5])>,
     /// "Noncreature spells you cast cost {N} less to cast." (Valeria Richards, Precocious: 1)
     pub noncreature_spell_discount: u8,
+    /// "Spells you cast from exile have convoke." (Hoarding Broodlord; see `Object::from_exile`)
+    pub exile_spells_convoke: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -1915,6 +1923,7 @@ impl CardDef {
             choose_number: None,
             defense: None,
             station_creature_at: 0,
+            attached_type_protection: 0,
         }
     }
 
@@ -2233,6 +2242,7 @@ impl CardDef {
             choose_number: None,
             defense: None,
             station_creature_at: 0,
+            attached_type_protection: 0,
         }
     }
 
@@ -2551,6 +2561,7 @@ impl CardDef {
             choose_number: None,
             defense: None,
             station_creature_at: 0,
+            attached_type_protection: 0,
         }
     }
 }

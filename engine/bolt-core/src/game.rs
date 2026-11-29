@@ -364,6 +364,8 @@ pub struct Object {
     pub prototyped: bool,
     /// Defense counters on a battle (CR 310).
     pub defense: i32,
+    /// Cast from exile (set as it's cast, like `from_hand`): Hoarding Broodlord's convoke.
+    pub from_exile: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1681,6 +1683,8 @@ pub enum Decision {
         chosen: Vec<ObjId>,
         left: u8,
     },
+    /// `Pick` a nontoken enchantment you control to sacrifice (Vile Mutilator).
+    SacrificeNontokenEnchantment,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2972,6 +2976,7 @@ impl Game {
             chosen_number: None,
             prototyped: false,
             defense: 0,
+            from_exile: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -4021,6 +4026,9 @@ impl Game {
         if self.type_protected(id, source) {
             return true; // Pippin, Seasoned Dungeoneer: protection from a card type
         }
+        if self.attached_type_protected(id, source) {
+            return true; // Unquestioned Authority: protection from creatures
+        }
         let p = self.protection(id);
         self.colors_of(source).iter().zip(p).any(|(c, pr)| *c && pr)
     }
@@ -4502,6 +4510,9 @@ impl Game {
             .and_then(|s| s.base_pt)
         {
             return pt;
+        }
+        if let Some(pt) = self.attached_base_pt(id) {
+            return pt; // Super State
         }
         (1..=o.stage as usize)
             .rev()
@@ -8052,6 +8063,9 @@ impl Game {
         if f.artifact_cards && !self.types_of(id).artifact {
             return false;
         }
+        if f.with_another_aura && self.auras_attached_except(id, None) == 0 {
+            return false;
+        }
         if let Some(m) = f.creature_power_or_toughness_at_most {
             if !(on_stack || self.power(id) <= m || self.toughness(id) <= m) {
                 return false;
@@ -8986,6 +9000,14 @@ impl Game {
                 .permanents(p)
                 .filter(|&x| {
                     (self.types_of(x).creature || self.types_of(x).artifact) && !self.cant_be_sacrificed(x)
+                })
+                .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
+                .collect(),
+            Some(ExtraCost::SacrificeCreatureOrEnchantment) => self
+                .permanents(p)
+                .filter(|&x| {
+                    let t = self.types_of(x);
+                    (t.creature || t.enchantment) && !self.cant_be_sacrificed(x)
                 })
                 .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect(),
@@ -10477,12 +10499,13 @@ impl Game {
             return Vec::new();
         };
         let improvise = self.has_improvise(p, c);
-        if !self.def_of(c).mana_ext.convoke && !improvise {
+        let convoke = self.def_of(c).mana_ext.convoke || self.exile_spell_convoke(p, c);
+        if !convoke && !improvise {
             return Vec::new();
         }
         let sources = self.untapped_sources(p);
         let mut out: Vec<(ObjId, ManaSource)> = Vec::new();
-        if self.def_of(c).mana_ext.convoke {
+        if convoke {
             out = self
                 .creatures(p)
                 .filter(|&x| x != c && Some(x) != exclude && !self.obj(x).tapped)
@@ -13868,6 +13891,7 @@ impl Game {
         let offspring = mode.kicked && self.offspring_cost(p, card).is_some();
         self.obj_mut(card).offspring_paid = offspring;
         self.obj_mut(card).from_hand = self.obj(card).zone == Zone::Hand;
+        self.obj_mut(card).from_exile = self.obj(card).zone == Zone::Exile;
         let citadel = self.citadel_top(p, card);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
@@ -16555,6 +16579,11 @@ impl Game {
             }
             Decision::SacrificeLandToCopy { .. } => self.sacrifice_land_to_copy_actions(p),
             Decision::ExhumePick { .. } => self.exhume_actions(p),
+            Decision::SacrificeNontokenEnchantment => self
+                .nontoken_enchantments_to_sacrifice(p)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
             Decision::MaySacrificeLand { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -17612,6 +17641,10 @@ impl Game {
                 chosen.push(c);
                 self.exhume(me, chosen, left.saturating_sub(1));
             }
+            (Decision::SacrificeNontokenEnchantment, Action::Pick(c)) => {
+                self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, p);
+            }
             (Decision::MaySacrificeLand { .. }, Action::Pick(c))
             | (Decision::MaySacrificeArtifactOrCreature { .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
@@ -18309,6 +18342,7 @@ impl Game {
                         o.playable = Some((p, turn));
                         o.cast_free = true;
                     }
+                    SearchTo::ExileFaceDownPlayable => self.exile_face_down_playable(p, c),
                 }
                 // Myriad Landscape: the rest share a basic land type with the first found.
                 let what = if what == SearchFor::BasicLandSharingType {
@@ -24797,6 +24831,21 @@ impl Game {
             Effect::DrawPerYourAuraAttachedToCreature => {
                 let n = self.your_auras_on_creatures(item.controller) as u32;
                 self.draws_with_dredge(vec![(item.controller, n)], false);
+            }
+            Effect::SacrificeNontokenEnchantment(who) => {
+                for p in self.players_for(item, legal, who) {
+                    if self.sacrifice_nontoken_enchantment(p) {
+                        return;
+                    }
+                }
+            }
+            Effect::SacrificeNontokenCreature(who) => {
+                for p in self.players_for(item, legal, who) {
+                    self.sacrifice_nontoken_next(p, None);
+                    if self.decision.is_some() {
+                        return;
+                    }
+                }
             }
             Effect::GainControlBecomesSubtypes(n, subs) => {
                 self.gain_control_becomes_subtypes(item, legal, n, subs)
@@ -31825,6 +31874,9 @@ impl Game {
                     // creature (CR 301.5c).
                     let fits = match self.def_of(id).spell.as_ref().and_then(|s| s.targets.first()) {
                         _ if self.def_of(id).reanimating_aura => ty.creature,
+                        Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {
+                            false
+                        }
                         Some(f) if self.def_of(id).aura => {
                             (ty.creature && f.creatures)
                                 || (ty.land && f.lands)
