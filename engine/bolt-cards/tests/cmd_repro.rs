@@ -562,3 +562,29 @@ fn the_great_henge_is_priced_without_itself_in_hand() {
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(henge).zone, Zone::Battlefield);
 }
+
+/// Farm, 2026-11-27, panic "object is in its zone" (Karador vs Sefris, seed 20592017, move 774):
+/// Reveillark cast for evoke, and with its evoke sacrifice on the stack Teferi, Master of Time's −3
+/// phased it out. A phased-out permanent is treated as though it doesn't exist (CR 702.26b): the
+/// sacrifice does nothing, Reveillark stays phased out, and its leave trigger doesn't fire.
+#[test]
+fn an_evoked_creature_phased_out_in_response_isnt_sacrificed() {
+    let mut g = table();
+    let teferi = g.add_card(1, cid("Teferi, Master of Time"), Zone::Battlefield);
+    g.objects[teferi.0 as usize].loyalty = 5;
+    let lark = g.add_card(0, cid("Reveillark"), Zone::Hand);
+    act(&mut g, Action::CastAlternative(lark)); // evoke
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority); // Reveillark resolves; its evoke sacrifice goes on the stack
+    assert_eq!(g.obj(lark).zone, Zone::Battlefield);
+    assert!(!g.items.is_empty(), "the evoke sacrifice is on the stack");
+    while g.pending != Pending::Priority(1) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Loyalty(teferi, 1)); // −3: target creature you don't control phases out
+    act(&mut g, Action::Target(Target::Object(lark)));
+    resolve_all(&mut g, &[]);
+    assert!(g.phased_out_now(lark), "phased out, not sacrificed");
+    assert_eq!(g.obj(lark).zone, Zone::Battlefield);
+    assert!(!g.players[0].graveyard.contains(&lark));
+}

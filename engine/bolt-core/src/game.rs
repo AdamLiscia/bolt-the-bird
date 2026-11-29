@@ -5472,6 +5472,9 @@ impl Game {
     /// Zurgo, Thunder's Decree: during its controller's end step, their Warrior tokens can't be
     /// sacrificed.
     fn cant_be_sacrificed(&self, id: ObjId) -> bool {
+        if self.phased_out_now(id) {
+            return true; // CR 702.26b: as though it doesn't exist
+        }
         let p = self.obj(id).controller;
         if self.forced_sacrifice_blocked(p) {
             return true; // Sigarda, Host of Herons
@@ -5957,6 +5960,28 @@ impl Game {
         }
     }
 
+    /// Whether `id` is listed in the zone it says it's in. A phased-out permanent isn't: it's still
+    /// zone Battlefield but out of the battlefield list (CR 702.26).
+    fn listed_in_its_zone(&self, id: ObjId) -> bool {
+        let (owner, zone) = (self.obj(id).owner, self.obj(id).zone);
+        let list = match zone {
+            Zone::Library => &self.players[owner].library,
+            Zone::Hand => &self.players[owner].hand,
+            Zone::Graveyard => &self.players[owner].graveyard,
+            Zone::Battlefield => &self.battlefield,
+            Zone::Stack => &self.stack,
+            Zone::Exile => &self.exile,
+            Zone::Gone => &self.gone,
+            Zone::Command => &self.command,
+        };
+        list.contains(&id)
+    }
+
+    /// A phased-out permanent (CR 702.26): treated as though it doesn't exist.
+    pub fn phased_out_now(&self, id: ObjId) -> bool {
+        self.obj(id).zone == Zone::Battlefield && !self.battlefield.contains(&id)
+    }
+
     /// Moves a card between zones. Leaving the battlefield clears its per-permanent state (CR 400.7).
     /// Counts one unit of work toward [`WORK_BUDGET`].
     fn work(&mut self) {
@@ -5983,6 +6008,19 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        // A phased-out permanent is treated as though it doesn't exist (CR 702.26b): nothing moves
+        // it (Reveillark's evoke sacrifice after Teferi, Master of Time phased it out). Anything else
+        // not where it says it is would be an engine bug: logged, and left alone.
+        if !self.listed_in_its_zone(id) {
+            if !self.phased_out_now(id) {
+                eprintln!(
+                    "bolt engine: move_to {id:?} ({}) to {to:?}: not in its zone {:?}; left alone",
+                    self.def_of(id).name,
+                    self.obj(id).zone
+                );
+            }
+            return;
+        }
         // Animate Dead and friends: the creature it brought back, sacrificed when it leaves.
         let reanimated = (self.obj(id).zone == Zone::Battlefield && self.def_of(id).reanimating_aura)
             .then(|| self.obj(id).attached_to)
