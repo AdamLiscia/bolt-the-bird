@@ -2625,6 +2625,87 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].once_each_turn = true;
             },
         ),
+        // ---- Wave A lands and rocks (coverage plan) ----
+        "Boros Garrison" => s(
+            &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {R}{W}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl]);
+                d.paid_mana = Some((ManaCost::default(), [ManaSource::of(&[Color::Red]), ManaSource::of(&[Color::White])]));
+            },
+        ),
+        "Dimir Aqueduct" => s(
+            &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {U}{B}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl]);
+                d.paid_mana = Some((ManaCost::default(), [ManaSource::of(&[Color::Blue]), ManaSource::of(&[Color::Black])]));
+            },
+        ),
+        "Izzet Boilerworks" => s(
+            &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {U}{R}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl]);
+                d.paid_mana = Some((ManaCost::default(), [ManaSource::of(&[Color::Blue]), ManaSource::of(&[Color::Red])]));
+            },
+        ),
+        "Orzhov Basilica" => s(
+            &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {W}{B}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl]);
+                d.paid_mana = Some((ManaCost::default(), [ManaSource::of(&[Color::White]), ManaSource::of(&[Color::Black])]));
+            },
+        ),
+        "Fortified Village" => s(
+            &[
+                "As this land enters, you may reveal a Forest or Plains card from your hand. If you don't, this land enters tapped.",
+                "{T}: Add {G} or {W}.",
+            ],
+            |d, _| {
+                d.enters_tapped_unless_reveal = Some(["Forest", "Plains"]);
+                d.mana = Some(ManaSource::of(&[Color::Green, Color::White]));
+            },
+        ),
+        "Shineshadow Snarl" => s(
+            &[
+                "As this land enters, you may reveal a Plains or Swamp card from your hand. If you don't, this land enters tapped.",
+                "{T}: Add {W} or {B}.",
+            ],
+            |d, _| {
+                d.enters_tapped_unless_reveal = Some(["Plains", "Swamp"]);
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
+            },
+        ),
+        "Talisman of Conviction" => s(
+            &["{T}: Add {C}.", "{T}: Add {R} or {W}. This artifact deals 1 damage to you."],
+            |d, _| {
+                d.mana = Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::of(&[Color::Red, Color::White])
+                });
+                d.pain_colored = true;
+            },
+        ),
+        "Talisman of Unity" => s(
+            &["{T}: Add {C}.", "{T}: Add {G} or {W}. This artifact deals 1 damage to you."],
+            |d, _| {
+                d.mana = Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::of(&[Color::Green, Color::White])
+                });
+                d.pain_colored = true;
+            },
+        ),
+        "Temple of Silence" => s(
+            &["This land enters tapped.", "When this land enters, scry 1.", "{T}: Add {W} or {B}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::Scry { n: 1 }]);
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
+            },
+        ),
         _ => None,
     }
 }
@@ -2921,4 +3002,14 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Neheb, the Eternal",
     "Ozai, the Phoenix King",
     "Sazacap's Brew",
+    // Wave A lands and rocks
+    "Boros Garrison",
+    "Dimir Aqueduct",
+    "Izzet Boilerworks",
+    "Orzhov Basilica",
+    "Fortified Village",
+    "Shineshadow Snarl",
+    "Talisman of Conviction",
+    "Talisman of Unity",
+    "Temple of Silence",
 ];

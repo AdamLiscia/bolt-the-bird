@@ -5667,3 +5667,77 @@ fn sazacaps_brew_promised_gifts_a_tapped_fish_and_pumps() {
     assert!(g.obj(fish[0]).tapped, "a tapped Fish");
     assert_eq!(g.power(elf), 3);
 }
+
+// ---- Wave A lands and rocks: karoos, snarls, Talismans, a scry land ----
+
+#[test]
+fn wave_a_karoos_bounce_a_land_and_tap_for_both_colors() {
+    for (name, pair) in [
+        ("Boros Garrison", [true, false, false, true, false]),
+        ("Dimir Aqueduct", [false, true, true, false, false]),
+        ("Izzet Boilerworks", [false, true, false, true, false]),
+        ("Orzhov Basilica", [true, false, true, false, false]),
+    ] {
+        let mut g = game(&["Forest"]);
+        let forest = g.permanents(0).next().unwrap();
+        let k = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(k));
+        resolve_all(&mut g, &[Action::Pick(forest)]);
+        assert!(g.obj(k).tapped, "{name}");
+        assert_eq!(g.obj(forest).zone, Zone::Hand, "{name}");
+        let pm = &g.def_of(k).paid_mana.as_ref().unwrap().1;
+        let both: [bool; 5] = std::array::from_fn(|i| pm[0].colors[i] || pm[1].colors[i]);
+        assert_eq!(both, pair, "{name}");
+    }
+}
+
+#[test]
+fn wave_a_snarls_enter_untapped_only_revealing_a_matching_basic() {
+    for (name, basic, pair) in [
+        ("Fortified Village", "Forest", [true, false, false, false, true]),
+        ("Shineshadow Snarl", "Swamp", [true, false, true, false, false]),
+    ] {
+        let mut g = game(&[]);
+        for x in g.players[0].hand.clone() {
+            g.move_card(x, Zone::Library); // no Plains to reveal
+        }
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(c));
+        assert!(g.obj(c).tapped, "{name}: nothing to reveal");
+        let mut g = game(&[]);
+        for x in g.players[0].hand.clone() {
+            g.move_card(x, Zone::Library);
+        }
+        hand(&mut g, 0, basic);
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(c));
+        assert!(!g.obj(c).tapped, "{name}: revealed a {basic}");
+        assert_eq!(makes(&g, c), (pair, false), "{name}");
+    }
+}
+
+#[test]
+fn wave_a_talismans_make_colorless_or_either_color_for_a_point_of_damage() {
+    for (name, pair) in [
+        ("Talisman of Conviction", [true, false, false, true, false]),
+        ("Talisman of Unity", [true, false, false, false, true]),
+    ] {
+        let mut g = game(&[]);
+        let t = put(&mut g, 0, name);
+        assert_eq!(makes(&g, t), (pair, true), "{name}");
+        assert!(g.def_of(t).pain_colored, "{name}");
+    }
+}
+
+#[test]
+fn temple_of_silence_enters_tapped_scries_and_taps_for_white_or_black() {
+    let mut g = game(&[]);
+    let top = g.add_card(0, cid("Counterspell"), Zone::Library);
+    let l = hand(&mut g, 0, "Temple of Silence");
+    act(&mut g, Action::PlayLand(l));
+    resolve_all(&mut g, &[Action::Yes]); // bottom it
+    assert!(g.obj(l).tapped);
+    assert_ne!(*g.players[0].library.last().unwrap(), top, "scried to the bottom");
+    g.objects[l.0 as usize].tapped = false;
+    assert_eq!(makes(&g, l), ([true, false, true, false, false], false));
+}
