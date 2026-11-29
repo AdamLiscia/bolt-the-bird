@@ -3364,6 +3364,15 @@ pub enum Effect {
         player: u8,
         slot: u8,
     },
+    /// A token copy of the creature in `slot` for you (doubled like any token), if it has `subtype`
+    /// (`None`: any); with `nonlegendary`, "except it isn't legendary". The copies are the
+    /// `last_created`, so `GrantCreated` and `SacrificeCreatedAtEnd` can follow (Kiki-Jiki,
+    /// Necroduality, Quantum Misalignment).
+    TokenCopyOfSlot {
+        slot: u8,
+        subtype: Option<&'static str>,
+        nonlegendary: bool,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

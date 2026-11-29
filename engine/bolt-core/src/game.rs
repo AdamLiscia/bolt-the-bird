@@ -13855,6 +13855,13 @@ impl Game {
         if d.zones.copy_artifact_or_enchantment {
             return (t.artifact || t.enchantment) && !self.def_of(x).aura;
         }
+        // Sculpting Steel: an artifact; Masterwork of Ingenuity: an Equipment.
+        if d.zones.copy_equipment_only {
+            return self.has_subtype(x, "Equipment");
+        }
+        if d.zones.copy_artifact_only {
+            return t.artifact;
+        }
         // Spark Double: a creature or planeswalker you control (game/zones.rs adds its exceptions).
         if d.zones.copy_spark_double {
             return (t.creature || t.planeswalker) && self.obj(x).controller == self.obj(clone).controller;
@@ -29918,6 +29925,15 @@ impl Game {
                 }
             }
             Effect::CopyEachCreatureTokenYouControl => self.copy_each_creature_token(item.controller),
+            Effect::TokenCopyOfSlot {
+                slot,
+                subtype,
+                nonlegendary,
+            } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.token_copy_of_slot(item.controller, c, subtype, nonlegendary);
+                }
+            }
             Effect::ExileTopPlayableThisTurnTokensByType { n, land, nonland } => {
                 self.exile_top_playable_tokens_by_type(item.controller, n, land, nonland)
             }

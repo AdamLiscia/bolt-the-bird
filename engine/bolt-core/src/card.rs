@@ -2618,6 +2618,10 @@ pub struct ZonesExt {
     /// with an additional +1/+1 counter (a creature) or loyalty counter (a planeswalker), and isn't
     /// legendary.
     pub copy_spark_double: bool,
+    /// With `enter_as_copy`: it may copy an artifact only (Sculpting Steel), or with
+    /// `copy_equipment_only` an Equipment only (Masterwork of Ingenuity).
+    pub copy_artifact_only: bool,
+    pub copy_equipment_only: bool,
 }
 
 impl Keywords {

@@ -2732,6 +2732,43 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{1}{B}", false, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
             d.activated[n].life = 2;
         }),
+        "Flickerwisp" => s(
+            &["When this creature enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step."],
+            |d, _| {
+                let another = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, other: true, controller: Controller::Any, ..Filter::ANY };
+                on(d, When::Enters, vec![another], vec![Effect::Flicker(0)]);
+            },
+        ),
+        "Sculpting Steel" => s(&["You may have this artifact enter as a copy of any artifact on the battlefield."], |d, _| {
+            d.enter_as_copy = true;
+            d.zones.copy_artifact_only = true;
+        }),
+        "Masterwork of Ingenuity" => s(&["You may have this Equipment enter as a copy of any Equipment on the battlefield."], |d, _| {
+            d.enter_as_copy = true;
+            d.zones.copy_equipment_only = true;
+        }),
+        "Necroduality" => s(&["Whenever a nontoken Zombie you control enters, create a token that's a copy of that creature."], |d, _| {
+            let it = Filter { triggering: true, ..CREATURE };
+            let copy = Effect::TokenCopyOfSlot { slot: 0, subtype: Some("Zombie"), nonlegendary: false };
+            on(d, When::AnotherNontokenCreatureYouControlEnters, vec![it], vec![copy]);
+        }),
+        "Quantum Misalignment" => s(
+            &["Create a token that's a copy of target creature you control, except it isn't legendary.", "Rebound"],
+            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: true }, Effect::Rebound]),
+        ),
+        "Kiki-Jiki, Mirror Breaker" => s(
+            &["{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step."],
+            |d, _| {
+                // The haste lasts the turn; the token is sacrificed at that turn's end step.
+                let target = Filter { nonlegendary: true, ..YOUR_CREATURE };
+                let effects = vec![Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false }, Effect::GrantCreated(Keywords::HASTE), Effect::SacrificeCreatedAtEnd];
+                activated(d, "", true, vec![target], effects);
+            },
+        ),
+        "Mirage Mirror" => s(&["{2}: This artifact becomes a copy of target artifact, creature, enchantment, or land until end of turn."], |d, _| {
+            let any = Filter { players: false, planeswalkers: false, artifacts: true, creatures: true, enchantments: true, lands: true, controller: Controller::Any, ..Filter::ANY };
+            activated(d, "{2}", false, vec![any], vec![Effect::BecomeCopyOfSlotUntilEot(0)]);
+        }),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3119,5 +3156,12 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Unearth",
     "Morcant's Loyalist",
     "Phyrexian Reclamation",
+    "Flickerwisp",
+    "Sculpting Steel",
+    "Masterwork of Ingenuity",
+    "Necroduality",
+    "Quantum Misalignment",
+    "Kiki-Jiki, Mirror Breaker",
+    "Mirage Mirror",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

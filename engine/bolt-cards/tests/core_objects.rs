@@ -2610,3 +2610,108 @@ fn phyrexian_reclamation_buys_back_a_creature_for_two_life() {
     assert_eq!(g.obj(ghoul).zone, Zone::Hand);
     assert_eq!(g.players[0].life, life - 2);
 }
+
+// ---- Batch 33: new pool cards (tarkir-next2): copies and flickers ----
+
+#[test]
+fn flickerwisp_flickers_another_permanent_until_the_end_step() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let wisp = hand(&mut g, 0, "Flickerwisp");
+    play(&mut g, wisp, false, &[], &[Action::Target(obj(ring))]);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(ring).zone, g.obj(ring).controller),
+        (Zone::Battlefield, 1),
+        "its owner's control"
+    );
+}
+
+#[test]
+fn sculpting_steel_and_masterwork_copy_only_their_kind() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let steel = hand(&mut g, 0, "Sculpting Steel");
+    act(&mut g, Action::Cast(steel));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(ghoul)),
+        "artifacts only"
+    );
+    resolve_all(&mut g, &[Action::Pick(ring)]);
+    assert_eq!(g.def_of(steel).name, "Sol Ring");
+    let sabres = put(&mut g, 0, "Bone Sabres");
+    let work = hand(&mut g, 0, "Masterwork of Ingenuity");
+    act(&mut g, Action::Cast(work));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(!g.legal_actions().contains(&Action::Pick(ring)), "Equipment only");
+    resolve_all(&mut g, &[Action::Pick(sabres)]);
+    assert_eq!(g.def_of(work).name, "Bone Sabres");
+}
+
+#[test]
+fn necroduality_copies_each_nontoken_zombie() {
+    let mut g = table();
+    put(&mut g, 0, "Necroduality");
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul"); // a Zombie
+    play(&mut g, ghoul, false, &[], &[]);
+    assert_eq!(tokens(&g, 0, "Hungry Ghoul").len(), 1);
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elves, false, &[], &[]);
+    assert!(tokens(&g, 0, "Llanowar Elves").is_empty(), "Zombies only");
+}
+
+#[test]
+fn quantum_misalignment_copies_a_legend_as_a_nonlegendary_token() {
+    let mut g = table();
+    let rhys = put(&mut g, 0, "Rhys the Redeemed");
+    let q = hand(&mut g, 0, "Quantum Misalignment");
+    play(&mut g, q, false, &[obj(rhys)], &[]);
+    assert_eq!(tokens(&g, 0, "Rhys the Redeemed").len(), 1);
+    assert_eq!(g.obj(rhys).zone, Zone::Battlefield, "the copy isn't legendary");
+    assert_eq!(g.obj(q).zone, Zone::Exile, "rebound");
+}
+
+#[test]
+fn kiki_jiki_copies_with_haste_and_sacrifices_it_at_end_step() {
+    let mut g = table();
+    let kiki = put(&mut g, 0, "Kiki-Jiki, Mirror Breaker");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    act(&mut g, Action::Activate(kiki, 0));
+    resolve_all(&mut g, &[Action::Target(obj(ghoul))]);
+    let copy = tokens(&g, 0, "Hungry Ghoul")[0];
+    assert!(g.keywords(copy).has(Keywords::HASTE));
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert!(
+        tokens(&g, 0, "Hungry Ghoul").is_empty(),
+        "sacrificed at the end step"
+    );
+}
+
+#[test]
+fn mirage_mirror_becomes_a_copy_until_end_of_turn() {
+    let mut g = table();
+    let mirror = put(&mut g, 0, "Mirage Mirror");
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    act(&mut g, Action::Activate(mirror, 0));
+    resolve_all(&mut g, &[Action::Target(obj(ghoul))]);
+    assert_eq!(g.def_of(mirror).name, "Hungry Ghoul");
+    let turn = g.turn;
+    while g.turn == turn {
+        let legal = g.legal_actions();
+        let a = [Action::PassPriority, Action::FinishAttacks, Action::FinishBlocks]
+            .into_iter()
+            .find(|a| legal.contains(a))
+            .unwrap_or(legal[0]);
+        act(&mut g, a);
+    }
+    assert_eq!(g.def_of(mirror).name, "Mirage Mirror");
+}

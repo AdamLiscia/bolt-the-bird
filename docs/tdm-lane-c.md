@@ -1395,3 +1395,18 @@ Passed over from the same ranking: the spell//land MDFCs (Fell the Profane, Revi
 Battle: Wave A's "MDFC spell//land" family), Trystan and Ashling-style "transforms into" triggers (d2), Life
 from the Loam (its own dredge: only lands-have-dredge exists, Mac B), Bloodline Bidding (convoke, d1),
 Legion's Landing ("attack with three or more", d2).
+
+## Batch 33 (unbuilt): new pool cards from tarkir-next2 (c607fd5): copies and flickers
+
+Flickerwisp (existing `Flicker` on another target permanent), Sculpting Steel and Masterwork of Ingenuity
+(`enter_as_copy` with new `ZonesExt::{copy_artifact_only, copy_equipment_only}`: two clauses in `copy_option`),
+Necroduality, Quantum Misalignment (with `Rebound`), Kiki-Jiki (with `GrantCreated(HASTE)` and
+`SacrificeCreatedAtEnd`), all on a new `Effect::TokenCopyOfSlot { slot, subtype, nonlegendary }` (zones.rs:
+the copies become `last_created`), and Mirage Mirror (existing `BecomeCopyOfSlotUntilEot`). Tests in
+core_objects (118). **Compiles and tests only once tarkir-next2's pool is on tarkir.** Token 148 is written
+on tarkir-next2, so no append is needed at my build.
+Passed over for now: Elrond (an "activate an ability of a creature" trigger, d2), Ragavan (dash, d1), Oath of
+Teferi (twice-each-turn loyalty, the merger's timing), The Scarab God (a 4/4 black Zombie copy exception and
+the dies-return), Avacyn (a delayed return per dying creature, d2), Emiel (a pay-{G/W} enters trigger),
+Feldon (a token copy of a graveyard card), Ondu Spiritdancer, Containment Construct (discard trigger, d2),
+Echocasting Symposium (Lesson paradigm), Moria Marauder (Goblin/Orc damage trigger, d2).
