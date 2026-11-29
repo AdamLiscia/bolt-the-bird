@@ -4796,3 +4796,28 @@ fn panglacial_wurm_isnt_offered_when_it_cant_be_paid() {
         "one land: not payable"
     );
 }
+
+// ---- Wastes (Zhulodok) ----
+
+#[test]
+fn wastes_is_a_basic_in_the_cmd_pool_that_taps_for_colorless() {
+    let t = set("CMD").unwrap();
+    let w = t.index_of("Wastes").expect("in the CMD pool");
+    assert!(t.supported[w]);
+    let d = &t.defs[w];
+    assert!(d.types.basic && d.types.land);
+    let colorless = bolt_core::ManaSource {
+        colorless: true,
+        ..Default::default()
+    };
+    assert_eq!(d.mana, Some(colorless), "{{C}}, not a color");
+    assert!(
+        bolt_cards::singleton_problems(t, &[w, w, w, w]).is_empty(),
+        "any number in a Commander deck"
+    );
+    let forest = &t.defs[t.index_of("Forest").unwrap()];
+    assert_eq!(
+        forest.mana,
+        Some(bolt_core::ManaSource::of(&[bolt_core::Color::Green]))
+    );
+}

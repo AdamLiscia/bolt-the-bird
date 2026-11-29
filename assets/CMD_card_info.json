@@ -26586,5 +26586,13 @@
   "types": [
    "Instant"
   ]
+ },
+ {
+  "name": "Wastes",
+  "color": "",
+  "rarity": "basic",
+  "types": [
+   "Basic Land"
+  ]
  }
 ]

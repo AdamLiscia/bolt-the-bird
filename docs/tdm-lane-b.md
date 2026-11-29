@@ -1194,3 +1194,15 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
 - Only `Decision::Search` offers it. The other searches that use their own decisions don't yet.
 - Label: "Cast Panglacial Wurm". Tests: it's cast mid-search and the search then finishes; it
   isn't offered with one land.
+
+### Wastes (Zhulodok, 2026-11-29)
+
+- Wastes is appended to assets/PG_oracle.json, so `scripts/make_cmd_set.py` places it last in
+  CMD. Regenerating wrote CMD_oracle, CMD_card_info and CMD_card_images with only the Wastes rows
+  added, at card number 3303; every existing number is unchanged. Its collector number is null,
+  because the source row has none to copy.
+- `definition` used to give any basic without one of the five land types green mana. Wastes
+  ("Basic Land", no subtype) now taps for {C}, and Forest is matched by name. `any_number_allowed`
+  already lets a deck run any number of them.
+- Trained CMD nets have a card row for each of the 3303 old cards; scripts/pad_cmd_net.py adds a
+  row for the new one.
