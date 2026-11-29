@@ -3312,6 +3312,14 @@ pub enum Effect {
     /// Captivating Vampire: gain control of the creature in slot `n` for as long as it stays; it
     /// becomes these creature types in addition to its other types.
     GainControlBecomesSubtypes(u8, &'static [&'static str]),
+    /// "Each creature deals N damage to its controller." (Rakdos Charm: 1)
+    EachCreatureDealsDamageToItsController(u8),
+    /// Exhume: "Each player puts a creature card from their graveyard onto the battlefield": you,
+    /// then the opponent, each pick their own (`Decision::ExhumePick`); then they enter together.
+    EachPlayerReturnsCreatureCard,
+    /// Living Death: each player exiles all creature cards from their graveyard, then sacrifices all
+    /// creatures they control, then puts all cards they exiled this way onto the battlefield.
+    LivingDeath,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3391,6 +3399,8 @@ pub enum SearchFor {
     CreatureOrLand,
     /// An enchantment card with mana value at most this (Zur the Enchanter: 3).
     EnchantmentMvAtMost(u32),
+    /// An Aura or Equipment card (Open the Armory).
+    AuraOrEquipment,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -5819,7 +5819,8 @@
    "missing": "lane C's Bruna routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 52 (SearchFor::AuraOrEquipment; Effect::EachCreatureDealsDamageToItsController, EachPlayerReturnsCreatureCard + Decision::ExhumePick, LivingDeath)"
   },
   {
    "card": "Gifts Ungiven",
@@ -6147,7 +6148,8 @@
    "missing": "lane C's routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 52 (SearchFor::AuraOrEquipment; Effect::EachCreatureDealsDamageToItsController, EachPlayerReturnsCreatureCard + Decision::ExhumePick, LivingDeath)"
   },
   {
    "card": "Living Death",
@@ -6155,7 +6157,8 @@
    "missing": "lane C's routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 52 (SearchFor::AuraOrEquipment; Effect::EachCreatureDealsDamageToItsController, EachPlayerReturnsCreatureCard + Decision::ExhumePick, LivingDeath)"
   },
   {
    "card": "Burning Inquiry",
@@ -6163,7 +6166,8 @@
    "missing": "lane C's routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 52 (SearchFor::AuraOrEquipment; Effect::EachCreatureDealsDamageToItsController, EachPlayerReturnsCreatureCard + Decision::ExhumePick, LivingDeath)"
   },
   {
    "card": "Change of Fortune",
@@ -6187,7 +6191,8 @@
    "missing": "lane C's routing (2026-11-26)",
    "lane": "mac-c",
    "theme": "effects",
-   "owner": "d3"
+   "owner": "d3",
+   "status": "done: d3 batch 52 (SearchFor::AuraOrEquipment; Effect::EachCreatureDealsDamageToItsController, EachPlayerReturnsCreatureCard + Decision::ExhumePick, LivingDeath)"
   },
   {
    "card": "Vile Mutilator",

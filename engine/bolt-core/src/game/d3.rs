@@ -165,4 +165,86 @@ impl Game {
             },
         );
     }
+
+    /// Rakdos Charm: each creature deals `n` damage to its controller.
+    pub(super) fn each_creature_damages_its_controller(&mut self, n: u8) {
+        let all: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&c| self.types_of(c).creature)
+            .collect();
+        for c in all {
+            let p = self.obj(c).controller;
+            self.deal_damage(c, Target::Player(p), n as i32);
+        }
+    }
+
+    /// `Decision::ExhumePick`'s answers: the creature cards in `p`'s graveyard.
+    pub(super) fn exhume_actions(&self, p: PlayerId) -> Vec<Action> {
+        self.players[p]
+            .graveyard
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).types.creature)
+            .map(Action::Pick)
+            .collect()
+    }
+
+    /// Exhume: ask the next player with a creature card in their graveyard (`left` 2: `me`, 1: the
+    /// opponent); when nobody is left, the chosen cards enter together under their owners' control.
+    pub(super) fn exhume(&mut self, me: PlayerId, chosen: Vec<ObjId>, left: u8) {
+        let mut left = left;
+        while left > 0 {
+            let p = if left == 2 { me } else { opponent(me) };
+            if !self.exhume_actions(p).is_empty() {
+                self.ask(p, Decision::ExhumePick { me, chosen, left });
+                return;
+            }
+            left -= 1;
+        }
+        for c in chosen {
+            if self.obj(c).zone == Zone::Graveyard {
+                self.move_to(c, Zone::Battlefield);
+                let owner = self.obj(c).owner;
+                self.obj_mut(c).controller = owner;
+            }
+        }
+    }
+
+    /// Living Death, for both players (you first): exile the graveyards' creature cards, sacrifice
+    /// every creature, then return the exiled cards to the battlefield under their owners' control.
+    pub(super) fn living_death(&mut self, me: PlayerId) {
+        let mut exiled = Vec::new();
+        for p in [me, opponent(me)] {
+            let cards: Vec<ObjId> = self.players[p]
+                .graveyard
+                .iter()
+                .copied()
+                .filter(|&c| self.def_of(c).types.creature)
+                .collect();
+            for c in cards {
+                self.move_to(c, Zone::Exile);
+                if self.obj(c).zone == Zone::Exile {
+                    exiled.push(c);
+                }
+            }
+        }
+        for p in [me, opponent(me)] {
+            let mine: Vec<ObjId> = self.creatures(p).collect();
+            for c in mine {
+                if !self.cant_be_sacrificed(c) {
+                    self.move_to(c, Zone::Graveyard);
+                    self.sacrificed(c, p);
+                }
+            }
+        }
+        for c in exiled {
+            if self.obj(c).zone == Zone::Exile {
+                self.move_to(c, Zone::Battlefield);
+                let owner = self.obj(c).owner;
+                self.obj_mut(c).controller = owner;
+            }
+        }
+    }
 }

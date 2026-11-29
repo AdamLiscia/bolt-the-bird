@@ -4055,3 +4055,19 @@ fn gain_control_becomes_subtypes_lasts() {
     g.turn += 1;
     assert!(g.has_subtype(c, "Vampire") && g.has_subtype(c, "Cat"));
 }
+
+/// `Effect::EachPlayerReturnsCreatureCard` skips a player with no creature card; `Effect::LivingDeath`
+/// with empty graveyards just sacrifices every creature.
+#[test]
+fn exhume_skips_empty_graveyards_and_living_death_with_none_exiled() {
+    let (mut g, n) = game_with(vec![
+        sorcery(vec![], vec![Effect::EachPlayerReturnsCreatureCard]),
+        sorcery(vec![], vec![Effect::LivingDeath]),
+    ]);
+    let theirs = g.add_card(1, cid("Savannah Lions"), Zone::Graveyard);
+    cast_test(&mut g, n, &[], &[Action::Pick(theirs)]);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield, "only the opponent had one");
+    cast_test(&mut g, n + 1, &[], &[]);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.creatures(0).count() + g.creatures(1).count(), 0);
+}

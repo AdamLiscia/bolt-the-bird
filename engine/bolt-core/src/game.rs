@@ -1674,6 +1674,13 @@ pub enum Decision {
     /// Chain of Vapor: `Pick` a land you control to sacrifice and copy `source` (you choose the
     /// copy's new target), or `No`.
     SacrificeLandToCopy { source: ObjId },
+    /// Exhume: `Pick` a creature card from your own graveyard (`me` asked first, then the
+    /// opponent; `left` players still to choose, this one included; `chosen` so far).
+    ExhumePick {
+        me: PlayerId,
+        chosen: Vec<ObjId>,
+        left: u8,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -15818,6 +15825,10 @@ impl Game {
                     }
                     SearchFor::ColorlessCreature => d.types.creature && !d.colors.iter().any(|&c| c),
                     SearchFor::EnchantmentMvAtMost(mv) => d.types.enchantment && d.cost.mana_value() <= mv,
+                    SearchFor::AuraOrEquipment => {
+                        (d.types.enchantment && d.subtypes.iter().any(|s| s == "Aura"))
+                            || (d.types.artifact && d.subtypes.iter().any(|s| s == "Equipment"))
+                    }
                 }
             })
             .collect()
@@ -16526,6 +16537,7 @@ impl Game {
                 v
             }
             Decision::SacrificeLandToCopy { .. } => self.sacrifice_land_to_copy_actions(p),
+            Decision::ExhumePick { .. } => self.exhume_actions(p),
             Decision::MaySacrificeLand { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -17579,6 +17591,10 @@ impl Game {
                 self.sacrificed(c, p);
             }
             (Decision::SacrificeLandToCopy { .. }, a) => self.sacrifice_land_to_copy(p, a),
+            (Decision::ExhumePick { me, mut chosen, left }, Action::Pick(c)) => {
+                chosen.push(c);
+                self.exhume(me, chosen, left.saturating_sub(1));
+            }
             (Decision::MaySacrificeLand { .. }, Action::Pick(c))
             | (Decision::MaySacrificeArtifactOrCreature { .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
@@ -24758,6 +24774,9 @@ impl Game {
                 self.counter_opponent_items_unless_pay(item, generic, at, len)
             }
             Effect::DestroyThenTwoHalfCopies(n) => self.destroy_then_two_half_copies(item, legal, n),
+            Effect::EachCreatureDealsDamageToItsController(n) => self.each_creature_damages_its_controller(n),
+            Effect::EachPlayerReturnsCreatureCard => self.exhume(item.controller, Vec::new(), 2),
+            Effect::LivingDeath => self.living_death(item.controller),
             Effect::GainControlBecomesSubtypes(n, subs) => {
                 self.gain_control_becomes_subtypes(item, legal, n, subs)
             }

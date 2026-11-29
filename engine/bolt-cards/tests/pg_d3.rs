@@ -6003,3 +6003,83 @@ fn captivating_vampire_taps_five_vampires_to_steal_and_vampirize() {
     assert!(g.has_subtype(lions, "Vampire"));
     assert_eq!(g.power(lions), 3, "now a Vampire of ours: +1/+1");
 }
+
+#[test]
+fn open_the_armory_finds_an_aura_or_equipment() {
+    let mut g = table();
+    let armory = hand(&mut g, 0, "Open the Armory");
+    let aura = g.add_card(0, cid("Ethereal Armor"), Zone::Library);
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    act(&mut g, Action::Cast(armory));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(aura)) && !legal.contains(&Action::Pick(lions)));
+    resolve_all(&mut g, &[Action::Pick(aura)]);
+    assert_eq!(g.obj(aura).zone, Zone::Hand);
+}
+
+#[test]
+fn burning_inquiry_each_draws_three_then_discards_three() {
+    let mut g = table();
+    let bi = hand(&mut g, 0, "Burning Inquiry");
+    let (mine, theirs) = (g.players[0].hand.len() - 1, g.players[1].hand.len());
+    play(&mut g, bi, false, &[], &[]);
+    assert_eq!(g.players[0].hand.len(), mine);
+    assert_eq!(g.players[1].hand.len(), theirs);
+}
+
+#[test]
+fn rakdos_charm_each_creature_hits_its_controller() {
+    let mut g = table();
+    let charm = hand(&mut g, 0, "Rakdos Charm");
+    put(&mut g, 0, "Savannah Lions");
+    put(&mut g, 1, "Savannah Lions");
+    put(&mut g, 1, "Llanowar Elves");
+    let (me, them) = (g.players[0].life, g.players[1].life);
+    act(&mut g, Action::CastModal(charm, 2));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, me - 1);
+    assert_eq!(g.players[1].life, them - 2);
+}
+
+#[test]
+fn exhume_each_player_picks_their_own_creature_card() {
+    let mut g = table();
+    let ex = hand(&mut g, 0, "Exhume");
+    let mine = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let mine2 = g.add_card(0, cid("Vampire Nighthawk"), Zone::Graveyard);
+    let theirs = g.add_card(1, cid("Llanowar Elves"), Zone::Graveyard);
+    act(&mut g, Action::Cast(ex));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::Decide(0), "you choose first");
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(theirs)),
+        "only your own graveyard"
+    );
+    act(&mut g, Action::Pick(mine2));
+    assert_eq!(g.pending, Pending::Decide(1), "then the opponent");
+    assert_eq!(g.legal_actions(), vec![Action::Pick(theirs)]);
+    resolve_all(&mut g, &[Action::Pick(theirs)]);
+    assert_eq!(g.obj(mine2).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).controller, 1);
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+}
+
+#[test]
+fn living_death_swaps_graveyards_and_battlefields() {
+    let mut g = table();
+    let ld = hand(&mut g, 0, "Living Death");
+    let alive = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let dead = g.add_card(1, cid("Vampire Nighthawk"), Zone::Graveyard);
+    play(&mut g, ld, false, &[], &[]);
+    assert_eq!(g.obj(alive).zone, Zone::Graveyard);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(dead).zone, Zone::Battlefield);
+    assert_eq!(g.obj(dead).controller, 1);
+}

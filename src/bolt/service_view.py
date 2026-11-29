@@ -246,6 +246,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SacrificeCreaturesForCost": "Sacrifice (for the cost):"}.get(d)
         verb = verb or {"TapNamedForCost": "Tap (for the cost):"}.get(d)
         verb = verb or {"SacrificeLandToCopy": "Sacrifice (and copy the spell):"}.get(d)
+        verb = verb or {"ExhumePick": "Put onto the battlefield:"}.get(d)
         if d == "IterationPick":
             verb = "Put into your hand:" if dec.get("to_hand") else "Put on the bottom:"
         verb = verb or {"ChooseRingBearer": "Choose as your Ring-bearer:"}.get(d)

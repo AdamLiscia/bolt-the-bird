@@ -532,3 +532,8 @@ def test_chain_of_vapor_sacrifices_a_land_to_copy():
     dec = {"kind": "SacrificeLandToCopy", "source": [3, 1]}
     assert sv._decision_label(dec, "Pick", 0, "Island") == "Sacrifice (and copy the spell): Island"
     assert label(dec, "No", 0) == "Don't sacrifice (no copy)"
+
+
+def test_exhume_puts_your_creature_card_onto_the_battlefield():
+    dec = {"kind": "ExhumePick", "me": 0, "chosen": [], "left": 2}
+    assert sv._decision_label(dec, "Pick", 0, "Savannah Lions") == "Put onto the battlefield: Savannah Lions"

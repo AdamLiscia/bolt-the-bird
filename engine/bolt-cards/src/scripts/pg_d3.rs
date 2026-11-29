@@ -2680,6 +2680,48 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].tap_named_count = 5;
             },
         ),
+        "Open the Armory" => s(
+            &["Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle."],
+            |d, _| spell(d, vec![], vec![search(SearchFor::AuraOrEquipment, SearchTo::Hand)]),
+        ),
+        "Burning Inquiry" => s(&["Each player draws three cards, then discards three cards at random."], |d, _| {
+            spell(
+                d,
+                vec![],
+                vec![
+                    Effect::Draw { who: Who::You, n: 3 },
+                    Effect::Draw { who: Who::EachOpponent, n: 3 },
+                    Effect::DiscardAtRandom { who: Who::You, n: 3 },
+                    Effect::DiscardAtRandom { who: Who::EachOpponent, n: 3 },
+                ],
+            );
+        }),
+        "Rakdos Charm" => s(
+            &[
+                "Choose one —",
+                "• Exile target player's graveyard.",
+                "• Destroy target artifact.",
+                "• Each creature deals 1 damage to its controller.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![Filter::PLAYER], vec![Effect::ExileGraveyard { who: Who::TargetPlayer(0) }]),
+                        Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![], vec![Effect::EachCreatureDealsDamageToItsController(1)]),
+                    ],
+                );
+            },
+        ),
+        "Exhume" => s(
+            &["Each player puts a creature card from their graveyard onto the battlefield."],
+            |d, _| spell(d, vec![], vec![Effect::EachPlayerReturnsCreatureCard]),
+        ),
+        "Living Death" => s(
+            &["Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield."],
+            |d, _| spell(d, vec![], vec![Effect::LivingDeath]),
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3056,4 +3098,10 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Whirlwind Denial",
     "Saw in Half",
     "Captivating Vampire",
+    // Core theme d3, batch 52
+    "Open the Armory",
+    "Burning Inquiry",
+    "Rakdos Charm",
+    "Exhume",
+    "Living Death",
 ];
