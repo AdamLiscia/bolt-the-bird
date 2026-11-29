@@ -263,6 +263,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"EachSacrificesCreatureOrPlaneswalker": "Sacrifice"}.get(d)
         verb = verb or {"EachSacrificesXCreatures": "Sacrifice"}.get(d)
         verb = verb or {"KeepNonlandOfTypeFor": "Keep", "OpponentSacrificesOfKind": "Sacrifice"}.get(d)
+        verb = verb or {"SecretlyChooseCreature": "Secretly choose (to be sacrificed):"}.get(d)
         verb = verb or {"SacrificeOfSubtype": "Sacrifice"}.get(d)
         verb = verb or {"MaySacrificeLand": "Sacrifice", "MaySacrificeArtifactOrCreature": "Sacrifice"}.get(d)  # fmt: skip
         verb = verb or {"NameCardInLibrary": "Name"}.get(d)

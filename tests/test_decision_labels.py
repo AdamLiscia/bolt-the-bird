@@ -548,3 +548,8 @@ def test_make_an_example_splits_then_picks_the_pile_to_sacrifice():
     pick = {"kind": "SacrificePile", "a": [], "b": []}
     assert label(pick, "Yes", 0) == "They sacrifice pile A"
     assert label(pick, "No", 0) == "They sacrifice pile B"
+
+
+def test_malik_secretly_chooses_a_creature_to_be_sacrificed():
+    dec = {"kind": "SecretlyChooseCreature"}
+    assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Secretly choose (to be sacrificed): Llanowar Elves"

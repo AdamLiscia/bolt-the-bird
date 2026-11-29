@@ -1693,6 +1693,13 @@ pub enum Decision {
         b: Vec<ObjId>,
         owner: PlayerId,
     },
+    /// Malik: `Pick` a creature `victim` controls. Asked of `victim` first (`theirs` is `None`),
+    /// then of `caster` (`theirs` holds the victim's pick); then `victim` sacrifices both.
+    SecretlyChooseCreature {
+        victim: PlayerId,
+        caster: PlayerId,
+        theirs: Option<ObjId>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -5813,6 +5820,21 @@ impl Game {
             self.fire(p, When::YouSacrificeNontoken, None);
             self.fire(opponent(p), When::OpponentSacrificesNontoken, None);
             self.fill_triggering(before, id);
+        }
+        if self.types_of(id).creature {
+            self.fire(opponent(p), When::OpponentSacrificesCreature, None); // Malik
+                                                                            // Evin, Waterdeep Opportunist: once each turn, for any player's.
+            let before = self.triggered.len();
+            for q in 0..2 {
+                self.fire(q, When::PlayersSacrificeCreaturesOnceEachTurn, None);
+            }
+            for t in self.triggered.split_off(before) {
+                if let StackKind::Trigger(n) = t.kind {
+                    if self.first_trigger_this_turn(t.source, n) {
+                        self.triggered.push(t);
+                    }
+                }
+            }
         }
         let subs: Vec<String> = self.def_of(id).subtypes.clone();
         if self.types_of(id).creature {
@@ -13792,7 +13814,9 @@ impl Game {
     /// Ygra (`ManaExt::ward_sacrifice_subtype`: Food).
     fn ward_sacrifice_candidate(&self, source: ObjId, x: ObjId) -> bool {
         let d = self.def_of(source);
-        !(self.cant_be_sacrificed(x) || (d.ward_sacrifice_nonland && self.types_of(x).land))
+        !(self.cant_be_sacrificed(x)
+            || (d.ward_sacrifice_nonland && self.types_of(x).land)
+            || (d.ward_sacrifice_creature && !self.types_of(x).creature))
             && d.mana_ext
                 .ward_sacrifice_subtype
                 .is_none_or(|s| self.has_subtype(x, s))
@@ -16934,6 +16958,9 @@ impl Game {
                 .map(Action::Pick)
                 .collect(),
             Decision::CreaturePiles { .. } | Decision::SacrificePile { .. } => vec![Action::Yes, Action::No],
+            Decision::SecretlyChooseCreature { victim, .. } => {
+                self.creatures(*victim).map(Action::Pick).collect()
+            }
             Decision::OpponentSacrificesOfKind { kind } => self
                 .sacrifice_kind_options(p, *kind)
                 .into_iter()
@@ -19078,6 +19105,25 @@ impl Game {
                     self.ask(p, Decision::CreaturePiles { rest, a, b });
                 }
             }
+            (
+                Decision::SecretlyChooseCreature {
+                    victim,
+                    caster,
+                    theirs,
+                },
+                Action::Pick(c),
+            ) => match theirs {
+                None => self.ask(
+                    caster,
+                    Decision::SecretlyChooseCreature {
+                        victim,
+                        caster,
+                        theirs: Some(c),
+                    },
+                ),
+                // Revealed: the victim sacrifices both (one, if the same creature).
+                Some(t) => self.sacrifice_chosen(victim, &[t, c]),
+            },
             (Decision::SacrificePile { a, b, owner }, answer) => {
                 let pile = if answer == Action::Yes { a } else { b };
                 for c in pile {
@@ -19684,6 +19730,23 @@ impl Game {
             .collect();
         for x in doomed {
             self.move_to(x, Zone::Graveyard);
+        }
+    }
+
+    /// `owner` sacrifices each of `chosen` still on the battlefield under their control (once each).
+    fn sacrifice_chosen(&mut self, owner: PlayerId, chosen: &[ObjId]) {
+        let mut done: Vec<ObjId> = Vec::new();
+        for &c in chosen {
+            let o = self.obj(c);
+            if !done.contains(&c)
+                && o.zone == Zone::Battlefield
+                && o.controller == owner
+                && !self.cant_be_sacrificed(c)
+            {
+                done.push(c);
+                self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, owner);
+            }
         }
     }
 
@@ -27272,6 +27335,24 @@ impl Game {
                     self.next_keep_nonland_for(item.controller, first, 0, Vec::new(), false);
                 } else {
                     self.next_keep_nonland(first, 0, Vec::new(), false);
+                }
+            }
+            Effect::EachChoosesCreatureTargetPlayerSacrifices(slot) => {
+                if let Some(Chosen::Player(q)) = item.targets.get(slot as usize).copied() {
+                    if legal.get(slot as usize).copied().unwrap_or(false) {
+                        match self.creatures(q).collect::<Vec<_>>().as_slice() {
+                            [] => {}
+                            &[only] => self.sacrifice_chosen(q, &[only]),
+                            _ => self.ask(
+                                q,
+                                Decision::SecretlyChooseCreature {
+                                    victim: q,
+                                    caster: item.controller,
+                                    theirs: None,
+                                },
+                            ),
+                        }
+                    }
                 }
             }
             Effect::OpponentSacrificesCreatureThenToken { def } => {

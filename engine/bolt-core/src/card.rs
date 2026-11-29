@@ -1219,6 +1219,9 @@ pub struct CardDef {
     /// Wurm): offered as `Action::Cast` inside `Decision::Search` when payable; the search is asked
     /// again once it's cast (`Game::cast_return`).
     pub castable_while_searching: bool,
+    /// With `ward_sacrifice`: only creatures can pay it (Evin, Waterdeep Opportunist: "Ward—Sacrifice
+    /// a creature."), in `Game::ward_sacrifice_candidate`.
+    pub ward_sacrifice_creature: bool,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1898,6 +1901,7 @@ impl CardDef {
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
             castable_while_searching: false,
+            ward_sacrifice_creature: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2216,6 +2220,7 @@ impl CardDef {
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
             castable_while_searching: false,
+            ward_sacrifice_creature: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,
@@ -2534,6 +2539,7 @@ impl CardDef {
             enchanted_cant_have_counters: false,
             cant_attack_during_extra_turns: false,
             castable_while_searching: false,
+            ward_sacrifice_creature: false,
             enchanted_card_types_become: None,
             your_nontoken_creatures_are_forest_lands: false,
             attached_colors_become: None,

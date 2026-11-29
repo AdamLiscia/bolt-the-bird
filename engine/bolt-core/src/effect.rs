@@ -3317,6 +3317,11 @@ pub enum Effect {
     /// (`Decision::CreaturePiles`), you choose one (`Decision::SacrificePile`), and they sacrifice
     /// the creatures in it.
     OpponentSeparatesCreaturesYouChoosePile,
+    /// Malik, Grim Manipulator: "you and target opponent each secretly choose a creature that
+    /// player controls. Then those choices are revealed, and that player sacrifices those
+    /// creatures." The player in target slot `n` chooses first, then you
+    /// (`Decision::SecretlyChooseCreature`); their choice isn't in your observation.
+    EachChoosesCreatureTargetPlayerSacrifices(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4501,6 +4506,11 @@ pub enum When {
     /// "Whenever you cast an instant or sorcery spell from your hand" (the spell in `extra`;
     /// Invocation of the Founders).
     YouCastInstantOrSorceryFromHand,
+    /// "Whenever an opponent sacrifices a creature" (Malik, Grim Manipulator), each one.
+    OpponentSacrificesCreature,
+    /// "Whenever one or more players sacrifice one or more creatures, ... This ability triggers only
+    /// once each turn." (Evin, Waterdeep Opportunist), with `Game::first_trigger_this_turn`.
+    PlayersSacrificeCreaturesOnceEachTurn,
 }
 
 #[derive(Clone, Debug, PartialEq)]

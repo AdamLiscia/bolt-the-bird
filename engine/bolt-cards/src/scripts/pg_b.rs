@@ -2544,6 +2544,44 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{4}");
             },
         ),
+        "Malik, Grim Manipulator" => s(
+            &[
+                "When Malik, Grim Manipulator enters, you and target opponent each secretly choose a creature that player controls. Then those choices are revealed, and that player sacrifices those creatures.",
+                "Whenever an opponent sacrifices a creature, you create a Treasure token.",
+            ],
+            |d, t| {
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                on(d, When::Enters, vec![opp], vec![Effect::EachChoosesCreatureTargetPlayerSacrifices(0)]);
+                on(d, When::OpponentSacrificesCreature, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+            },
+        ),
+        "Evin, Waterdeep Opportunist" => s(
+            &[
+                "Ward—Sacrifice a creature.",
+                "Evin gets +2/+0 for each Treasure you control.",
+                "Whenever one or more players sacrifice one or more creatures, you create a tapped Treasure token. This ability triggers only once each turn.",
+            ],
+            |d, t| {
+                d.ward_sacrifice = 1;
+                d.ward_sacrifice_creature = true;
+                d.statics.push(Static {
+                    subtype: None,
+                    lose_abilities: false,
+                    base_pt: None,
+                    protection: [false; 5],
+                    scale: Some(Scale::PerYouControlSubtype("Treasure")),
+                    scope: Scope::This,
+                    your_turn_only: false,
+                    condition: None,
+                    power: 2,
+                    toughness: 0,
+                    keywords: Keywords::NONE,
+                    set_colors: None,
+                    becomes_land: false,
+                });
+                on(d, When::PlayersSacrificeCreaturesOnceEachTurn, vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);
+            },
+        ),
         "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
             d.castable_while_searching = true;
         }),
@@ -2838,6 +2876,8 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Kaya's Guile",
     "Make an Example",
     "Gisa's Favorite Shovel",
+    "Malik, Grim Manipulator",
+    "Evin, Waterdeep Opportunist",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

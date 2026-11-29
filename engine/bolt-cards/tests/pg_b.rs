@@ -5086,3 +5086,47 @@ fn gisas_favorite_shovel_makes_them_sacrifice_and_you_get_a_walker() {
         "a 2/2 black Zombie"
     );
 }
+
+// ---- Malik, batch 3: Malik, Grim Manipulator; Evin, Waterdeep Opportunist ----
+
+#[test]
+fn malik_has_both_choices_sacrificed_and_makes_a_treasure_for_each() {
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let champ = put(&mut g, 1, "Setessan Champion");
+    let malik = hand(&mut g, 0, "Malik, Grim Manipulator");
+    let answers = [
+        Action::Target(Target::Player(1)),
+        Action::Pick(elves),
+        Action::Pick(lions),
+    ];
+    play(&mut g, malik, false, &[], &answers);
+    assert_eq!(
+        (g.obj(elves).zone, g.obj(lions).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(g.obj(champ).zone, Zone::Battlefield);
+    assert_eq!(
+        tokens(&g, 0, "Treasure").len(),
+        2,
+        "a Treasure per creature they sacrificed"
+    );
+}
+
+#[test]
+fn evin_grows_with_treasures_and_makes_one_tapped_treasure_a_turn() {
+    let mut g = table();
+    let evin = put(&mut g, 0, "Evin, Waterdeep Opportunist");
+    assert_eq!(g.power(evin), 2);
+    for _ in 0..2 {
+        put(&mut g, 1, "Llanowar Elves");
+        let edict = hand(&mut g, 0, "Sheoldred's Edict");
+        act(&mut g, Action::CastModal(edict, 0));
+        resolve_all(&mut g, &[]);
+    }
+    let treasures = tokens(&g, 0, "Treasure");
+    assert_eq!(treasures.len(), 1, "only once each turn");
+    assert!(g.obj(treasures[0]).tapped);
+    assert_eq!(g.power(evin), 4, "+2/+0 for the Treasure");
+}

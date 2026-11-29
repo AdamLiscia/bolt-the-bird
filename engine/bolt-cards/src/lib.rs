@@ -576,6 +576,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         enchanted_cant_have_counters: false,
         cant_attack_during_extra_turns: false,
         castable_while_searching: false,
+        ward_sacrifice_creature: false,
         choose_number: None,
         enchanted_card_types_become: None,
         your_nontoken_creatures_are_forest_lands: false,

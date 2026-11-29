@@ -1250,3 +1250,20 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
 - Gisa's Favorite Shovel: `OpponentSacrificesCreatureThenToken { def: walker }` on
   `EquippedAttacks`. "If they do" means they had a creature that could be sacrificed. The Walker
   is created just before the sacrifice, not after it.
+
+### Malik, batch 3 (2026-11-29): Malik, Grim Manipulator; Evin, Waterdeep Opportunist
+
+- Malik: on entering, `EachChoosesCreatureTargetPlayerSacrifices(0)` (target opponent). The
+  opponent picks first, then you (`Decision::SecretlyChooseCreature`); their pick is kept on the
+  decision and isn't in your observation. They then sacrifice both, or one if both picked the
+  same creature. With only one creature it's sacrificed without asking.
+  Simplification: the picks are made one after the other, so a search-based AI reading the game
+  state could see the opponent's pick.
+- Malik's Treasure: new `When::OpponentSacrificesCreature`, fired from `Game::sacrificed` for each
+  creature.
+- Evin: `ward_sacrifice = 1` with the new `CardDef::ward_sacrifice_creature`, which limits the
+  payment to creatures. A `Scope::This` static gives +2/+0 per Treasure. New
+  `When::PlayersSacrificeCreaturesOnceEachTurn` is fired for both players on any creature
+  sacrifice and kept to once each turn with `first_trigger_this_turn`, as Jin-Gitaxias's triggers
+  are; it makes a tapped Treasure (`CreateTokensTapped`). Menace comes from the card data.
+- Malik's deck (playgroup 31) is complete with these 10 plus Ingenious Artillerist and Thalisse.
