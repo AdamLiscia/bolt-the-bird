@@ -6571,6 +6571,7 @@ impl Game {
         if to == Zone::Battlefield && from != Zone::Battlefield && self.types_of(id).enchantment {
             let c = self.obj(id).controller;
             self.fire(c, When::EnchantmentYouControlEnters, None); // constellation
+            self.fire(c, When::AnotherEnchantmentYouControlEnters, Some(id));
         }
         if to == Zone::Battlefield
             && from != Zone::Battlefield
@@ -15891,6 +15892,7 @@ impl Game {
                     }
                     SearchFor::ColorlessCreature => d.types.creature && !d.colors.iter().any(|&c| c),
                     SearchFor::EnchantmentMvAtMost(mv) => d.types.enchantment && d.cost.mana_value() <= mv,
+                    SearchFor::AnySubtype(subs) => d.subtypes.iter().any(|s| subs.contains(&s.as_str())),
                 }
             })
             .collect()

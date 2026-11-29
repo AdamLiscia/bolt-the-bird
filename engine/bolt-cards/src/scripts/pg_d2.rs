@@ -228,6 +228,23 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::LandOpponentControlsEnters, Condition::OpponentControlsMoreLands, vec![], vec![Effect::MayPutLandFromHand]);
             },
         ),
+        "Invasion of Theros // Ephara, Ever-Sheltering" => s(
+            &[
+                "When this Siege enters, search your library for an Aura, God, or Demigod card, reveal it, put it into your hand, then shuffle.",
+                "Back: Ephara has lifelink and indestructible as long as you control at least three other enchantments.",
+                "Back: Whenever another enchantment you control enters, draw a card.",
+            ],
+            |d, _| {
+                siege_battle(d, 4);
+                let what = SearchFor::AnySubtype(&["Aura", "God", "Demigod"]);
+                on(d, When::Enters, vec![], vec![search(what, SearchTo::Hand)]);
+                let b = d.back.as_mut().expect("Ephara, Ever-Sheltering");
+                static_on(b, Scope::This, false, Keywords::LIFELINK.with(Keywords::INDESTRUCTIBLE));
+                // Three others and Ephara herself.
+                b.statics.last_mut().expect("the static").condition = Some(StaticCondition::ControlEnchantmentsAtLeast(4));
+                on(b, When::AnotherEnchantmentYouControlEnters, vec![], vec![draw(1)]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -2916,4 +2933,5 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Olivia's Attendants",
     "Twilight Prophet",
     "Archaeomancer's Map",
+    "Invasion of Theros // Ephara, Ever-Sheltering",
 ];

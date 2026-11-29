@@ -3404,6 +3404,8 @@ pub enum SearchFor {
     CreatureOrLand,
     /// An enchantment card with mana value at most this (Zur the Enchanter: 3).
     EnchantmentMvAtMost(u32),
+    /// A card with any of these subtypes ("an Aura, God, or Demigod card": Invasion of Theros).
+    AnySubtype(&'static [&'static str]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4528,6 +4530,9 @@ pub enum When {
     DealsDamageAmount,
     /// "Whenever a land an opponent controls enters" (Archaeomancer's Map).
     LandOpponentControlsEnters,
+    /// "Whenever another enchantment you control enters" (Ephara, Ever-Sheltering): constellation
+    /// without the source itself.
+    AnotherEnchantmentYouControlEnters,
 }
 
 #[derive(Clone, Debug, PartialEq)]

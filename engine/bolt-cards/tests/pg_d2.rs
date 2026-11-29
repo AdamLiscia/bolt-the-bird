@@ -5634,3 +5634,44 @@ fn archaeomancers_map_fetches_two_plains_and_catches_up_on_lands() {
     }
     assert_eq!(g.obj(forest).zone, Zone::Battlefield);
 }
+
+#[test]
+fn invasion_of_theros_finds_an_aura_god_or_demigod() {
+    let mut g = table();
+    let mantle = g.add_card(0, cid("Celestial Mantle"), Zone::Library);
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let inv = hand(&mut g, 0, "Invasion of Theros // Ephara, Ever-Sheltering");
+    act(&mut g, Action::Cast(inv));
+    for _ in 0..30 {
+        match g.pending {
+            Pending::Decide(_) => {
+                assert!(!has(&g, Action::Pick(lions)), "not an Aura, God or Demigod");
+                act(&mut g, Action::Pick(mantle));
+            }
+            _ if g.items.is_empty() => break,
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert_eq!(g.obj(mantle).zone, Zone::Hand);
+    assert_eq!(g.obj(inv).defense, 4);
+}
+
+#[test]
+fn ephara_draws_for_other_enchantments_and_is_protected_by_three() {
+    let mut g = table();
+    let e = put(&mut g, 0, "Invasion of Theros // Ephara, Ever-Sheltering");
+    // As if cast transformed: `move_to` lists the face's statics as it enters.
+    g.objects[e.0 as usize].transformed = true;
+    g.static_sources.push(e);
+    assert!(g.types_of(e).creature && g.types_of(e).enchantment);
+    assert!(!g.keywords(e).has(Keywords::LIFELINK));
+    put(&mut g, 0, "Warlock Class");
+    put(&mut g, 0, "Warlock Class");
+    let n = g.players[0].hand.len();
+    let w = hand(&mut g, 0, "Warlock Class");
+    play(&mut g, w, false, &[], &[]);
+    assert_eq!(g.players[0].hand.len(), n + 1, "drew one");
+    assert!(g.keywords(e).has(Keywords::LIFELINK) && g.keywords(e).has(Keywords::INDESTRUCTIBLE));
+}

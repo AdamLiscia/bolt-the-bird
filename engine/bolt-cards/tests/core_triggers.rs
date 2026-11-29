@@ -3496,3 +3496,21 @@ fn you_have_citys_blessing_gates_a_trigger() {
     to_main(&mut g);
     assert_eq!(g.players[0].life, 41);
 }
+
+#[test]
+fn another_enchantment_you_control_enters_skips_the_source() {
+    let mut g = game_with(|d| {
+        let class = cid("Warlock Class");
+        d[class].triggers.push(trigger(
+            When::AnotherEnchantmentYouControlEnters,
+            None,
+            gain_one(),
+        ));
+    });
+    let a = g.add_card(0, cid("Warlock Class"), Zone::Hand);
+    play(&mut g, a, false, &[], &[]);
+    assert_eq!(g.players[0].life, 40, "not itself");
+    let b = g.add_card(0, cid("Warlock Class"), Zone::Hand);
+    play(&mut g, b, false, &[], &[]);
+    assert_eq!(g.players[0].life, 41, "the first one sees the second");
+}
