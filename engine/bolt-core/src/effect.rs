@@ -3301,6 +3301,13 @@ pub enum Effect {
     /// opponent). Asked as `Decision::ManaOfOneColor`; adding mana counts the source's
     /// `Object::resolved_this_turn`, and a counted source adds none.
     AddManaOneColorPerOpponentSubtypeOnceEachTurn(&'static str),
+    /// "Add N mana of any one color. Spend this mana only to cast spells with mana value M or
+    /// greater." (Ashling, Rimebound: 2, 4), as `Decision::ManaOfOneColorForBigSpells`; held in
+    /// `Game::big_spell_color_mana` (it empties with the pool as the step ends).
+    AddManaOneColorForBigSpells {
+        n: u8,
+        min_mv: u8,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4485,6 +4492,10 @@ pub enum When {
     /// "Whenever you cast an instant or sorcery spell from your hand" (the spell in `extra`;
     /// Invocation of the Founders).
     YouCastInstantOrSorceryFromHand,
+    /// "Whenever this creature transforms into [this face]" (Ashling, Rekindled // Ashling,
+    /// Rimebound): fired on the permanent after it transforms on the battlefield, for the face it is
+    /// now (its triggers are that face's). A d2-theme piece added by d1.
+    TransformsIntoThisFace,
 }
 
 #[derive(Clone, Debug, PartialEq)]

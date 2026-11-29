@@ -5518,3 +5518,42 @@ fn underworld_breach_escapes_x_spells_asking_x_and_modal_spells_by_mode() {
     );
     assert!(fodder.iter().all(|&f| g.obj(f).zone == Zone::Exile));
 }
+
+// ---- Ashling, Rekindled // Ashling, Rimebound (Niv-Mizzet) ----
+
+#[test]
+fn ashling_transforms_for_u_into_mana_only_big_spells_can_spend() {
+    let mut g = game(&["Island", "Mountain", "Mountain"]);
+    let ash = put(&mut g, 0, "Ashling, Rekindled // Ashling, Rimebound");
+    let big = hand(&mut g, 0, "Stroke of Genius");
+    g.start_turn(5, 0);
+    // Its first main phase: pay {U} (the Island) to transform; the transform trigger adds {U}{U}.
+    let mut colors = 0;
+    while g.step != Step::Main1 || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::Yes) {
+            Action::Yes
+        } else if legal.contains(&Action::Mode(1)) {
+            colors += 1;
+            Action::Mode(1)
+        } else if let Pending::Decide(_) = g.pending {
+            legal[0]
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert!(g.obj(ash).transformed, "paid {{U}}: Ashling, Rimebound");
+    assert_eq!(colors, 1, "the transform trigger, one color choice");
+    assert_eq!(g.big_spell_color_mana[0].0, [0, 2, 0, 0, 0]);
+    // Two Mountains and the restricted {U}{U}: Stroke of Genius at X = 0 (mana value 3) can't use
+    // it, so it has no {U}; at X = 1 (mana value 4) it can.
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::CastX(big, 0)), "mana value 3");
+    assert!(legal.contains(&Action::CastX(big, 1)), "mana value 4");
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, Action::CastX(big, 1));
+    resolve_all(&mut g, &[Action::Target(Target::Player(0))]);
+    assert_eq!(g.players[0].hand.len(), hand_before, "cast, then drew one");
+    assert_eq!(g.big_spell_color_mana[0].0, [0; 5], "spent");
+}

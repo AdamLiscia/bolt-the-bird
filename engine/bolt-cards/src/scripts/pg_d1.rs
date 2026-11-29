@@ -2459,6 +2459,28 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.spectacle = true;
             },
         ),
+        // ---- d1 core, batch 53: restricted mana for big spells; "transforms into" triggers ----
+        "Ashling, Rekindled // Ashling, Rimebound" => s(
+            &[
+                "Whenever this creature enters or transforms into Ashling, Rekindled, you may discard a card. If you do, draw a card.",
+                "At the beginning of your first main phase, you may pay {U}. If you do, transform Ashling.",
+                "Back: Whenever this creature transforms into Ashling, Rimebound and at the beginning of your first main phase, add two mana of any one color. Spend this mana only to cast spells with mana value 4 or greater.",
+                "Back: At the beginning of your first main phase, you may pay {R}. If you do, transform Ashling.",
+            ],
+            |d, _| {
+                for when in [When::Enters, When::TransformsIntoThisFace] {
+                    on(d, when, vec![], vec![Effect::MayDiscardToDraw]);
+                }
+                let pay_u = Effect::MayPay(ManaCost::parse("{U}").expect("cost"));
+                on(d, When::FirstMainPhaseYourTurn, vec![], vec![pay_u, Effect::TransformSelf]);
+                let b = d.back.as_mut().expect("Ashling, Rimebound");
+                for when in [When::TransformsIntoThisFace, When::FirstMainPhaseYourTurn] {
+                    on(b, when, vec![], vec![Effect::AddManaOneColorForBigSpells { n: 2, min_mv: 4 }]);
+                }
+                let pay_r = Effect::MayPay(ManaCost::parse("{R}").expect("cost"));
+                on(b, When::FirstMainPhaseYourTurn, vec![], vec![pay_r, Effect::TransformSelf]);
+            },
+        ),
         "Valeria Richards, Precocious" => s(
             &["Noncreature spells you cast cost {1} less to cast.", "Whenever you cast your first noncreature spell each turn, draw a card."],
             |d, _| {
@@ -2825,4 +2847,5 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Underworld Breach",
     "Joraga Treespeaker",
     "Light Up the Stage",
+    "Ashling, Rekindled // Ashling, Rimebound",
 ];

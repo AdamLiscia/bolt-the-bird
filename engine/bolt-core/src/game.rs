@@ -1679,6 +1679,9 @@ pub enum Decision {
         need: u8,
         mode: CastMode,
     },
+    /// Ashling, Rimebound's restricted mana: `Mode(i)` adds `n` mana of color `i` (WUBRG) that only
+    /// spells with mana value `min_mv` or greater can spend (`Game::big_spell_color_mana`).
+    ManaOfOneColorForBigSpells { source: ObjId, n: u8, min_mv: u8 },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2332,6 +2335,9 @@ pub struct Game {
     /// For tests: the next guarded payment fails as if its mana couldn't be paid.
     #[doc(hidden)]
     pub fail_next_payment: bool,
+    /// Ashling, Rimebound's mana, per player: per color (WUBRG), the turn and step it was made in
+    /// (it empties as the step ends), and the least mana value a spell needs to spend it.
+    pub big_spell_color_mana: [([u32; 5], u32, Step, u32); 2],
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2682,6 +2688,8 @@ impl Game {
             devour_then: 0,
             lands_enter_tapped_turn: [0; 2],
             free_casts_lands: false,
+            big_spell_color_mana: [([0; 5], 0, Step::PreGame, 0); 2],
+
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
             cast_guard: true,
@@ -9853,6 +9861,15 @@ impl Game {
         if let Some(h) = self.lifted_for_pricing(c) {
             return h.mode_affordable_now(p, c, mode);
         }
+        // Ashling, Rimebound's mana reads the spell's mana value, X included: price it at this X.
+        if self.def_of(c).cost.x > 0
+            && self.obj(c).x != mode.x
+            && self.big_spell_color_mana_now(p).iter().any(|&n| n > 0)
+        {
+            let mut h = self.clone();
+            h.obj_mut(c).x = mode.x;
+            return h.mode_affordable_now(p, c, mode);
+        }
         let mut cost = self.spell_cost(p, c, mode, &[]);
         cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
         let exclude = self.harmonize_creature(c, mode);
@@ -9929,14 +9946,26 @@ impl Game {
         }
         // Somberwald Sage's mana first (a creature spell only), then Castle Garenbrig's.
         let creature_spell = matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature);
+        let creature_ability = matches!(spell, PayFor::Ability(s) if self.types_of(s).creature);
         let sage = self.creature_color_mana_now(p);
         for (k, n) in used_colors.into_iter().enumerate() {
             let from_sage = if creature_spell { n.min(sage[k]) } else { 0 };
             if from_sage > 0 {
                 self.creature_color_mana[p].0[k] -= from_sage; // Somberwald Sage
             }
-            if n > from_sage {
-                self.creature_ability_color_mana[p].0[k] -= n - from_sage;
+            // Castle Garenbrig's next, then Ashling, Rimebound's.
+            let castle = if creature_spell || creature_ability {
+                self.creature_ability_color_mana_now(p)[k]
+            } else {
+                0
+            };
+            let from_castle = (n - from_sage).min(castle);
+            if from_castle > 0 {
+                self.creature_ability_color_mana[p].0[k] -= from_castle;
+            }
+            let from_big = n - from_sage - from_castle;
+            if from_big > 0 {
+                self.big_spell_color_mana[p].0[k] -= from_big;
             }
         }
         let cost = &after_chain;
@@ -12658,6 +12687,10 @@ impl Game {
                 *have += more;
             }
         }
+        // Ashling, Rimebound: for a spell with mana value 4 or more.
+        for (have, more) in col.iter_mut().zip(self.big_spell_mana_for(p, spell)) {
+            *have += more;
+        }
         let col_have = col;
         for (pips, have) in cost.colored.iter_mut().zip(col.iter_mut()) {
             let n = (*pips as u32).min(*have);
@@ -14758,6 +14791,30 @@ impl Game {
             .unwrap_or(0)
     }
 
+    /// Ashling, Rimebound's restricted mana `p` has now, per color (it empties as the step ends).
+    fn big_spell_color_mana_now(&self, p: PlayerId) -> [u32; 5] {
+        let (n, turn, step, _) = self.big_spell_color_mana[p];
+        if turn == self.turn && step == self.step {
+            n
+        } else {
+            [0; 5]
+        }
+    }
+
+    /// Ashling, Rimebound's mana that can pay for `spell`: a spell with that mana value or more.
+    fn big_spell_mana_for(&self, p: PlayerId, spell: PayFor) -> [u32; 5] {
+        let PayFor::Spell(c) = spell else {
+            return [0; 5];
+        };
+        let cost = &self.def_of(c).cost;
+        let mv = cost.mana_value() + cost.x as u32 * self.obj(c).x as u32;
+        if mv >= self.big_spell_color_mana[p].3 {
+            self.big_spell_color_mana_now(p)
+        } else {
+            [0; 5]
+        }
+    }
+
     /// Whether Breach's escape is the way `c` is cast from `p`'s graveyard: it has no graveyard cast
     /// of its own (flashback, escape, retrace, a permission), which keeps its own action.
     fn breach_only(&self, p: PlayerId, c: ObjId) -> bool {
@@ -16408,6 +16465,7 @@ impl Game {
                 v
             }
             Decision::ManaOfOneColor { .. } => (0..5).map(Action::Mode).collect(),
+            Decision::ManaOfOneColorForBigSpells { .. } => (0..5).map(Action::Mode).collect(),
             Decision::UpkeepAddManaOrSacrifice { .. } => vec![Action::Yes, Action::No],
             Decision::UpkeepGainLandsOrSacrifice { chosen, need, .. } => {
                 let lands: Vec<ObjId> = self
@@ -18614,6 +18672,11 @@ impl Game {
                     self.move_to(source, Zone::Graveyard);
                     self.sacrificed(source, p);
                 }
+            }
+            (Decision::ManaOfOneColorForBigSpells { n, min_mv, .. }, Action::Mode(i)) => {
+                let mut now = self.big_spell_color_mana_now(p);
+                now[i as usize % 5] += n as u32;
+                self.big_spell_color_mana[p] = (now, self.turn, self.step, min_mv as u32);
             }
             (Decision::ManaOfOneColor { n, .. }, Action::Mode(i)) => {
                 for _ in 0..n {
@@ -21844,6 +21907,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {
                     let o = self.obj_mut(src);
                     o.transformed = !o.transformed;
+                    self.fire_source(src, When::TransformsIntoThisFace); // Ashling
                 }
             }
             Effect::ReturnSelfTappedTransformed => {
@@ -28262,6 +28326,7 @@ impl Game {
                         let o = self.obj_mut(src);
                         o.kind_counters -= 3;
                         o.transformed = true;
+                        self.fire_source(src, When::TransformsIntoThisFace);
                         for _ in 0..3 {
                             self.create_token(item.controller, def);
                         }
@@ -28812,6 +28877,16 @@ impl Game {
             }
             Effect::AddManaOneColor(n) => {
                 self.ask(item.controller, Decision::ManaOfOneColor { source: src, n });
+            }
+            Effect::AddManaOneColorForBigSpells { n, min_mv } => {
+                self.ask(
+                    item.controller,
+                    Decision::ManaOfOneColorForBigSpells {
+                        source: src,
+                        n,
+                        min_mv,
+                    },
+                );
             }
             Effect::PlayerGraveyardToBottomRandom(slot) => {
                 if let (Some(&Chosen::Player(q)), true) = (
