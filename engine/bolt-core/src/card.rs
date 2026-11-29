@@ -1519,7 +1519,8 @@ pub struct ManaExt {
     pub opponents_artifacts_enter_tapped: bool,
     /// "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana
     /// cost plus exile N other cards from your graveyard." (Underworld Breach: 3): cast with
-    /// `Action::CastFromGraveyard`, the cards picked first with `Decision::EscapeExile`.
+    /// `Action::CastFromGraveyard` (a modal spell: `Action::CastModal`), the cards picked first with
+    /// `Decision::EscapeExile`, then X (if any) with `Decision::ChooseCastX`.
     pub graveyard_nonland_escape: u8,
     /// Level up (CR 702.87): level counters are its `Object::kind_counters` (the level-up ability
     /// is an activated `Effect::KindCounterSelf(1)` at sorcery speed). Its level tiers' base P/T as

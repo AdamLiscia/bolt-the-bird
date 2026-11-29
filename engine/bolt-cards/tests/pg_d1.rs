@@ -5475,3 +5475,46 @@ fn light_up_the_stage_costs_r_with_spectacle_and_exiles_two_to_play() {
         "a Plains, playable from exile"
     );
 }
+
+#[test]
+fn underworld_breach_escapes_x_spells_asking_x_and_modal_spells_by_mode() {
+    let mut g = table();
+    put(&mut g, 0, "Underworld Breach");
+    let x = g.add_card(0, cid("Stroke of Genius"), Zone::Graveyard);
+    let modal = g.add_card(0, cid("Seize Opportunity"), Zone::Graveyard);
+    let fodder: Vec<ObjId> = (0..6)
+        .map(|_| g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard))
+        .collect();
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastFromGraveyard(x)));
+    assert!(
+        legal.contains(&Action::CastModal(modal, 0)),
+        "Seize Opportunity's exile mode"
+    );
+    // The X spell: three picked, then the player's X (not 0 for them), then the target.
+    let hand = g.players[0].hand.len();
+    act(&mut g, Action::CastFromGraveyard(x));
+    for &f in &fodder[..3] {
+        act(&mut g, Action::Pick(f));
+    }
+    assert!(
+        g.legal_actions().contains(&Action::Amount(3)),
+        "X is the player's choice"
+    );
+    act(&mut g, Action::Amount(3));
+    resolve_all(&mut g, &[Action::Target(Target::Player(0))]);
+    assert_eq!(g.players[0].hand.len(), hand + 3, "drew X = 3");
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    // The modal spell: its mode from the action.
+    let top: Vec<ObjId> = g.players[0].library.iter().rev().take(2).copied().collect();
+    act(&mut g, Action::CastModal(modal, 0));
+    for &f in &fodder[3..] {
+        act(&mut g, Action::Pick(f));
+    }
+    resolve_all(&mut g, &[]);
+    assert!(
+        top.iter().all(|&c| g.obj(c).zone == Zone::Exile),
+        "its first mode"
+    );
+    assert!(fodder.iter().all(|&f| g.obj(f).zone == Zone::Exile));
+}

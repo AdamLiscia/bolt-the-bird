@@ -1671,11 +1671,13 @@ pub enum Decision {
         card: ObjId,
     },
     /// Underworld Breach's escape cost: `Pick` another card from your graveyard to exile (`need` in
-    /// all, then `card` is cast for its mana cost), or `No` to cancel (nothing is exiled).
+    /// all, then `card` is cast for its mana cost, in `mode`; an X spell asks `ChooseCastX` next),
+    /// or `No` to cancel (nothing is exiled).
     EscapeExile {
         card: ObjId,
         chosen: Vec<ObjId>,
         need: u8,
+        mode: CastMode,
     },
 }
 
@@ -8779,8 +8781,24 @@ impl Game {
                 let def = self.def_of(c);
                 let timing =
                     sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
-                if def.types.land || !def.modes.is_empty() || def.zones.no_mana_cost || !timing {
-                    continue; // no modal spells this way (a known limit)
+                if def.types.land || def.zones.no_mana_cost || !timing || !self.breach_only(p, c) {
+                    continue;
+                }
+                if !def.modes.is_empty() {
+                    // A modal spell: one action per mode it can target and afford (at X 0).
+                    for (m, ability) in def.modes.iter().enumerate() {
+                        let mode = CastMode {
+                            mode: Some(m as u8),
+                            ..CastMode::default()
+                        };
+                        if self.trigger_can_target(&Game::casting(c, p), ability)
+                            && self.mode_affordable(p, c, mode)
+                            && !v.contains(&Action::CastModal(c, m as u8))
+                        {
+                            v.push(Action::CastModal(c, m as u8));
+                        }
+                    }
+                    continue;
                 }
                 if let Some(ability) = &def.spell {
                     if !self.trigger_can_target(&Game::casting(c, p), ability) {
@@ -13066,6 +13084,29 @@ impl Game {
                         card: c,
                         chosen: Vec::new(),
                         need,
+                        mode: CastMode::default(),
+                    },
+                );
+            }
+            (Pending::Priority(p), Action::CastModal(c, m))
+                if self.obj(c).zone == Zone::Graveyard
+                    && self.breach_exile_count(p) > 0
+                    && self.breach_only(p, c)
+                    && !self.def_of(c).modes.is_empty() =>
+            {
+                // Underworld Breach, a modal spell: the mode is the action's; the cards next.
+                let need = self.breach_exile_count(p);
+                let mode = CastMode {
+                    mode: Some(m),
+                    ..CastMode::default()
+                };
+                self.ask(
+                    p,
+                    Decision::EscapeExile {
+                        card: c,
+                        chosen: Vec::new(),
+                        need,
+                        mode,
                     },
                 );
             }
@@ -14715,6 +14756,20 @@ impl Game {
             .map(|x| self.def_of(x).mana_ext.graveyard_nonland_escape)
             .max()
             .unwrap_or(0)
+    }
+
+    /// Whether Breach's escape is the way `c` is cast from `p`'s graveyard: it has no graveyard cast
+    /// of its own (flashback, escape, retrace, a permission), which keeps its own action.
+    fn breach_only(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let o = self.obj(c);
+        d.flashback.is_none()
+            && d.mana_ext.escape.is_none()
+            && !d.mana_ext.retrace
+            && !o.flashback_eot
+            && !o.harmonize_eot
+            && !self.casts_from_any_graveyard(p, c)
+            && !self.graveyard_cast_permitted(p, c, false)
     }
 
     /// Joraga Treespeaker at level 5+: `id` has "{T}: Add {G}{G}." from a permanent `p` controls.
@@ -17404,18 +17459,34 @@ impl Game {
             card,
             mut chosen,
             need,
+            mode,
         } = d.clone()
         {
             match a {
                 Action::Pick(x) => {
                     chosen.push(x);
                     if chosen.len() < need as usize {
-                        self.ask(p, Decision::EscapeExile { card, chosen, need });
+                        self.ask(
+                            p,
+                            Decision::EscapeExile {
+                                card,
+                                chosen,
+                                need,
+                                mode,
+                            },
+                        );
                     } else {
                         for c in chosen {
                             self.move_to(c, Zone::Exile);
                         }
-                        self.cast(p, card, CastMode::default());
+                        if self.def_of(card).cost.x > 0 {
+                            // The player's X, as for a modal X spell (CR 601.2b).
+                            let max =
+                                (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8;
+                            self.ask(p, Decision::ChooseCastX { card, mode, max });
+                        } else {
+                            self.cast(p, card, mode);
+                        }
                     }
                 }
                 _ => self.give_priority(p), // cancelled: nothing was exiled
