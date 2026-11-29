@@ -2608,6 +2608,130 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::EndStep { your_turn_only: true }, Condition::YouGainedLifeThisTurn, vec![], vec![cat, Effect::CopyTokensEnteredThisTurnIfBlessing]);
             },
         ),
+        "Summon: Bahamut" => s(
+            &[
+                "I, II — Destroy up to one target nonland permanent.",
+                "III — Draw two cards.",
+                "IV — Mega Flare — This creature deals damage equal to the total mana value of other permanents you control to each opponent.",
+            ],
+            |d, _| {
+                // A Saga creature: d4's lore counters; IV is d4's Mega Flare.
+                let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, controller: Controller::Any, ..Filter::ANY };
+                for n in [1, 2] {
+                    chapter(d, n, up_to(vec![nonland], vec![Effect::Destroy(0)]));
+                }
+                chapter(d, 3, Ability::new(vec![], vec![draw(2)]));
+                let flare = Effect::Subsystem(bolt_core::SubsystemEffect::DamageEachOpponentTotalManaValueOfOthers);
+                chapter(d, 4, Ability::new(vec![], vec![flare]));
+            },
+        ),
+        "Spark Double" => s(
+            &["You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary."],
+            |d, _| {
+                d.enter_as_copy = true;
+                d.zones.copy_spark_double = true;
+            },
+        ),
+        "Miirym, Sentinel Wyrm" => s(
+            &["Flying, ward {2}", "Whenever another nontoken Dragon you control enters, create a token that's a copy of it, except the token isn't legendary."],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.ward = ManaCost::parse("{2}");
+                let it = Filter { triggering: true, ..CREATURE };
+                let copy = Effect::TokenCopyOfSlotNonlegendaryIfSubtype { slot: 0, subtype: "Dragon" };
+                on(d, When::AnotherNontokenCreatureYouControlEnters, vec![it], vec![copy]);
+            },
+        ),
+        "Essence Flux" => s(
+            &["Exile target creature you control, then return that card to the battlefield under its owner's control. If it's a Spirit, put a +1/+1 counter on it."],
+            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlotCounterIfSubtype { slot: 0, subtype: "Spirit" }]),
+        ),
+        "Humble Defector" => s(
+            &["{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."],
+            |d, _| {
+                // One opponent: "target opponent" is that player (no target is chosen).
+                let n = activated(d, "", true, vec![], vec![draw(2), Effect::OpponentGainsControlOfSource]);
+                d.activated[n].your_turn_only = true;
+            },
+        ),
+        "Rhys the Redeemed" => s(
+            &[
+                "{2}{G/W}, {T}: Create a 1/1 green and white Elf Warrior creature token.",
+                "{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature.",
+            ],
+            |d, t| {
+                activated(d, "{2}{G/W}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 1 }]);
+                activated(d, "{4}{G/W}{G/W}", true, vec![], vec![Effect::CopyEachCreatureTokenYouControl]);
+            },
+        ),
+        "Eerie Interlude" => s(
+            &["Exile any number of target creatures you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step."],
+            |d, _| {
+                // "Any number": ten optional slots of one target word (CR 115.3), each flickered.
+                let slots = 10u8;
+                let mut ability = Ability::new(vec![YOUR_CREATURE; slots as usize], (0..slots).map(Effect::Flicker).collect());
+                ability.min_targets = Some(0);
+                d.spell = Some(ability);
+            },
+        ),
+        "Bonehoard Dracosaur" => s(
+            &[
+                "Flying, first strike",
+                "At the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::FIRST_STRIKE);
+                let dig = Effect::ExileTopPlayableThisTurnTokensByType { n: 2, land: t.dinosaur_3_1_red, nonland: t.treasure };
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![dig]);
+            },
+        ),
+        "Ixhel, Scion of Atraxa" => s(
+            &[
+                "Flying, vigilance, toxic 2",
+                "Corrupted — At the beginning of your end step, each opponent who has three or more poison counters exiles the top card of their library face down. You may look at and play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast those spells.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::VIGILANCE);
+                d.toxic = 2;
+                // Looking at them is information only.
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::CorruptedOpponentExilesTopFaceDownPlayable]);
+            },
+        ),
+        "Aftermath Analyst" => s(
+            &[
+                "When this creature enters, mill three cards.",
+                "{3}{G}, Sacrifice this creature: Return all land cards from your graveyard to the battlefield tapped.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
+                let n = activated(d, "{3}{G}", false, vec![], vec![Effect::ReturnLandsFromGraveyardTapped]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Phyrexian Delver" => s(
+            &["When this creature enters, return target creature card from your graveyard to the battlefield. You lose life equal to that card's mana value."],
+            |d, _| {
+                // The life loss reads the card before it moves (`LoseLifeSlotManaValue`).
+                on(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::LoseLifeSlotManaValue(0), Effect::Reanimate(0)]);
+            },
+        ),
+        "Unearth" => s(&["Return target creature card with mana value 3 or less from your graveyard to the battlefield.", "Cycling {2}"], |d, _| {
+            let card = Filter { max_mana_value: Some(3), ..graveyard_cards(true, Controller::You) };
+            spell(d, vec![card], vec![Effect::Reanimate(0)]);
+            cycling(d, "{2}");
+        }),
+        "Morcant's Loyalist" => s(
+            &["Other Elves you control get +1/+1.", "When this creature dies, return another target Elf card from your graveyard to your hand."],
+            |d, _| {
+                lord(d, "Elf");
+                let elf = Filter { subtype: Some("Elf"), other: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::Dies, vec![elf], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Phyrexian Reclamation" => s(&["{1}{B}, Pay 2 life: Return target creature card from your graveyard to your hand."], |d, _| {
+            let n = activated(d, "{1}{B}", false, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+            d.activated[n].life = 2;
+        }),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -2981,5 +3105,19 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Descendants' Path",
     "Kambal, Profiteering Mayor",
     "Ocelot Pride",
+    "Summon: Bahamut",
+    "Spark Double",
+    "Miirym, Sentinel Wyrm",
+    "Essence Flux",
+    "Humble Defector",
+    "Rhys the Redeemed",
+    "Eerie Interlude",
+    "Bonehoard Dracosaur",
+    "Ixhel, Scion of Atraxa",
+    "Aftermath Analyst",
+    "Phyrexian Delver",
+    "Unearth",
+    "Morcant's Loyalist",
+    "Phyrexian Reclamation",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

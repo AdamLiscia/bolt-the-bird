@@ -2468,6 +2468,17 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastNoncreature, vec![permanent], vec![Effect::AddCounterOfChosenKind(0)]);
             },
         ),
+        "Ingenious Artillerist" => s(
+            &["Whenever one or more artifacts you control enter, this creature deals that much damage to each opponent."],
+            |d, _| on(d, When::OneOrMoreArtifactsYouControlEnter, vec![], vec![Effect::DamageEachOpponentAmount]),
+        ),
+        "Thalisse, Reverent Medium" => s(
+            &["At the beginning of each end step, create X 1/1 white Spirit creature tokens with flying, where X is the number of tokens you created this turn."],
+            |d, t| {
+                let spirits = Effect::CreateTokensPerTokenCreatedThisTurn { def: t.spirit };
+                on(d, When::EndStep { your_turn_only: false }, vec![], vec![spirits]);
+            },
+        ),
         "Agent of the Iron Throne" => s(
             &["Commander creatures you own have \"Whenever an artifact or creature you control is put into a graveyard from the battlefield, each opponent loses 1 life.\""],
             |d, _| {
@@ -2867,6 +2878,8 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Urza's Ruinous Blast",
     "Medomai the Ageless",
     "Ichormoon Gauntlet",
+    "Ingenious Artillerist",
+    "Thalisse, Reverent Medium",
     "Panglacial Wurm",
     "Agent of the Iron Throne",
     "Soul Shatter",

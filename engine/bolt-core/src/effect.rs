@@ -3293,6 +3293,38 @@ pub enum Effect {
     /// "Then if you have the city's blessing, for each token you control that entered this turn,
     /// create a token that's a copy of it." (Ocelot Pride; "entered this turn" is `since_turn`)
     CopyTokensEnteredThisTurnIfBlessing,
+    /// "search your library and/or graveyard for a non-Human creature card with mana value X or
+    /// less and put it onto the battlefield. If you search your library this way, shuffle."
+    /// (Invasion of Ikoria): X is the source permanent's X as cast; one `Decision::LookPick` over
+    /// both zones, after the library is shuffled (as Finale of Devastation's).
+    NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX,
+    /// "Create a token that's a copy of it, except the token isn't legendary." for the creature in
+    /// `slot`, if it has `subtype` (Miirym, Sentinel Wyrm: a nontoken Dragon).
+    TokenCopyOfSlotNonlegendaryIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+    },
+    /// Exile the creature in `slot`, then return it under its owner's control; if it has `subtype`,
+    /// put a +1/+1 counter on it (Essence Flux: a Spirit).
+    BlinkSlotCounterIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+    },
+    /// "For each creature token you control, create a token that's a copy of that creature." (Rhys
+    /// the Redeemed)
+    CopyEachCreatureTokenYouControl,
+    /// Exile the top `n` cards of your library; you may play them this turn. If a land card was
+    /// exiled this way, create a `land` token; if a nonland card was, a `nonland` token (Bonehoard
+    /// Dracosaur: 2, a 3/1 Dinosaur, a Treasure).
+    ExileTopPlayableThisTurnTokensByType {
+        n: u8,
+        land: usize,
+        nonland: usize,
+    },
+    /// Ixhel, Scion of Atraxa (corrupted): if the opponent has three or more poison counters, they
+    /// exile the top card of their library face down (`Game::face_down_exiled`); you may play it for
+    /// as long as it remains exiled, spending mana as though it were any color (`any_color_mana`).
+    CorruptedOpponentExilesTopFaceDownPlayable,
     /// "Each player chooses an artifact, a creature, an enchantment, and a planeswalker from among
     /// the nonland permanents they control, then sacrifices the rest. If {B}{R} was spent to cast
     /// this spell, you choose the permanents for each player instead." (Mythos of Snapdax: the
@@ -3660,6 +3692,8 @@ pub enum Pick {
     CreatureOrPlaneswalker,
     /// A noncreature, nonland card (Narset, Parter of Veils).
     NoncreatureNonland,
+    /// A non-Human creature card with mana value at most this (Invasion of Ikoria).
+    NonHumanCreatureManaValueAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

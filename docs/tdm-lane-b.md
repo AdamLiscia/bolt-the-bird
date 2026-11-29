@@ -1178,6 +1178,17 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   Awakener; Court of Grace (when you aren't the monarch); Twilight Drover (d2); and Thalisse.
 - The token_defs entry now sets white, in place, with no slot change. Test: Kaya's −6 Spirit is a
   white flier.
+### Malik: Ingenious Artillerist, Thalisse (on d2's af3e77f pieces; branch tarkir-b-malik)
+
+- Ingenious Artillerist: d2's batched `When::OneOrMoreArtifactsYouControlEnter`, with
+  `Effect::DamageEachOpponentAmount` ("that much damage").
+- Thalisse, Reverent Medium: `When::EndStep { your_turn_only: false }` ("each end step") and
+  `CreateTokensPerTokenCreatedThisTurn { def: t.spirit }`. The `spirit` slot is the 1/1 flying
+  Spirit every white-Spirit maker uses (Kaya, Geist Hunter; Hanged Executioner; Ethereal
+  Investigator), but its def sets no color, so these Spirits are colorless. That's a token-data
+  gap shared by all of them, not something new here; I left token_defs as tarkir has it.
+- These need d2's pieces, so they sit on `tarkir-b-malik`, which isn't merged into tarkir-b until
+  tarkir has af3e77f.
 
 ### Panglacial Wurm (Raggadragga, 2026-11-29)
 
@@ -1236,10 +1247,9 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
 
 ### Malik, batch 2 (2026-11-29): Kaya's Guile, Make an Example, Gisa's Favorite Shovel
 
-- Tokens: 138 `spirit_wb` (Kaya's Guile's 1/1 white and black Spirit with flying) and 139
-  `walker` (a 2/2 black Zombie named Walker). The coordinator named 148 as the next free slot,
-  but every branch ends at 137 and a slot is its position in `token_defs`, so these are 138 and
-  139 here. If 138–147 are taken by the time this is merged, move these two to the end.
+- Tokens: Kaya's Guile's 1/1 white and black Spirit with flying is slot 149 (`spirit_wb`).
+  tarkir-next2 fills 138–147 with placeholders and puts lane C's Dinosaur at 148, so 149 is the
+  next free slot. The Walker is d2's existing slot 94 (`walker`, a 2/2 black Zombie named Walker).
 - Kaya's Guile: the six pairs as modes 0–5, then all four as mode 6, entwined with
   `entwine = {3}`. Each part reuses an existing effect: `SacrificeCreatures`, `ExileGraveyard`,
   `CreateToken`, `GainLife`.
