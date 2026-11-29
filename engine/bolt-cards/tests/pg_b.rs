@@ -4751,3 +4751,48 @@ fn kaya_geist_hunters_spirits_are_white_fliers() {
     );
     assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
 }
+
+// ---- Panglacial Wurm (Raggadragga) ----
+
+#[test]
+fn panglacial_wurm_is_cast_from_the_library_mid_search_then_the_search_finishes() {
+    let mut g = table();
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let tutor = hand(&mut g, 0, "Vampiric Tutor");
+    act(&mut g, Action::Cast(tutor));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(matches!(g.decision, Some(bolt_core::Decision::Search { .. })));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(wurm)),
+        "payable: offered"
+    );
+    act(&mut g, Action::Cast(wurm));
+    assert_eq!(g.obj(wurm).zone, Zone::Stack);
+    assert!(
+        matches!(g.decision, Some(bolt_core::Decision::Search { .. })),
+        "the same search"
+    );
+    assert!(!g.legal_actions().contains(&Action::Cast(wurm)));
+    act(&mut g, Action::Pick(ring));
+    assert_eq!(g.players[0].library.last(), Some(&ring), "the search finished");
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+}
+
+#[test]
+fn panglacial_wurm_isnt_offered_when_it_cant_be_paid() {
+    let mut g = game(&["Swamp"]);
+    let wurm = g.add_card(0, cid("Panglacial Wurm"), Zone::Library);
+    let tutor = hand(&mut g, 0, "Vampiric Tutor");
+    act(&mut g, Action::Cast(tutor));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(wurm)),
+        "one land: not payable"
+    );
+}

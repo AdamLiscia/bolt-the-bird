@@ -1178,3 +1178,19 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   Awakener; Court of Grace (when you aren't the monarch); Twilight Drover (d2); and Thalisse.
 - The token_defs entry now sets white, in place, with no slot change. Test: Kaya's −6 Spirit is a
   white flier.
+
+### Panglacial Wurm (Raggadragga, 2026-11-29)
+
+- `CardDef::castable_while_searching`. While `Decision::Search` is asked, its legal answers
+  include `Action::Cast(card)` for each such card in the searcher's library that can be cast now
+  and paid for. It needs no targets, isn't blocked by Drannith Magistrate, Silence or the
+  legendary sorcery rule, and is priced by `mode_affordable`, which goes through
+  `lifted_for_pricing`. No new `Action` variant.
+- The re-entrant path: answering `Cast` keeps the decision in `Game::cast_return` and runs
+  `cast_now`. `finish_cast`'s last step asks that same decision again instead of giving priority.
+  The Wurm goes on the stack above the resolving spell's place, and its cast triggers wait until a
+  player next gets priority (CR 117.3b). An unpayable cast rolls back through the usual
+  `cast_snapshot`, since `Action::Cast` begins a payment wherever it's taken.
+- Only `Decision::Search` offers it. The other searches that use their own decisions don't yet.
+- Label: "Cast Panglacial Wurm". Tests: it's cast mid-search and the search then finishes; it
+  isn't offered with one land.

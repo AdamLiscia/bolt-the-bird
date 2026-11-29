@@ -526,3 +526,9 @@ def test_sanars_vivid_exile_and_color():
     assert sv._decision_label(dec, "Pick", 0, "Opt") == "Exile (you may cast it this turn): Opt"
     assert label(dec, "No", 0) == "Exile nothing more (shuffle)"
     assert label({"kind": "VividColor"}, "Mode", 3) == "It counts as Red (Sanar)"
+
+
+def test_panglacial_wurm_is_cast_from_inside_the_search():
+    dec = {"kind": "Search", "what": "Any", "left": 1}
+    assert sv._decision_label(dec, "Cast", 0, "Panglacial Wurm") == "Cast Panglacial Wurm"
+    assert sv._decision_label(dec, "Pick", 0, "Sol Ring") == "Take Sol Ring"

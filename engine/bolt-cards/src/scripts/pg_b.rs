@@ -2468,6 +2468,9 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastNoncreature, vec![permanent], vec![Effect::AddCounterOfChosenKind(0)]);
             },
         ),
+        "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
+            d.castable_while_searching = true;
+        }),
         _ => None,
     }
 }
@@ -2750,6 +2753,7 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Urza's Ruinous Blast",
     "Medomai the Ageless",
     "Ichormoon Gauntlet",
+    "Panglacial Wurm",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

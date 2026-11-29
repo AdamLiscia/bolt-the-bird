@@ -203,6 +203,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "ChooseRoom" and 0 <= value < len(dec.get("options", [])):
             return f"Venture into the room {dec['options'][value]}"
         return None
+    if kind == "Cast" and d == "Search":  # Panglacial Wurm, cast from the library mid-search
+        return f"Cast {card_name}"
     if kind == "Pick" and d == "SacrificeAnotherGainDraw":
         return f"Sacrifice {card_name} (gain life and draw equal to its power)"
     if kind == "Pick" and d == "ReturnLandOrSacrifice":

@@ -2323,6 +2323,9 @@ pub struct Game {
     /// For tests: the next guarded payment fails as if its mana couldn't be paid.
     #[doc(hidden)]
     pub fail_next_payment: bool,
+    /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
+    /// decision to ask again once it's cast, instead of giving priority.
+    cast_return: Option<(PlayerId, Decision)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2632,6 +2635,7 @@ impl Game {
             pregame_asked: Vec::new(),
             sacrifice_enter_counters: Vec::new(),
             in_extra_turn: false,
+            cast_return: None,
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -14595,11 +14599,35 @@ impl Game {
             self.ask(p, Decision::FlashbackSacrifice { left: sacrifice });
             return;
         }
+        if let Some((q, d)) = self.cast_return.take() {
+            // Cast in the middle of a decision: back to it (its triggers wait for priority).
+            return self.ask(q, d);
+        }
         if self.free_casts.is_empty() {
             self.give_priority(p);
         } else {
             self.open_free_casts();
         }
+    }
+
+    /// Panglacial Wurm: the cards in `p`'s library they may cast while searching it, those they
+    /// can cast now and pay for (priced as on the stack; no targets to choose).
+    fn castable_while_searching(&self, p: PlayerId) -> Vec<ObjId> {
+        if self.cant_cast_now(p) || self.cast_zone_blocked(p, Zone::Library) {
+            return Vec::new();
+        }
+        self.players[p]
+            .library
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let d = self.def_of(c);
+                d.castable_while_searching
+                    && d.spell.as_ref().is_none_or(|s| s.targets.is_empty())
+                    && !self.legendary_sorcery_blocked(p, c)
+                    && self.mode_affordable(p, c, CastMode::default())
+            })
+            .collect()
     }
 
     /// Whether `p` has a land play left this turn (CR 305.2: one, plus any extra land drops).
@@ -16784,6 +16812,7 @@ impl Game {
                     .into_iter()
                     .map(Action::Pick)
                     .collect();
+                v.extend(self.castable_while_searching(p).into_iter().map(Action::Cast));
                 v.push(Action::No);
                 v
             }
@@ -17094,6 +17123,11 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if let (Decision::Search { .. }, Action::Cast(c)) = (&d, a) {
+            // Panglacial Wurm: cast from the library mid-search, then the same search goes on.
+            self.cast_return = Some((p, d));
+            return self.cast_now(p, c, CastMode::default());
+        }
         if let Decision::EnterAsCopy { card } = d {
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
