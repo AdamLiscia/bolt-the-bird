@@ -8443,6 +8443,30 @@
    "lane": "d1",
    "theme": "mana",
    "owner": "d1"
+  },
+  {
+   "card": "Neheb, the Eternal",
+   "deck": "Bruna, the Fading Light",
+   "missing": "[d1 batch 54: scripted. 1v1 simplification, revisit for 4-player: afflict 3 makes each opponent lose 3 (not just the defending player)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Carpet of Flowers",
+   "deck": "Toski, Bearer of Secrets",
+   "missing": "[d1 batch 50: scripted. 1v1 simplification, revisit for 4-player: 'target opponent' is the opponent (no target chosen)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Ozai, the Phoenix King",
+   "deck": "Olivia, Crimson Bride",
+   "missing": "[d1 batch 54: scripted. Simplification: firebending 4 adds {R}{R}{R}{R} on attack without 'this mana lasts until end of combat' (moot while Ozai's unspent mana becomes red)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
   }
  ]
 }
