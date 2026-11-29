@@ -49,6 +49,15 @@ pub const MAX_OBJECTS: usize = 10_000;
 /// slower than the last; a real Commander board stays well under it.
 pub const MAX_PERMANENTS: usize = 300;
 
+/// The most copies one chain spell (Chain of Smog) makes in a turn. Players who always accept would
+/// otherwise copy it forever; a real chain ends long before.
+pub const MAX_CHAIN_COPIES: u8 = 10;
+
+/// The most times a turn one free ability (no mana, no {T}, no life, sacrifice, discard, exile or
+/// counters: equip {0}, "{0}: Regenerate") is offered. Repeating it more changes nothing a player
+/// could want (CR 732: a shortcut names how many times); an ability with a real cost isn't capped.
+pub const MAX_FREE_ACTIVATIONS: u8 = 20;
+
 /// The most passes `settle` makes for players with nothing else to do before the game is a draw:
 /// turns that go by forever with no one able to act or lose.
 pub const SETTLE_PASSES: u32 = 10_000;
@@ -2323,6 +2332,11 @@ pub struct Game {
     /// For tests: the next guarded payment fails as if its mana couldn't be paid.
     #[doc(hidden)]
     pub fail_next_payment: bool,
+    /// Copies made of each chain spell this turn (Chain of Smog): (card, turn, copies). A chain is
+    /// bounded at [`MAX_CHAIN_COPIES`] (CR 732: a loop named by its repetitions).
+    pub chain_copies: Vec<(ObjId, u32, u8)>,
+    /// Free activations this turn, per (source, ability, turn): see [`MAX_FREE_ACTIVATIONS`].
+    pub free_activations: Vec<(ObjId, usize, u32, u8)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2680,6 +2694,8 @@ impl Game {
             pay_failed: None,
             failed_casts: Vec::new(),
             fail_next_payment: false,
+            chain_copies: Vec::new(),
+            free_activations: Vec::new(),
         }
     }
 
@@ -7551,6 +7567,9 @@ impl Game {
     /// Every action the deciding player may take now. Empty only when the game is over.
     pub fn legal_actions(&self) -> Vec<Action> {
         let mut v = self.legal_actions_unfiltered();
+        if !self.free_activations.is_empty() {
+            v.retain(|&a| !self.free_activation_spent(a));
+        }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
                 !self
@@ -11362,6 +11381,9 @@ impl Game {
     /// CR 602.2: pay the costs, then the ability goes on the stack (targets chosen as a decision).
     /// CR 602.2: announce, choose targets, then pay the costs.
     fn activate(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>) {
+        if !self.obj(id).face_down {
+            self.count_free_activation(id, n);
+        }
         if self.obj(id).face_down {
             // CR 701.40b: turning a manifested creature card face up for its mana cost is a special
             // action; it doesn't use the stack.
@@ -11437,6 +11459,7 @@ impl Game {
 
     /// Activates an ability with {X} in its cost.
     fn activate_x(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
+        self.count_free_activation(id, n);
         self.snapshot_activated(id, n);
         let item = StackItem {
             kind: StackKind::Activated(n),
@@ -13508,6 +13531,90 @@ impl Game {
         }
         self.settle();
         Ok(self.take_events())
+    }
+
+    /// Whether activated ability `n` of `id` costs nothing: no mana, no {T}, no life, and no
+    /// sacrifice, discard, exile, counters or other permanents (equip {0}, "{0}: Regenerate").
+    fn free_ability(&self, id: ObjId, n: usize) -> bool {
+        let a = self.activated_of(id, n);
+        a.mana.mana_value() == 0
+            && a.mana.x == 0
+            && !a.tap
+            && a.life == 0
+            && !a.life_x
+            && !a.life_per_commander_color
+            && a.phyrexian == [0; 5]
+            && !(a.sacrifice_self
+                || a.sacrifice_other_creature
+                || a.sacrifice_token
+                || a.sacrifice_mv_x
+                || a.sacrifice_subtype.is_some()
+                || a.sacrifice_creature
+                || a.sacrifice_another
+                || a.sacrifice_two_others
+                || a.sacrifice_two_artifacts_or_creatures
+                || a.sacrifice_subtype_count > 0
+                || a.sacrifice_land
+                || a.sacrifice_x_of_subtype.is_some()
+                || a.sacrifice_nonland_n > 0
+                || a.sacrifice_artifact
+                || a.sacrifice_two_subtypes.is_some()
+                || a.sacrifice_artifact_or_creature
+                || a.sacrifice_n_creatures > 0)
+            && !(a.discard_hand
+                || a.from_hand_discard
+                || a.discard_creature_card
+                || a.discard_cost
+                || a.discard_any_card
+                || a.discard_land_card)
+            && !(a.exile_self
+                || a.exile_creature_card
+                || a.exile_creature_you_control
+                || a.from_hand_exile
+                || a.from_graveyard
+                || a.from_command_zone)
+            && a.remove_incubation == 0
+            && a.remove_kind_counters == 0
+            && !a.minus_counter_cost
+            && a.remove_plus_counters == 0
+            && a.remove_counters_from_others == 0
+            && a.remove_counters_self == 0
+            && a.tap_untapped.is_none()
+            && !a.tap_attached
+            && !a.tap_x_untapped_tokens
+            && !a.tap_untapped_legendary
+            && a.crew == 0
+            && a.saddle == 0
+            && !a.return_land
+            && a.return_own_subtype.is_none()
+            && !a.forage
+    }
+
+    /// Whether `action` activates a free ability already activated [`MAX_FREE_ACTIVATIONS`] times
+    /// this turn.
+    fn free_activation_spent(&self, action: Action) -> bool {
+        let (id, n) = match action {
+            Action::Activate(id, n) | Action::ActivateWith(id, n, _) => (id, n),
+            Action::ActivateX { id, n, .. } => (id, n),
+            _ => return false,
+        };
+        self.free_activations
+            .iter()
+            .any(|e| (e.0, e.1, e.2) == (id, n, self.turn) && e.3 >= MAX_FREE_ACTIVATIONS)
+            && self.free_ability(id, n)
+    }
+
+    /// Counts an activation of a free ability toward [`MAX_FREE_ACTIVATIONS`].
+    fn count_free_activation(&mut self, id: ObjId, n: usize) {
+        if !self.free_ability(id, n) {
+            return;
+        }
+        let turn = self.turn;
+        self.free_activations.retain(|e| e.2 == turn);
+        match self.free_activations.iter_mut().find(|e| e.0 == id && e.1 == n) {
+            Some(e) => e.3 = e.3.saturating_add(1),
+            None => self.free_activations.push((id, n, turn, 1)),
+        }
     }
 
     /// Whether `action` begins casting a spell or activating an ability (which pay mana).
@@ -16218,7 +16325,22 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::ChainCopy { .. } => vec![Action::Mode(0), Action::Mode(1), Action::No],
+            // A copy is offered only while the chain has copies left, at a player with a card to
+            // discard (with an empty hand, a copy changes nothing).
+            Decision::ChainCopy { source } => {
+                let turn = self.turn;
+                let made = self
+                    .chain_copies
+                    .iter()
+                    .find(|e| e.0 == *source && e.1 == turn)
+                    .map_or(0, |e| e.2);
+                let mut v: Vec<Action> = (0..2)
+                    .filter(|&q| made < MAX_CHAIN_COPIES && !self.players[q].hand.is_empty())
+                    .map(|q| Action::Mode(q as u8))
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::Populate => self
                 .creatures(p)
                 .filter(|&c| self.is_token(c))
@@ -18479,6 +18601,12 @@ impl Game {
                 self.card_of_each_color(p, color + 1);
             }
             (Decision::ChainCopy { source }, Action::Mode(t)) => {
+                let turn = self.turn;
+                self.chain_copies.retain(|e| e.1 == turn);
+                match self.chain_copies.iter_mut().find(|e| e.0 == source) {
+                    Some(e) => e.2 = e.2.saturating_add(1),
+                    None => self.chain_copies.push((source, turn, 1)),
+                }
                 let copy = StackItem {
                     kind: StackKind::SpellCopy,
                     targets: vec![Chosen::Player(t as PlayerId)],

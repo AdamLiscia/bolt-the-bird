@@ -642,3 +642,100 @@ fn the_rules_player_casts_a_wipe_only_when_the_opponent_loses_more() {
         "destroy all Dragons: theirs"
     );
 }
+
+/// Lane T's training loops, 2026-11-29: free actions the network repeated thousands of times in a
+/// turn. Chain of Smog's copy is offered at most MAX_CHAIN_COPIES times a turn, and never at a
+/// player with an empty hand (it would change nothing).
+#[test]
+fn a_chain_of_smog_accepted_every_time_still_ends() {
+    let mut g = table();
+    let smog = g.add_card(0, cid("Chain of Smog"), Zone::Hand);
+    for p in 0..2 {
+        for _ in 0..40 {
+            g.add_card(p, cid("Plains"), Zone::Hand);
+        }
+    }
+    act(&mut g, Action::Cast(smog));
+    act(&mut g, Action::Target(Target::Player(1)));
+    let (mut copies, mut steps) = (0, 0);
+    while !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        let legal = g.legal_actions();
+        // A player who always copies it, at whoever has cards.
+        let a = legal
+            .iter()
+            .copied()
+            .find(|a| matches!(a, Action::Mode(_)))
+            .unwrap_or(legal[0]);
+        copies += matches!(a, Action::Mode(_)) as u32;
+        act(&mut g, a);
+        steps += 1;
+        assert!(steps < 500, "the chain never ended");
+    }
+    assert_eq!(copies, bolt_core::game::MAX_CHAIN_COPIES as u32);
+}
+
+#[test]
+fn a_chain_of_smog_isnt_copied_at_an_empty_hand() {
+    let mut g = table();
+    let smog = g.add_card(0, cid("Chain of Smog"), Zone::Hand);
+    g.add_card(1, cid("Plains"), Zone::Hand); // player 1 discards it; then no one has a card
+    act(&mut g, Action::Cast(smog));
+    act(&mut g, Action::Target(Target::Player(1)));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    assert!(g.players[0].hand.is_empty() && g.players[1].hand.is_empty());
+    if let Pending::Decide(_) = g.pending {
+        assert_eq!(g.legal_actions(), vec![Action::No], "a copy would change nothing");
+    }
+}
+
+/// Equip {0} moved back and forth: a free ability is offered MAX_FREE_ACTIVATIONS times a turn,
+/// and a normal equip still works.
+#[test]
+fn a_free_equip_is_offered_twenty_times_a_turn() {
+    let mut g = table();
+    let greaves = g.add_card(0, cid("Lightning Greaves"), Zone::Battlefield);
+    let a = g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
+    let b = g.add_card(0, cid("Llanowar Elves"), Zone::Battlefield);
+    let equip = Action::Activate(greaves, 0);
+    for k in 0..bolt_core::game::MAX_FREE_ACTIVATIONS as usize {
+        assert!(g.legal_actions().contains(&equip), "equip {k}");
+        act(&mut g, equip);
+        let to = if k % 2 == 0 { a } else { b };
+        act(&mut g, Action::Target(Target::Object(to)));
+        resolve_all(&mut g, &[]);
+        assert_eq!(
+            g.obj(greaves).attached_to.map(|x| x.0),
+            Some(to),
+            "equip {k} attached it"
+        );
+    }
+    assert!(
+        !g.legal_actions().contains(&equip),
+        "the 21st isn't offered this turn"
+    );
+}
+
+/// "{0}: Regenerate enchanted creature" (Blessing of Leeches): capped the same way; a shield still
+/// works, and a second one stacks (CR 701.15).
+#[test]
+fn a_free_regenerate_is_capped_but_still_regenerates() {
+    let mut g = table();
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
+    let blessing = g.add_card(0, cid("Blessing of Leeches"), Zone::Hand);
+    act(&mut g, Action::Cast(blessing));
+    act(&mut g, Action::Target(Target::Object(angel)));
+    resolve_all(&mut g, &[]);
+    let regen = Action::Activate(blessing, 0);
+    for k in 0..bolt_core::game::MAX_FREE_ACTIVATIONS as usize {
+        assert!(g.legal_actions().contains(&regen), "regenerate {k}");
+        act(&mut g, regen);
+        resolve_all(&mut g, &[]);
+    }
+    assert!(!g.legal_actions().contains(&regen));
+    assert!(
+        g.obj(angel).regen_shields.1 >= 2,
+        "shields stack: {:?}",
+        g.obj(angel).regen_shields
+    );
+}
