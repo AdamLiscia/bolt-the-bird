@@ -2697,6 +2697,41 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::CorruptedOpponentExilesTopFaceDownPlayable]);
             },
         ),
+        "Aftermath Analyst" => s(
+            &[
+                "When this creature enters, mill three cards.",
+                "{3}{G}, Sacrifice this creature: Return all land cards from your graveyard to the battlefield tapped.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
+                let n = activated(d, "{3}{G}", false, vec![], vec![Effect::ReturnLandsFromGraveyardTapped]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Phyrexian Delver" => s(
+            &["When this creature enters, return target creature card from your graveyard to the battlefield. You lose life equal to that card's mana value."],
+            |d, _| {
+                // The life loss reads the card before it moves (`LoseLifeSlotManaValue`).
+                on(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::LoseLifeSlotManaValue(0), Effect::Reanimate(0)]);
+            },
+        ),
+        "Unearth" => s(&["Return target creature card with mana value 3 or less from your graveyard to the battlefield.", "Cycling {2}"], |d, _| {
+            let card = Filter { max_mana_value: Some(3), ..graveyard_cards(true, Controller::You) };
+            spell(d, vec![card], vec![Effect::Reanimate(0)]);
+            cycling(d, "{2}");
+        }),
+        "Morcant's Loyalist" => s(
+            &["Other Elves you control get +1/+1.", "When this creature dies, return another target Elf card from your graveyard to your hand."],
+            |d, _| {
+                lord(d, "Elf");
+                let elf = Filter { subtype: Some("Elf"), other: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::Dies, vec![elf], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Phyrexian Reclamation" => s(&["{1}{B}, Pay 2 life: Return target creature card from your graveyard to your hand."], |d, _| {
+            let n = activated(d, "{1}{B}", false, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+            d.activated[n].life = 2;
+        }),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3079,5 +3114,10 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Eerie Interlude",
     "Bonehoard Dracosaur",
     "Ixhel, Scion of Atraxa",
+    "Aftermath Analyst",
+    "Phyrexian Delver",
+    "Unearth",
+    "Morcant's Loyalist",
+    "Phyrexian Reclamation",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

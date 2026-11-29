@@ -1383,3 +1383,15 @@ of Disguise; Emiel the Blessed; The Great Goblin; Containment Construct; Ultron,
 Scouring Swarm; Rundvelt Hordemaster; Feldon of the Third Path; Ondu Spiritdancer; Sarkhan, Soul Aflame;
 Flickerwisp; Shuri, Wakandan Inventor; Moria Marauder; Saheeli, Sublime Artificer; Aminatou, the Fateshifter;
 Necroduality; Quantum Misalignment; Masterwork of Ingenuity; Tevesh Szat, Doom of Fools; Echocasting Symposium.
+
+## Batch 32 (unbuilt): graveyard returns, all on existing pieces
+
+Aftermath Analyst (`Mill`, `ReturnLandsFromGraveyardTapped` with `sacrifice_self`), Phyrexian Delver
+(`LoseLifeSlotManaValue` before `Reanimate`), Unearth (`max_mana_value: Some(3)` graveyard creature, `cycling`),
+Morcant's Loyalist (`lord("Elf")`, a dies trigger targeting another Elf card in your graveyard, `Bounce`),
+Phyrexian Reclamation (`Activated::life = 2`, `Bounce` from the graveyard). No core changes. Tests in
+core_objects (112).
+Passed over from the same ranking: the spell//land MDFCs (Fell the Profane, Revitalizing Repast, Bridgeworks
+Battle: Wave A's "MDFC spell//land" family), Trystan and Ashling-style "transforms into" triggers (d2), Life
+from the Loam (its own dredge: only lands-have-dredge exists, Mac B), Bloodline Bidding (convoke, d1),
+Legion's Landing ("attack with three or more", d2).

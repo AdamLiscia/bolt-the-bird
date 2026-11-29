@@ -2535,3 +2535,78 @@ fn ixhel_takes_a_poisoned_opponents_top_card_face_down_to_play() {
         "for as long as it remains exiled"
     );
 }
+
+// ---- Batch 32: graveyard returns ----
+
+#[test]
+fn aftermath_analyst_mills_three_then_returns_every_land_tapped() {
+    let mut g = table();
+    for _ in 0..3 {
+        top(&mut g, "Forest");
+    }
+    let analyst = hand(&mut g, 0, "Aftermath Analyst");
+    play(&mut g, analyst, false, &[], &[]);
+    let lands: Vec<ObjId> = g.players[0]
+        .graveyard
+        .iter()
+        .copied()
+        .filter(|&c| g.types_of(c).land)
+        .collect();
+    assert_eq!(lands.len(), 3, "milled three lands");
+    act(&mut g, Action::Activate(analyst, 0));
+    resolve_all(&mut g, &[]);
+    assert!(lands
+        .iter()
+        .all(|&c| g.obj(c).zone == Zone::Battlefield && g.obj(c).tapped));
+}
+
+#[test]
+fn phyrexian_delver_reanimates_for_its_mana_value_in_life() {
+    let mut g = table();
+    let ghoul = g.add_card(0, cid("Hungry Ghoul"), Zone::Graveyard);
+    let life = g.players[0].life;
+    let delver = hand(&mut g, 0, "Phyrexian Delver");
+    play(&mut g, delver, false, &[], &[Action::Target(obj(ghoul))]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].life, life - 2);
+}
+
+#[test]
+fn unearth_returns_a_small_creature_only() {
+    let mut g = table();
+    let ghoul = g.add_card(0, cid("Hungry Ghoul"), Zone::Graveyard);
+    let big = g.add_card(0, cid("Phyrexian Delver"), Zone::Graveyard);
+    let unearth = hand(&mut g, 0, "Unearth");
+    act(&mut g, Action::Cast(unearth));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(big))),
+        "mana value 3 or less"
+    );
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield);
+}
+
+#[test]
+fn morcants_loyalist_pumps_elves_and_returns_another_elf_when_it_dies() {
+    let mut g = table();
+    let loyalist = put(&mut g, 0, "Morcant's Loyalist");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    assert_eq!(g.power(elves), 2, "other Elves +1/+1");
+    let old = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(loyalist)], &[Action::Target(obj(old))]);
+    assert_eq!(g.obj(old).zone, Zone::Hand);
+}
+
+#[test]
+fn phyrexian_reclamation_buys_back_a_creature_for_two_life() {
+    let mut g = table();
+    let rec = put(&mut g, 0, "Phyrexian Reclamation");
+    let ghoul = g.add_card(0, cid("Hungry Ghoul"), Zone::Graveyard);
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(rec, 0));
+    resolve_all(&mut g, &[Action::Target(obj(ghoul))]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Hand);
+    assert_eq!(g.players[0].life, life - 2);
+}
