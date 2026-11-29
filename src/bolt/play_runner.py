@@ -44,6 +44,10 @@ MAX_MOVES = 20_000
 # capped games count as timeouts (a draw).
 CMD_MAX_TURNS = 80
 CMD_MAX_MOVES = 6_000
+# Moves in one turn before the game is called a loop: a draw (scored as a timeout) with its samples dropped.
+# 2026-11-29: cmd_play_1's move caps were free repeatable actions taken thousands of times in one turn (Chain of
+# Smog copies, Lightning Greaves re-equips, Blessing of Leeches regenerations); normal turns take tens of moves.
+TURN_MOVES = int(os.environ.get("BOLT_TURN_MOVES", "1500"))
 
 
 # A worker's heartbeat (set by _proc): a shared array, and this worker's slot in it, holding the time of
@@ -109,6 +113,8 @@ def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict
             track["max_permanents"][p] = max(track["max_permanents"][p], sum(e["controller"] == p for e in field))
     if res == "error":
         why = "error"
+    elif r.get("loop"):
+        why = "loop"
     elif r.get("hung") or r.get("slow"):
         why = "timeout"
     elif res == "timeout":
@@ -233,7 +239,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
 
     import collections
 
-    last = [collections.deque(maxlen=10) for _ in games]  # each game's last moves, for a panic's record
+    last = [collections.deque(maxlen=30) for _ in games]  # each game's last moves: panic and loop records
+    turn_moves = [[0, 0] for _ in games]  # per game: [turn, moves made in it]
     names = _card_names()
 
     def play(gi, i, obs=None, enc=None):
@@ -270,6 +277,10 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                 raise
         games[gi].step(i)
         moves[gi] += 1
+        tm = turn_moves[gi]
+        if tm[0] != games[gi].turn:
+            tm[0], tm[1] = games[gi].turn, 0
+        tm[1] += 1
 
     def failed(gi, e) -> None:
         """An engine error ends game gi: its result says what it was doing, for the hang log."""
@@ -293,6 +304,10 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                         break
                     if g.turn > max_turns or moves[gi] >= max_moves:
                         results[gi] = {"result": "timeout", "turn": g.turn}
+                        break
+                    if TURN_MOVES and turn_moves[gi][1] >= TURN_MOVES:  # a loop: draw, and its samples go
+                        results[gi] = {"result": "timeout", "turn": g.turn, "loop": True}
+                        slow.add(gi)
                         break
                     who = g.to_act()
                     seat = seats[who]
@@ -381,6 +396,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     for gi, r in enumerate(results):  # every game's length and ending, for the trainer's game log
         r.setdefault("moves", moves[gi])
         r["summary"] = end_summary(games[gi], r, track[gi], max_moves, max_turns)
+        if r["summary"]["end_reason"] in ("loop", "move_cap", "turn_cap"):  # loops name themselves
+            r["summary"]["last_actions"] = [list(x) for x in last[gi]]
     if slow:  # games stopped for time, or ended by an engine error, leave no samples
         for st in steps:
             gi = st["game"] - game_offset
