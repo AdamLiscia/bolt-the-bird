@@ -1670,6 +1670,16 @@ pub enum Decision {
         colors: [bool; 5],
         card: ObjId,
     },
+    /// Mythos of Snapdax with {B}{R} spent: the caster `Pick`s `owner`'s permanent of type `ty` to
+    /// keep (0 artifact, 1 creature, 2 enchantment, 3 planeswalker), as `KeepNonlandOfType`.
+    KeepNonlandOfTypeFor {
+        owner: PlayerId,
+        ty: u8,
+        kept: Vec<ObjId>,
+        last: bool,
+    },
+    /// `Pick` one of your permanents of `kind` to sacrifice (`Effect::OpponentSacrificesOfKind`).
+    OpponentSacrificesOfKind { kind: u8 },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2326,6 +2336,11 @@ pub struct Game {
     /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
     /// decision to ask again once it's cast, instead of giving priority.
     cast_return: Option<(PlayerId, Decision)>,
+    /// The mana sources that paid for the spell being cast (`finish_cast`), then kept per spell.
+    paid_now: Vec<ManaSource>,
+    /// Each spell's paying sources and its cost's colored pips, for "if {B}{R} was spent to cast
+    /// this spell" (`Game::spent_could_include`).
+    spent_sources: Vec<(ObjId, Vec<ManaSource>, [u8; 5])>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2636,6 +2651,8 @@ impl Game {
             sacrifice_enter_counters: Vec::new(),
             in_extra_turn: false,
             cast_return: None,
+            paid_now: Vec::new(),
+            spent_sources: Vec::new(),
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -9894,6 +9911,7 @@ impl Game {
                     self.become_tapped(f);
                 }
                 for i in paid {
+                    self.paid_now.push(all[i].1);
                     if Game::only_colorless(&all[i].1) {
                         self.colorless_paid += 1;
                     }
@@ -10007,6 +10025,7 @@ impl Game {
             }
         }
         for i in paid {
+            self.paid_now.push(all[i]);
             if Game::only_colorless(&all[i]) {
                 self.colorless_paid += 1;
             }
@@ -13966,6 +13985,7 @@ impl Game {
             .filter(|_| item.flashback && (self.def_of(card).harmonize || self.obj(card).harmonize_eot));
         self.snow_paid = 0;
         self.colorless_paid = 0;
+        self.paid_now.clear();
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
                                                     // Darksteel Monolith: its {0} is used up for the turn as the cost is paid.
         let monolith = (mode.alt && self.monolith_alt(p, card))
@@ -14064,6 +14084,9 @@ impl Game {
                                                // Adamant's colorless count (CR 207.2c), for this cast of the card.
         self.colorless_spent.retain(|e| e.0 != card);
         self.colorless_spent.push((card, self.colorless_paid));
+        let paid = std::mem::take(&mut self.paid_now);
+        self.spent_sources.retain(|e| e.0 != card);
+        self.spent_sources.push((card, paid, cost.colored));
         if let Some(m) = monolith {
             let turn = self.turn;
             self.monolith_used.retain(|e| e.0 != m);
@@ -16892,6 +16915,16 @@ impl Game {
                 .into_iter()
                 .map(Action::Mode)
                 .collect(),
+            Decision::KeepNonlandOfTypeFor { owner, ty, .. } => self
+                .nonland_of_type(*owner, *ty)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
+            Decision::OpponentSacrificesOfKind { kind } => self
+                .sacrifice_kind_options(p, *kind)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
             Decision::KeepNonlandOfType { ty, .. } => self
                 .nonland_of_type(p, *ty)
                 .into_iter()
@@ -18997,6 +19030,24 @@ impl Game {
                 let zcc = self.obj(source).zcc;
                 self.items[item].targets[slot as usize] = Chosen::Object(source, zcc);
             }
+            (
+                Decision::KeepNonlandOfTypeFor {
+                    owner,
+                    ty,
+                    mut kept,
+                    last,
+                },
+                Action::Pick(c),
+            ) => {
+                if !kept.contains(&c) {
+                    kept.push(c);
+                }
+                self.next_keep_nonland_for(p, owner, ty + 1, kept, last);
+            }
+            (Decision::OpponentSacrificesOfKind { .. }, Action::Pick(c)) => {
+                self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, p);
+            }
             (Decision::KeepNonlandOfType { ty, mut kept, last }, Action::Pick(c)) => {
                 if !kept.contains(&c) {
                     kept.push(c);
@@ -19550,6 +19601,92 @@ impl Game {
 
     /// Cataclysmic Gearhulk: `p` chooses one of each type from `ty` on (a lone choice is made for
     /// them); after the second player, each player sacrifices the other nonland permanents.
+    /// Mythos of Snapdax with {B}{R} spent: `chooser` picks `p`'s permanent of each type to keep,
+    /// then the other player's; then each player sacrifices the rest (as `next_keep_nonland`).
+    fn next_keep_nonland_for(
+        &mut self,
+        chooser: PlayerId,
+        p: PlayerId,
+        mut ty: u8,
+        mut kept: Vec<ObjId>,
+        last: bool,
+    ) {
+        while ty < 4 {
+            let options = self.nonland_of_type(p, ty);
+            if options.len() > 1 {
+                return self.ask(
+                    chooser,
+                    Decision::KeepNonlandOfTypeFor {
+                        owner: p,
+                        ty,
+                        kept,
+                        last,
+                    },
+                );
+            }
+            if options.len() == 1 && !kept.contains(&options[0]) {
+                kept.push(options[0]);
+            }
+            ty += 1;
+        }
+        if !last {
+            return self.next_keep_nonland_for(chooser, opponent(p), 0, kept, true);
+        }
+        let doomed: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.types_of(x).land && !kept.contains(&x) && !self.cant_be_sacrificed(x))
+            .collect();
+        for x in doomed {
+            self.move_to(x, Zone::Graveyard);
+        }
+    }
+
+    /// Sheoldred's Edict: `q`'s permanents of `kind` that can be sacrificed (0 nontoken creature,
+    /// 1 creature token, 2 planeswalker).
+    fn sacrifice_kind_options(&self, q: PlayerId, kind: u8) -> Vec<ObjId> {
+        self.permanents(q)
+            .filter(|&x| !self.cant_be_sacrificed(x))
+            .filter(|&x| {
+                let t = self.types_of(x);
+                match kind {
+                    0 => t.creature && !self.is_token(x),
+                    1 => t.creature && self.is_token(x),
+                    _ => t.planeswalker,
+                }
+            })
+            .collect()
+    }
+
+    /// "If [mana] was spent to cast this spell": whether the sources that paid for `card` could
+    /// have made its cost's colored pips plus `extra` (by color, WUBRG), each from a different
+    /// source (a dual land pays as either of its colors, as its controller would choose).
+    fn spent_could_include(&self, card: ObjId, extra: [u8; 5]) -> bool {
+        let Some((_, sources, pips)) = self.spent_sources.iter().find(|e| e.0 == card) else {
+            return false;
+        };
+        let need: Vec<usize> = (0..5)
+            .flat_map(|c| std::iter::repeat_n(c, (pips[c] + extra[c]) as usize))
+            .collect();
+        fn assign(need: &[usize], sources: &[ManaSource], used: &mut Vec<bool>) -> bool {
+            let Some((&c, rest)) = need.split_first() else {
+                return true;
+            };
+            for i in 0..sources.len() {
+                if !used[i] && sources[i].colors[c] {
+                    used[i] = true;
+                    if assign(rest, sources, used) {
+                        return true;
+                    }
+                    used[i] = false;
+                }
+            }
+            false
+        }
+        need.len() <= sources.len() && assign(&need, sources, &mut vec![false; sources.len()])
+    }
+
     fn next_keep_nonland(&mut self, p: PlayerId, mut ty: u8, mut kept: Vec<ObjId>, last: bool) {
         while ty < 4 {
             let options = self.nonland_of_type(p, ty);
@@ -27084,6 +27221,46 @@ impl Game {
                         }
                     }
                 }
+            }
+            Effect::EachKeepsOneNonlandOfEachTypeYouChooseIfSpent(extra) => {
+                let first = self.active;
+                if self.spent_could_include(src, extra) {
+                    self.next_keep_nonland_for(item.controller, first, 0, Vec::new(), false);
+                } else {
+                    self.next_keep_nonland(first, 0, Vec::new(), false);
+                }
+            }
+            Effect::OpponentSacrificesOfKind(kind) => {
+                let q = opponent(item.controller);
+                match self.sacrifice_kind_options(q, kind).as_slice() {
+                    [] => {}
+                    &[only] => {
+                        self.move_to(only, Zone::Graveyard);
+                        self.sacrificed(only, q);
+                    }
+                    _ => self.ask(q, Decision::OpponentSacrificesOfKind { kind }),
+                }
+            }
+            Effect::AscendThenOpponentSacrificesCreatureOrHalf => {
+                let p = item.controller;
+                if self.permanents(p).count() >= 10 {
+                    self.city_blessing[p] = true; // CR 702.131a: an ascend spell, as it resolves
+                }
+                let q = opponent(p);
+                let n = if self.city_blessing[p] {
+                    self.creatures(q).count().div_ceil(2)
+                } else {
+                    1
+                };
+                let n = n.min(u8::MAX as usize) as u8;
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::SacrificeCreatures {
+                        who: Who::EachOpponent,
+                        n,
+                    },
+                );
             }
             Effect::EachKeepsOneNonlandOfEachType => {
                 let first = self.active;

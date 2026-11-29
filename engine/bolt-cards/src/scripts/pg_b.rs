@@ -2468,6 +2468,38 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastNoncreature, vec![permanent], vec![Effect::AddCounterOfChosenKind(0)]);
             },
         ),
+        "Agent of the Iron Throne" => s(
+            &["Commander creatures you own have \"Whenever an artifact or creature you control is put into a graveyard from the battlefield, each opponent loses 1 life.\""],
+            |d, _| {
+                let drain = Effect::LoseLife { who: Who::EachOpponent, n: 1 };
+                on(d, When::ThisOrAnotherCreatureOrArtifactYouControlDies, vec![], vec![drain]);
+                d.subsystems.commanders_have_trigger = Some(d.triggers.len() - 1);
+            },
+        ),
+        "Soul Shatter" => s(
+            &["Each opponent sacrifices a creature or planeswalker with the greatest mana value among creatures and planeswalkers they control."],
+            |d, _| spell(d, vec![], vec![Effect::OpponentSacrificesGreatestMvCreatureOrPlaneswalker]),
+        ),
+        "Sheoldred's Edict" => s(
+            &[
+                "Choose one —",
+                "• Each opponent sacrifices a nontoken creature of their choice.",
+                "• Each opponent sacrifices a creature token of their choice.",
+                "• Each opponent sacrifices a planeswalker of their choice.",
+            ],
+            |d, _| modes(d, (0..3).map(|k| Ability::new(vec![], vec![Effect::OpponentSacrificesOfKind(k)])).collect()),
+        ),
+        "Vona's Hunger" => s(
+            &[
+                "Ascend",
+                "Each opponent sacrifices a creature of their choice. If you have the city's blessing, instead each opponent sacrifices half the creatures they control of their choice, rounded up.",
+            ],
+            |d, _| spell(d, vec![], vec![Effect::AscendThenOpponentSacrificesCreatureOrHalf]),
+        ),
+        "Mythos of Snapdax" => s(
+            &["Each player chooses an artifact, a creature, an enchantment, and a planeswalker from among the nonland permanents they control, then sacrifices the rest. If {B}{R} was spent to cast this spell, you choose the permanents for each player instead."],
+            |d, _| spell(d, vec![], vec![Effect::EachKeepsOneNonlandOfEachTypeYouChooseIfSpent([0, 0, 1, 1, 0])]),
+        ),
         "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
             d.castable_while_searching = true;
         }),
@@ -2754,6 +2786,11 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Medomai the Ageless",
     "Ichormoon Gauntlet",
     "Panglacial Wurm",
+    "Agent of the Iron Throne",
+    "Soul Shatter",
+    "Sheoldred's Edict",
+    "Vona's Hunger",
+    "Mythos of Snapdax",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

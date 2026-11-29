@@ -1214,3 +1214,22 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   match, renamed `decision_answers`. Decisions over the top N cards (LookPick, IterationPick,
   TakeTwoBottomRest and the like) aren't searches (CR 701.19) and don't offer it. Tests: Demonic
   Tutor, Rampant Growth, and Signal the Clans (its own decision).
+
+### Malik, batch 1 (2026-11-29): Agent of the Iron Throne, Soul Shatter, Sheoldred's Edict, Vona's Hunger, Mythos of Snapdax
+
+- Agent of the Iron Throne: d4's `commanders_have_trigger` and
+  `ThisOrAnotherCreatureOrArtifactYouControlDies`, in the same shape as d4's core test.
+- Soul Shatter: d3's `OpponentSacrificesGreatestMvCreatureOrPlaneswalker` (Flare of Malice has the
+  same text).
+- Sheoldred's Edict: three modes of `Effect::OpponentSacrificesOfKind(0 | 1 | 2)` (nontoken
+  creature, creature token, planeswalker). `Decision::OpponentSacrificesOfKind` is asked with two
+  or more options; with one, it's sacrificed without asking.
+- Vona's Hunger: `AscendThenOpponentSacrificesCreatureOrHalf`. Ascend happens as the spell
+  resolves (CR 702.131a: ten or more permanents), then `SacrificeCreatures` takes 1, or half
+  rounded up with the blessing.
+- Mythos of Snapdax: `finish_cast` now keeps each spell's paying sources and its colored pips
+  (`Game::spent_sources`). `Game::spent_could_include(card, extra)` is a matching check: can the
+  pips plus the extra ({B}{R}) each come from a different paying source? Dual lands count as
+  either color, since the payer chooses. With {B}{R}, the caster picks for both players
+  (`Decision::KeepNonlandOfTypeFor`); otherwise each player keeps as for Cataclysmic Gearhulk.
+  Wistfulness's "{G}{G} was spent" can use the same check.

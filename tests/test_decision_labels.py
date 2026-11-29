@@ -532,3 +532,10 @@ def test_panglacial_wurm_is_cast_from_inside_the_search():
     dec = {"kind": "Search", "what": "Any", "left": 1}
     assert sv._decision_label(dec, "Cast", 0, "Panglacial Wurm") == "Cast Panglacial Wurm"
     assert sv._decision_label(dec, "Pick", 0, "Sol Ring") == "Take Sol Ring"
+
+
+def test_mythos_of_snapdax_and_sheoldreds_edict_name_the_permanent():
+    keep = {"kind": "KeepNonlandOfTypeFor", "owner": 1, "ty": 1, "kept": [], "last": False}
+    assert sv._decision_label(keep, "Pick", 0, "Llanowar Elves") == "Keep Llanowar Elves"
+    edict = {"kind": "OpponentSacrificesOfKind"}
+    assert sv._decision_label(edict, "Pick", 0, "Llanowar Elves") == "Sacrifice Llanowar Elves"

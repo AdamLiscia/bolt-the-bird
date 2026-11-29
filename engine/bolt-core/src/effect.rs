@@ -3293,6 +3293,20 @@ pub enum Effect {
     /// "Then if you have the city's blessing, for each token you control that entered this turn,
     /// create a token that's a copy of it." (Ocelot Pride; "entered this turn" is `since_turn`)
     CopyTokensEnteredThisTurnIfBlessing,
+    /// "Each player chooses an artifact, a creature, an enchantment, and a planeswalker from among
+    /// the nonland permanents they control, then sacrifices the rest. If {B}{R} was spent to cast
+    /// this spell, you choose the permanents for each player instead." (Mythos of Snapdax: the
+    /// extra pips by color, WUBRG), as `EachKeepsOneNonlandOfEachType`, or with
+    /// `Decision::KeepNonlandOfTypeFor` when the spell's paying sources could have spent them
+    /// (`Game::spent_could_include`).
+    EachKeepsOneNonlandOfEachTypeYouChooseIfSpent([u8; 5]),
+    /// Each opponent sacrifices one of their choice: `0` a nontoken creature, `1` a creature token,
+    /// `2` a planeswalker (Sheoldred's Edict's modes), as `Decision::OpponentSacrificesOfKind`.
+    OpponentSacrificesOfKind(u8),
+    /// Vona's Hunger: ascend as it resolves (CR 702.131a: ten or more permanents, the city's
+    /// blessing); then each opponent sacrifices a creature of their choice, or with the blessing,
+    /// half the creatures they control rounded up (as `SacrificeCreatures`).
+    AscendThenOpponentSacrificesCreatureOrHalf,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

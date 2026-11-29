@@ -4868,3 +4868,132 @@ fn panglacial_wurm_is_cast_during_a_search_with_its_own_decision() {
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
 }
+
+// ---- Malik, batch 1: Agent of the Iron Throne, Soul Shatter, Sheoldred's Edict, Vona's Hunger,
+// Mythos of Snapdax ----
+
+fn token_id(g: &Game, name: &str) -> usize {
+    (0..g.defs.len())
+        .find(|&i| g.defs[i].token && g.defs[i].name == name)
+        .expect("a token")
+}
+
+#[test]
+fn agent_of_the_iron_throne_gives_your_commander_the_drain() {
+    let mut g = table();
+    put(&mut g, 0, "Agent of the Iron Throne");
+    let bello = put(&mut g, 0, "Bello, Bard of the Brambles");
+    g.commanders[0] = Some(bello);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let life = g.players[1].life;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(lions)], &[]);
+    assert_eq!(g.players[1].life, life - 1, "a creature you control died");
+}
+
+#[test]
+fn soul_shatter_takes_the_greatest_mana_value() {
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let champ = put(&mut g, 1, "Setessan Champion");
+    let c = hand(&mut g, 0, "Soul Shatter");
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(
+        (g.obj(elves).zone, g.obj(champ).zone),
+        (Zone::Battlefield, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn sheoldreds_edict_modes_pick_nontoken_token_or_planeswalker() {
+    for (mode, gone) in [(0u8, "nontoken"), (1, "token")] {
+        let mut g = table();
+        let elves = put(&mut g, 1, "Llanowar Elves");
+        let soldier = token_id(&g, "Soldier");
+        let token = g.add_card(1, soldier, Zone::Battlefield);
+        let edict = hand(&mut g, 0, "Sheoldred's Edict");
+        act(&mut g, Action::CastModal(edict, mode));
+        resolve_all(&mut g, &[]);
+        let (lost, kept) = if mode == 0 { (elves, token) } else { (token, elves) };
+        assert_ne!(g.obj(lost).zone, Zone::Battlefield, "{gone}");
+        assert_eq!(g.obj(kept).zone, Zone::Battlefield, "{gone}");
+    }
+}
+
+#[test]
+fn vonas_hunger_takes_half_with_the_citys_blessing() {
+    // Three lands: no blessing, one creature.
+    let mut g = game(&["Swamp", "Swamp", "Swamp"]);
+    let theirs: Vec<ObjId> = (0..3).map(|_| put(&mut g, 1, "Llanowar Elves")).collect();
+    let c = hand(&mut g, 0, "Vona's Hunger");
+    play(&mut g, c, false, &[], &[Action::Pick(theirs[0])]);
+    assert!(!g.city_blessing[0]);
+    assert_eq!(
+        theirs
+            .iter()
+            .filter(|&&x| g.obj(x).zone == Zone::Battlefield)
+            .count(),
+        2
+    );
+    // Twenty-five lands: ascend, then half of three rounded up.
+    let mut g = table();
+    let theirs: Vec<ObjId> = (0..3).map(|_| put(&mut g, 1, "Llanowar Elves")).collect();
+    let c = hand(&mut g, 0, "Vona's Hunger");
+    play(
+        &mut g,
+        c,
+        false,
+        &[],
+        &[Action::Pick(theirs[0]), Action::Pick(theirs[1])],
+    );
+    assert!(g.city_blessing[0], "ascend as it resolves");
+    assert_eq!(
+        theirs
+            .iter()
+            .filter(|&&x| g.obj(x).zone == Zone::Battlefield)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn mythos_of_snapdax_lets_you_choose_for_everyone_with_black_and_red_spent() {
+    for br in [true, false] {
+        let lands: &[&str] = if br {
+            &["Plains", "Plains", "Swamp", "Mountain"]
+        } else {
+            &["Plains", "Plains", "Plains", "Plains"]
+        };
+        let mut g = game(lands);
+        let (mine, my_other) = (put(&mut g, 0, "Llanowar Elves"), put(&mut g, 0, "Savannah Lions"));
+        let (theirs, their_other) = (put(&mut g, 1, "Llanowar Elves"), put(&mut g, 1, "Savannah Lions"));
+        let c = hand(&mut g, 0, "Mythos of Snapdax");
+        act(&mut g, Action::Cast(c));
+        while !matches!(g.pending, Pending::Decide(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Pick(mine));
+        if br {
+            assert!(
+                matches!(
+                    g.decision,
+                    Some(bolt_core::Decision::KeepNonlandOfTypeFor { owner: 1, .. })
+                ),
+                "you choose the opponent's too"
+            );
+            assert_eq!(g.pending, Pending::Decide(0));
+        } else {
+            assert_eq!(g.pending, Pending::Decide(1), "each player chooses");
+        }
+        act(&mut g, Action::Pick(theirs));
+        resolve_all(&mut g, &[]);
+        assert_eq!(
+            (g.obj(mine).zone, g.obj(theirs).zone),
+            (Zone::Battlefield, Zone::Battlefield)
+        );
+        assert_eq!(
+            (g.obj(my_other).zone, g.obj(their_other).zone),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+    }
+}
