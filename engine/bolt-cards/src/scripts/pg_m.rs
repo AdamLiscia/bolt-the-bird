@@ -46,6 +46,24 @@ pub fn script(name: &str) -> Option<Script> {
                 st.condition = Some(StaticCondition::KindCountersAtLeast(9));
             },
         ),
+        // Chulane's deck (lane S, 2026-11-30).
+        "Prime Speaker Zegana" => s(
+            &[
+                "Prime Speaker Zegana enters with X +1/+1 counters on it, where X is the greatest power among other creatures you control.",
+                "When Prime Speaker Zegana enters, draw cards equal to its power.",
+            ],
+            |d, _| {
+                d.zones.enters_with_greatest_other_power_counters = true;
+                on(d, When::Enters, vec![], vec![Effect::DrawSourcePower]);
+            },
+        ),
+        "Progenitor Mimic" => s(
+            &["You may have this creature enter as a copy of any creature on the battlefield, except it has \"At the beginning of your upkeep, if this creature isn't a token, create a token that's a copy of this creature.\""],
+            |d, _| {
+                d.enter_as_copy = true;
+                d.zones.copy_adds_upkeep_token_copy = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -56,4 +74,6 @@ pub const PG_M_SCRIPTED: &[&str] = &[
     "Sphere of Safety",
     "Promise of Loyalty",
     "Deep Space 9",
+    "Prime Speaker Zegana",
+    "Progenitor Mimic",
 ];
