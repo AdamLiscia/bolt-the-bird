@@ -88,6 +88,45 @@ def _commander_cards(g) -> list:
         return [set(), set()]
 
 
+def _hand(g, p: int) -> list:
+    """Player p's hand as card numbers, from their own observation."""
+    return [c for _i, c in g.observation(p)["players"][p].get("hand") or []]
+
+
+def opening_hands(g, track: dict) -> None:
+    """Once the mulligans are over (turn 1 has begun): each player's kept hand, and where the event log stands then,
+    so cards_drawn counts only what came into hand afterwards. Two observations a game; nothing else changes."""
+    if g is None or g.turn < 1:
+        return
+    try:
+        track["opening"] = ([_hand(g, 0), _hand(g, 1)], len(g.events(0)), g.turn)
+    except BaseException as e:  # a Rust panic too: the game's draw record is then left out
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        track["opening"] = False
+
+
+def cards_drawn(g, track: dict) -> list | None:
+    """[[turn, card], ...] per player: the kept opening hand at turn 0, then every card that moved from its owner's
+    library to a hand (draws, and tutors or "put it into your hand" from the library), at the turn it happened.
+    Returns to hand from the battlefield, graveyard, exile or stack don't count. From the engine's event log
+    (Moved Library -> Hand), so a card drawn, put back and drawn again is listed twice. None without an opening hand
+    (the game ended or failed before turn 1). Limits: the log stops at the engine's MAX_LOG (200k) events, and a card
+    face down on the battlefield or in exile when the game ends is named -2 by the log and left out."""
+    opening = track.get("opening")
+    if not opening or g is None:
+        return None
+    hands, since, turn = opening
+    out = [[[0, c] for c in hands[p]] for p in (0, 1)]
+    for e in g.events(since):
+        kind = e["kind"]
+        if kind == "TurnBegan":
+            turn = e["turn"]
+        elif kind == "Moved" and e["from"] == "Library" and e["to"] == "Hand" and e["card"] >= 0:
+            out[e["owner"]].append([turn, e["card"]])
+    return out
+
+
 def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict:
     """How a game ended and what it looked like, for the trainer's game log: end_reason, final life and
     commander damage taken per player, and the loop/board flags (cheap: one observation at the end)."""
@@ -133,6 +172,16 @@ def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict
     out["end_reason"] = why
     if engine:
         out["engine_reason"] = engine
+    if g is not None and track.get("opening"):  # the draw record: new keys, logging only
+        try:
+            drawn = cards_drawn(g, track)
+            hands = [_hand(g, p) for p in (0, 1)]
+        except BaseException as e:  # a Rust panic too: the record goes without them
+            if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                raise
+            drawn = None
+        if drawn is not None:
+            out.update(cards_drawn=drawn, hand_at_end=hands, commander_cards=[sorted(x) for x in track["cmd"]])
     out.update(cards_played=track["cards"], lands_played=[sum(1 for _t, _c, land in x if land) for x in
                track["kinds"]], commander_cast_turn=track["cmd_turn"], commander_casts=track["cmd_casts"],
                max_permanents=track["max_permanents"])  # fmt: skip
@@ -277,6 +326,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                 raise
         games[gi].step(i)
         moves[gi] += 1
+        if track[gi].get("opening") is None and games[gi].turn >= 1:
+            opening_hands(games[gi], track[gi])
         tm = turn_moves[gi]
         if tm[0] != games[gi].turn:
             tm[0], tm[1] = games[gi].turn, 0
