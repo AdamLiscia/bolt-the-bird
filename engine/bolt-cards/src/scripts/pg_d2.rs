@@ -271,6 +271,139 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::OpponentCasts, vec![], vec![Effect::CounterTriggeringSpellIfNoManaSpent]);
             },
         ),
+        // ---- Saskia and Kokusho (triggers) ----
+        "Kediss, Emberclaw Familiar" => s(
+            &[
+                "Whenever a commander you control deals combat damage to an opponent, it deals that much damage to each other opponent.",
+                "Partner",
+            ],
+            |_, _| {
+                // 1v1: there's never "each other opponent", so the trigger never does anything.
+                // "Partner" is deck building only (CR 702.124).
+            },
+        ),
+        "Saskia the Unyielding" => s(
+            &[
+                "As Saskia enters, choose a player.",
+                "Whenever a creature you control deals combat damage to a player, it deals that much damage to the chosen player.",
+            ],
+            |d, _| {
+                // 1v1: the chosen player is your opponent (mode 0) or you (mode 1), as
+                // `Decision::ChooseEnterMode`.
+                d.enter_modes = true;
+                let it = Filter { triggering: true, ..YOUR_CREATURE };
+                for (m, who) in [(0, Who::EachOpponent), (1, Who::You)] {
+                    conditional(
+                        d,
+                        When::YourCreatureDealsCombatDamageToPlayerIt,
+                        Condition::ChosenMode(m),
+                        vec![it],
+                        vec![Effect::SlotDealsDamageAmountToPlayer { slot: 0, who }],
+                    );
+                }
+            },
+        ),
+        "Grave Titan" => s(&["Whenever this creature enters or attacks, create two 2/2 black Zombie creature tokens."], |d, t| {
+            for when in [When::Enters, When::Attacks] {
+                on(d, when, vec![], vec![Effect::CreateToken { who: Who::You, def: t.zombie, n: 2 }]);
+            }
+        }),
+        "Junji, the Midnight Sky" => s(
+            &[
+                "When Junji dies, choose one —",
+                "• Each opponent discards two cards and loses 2 life.",
+                "• Put target non-Dragon creature card from a graveyard onto the battlefield under your control. You lose 2 life.",
+            ],
+            |d, _| {
+                let card = Filter { not_subtype: Some("Dragon"), ..graveyard_cards(true, Controller::Any) };
+                let discard = vec![Effect::Discard { who: Who::EachOpponent, n: 2 }, Effect::LoseLife { who: Who::EachOpponent, n: 2 }];
+                let reanimate = vec![Effect::Reanimate(0), Effect::LoseLife { who: Who::You, n: 2 }];
+                on_modal(d, When::Dies, None, vec![Ability::new(vec![], discard), Ability::new(vec![card], reanimate)]);
+            },
+        ),
+        "Erebos, Bleak-Hearted" => s(
+            &[
+                "As long as your devotion to black is less than five, Erebos isn't a creature.",
+                "Whenever another creature you control dies, you may pay 2 life. If you do, draw a card.",
+                "{1}{B}, Sacrifice another creature: Target creature gets -2/-1 until end of turn.",
+            ],
+            |d, _| {
+                d.creature_unless_devotion = Some(([false, false, true, false, false], 5));
+                on(d, When::AnotherCreatureYouControlDies, vec![], vec![Effect::MayPayLife(2), draw(1)]);
+                let n = activated(d, "{1}{B}", false, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -2, toughness: -1 }]);
+                d.activated[n].sacrifice_other_creature = true;
+            },
+        ),
+        "Phyrexian Obliterator" => s(
+            &["Whenever a source deals damage to this creature, that source's controller sacrifices that many permanents of their choice."],
+            |d, _| on(d, When::DealtDamage, vec![], vec![Effect::ExtrasControllerSacrificesAmount]),
+        ),
+        "Veinwitch Coven" => s(
+            &["Whenever you gain life, you may pay {B}. If you do, return target creature card from your graveyard to your hand."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{B}").expect("a mana cost"));
+                on(d, When::YouGainLife, vec![graveyard_cards(true, Controller::You)], vec![pay, Effect::Bounce(0)]);
+            },
+        ),
+        // ---- Chulane, Kynaios and Tiro, Muldrotha (triggers) ----
+        "Chulane, Teller of Tales" => s(
+            &[
+                "Whenever you cast a creature spell, draw a card, then you may put a land card from your hand onto the battlefield.",
+                "{3}, {T}: Return target creature you control to its owner's hand.",
+            ],
+            |d, _| {
+                on(d, When::YouCastCreature, vec![], vec![draw(1), Effect::MayPutLandFromHand]);
+                activated(d, "{3}", true, vec![YOUR_CREATURE], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Ephara, God of the Polis" => s(
+            &[
+                "As long as your devotion to white and blue is less than seven, Ephara isn't a creature.",
+                "At the beginning of each upkeep, if you had another creature enter the battlefield under your control last turn, draw a card.",
+            ],
+            |d, _| {
+                d.creature_unless_devotion = Some(([true, true, false, false, false], 7));
+                let last_turn = Condition::CreatureEnteredUnderYourControlLastTurn;
+                conditional(d, When::Upkeep { your_turn_only: false }, last_turn, vec![], vec![draw(1)]);
+            },
+        ),
+        "Kynaios and Tiro of Meletis" => s(
+            &["At the beginning of your end step, draw a card. Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card."],
+            |d, _| {
+                let effects = vec![draw(1), Effect::MayPutLandFromHand, Effect::OpponentMayPutLandElseDraws];
+                on(d, When::EndStep { your_turn_only: true }, vec![], effects);
+            },
+        ),
+        "Pattern of Rebirth" => s(
+            &[
+                "Enchant creature",
+                "When enchanted creature dies, that creature's controller may search their library for a creature card, put that card onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                // "That creature's controller" (as it died) decides; `No` to the search is the "may".
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                let what = SearchFor::CreatureMvAtLeast(0);
+                let to = SearchTo::Battlefield { tapped: false };
+                let controller = Filter { triggering: true, ..Filter::ANY };
+                on(d, When::EnchantedCreatureDies, vec![controller], vec![Effect::SlotPlayerSearches { slot: 0, what, to }]);
+            },
+        ),
+        "Vinebred Brawler" => s(
+            &[
+                "This creature must be blocked if able.",
+                "Whenever this creature attacks, another target Elf you control gets +2/+1 until end of turn.",
+            ],
+            |d, _| {
+                // "Must be blocked if able" matters only while it's attacking: set as it attacks.
+                on(d, When::Attacks, vec![], vec![Effect::MustBeBlockedThisTurnSelf]);
+                let elf = Filter { subtype: Some("Elf"), other: true, ..YOUR_CREATURE };
+                on(d, When::Attacks, vec![elf], vec![Effect::Pump { slot: 0, power: 2, toughness: 1 }]);
+            },
+        ),
+        "Virulent Emissary" => s(&["Whenever another creature you control enters, you gain 1 life."], |d, _| {
+            on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }])
+        }),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -2975,4 +3108,19 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Invasion of Theros // Ephara, Ever-Sheltering",
     "Emperor of Bones",
     "Lavinia, Azorius Renegade",
+    // Saskia and Kokusho
+    "Kediss, Emberclaw Familiar",
+    "Saskia the Unyielding",
+    "Grave Titan",
+    "Junji, the Midnight Sky",
+    "Erebos, Bleak-Hearted",
+    "Phyrexian Obliterator",
+    "Veinwitch Coven",
+    // Chulane, Kynaios and Tiro, Muldrotha
+    "Chulane, Teller of Tales",
+    "Ephara, God of the Polis",
+    "Kynaios and Tiro of Meletis",
+    "Pattern of Rebirth",
+    "Vinebred Brawler",
+    "Virulent Emissary",
 ];

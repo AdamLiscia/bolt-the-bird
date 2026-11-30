@@ -5860,3 +5860,274 @@ fn lavinia_counters_a_spell_cast_without_mana() {
     play(&mut g, paid, false, &[Target::Player(1)], &[]);
     assert_eq!(g.players[1].life, 37, "mana was spent");
 }
+
+// ---- Saskia and Kokusho (triggers) ----
+
+#[test]
+fn kediss_does_nothing_in_a_1v1_game() {
+    let mut g = table();
+    let k = commander_on_field(&mut g, "Kediss, Emberclaw Familiar");
+    hit(&mut g, &[k]);
+    assert_eq!(g.players[1].life, 39, "no other opponent");
+}
+
+#[test]
+fn saskia_redirects_that_much_damage_to_the_chosen_player() {
+    let mut g = table();
+    let s = hand(&mut g, 0, "Saskia the Unyielding");
+    play(&mut g, s, false, &[], &[Action::Mode(0)]);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    hit(&mut g, &[lions, s]);
+    assert_eq!(
+        g.players[1].life, 30,
+        "5 combat damage, then 5 more to the chosen opponent"
+    );
+    assert_eq!(g.players[0].life, 40);
+
+    let mut g = table();
+    let s = hand(&mut g, 0, "Saskia the Unyielding");
+    play(&mut g, s, false, &[], &[Action::Mode(1)]);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    hit(&mut g, &[lions]);
+    assert_eq!(g.players[1].life, 38);
+    assert_eq!(g.players[0].life, 38, "you chose yourself");
+}
+
+#[test]
+fn grave_titan_makes_two_zombies_on_entering_and_attacking() {
+    let mut g = table();
+    let titan = hand(&mut g, 0, "Grave Titan");
+    play(&mut g, titan, false, &[], &[]);
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 2);
+    attack(&mut g, &[titan]);
+    resolve_all(&mut g, &[]);
+    let z = tokens(&g, 0, "Zombie");
+    assert_eq!(z.len(), 4);
+    assert!(z.iter().all(|&x| (g.power(x), g.toughness(x)) == (2, 2)));
+    assert!(g.keywords(titan).has(Keywords::DEATHTOUCH));
+}
+
+/// Hero's Downfall (with three more Swamps for it) on `target`, answering with `answers`.
+fn downfall(g: &mut Game, target: ObjId, answers: &[Action]) {
+    for _ in 0..3 {
+        put(g, 0, "Swamp");
+    }
+    let d = hand(g, 0, "Hero's Downfall");
+    play(g, d, false, &[obj(target)], answers);
+}
+
+#[test]
+fn junji_makes_the_opponent_discard_two_and_lose_two_or_reanimates_a_non_dragon() {
+    let mut g = table();
+    let j = put(&mut g, 0, "Junji, the Midnight Sky");
+    let theirs = g.players[1].hand.clone();
+    downfall(
+        &mut g,
+        j,
+        &[
+            Action::Mode(0),
+            Action::Discard(theirs[0]),
+            Action::Discard(theirs[1]),
+        ],
+    );
+    assert_eq!(g.players[1].hand.len(), theirs.len() - 2);
+    assert_eq!(g.players[1].life, 38);
+    assert_eq!(g.players[0].life, 40);
+
+    let mut g = table();
+    let j = put(&mut g, 0, "Junji, the Midnight Sky");
+    let lions = g.add_card(1, cid("Savannah Lions"), Zone::Graveyard);
+    let dragon = g.add_card(1, cid("Shivan Dragon"), Zone::Graveyard);
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+    }
+    let d = hand(&mut g, 0, "Hero's Downfall");
+    act(&mut g, Action::Cast(d));
+    act(&mut g, Action::Target(obj(j)));
+    while !matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Mode(1));
+    assert!(!has(&g, Action::Target(obj(dragon))), "non-Dragon only");
+    resolve_all(&mut g, &[Action::Target(obj(lions))]);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lions).controller, 0);
+    assert_eq!(g.players[0].life, 38);
+}
+
+#[test]
+fn erebos_bleak_hearted_pays_life_to_draw_and_shrinks_for_a_sacrifice() {
+    let mut g = table();
+    let e = put(&mut g, 0, "Erebos, Bleak-Hearted");
+    assert!(!g.types_of(e).creature, "devotion to black is 1");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let n = g.players[0].hand.len();
+    downfall(&mut g, lions, &[Action::Yes]);
+    assert_eq!(g.players[0].life, 38);
+    assert_eq!(g.players[0].hand.len(), n + 1, "paid 2 life, drew a card");
+    let theirs = put(&mut g, 1, "Savannah Lions");
+    act(&mut g, Action::ActivateWith(e, 0, angel));
+    act(&mut g, Action::Target(obj(theirs)));
+    resolve_all(&mut g, &[Action::No]);
+    assert!(in_graveyard(&g, 0, angel));
+    assert!(in_graveyard(&g, 1, theirs), "-2/-1 on a 2/1");
+    assert_eq!(g.players[0].life, 38, "declined to pay for the Angel");
+}
+
+#[test]
+fn phyrexian_obliterator_makes_the_damage_sources_controller_sacrifice_that_many() {
+    let mut g = table();
+    let o = put(&mut g, 1, "Phyrexian Obliterator");
+    let mine: Vec<ObjId> = g.permanents(0).take(3).collect();
+    let n = g.permanents(0).count();
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let picks: Vec<Action> = mine.iter().map(|&x| Action::Pick(x)).collect();
+    play(&mut g, bolt, false, &[obj(o)], &picks);
+    assert_eq!(g.permanents(0).count(), n - 3);
+    assert!(mine.iter().all(|&x| in_graveyard(&g, 0, x)));
+    assert_eq!(g.permanents(1).filter(|&x| x == o).count(), 1);
+}
+
+#[test]
+fn veinwitch_coven_pays_b_on_life_gain_to_return_a_creature_card() {
+    let mut g = table();
+    put(&mut g, 0, "Veinwitch Coven");
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let k = put(&mut g, 0, "Kokusho, the Evening Star");
+    downfall(&mut g, k, &[Action::Target(obj(lions)), Action::Yes]);
+    assert_eq!(g.players[0].life, 45);
+    assert_eq!(g.obj(lions).zone, Zone::Hand);
+}
+
+// ---- Chulane, Kynaios and Tiro, Muldrotha (triggers) ----
+
+#[test]
+fn chulane_draws_and_drops_a_land_on_a_creature_spell_and_bounces_your_creature() {
+    let mut g = table();
+    let c = put(&mut g, 0, "Chulane, Teller of Tales");
+    let forest = hand(&mut g, 0, "Forest");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    let n = g.players[0].hand.len();
+    play(&mut g, lions, false, &[], &[Action::Pick(forest)]);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert_eq!(
+        g.players[0].hand.len(),
+        n - 2 + 1,
+        "cast the Lions, put the Forest, drew one"
+    );
+    act(&mut g, Action::Activate(c, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(lions).zone, Zone::Hand);
+}
+
+#[test]
+fn ephara_draws_at_each_upkeep_after_a_turn_a_creature_entered_under_your_control() {
+    let mut g = table();
+    put(&mut g, 0, "Ephara, God of the Polis");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    play(&mut g, lions, false, &[], &[]);
+    let n = g.players[0].hand.len();
+    g.start_turn(4, 1);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[0].hand.len(), n + 1, "a creature entered last turn");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[0].hand.len(), n + 2, "only the draw step's card");
+
+    // Ephara entering (as a creature, at devotion seven) isn't "another creature".
+    let mut g = table();
+    for _ in 0..3 {
+        put(&mut g, 0, "Serra Angel");
+    }
+    g.start_turn(4, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let e = hand(&mut g, 0, "Ephara, God of the Polis");
+    play(&mut g, e, false, &[], &[]);
+    assert!(g.types_of(e).creature, "devotion 8");
+    assert!(
+        g.creature_entries.iter().any(|x| x.1 == e),
+        "it entered as a creature"
+    );
+    let n = g.players[0].hand.len();
+    g.start_turn(5, 1);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[0].hand.len(), n, "a lone Ephara doesn't count");
+}
+
+#[test]
+fn kynaios_and_tiro_draw_then_each_player_may_drop_a_land_or_the_opponent_draws() {
+    let mut g = table();
+    put(&mut g, 0, "Kynaios and Tiro of Meletis");
+    let mine = hand(&mut g, 0, "Forest");
+    hand(&mut g, 1, "Forest");
+    let (me, them) = (g.players[0].hand.len(), g.players[1].hand.len());
+    while !matches!(g.pending, Pending::Decide(0)) {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishAttacks) {
+            Action::FinishAttacks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    act(&mut g, Action::Pick(mine));
+    assert!(matches!(g.pending, Pending::Decide(1)));
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].hand.len(), me, "drew one, put the Forest");
+    assert_eq!(g.players[1].hand.len(), them + 1, "didn't put a land: draws");
+}
+
+#[test]
+fn pattern_of_rebirth_searches_a_creature_onto_the_battlefield_when_it_dies() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let p = hand(&mut g, 0, "Pattern of Rebirth");
+    play(&mut g, p, false, &[obj(lions)], &[]);
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    downfall(&mut g, lions, &[Action::Pick(angel)]);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert_eq!(g.obj(angel).controller, 0);
+
+    // On an opponent's creature: that creature's controller searches, onto their battlefield.
+    let mut g = table();
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let p = hand(&mut g, 0, "Pattern of Rebirth");
+    play(&mut g, p, false, &[obj(lions)], &[]);
+    let angel = g.add_card(1, cid("Serra Angel"), Zone::Library);
+    let mine = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    downfall(&mut g, lions, &[Action::Pick(angel)]);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert_eq!(g.obj(angel).controller, 1);
+    assert_eq!(g.obj(mine).zone, Zone::Library);
+}
+
+#[test]
+fn vinebred_brawler_must_be_blocked_and_pumps_another_elf() {
+    let mut g = table();
+    let b = put(&mut g, 0, "Vinebred Brawler");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    attack(&mut g, &[b]);
+    settle(&mut g, obj(elf));
+    assert_eq!((g.power(elf), g.toughness(elf)), (3, 2));
+    assert!(g.must_be_blocked.iter().any(|e| e.0 == b));
+}
+
+#[test]
+fn virulent_emissary_gains_one_for_each_other_creature_entering() {
+    let mut g = table();
+    put(&mut g, 0, "Virulent Emissary");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    play(&mut g, lions, false, &[], &[]);
+    assert_eq!(g.players[0].life, 41);
+}

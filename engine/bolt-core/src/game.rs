@@ -1805,6 +1805,9 @@ pub enum Decision {
         left: u8,
         to_hand: bool,
     },
+    /// Kynaios and Tiro: `Pick` a land card in your hand to put onto the battlefield, or `No` to
+    /// draw a card instead.
+    LandFromHandElseDraw,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2515,6 +2518,9 @@ pub struct Game {
     /// Cards open for a madness cast in the current cast window (`Effect::MadnessCastWindow`): only
     /// their madness cost is offered.
     pub madness_casts: Vec<ObjId>,
+    /// Creatures that entered the battlefield this turn and last turn: (controller, the creature,
+    /// the turn) (Ephara: "another creature ... last turn"); older entries are dropped.
+    pub creature_entries: Vec<(PlayerId, ObjId, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2898,6 +2904,7 @@ impl Game {
             control_until_your_next_turn: Vec::new(),
             discarded_turn: [(0, 0); 2],
             creature_walker_spells_locked_until: 0,
+            creature_entries: Vec::new(),
         }
     }
 
@@ -7022,6 +7029,13 @@ impl Game {
                 .collect();
             for e in gear {
                 self.fire_source(e, When::EquippedDies);
+                // Pattern of Rebirth: "that creature's controller", as it died.
+                let before = self.triggered.len();
+                self.fire_source(e, When::EnchantedCreatureDies);
+                for t in &mut self.triggered[before..] {
+                    t.targets = vec![Chosen::Player(last_controller)];
+                    t.extra = Some(id);
+                }
             }
             self.fire(0, When::AnotherCreatureDies, Some(id));
             self.fire(1, When::AnotherCreatureDies, Some(id));
@@ -7338,6 +7352,8 @@ impl Game {
             let c = self.obj(id).controller;
             if self.types_of(id).creature {
                 let turn = self.turn;
+                self.creature_entries.retain(|e| e.2 + 1 >= turn); // Ephara
+                self.creature_entries.push((c, id, turn));
                 let e = &mut self.creatures_entered[c];
                 if e.0 != turn {
                     *e = (turn, 0);
@@ -17351,6 +17367,16 @@ impl Game {
             Decision::ExiledWithToBattlefieldFinality { cards } => {
                 cards.iter().copied().map(Action::Pick).collect()
             }
+            Decision::LandFromHandElseDraw => {
+                let mut v: Vec<Action> = hand
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.def_of(x).types.land)
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::PickOneOf { cards, .. } => cards.iter().copied().map(Action::Pick).collect(),
             Decision::LandOrCreatureFromHandTapped { creature } => {
                 let creature = *creature;
@@ -19915,6 +19941,8 @@ impl Game {
                 }
             }
             (Decision::ExiledWithToBattlefieldFinality { .. }, _) => {}
+            (Decision::LandFromHandElseDraw, Action::Pick(c)) => self.move_to(c, Zone::Battlefield),
+            (Decision::LandFromHandElseDraw, _) => self.draw(p),
             (Decision::LetDrawOrMill { player, .. }, Action::Yes) => {
                 self.draw(player);
             }
@@ -27687,6 +27715,35 @@ impl Game {
                     }
                 }
             }
+            Effect::SlotDealsDamageAmountToPlayer { slot, who } => {
+                let Some(Chosen::Object(a, _)) = item.targets.get(slot as usize).copied() else {
+                    return;
+                };
+                if item.amount > 0 {
+                    for q in self.players_for(item, legal, who) {
+                        self.deal_damage(a, Target::Player(q), item.amount);
+                    }
+                }
+            }
+            Effect::SlotPlayerSearches { slot, what, to } => {
+                if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
+                    self.ask(q, Decision::Search { what, to, left: 1 });
+                }
+            }
+            Effect::OpponentMayPutLandElseDraws => {
+                let q = opponent(item.controller);
+                if self.players[q].hand.iter().any(|&x| self.def_of(x).types.land) {
+                    self.ask(q, Decision::LandFromHandElseDraw);
+                } else {
+                    self.draw(q);
+                }
+            }
+            Effect::ExtrasControllerSacrificesAmount => {
+                if let (Some(s), true) = (item.extra, item.amount > 0) {
+                    let them = self.obj(s).controller;
+                    self.sacrifice_permanents(them, item.amount.min(255) as u8);
+                }
+            }
             Effect::DoubleLifeOfAttachedController => {
                 if let Some((c, zcc)) = self.obj(src).attached_to {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Battlefield {
@@ -31663,6 +31720,12 @@ impl Game {
                 .any(|x| x != source && self.has_subtype(x, sub)),
             Some(Condition::CreatureOnBattlefield) => {
                 self.battlefield.iter().any(|&c| self.types_of(c).creature)
+            }
+            Some(Condition::CreatureEnteredUnderYourControlLastTurn) => {
+                let last = self.turn.saturating_sub(1);
+                self.creature_entries
+                    .iter()
+                    .any(|&(p, c, t)| p == controller && c != source && t == last)
             }
         }
     }

@@ -628,3 +628,16 @@ def test_gifts_ungiven_search_and_split():
     split = {"kind": "SplitFoundCards", "owner": 0, "cards": [], "chosen": [], "left": 2, "to_hand": False}
     assert sv._decision_label(split, "Pick", 0, "Opt") == "Put into their graveyard: Opt"
     assert sv._decision_label({**split, "to_hand": True}, "Pick", 0, "Opt") == "Put into their hand: Opt"
+
+
+def test_saskia_names_the_chosen_player(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: "Saskia the Unyielding")
+    dec = {"kind": "ChooseEnterMode", "card": [7, 3]}
+    assert label(dec, "Mode", 0) == "Saskia: choose your opponent"
+    assert label(dec, "Mode", 1) == "Saskia: choose yourself"
+
+
+def test_kynaios_and_tiro_put_a_land_or_draw():
+    dec = {"kind": "LandFromHandElseDraw"}
+    assert sv._decision_label(dec, "Pick", 0, "Forest") == "Put onto the battlefield (or draw): Forest"
+    assert label(dec, "No", 0) == "Don't put a land: draw a card"

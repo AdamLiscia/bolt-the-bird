@@ -3551,6 +3551,28 @@ pub enum Effect {
     /// permanents you control. Reveal those cards, put them into your hand, then shuffle."
     /// (Prismatic Undercurrents' vivid)
     SearchBasicsToHandPerColorsAmongYours,
+    /// The creature in `slot` deals damage equal to the trigger's amount to `who` (Saskia the
+    /// Unyielding: "it deals that much damage to the chosen player"); it deals the damage even if
+    /// it has left the battlefield (last known information, CR 608.2h).
+    SlotDealsDamageAmountToPlayer {
+        slot: u8,
+        who: Who,
+    },
+    /// The controller of the object in `extra` sacrifices permanents of their choice equal to the
+    /// trigger's amount (Phyrexian Obliterator, after `When::DealtDamage`: "that source's
+    /// controller sacrifices that many permanents").
+    ExtrasControllerSacrificesAmount,
+    /// Each opponent may put a land card from their hand onto the battlefield; one who doesn't
+    /// draws a card (Kynaios and Tiro of Meletis, after `MayPutLandFromHand` for you), as
+    /// `Decision::LandFromHandElseDraw`.
+    OpponentMayPutLandElseDraws,
+    /// The player in `slot` may search their library for `what` and put it `to` (`Decision::Search`,
+    /// where `No` finds nothing), then shuffle (Pattern of Rebirth: "that creature's controller").
+    SlotPlayerSearches {
+        slot: u8,
+        what: SearchFor,
+        to: SearchTo,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4119,6 +4141,9 @@ pub enum Condition {
     PlayerCastTwoOrMoreSpellsLastTurn,
     /// You have the city's blessing (ascend; Twilight Prophet's upkeep trigger).
     YouHaveCitysBlessing,
+    /// Another creature (not the source) entered the battlefield under your control last turn
+    /// (Ephara, God of the Polis; `Game::creature_entries`).
+    CreatureEnteredUnderYourControlLastTurn,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -4803,6 +4828,10 @@ pub enum When {
     YouSacrificeLand,
     /// Madness (CR 702.35a): this card was discarded and exiled instead (fired from exile).
     MadnessExiled,
+    /// "When enchanted creature dies" (Pattern of Rebirth): on an Aura attached to the creature as
+    /// it died; slot 0 (a `triggering` filter) is that creature's controller as it died (last
+    /// known information, `Chosen::Player`), and `extra` is the creature.
+    EnchantedCreatureDies,
 }
 
 #[derive(Clone, Debug, PartialEq)]

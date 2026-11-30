@@ -3514,3 +3514,150 @@ fn another_enchantment_you_control_enters_skips_the_source() {
     play(&mut g, b, false, &[], &[]);
     assert_eq!(g.players[0].life, 41, "the first one sees the second");
 }
+
+/// Attacks with `attackers` on turn 5 and runs to the second main phase, unblocked.
+fn hit_with(g: &mut Game, attackers: &[ObjId]) {
+    g.start_turn(5, 0);
+    while g.pending != bolt_core::Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            legal[0]
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn slot_deals_damage_amount_to_player_uses_the_creature_as_the_source() {
+    // Savannah Lions, given lifelink and Saskia's trigger: the second 2 damage is the Lions', so
+    // its lifelink gains 2 more.
+    let mut g = game_with(|d| {
+        let lions = &mut d[cid("Savannah Lions")];
+        lions.keywords = lions.keywords.with(bolt_core::Keywords::LIFELINK);
+        let mut t = trigger(
+            When::YourCreatureDealsCombatDamageToPlayerIt,
+            None,
+            vec![Effect::SlotDealsDamageAmountToPlayer {
+                slot: 0,
+                who: Who::EachOpponent,
+            }],
+        );
+        t.ability.targets = vec![Filter {
+            triggering: true,
+            ..Filter::CREATURE
+        }];
+        lions.triggers.push(t);
+    });
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    hit_with(&mut g, &[lions]);
+    assert_eq!(g.players[1].life, 36, "2 combat damage, then that much again");
+    assert_eq!(g.players[0].life, 44, "both from the Lions, with lifelink");
+}
+
+#[test]
+fn extras_controller_sacrifices_amount_makes_the_damage_sources_controller_sacrifice() {
+    let mut g = game_with(|d| {
+        d[cid("Serra Angel")].triggers.push(trigger(
+            When::DealtDamage,
+            None,
+            vec![Effect::ExtrasControllerSacrificesAmount],
+        ));
+    });
+    let angel = g.add_card(1, cid("Serra Angel"), Zone::Battlefield);
+    let lands: Vec<ObjId> = g.permanents(0).take(3).collect();
+    let n = g.permanents(0).count();
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+    let picks: Vec<Action> = lands.iter().map(|&x| Action::Pick(x)).collect();
+    play(&mut g, bolt, false, &[obj(angel)], &picks);
+    assert_eq!(
+        g.permanents(0).count(),
+        n - 3,
+        "3 damage: Bolt's controller sacrifices 3"
+    );
+    assert!(lands.iter().all(|&x| g.obj(x).zone == Zone::Graveyard));
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+}
+
+#[test]
+fn creature_entered_under_your_control_last_turn_reads_the_previous_turn_and_not_the_source() {
+    let c = Condition::CreatureEnteredUnderYourControlLastTurn;
+    let upkeep = trigger(
+        When::Upkeep {
+            your_turn_only: false,
+        },
+        Some(c),
+        gain_one(),
+    );
+    let lions = ObjId(0); // any other object
+    for (entry, gains) in [
+        (Some((0, 3, false)), true),
+        (Some((1, 3, false)), false),
+        (Some((0, 2, false)), false),
+        (Some((0, 3, true)), false),
+        (None, false),
+    ] {
+        let mut g = game_with(ring_with(upkeep.clone()));
+        let ring = g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+        if let Some((p, turn, itself)) = entry {
+            g.creature_entries
+                .push((p, if itself { ring } else { lions }, turn));
+        }
+        g.start_turn(4, 1);
+        to_main(&mut g);
+        assert_eq!(g.players[0].life == 41, gains, "{entry:?}");
+    }
+}
+
+#[test]
+fn enchanted_creature_dies_carries_its_controller_as_it_died() {
+    let mut g = game_with(|d| {
+        let mut t = trigger(
+            When::EnchantedCreatureDies,
+            None,
+            vec![Effect::LoseLife {
+                who: Who::TargetPlayer(0),
+                n: 3,
+            }],
+        );
+        t.ability.targets = vec![Filter {
+            triggering: true,
+            ..Filter::ANY
+        }];
+        d[cid("Pattern of Rebirth")].triggers = vec![t];
+    });
+    let lions = g.add_card(1, cid("Savannah Lions"), Zone::Battlefield);
+    let p = g.add_card(0, cid("Pattern of Rebirth"), Zone::Hand);
+    play(&mut g, p, false, &[obj(lions)], &[]);
+    let d = g.add_card(0, cid("Hero's Downfall"), Zone::Hand);
+    play(&mut g, d, false, &[obj(lions)], &[]);
+    assert_eq!(g.players[1].life, 37, "slot 0 is the Lions' controller");
+    assert_eq!(g.players[0].life, 40);
+}
+
+#[test]
+fn opponent_may_put_land_else_draws_asks_the_opponent() {
+    let mut g = game_with(|d| {
+        d[cid("Sol Ring")].triggers.push(trigger(
+            When::Enters,
+            None,
+            vec![Effect::OpponentMayPutLandElseDraws],
+        ));
+    });
+    let forest = g.add_card(1, cid("Forest"), Zone::Hand);
+    let n = g.players[1].hand.len();
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Hand);
+    play(&mut g, ring, false, &[], &[Action::Pick(forest)]);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert_eq!(g.players[1].hand.len(), n - 1, "put a land: no draw");
+}
