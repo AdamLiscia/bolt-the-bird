@@ -81,16 +81,19 @@ def test_clones_are_independent_and_games_replay_exactly():
 
 
 def test_the_baseline_player_beats_random():
+    # The rules player wins about 70% against random (1,200 games, 2026-11-29). The old bar, 28 of
+    # 40, sat right at that rate, so harmless engine changes failed it about half the time. 400 games
+    # with a 60% bar is several standard deviations below the true rate and still well clear of 50%.
     rng = random.Random(11)
     wins = 0
-    for seed in range(40):
+    for seed in range(400):
         g = be.Game(deck(rng), deck(rng), seed=seed)
         smart = seed % 2
         while not g.is_over():
             n = len(g.legal_actions())
             g.step(g.baseline() if g.to_act() == smart else rng.randrange(n))
         wins += g.result() == f"p{smart}"
-    assert wins >= 28, wins
+    assert wins >= 240, wins
 
 
 def test_play_baseline_runs_a_whole_game_in_rust():
