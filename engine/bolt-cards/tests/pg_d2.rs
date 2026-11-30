@@ -6131,3 +6131,97 @@ fn virulent_emissary_gains_one_for_each_other_creature_entering() {
     play(&mut g, lions, false, &[], &[]);
     assert_eq!(g.players[0].life, 41);
 }
+
+#[test]
+fn sword_of_hearth_and_home_blinks_your_creature_and_fetches_a_basic_on_a_hit() {
+    let mut g = table();
+    let sword = put(&mut g, 0, "Sword of Hearth and Home");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::Activate(sword, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.power(lions), g.toughness(lions)), (4, 3));
+    assert_eq!(g.protection(lions), [true, false, false, false, true]);
+    let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    let zcc = g.obj(elf).zcc;
+    attack(&mut g, &[lions]);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(elf)),
+            Pending::Decide(0) => *legal
+                .iter()
+                .find(|a| matches!(a, Action::Pick(_)))
+                .expect("a basic"),
+            _ if legal.contains(&Action::FinishBlocks) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 36);
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    assert_ne!(g.obj(elf).zcc, zcc, "exiled and returned");
+    assert_eq!(g.permanents(0).filter(|&x| g.types_of(x).land).count(), lands + 1);
+}
+
+/// Player 1's first main phase on turn 4.
+fn their_main(g: &mut Game) {
+    g.start_turn(4, 1);
+    while g.step != Step::Main1 {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn karmic_justice_destroys_back_when_an_opponent_destroys_your_noncreature_permanent() {
+    let mut g = table();
+    put(&mut g, 0, "Karmic Justice");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Sol Ring");
+    their_main(&mut g);
+    let claim = hand(&mut g, 1, "Nature's Claim");
+    play(
+        &mut g,
+        claim,
+        false,
+        &[obj(ring)],
+        &[Action::Target(obj(theirs)), Action::Yes],
+    );
+    assert!(in_graveyard(&g, 0, ring));
+    assert!(in_graveyard(&g, 1, theirs), "destroyed back");
+
+    // Your own spell destroying your permanent doesn't count.
+    let mut g = table();
+    put(&mut g, 0, "Karmic Justice");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Sol Ring");
+    let claim = hand(&mut g, 0, "Nature's Claim");
+    play(&mut g, claim, false, &[obj(ring)], &[]);
+    assert!(in_graveyard(&g, 0, ring));
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+}
+
+#[test]
+fn minds_dilation_exiles_their_top_card_on_their_first_spell_and_lets_you_cast_it() {
+    let mut g = table();
+    put(&mut g, 0, "Mind's Dilation");
+    their_main(&mut g);
+    let bolt = g.add_card(1, cid("Lightning Bolt"), Zone::Library);
+    let lions = hand(&mut g, 1, "Savannah Lions");
+    act(&mut g, Action::Cast(lions));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, 37, "cast free");
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    // Their second spell this turn: no trigger.
+    let top = g.add_card(1, cid("Lightning Bolt"), Zone::Library);
+    let more = hand(&mut g, 1, "Savannah Lions");
+    play(&mut g, more, false, &[], &[]);
+    assert_eq!(g.obj(top).zone, Zone::Library);
+}

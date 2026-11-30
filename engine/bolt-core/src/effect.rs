@@ -3432,6 +3432,10 @@ pub enum Effect {
         what: SearchFor,
         to: SearchTo,
     },
+    /// The opponent (the triggering spell's caster, 1v1) exiles the top card of their library; if
+    /// it's a nonland card, you may cast it without paying its mana cost (Mind's Dilation), as a
+    /// free cast (`Game::free_casts`; not cast, it stays exiled).
+    ExileTriggeringPlayersTopCastFree,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4654,6 +4658,12 @@ pub enum When {
     /// it died; slot 0 (a `triggering` filter) is that creature's controller as it died (last
     /// known information, `Chosen::Player`), and `extra` is the creature.
     EnchantedCreatureDies,
+    /// "Whenever an opponent casts their first spell each turn" (Mind's Dilation).
+    OpponentCastsFirstSpell,
+    /// "Whenever a spell or ability an opponent controls destroys a noncreature permanent you
+    /// control" (Karmic Justice): fired from `destroy` while an opponent's spell or ability
+    /// resolves, once per permanent actually put into the graveyard; the permanent in `extra`.
+    OpponentDestroysYourNoncreature,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -14627,6 +14627,9 @@ impl Game {
             }
         }
         self.spells_cast[p] += 1;
+        if self.spells_cast[p] == 1 {
+            self.fire(opponent(p), When::OpponentCastsFirstSpell, None); // Mind's Dilation
+        }
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
         let flier =
@@ -26748,6 +26751,17 @@ impl Game {
                     }
                 }
             }
+            Effect::ExileTriggeringPlayersTopCastFree => {
+                let p = item.controller;
+                if let Some(&c) = self.players[opponent(p)].library.last() {
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone == Zone::Exile && !self.def_of(c).types.land {
+                        self.obj_mut(c).cast_free = true;
+                        self.free_casts.push(c);
+                        self.free_caster = p;
+                    }
+                }
+            }
             Effect::SlotPlayerSearches { slot, what, to } => {
                 if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
                     self.ask(q, Decision::Search { what, to, left: 1 });
@@ -30812,8 +30826,26 @@ impl Game {
         if self.use_shield_counter(id) {
             return;
         }
+        let before = (self.obj(id).controller, self.types_of(id).creature);
         if !self.use_regen_shield(id) && !self.use_umbra_armor(id) {
             self.move_to(id, Zone::Graveyard);
+        }
+        self.fire_destroyed_by_opponent(id, before);
+    }
+
+    /// Karmic Justice: `id` (controller and whether it was a creature in `before`) was destroyed;
+    /// if it was a noncreature permanent and it's in the graveyard now, and an opponent's spell or
+    /// ability is resolving, its controller's `OpponentDestroysYourNoncreature` triggers.
+    fn fire_destroyed_by_opponent(&mut self, id: ObjId, before: (PlayerId, bool)) {
+        let (c, creature) = before;
+        let by_opponent = self.resolving.as_ref().is_some_and(|r| r.item.controller != c);
+        if creature || !by_opponent || self.obj(id).zone != Zone::Graveyard {
+            return;
+        }
+        let first = self.triggered.len();
+        self.fire(c, When::OpponentDestroysYourNoncreature, None);
+        for t in &mut self.triggered[first..] {
+            t.extra = Some(id);
         }
     }
 
@@ -30833,9 +30865,11 @@ impl Game {
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && self.use_shield_counter(id) {
             return;
         }
+        let before = (self.obj(id).controller, self.types_of(id).creature);
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && !self.use_umbra_armor(id) {
             self.move_to(id, Zone::Graveyard);
         }
+        self.fire_destroyed_by_opponent(id, before);
     }
 
     /// Regeneration (CR 701.15): if `id` has a shield this turn, use it: tap it, remove all damage

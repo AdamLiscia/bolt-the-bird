@@ -404,6 +404,36 @@ pub fn script(name: &str) -> Option<Script> {
         "Virulent Emissary" => s(&["Whenever another creature you control enters, you gain 1 life."], |d, _| {
             on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }])
         }),
+        "Sword of Hearth and Home" => s(
+            &[
+                "Equipped creature gets +2/+2 and has protection from green and from white.",
+                "Whenever equipped creature deals combat damage to a player, exile up to one target creature you own, then search your library for a basic land card. Put both cards onto the battlefield under your control, then shuffle.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                attached(d, false, 2, 2, Keywords::NONE);
+                d.statics.last_mut().expect("just added").protection = [true, false, false, false, true];
+                // "A creature you own" is a creature you control (a creature you own but don't
+                // control isn't offered; one you control but don't own is).
+                let land = search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: false });
+                d.triggers.push(Trigger {
+                    when: When::EquippedDealsCombatDamageToPlayer,
+                    ability: up_to(vec![YOUR_CREATURE], vec![Effect::BlinkSlot(0), land]),
+                });
+                equip(d, "{2}");
+            },
+        ),
+        "Karmic Justice" => s(
+            &["Whenever a spell or ability an opponent controls destroys a noncreature permanent you control, you may destroy target permanent that opponent controls."],
+            |d, _| {
+                let theirs = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, controller: Controller::Opponent, ..Filter::ANY };
+                may(d, When::OpponentDestroysYourNoncreature, vec![theirs], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Mind's Dilation" => s(
+            &["Whenever an opponent casts their first spell each turn, that player exiles the top card of their library. If it's a nonland card, you may cast it without paying its mana cost."],
+            |d, _| on(d, When::OpponentCastsFirstSpell, vec![], vec![Effect::ExileTriggeringPlayersTopCastFree]),
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -3123,4 +3153,7 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Pattern of Rebirth",
     "Vinebred Brawler",
     "Virulent Emissary",
+    "Sword of Hearth and Home",
+    "Karmic Justice",
+    "Mind's Dilation",
 ];
