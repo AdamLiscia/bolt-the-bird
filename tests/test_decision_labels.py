@@ -275,6 +275,13 @@ def test_currency_converter_returns_an_exiled_card():
     assert sv._decision_label(dec, "Pick", 0, "Forest") == "Put into its owner's graveyard: Forest"
 
 
+def test_emperor_of_bones_puts_an_exiled_creature_onto_the_battlefield():
+    dec = {"kind": "ExiledWithToBattlefieldFinality"}
+    assert (
+        sv._decision_label(dec, "Pick", 0, "Serra Angel") == "Put onto the battlefield (finality, haste): Serra Angel"
+    )
+
+
 def test_mirrormind_crown_asks_copies_or_the_tokens():
     dec = {"kind": "MirrormindCopies"}
     assert label(dec, "Yes", 0) == "Make copies of the equipped creature instead"

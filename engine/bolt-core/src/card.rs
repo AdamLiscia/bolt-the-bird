@@ -1252,6 +1252,12 @@ pub struct CardDef {
     /// "You may activate the loyalty abilities of planeswalkers you control twice each turn rather
     /// than only once." (Oath of Teferi), counted in `Game::loyalty_uses`.
     pub loyalty_twice_each_turn: bool,
+    /// A modal trigger's "choose one that hasn't been chosen" (Henrika Domnathi): each mode once
+    /// for this object (a new object starts over, CR 400.7); see `Game::modes_chosen_ever`.
+    pub modes_once_ever: bool,
+    /// "Each opponent can't cast noncreature spells with mana value greater than the number of
+    /// lands that player controls." (Lavinia, Azorius Renegade; in `cast_modes`)
+    pub opponents_noncreature_mv_at_most_lands: bool,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1992,6 +1998,8 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
+            opponents_noncreature_mv_at_most_lands: false,
         }
     }
 
@@ -2313,6 +2321,8 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
+            opponents_noncreature_mv_at_most_lands: false,
         }
     }
 
@@ -2634,6 +2644,8 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
+            opponents_noncreature_mv_at_most_lands: false,
         }
     }
 }

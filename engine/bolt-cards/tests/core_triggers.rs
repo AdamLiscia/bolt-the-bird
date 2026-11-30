@@ -3228,3 +3228,289 @@ fn you_cast_instant_or_sorcery_from_hand_skips_other_zones() {
     resolve_all(&mut g, &[]);
     assert_eq!(g.players[0].life, 41, "flashback: from the graveyard");
 }
+
+#[test]
+fn spells_cast_last_turn_conditions_read_the_previous_turn() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        let each = When::Upkeep {
+            your_turn_only: false,
+        };
+        d[lions]
+            .triggers
+            .push(trigger(each, Some(Condition::NoSpellsCastLastTurn), gain_one()));
+        let gain_two = vec![Effect::GainLife { who: Who::You, n: 2 }];
+        d[lions].triggers.push(trigger(
+            each,
+            Some(Condition::PlayerCastTwoOrMoreSpellsLastTurn),
+            gain_two,
+        ));
+    });
+    g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    g.spells_cast = [1, 0];
+    g.start_turn(4, 1);
+    to_main(&mut g);
+    assert_eq!(g.spells_cast_last_turn, [1, 0]);
+    assert_eq!(g.players[0].life, 40, "one spell last turn: neither");
+    g.start_turn(5, 0);
+    to_main(&mut g);
+    assert_eq!(g.players[0].life, 41, "no spells last turn");
+    g.spells_cast = [0, 2];
+    g.start_turn(6, 1);
+    to_main(&mut g);
+    assert_eq!(g.players[0].life, 43, "a player cast two");
+}
+
+#[test]
+fn pump_minus_x_minus_x_shrinks_the_target_by_x() {
+    let mut g = game_with(|defs| {
+        defs[cid("Savannah Lions")].activated.push(bolt_core::Activated {
+            mana: bolt_core::ManaCost::parse("{X}").unwrap(),
+            ability: Ability::new(vec![Filter::CREATURE], vec![Effect::PumpMinusXMinusX(0)]),
+            ..bolt_core::Activated::default()
+        });
+    });
+    let src = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    let angel = g.add_card(1, cid("Serra Angel"), Zone::Battlefield);
+    let n = g.def_of(src).activated.len() - 1;
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: src,
+            n,
+            victim: None,
+            x: 3,
+        },
+    );
+    act(&mut g, Action::Target(bolt_core::Target::Object(angel)));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.power(angel), g.toughness(angel)), (1, 1), "4/4 gets -3/-3");
+}
+
+#[test]
+fn pump_yours_with_any_keyword_skips_creatures_without_them() {
+    let any = bolt_core::Keywords::DEATHTOUCH.with(bolt_core::Keywords::FLYING);
+    let mut g = game_with(|defs| {
+        defs[cid("Savannah Lions")].activated.push(bolt_core::Activated {
+            ability: Ability::new(
+                vec![],
+                vec![Effect::PumpYoursWithAnyKeyword {
+                    keywords: any,
+                    power: 1,
+                    toughness: 2,
+                }],
+            ),
+            ..bolt_core::Activated::default()
+        });
+    });
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
+    let theirs = g.add_card(1, cid("Serra Angel"), Zone::Battlefield);
+    let n = g.def_of(lions).activated.len() - 1;
+    act(&mut g, Action::Activate(lions, n));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.power(angel), g.toughness(angel)), (5, 6), "flying");
+    assert_eq!((g.power(lions), g.toughness(lions)), (2, 1), "neither keyword");
+    assert_eq!(g.power(theirs), 4, "yours only");
+}
+
+#[test]
+fn modes_once_ever_offers_each_mode_once_per_object() {
+    let mut g = game_with(|defs| {
+        let lions = &mut defs[cid("Savannah Lions")];
+        let mut t = trigger(When::Upkeep { your_turn_only: true }, None, vec![]);
+        t.ability.modes = vec![Ability::new(vec![], gain_one()), Ability::new(vec![], gain_one())];
+        lions.triggers.push(t);
+        lions.modes_once_ever = true;
+    });
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    let offered = |g: &mut Game, turn: u32| -> Vec<Action> {
+        g.start_turn(turn, 0);
+        while !matches!(g.pending, bolt_core::Pending::Decide(0)) && g.step != Step::Main1 {
+            act(g, Action::PassPriority);
+        }
+        if g.step == Step::Main1 {
+            return vec![];
+        }
+        g.legal_actions()
+    };
+    assert_eq!(offered(&mut g, 5), vec![Action::Mode(0), Action::Mode(1)]);
+    act(&mut g, Action::Mode(1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(offered(&mut g, 7), vec![Action::Mode(0)], "mode 1 was chosen");
+    act(&mut g, Action::Mode(0));
+    resolve_all(&mut g, &[]);
+    assert!(offered(&mut g, 9).is_empty(), "both chosen: it doesn't trigger");
+    assert_eq!(g.players[0].life, 42);
+    assert!(g.obj(lions).zone == Zone::Battlefield);
+}
+
+#[test]
+fn one_or_more_tokens_enter_once_each_turn_triggers_once() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        d[lions].triggers.push(trigger(
+            When::OneOrMoreTokensYouControlEnterOnceEachTurn,
+            None,
+            gain_one(),
+        ));
+    });
+    g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    g.add_card(0, cid("Young Pyromancer"), Zone::Battlefield);
+    for _ in 0..2 {
+        let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+        play(&mut g, bolt, false, &[bolt_core::Target::Player(1)], &[]);
+    }
+    assert_eq!(g.players[0].life, 41, "two batches, one trigger");
+}
+
+#[test]
+fn opponent_taps_artifact_for_mana_fires_for_the_tappers_opponent() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        d[lions]
+            .triggers
+            .push(trigger(When::OpponentTapsArtifactForMana, None, gain_one()));
+    });
+    g.add_card(1, cid("Savannah Lions"), Zone::Battlefield);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+    for l in g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land)
+        .collect::<Vec<_>>()
+    {
+        g.objects[l.0 as usize].tapped = true;
+    }
+    let stone = g.add_card(0, cid("Mind Stone"), Zone::Hand);
+    play(&mut g, stone, false, &[], &[]);
+    assert!(g.obj(ring).tapped);
+    assert_eq!(g.players[1].life, 41, "the opponent's trigger");
+    assert_eq!(g.players[0].life, 40);
+}
+
+#[test]
+fn stop_unless_source_transformed_stops_an_untransformed_source() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        d[lions].activated.push(bolt_core::Activated {
+            ability: Ability::new(
+                vec![],
+                vec![
+                    Effect::StopUnlessSourceTransformed,
+                    Effect::GainLife { who: Who::You, n: 1 },
+                ],
+            ),
+            ..bolt_core::Activated::default()
+        });
+    });
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    let n = g.def_of(lions).activated.len() - 1;
+    act(&mut g, Action::Activate(lions, n));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, 40, "not transformed: stops");
+}
+
+#[test]
+fn discarded_turn_counts_this_turns_discards_only() {
+    let mut g = game_with(|defs| {
+        defs[cid("Lightning Bolt")].spell = Some(Ability::new(vec![], vec![Effect::YouDiscardHand]));
+    });
+    let n = g.players[0].hand.len() as u32;
+    let b = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+    play(&mut g, b, false, &[], &[]);
+    assert_eq!(g.discarded_turn[0], (g.turn, n));
+    assert_eq!(g.discarded_turn[1].1, 0);
+    let b = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+    g.add_card(0, cid("Plains"), Zone::Hand);
+    play(&mut g, b, false, &[], &[]);
+    assert_eq!(g.discarded_turn[0], (g.turn, n + 1), "added to this turn's count");
+}
+
+#[test]
+fn deals_damage_amount_fires_once_for_a_combat_damage_step_with_the_total() {
+    let mut g = game_with(|d| {
+        let angel = cid("Serra Angel");
+        d[angel]
+            .triggers
+            .push(trigger(When::DealsDamageAmount, None, vec![Effect::DrawAmount]));
+    });
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Battlefield);
+    g.start_turn(5, 0);
+    while g.pending != bolt_core::Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(angel));
+    act(&mut g, Action::FinishAttacks);
+    let n = g.players[0].hand.len();
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            legal[0]
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 36);
+    assert_eq!(g.players[0].hand.len(), n + 4, "that many: 4");
+}
+
+#[test]
+fn land_opponent_controls_enters_fires_for_the_other_player() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        d[lions]
+            .triggers
+            .push(trigger(When::LandOpponentControlsEnters, None, gain_one()));
+    });
+    g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    let mine = g.add_card(0, cid("Forest"), Zone::Hand);
+    act(&mut g, Action::PlayLand(mine));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, 40, "your own land");
+    g.start_turn(4, 1);
+    to_main(&mut g);
+    let theirs = g.add_card(1, cid("Forest"), Zone::Hand);
+    act(&mut g, Action::PlayLand(theirs));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, 41, "an opponent's land");
+}
+
+#[test]
+fn you_have_citys_blessing_gates_a_trigger() {
+    let mut g = game_with(|d| {
+        let lions = cid("Savannah Lions");
+        let upkeep = When::Upkeep { your_turn_only: true };
+        d[lions]
+            .triggers
+            .push(trigger(upkeep, Some(Condition::YouHaveCitysBlessing), gain_one()));
+    });
+    g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    g.start_turn(5, 0);
+    to_main(&mut g);
+    assert_eq!(g.players[0].life, 40);
+    g.city_blessing[0] = true;
+    g.start_turn(7, 0);
+    to_main(&mut g);
+    assert_eq!(g.players[0].life, 41);
+}
+
+#[test]
+fn another_enchantment_you_control_enters_skips_the_source() {
+    let mut g = game_with(|d| {
+        let class = cid("Warlock Class");
+        d[class].triggers.push(trigger(
+            When::AnotherEnchantmentYouControlEnters,
+            None,
+            gain_one(),
+        ));
+    });
+    let a = g.add_card(0, cid("Warlock Class"), Zone::Hand);
+    play(&mut g, a, false, &[], &[]);
+    assert_eq!(g.players[0].life, 40, "not itself");
+    let b = g.add_card(0, cid("Warlock Class"), Zone::Hand);
+    play(&mut g, b, false, &[], &[]);
+    assert_eq!(g.players[0].life, 41, "the first one sees the second");
+}

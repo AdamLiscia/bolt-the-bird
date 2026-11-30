@@ -3411,6 +3411,43 @@ pub enum Effect {
     /// "Sacrifice a creature. If you can't, sacrifice this [permanent]." (Eldrazi Monument): the
     /// creature is the controller's choice (`Decision::SacrificeCreatures`).
     SacrificeCreatureElseSource,
+    /// The creature in `slot` gets -X/-X until end of turn, X the ability's X (Grim Hireling).
+    PumpMinusXMinusX(u8),
+    /// Each creature you control with any of `keywords` (printed or granted) gets +P/+T until end
+    /// of turn ("with flying, deathtouch, and/or lifelink": Henrika, Infernal Seer).
+    PumpYoursWithAnyKeyword {
+        keywords: crate::Keywords,
+        power: i32,
+        toughness: i32,
+    },
+    /// Stop here unless the source is on the battlefield transformed: the "If you do" after
+    /// `ExileSelfReturn { transformed: true }` (Liliana, Heretical Healer).
+    StopUnlessSourceTransformed,
+    /// Return the card in `slot` (in a graveyard or exile) to the battlefield under the ability's
+    /// controller's control at the beginning of the next end step (`Game::delayed_returns_yours`;
+    /// Liliana, Defiant Necromancer's emblem).
+    ReturnSlotAtNextEndStepUnderYourControl(u8),
+    /// Gain control of the permanent in `slot` until the end of your next turn
+    /// (`Game::control_until_your_next_turn`; Treasure Nabber).
+    GainControlUntilEndOfYourNextTurn(u8),
+    /// You draw a card for each card you've discarded this turn (`Game::discarded_turn`; Change of
+    /// Fortune, after `YouDiscardHand`).
+    DrawPerCardYouDiscardedThisTurn,
+    /// Double the life total of the controller of the creature the source is attached to
+    /// (Celestial Mantle: "double its controller's life total"; CR 107.1b: gain or lose the
+    /// difference).
+    DoubleLifeOfAttachedController,
+    /// Reveal the top card of your library and put it into your hand; each opponent loses X life
+    /// and you gain X life, X its mana value (Twilight Prophet).
+    RevealTopToHandDrainManaValue,
+    /// Emperor of Bones: put a creature card exiled with the source (`Game::exiled_with`) onto the
+    /// battlefield under your control with a finality counter; it gains haste and is sacrificed at
+    /// the beginning of the next end step. The player picks it
+    /// (`Decision::ExiledWithToBattlefieldFinality`).
+    ExiledWithSourceCreatureToBattlefieldFinality,
+    /// Counter the triggering spell (the trigger's `extra`) if no mana was spent to cast it
+    /// (`Object::mana_spent`; Lavinia, Azorius Renegade).
+    CounterTriggeringSpellIfNoManaSpent,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3499,6 +3536,8 @@ pub enum SearchFor {
     /// "a card with mana value less than or equal to the number of lands you control" (Beseech the
     /// Queen): counted as the search resolves, into `ManaValueAtMost`.
     ManaValueAtMostLands,
+    /// A card with any of these subtypes ("an Aura, God, or Demigod card": Invasion of Theros).
+    AnySubtype(&'static [&'static str]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3589,6 +3628,8 @@ pub enum Scope {
     OtherYourTappedCreatures,
     /// Creatures you control with a mana ability, as printed (Raggadragga, Goreguts Boss).
     YourCreaturesWithManaAbility,
+    /// Creature tokens you control (Caretaker's Talent).
+    YourCreatureTokens,
 }
 
 /// What a scaled static ability counts.
@@ -3953,6 +3994,12 @@ pub enum Condition {
     PlayerLostLifeThisTurnAtLeast(i32),
     /// You control no permanent with this subtype other than the source (Thopter Assembly).
     ControlNoOtherSubtype(&'static str),
+    /// No spells were cast last turn, by any player (the werewolves' front faces).
+    NoSpellsCastLastTurn,
+    /// A player cast two or more spells last turn (the werewolves' back faces).
+    PlayerCastTwoOrMoreSpellsLastTurn,
+    /// You have the city's blessing (ascend; Twilight Prophet's upkeep trigger).
+    YouHaveCitysBlessing,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -4619,6 +4666,20 @@ pub enum When {
     /// fired as its costs are paid (loyalty abilities too), with the ability's source in the
     /// trigger's `StackItem::extra`.
     YouActivateNonManaAbility,
+    /// "Whenever one or more tokens you control enter, ... This ability triggers only once each
+    /// turn." (Caretaker's Talent): `OneOrMoreTokensYouControlEnter`, once each turn.
+    OneOrMoreTokensYouControlEnterOnceEachTurn,
+    /// "Whenever an opponent taps an artifact for mana" (Treasure Nabber): fired for the tapper's
+    /// opponent, once per tap, with the artifact in slot 0 (a `triggering` filter) and as `extra`.
+    OpponentTapsArtifactForMana,
+    /// "Whenever this creature deals damage" (Olivia's Attendants), to anything, combat or not:
+    /// once per damage event (once for a combat damage step), with the damage dealt as the amount.
+    DealsDamageAmount,
+    /// "Whenever a land an opponent controls enters" (Archaeomancer's Map).
+    LandOpponentControlsEnters,
+    /// "Whenever another enchantment you control enters" (Ephara, Ever-Sheltering): constellation
+    /// without the source itself.
+    AnotherEnchantmentYouControlEnters,
 }
 
 #[derive(Clone, Debug, PartialEq)]
