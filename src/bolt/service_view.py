@@ -159,6 +159,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         kinds += ("quest", "its own kind of", "slime", "time", "shield", "loyalty", "lore")
         verb = "Another" if d == "ChooseCounterKind" else "Move a"
         return f"{verb} {kinds[value]} counter" if 0 <= value < len(kinds) else None
+    if d == "LandFromHandElseDraw" and kind == "No":
+        return "Don't put a land: draw a card"
     if d == "AdNauseamAgain" and kind in ("Yes", "No"):
         return "Reveal another card (Ad Nauseam)" if kind == "Yes" else "Stop (Ad Nauseam)"
     if d == "Proliferate":
@@ -230,6 +232,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SacrificeAnotherPermanent": "Sacrifice", "TakeMilledCard": "Put into your hand:"}.get(d)
         verb = verb or {"ReturnSharingType": "Return to its owner's hand:", "ExileOwnPermanent": "Exile"}.get(d)
         verb = verb or {"UntapOwnCreature": "Untap"}.get(d)
+        verb = verb or {"LandFromHandElseDraw": "Put onto the battlefield (or draw):"}.get(d)
         verb = verb or {"PutFromOpponentsTop": "Put onto the battlefield under your control:"}.get(d)
         verb = verb or {"ExileUntilYourNextUpkeep": "Exile until your next upkeep:"}.get(d)
         verb = verb or {"CastFromGraveyardThisTurn": "You may cast this turn (then exile it):"}.get(d)

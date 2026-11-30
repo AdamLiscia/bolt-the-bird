@@ -3588,3 +3588,46 @@ fn extras_controller_sacrifices_amount_makes_the_damage_sources_controller_sacri
     assert!(lands.iter().all(|&x| g.obj(x).zone == Zone::Graveyard));
     assert_eq!(g.obj(angel).zone, Zone::Battlefield);
 }
+
+#[test]
+fn creature_entered_under_your_control_last_turn_reads_the_previous_turn() {
+    let c = Condition::CreatureEnteredUnderYourControlLastTurn;
+    let upkeep = trigger(
+        When::Upkeep {
+            your_turn_only: false,
+        },
+        Some(c),
+        gain_one(),
+    );
+    for (now, last, gains) in [
+        ((3, 1), (0, 0), true),
+        ((4, 1), (3, 1), true),
+        ((4, 1), (2, 1), false),
+        ((2, 1), (0, 0), false),
+    ] {
+        let mut g = game_with(ring_with(upkeep.clone()));
+        g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+        g.creatures_entered[0] = now;
+        g.creatures_entered_last[0] = last;
+        g.start_turn(4, 1);
+        to_main(&mut g);
+        assert_eq!(g.players[0].life == 41, gains, "{now:?} {last:?}");
+    }
+}
+
+#[test]
+fn opponent_may_put_land_else_draws_asks_the_opponent() {
+    let mut g = game_with(|d| {
+        d[cid("Sol Ring")].triggers.push(trigger(
+            When::Enters,
+            None,
+            vec![Effect::OpponentMayPutLandElseDraws],
+        ));
+    });
+    let forest = g.add_card(1, cid("Forest"), Zone::Hand);
+    let n = g.players[1].hand.len();
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Hand);
+    play(&mut g, ring, false, &[], &[Action::Pick(forest)]);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert_eq!(g.players[1].hand.len(), n - 1, "put a land: no draw");
+}

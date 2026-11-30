@@ -345,6 +345,66 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouGainLife, vec![graveyard_cards(true, Controller::You)], vec![pay, Effect::Bounce(0)]);
             },
         ),
+        // ---- Chulane, Kynaios and Tiro, Muldrotha (triggers) ----
+        "Chulane, Teller of Tales" => s(
+            &[
+                "Whenever you cast a creature spell, draw a card, then you may put a land card from your hand onto the battlefield.",
+                "{3}, {T}: Return target creature you control to its owner's hand.",
+            ],
+            |d, _| {
+                on(d, When::YouCastCreature, vec![], vec![draw(1), Effect::MayPutLandFromHand]);
+                activated(d, "{3}", true, vec![YOUR_CREATURE], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Ephara, God of the Polis" => s(
+            &[
+                "As long as your devotion to white and blue is less than seven, Ephara isn't a creature.",
+                "At the beginning of each upkeep, if you had another creature enter the battlefield under your control last turn, draw a card.",
+            ],
+            |d, _| {
+                // "Another": Ephara entering as a creature (devotion seven) would count itself; a
+                // known gap.
+                d.creature_unless_devotion = Some(([true, true, false, false, false], 7));
+                let last_turn = Condition::CreatureEnteredUnderYourControlLastTurn;
+                conditional(d, When::Upkeep { your_turn_only: false }, last_turn, vec![], vec![draw(1)]);
+            },
+        ),
+        "Kynaios and Tiro of Meletis" => s(
+            &["At the beginning of your end step, draw a card. Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card."],
+            |d, _| {
+                let effects = vec![draw(1), Effect::MayPutLandFromHand, Effect::OpponentMayPutLandElseDraws];
+                on(d, When::EndStep { your_turn_only: true }, vec![], effects);
+            },
+        ),
+        "Pattern of Rebirth" => s(
+            &[
+                "Enchant creature",
+                "When enchanted creature dies, that creature's controller may search their library for a creature card, put that card onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                // "That creature's controller" is the Aura's controller (an Aura on your own
+                // creature, as it's played); `EquippedDies` fires for Auras too.
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                let creature = search(SearchFor::CreatureMvAtLeast(0), SearchTo::Battlefield { tapped: false });
+                may(d, When::EquippedDies, vec![], vec![creature]);
+            },
+        ),
+        "Vinebred Brawler" => s(
+            &[
+                "This creature must be blocked if able.",
+                "Whenever this creature attacks, another target Elf you control gets +2/+1 until end of turn.",
+            ],
+            |d, _| {
+                // "Must be blocked if able" matters only while it's attacking: set as it attacks.
+                on(d, When::Attacks, vec![], vec![Effect::MustBeBlockedThisTurnSelf]);
+                let elf = Filter { subtype: Some("Elf"), other: true, ..YOUR_CREATURE };
+                on(d, When::Attacks, vec![elf], vec![Effect::Pump { slot: 0, power: 2, toughness: 1 }]);
+            },
+        ),
+        "Virulent Emissary" => s(&["Whenever another creature you control enters, you gain 1 life."], |d, _| {
+            on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }])
+        }),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -3057,4 +3117,11 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Erebos, Bleak-Hearted",
     "Phyrexian Obliterator",
     "Veinwitch Coven",
+    // Chulane, Kynaios and Tiro, Muldrotha
+    "Chulane, Teller of Tales",
+    "Ephara, God of the Polis",
+    "Kynaios and Tiro of Meletis",
+    "Pattern of Rebirth",
+    "Vinebred Brawler",
+    "Virulent Emissary",
 ];

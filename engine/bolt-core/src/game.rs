@@ -1732,6 +1732,9 @@ pub enum Decision {
     /// battlefield under your control with a finality counter, haste, and sacrificed at the next
     /// end step.
     ExiledWithToBattlefieldFinality { cards: Vec<ObjId> },
+    /// Kynaios and Tiro: `Pick` a land card in your hand to put onto the battlefield, or `No` to
+    /// draw a card instead.
+    LandFromHandElseDraw,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2419,6 +2422,9 @@ pub struct Game {
     pub control_until_your_next_turn: Vec<(ObjId, u32, PlayerId, PlayerId, u32)>,
     /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
     pub discarded_turn: [(u32, u32); 2],
+    /// The `creatures_entered` entry each player had before it was last reset for a new turn
+    /// (Ephara: "last turn").
+    pub creatures_entered_last: [(u32, u32); 2],
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2789,6 +2795,7 @@ impl Game {
             delayed_returns_yours: Vec::new(),
             control_until_your_next_turn: Vec::new(),
             discarded_turn: [(0, 0); 2],
+            creatures_entered_last: [(0, 0); 2],
         }
     }
 
@@ -7100,6 +7107,9 @@ impl Game {
             let c = self.obj(id).controller;
             if self.types_of(id).creature {
                 let turn = self.turn;
+                if self.creatures_entered[c].0 != turn {
+                    self.creatures_entered_last[c] = self.creatures_entered[c]; // Ephara
+                }
                 let e = &mut self.creatures_entered[c];
                 if e.0 != turn {
                     *e = (turn, 0);
@@ -16610,6 +16620,16 @@ impl Game {
             Decision::ExiledWithToBattlefieldFinality { cards } => {
                 cards.iter().copied().map(Action::Pick).collect()
             }
+            Decision::LandFromHandElseDraw => {
+                let mut v: Vec<Action> = hand
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.def_of(x).types.land)
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::PickOneOf { cards, .. } => cards.iter().copied().map(Action::Pick).collect(),
             Decision::LandOrCreatureFromHandTapped { creature } => {
                 let creature = *creature;
@@ -19034,6 +19054,8 @@ impl Game {
                 }
             }
             (Decision::ExiledWithToBattlefieldFinality { .. }, _) => {}
+            (Decision::LandFromHandElseDraw, Action::Pick(c)) => self.move_to(c, Zone::Battlefield),
+            (Decision::LandFromHandElseDraw, _) => self.draw(p),
             (Decision::LetDrawOrMill { player, .. }, Action::Yes) => {
                 self.draw(player);
             }
@@ -26720,6 +26742,14 @@ impl Game {
                     }
                 }
             }
+            Effect::OpponentMayPutLandElseDraws => {
+                let q = opponent(item.controller);
+                if self.players[q].hand.iter().any(|&x| self.def_of(x).types.land) {
+                    self.ask(q, Decision::LandFromHandElseDraw);
+                } else {
+                    self.draw(q);
+                }
+            }
             Effect::ExtrasControllerSacrificesAmount => {
                 if let (Some(s), true) = (item.extra, item.amount > 0) {
                     let them = self.obj(s).controller;
@@ -30509,6 +30539,15 @@ impl Game {
                 .any(|x| x != source && self.has_subtype(x, sub)),
             Some(Condition::CreatureOnBattlefield) => {
                 self.battlefield.iter().any(|&c| self.types_of(c).creature)
+            }
+            Some(Condition::CreatureEnteredUnderYourControlLastTurn) => {
+                let last = self.turn.saturating_sub(1);
+                [
+                    self.creatures_entered[controller],
+                    self.creatures_entered_last[controller],
+                ]
+                .iter()
+                .any(|&(t, n)| t == last && n > 0)
             }
         }
     }

@@ -5999,3 +5999,99 @@ fn veinwitch_coven_pays_b_on_life_gain_to_return_a_creature_card() {
     assert_eq!(g.players[0].life, 45);
     assert_eq!(g.obj(lions).zone, Zone::Hand);
 }
+
+// ---- Chulane, Kynaios and Tiro, Muldrotha (triggers) ----
+
+#[test]
+fn chulane_draws_and_drops_a_land_on_a_creature_spell_and_bounces_your_creature() {
+    let mut g = table();
+    let c = put(&mut g, 0, "Chulane, Teller of Tales");
+    let forest = hand(&mut g, 0, "Forest");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    let n = g.players[0].hand.len();
+    play(&mut g, lions, false, &[], &[Action::Pick(forest)]);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert_eq!(
+        g.players[0].hand.len(),
+        n - 2 + 1,
+        "cast the Lions, put the Forest, drew one"
+    );
+    act(&mut g, Action::Activate(c, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(lions).zone, Zone::Hand);
+}
+
+#[test]
+fn ephara_draws_at_each_upkeep_after_a_turn_a_creature_entered_under_your_control() {
+    let mut g = table();
+    put(&mut g, 0, "Ephara, God of the Polis");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    play(&mut g, lions, false, &[], &[]);
+    let n = g.players[0].hand.len();
+    g.start_turn(4, 1);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[0].hand.len(), n + 1, "a creature entered last turn");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[0].hand.len(), n + 2, "only the draw step's card");
+}
+
+#[test]
+fn kynaios_and_tiro_draw_then_each_player_may_drop_a_land_or_the_opponent_draws() {
+    let mut g = table();
+    put(&mut g, 0, "Kynaios and Tiro of Meletis");
+    let mine = hand(&mut g, 0, "Forest");
+    hand(&mut g, 1, "Forest");
+    let (me, them) = (g.players[0].hand.len(), g.players[1].hand.len());
+    while !matches!(g.pending, Pending::Decide(0)) {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishAttacks) {
+            Action::FinishAttacks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    act(&mut g, Action::Pick(mine));
+    assert!(matches!(g.pending, Pending::Decide(1)));
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].hand.len(), me, "drew one, put the Forest");
+    assert_eq!(g.players[1].hand.len(), them + 1, "didn't put a land: draws");
+}
+
+#[test]
+fn pattern_of_rebirth_searches_a_creature_onto_the_battlefield_when_it_dies() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let p = hand(&mut g, 0, "Pattern of Rebirth");
+    play(&mut g, p, false, &[obj(lions)], &[]);
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    downfall(&mut g, lions, &[Action::Yes, Action::Pick(angel)]);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+}
+
+#[test]
+fn vinebred_brawler_must_be_blocked_and_pumps_another_elf() {
+    let mut g = table();
+    let b = put(&mut g, 0, "Vinebred Brawler");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    attack(&mut g, &[b]);
+    settle(&mut g, obj(elf));
+    assert_eq!((g.power(elf), g.toughness(elf)), (3, 2));
+    assert!(g.must_be_blocked.iter().any(|e| e.0 == b));
+}
+
+#[test]
+fn virulent_emissary_gains_one_for_each_other_creature_entering() {
+    let mut g = table();
+    put(&mut g, 0, "Virulent Emissary");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    play(&mut g, lions, false, &[], &[]);
+    assert_eq!(g.players[0].life, 41);
+}

@@ -3421,6 +3421,10 @@ pub enum Effect {
     /// trigger's amount (Phyrexian Obliterator, after `When::DealtDamage`: "that source's
     /// controller sacrifices that many permanents").
     ExtrasControllerSacrificesAmount,
+    /// Each opponent may put a land card from their hand onto the battlefield; one who doesn't
+    /// draws a card (Kynaios and Tiro of Meletis, after `MayPutLandFromHand` for you), as
+    /// `Decision::LandFromHandElseDraw`.
+    OpponentMayPutLandElseDraws,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3964,6 +3968,9 @@ pub enum Condition {
     PlayerCastTwoOrMoreSpellsLastTurn,
     /// You have the city's blessing (ascend; Twilight Prophet's upkeep trigger).
     YouHaveCitysBlessing,
+    /// A creature entered the battlefield under your control last turn (Ephara, God of the Polis;
+    /// `Game::creatures_entered` and `Game::creatures_entered_last`).
+    CreatureEnteredUnderYourControlLastTurn,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
