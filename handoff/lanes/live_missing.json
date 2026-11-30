@@ -1,5 +1,5 @@
 {
- "engine": "490eb8a",
+ "engine": "e6d9610",
  "note": "pending_on = lane branches on origin that already script the card (not merged yet)",
  "decks": [
   {
@@ -102,107 +102,13 @@
    "owner": "DonSpider",
    "commander": "Bruna, Light of Alabaster",
    "list": "31",
-   "missing": [
-    {
-     "card": "Deep Gnome Terramancer",
-     "pending_on": []
-    },
-    {
-     "card": "Giver of Runes",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Adam",
    "commander": "Zhulodok, Void Gorger",
    "list": "31",
-   "missing": [
-    {
-     "card": "Bonders' Enclave",
-     "pending_on": []
-    },
-    {
-     "card": "Chimil, the Inner Sun",
-     "pending_on": []
-    },
-    {
-     "card": "Cityscape Leveler",
-     "pending_on": []
-    },
-    {
-     "card": "Conduit of Ruin",
-     "pending_on": []
-    },
-    {
-     "card": "Echoes of Eternity",
-     "pending_on": []
-    },
-    {
-     "card": "Emrakul, the Promised End",
-     "pending_on": []
-    },
-    {
-     "card": "Emrakul, the World Anew",
-     "pending_on": []
-    },
-    {
-     "card": "Flayer of Loyalties",
-     "pending_on": []
-    },
-    {
-     "card": "It That Heralds the End",
-     "pending_on": []
-    },
-    {
-     "card": "Kaldra Compleat",
-     "pending_on": []
-    },
-    {
-     "card": "Kozilek, the Great Distortion",
-     "pending_on": []
-    },
-    {
-     "card": "Liberator, Urza's Battlethopter",
-     "pending_on": []
-    },
-    {
-     "card": "Not of This World",
-     "pending_on": []
-    },
-    {
-     "card": "Pathrazer of Ulamog",
-     "pending_on": []
-    },
-    {
-     "card": "Planar Nexus",
-     "pending_on": []
-    },
-    {
-     "card": "Scorched Ruins",
-     "pending_on": []
-    },
-    {
-     "card": "Skittering Cicada",
-     "pending_on": []
-    },
-    {
-     "card": "Ugin's Labyrinth",
-     "pending_on": []
-    },
-    {
-     "card": "Urza's Workshop",
-     "pending_on": []
-    },
-    {
-     "card": "Wandering Archaic // Explore the Vastlands",
-     "pending_on": []
-    },
-    {
-     "card": "Zhulodok, Void Gorger",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Grande",
@@ -226,16 +132,7 @@
    "owner": "DonSpider",
    "commander": "Olivia, Crimson Bride",
    "list": "31",
-   "missing": [
-    {
-     "card": "Azra Oddsmaker",
-     "pending_on": []
-    },
-    {
-     "card": "Twilight Diviner",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Spr3adsh33t",
@@ -313,12 +210,7 @@
    "owner": "Grande",
    "commander": "Hearthhull, the Worldseed",
    "list": "idea",
-   "missing": [
-    {
-     "card": "Walk-In Closet // Forgotten Cellar",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Grande",
@@ -708,10 +600,6 @@
      "pending_on": []
     },
     {
-     "card": "Giver of Runes",
-     "pending_on": []
-    },
-    {
      "card": "Grafdigger's Cage",
      "pending_on": []
     },
@@ -804,10 +692,6 @@
     },
     {
      "card": "Jubilant Skybonder",
-     "pending_on": []
-    },
-    {
-     "card": "Kaldra Compleat",
      "pending_on": []
     },
     {
@@ -1111,7 +995,7 @@
      "pending_on": []
     },
     {
-     "card": "Personal Tutor (not in the CMD pool)",
+     "card": "Personal Tutor",
      "pending_on": []
     },
     {
@@ -1127,7 +1011,7 @@
      "pending_on": []
     },
     {
-     "card": "Solve the Equation (not in the CMD pool)",
+     "card": "Solve the Equation",
      "pending_on": []
     },
     {
@@ -1135,15 +1019,11 @@
      "pending_on": []
     },
     {
-     "card": "Talisman of Creativity (not in the CMD pool)",
+     "card": "Talisman of Creativity",
      "pending_on": []
     },
     {
      "card": "Temporal Trespass (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Time Warp",
      "pending_on": []
     }
    ]
@@ -1333,7 +1213,7 @@
      "pending_on": []
     },
     {
-     "card": "Frostboil Snarl (not in the CMD pool)",
+     "card": "Frostboil Snarl",
      "pending_on": []
     },
     {
@@ -1452,8 +1332,16 @@
      "pending_on": []
     },
     {
-     "card": "Dispel (not in the CMD pool)",
-     "pending_on": []
+     "card": "Dispel",
+     "pending_on": [
+      "lane-d1",
+      "lane-d2",
+      "lane-d3",
+      "tarkir-b",
+      "tarkir-c",
+      "tarkir-s",
+      "tarkir-t"
+     ]
     },
     {
      "card": "Echo of Eons",
@@ -1500,10 +1388,6 @@
      "pending_on": []
     },
     {
-     "card": "Ragavan, Nimble Pilferer",
-     "pending_on": []
-    },
-    {
      "card": "Repeal (not in the CMD pool)",
      "pending_on": []
     },
@@ -1520,15 +1404,11 @@
      "pending_on": []
     },
     {
-     "card": "Solve the Equation (not in the CMD pool)",
+     "card": "Solve the Equation",
      "pending_on": []
     },
     {
-     "card": "Springleaf Drum",
-     "pending_on": []
-    },
-    {
-     "card": "Stifle (not in the CMD pool)",
+     "card": "Stifle",
      "pending_on": []
     },
     {
@@ -1559,11 +1439,7 @@
      "pending_on": []
     },
     {
-     "card": "Blooming Marsh (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Conduit of Ruin",
+     "card": "Blooming Marsh",
      "pending_on": []
     },
     {
@@ -1583,10 +1459,6 @@
      "pending_on": []
     },
     {
-     "card": "Echoes of Eternity",
-     "pending_on": []
-    },
-    {
      "card": "Emergent Woodwurm (not in the CMD pool)",
      "pending_on": []
     },
@@ -1596,10 +1468,6 @@
     },
     {
      "card": "In Garruk's Wake",
-     "pending_on": []
-    },
-    {
-     "card": "Kozilek, the Great Distortion",
      "pending_on": []
     },
     {
@@ -1647,10 +1515,6 @@
      "pending_on": []
     },
     {
-     "card": "Planar Bridge",
-     "pending_on": []
-    },
-    {
      "card": "Pulse Tracker (not in the CMD pool)",
      "pending_on": []
     },
@@ -1672,10 +1536,6 @@
     },
     {
      "card": "Steel Hellkite",
-     "pending_on": []
-    },
-    {
-     "card": "Terastodon",
      "pending_on": []
     },
     {
@@ -1708,10 +1568,6 @@
     },
     {
      "card": "World Breaker (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Zhulodok, Void Gorger",
      "pending_on": []
     }
    ]
@@ -1993,7 +1849,7 @@
      "pending_on": []
     },
     {
-     "card": "Secluded Glen (not in the CMD pool)",
+     "card": "Secluded Glen",
      "pending_on": []
     },
     {
@@ -2009,7 +1865,7 @@
      "pending_on": []
     },
     {
-     "card": "Spell Stutter (not in the CMD pool)",
+     "card": "Spell Stutter",
      "pending_on": []
     },
     {
@@ -2029,7 +1885,7 @@
      "pending_on": []
     },
     {
-     "card": "Temple of Deceit (not in the CMD pool)",
+     "card": "Temple of Deceit",
      "pending_on": []
     },
     {
@@ -2060,7 +1916,7 @@
      "pending_on": []
     },
     {
-     "card": "Blackcleave Cliffs (not in the CMD pool)",
+     "card": "Blackcleave Cliffs",
      "pending_on": []
     },
     {
@@ -2069,10 +1925,6 @@
     },
     {
      "card": "Blood for the Blood God! (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "City on Fire",
      "pending_on": []
     },
     {
@@ -2223,7 +2075,7 @@
      "pending_on": []
     },
     {
-     "card": "Canyon Slough (not in the CMD pool)",
+     "card": "Canyon Slough",
      "pending_on": []
     },
     {
@@ -2255,7 +2107,7 @@
      "pending_on": []
     },
     {
-     "card": "Festering Thicket (not in the CMD pool)",
+     "card": "Festering Thicket",
      "pending_on": []
     },
     {
@@ -2366,7 +2218,7 @@
      "pending_on": []
     },
     {
-     "card": "Castle Embereth (not in the CMD pool)",
+     "card": "Castle Embereth",
      "pending_on": []
     },
     {
@@ -2394,7 +2246,7 @@
      "pending_on": []
     },
     {
-     "card": "Flamekin Village (not in the CMD pool)",
+     "card": "Flamekin Village",
      "pending_on": []
     },
     {
@@ -2438,7 +2290,7 @@
      "pending_on": []
     },
     {
-     "card": "Mines of Moria (not in the CMD pool)",
+     "card": "Mines of Moria",
      "pending_on": []
     },
     {
@@ -2541,10 +2393,6 @@
      "pending_on": []
     },
     {
-     "card": "Bonders' Enclave",
-     "pending_on": []
-    },
-    {
      "card": "Breathkeeper Seraph (not in the CMD pool)",
      "pending_on": []
     },
@@ -2625,11 +2473,11 @@
      "pending_on": []
     },
     {
-     "card": "Oketra's Monument (not in the CMD pool)",
+     "card": "Oketra's Monument",
      "pending_on": []
     },
     {
-     "card": "Pearl Medallion (not in the CMD pool)",
+     "card": "Pearl Medallion",
      "pending_on": []
     },
     {
@@ -2641,7 +2489,7 @@
      "pending_on": []
     },
     {
-     "card": "Seraph Sanctuary (not in the CMD pool)",
+     "card": "Seraph Sanctuary",
      "pending_on": []
     },
     {
@@ -2708,7 +2556,7 @@
      "pending_on": []
     },
     {
-     "card": "Fetid Pools (not in the CMD pool)",
+     "card": "Fetid Pools",
      "pending_on": []
     },
     {
@@ -2720,7 +2568,7 @@
      "pending_on": []
     },
     {
-     "card": "Foreboding Landscape (not in the CMD pool)",
+     "card": "Foreboding Landscape",
      "pending_on": []
     },
     {
@@ -2733,10 +2581,6 @@
     },
     {
      "card": "Hedron Crab (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Junji, the Midnight Sky",
      "pending_on": []
     },
     {
@@ -2800,7 +2644,7 @@
      "pending_on": []
     },
     {
-     "card": "Skull Prophet (not in the CMD pool)",
+     "card": "Skull Prophet",
      "pending_on": []
     },
     {
@@ -2875,7 +2719,7 @@
      "pending_on": []
     },
     {
-     "card": "Fetid Pools (not in the CMD pool)",
+     "card": "Fetid Pools",
      "pending_on": []
     },
     {
@@ -2887,7 +2731,7 @@
      "pending_on": []
     },
     {
-     "card": "Foreboding Landscape (not in the CMD pool)",
+     "card": "Foreboding Landscape",
      "pending_on": []
     },
     {
@@ -2900,10 +2744,6 @@
     },
     {
      "card": "Hedron Crab (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Junji, the Midnight Sky",
      "pending_on": []
     },
     {
@@ -2967,7 +2807,7 @@
      "pending_on": []
     },
     {
-     "card": "Skull Prophet (not in the CMD pool)",
+     "card": "Skull Prophet",
      "pending_on": []
     },
     {
@@ -3030,7 +2870,7 @@
      "pending_on": []
     },
     {
-     "card": "Commander's Sphere (not in the CMD pool)",
+     "card": "Commander's Sphere",
      "pending_on": []
     },
     {
@@ -3066,7 +2906,7 @@
      "pending_on": []
     },
     {
-     "card": "Frostboil Snarl (not in the CMD pool)",
+     "card": "Frostboil Snarl",
      "pending_on": []
     },
     {
@@ -3377,10 +3217,6 @@
      "pending_on": []
     },
     {
-     "card": "Whispersilk Cloak",
-     "pending_on": []
-    },
-    {
      "card": "Zuri, Warrior of Wakanda (not in the CMD pool)",
      "pending_on": []
     }
@@ -3400,7 +3236,7 @@
      "pending_on": []
     },
     {
-     "card": "Bountiful Landscape (not in the CMD pool)",
+     "card": "Bountiful Landscape",
      "pending_on": []
     },
     {
@@ -3508,7 +3344,7 @@
      "pending_on": []
     },
     {
-     "card": "Talisman of Creativity (not in the CMD pool)",
+     "card": "Talisman of Creativity",
      "pending_on": []
     },
     {
@@ -3516,7 +3352,7 @@
      "pending_on": []
     },
     {
-     "card": "Temple of the Dragon Queen (not in the CMD pool)",
+     "card": "Temple of the Dragon Queen",
      "pending_on": []
     },
     {
@@ -3587,7 +3423,7 @@
      "pending_on": []
     },
     {
-     "card": "Commander's Sphere (not in the CMD pool)",
+     "card": "Commander's Sphere",
      "pending_on": []
     },
     {
@@ -3615,7 +3451,7 @@
      "pending_on": []
     },
     {
-     "card": "Furycalm Snarl (not in the CMD pool)",
+     "card": "Furycalm Snarl",
      "pending_on": []
     },
     {
@@ -3651,7 +3487,7 @@
      "pending_on": []
     },
     {
-     "card": "Legions to Ashes (not in the CMD pool)",
+     "card": "Legions to Ashes",
      "pending_on": []
     },
     {
@@ -3778,7 +3614,7 @@
      "pending_on": []
     },
     {
-     "card": "Commander's Sphere (not in the CMD pool)",
+     "card": "Commander's Sphere",
      "pending_on": []
     },
     {
@@ -3918,7 +3754,7 @@
      "pending_on": []
     },
     {
-     "card": "Temple of Deceit (not in the CMD pool)",
+     "card": "Temple of Deceit",
      "pending_on": []
     },
     {
@@ -3981,7 +3817,7 @@
      "pending_on": []
     },
     {
-     "card": "Commander's Sphere (not in the CMD pool)",
+     "card": "Commander's Sphere",
      "pending_on": []
     },
     {
@@ -4188,7 +4024,7 @@
      "pending_on": []
     },
     {
-     "card": "Commander's Sphere (not in the CMD pool)",
+     "card": "Commander's Sphere",
      "pending_on": []
     },
     {
@@ -4276,10 +4112,6 @@
      "pending_on": []
     },
     {
-     "card": "Phyrexian Obliterator",
-     "pending_on": []
-    },
-    {
      "card": "Phyrexian Rebirth (not in the CMD pool)",
      "pending_on": []
     },
@@ -4292,7 +4124,7 @@
      "pending_on": []
     },
     {
-     "card": "Plague Myr (not in the CMD pool)",
+     "card": "Plague Myr",
      "pending_on": []
     },
     {
@@ -4419,7 +4251,7 @@
      "pending_on": []
     },
     {
-     "card": "Furycalm Snarl (not in the CMD pool)",
+     "card": "Furycalm Snarl",
      "pending_on": []
     },
     {
@@ -4734,7 +4566,7 @@
      "pending_on": []
     },
     {
-     "card": "Rain-Slicked Copse (not in the CMD pool)",
+     "card": "Rain-Slicked Copse",
      "pending_on": []
     },
     {
@@ -4742,7 +4574,7 @@
      "pending_on": []
     },
     {
-     "card": "Sodden Verdure (not in the CMD pool)",
+     "card": "Sodden Verdure",
      "pending_on": []
     },
     {
@@ -4961,7 +4793,7 @@
      "pending_on": []
     },
     {
-     "card": "Rain-Slicked Copse (not in the CMD pool)",
+     "card": "Rain-Slicked Copse",
      "pending_on": []
     },
     {
@@ -4969,7 +4801,7 @@
      "pending_on": []
     },
     {
-     "card": "Sodden Verdure (not in the CMD pool)",
+     "card": "Sodden Verdure",
      "pending_on": []
     },
     {
@@ -5080,7 +4912,7 @@
      "pending_on": []
     },
     {
-     "card": "Commander's Sphere (not in the CMD pool)",
+     "card": "Commander's Sphere",
      "pending_on": []
     },
     {
@@ -5152,7 +4984,7 @@
      "pending_on": []
     },
     {
-     "card": "Oblivion Stone (not in the CMD pool)",
+     "card": "Oblivion Stone",
      "pending_on": []
     },
     {
@@ -5279,7 +5111,7 @@
      "pending_on": []
     },
     {
-     "card": "Canyon Slough (not in the CMD pool)",
+     "card": "Canyon Slough",
      "pending_on": []
     },
     {
@@ -5287,11 +5119,7 @@
      "pending_on": []
     },
     {
-     "card": "Coastal Peak (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Containment Construct",
+     "card": "Coastal Peak",
      "pending_on": []
     },
     {
@@ -5319,11 +5147,11 @@
      "pending_on": []
     },
     {
-     "card": "Fetid Pools (not in the CMD pool)",
+     "card": "Fetid Pools",
      "pending_on": []
     },
     {
-     "card": "Frostboil Snarl (not in the CMD pool)",
+     "card": "Frostboil Snarl",
      "pending_on": []
     },
     {
@@ -5415,7 +5243,7 @@
      "pending_on": []
     },
     {
-     "card": "Scorched Geyser (not in the CMD pool)",
+     "card": "Scorched Geyser",
      "pending_on": []
     },
     {
@@ -5522,7 +5350,7 @@
      "pending_on": []
     },
     {
-     "card": "Dark Petition (not in the CMD pool)",
+     "card": "Dark Petition",
      "pending_on": []
     },
     {
@@ -5554,7 +5382,7 @@
      "pending_on": []
     },
     {
-     "card": "Flamekin Village (not in the CMD pool)",
+     "card": "Flamekin Village",
      "pending_on": []
     },
     {
@@ -5582,7 +5410,7 @@
      "pending_on": []
     },
     {
-     "card": "Increasing Ambition (not in the CMD pool)",
+     "card": "Increasing Ambition",
      "pending_on": []
     },
     {
@@ -5594,7 +5422,7 @@
      "pending_on": []
     },
     {
-     "card": "Lively Dirge (not in the CMD pool)",
+     "card": "Lively Dirge",
      "pending_on": []
     },
     {
@@ -5694,7 +5522,7 @@
      "pending_on": []
     },
     {
-     "card": "Tomb of Urami (not in the CMD pool)",
+     "card": "Tomb of Urami",
      "pending_on": []
     },
     {
@@ -5826,10 +5654,6 @@
     },
     {
      "card": "Nurgle's Rot (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Ondu Spiritdancer",
      "pending_on": []
     },
     {
@@ -6088,7 +5912,7 @@
      "pending_on": []
     },
     {
-     "card": "New Benalia (not in the CMD pool)",
+     "card": "New Benalia",
      "pending_on": []
     },
     {
@@ -6168,15 +5992,7 @@
      "pending_on": []
     },
     {
-     "card": "Urza's Workshop",
-     "pending_on": []
-    },
-    {
      "card": "Wall of Omens (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Windbrisk Heights",
      "pending_on": []
     }
    ]
@@ -6227,7 +6043,7 @@
      "pending_on": []
     },
     {
-     "card": "Coastal Peak (not in the CMD pool)",
+     "card": "Coastal Peak",
      "pending_on": []
     },
     {
@@ -6259,11 +6075,11 @@
      "pending_on": []
     },
     {
-     "card": "Frostboil Snarl (not in the CMD pool)",
+     "card": "Frostboil Snarl",
      "pending_on": []
     },
     {
-     "card": "Furycalm Snarl (not in the CMD pool)",
+     "card": "Furycalm Snarl",
      "pending_on": []
     },
     {
@@ -6271,7 +6087,7 @@
      "pending_on": []
     },
     {
-     "card": "Glittering Massif (not in the CMD pool)",
+     "card": "Glittering Massif",
      "pending_on": []
     },
     {
@@ -6291,7 +6107,7 @@
      "pending_on": []
     },
     {
-     "card": "Heroic Return (not in the CMD pool)",
+     "card": "Heroic Return",
      "pending_on": []
     },
     {
@@ -6307,7 +6123,7 @@
      "pending_on": []
     },
     {
-     "card": "Irrigated Farmland (not in the CMD pool)",
+     "card": "Irrigated Farmland",
      "pending_on": []
     },
     {
@@ -6347,7 +6163,7 @@
      "pending_on": []
     },
     {
-     "card": "Radiant Summit (not in the CMD pool)",
+     "card": "Radiant Summit",
      "pending_on": []
     },
     {
@@ -6375,7 +6191,7 @@
      "pending_on": []
     },
     {
-     "card": "Scorched Geyser (not in the CMD pool)",
+     "card": "Scorched Geyser",
      "pending_on": []
     },
     {
@@ -6391,7 +6207,7 @@
      "pending_on": []
     },
     {
-     "card": "Talisman of Creativity (not in the CMD pool)",
+     "card": "Talisman of Creativity",
      "pending_on": []
     },
     {
@@ -6582,10 +6398,6 @@
      "pending_on": []
     },
     {
-     "card": "Kozilek, the Great Distortion",
-     "pending_on": []
-    },
-    {
      "card": "Likeness Looter (not in the CMD pool)",
      "pending_on": []
     },
@@ -6698,7 +6510,7 @@
      "pending_on": []
     },
     {
-     "card": "The Soul Stone (not in the CMD pool)",
+     "card": "The Soul Stone",
      "pending_on": []
     },
     {
