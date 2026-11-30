@@ -8555,7 +8555,7 @@
    "lane": "d3",
    "theme": "effects",
    "owner": "d3",
-   "status": "done: d3 batch 59 (Effect::DeathCloud queues LoseLife/Discard/SacrificeCreatures/SacrificeLandsBy; Effect::ShrinkPerYourSubtype; EmblemKind::SwampsAddFourBlack; Effect::PlayersCreaturesLoseAbilitiesBaseEot)"
+   "status": "done: d3 batch 59 (Effect::DeathCloud queues LoseLife/Discard/SacrificeCreatures/SacrificeLandsBy; EmblemKind::SwampsAddFourBlack; Effect::PlayersCreaturesLoseAbilitiesBaseEot)"
   },
   {
    "card": "Sudden Spoiling",
@@ -8564,7 +8564,7 @@
    "lane": "d3",
    "theme": "effects",
    "owner": "d3",
-   "status": "done: d3 batch 59 (Effect::DeathCloud queues LoseLife/Discard/SacrificeCreatures/SacrificeLandsBy; Effect::ShrinkPerYourSubtype; EmblemKind::SwampsAddFourBlack; Effect::PlayersCreaturesLoseAbilitiesBaseEot)"
+   "status": "done: d3 batch 59 (Effect::DeathCloud queues LoseLife/Discard/SacrificeCreatures/SacrificeLandsBy; EmblemKind::SwampsAddFourBlack; Effect::PlayersCreaturesLoseAbilitiesBaseEot)"
   },
   {
    "card": "Liliana of the Dark Realms",
@@ -8573,7 +8573,7 @@
    "lane": "d3",
    "theme": "effects",
    "owner": "d3",
-   "status": "done: d3 batch 59 (Effect::DeathCloud queues LoseLife/Discard/SacrificeCreatures/SacrificeLandsBy; Effect::ShrinkPerYourSubtype; EmblemKind::SwampsAddFourBlack; Effect::PlayersCreaturesLoseAbilitiesBaseEot). Simplifications (need Bolt OK): the -3 is two loyalty abilities, so the player chooses +X/+X or -X/-X as they activate (not on resolution); the emblem makes each Swamp add {B}{B}{B} more whenever it taps for mana, rather than granting a separate {B}{B}{B}{B} ability."
+   "status": "done: d3 batch 59, fixed in batch 60 per the merger's ruling: one -3, Effect::PumpOrShrinkPerYourSubtype asks Decision::PumpOrShrink on resolution (X counted then); the emblem (EmblemKind::SwampsAddFourBlack) grants Swamps a separate '{T}: Add {B}{B}{B}{B}' (manual mana: TapForMana code 6; the plain {B} stays)."
   }
  ]
 }

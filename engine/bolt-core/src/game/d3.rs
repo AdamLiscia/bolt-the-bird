@@ -4,6 +4,22 @@
 use super::*;
 
 impl Game {
+    /// `p` has Liliana of the Dark Realms' emblem ("Swamps you control have '{T}: Add
+    /// {B}{B}{B}{B}.'").
+    pub(crate) fn liliana_emblem(&self, p: PlayerId) -> bool {
+        self.emblems
+            .iter()
+            .any(|e| e.0 == p && e.1 == EmblemKind::SwampsAddFourBlack)
+    }
+
+    /// `id` is a Swamp `p` controls with the emblem's "{T}: Add {B}{B}{B}{B}" (`TapForMana` code 6).
+    pub(crate) fn liliana_swamp(&self, p: PlayerId, id: ObjId) -> bool {
+        self.obj(id).controller == p
+            && self.types_of(id).land
+            && self.has_subtype(id, "Swamp")
+            && self.liliana_emblem(p)
+    }
+
     /// Station (CR 702.184): `id` is a Spacecraft on the battlefield with at least its
     /// `CardDef::station_creature_at` charge counters, so it's an artifact creature.
     pub(super) fn station_is_creature(&self, id: ObjId) -> bool {

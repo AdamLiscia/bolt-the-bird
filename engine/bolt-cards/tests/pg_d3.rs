@@ -6536,30 +6536,70 @@ fn death_cloud_each_player_loses_discards_and_sacrifices_x() {
 }
 
 #[test]
-fn liliana_of_the_dark_realms_shrinks_by_swamps_and_her_emblem_quadruples_swamps() {
+fn liliana_of_the_dark_realms_chooses_plus_or_minus_on_resolution() {
     let mut g = table();
     let lili = put(&mut g, 0, "Liliana of the Dark Realms");
     let elves = put(&mut g, 1, "Llanowar Elves");
+    let mine = put(&mut g, 0, "Llanowar Elves");
     g.objects[lili.0 as usize].loyalty = 7;
-    act(&mut g, Action::Loyalty(lili, 2));
-    act(&mut g, Action::Target(obj(elves)));
-    resolve_all(&mut g, &[]);
-    assert_eq!(g.obj(elves).zone, Zone::Graveyard, "-5/-5 from five Swamps");
-    let swamps_mana = |g: &Game| {
-        g.mana_sources(0)
-            .iter()
-            .filter(|s| g.has_subtype(s.0, "Swamp"))
-            .count()
-    };
-    let before = swamps_mana(&g);
+    // One -3 ability (index 1).
+    assert!(
+        !g.legal_actions().contains(&Action::Loyalty(lili, 3)),
+        "+1, -3, -6 only"
+    );
+    act(&mut g, Action::Loyalty(lili, 1));
+    act(&mut g, Action::Target(obj(mine)));
+    // A sixth Swamp arrives while the ability is on the stack: X counts it on resolution.
+    put(&mut g, 0, "Swamp");
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(matches!(
+        g.decision,
+        Some(bolt_core::Decision::PumpOrShrink { card, n: 6 }) if card == mine
+    ));
+    assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(1)]);
+    act(&mut g, Action::Mode(0));
+    assert_eq!((g.power(mine), g.toughness(mine)), (7, 7), "+6/+6");
+    // Next turn: -X/-X on theirs.
     g.start_turn(5, 0);
     while g.step != Step::Main1 {
         act(&mut g, Action::PassPriority);
     }
+    act(&mut g, Action::Loyalty(lili, 1));
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[Action::Mode(1)]);
+    assert_eq!(g.obj(elves).zone, Zone::Graveyard, "-6/-6");
+}
+
+#[test]
+fn liliana_of_the_dark_realms_emblem_gives_swamps_a_second_mana_ability() {
+    let mut g = table();
+    let lili = put(&mut g, 0, "Liliana of the Dark Realms");
     g.objects[lili.0 as usize].loyalty = 6;
-    act(&mut g, Action::Loyalty(lili, 3));
+    act(&mut g, Action::Loyalty(lili, 2));
     resolve_all(&mut g, &[]);
-    assert_eq!(swamps_mana(&g), before * 4, "each Swamp: {{B}}{{B}}{{B}}{{B}}");
+    let swamps: Vec<ObjId> = g.permanents(0).filter(|&x| g.has_subtype(x, "Swamp")).collect();
+    g.manual_mana[0] = true;
+    let moves = g.legal_actions();
+    assert!(
+        moves.contains(&Action::TapForMana(swamps[0], 2)),
+        "{{T}}: Add {{B}}"
+    );
+    assert!(
+        moves.contains(&Action::TapForMana(swamps[0], 6)),
+        "{{T}}: Add {{B}}{{B}}{{B}}{{B}}"
+    );
+    let plains = g.permanents(0).find(|&x| g.has_subtype(x, "Plains")).unwrap();
+    assert!(!moves.contains(&Action::TapForMana(plains, 6)));
+    act(&mut g, Action::TapForMana(swamps[0], 2));
+    assert_eq!(g.players[0].pool.len(), 1, "the plain {{B}}");
+    act(&mut g, Action::TapForMana(swamps[1], 6));
+    assert_eq!(g.players[0].pool.len(), 5, "then {{B}}{{B}}{{B}}{{B}}");
+    assert!(g.players[0].pool.iter().all(|m| m.colors[2] && !m.colorless));
+    // Automatic payment can use the four.
+    let auto = |g: &Game| g.mana_sources(0).iter().filter(|s| s.0 == swamps[2]).count();
+    assert_eq!(auto(&g), 4);
 }
 
 #[test]

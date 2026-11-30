@@ -40,6 +40,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
     if kind == "TargetPlayer":
         return "Target yourself" if a == me else "Target opponent"
     if kind == "TapForMana":
+        if b == 6:  # Liliana of the Dark Realms' emblem on a Swamp
+            return f"Tap {c} for {{B}}{{B}}{{B}}{{B}}"
         sym = "WUBRGC"[b] if 0 <= b <= 5 else "C"
         verb = "Sacrifice" if c in SACRIFICE_FOR_MANA else "Tap"
         return f"{verb} {c} for {{{sym}}}"
@@ -194,6 +196,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "ProtectionCardType" and 0 <= value < 7:
             kinds = ("artifacts", "creatures", "enchantments", "instants", "lands", "planeswalkers", "sorceries")
             return f"Protection from {kinds[value]}"
+        if d == "PumpOrShrink" and value in (0, 1):
+            sign = "+" if value == 0 else "\u2212"
+            n = dec.get("n", "X")
+            return f"{card or 'It'} gets {sign}{n}/{sign}{n} until end of turn"
         if d == "Riot" and value in (0, 1):
             return f"{card or 'It'}: riot, " + ("a +1/+1 counter" if value == 0 else "haste")
         if d == "TargetToSource":
@@ -450,7 +456,7 @@ def actions(obs: dict, me: int) -> list[dict]:
         if kind == "TargetPlayer":
             act["player"] = a
         elif kind == "TapForMana":
-            act["color"] = "WUBRGC"[b] if 0 <= b <= 5 else "C"
+            act["color"] = "WUBRGC"[b] if 0 <= b <= 5 else "B" if b == 6 else "C"
         elif kind in ("Mode", "Amount"):
             act["number"] = a
         elif kind == "ActivateX":

@@ -597,3 +597,14 @@ def test_gifts_ungiven_search_and_split():
     split = {"kind": "SplitFoundCards", "owner": 0, "cards": [], "chosen": [], "left": 2, "to_hand": False}
     assert sv._decision_label(split, "Pick", 0, "Opt") == "Put into their graveyard: Opt"
     assert sv._decision_label({**split, "to_hand": True}, "Pick", 0, "Opt") == "Put into their hand: Opt"
+
+
+def test_liliana_of_the_dark_realms_minus_three_chooses_on_resolution():
+    dec = {"kind": "PumpOrShrink", "card": [7, 1], "n": 6}
+    assert label(dec, "Mode", 0) == "Thriving Heath gets +6/+6 until end of turn"
+    assert label(dec, "Mode", 1) == "Thriving Heath gets \u22126/\u22126 until end of turn"
+
+
+def test_liliana_emblem_swamp_mana_label():
+    assert sv._label("TapForMana", ["Swamp"], (), 0, (3, 6, -1)) == "Tap Swamp for {B}{B}{B}{B}"
+    assert sv._label("TapForMana", ["Swamp"], (), 0, (3, 2, -1)) == "Tap Swamp for {B}"

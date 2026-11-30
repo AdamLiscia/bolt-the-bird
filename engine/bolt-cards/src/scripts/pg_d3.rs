@@ -2968,9 +2968,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 loyalty(d, 1, Ability::new(vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]));
-                // The player picks +X/+X or -X/-X by which of the two -3 abilities they activate.
-                loyalty(d, -3, Ability::new(vec![CREATURE], vec![Effect::PumpPerYourSubtype { slot: 0, sub: "Swamp" }]));
-                loyalty(d, -3, Ability::new(vec![CREATURE], vec![Effect::ShrinkPerYourSubtype { slot: 0, sub: "Swamp" }]));
+                // +X/+X or -X/-X is chosen on resolution (Decision::PumpOrShrink).
+                loyalty(d, -3, Ability::new(vec![CREATURE], vec![Effect::PumpOrShrinkPerYourSubtype { slot: 0, sub: "Swamp" }]));
                 loyalty(d, -6, Ability::new(vec![], vec![Effect::Emblem(EmblemKind::SwampsAddFourBlack)]));
             },
         ),

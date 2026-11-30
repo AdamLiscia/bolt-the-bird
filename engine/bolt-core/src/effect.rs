@@ -3468,9 +3468,10 @@ pub enum Effect {
     /// Destroy all artifacts and enchantments; you gain `n` life for each permanent destroyed this
     /// way (Fracturing Gust: 2).
     DestroyAllArtifactsAndEnchantmentsGainPer(i32),
-    /// The creature in `slot` gets -1/-1 until end of turn for each permanent you control with this
-    /// subtype (Liliana of the Dark Realms: Swamps).
-    ShrinkPerYourSubtype {
+    /// The creature in `slot` gets +X/+X or -X/-X until end of turn, X the number of permanents you
+    /// control with this subtype as it resolves (Liliana of the Dark Realms: Swamps). The
+    /// controller chooses on resolution (`Decision::PumpOrShrink`).
+    PumpOrShrinkPerYourSubtype {
         slot: u8,
         sub: &'static str,
     },

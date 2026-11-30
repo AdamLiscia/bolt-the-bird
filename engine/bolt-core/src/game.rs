@@ -1777,6 +1777,9 @@ pub enum Decision {
         left: u8,
         to_hand: bool,
     },
+    /// Liliana of the Dark Realms' -3 as it resolves: `Mode(0)` gives `card` +`n`/+`n` until end of
+    /// turn, `Mode(1)` -`n`/-`n` (`n` counted on resolution).
+    PumpOrShrink { card: ObjId, n: i32 },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -10417,6 +10420,9 @@ impl Game {
                     .collect()
             };
             v.extend(colors.into_iter().map(|c| Action::TapForMana(id, c)));
+            if self.liliana_swamp(p, id) {
+                v.push(Action::TapForMana(id, 6)); // the emblem's "{T}: Add {B}{B}{B}{B}"
+            }
         }
         v
     }
@@ -10439,17 +10445,23 @@ impl Game {
             self.pending = Pending::Priority(p);
             return;
         }
-        let made: Vec<ManaSource> = self
+        let mut made: Vec<ManaSource> = self
             .untapped_sources(p)
             .into_iter()
             .filter(|s| s.0 == id)
             .map(|s| s.1)
             .collect();
+        if self.liliana_swamp(p, id) && c != 6 {
+            // The Swamp's own ability, not the emblem's {B}{B}{B}{B}.
+            made.truncate(made.len().saturating_sub(3));
+        }
         let vivid = self.def_of(id).vivid_mana;
         let counter_mana = self.def_of(id).mana_ext.counter_mana_no_tap;
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
             let one = if vivid {
                 m
+            } else if c == 6 {
+                ManaSource::of(&[crate::Color::Black]) // Liliana's emblem
             } else if c == 5 {
                 ManaSource {
                     colorless: true,
@@ -12092,13 +12104,11 @@ impl Game {
             .filter(|&x| !self.lost_abilities(x))
             .filter_map(|x| self.def_of(x).mana_ext.your_subtype_lands_add)
             .collect();
-        // Liliana of the Dark Realms' emblem: {B}{B}{B} more from each Swamp.
-        let liliana = self
-            .emblems
-            .iter()
-            .filter(|e| e.0 == p && e.1 == EmblemKind::SwampsAddFourBlack)
-            .count();
-        adders.extend(std::iter::repeat_n(("Swamp", crate::Color::Black), 3 * liliana));
+        // Liliana of the Dark Realms' emblem: "{T}: Add {B}{B}{B}{B}" on each Swamp, as three more
+        // {B} for the payer (any number of emblems grant the same four-mana ability).
+        if self.liliana_emblem(p) {
+            adders.extend(std::iter::repeat_n(("Swamp", crate::Color::Black), 3));
+        }
         let dictates = self
             .battlefield
             .iter()
@@ -17535,6 +17545,7 @@ impl Game {
             Decision::DiscardThenIfInstantOrSorcery => hand.iter().copied().map(Action::Pick).collect(),
             Decision::DiscardMayCastFree { .. } => hand.iter().copied().map(Action::Pick).collect(),
             Decision::ChooseCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
+            Decision::PumpOrShrink { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::MoveCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
             Decision::CreatureFromHandAttackingMaxMv { max } => {
                 let mut v: Vec<Action> = self
@@ -19992,6 +20003,20 @@ impl Game {
             (Decision::MoveCounterKind { from, to, .. }, Action::Mode(k)) => {
                 if self.obj(from).zone == Zone::Battlefield && self.obj(to).zone == Zone::Battlefield {
                     self.move_counter_kind(p, from, to, k);
+                }
+            }
+            (Decision::PumpOrShrink { card, n }, Action::Mode(m)) => {
+                if self.obj(card).zone == Zone::Battlefield {
+                    let n = if m == 0 { n } else { -n };
+                    let zcc = self.obj(card).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: card,
+                        zcc,
+                        power: n,
+                        toughness: n,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
                 }
             }
             (Decision::ChooseCounterKind { target, .. }, Action::Mode(k)) => {
@@ -25607,21 +25632,15 @@ impl Game {
                     self.gain_life(item.controller, n * destroyed);
                 }
             }
-            Effect::ShrinkPerYourSubtype { slot, sub } => {
+            Effect::PumpOrShrinkPerYourSubtype { slot, sub } => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     let n = self
                         .permanents(item.controller)
                         .filter(|&x| self.has_subtype(x, sub))
                         .count() as i32;
-                    let zcc = self.obj(c).zcc;
-                    self.until_eot.push(Modifier {
-                        obj: c,
-                        zcc,
-                        power: -n,
-                        toughness: -n,
-                        keywords: Keywords::NONE,
-                        dies: None,
-                    });
+                    if self.obj(c).zone == Zone::Battlefield {
+                        self.ask(item.controller, Decision::PumpOrShrink { card: c, n });
+                    }
                 }
             }
             Effect::PlayersCreaturesLoseAbilitiesBaseEot {
