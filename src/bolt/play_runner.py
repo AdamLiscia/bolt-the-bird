@@ -457,6 +457,13 @@ def _worker(args):
     return out
 
 
+def _versioned(worker, version, args):
+    """run_parallel(net_source=...): the chunk's result, with the version of the weights it was played with."""
+    out = worker(args)
+    out["version"] = version
+    return out
+
+
 def _proc(slot, beats, out_q, worker, key, args, parent):
     """One worker process: plays its chunk, heartbeat in beats[slot], and sends (key, result) back."""
     global _BEAT
@@ -480,7 +487,7 @@ class Stopped(Exception):
 
 
 def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=False, hang_s=None, hang_log=None,
-                 worker=None, stop=None, **kw):  # fmt: skip
+                 worker=None, stop=None, net_source=None, **kw):  # fmt: skip
     """run_games split across spawn worker processes; results in job order. With compact=True the
     workers return recorded steps as bolt.play_data arrays ("arrays") instead of "steps".
 
@@ -488,15 +495,22 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
     never returns, is killed, and its chunk rerun without that game: a timeout with no steps, written to
     hang_log (default BOLT_HANG_LOG) as one JSON line with its decks, seed, seats and pilot settings. A worker
     that dies (the engine's rare memory corruption) has its chunk rerun, up to `retries` times. `stop`, a
-    callable checked about once a second, ends the run early: workers killed, Stopped raised."""
+    callable checked about once a second, ends the run early: workers killed, Stopped raised.
+
+    `net_source` (train_ppo_play --overlap-update; `net` is then unused): a callable returning (version,
+    (config, state dict)), e.g. bolt.play_ppo.WeightBoard.latest, read each time a chunk starts (a rerun
+    too), so chunks started later play with newer weights. The state it returns must never be changed
+    afterwards (WeightBoard publishes copies). Every recorded step then carries the version that played it:
+    "version" in the arrays (compact) or in each step."""
     import collections
+    import functools
     import json
     import queue
 
     worker = worker or _worker
     hang_s = HANG_S if hang_s is None else hang_s
     hang_log = hang_log or HANG_LOG
-    net_state = _state(net)
+    net_state = _state(net) if net_source is None else None
     if kw.get("opp_net") is not None:
         kw["opp_net"] = _state(kw["opp_net"])
     chunk = chunk or max(1, -(-len(jobs) // workers))
@@ -556,7 +570,12 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
                 parts[k],
                 {**kw, "seed": seed + k, "game_offset": k, "compact": compact, "skip": skip[k]},
             )
-            p = ctx.Process(target=_proc, args=(slot, beats, out_q, worker, k, args, os.getpid()), daemon=True)
+            run = worker
+            if net_source is not None:  # the newest published weights, and their version with the result
+                version, state = net_source()
+                args = (state, *args[1:])
+                run = functools.partial(_versioned, worker, version)
+            p = ctx.Process(target=_proc, args=(slot, beats, out_q, run, k, args, os.getpid()), daemon=True)
             p.start()
             running[k] = (p, slot)
         drain(1.0)
@@ -604,6 +623,16 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
                       flush=True)  # fmt: skip
                 log(rec)
     results = [r for k in keys for r in done[k]["results"]]
+    if net_source is not None:
+        import numpy as np
+
+        for k in keys:
+            v = done[k]["version"]
+            if compact:
+                done[k]["arrays"]["version"] = np.full(len(done[k]["arrays"]["action"]), v, dtype=np.int32)
+            else:
+                for st in done[k]["steps"]:
+                    st["version"] = v
     if compact:
         from bolt.play_data import concat
 
