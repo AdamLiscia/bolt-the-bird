@@ -6236,21 +6236,19 @@ impl Game {
                 to = Zone::Exile;
             }
         }
-        if !self.def_of(id).statics.is_empty() {
-            if from == Zone::Battlefield {
-                self.static_sources.retain(|&x| x != id);
-            }
-            if to == Zone::Battlefield {
-                self.static_sources.push(id);
-            }
+        // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
+        // become a copy since it was listed); entering: listed by the face it enters with.
+        if from == Zone::Battlefield {
+            self.static_sources.retain(|&x| x != id);
         }
-        if self.def_of(id).statics.iter().any(|s| s.lose_abilities) {
-            if from == Zone::Battlefield {
-                self.ability_loss_sources -= 1;
-            }
-            if to == Zone::Battlefield {
-                self.ability_loss_sources += 1;
-            }
+        if to == Zone::Battlefield
+            && !self.def_of(id).statics.is_empty()
+            && !self.static_sources.contains(&id)
+        {
+            self.static_sources.push(id);
+        }
+        if from == Zone::Battlefield || to == Zone::Battlefield {
+            self.recount_ability_loss();
         }
         if from == Zone::Battlefield {
             let p = self.power(id);
@@ -11562,6 +11560,7 @@ impl Game {
             let cost = d.morph.unwrap_or(d.cost);
             self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
             self.obj_mut(id).face_down = false;
+            self.resync_static_source(id);
             self.turned_face_up(id);
             self.passes = 0;
             self.give_priority(p);
@@ -13981,6 +13980,30 @@ impl Game {
             o.printed_def = Some(o.def);
         }
         o.def = of;
+        self.resync_static_source(id); // the copied statics (CR 707.2)
+    }
+
+    /// `id` changed face in place (transformed, turned face up, became or stopped being a copy):
+    /// list it in `static_sources` exactly when it's on the battlefield with statics, and recount
+    /// the ability-loss sources (`check_invariants` checks both).
+    pub(crate) fn resync_static_source(&mut self, id: ObjId) {
+        let listed = self.static_sources.contains(&id);
+        let wanted = self.obj(id).zone == Zone::Battlefield && !self.def_of(id).statics.is_empty();
+        if listed && !wanted {
+            self.static_sources.retain(|&x| x != id);
+        } else if wanted && !listed {
+            self.static_sources.push(id);
+        }
+        self.recount_ability_loss();
+    }
+
+    /// `ability_loss_sources`: the listed static sources with a "loses all abilities" static.
+    fn recount_ability_loss(&mut self) {
+        self.ability_loss_sources = self
+            .static_sources
+            .iter()
+            .filter(|&&x| self.def_of(x).statics.iter().any(|s| s.lose_abilities))
+            .count() as u32;
     }
 
     /// Graveyard cards delve could exile for `card` (Teval: "Spells you cast have delve").
@@ -17984,6 +18007,7 @@ impl Game {
         }
         if let (Decision::ChooseLandFace { card }, Action::Mode(m)) = (&d, a) {
             self.obj_mut(*card).transformed = m == 1;
+            self.resync_static_source(*card);
             self.give_priority(p);
             return;
         }
@@ -19424,6 +19448,7 @@ impl Game {
             }
             (Decision::TurnFaceUp, Action::Pick(c)) => {
                 self.obj_mut(c).face_down = false;
+                self.resync_static_source(c);
                 self.turned_face_up(c);
             }
             (Decision::TurnFaceUp, _) => {}
@@ -22370,6 +22395,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {
                     let o = self.obj_mut(src);
                     o.transformed = !o.transformed;
+                    self.resync_static_source(src); // the other face's statics (CR 712.9)
                 }
             }
             Effect::ReturnSelfTappedTransformed => {
@@ -28930,6 +28956,7 @@ impl Game {
                         let o = self.obj_mut(src);
                         o.kind_counters -= 3;
                         o.transformed = true;
+                        self.resync_static_source(src);
                         for _ in 0..3 {
                             self.create_token(item.controller, def);
                         }
@@ -31621,6 +31648,7 @@ impl Game {
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 self.obj_mut(id).def = before;
+                self.resync_static_source(id);
                 if self.obj(id).printed_def == Some(before) {
                     self.obj_mut(id).printed_def = None;
                 }

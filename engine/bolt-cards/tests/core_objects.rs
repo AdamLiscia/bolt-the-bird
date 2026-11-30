@@ -3049,3 +3049,35 @@ fn explore_the_vastlands_lets_each_player_take_a_land_and_a_spell() {
     assert_eq!((g.players[0].life, g.players[1].life), (l0 + 3, l1 + 3));
     assert_eq!(g.obj(wa).zone, Zone::Graveyard);
 }
+
+// ---- Batch 37: static sources follow a face changed in place ----
+
+#[test]
+fn a_permanent_that_becomes_a_copy_of_a_lord_applies_its_static() {
+    // CR 707.2: Mirage Mirror as a copy of Morcant's Loyalist has "Other Elves you control get
+    // +1/+1" (its statics are listed when the copy begins, and dropped when it ends).
+    let mut g = table();
+    let mirror = put(&mut g, 0, "Mirage Mirror");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let loyalist = put(&mut g, 1, "Morcant's Loyalist");
+    assert_eq!(g.power(elves), 1);
+    act(&mut g, Action::Activate(mirror, 0));
+    resolve_all(&mut g, &[Action::Target(obj(loyalist))]);
+    assert_eq!(g.power(elves), 2, "the copy's lord static");
+    assert!(g.static_sources.contains(&mirror));
+    let turn = g.turn;
+    while g.turn == turn {
+        let legal = g.legal_actions();
+        let a = [Action::PassPriority, Action::FinishAttacks, Action::FinishBlocks]
+            .into_iter()
+            .find(|a| legal.contains(a))
+            .unwrap_or(legal[0]);
+        act(&mut g, a);
+    }
+    assert_eq!(g.def_of(mirror).name, "Mirage Mirror");
+    assert_eq!(g.power(elves), 1, "the copy ended");
+    assert!(
+        !g.static_sources.contains(&mirror),
+        "Mirage Mirror has no statics of its own"
+    );
+}

@@ -1483,3 +1483,22 @@ Cards (4): Liberator, Urza's Battlethopter; Ugin's Labyrinth; Scorched Ruins; Wa
 the Vastlands. The front is `UnlessOpponentPays(2)` (the caster decides), then `MayContinue` (you), then
 `CopySpellNewTargets` on that spell. Tests in core_objects (135).
 This finishes the Zhulodok half the merger gave lane C (Forsaken Monument is the desktop's).
+
+## Batch 37 (2026-11-29): the TransformSelf / `static_sources` refresh
+
+`Game::static_sources` (and the `ability_loss_sources` count) were kept only by `add_card` and `move_to`,
+by the face a permanent showed at that moment. A face changed in place left them stale. Cases: a
+transform (`TransformSelf`, `LandmarkTransformTreasures`, `ChooseLandFace`), turning face up (both
+paths), becoming a copy (`become_copy`, so Mirage Mirror, Mycosynth Gardens, Thespian's Stage) and a copy
+ending at cleanup. A permanent whose new face has statics didn't apply them. One whose old face had them
+stayed listed, and could be listed twice if it later came back. `check_invariants` flagged both.
+- `Game::resync_static_source(id)` lists `id` exactly when it's on the battlefield with statics and
+  recounts `ability_loss_sources` from the list (`recount_ability_loss`). It's called at each in-place
+  face change above, and at the end of `become_copy`.
+- `move_to` drops a permanent leaving the battlefield whatever face it shows now, lists one entering by
+  the face it enters with (never twice), and recounts.
+Test in core_objects (136): Mirage Mirror as a copy of Morcant's Loyalist pumps your Elves, and the
+pump ends with the copy. No scripted transforming card today has statics on only one face, so this guards
+future scripts. Bloodline Keeper // Lord of Lineage would be the end-to-end case. It needs an "only if you
+control five or more Vampires" activation gate and a 2/2 flying Vampire token. It's not claimed, pending
+the merger.
