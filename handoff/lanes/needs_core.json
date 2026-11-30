@@ -8475,6 +8475,42 @@
    "theme": "effects",
    "owner": "d3",
    "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes)"
+  },
+  {
+   "card": "The Scarab God",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 57 (Effect::OpponentsLoseAndScryPerYourSubtype, ExileSlotTokenCopyBlackZombie4, ReturnSelfFromGraveyardToHandAtNextEnd, BlinkSlotToOwner, CountersSlotMoreIfSubtype, TokenCopyOfGraveyardCardArtifact (Object::also_artifact), TokenCopyOfSlotOnceEachTurn; constellation triggers fill a triggering slot)"
+  },
+  {
+   "card": "Emiel the Blessed",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 57 (Effect::OpponentsLoseAndScryPerYourSubtype, ExileSlotTokenCopyBlackZombie4, ReturnSelfFromGraveyardToHandAtNextEnd, BlinkSlotToOwner, CountersSlotMoreIfSubtype, TokenCopyOfGraveyardCardArtifact (Object::also_artifact), TokenCopyOfSlotOnceEachTurn; constellation triggers fill a triggering slot)"
+  },
+  {
+   "card": "Feldon of the Third Path",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 57 (Effect::OpponentsLoseAndScryPerYourSubtype, ExileSlotTokenCopyBlackZombie4, ReturnSelfFromGraveyardToHandAtNextEnd, BlinkSlotToOwner, CountersSlotMoreIfSubtype, TokenCopyOfGraveyardCardArtifact (Object::also_artifact), TokenCopyOfSlotOnceEachTurn; constellation triggers fill a triggering slot)"
+  },
+  {
+   "card": "Ondu Spiritdancer",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 57 (Effect::OpponentsLoseAndScryPerYourSubtype, ExileSlotTokenCopyBlackZombie4, ReturnSelfFromGraveyardToHandAtNextEnd, BlinkSlotToOwner, CountersSlotMoreIfSubtype, TokenCopyOfGraveyardCardArtifact (Object::also_artifact), TokenCopyOfSlotOnceEachTurn; constellation triggers fill a triggering slot)"
   }
  ]
 }

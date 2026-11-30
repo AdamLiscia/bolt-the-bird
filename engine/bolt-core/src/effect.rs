@@ -3438,6 +3438,33 @@ pub enum Effect {
         picks: u8,
         picked_to_hand: bool,
     },
+    /// Each opponent loses X life and you scry X, X the permanents you control with this subtype
+    /// (The Scarab God: Zombies).
+    OpponentsLoseAndScryPerYourSubtype(&'static str),
+    /// Exile the graveyard card in `slot`; create a token that's a copy of it, except it's a 4/4
+    /// black Zombie (its only creature type) (The Scarab God).
+    ExileSlotTokenCopyBlackZombie4(u8),
+    /// The source, now in a graveyard (its dies trigger), returns to its owner's hand at the
+    /// beginning of the next end step (The Scarab God), through `Game::return_to_hand_at_end`.
+    ReturnSelfFromGraveyardToHandAtNextEnd,
+    /// Exile the creature in `slot`, then return it to the battlefield under its owner's control
+    /// (Emiel the Blessed).
+    BlinkSlotToOwner(u8),
+    /// Put `n` +1/+1 counters on the creature in `slot`, or `subtype_n` instead if it has
+    /// `subtype` (Emiel the Blessed: 1, or 2 on a Unicorn).
+    CountersSlotMoreIfSubtype {
+        slot: u8,
+        n: i32,
+        subtype: &'static str,
+        subtype_n: i32,
+    },
+    /// A token copy of the creature card in `slot` (in a graveyard), except it's an artifact in
+    /// addition (`Object::also_artifact`); the copies are the `last_created`, so `GrantCreated` and
+    /// `SacrificeCreatedAtEnd` can follow (Feldon of the Third Path).
+    TokenCopyOfGraveyardCardArtifact(u8),
+    /// A token copy of the permanent in `slot`, only once each turn for the source
+    /// (`Object::once_each_turn`; Ondu Spiritdancer: "Do this only once each turn").
+    TokenCopyOfSlotOnceEachTurn(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
