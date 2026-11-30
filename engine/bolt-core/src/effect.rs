@@ -1591,7 +1591,8 @@ pub enum Effect {
     Hideaway(u8),
     /// You may play the source's hideaway card without paying its mana cost this turn, if `cond`
     /// holds: 0, creatures you control have total power 10 or greater (Mosswort Bridge); 1, an
-    /// opponent was dealt 7 or more damage this turn (Spinerock Knoll).
+    /// opponent was dealt 7 or more damage this turn (Spinerock Knoll); 2, you attacked with three
+    /// or more creatures this turn (Windbrisk Heights).
     PlayHideaway(u8),
     /// Wand of Wonder: roll a d20 (X: 1 for 1–9, 2 for 10–19, 3 for 20); each opponent exiles
     /// cards from the top until an instant or sorcery card, then shuffles the rest in; you may cast
@@ -3415,6 +3416,10 @@ pub enum Effect {
     /// (Ragavan; 1v1, the damaged player is the opponent): `Object::playable` this turn, with
     /// `playable_cast_only` (a land can't be played).
     ExileTopOfDamagedCastThisTurn,
+    /// Add mana of this color equal to the mana value of the card in the item's `extra` (the
+    /// activation's victim, with `Activated::victim_in_extra`) (Soldevi Adnate, Illuminor Szeras:
+    /// "Add an amount of {B} equal to the sacrificed creature's mana value").
+    AddManaExtraMv(crate::Color),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

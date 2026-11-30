@@ -3028,6 +3028,62 @@ pub fn script(name: &str) -> Option<Script> {
                 });
             },
         ),
+        // ---- Saskia the Unyielding (RuricMo) ----
+        "Windbrisk Heights" => s(
+            &[
+                "Hideaway 4",
+                "This land enters tapped.",
+                "{T}: Add {W}.",
+                "{W}, {T}: You may play the exiled card without paying its mana cost if you attacked with three or more creatures this turn.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Hideaway(4)]);
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White]));
+                activated(d, "{W}", true, vec![], vec![Effect::PlayHideaway(2)]);
+            },
+        ),
+        "Blade of Selves" => s(
+            &[
+                "Equipped creature has myriad.",
+                "Equip {4}",
+            ],
+            |d, _| {
+                // Myriad (CR 702.116) copies for each opponent other than the defending player:
+                // none in a 1v1 game, so it does nothing here.
+                equip(d, "{4}");
+            },
+        ),
+        // ---- Kokusho, the Evening Star (Grande) ----
+        "Vampiric Rites" => s(&["{1}{B}, Sacrifice a creature: You gain 1 life and draw a card."], |d, _| {
+            let n = activated(d, "{1}{B}", false, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, draw(1)]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        "Strands of Night" => s(
+            &["{B}{B}, Pay 2 life, Sacrifice a Swamp: Return target creature card from your graveyard to the battlefield."],
+            |d, _| {
+                let n = activated(d, "{B}{B}", false, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
+                d.activated[n].life = 2;
+                d.activated[n].sacrifice_subtype = Some("Swamp");
+            },
+        ),
+        "Soldevi Adnate" => s(
+            &["{T}, Sacrifice a black or artifact creature: Add an amount of {B} equal to the sacrificed creature's mana value."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaExtraMv(Color::Black)]);
+                d.activated[n].sacrifice_creature = true;
+                d.activated[n].sacrifice_creature_color_or_artifact = Some(2);
+                d.activated[n].victim_in_extra = true;
+            },
+        ),
+        "Illuminor Szeras" => s(
+            &["Secrets of the Soul — {T}, Sacrifice another creature: Add an amount of {B} equal to the sacrificed creature's mana value."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaExtraMv(Color::Black)]);
+                d.activated[n].sacrifice_other_creature = true;
+                d.activated[n].victim_in_extra = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -3380,4 +3436,12 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Ghost Quarter",
     "Voyaging Satyr",
     "Krosan Restorer",
+    // Saskia the Unyielding (RuricMo)
+    "Windbrisk Heights",
+    "Blade of Selves",
+    // Kokusho, the Evening Star (Grande)
+    "Vampiric Rites",
+    "Strands of Night",
+    "Soldevi Adnate",
+    "Illuminor Szeras",
 ];

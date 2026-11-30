@@ -11197,6 +11197,8 @@ impl Game {
                 | Effect::AddManaOneColor(_)
                 | Effect::AddManaOneColorPerChosenType
                 | Effect::AddCreatureSpellOrAbilityMana(..)
+                // d1: Soldevi Adnate, Illuminor Szeras.
+                | Effect::AddManaExtraMv(_)
         )
     }
 
@@ -11650,6 +11652,11 @@ impl Game {
                     v.extend(
                         self.creatures(p)
                             .filter(|&c| !self.cant_be_sacrificed(c))
+                            .filter(|&c| {
+                                a.sacrifice_creature_color_or_artifact.is_none_or(|k| {
+                                    self.colors_of(c)[k as usize] || self.types_of(c).artifact
+                                })
+                            })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if a.sacrifice_artifact_or_creature {
@@ -23360,6 +23367,8 @@ impl Game {
                 let p = item.controller;
                 let ok = match cond {
                     0 => self.creatures(p).map(|c| self.power(c).max(0)).sum::<i32>() >= 10,
+                    // Windbrisk Heights: "if you attacked with three or more creatures this turn".
+                    2 => p == self.active && self.attacked_creatures_this_turn.len() >= 3,
                     _ => {
                         let q = opponent(p);
                         let (t, total) = self.damage_to_player_turn[q];
@@ -27595,6 +27604,12 @@ impl Game {
                 self.players[p]
                     .pool
                     .extend(std::iter::repeat_n(ManaSource::of(&[color]), n));
+            }
+            Effect::AddManaExtraMv(color) => {
+                let n = item.extra.map_or(0, |x| self.def_of(x).cost.mana_value());
+                self.players[item.controller]
+                    .pool
+                    .extend(std::iter::repeat_n(ManaSource::of(&[color]), n as usize));
             }
             Effect::AddManaSourcePower(color) => {
                 let n = if self.obj(src).zone == Zone::Battlefield {

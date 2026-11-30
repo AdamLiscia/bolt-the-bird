@@ -6393,3 +6393,121 @@ fn krosan_restorer_untaps_one_land_or_three_with_threshold() {
     activate(&mut g, kr, 0, &[obj(forest)]);
     assert!(!g.obj(forest).tapped);
 }
+
+// ---- Saskia the Unyielding (RuricMo) ----
+
+#[test]
+fn windbrisk_heights_plays_its_card_after_three_attackers() {
+    let mut g = table();
+    let hidden = g.add_card(0, cid("Night's Whisper"), Zone::Library);
+    let wh = hand(&mut g, 0, "Windbrisk Heights");
+    act(&mut g, Action::PlayLand(wh));
+    resolve_all(&mut g, &[Action::Pick(hidden)]);
+    assert!(g.obj(wh).tapped);
+    assert_eq!(g.obj(hidden).zone, Zone::Exile);
+    g.objects[wh.0 as usize].tapped = false;
+    assert_eq!(makes(&g, wh), ([true, false, false, false, false], false));
+    activate(&mut g, wh, 0, &[]);
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(hidden)),
+        "no attack yet"
+    );
+    g.objects[wh.0 as usize].tapped = false;
+    for name in ["Fyndhorn Elves", "Blood Artist", "Viscera Seer"] {
+        let c = put(&mut g, 0, name);
+        g.attacked_creatures_this_turn.push(c);
+    }
+    activate(&mut g, wh, 0, &[]);
+    assert!(g.legal_actions().contains(&Action::Cast(hidden)));
+    let hand_before = g.players[0].hand.len();
+    play(&mut g, hidden, false, &[], &[]);
+    assert_eq!(
+        g.players[0].hand.len(),
+        hand_before + 2,
+        "free: Night's Whisper drew two"
+    );
+}
+
+#[test]
+fn blade_of_selves_equips_for_four_and_myriad_does_nothing_in_1v1() {
+    let mut g = table();
+    let blade = put(&mut g, 0, "Blade of Selves");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    assert_eq!(g.def_of(blade).activated.len(), 1);
+    activate(&mut g, blade, 0, &[obj(elf)]);
+    assert_eq!(g.obj(blade).attached_to.map(|a| a.0), Some(elf));
+    assert_eq!((g.power(elf), g.toughness(elf)), (1, 1));
+}
+
+// ---- Kokusho, the Evening Star (Grande) ----
+
+#[test]
+fn vampiric_rites_sacrifices_a_creature_to_gain_one_and_draw() {
+    let mut g = table();
+    let rites = put(&mut g, 0, "Vampiric Rites");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let (life, hand) = (g.players[0].life, g.players[0].hand.len());
+    act(&mut g, Action::ActivateWith(rites, 0, elf));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!((g.players[0].life, g.players[0].hand.len()), (life + 1, hand + 1));
+}
+
+#[test]
+fn strands_of_night_sacrifices_a_swamp_and_pays_two_life_to_reanimate() {
+    let mut g = table();
+    let strands = put(&mut g, 0, "Strands of Night");
+    let dead = g.add_card(0, cid("Blood Artist"), Zone::Graveyard);
+    let swamp = named(&g, 0, "Swamp");
+    let plains = named(&g, 0, "Plains");
+    assert!(
+        !g.legal_actions()
+            .contains(&Action::ActivateWith(strands, 0, plains)),
+        "a Swamp only"
+    );
+    let life = g.players[0].life;
+    act(&mut g, Action::ActivateWith(strands, 0, swamp));
+    act(&mut g, Action::Target(obj(dead)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(swamp).zone, Zone::Graveyard);
+    assert_eq!(g.obj(dead).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].life, life - 2);
+}
+
+fn black_in_pool(g: &Game) -> usize {
+    g.players[0].pool.iter().filter(|m| m.colors[2]).count()
+}
+
+#[test]
+fn soldevi_adnate_sacrifices_a_black_or_artifact_creature_for_its_mana_value_in_black() {
+    let mut g = table();
+    let adnate = put(&mut g, 0, "Soldevi Adnate");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let myr = put(&mut g, 0, "Palladium Myr");
+    let artist = put(&mut g, 0, "Blood Artist");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::ActivateWith(adnate, 0, elf)),
+        "green, not an artifact"
+    );
+    assert!(legal.contains(&Action::ActivateWith(adnate, 0, artist)));
+    act(&mut g, Action::ActivateWith(adnate, 0, myr));
+    assert_eq!(g.obj(myr).zone, Zone::Graveyard);
+    assert_eq!(black_in_pool(&g), 3, "Palladium Myr's mana value");
+    assert!(g.obj(adnate).tapped);
+}
+
+#[test]
+fn illuminor_szeras_sacrifices_another_creature_for_its_mana_value_in_black() {
+    let mut g = table();
+    let szeras = put(&mut g, 0, "Illuminor Szeras");
+    let artist = put(&mut g, 0, "Blood Artist");
+    assert!(
+        !g.legal_actions()
+            .contains(&Action::ActivateWith(szeras, 0, szeras)),
+        "another"
+    );
+    act(&mut g, Action::ActivateWith(szeras, 0, artist));
+    assert_eq!(g.obj(artist).zone, Zone::Graveyard);
+    assert_eq!(black_in_pool(&g), 2);
+}

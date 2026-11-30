@@ -460,6 +460,9 @@ pub struct Activated {
     /// "Activate only if an opponent has N or more poison counters." (Glistening Sphere's
     /// corrupted: 3; 1v1, the opponent)
     pub opponent_min_poison: u8,
+    /// With `sacrifice_creature`: only a creature of this color (WUBRG index) or an artifact
+    /// creature (Soldevi Adnate: "Sacrifice a black or artifact creature").
+    pub sacrifice_creature_color_or_artifact: Option<u8>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
