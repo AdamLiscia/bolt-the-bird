@@ -1410,3 +1410,16 @@ Teferi (twice-each-turn loyalty, the merger's timing), The Scarab God (a 4/4 bla
 the dies-return), Avacyn (a delayed return per dying creature, d2), Emiel (a pay-{G/W} enters trigger),
 Feldon (a token copy of a graveyard card), Ondu Spiritdancer, Containment Construct (discard trigger, d2),
 Echocasting Symposium (Lesson paradigm), Moria Marauder (Goblin/Orc damage trigger, d2).
+
+## Batch 34 (2026-11-29, tarkir-c2 on f4fd761): See Double (Time's Ral)
+
+- `Effect::CopyTargetSpell(slot)` (zones.rs `copy_any_target_spell`): the spell in `slot`, whoever
+  controls it; the copy is yours (CR 707.10) and goes through `pending_copies`, so you choose its new
+  targets and a permanent spell's copy becomes a token (CR 707.10f), as Lithoform's do.
+- `ZonesExt::cant_be_copied`: a `SpellCopy` of such a card is dropped as `pending_copies` drains
+  (one check at the top of that loop, so every copy path is covered).
+- `ZonesExt::last_mode_needs_opponent_graveyard` (8): the "both" mode is offered at casting only while an
+  opponent has that many cards in their graveyard (`opponent_graveyard_allows_both`, one filter next to
+  Will of the Abzan's commander check).
+- Script in pg_c.rs (reminder text is not a script line). Tests in core_objects (121): an opponent's Bolt
+  copied and aimed back, both modes gated on eight cards, and Lithoform Engine's copy of it dropped.

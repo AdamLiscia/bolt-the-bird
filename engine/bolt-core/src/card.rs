@@ -2622,6 +2622,12 @@ pub struct ZonesExt {
     /// `copy_equipment_only` an Equipment only (Masterwork of Ingenuity).
     pub copy_artifact_only: bool,
     pub copy_equipment_only: bool,
+    /// "This spell can't be copied." (See Double): a copy of it is never put on the stack
+    /// (CR 707.10).
+    pub cant_be_copied: bool,
+    /// "Choose one. If an opponent has `n` or more cards in their graveyard, you may choose both
+    /// instead." (See Double: 8): the last mode (both) is offered only then, checked as it's cast.
+    pub last_mode_needs_opponent_graveyard: u8,
 }
 
 impl Keywords {

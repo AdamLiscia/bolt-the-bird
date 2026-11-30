@@ -2715,3 +2715,71 @@ fn mirage_mirror_becomes_a_copy_until_end_of_turn() {
     }
     assert_eq!(g.def_of(mirror).name, "Mirage Mirror");
 }
+
+// ---- See Double (Time's Ral) ----
+
+#[test]
+fn see_double_copies_an_opponents_spell_under_your_control() {
+    // CR 707.10: the copy is controlled by See Double's controller, who chooses its new target.
+    let mut g = table();
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul");
+    let sd = hand(&mut g, 0, "See Double");
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(ghoul));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::PassPriority);
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    act(&mut g, Action::CastModal(sd, 0));
+    act(&mut g, Action::Target(obj(bolt)));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, l1 - 3, "the copy, aimed at the opponent");
+    assert_eq!(g.players[0].life, l0 - 3, "the original");
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield);
+}
+
+#[test]
+fn see_double_chooses_both_only_with_eight_in_an_opponents_graveyard() {
+    let mut g = table();
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    let sd = hand(&mut g, 0, "See Double");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(g.legal_actions().contains(&Action::CastModal(sd, 1)));
+    assert!(
+        !g.legal_actions().contains(&Action::CastModal(sd, 2)),
+        "seven or fewer cards in the opponent's graveyard"
+    );
+    for _ in 0..8 {
+        g.add_card(1, cid("Plains"), Zone::Graveyard);
+    }
+    assert!(g.legal_actions().contains(&Action::CastModal(sd, 2)));
+    let life = g.players[1].life;
+    act(&mut g, Action::CastModal(sd, 2));
+    act(&mut g, Action::Target(obj(bolt)));
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, life - 6, "the bolt and its copy");
+    assert_eq!(
+        tokens(&g, 0, "Hungry Ghoul").len(),
+        1,
+        "a token copy of their creature"
+    );
+}
+
+#[test]
+fn see_double_cant_be_copied() {
+    // "This spell can't be copied." Lithoform Engine's copy of it never reaches the stack.
+    let mut g = table();
+    let engine = put(&mut g, 0, "Lithoform Engine");
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    let sd = hand(&mut g, 0, "See Double");
+    act(&mut g, Action::CastModal(sd, 1));
+    act(&mut g, Action::Target(obj(ghoul)));
+    act(&mut g, Action::Activate(engine, 1));
+    act(&mut g, Action::Target(obj(sd)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Hungry Ghoul").len(), 1, "one token, no copy");
+}
