@@ -255,6 +255,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ImprintNonartifactNonland": "Exile (imprint):", "DiscardLandOrGraveyard": "Discard (it stays):"}.get(d)  # fmt: skip
         verb = verb or {"SacrificeCreaturesForCost": "Sacrifice (for the cost):"}.get(d)
         verb = verb or {"TapNamedForCost": "Tap (for the cost):"}.get(d)
+        verb = verb or {"SacrificeLandToCopy": "Sacrifice (and copy the spell):"}.get(d)
+        verb = verb or {"ExhumePick": "Put onto the battlefield:"}.get(d)
+        verb = verb or {"SacrificeNontokenEnchantment": "Sacrifice"}.get(d)
+        if d == "KeepOne":
+            verb = "Keep (the rest return to hand):" if dec.get("bounce") else "Keep (sacrifice the rest):"
+        verb = verb or {"SearchDifferentNames": "Find (a different name):"}.get(d)
+        if d == "SplitFoundCards":
+            verb = "Put into their hand:" if dec.get("to_hand") else "Put into their graveyard:"
         if d == "IterationPick":
             verb = "Put into your hand:" if dec.get("to_hand") else "Put on the bottom:"
         verb = verb or {"ChooseRingBearer": "Choose as your Ring-bearer:"}.get(d)
@@ -384,6 +392,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["ReturnSharingType"] = "Return nothing"
     d3_no["ReanimateTotalManaValue"] = "Done choosing"
     d3_no["ExileThreeForFood"] = "Don't exile (no more Food)"
+    d3_no["SacrificeLandToCopy"] = "Don't sacrifice (no copy)"
+    d3_no["SearchDifferentNames"] = "Done searching"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

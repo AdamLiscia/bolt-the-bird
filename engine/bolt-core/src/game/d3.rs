@@ -1,0 +1,655 @@
+//! d3's engine helpers (effects and statics): Station (Hearthhull, the Worldseed) and Chain of
+//! Vapor's land-for-a-copy.
+
+use super::*;
+
+impl Game {
+    /// Station (CR 702.184): `id` is a Spacecraft on the battlefield with at least its
+    /// `CardDef::station_creature_at` charge counters, so it's an artifact creature.
+    pub(super) fn station_is_creature(&self, id: ObjId) -> bool {
+        let n = self.def_of(id).station_creature_at;
+        let o = self.obj(id);
+        n > 0 && o.zone == Zone::Battlefield && o.kind_counters >= n as i32
+    }
+
+    /// Chain of Vapor: the permanent in `slot` goes to its owner's hand; then its controller (as it
+    /// left) may sacrifice a land to copy the spell (`Decision::SacrificeLandToCopy`).
+    pub(super) fn bounce_then_may_sacrifice_land_to_copy(
+        &mut self,
+        item: &StackItem,
+        legal: &[bool],
+        slot: u8,
+    ) {
+        let Some(id) = Game::slot_object(item, legal, slot) else {
+            return;
+        };
+        let q = self.obj(id).controller;
+        self.move_to(id, Zone::Hand);
+        if !self.sacrifice_land_to_copy_actions(q).is_empty() {
+            self.ask(q, Decision::SacrificeLandToCopy { source: item.source });
+        }
+    }
+
+    /// `Decision::SacrificeLandToCopy`'s answers: each land `p` could sacrifice, then `No` (empty
+    /// when there's none).
+    pub(super) fn sacrifice_land_to_copy_actions(&self, p: PlayerId) -> Vec<Action> {
+        let mut v: Vec<Action> = self
+            .permanents(p)
+            .filter(|&x| self.types_of(x).land && !self.cant_be_sacrificed(x))
+            .map(Action::Pick)
+            .collect();
+        if !v.is_empty() {
+            v.push(Action::No);
+        }
+        v
+    }
+
+    /// `p` answered `Decision::SacrificeLandToCopy`: on `Pick(land)` the land is sacrificed and `p`
+    /// copies the resolving spell; the copy goes on the stack after it, `p` choosing its new
+    /// target (`pending_copies`).
+    pub(super) fn sacrifice_land_to_copy(&mut self, p: PlayerId, a: Action) {
+        let Action::Pick(c) = a else {
+            return;
+        };
+        self.move_to(c, Zone::Graveyard);
+        self.sacrificed(c, p);
+        let Some(item) = self.resolving.as_ref().map(|r| r.item.clone()) else {
+            return;
+        };
+        let card = item.source;
+        self.pending_copies.push(StackItem {
+            kind: StackKind::SpellCopy,
+            controller: p,
+            ..item
+        });
+        self.copied_or_cast_instant_sorcery(p, card);
+    }
+
+    /// Whirlwind Denial: asks about the next opponent spell or ability on the stack (top down) and
+    /// re-queues itself for the one after. A countered item leaves the stack, so the next is at the
+    /// same position; a paid (or uncounterable) one stays, so the next is one further down.
+    pub(super) fn counter_opponent_items_unless_pay(
+        &mut self,
+        item: &StackItem,
+        generic: u8,
+        at: u8,
+        len: u8,
+    ) {
+        let me = item.controller;
+        let theirs: Vec<(ObjId, PlayerId, bool)> = self
+            .items
+            .iter()
+            .rev()
+            .filter(|i| i.controller != me)
+            .map(|i| (i.source, i.controller, i.kind == StackKind::Spell))
+            .collect();
+        let at = if len == 0 {
+            0
+        } else if theirs.len() == len as usize {
+            at + 1
+        } else {
+            at
+        };
+        let Some(&(id, payer, spell)) = theirs.get(at as usize) else {
+            return;
+        };
+        let next = Effect::CounterOpponentItemsUnlessPay {
+            generic,
+            at,
+            len: theirs.len().min(u8::MAX as usize) as u8,
+        };
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining.push_front(next);
+        }
+        if spell && self.uncounterable(id) {
+            return; // it stays; the next call moves on
+        }
+        let cost = ManaCost {
+            generic,
+            ..ManaCost::default()
+        };
+        self.ask(payer, Decision::PayOrCountered { cost, against: id });
+    }
+
+    /// Saw in Half: destroy; if it died (it's in a graveyard), its controller creates two token
+    /// copies of it whose base power and toughness are half its power and toughness, rounded up.
+    pub(super) fn destroy_then_two_half_copies(&mut self, item: &StackItem, legal: &[bool], slot: u8) {
+        let Some(id) = Game::slot_object(item, legal, slot) else {
+            return;
+        };
+        let (p, def) = (self.obj(id).controller, self.obj(id).def);
+        let (power, toughness) = (self.power(id), self.toughness(id));
+        let copy = self.obj(id).copy_token || !self.defs[def].token;
+        self.destroy(id);
+        if self.obj(id).zone != Zone::Graveyard {
+            return; // it didn't die (indestructible, regenerated, or moved elsewhere)
+        }
+        let half = |x: i32| (x + 1).div_euclid(2);
+        self.last_created.clear();
+        for _ in 0..2 {
+            for _ in 0..self.token_doubling(p) {
+                let t = self.add_card(p, def, Zone::Hand);
+                let o = self.obj_mut(t);
+                o.copy_token = copy;
+                o.copy_base_pt = Some((half(power), half(toughness)));
+                self.move_to(t, Zone::Battlefield);
+                self.last_created.push(t);
+            }
+        }
+    }
+
+    /// Captivating Vampire: gain control of the creature in `slot` for good; it becomes `subs` in
+    /// addition to its other creature types (a lasting `TypeChange`).
+    pub(super) fn gain_control_becomes_subtypes(
+        &mut self,
+        item: &StackItem,
+        legal: &[bool],
+        slot: u8,
+        subs: &'static [&'static str],
+    ) {
+        let Some(id) = Game::slot_object(item, legal, slot) else {
+            return;
+        };
+        let (me, turn) = (item.controller, self.turn);
+        if self.obj(id).controller != me {
+            let o = self.obj_mut(id);
+            o.controller = me;
+            o.since_turn = turn; // CR 302.6
+        }
+        self.add_type_change(
+            id,
+            TypeChange {
+                turn: u32::MAX,
+                subtypes: subs,
+                ..TypeChange::default()
+            },
+        );
+    }
+
+    /// Rakdos Charm: each creature deals `n` damage to its controller.
+    pub(super) fn each_creature_damages_its_controller(&mut self, n: u8) {
+        let all: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&c| self.types_of(c).creature)
+            .collect();
+        for c in all {
+            let p = self.obj(c).controller;
+            self.deal_damage(c, Target::Player(p), n as i32);
+        }
+    }
+
+    /// `Decision::ExhumePick`'s answers: the creature cards in `p`'s graveyard.
+    pub(super) fn exhume_actions(&self, p: PlayerId) -> Vec<Action> {
+        self.players[p]
+            .graveyard
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).types.creature)
+            .map(Action::Pick)
+            .collect()
+    }
+
+    /// Exhume: ask the next player with a creature card in their graveyard (`left` 2: `me`, 1: the
+    /// opponent); when nobody is left, the chosen cards enter together under their owners' control.
+    pub(super) fn exhume(&mut self, me: PlayerId, chosen: Vec<ObjId>, left: u8) {
+        let mut left = left;
+        while left > 0 {
+            let p = if left == 2 { me } else { opponent(me) };
+            if !self.exhume_actions(p).is_empty() {
+                self.ask(p, Decision::ExhumePick { me, chosen, left });
+                return;
+            }
+            left -= 1;
+        }
+        for c in chosen {
+            if self.obj(c).zone == Zone::Graveyard {
+                self.move_to(c, Zone::Battlefield);
+                let owner = self.obj(c).owner;
+                self.obj_mut(c).controller = owner;
+            }
+        }
+    }
+
+    /// Living Death, for both players (you first): exile the graveyards' creature cards, sacrifice
+    /// every creature, then return the exiled cards to the battlefield under their owners' control.
+    pub(super) fn living_death(&mut self, me: PlayerId) {
+        let mut exiled = Vec::new();
+        for p in [me, opponent(me)] {
+            let cards: Vec<ObjId> = self.players[p]
+                .graveyard
+                .iter()
+                .copied()
+                .filter(|&c| self.def_of(c).types.creature)
+                .collect();
+            for c in cards {
+                self.move_to(c, Zone::Exile);
+                if self.obj(c).zone == Zone::Exile {
+                    exiled.push(c);
+                }
+            }
+        }
+        for p in [me, opponent(me)] {
+            let mine: Vec<ObjId> = self.creatures(p).collect();
+            for c in mine {
+                if !self.cant_be_sacrificed(c) {
+                    self.move_to(c, Zone::Graveyard);
+                    self.sacrificed(c, p);
+                }
+            }
+        }
+        for c in exiled {
+            if self.obj(c).zone == Zone::Exile {
+                self.move_to(c, Zone::Battlefield);
+                let owner = self.obj(c).owner;
+                self.obj_mut(c).controller = owner;
+            }
+        }
+    }
+
+    /// Whether `a` is an Aura (by its card: read from the statics, so no `has_subtype`).
+    fn is_aura_card(&self, a: ObjId) -> bool {
+        let d = self.def_of(a);
+        d.aura || d.reanimating_aura
+    }
+
+    /// The Auras attached to whatever `src` is attached to (`src` included, if it's an Aura); 0 when
+    /// `src` isn't attached.
+    pub(super) fn auras_attached_to_host_of(&self, src: ObjId) -> usize {
+        let Some((x, z)) = self.obj(src).attached_to.filter(|&(x, z)| self.obj(x).zcc == z) else {
+            return 0;
+        };
+        self.battlefield
+            .iter()
+            .filter(|&&a| self.obj(a).attached_to == Some((x, z)) && self.is_aura_card(a))
+            .count()
+    }
+
+    /// The Auras `p` controls that are attached to a creature.
+    pub(super) fn your_auras_on_creatures(&self, p: PlayerId) -> usize {
+        self.permanents(p)
+            .filter(|&a| {
+                self.is_aura_card(a)
+                    && self
+                        .obj(a)
+                        .attached_to
+                        .is_some_and(|(x, z)| self.obj(x).zcc == z && self.types_of(x).creature)
+            })
+            .count()
+    }
+
+    /// Hoarding Broodlord: `c` (just found) exiled face down; `p` may play it for as long as it
+    /// remains exiled (`playable` clears as it leaves exile), a land included.
+    pub(super) fn exile_face_down_playable(&mut self, p: PlayerId, c: ObjId) {
+        self.move_to(c, Zone::Exile);
+        if self.obj(c).zone != Zone::Exile {
+            return;
+        }
+        let zcc = self.obj(c).zcc;
+        self.face_down_exiled.push((c, zcc));
+        self.obj_mut(c).playable = Some((p, u32::MAX));
+    }
+
+    /// "Spells you cast from exile have convoke." (Hoarding Broodlord): `c` is in exile (being
+    /// offered) or was cast from there, and `p` controls such a permanent.
+    pub(super) fn exile_spell_convoke(&self, p: PlayerId, c: ObjId) -> bool {
+        let o = self.obj(c);
+        (o.zone == Zone::Exile || (o.zone == Zone::Stack && o.from_exile))
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).mana_ext.exile_spells_convoke && !self.lost_abilities(x))
+    }
+
+    /// The Auras attached to `id`, `except` left out (Daybreak Coronet's "another Aura").
+    pub(super) fn auras_attached_except(&self, id: ObjId, except: Option<ObjId>) -> usize {
+        let zcc = self.obj(id).zcc;
+        self.battlefield
+            .iter()
+            .filter(|&&a| {
+                Some(a) != except && self.obj(a).attached_to == Some((id, zcc)) && self.is_aura_card(a)
+            })
+            .count()
+    }
+
+    /// The permanents attached to `id` (on the battlefield, abilities intact).
+    fn attached_to_it(&self, id: ObjId) -> impl Iterator<Item = ObjId> + '_ {
+        let zcc = self.obj(id).zcc;
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(move |&a| self.obj(a).attached_to == Some((id, zcc)) && !self.lost_abilities(a))
+    }
+
+    /// Whether an Aura attached to `id` gives it protection from one of `source`'s card types
+    /// (`CardDef::attached_type_protection`).
+    pub fn attached_type_protected(&self, id: ObjId, source: ObjId) -> bool {
+        if self.obj(id).zone != Zone::Battlefield {
+            return false;
+        }
+        let mask = self
+            .attached_to_it(id)
+            .fold(0u8, |m, a| m | self.def_of(a).attached_type_protection);
+        if mask == 0 {
+            return false;
+        }
+        let t = self.types_of(source);
+        let kinds = [
+            t.artifact,
+            t.creature,
+            t.enchantment,
+            t.instant,
+            t.land,
+            t.planeswalker,
+            t.sorcery,
+        ];
+        kinds
+            .iter()
+            .enumerate()
+            .any(|(k, &has)| has && mask & (1 << k) != 0)
+    }
+
+    /// "Enchanted creature has base power and toughness N/N" from an Aura that keeps its
+    /// abilities (Super State), the latest attached.
+    pub(super) fn attached_base_pt(&self, id: ObjId) -> Option<(i32, i32)> {
+        if self.obj(id).zone != Zone::Battlefield {
+            return None;
+        }
+        self.attached_to_it(id)
+            .filter_map(|a| {
+                self.def_of(a)
+                    .statics
+                    .iter()
+                    .find(|s| s.scope == Scope::Attached && !s.lose_abilities && s.base_pt.is_some())
+                    .and_then(|s| s.base_pt)
+            })
+            .last()
+    }
+
+    /// Nontoken enchantments `p` controls that can be sacrificed (Vile Mutilator).
+    pub(super) fn nontoken_enchantments_to_sacrifice(&self, p: PlayerId) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| self.types_of(x).enchantment && !self.is_token(x) && !self.cant_be_sacrificed(x))
+            .collect()
+    }
+
+    /// `p` sacrifices a nontoken enchantment: automatic with one, asked with more (true: asked).
+    pub(super) fn sacrifice_nontoken_enchantment(&mut self, p: PlayerId) -> bool {
+        let mine = self.nontoken_enchantments_to_sacrifice(p);
+        match mine.len() {
+            0 => false,
+            1 => {
+                self.move_to(mine[0], Zone::Graveyard);
+                self.sacrificed(mine[0], p);
+                false
+            }
+            _ => {
+                self.ask(p, Decision::SacrificeNontokenEnchantment);
+                true
+            }
+        }
+    }
+
+    /// Single Combat: whether creature and planeswalker spells can't be cast now (`c` is one).
+    pub(super) fn creature_walker_spell_locked(&self, c: ObjId) -> bool {
+        let t = self.def_of(c).types;
+        (t.creature || t.planeswalker) && self.turn <= self.creature_walker_spells_locked_until
+    }
+
+    /// The permanents `p` may keep: nonland permanents (`bounce`), or creatures and planeswalkers.
+    pub(super) fn keep_one_options(&self, p: PlayerId, bounce: bool) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| {
+                let t = self.types_of(x);
+                if bounce {
+                    !t.land
+                } else {
+                    t.creature || t.planeswalker
+                }
+            })
+            .collect()
+    }
+
+    /// Single Combat, Consuming Tide: `p` chooses the one to keep (asked only with a choice to
+    /// make), then the other player; then the rest go.
+    pub(super) fn keep_one_choose(
+        &mut self,
+        p: PlayerId,
+        caster: PlayerId,
+        mut kept: Vec<ObjId>,
+        last: bool,
+        bounce: bool,
+    ) {
+        let mine = self.keep_one_options(p, bounce);
+        if mine.len() > 1 {
+            self.ask(
+                p,
+                Decision::KeepOne {
+                    caster,
+                    kept,
+                    last,
+                    bounce,
+                },
+            );
+            return;
+        }
+        kept.extend(mine);
+        self.keep_one_after(p, caster, kept, last, bounce);
+    }
+
+    pub(super) fn keep_one_after(
+        &mut self,
+        p: PlayerId,
+        caster: PlayerId,
+        kept: Vec<ObjId>,
+        last: bool,
+        bounce: bool,
+    ) {
+        if !last {
+            self.keep_one_choose(opponent(p), caster, kept, true, bounce);
+            return;
+        }
+        let rest: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !kept.contains(&x))
+            .filter(|&x| {
+                let t = self.types_of(x);
+                if bounce {
+                    !t.land
+                } else {
+                    (t.creature || t.planeswalker) && !self.cant_be_sacrificed(x)
+                }
+            })
+            .collect();
+        for x in rest {
+            if self.obj(x).zone != Zone::Battlefield {
+                continue; // an Aura that went with its creature
+            }
+            if bounce {
+                self.move_to(x, Zone::Hand);
+            } else {
+                let q = self.obj(x).controller;
+                self.move_to(x, Zone::Graveyard);
+                self.sacrificed(x, q);
+            }
+        }
+    }
+
+    /// The library cards `p` may find next for `d` (a `Decision::SearchDifferentNames`).
+    fn different_names_options(&self, p: PlayerId, d: &Decision) -> Vec<ObjId> {
+        let Decision::SearchDifferentNames {
+            source,
+            found,
+            exactly,
+            ..
+        } = d
+        else {
+            return Vec::new();
+        };
+        let mut names: Vec<&str> = found.iter().map(|&c| self.def_of(c).name.as_str()).collect();
+        if *exactly {
+            names.push(self.def_of(*source).name.as_str());
+        }
+        let mut seen: Vec<&str> = Vec::new();
+        self.players[p]
+            .library
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let n = self.def_of(c).name.as_str();
+                !names.contains(&n)
+            })
+            .filter(|&c| {
+                // One card per name is enough to offer.
+                let n = self.def_of(c).name.as_str();
+                if seen.contains(&n) {
+                    false
+                } else {
+                    seen.push(n);
+                    true
+                }
+            })
+            .collect()
+    }
+
+    pub(super) fn search_different_names_actions(&self, p: PlayerId, d: &Decision) -> Vec<Action> {
+        let mut v: Vec<Action> = self
+            .different_names_options(p, d)
+            .into_iter()
+            .map(Action::Pick)
+            .collect();
+        let first = matches!(d, Decision::SearchDifferentNames { found, .. } if found.is_empty());
+        let exactly = matches!(d, Decision::SearchDifferentNames { exactly: true, .. });
+        if !exactly || first || v.is_empty() {
+            v.push(Action::No);
+        }
+        v
+    }
+
+    /// Asks for the next card, or finishes: shuffle, then the opponent splits what was found.
+    pub(super) fn search_different_names_next(&mut self, p: PlayerId, d: Decision) {
+        let Decision::SearchDifferentNames {
+            found,
+            max,
+            exactly,
+            picks,
+            picked_to_hand,
+            ..
+        } = &d
+        else {
+            return;
+        };
+        if found.len() < *max as usize && !self.different_names_options(p, &d).is_empty() {
+            self.ask(p, d);
+            return;
+        }
+        let (found, max, exactly, picks, to_hand) = (found.clone(), *max, *exactly, *picks, *picked_to_hand);
+        self.search_different_names_finish(p, found, max, exactly, picks, to_hand);
+    }
+
+    fn search_different_names_finish(
+        &mut self,
+        p: PlayerId,
+        found: Vec<ObjId>,
+        max: u8,
+        exactly: bool,
+        picks: u8,
+        to_hand: bool,
+    ) {
+        self.shuffle_library(p);
+        if found.is_empty() || (exactly && found.len() < max as usize) {
+            return; // Burning-Rune Demon: exactly two, or nothing
+        }
+        self.split_found_next(opponent(p), p, found, Vec::new(), picks, to_hand);
+    }
+
+    pub(super) fn search_different_names_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
+        let Decision::SearchDifferentNames {
+            source,
+            mut found,
+            max,
+            exactly,
+            picks,
+            picked_to_hand,
+        } = d
+        else {
+            return;
+        };
+        match a {
+            Action::Pick(c) => {
+                found.push(c);
+                let d = Decision::SearchDifferentNames {
+                    source,
+                    found,
+                    max,
+                    exactly,
+                    picks,
+                    picked_to_hand,
+                };
+                self.search_different_names_next(p, d);
+            }
+            _ => {
+                let found = if exactly && found.len() < max as usize {
+                    Vec::new()
+                } else {
+                    found
+                };
+                self.search_different_names_finish(p, found, max, exactly, picks, picked_to_hand);
+            }
+        }
+    }
+
+    /// The opponent `q` chooses `left` more of `cards` (all of them, unasked, when that's every
+    /// one left); then the cards go.
+    pub(super) fn split_found_next(
+        &mut self,
+        q: PlayerId,
+        owner: PlayerId,
+        cards: Vec<ObjId>,
+        mut chosen: Vec<ObjId>,
+        left: u8,
+        to_hand: bool,
+    ) {
+        let open: Vec<ObjId> = cards.iter().copied().filter(|c| !chosen.contains(c)).collect();
+        if left > 0 && open.len() > left as usize {
+            self.ask(
+                q,
+                Decision::SplitFoundCards {
+                    owner,
+                    cards,
+                    chosen,
+                    left,
+                    to_hand,
+                },
+            );
+            return;
+        }
+        if left > 0 {
+            chosen.extend(open);
+        }
+        for c in cards {
+            if self.obj(c).zone != Zone::Library {
+                continue;
+            }
+            let picked = chosen.contains(&c);
+            let zone = if picked == to_hand {
+                Zone::Hand
+            } else {
+                Zone::Graveyard
+            };
+            self.move_to(c, zone);
+        }
+        let _ = owner;
+    }
+
+    /// The cards `q` has drawn this turn (Heliod, the Warped Eclipse).
+    pub(super) fn cards_drawn_this_turn_by(&self, q: PlayerId) -> usize {
+        let turn = self.turn;
+        self.drawn_this_turn
+            .iter()
+            .filter(|e| e.2 == turn && self.obj(e.0).owner == q)
+            .count()
+    }
+}

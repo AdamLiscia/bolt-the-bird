@@ -594,3 +594,35 @@ def test_cathartic_reunion_picks_the_cards_to_discard():
 def test_a_basic_land_type_choice_names_the_type():
     dec = {"kind": "ChooseBasicLandType", "card": [7, 3]}
     assert label(dec, "Mode", 1) == "Thran Portal: choose Island"
+
+
+def test_chain_of_vapor_sacrifices_a_land_to_copy():
+    dec = {"kind": "SacrificeLandToCopy", "source": [3, 1]}
+    assert sv._decision_label(dec, "Pick", 0, "Island") == "Sacrifice (and copy the spell): Island"
+    assert label(dec, "No", 0) == "Don't sacrifice (no copy)"
+
+
+def test_exhume_puts_your_creature_card_onto_the_battlefield():
+    dec = {"kind": "ExhumePick", "me": 0, "chosen": [], "left": 2}
+    assert sv._decision_label(dec, "Pick", 0, "Savannah Lions") == "Put onto the battlefield: Savannah Lions"
+
+
+def test_vile_mutilator_sacrifices_a_nontoken_enchantment():
+    dec = {"kind": "SacrificeNontokenEnchantment"}
+    assert sv._decision_label(dec, "Pick", 0, "Ethereal Armor") == "Sacrifice Ethereal Armor"
+
+
+def test_single_combat_and_consuming_tide_keep_one():
+    tide = {"kind": "KeepOne", "caster": 0, "kept": [], "last": False, "bounce": True}
+    assert sv._decision_label(tide, "Pick", 0, "Sol Ring") == "Keep (the rest return to hand): Sol Ring"
+    combat = {**tide, "bounce": False}
+    assert sv._decision_label(combat, "Pick", 0, "Savannah Lions") == "Keep (sacrifice the rest): Savannah Lions"
+
+
+def test_gifts_ungiven_search_and_split():
+    dec = {"kind": "SearchDifferentNames", "found": [], "max": 4, "exactly": False, "picks": 2}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Find (a different name): Opt"
+    assert label(dec, "No", 0) == "Done searching"
+    split = {"kind": "SplitFoundCards", "owner": 0, "cards": [], "chosen": [], "left": 2, "to_hand": False}
+    assert sv._decision_label(split, "Pick", 0, "Opt") == "Put into their graveyard: Opt"
+    assert sv._decision_label({**split, "to_hand": True}, "Pick", 0, "Opt") == "Put into their hand: Opt"

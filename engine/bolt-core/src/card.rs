@@ -165,6 +165,8 @@ pub enum ExtraCost {
     /// Brew: 1, with its gift): `Action::Cast` (or `CastKicked`, a gift promised), then the player
     /// picks the cards with `Decision::DiscardCardsForCost` before it's cast.
     DiscardCards(u8),
+    /// Sacrifice a creature or enchantment (Vile Mutilator); cast with `Action::CastWith` naming it.
+    SacrificeCreatureOrEnchantment,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -460,6 +462,9 @@ pub struct Activated {
     /// "Activate only if an opponent has N or more poison counters." (Glistening Sphere's
     /// corrupted: 3; 1v1, the opponent)
     pub opponent_min_poison: u8,
+    /// Activatable only while the source has this many of its kind counters (`Object::kind_counters`)
+    /// or more: a Spacecraft's "N+ |" station ability (Hearthhull, the Worldseed: 2).
+    pub min_kind_counters: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1258,6 +1263,14 @@ pub struct CardDef {
     /// "Each opponent can't cast noncreature spells with mana value greater than the number of
     /// lands that player controls." (Lavinia, Azorius Renegade; in `cast_modes`)
     pub opponents_noncreature_mv_at_most_lands: bool,
+    /// Station (CR 702.184): a Spacecraft that's an artifact creature while it has this many charge
+    /// counters (`Object::kind_counters`) or more, on the battlefield (Hearthhull, the Worldseed: 8).
+    /// 0: not a Spacecraft.
+    pub station_creature_at: u8,
+    /// "Enchanted creature has protection from [card types]": `Game::type_protection_grants`'s bits
+    /// (0 artifact, 1 creature, 2 enchantment, 3 instant, 4 land, 5 planeswalker, 6 sorcery)
+    /// (Unquestioned Authority: creatures).
+    pub attached_type_protection: u8,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1590,6 +1603,11 @@ pub struct ManaExt {
     /// (`Game::give_priority`), kept in `Object::chosen_type`; it taps for that type's mana (CR
     /// 305.6).
     pub choose_basic_land_type: bool,
+    /// "Spells you cast from exile have convoke." (Hoarding Broodlord; see `Object::from_exile`)
+    pub exile_spells_convoke: bool,
+    /// "Spells you cast cost {1} less to cast for each card your opponents have drawn this turn."
+    /// (Heliod, the Warped Eclipse)
+    pub discount_per_card_opponents_drew: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -2000,6 +2018,8 @@ impl CardDef {
             defense: None,
             modes_once_ever: false,
             opponents_noncreature_mv_at_most_lands: false,
+            station_creature_at: 0,
+            attached_type_protection: 0,
         }
     }
 
@@ -2323,6 +2343,8 @@ impl CardDef {
             defense: None,
             modes_once_ever: false,
             opponents_noncreature_mv_at_most_lands: false,
+            station_creature_at: 0,
+            attached_type_protection: 0,
         }
     }
 
@@ -2646,6 +2668,8 @@ impl CardDef {
             defense: None,
             modes_once_ever: false,
             opponents_noncreature_mv_at_most_lands: false,
+            station_creature_at: 0,
+            attached_type_protection: 0,
         }
     }
 }

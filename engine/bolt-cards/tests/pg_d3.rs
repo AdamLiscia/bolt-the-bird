@@ -5829,3 +5829,540 @@ fn broodcaller_scourge_puts_a_permanent_up_to_its_combat_damage() {
     act(&mut g, Action::Pick(pippin));
     assert_eq!(g.obj(pippin).zone, Zone::Battlefield);
 }
+
+#[test]
+fn hearthhull_stations_with_a_tapped_creatures_power_and_unlocks_at_two_and_eight() {
+    let mut g = table();
+    let hh = put(&mut g, 0, "Hearthhull, the Worldseed");
+    let bears = put(&mut g, 0, "Savannah Lions");
+    let forest = g.permanents(0).find(|&x| g.def_of(x).name == "Forest").unwrap();
+    assert!(
+        !g.types_of(hh).creature,
+        "a noncreature Spacecraft with no counters"
+    );
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::ActivateWith(s, 1, _) if *s == hh)),
+        "2+ needs two charge counters"
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(hh, 0, hh)),
+        "another creature"
+    );
+    act(&mut g, Action::ActivateWith(hh, 0, bears));
+    resolve_all(&mut g, &[]);
+    assert!(g.obj(bears).tapped);
+    assert_eq!(g.obj(hh).kind_counters, 2, "the Bears' power");
+    let (hand, life) = (g.players[0].hand.len(), g.players[1].life);
+    act(&mut g, Action::ActivateWith(hh, 1, forest));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(forest).zone, Zone::Graveyard);
+    assert!(g.obj(hh).tapped);
+    assert_eq!(g.players[0].hand.len(), hand + 2);
+    assert_eq!(
+        g.players[1].life,
+        life - 2,
+        "sacrificing a land drains each opponent"
+    );
+    g.objects[hh.0 as usize].kind_counters = 8;
+    assert!(
+        g.types_of(hh).creature && g.types_of(hh).artifact,
+        "an artifact creature at 8+"
+    );
+    assert!(g.keywords(hh).has(Keywords::FLYING) && g.keywords(hh).has(Keywords::HASTE));
+}
+
+#[test]
+fn hearthhull_station_is_sorcery_speed() {
+    let mut g = table();
+    let hh = put(&mut g, 0, "Hearthhull, the Worldseed");
+    let bears = put(&mut g, 0, "Savannah Lions");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(hh, 0, bears)),
+        "not with a spell on the stack"
+    );
+}
+
+#[test]
+fn chain_of_vapor_lets_the_bounced_permanents_controller_copy_it_for_a_land() {
+    let mut g = table();
+    let chain = hand(&mut g, 0, "Chain of Vapor");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Savannah Lions");
+    let land = g.permanents(1).find(|&x| g.def_of(x).name == "Island").unwrap();
+    act(&mut g, Action::Cast(chain));
+    act(&mut g, Action::Target(obj(theirs)));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(
+        g.pending,
+        Pending::Decide(1),
+        "the bounced permanent's controller chooses"
+    );
+    assert_eq!(g.obj(theirs).zone, Zone::Hand);
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(land)) && legal.contains(&Action::No));
+    // They sacrifice a land and aim the copy at our Bears; then we decline.
+    resolve_all(
+        &mut g,
+        &[Action::Pick(land), Action::Target(obj(mine)), Action::No],
+    );
+    assert_eq!(g.obj(land).zone, Zone::Graveyard);
+    assert_eq!(g.obj(mine).zone, Zone::Hand, "the copy bounced our Bears");
+    assert_eq!(g.obj(chain).zone, Zone::Graveyard);
+}
+
+#[test]
+fn chain_of_vapor_stops_when_they_decline() {
+    let mut g = table();
+    let chain = hand(&mut g, 0, "Chain of Vapor");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Savannah Lions");
+    let lands = g.permanents(1).count();
+    play(&mut g, chain, false, &[obj(theirs)], &[Action::No]);
+    assert_eq!(g.obj(theirs).zone, Zone::Hand);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    assert_eq!(g.permanents(1).count(), lands - 1, "only the Lions left");
+}
+
+#[test]
+fn whirlwind_denial_counters_each_opponent_item_unless_paid() {
+    let mut g = table();
+    let mine = hand(&mut g, 0, "Lightning Bolt");
+    let denial = hand(&mut g, 0, "Whirlwind Denial");
+    let their_bolt = hand(&mut g, 1, "Lightning Bolt");
+    let opt = hand(&mut g, 1, "Opt");
+    act(&mut g, Action::Cast(mine));
+    act(&mut g, Action::Target(Target::Player(1)));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(their_bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::Cast(opt));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(denial));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(
+        g.pending,
+        Pending::Decide(1),
+        "the opponent pays or not, top of the stack first"
+    );
+    act(&mut g, Action::No); // Opt is countered
+    assert_eq!(g.obj(opt).zone, Zone::Graveyard);
+    assert_eq!(g.pending, Pending::Decide(1), "then their Bolt");
+    act(&mut g, Action::Yes); // they pay {4}
+    let life = g.players[0].life;
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, life - 3, "their paid-for Bolt resolves");
+    assert_eq!(g.obj(their_bolt).zone, Zone::Graveyard);
+}
+
+#[test]
+fn saw_in_half_makes_two_half_size_copies() {
+    let mut g = table();
+    let saw = hand(&mut g, 0, "Saw in Half");
+    let nighthawk = put(&mut g, 1, "Vampire Nighthawk");
+    play(&mut g, saw, false, &[obj(nighthawk)], &[]);
+    assert_eq!(g.obj(nighthawk).zone, Zone::Graveyard);
+    let copies: Vec<ObjId> = g
+        .creatures(1)
+        .filter(|&c| g.def_of(c).name == "Vampire Nighthawk")
+        .collect();
+    assert_eq!(copies.len(), 2, "its controller gets two copies");
+    for c in copies {
+        assert_eq!((g.power(c), g.toughness(c)), (1, 2), "2/3 halved, rounded up");
+        assert!(g.keywords(c).has(Keywords::FLYING), "copies keep its abilities");
+    }
+}
+
+#[test]
+fn captivating_vampire_taps_five_vampires_to_steal_and_vampirize() {
+    let mut g = table();
+    let cv = put(&mut g, 0, "Captivating Vampire");
+    let vamps: Vec<ObjId> = (0..5).map(|_| put(&mut g, 0, "Vampire Nighthawk")).collect();
+    let lions = put(&mut g, 1, "Savannah Lions");
+    assert_eq!(g.power(vamps[0]), 3, "other Vampires get +1/+1");
+    assert_eq!(g.power(cv), 2, "not itself");
+    act(&mut g, Action::ActivateWith(cv, 0, vamps[0]));
+    let mut next = vamps[1..].iter();
+    while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(lions)),
+            Pending::Decide(_) => Action::Pick(*next.next().expect("another Vampire")),
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(vamps.iter().all(|&v| g.obj(v).tapped), "all five tapped");
+    assert_eq!(g.obj(lions).controller, 0);
+    assert!(g.has_subtype(lions, "Vampire"));
+    assert_eq!(g.power(lions), 3, "now a Vampire of ours: +1/+1");
+}
+
+#[test]
+fn open_the_armory_finds_an_aura_or_equipment() {
+    let mut g = table();
+    let armory = hand(&mut g, 0, "Open the Armory");
+    let aura = g.add_card(0, cid("Ethereal Armor"), Zone::Library);
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    act(&mut g, Action::Cast(armory));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(aura)) && !legal.contains(&Action::Pick(lions)));
+    resolve_all(&mut g, &[Action::Pick(aura)]);
+    assert_eq!(g.obj(aura).zone, Zone::Hand);
+}
+
+#[test]
+fn burning_inquiry_each_draws_three_then_discards_three() {
+    let mut g = table();
+    let bi = hand(&mut g, 0, "Burning Inquiry");
+    let (mine, theirs) = (g.players[0].hand.len() - 1, g.players[1].hand.len());
+    play(&mut g, bi, false, &[], &[]);
+    assert_eq!(g.players[0].hand.len(), mine);
+    assert_eq!(g.players[1].hand.len(), theirs);
+}
+
+#[test]
+fn rakdos_charm_each_creature_hits_its_controller() {
+    let mut g = table();
+    let charm = hand(&mut g, 0, "Rakdos Charm");
+    put(&mut g, 0, "Savannah Lions");
+    put(&mut g, 1, "Savannah Lions");
+    put(&mut g, 1, "Llanowar Elves");
+    let (me, them) = (g.players[0].life, g.players[1].life);
+    act(&mut g, Action::CastModal(charm, 2));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, me - 1);
+    assert_eq!(g.players[1].life, them - 2);
+}
+
+#[test]
+fn exhume_each_player_picks_their_own_creature_card() {
+    let mut g = table();
+    let ex = hand(&mut g, 0, "Exhume");
+    let mine = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let mine2 = g.add_card(0, cid("Vampire Nighthawk"), Zone::Graveyard);
+    let theirs = g.add_card(1, cid("Llanowar Elves"), Zone::Graveyard);
+    act(&mut g, Action::Cast(ex));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::Decide(0), "you choose first");
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(theirs)),
+        "only your own graveyard"
+    );
+    act(&mut g, Action::Pick(mine2));
+    assert_eq!(g.pending, Pending::Decide(1), "then the opponent");
+    assert_eq!(g.legal_actions(), vec![Action::Pick(theirs)]);
+    resolve_all(&mut g, &[Action::Pick(theirs)]);
+    assert_eq!(g.obj(mine2).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).controller, 1);
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+}
+
+#[test]
+fn living_death_swaps_graveyards_and_battlefields() {
+    let mut g = table();
+    let ld = hand(&mut g, 0, "Living Death");
+    let alive = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let dead = g.add_card(1, cid("Vampire Nighthawk"), Zone::Graveyard);
+    play(&mut g, ld, false, &[], &[]);
+    assert_eq!(g.obj(alive).zone, Zone::Graveyard);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(dead).zone, Zone::Battlefield);
+    assert_eq!(g.obj(dead).controller, 1);
+}
+
+/// Casts the Aura `name` from player 0's hand onto `host`.
+fn enchant(g: &mut Game, name: &str, host: ObjId) -> ObjId {
+    let a = hand(g, 0, name);
+    play(g, a, false, &[obj(host)], &[]);
+    assert_eq!(g.obj(a).zone, Zone::Battlefield, "{name} entered");
+    a
+}
+
+#[test]
+fn ethereal_armor_and_all_that_glitters_scale() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    enchant(&mut g, "Ethereal Armor", lions);
+    assert_eq!((g.power(lions), g.toughness(lions)), (3, 2), "one enchantment");
+    assert!(g.keywords(lions).has(Keywords::FIRST_STRIKE));
+    enchant(&mut g, "All That Glitters", lions);
+    // Two enchantments: Armor +2/+2, Glitters +2/+2.
+    assert_eq!((g.power(lions), g.toughness(lions)), (6, 5));
+}
+
+#[test]
+fn auramancers_guise_and_sages_reverie_count_auras() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    enchant(&mut g, "Auramancer's Guise", lions);
+    assert_eq!((g.power(lions), g.toughness(lions)), (4, 3), "+2/+2 for itself");
+    assert!(g.keywords(lions).has(Keywords::VIGILANCE));
+    let hand_before = g.players[0].hand.len();
+    enchant(&mut g, "Sage's Reverie", lions);
+    assert_eq!(
+        g.players[0].hand.len(),
+        hand_before + 2,
+        "drew two: two Auras on creatures"
+    );
+    // Guise: +4/+4 (two Auras on it); Reverie: +2/+2 (two of your Auras on creatures).
+    assert_eq!((g.power(lions), g.toughness(lions)), (8, 7));
+}
+
+#[test]
+fn hoarding_broodlord_exiles_a_card_playable_with_convoke() {
+    let mut g = game(&["Swamp"; 8]);
+    let lions_in_play = put(&mut g, 0, "Savannah Lions");
+    let found = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let in_hand = hand(&mut g, 0, "Savannah Lions");
+    let broodlord = hand(&mut g, 0, "Hoarding Broodlord");
+    play(&mut g, broodlord, false, &[], &[Action::Pick(found)]);
+    assert_eq!(g.obj(broodlord).zone, Zone::Battlefield);
+    assert_eq!(g.obj(found).zone, Zone::Exile);
+    assert!(g.exiled_face_down(found), "exiled face down");
+    // No lands left untapped: the exiled Lions convokes (the Lions in play pays {W}); the one in
+    // hand doesn't.
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(found)), "{legal:?}");
+    assert!(!legal.contains(&Action::Cast(in_hand)));
+    play(&mut g, found, false, &[], &[]);
+    assert_eq!(g.obj(found).zone, Zone::Battlefield);
+    assert!(g.obj(lions_in_play).tapped, "convoked");
+}
+
+#[test]
+fn unquestioned_authority_draws_and_gives_protection_from_creatures() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let before = g.players[0].hand.len();
+    enchant(&mut g, "Unquestioned Authority", lions);
+    assert_eq!(g.players[0].hand.len(), before + 1, "drew a card");
+    assert!(
+        g.attached_type_protected(lions, elves),
+        "protection from creatures"
+    );
+    assert!(!g.attached_type_protected(elves, lions));
+}
+
+#[test]
+fn daybreak_coronet_needs_another_aura_and_falls_off_without_one() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let coronet = hand(&mut g, 0, "Daybreak Coronet");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(coronet)),
+        "no creature has an Aura"
+    );
+    let armor = enchant(&mut g, "Ethereal Armor", lions);
+    play(&mut g, coronet, false, &[obj(lions)], &[]);
+    assert_eq!(g.obj(coronet).zone, Zone::Battlefield);
+    // Armor: +2/+2 (two enchantments); Coronet: +3/+3.
+    assert_eq!((g.power(lions), g.toughness(lions)), (7, 6));
+    let k = g.keywords(lions);
+    assert!(k.has(Keywords::VIGILANCE) && k.has(Keywords::LIFELINK));
+    g.move_card(armor, Zone::Graveyard);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(
+        g.obj(coronet).zone,
+        Zone::Graveyard,
+        "no other Aura: it's put into the graveyard"
+    );
+}
+
+#[test]
+fn super_state_makes_your_creature_a_9_9() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let ss = hand(&mut g, 0, "Super State");
+    act(&mut g, Action::Cast(ss));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(theirs))),
+        "creature you control"
+    );
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.power(lions), g.toughness(lions)), (9, 9));
+    let k = g.keywords(lions);
+    assert!(k.has(Keywords::FLYING) && k.has(Keywords::TRAMPLE) && k.has(Keywords::HASTE));
+    assert!(g.has_subtype(lions, "Cat"), "keeps its types");
+}
+
+#[test]
+fn vile_mutilator_sacrifices_for_its_cost_then_each_opponent_sacrifices_twice() {
+    let mut g = table();
+    let fodder = put(&mut g, 0, "Savannah Lions");
+    let e1 = put(&mut g, 1, "Authority of the Consuls");
+    let e2 = put(&mut g, 1, "Blind Obedience");
+    let c1 = put(&mut g, 1, "Llanowar Elves");
+    let c2 = put(&mut g, 1, "Savannah Lions");
+    let vm = hand(&mut g, 0, "Vile Mutilator");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(vm)),
+        "the sacrifice is required"
+    );
+    act(&mut g, Action::CastWith(vm, fodder));
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard);
+    resolve_all(&mut g, &[Action::Pick(e2), Action::Pick(c1)]);
+    assert_eq!(g.obj(vm).zone, Zone::Battlefield);
+    assert_eq!(g.obj(e1).zone, Zone::Battlefield);
+    assert_eq!(g.obj(e2).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c1).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c2).zone, Zone::Battlefield);
+}
+
+#[test]
+fn single_combat_each_keeps_one_and_locks_creature_spells() {
+    let mut g = table();
+    let keep = put(&mut g, 0, "Savannah Lions");
+    let lose = put(&mut g, 0, "Llanowar Elves");
+    let their_keep = put(&mut g, 1, "Llanowar Elves");
+    let their_lose = put(&mut g, 1, "Savannah Lions");
+    let later = hand(&mut g, 0, "Savannah Lions");
+    let sc = hand(&mut g, 0, "Single Combat");
+    play(
+        &mut g,
+        sc,
+        false,
+        &[],
+        &[Action::Pick(keep), Action::Pick(their_keep)],
+    );
+    assert_eq!(g.obj(keep).zone, Zone::Battlefield);
+    assert_eq!(g.obj(their_keep).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lose).zone, Zone::Graveyard);
+    assert_eq!(g.obj(their_lose).zone, Zone::Graveyard);
+    assert_eq!(g.creature_walker_spells_locked_until, g.turn + 2);
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(later)),
+        "no creature spells"
+    );
+}
+
+#[test]
+fn consuming_tide_bounces_all_but_one_each_then_draws() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let consuls = put(&mut g, 0, "Authority of the Consuls");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let obedience = put(&mut g, 1, "Blind Obedience");
+    let tide = hand(&mut g, 0, "Consuming Tide");
+    let (h0, h1) = (g.players[0].hand.len(), g.players[1].hand.len());
+    play(
+        &mut g,
+        tide,
+        false,
+        &[],
+        &[Action::Pick(consuls), Action::Pick(elves)],
+    );
+    assert_eq!(g.obj(consuls).zone, Zone::Battlefield);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lions).zone, Zone::Hand);
+    assert_eq!(g.obj(obedience).zone, Zone::Hand);
+    // Cast the Tide, got the Lions back; a card if the opponent then has more.
+    let drew = usize::from(h1 + 1 > h0);
+    assert_eq!(g.players[0].hand.len(), h0 + drew);
+    assert_eq!(g.players[1].hand.len(), h1 + 1);
+}
+
+#[test]
+fn gifts_ungiven_finds_four_names_and_the_opponent_bins_two() {
+    let mut g = table();
+    let a = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let a2 = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let b = g.add_card(0, cid("Llanowar Elves"), Zone::Library);
+    let c = g.add_card(0, cid("Vampire Nighthawk"), Zone::Library);
+    let d = g.add_card(0, cid("Ethereal Armor"), Zone::Library);
+    let gifts = hand(&mut g, 0, "Gifts Ungiven");
+    act(&mut g, Action::Cast(gifts));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(a));
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::Pick(a2)), "a different name each");
+    assert!(legal.contains(&Action::No), "up to four");
+    resolve_all(
+        &mut g,
+        &[
+            Action::Pick(b),
+            Action::Pick(c),
+            Action::Pick(d),
+            Action::Pick(a),
+            Action::Pick(c),
+        ],
+    );
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Hand);
+    assert_eq!(g.obj(d).zone, Zone::Hand);
+    assert_eq!(g.obj(a2).zone, Zone::Library);
+}
+
+#[test]
+fn burning_rune_demon_finds_exactly_two_and_the_opponent_picks_one_for_your_hand() {
+    let mut g = table();
+    let other_demon = g.add_card(0, cid("Burning-Rune Demon"), Zone::Library);
+    let a = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    let b = g.add_card(0, cid("Llanowar Elves"), Zone::Library);
+    let demon = hand(&mut g, 0, "Burning-Rune Demon");
+    act(&mut g, Action::Cast(demon));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::No), "a may");
+    assert!(
+        !legal.contains(&Action::Pick(other_demon)),
+        "not named Burning-Rune Demon"
+    );
+    act(&mut g, Action::Pick(a));
+    assert!(!g.legal_actions().contains(&Action::No), "exactly two");
+    resolve_all(&mut g, &[Action::Pick(b), Action::Pick(b)]);
+    assert_eq!(
+        g.obj(b).zone,
+        Zone::Hand,
+        "the opponent's choice goes to your hand"
+    );
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+}
+
+#[test]
+fn heliod_returns_an_enchantment_transforms_and_discounts_per_opponent_draw() {
+    let mut lands = vec!["Plains"; 4];
+    lands.extend(["Island"; 4]);
+    let mut g = game(&lands);
+    let armor = g.add_card(0, cid("Ethereal Armor"), Zone::Graveyard);
+    let heliod = hand(
+        &mut g,
+        0,
+        "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse",
+    );
+    play(&mut g, heliod, false, &[], &[Action::Target(obj(armor))]);
+    assert_eq!(g.obj(armor).zone, Zone::Hand);
+    act(&mut g, Action::Activate(heliod, 0));
+    resolve_all(&mut g, &[]);
+    assert!(g.obj(heliod).transformed);
+    assert!(g.def_of(heliod).grants_flash, "spells as though they had flash");
+    // Every land is tapped. The opponent drew a card this turn: Sol Ring costs {0}.
+    let ring = hand(&mut g, 0, "Sol Ring");
+    assert!(!g.legal_actions().contains(&Action::Cast(ring)));
+    let drawn = g.players[1].hand[0];
+    let zcc = g.obj(drawn).zcc;
+    let turn = g.turn;
+    g.drawn_this_turn.push((drawn, zcc, turn));
+    assert!(g.legal_actions().contains(&Action::Cast(ring)));
+}

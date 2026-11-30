@@ -16,6 +16,7 @@ use crate::mana::{self, ManaCost, ManaSource};
 use crate::rng::Rng;
 
 // The d4 subsystems (dungeons and the initiative, emblems' triggers, dice): game/d4.rs.
+mod d3;
 mod d4;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
@@ -377,6 +378,8 @@ pub struct Object {
     pub prototyped: bool,
     /// Defense counters on a battle (CR 310).
     pub defense: i32,
+    /// Cast from exile (set as it's cast, like `from_hand`): Hoarding Broodlord's convoke.
+    pub from_exile: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1756,6 +1759,49 @@ pub enum Decision {
     /// battlefield under your control with a finality counter, haste, and sacrificed at the next
     /// end step.
     ExiledWithToBattlefieldFinality { cards: Vec<ObjId> },
+    /// Chain of Vapor: `Pick` a land you control to sacrifice and copy `source` (you choose the
+    /// copy's new target), or `No`.
+    SacrificeLandToCopy { source: ObjId },
+    /// Exhume: `Pick` a creature card from your own graveyard (`me` asked first, then the
+    /// opponent; `left` players still to choose, this one included; `chosen` so far).
+    ExhumePick {
+        me: PlayerId,
+        chosen: Vec<ObjId>,
+        left: u8,
+    },
+    /// `Pick` a nontoken enchantment you control to sacrifice (Vile Mutilator).
+    SacrificeNontokenEnchantment,
+    /// `Pick` the one permanent you keep: a nonland permanent you control (`bounce`: the rest
+    /// return to their owners' hands; Consuming Tide), or a creature or planeswalker you control
+    /// (the rest are sacrificed; Single Combat). `kept`: both players' so far; `last`: the second
+    /// player is choosing; `caster` cast the spell.
+    KeepOne {
+        caster: PlayerId,
+        kept: Vec<ObjId>,
+        last: bool,
+        bounce: bool,
+    },
+    /// `Pick` a library card whose name differs from each `found` one (and, with `exactly`, from
+    /// `source`'s), or `No` to stop (with `exactly`, only before the first pick: then nothing is
+    /// found). See `Effect::SearchDifferentNamesOpponentSplits`.
+    SearchDifferentNames {
+        source: ObjId,
+        found: Vec<ObjId>,
+        max: u8,
+        exactly: bool,
+        picks: u8,
+        picked_to_hand: bool,
+    },
+    /// The searcher's opponent `Pick`s one of `cards` (`left` more to choose, this one included;
+    /// `chosen` so far). The chosen go to `owner`'s hand if `to_hand`, else their graveyard; the
+    /// rest the other way (Gifts Ungiven, Burning-Rune Demon).
+    SplitFoundCards {
+        owner: PlayerId,
+        cards: Vec<ObjId>,
+        chosen: Vec<ObjId>,
+        left: u8,
+        to_hand: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2451,6 +2497,9 @@ pub struct Game {
     pub control_until_your_next_turn: Vec<(ObjId, u32, PlayerId, PlayerId, u32)>,
     /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
     pub discarded_turn: [(u32, u32); 2],
+    /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
+    /// none).
+    pub creature_walker_spells_locked_until: u32,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2825,6 +2874,7 @@ impl Game {
             delayed_returns_yours: Vec::new(),
             control_until_your_next_turn: Vec::new(),
             discarded_turn: [(0, 0); 2],
+            creature_walker_spells_locked_until: 0,
         }
     }
 
@@ -3148,6 +3198,7 @@ impl Game {
             chosen_number: None,
             prototyped: false,
             defense: 0,
+            from_exile: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -3239,6 +3290,9 @@ impl Game {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
                 t.creature = false; // the Theros gods
             }
+        }
+        if self.station_is_creature(id) {
+            t.creature = true; // Station: an artifact creature at N+ (game/d3.rs)
         }
         // The common case: nothing on the battlefield changes types.
         if self.bello_animates(id) {
@@ -4096,6 +4150,23 @@ impl Game {
                                     .filter(|&x| self.types_of(x).land)
                                     .count(),
                             ),
+                            Some(Scale::PerEnchantmentYouControl) => Some(
+                                self.permanents(so.controller)
+                                    .filter(|&x| self.types_of(x).enchantment)
+                                    .count(),
+                            ),
+                            Some(Scale::PerArtifactOrEnchantmentYouControl) => Some(
+                                self.permanents(so.controller)
+                                    .filter(|&x| {
+                                        let t = self.types_of(x);
+                                        t.artifact || t.enchantment
+                                    })
+                                    .count(),
+                            ),
+                            Some(Scale::PerAuraAttachedToIt) => Some(self.auras_attached_to_host_of(src)),
+                            Some(Scale::PerYourAuraAttachedToCreature) => {
+                                Some(self.your_auras_on_creatures(so.controller))
+                            }
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -4183,6 +4254,9 @@ impl Game {
         }
         if self.type_protected(id, source) {
             return true; // Pippin, Seasoned Dungeoneer: protection from a card type
+        }
+        if self.attached_type_protected(id, source) {
+            return true; // Unquestioned Authority: protection from creatures
         }
         let p = self.protection(id);
         self.colors_of(source).iter().zip(p).any(|(c, pr)| *c && pr)
@@ -4691,6 +4765,9 @@ impl Game {
             .filter(|_| o.zone == Zone::Battlefield && !self.lost_abilities(id))
         {
             return (p, t);
+        }
+        if let Some(pt) = self.attached_base_pt(id) {
+            return pt; // Super State
         }
         (1..=o.stage as usize)
             .rev()
@@ -5989,6 +6066,9 @@ impl Game {
             self.clues_sacrificed[p] = (turn, if t == turn { n } else { 0 } + 1);
         }
         self.fire(p, When::YouSacrifice, None);
+        if self.types_of(id).land {
+            self.fire(p, When::YouSacrificeLand, None); // Hearthhull
+        }
         if self.types_of(id).artifact {
             self.fire(p, When::YouSacrificeArtifact, None);
         }
@@ -8313,6 +8393,12 @@ impl Game {
         if f.artifact_cards && !self.types_of(id).artifact {
             return false;
         }
+        if f.with_another_aura && self.auras_attached_except(id, None) == 0 {
+            return false;
+        }
+        if f.enchantment_cards && !self.types_of(id).enchantment {
+            return false;
+        }
         if let Some(m) = f.creature_power_or_toughness_at_most {
             if !(on_stack || self.power(id) <= m || self.toughness(id) <= m) {
                 return false;
@@ -9084,7 +9170,9 @@ impl Game {
             | Action::CastFromGraveyardAs(c, _)
             | Action::CastHarmonize(c, _)
             | Action::CastOmen(c) => {
-                !self.cast_zone_blocked(p, self.obj(c).zone) && !self.legendary_sorcery_blocked(p, c)
+                !self.cast_zone_blocked(p, self.obj(c).zone)
+                    && !self.legendary_sorcery_blocked(p, c)
+                    && !self.creature_walker_spell_locked(c)
             }
             _ => true,
         });
@@ -9295,6 +9383,14 @@ impl Game {
                 .permanents(p)
                 .filter(|&x| {
                     (self.types_of(x).creature || self.types_of(x).artifact) && !self.cant_be_sacrificed(x)
+                })
+                .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
+                .collect(),
+            Some(ExtraCost::SacrificeCreatureOrEnchantment) => self
+                .permanents(p)
+                .filter(|&x| {
+                    let t = self.types_of(x);
+                    (t.creature || t.enchantment) && !self.cant_be_sacrificed(x)
                 })
                 .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect(),
@@ -10010,6 +10106,9 @@ impl Game {
             }
             if !creature {
                 n += e.noncreature_spell_discount as usize; // Valeria Richards
+            }
+            if e.discount_per_card_opponents_drew {
+                n += self.cards_drawn_this_turn_by(opponent(p)); // Heliod, the Warped Eclipse
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
                 if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
@@ -10873,12 +10972,13 @@ impl Game {
             return Vec::new();
         };
         let improvise = self.has_improvise(p, c);
-        if !self.def_of(c).mana_ext.convoke && !improvise {
+        let convoke = self.def_of(c).mana_ext.convoke || self.exile_spell_convoke(p, c);
+        if !convoke && !improvise {
             return Vec::new();
         }
         let sources = self.untapped_sources(p);
         let mut out: Vec<(ObjId, ManaSource)> = Vec::new();
-        if self.def_of(c).mana_ext.convoke {
+        if convoke {
             out = self
                 .creatures(p)
                 .filter(|&x| x != c && Some(x) != exclude && !self.obj(x).tapped)
@@ -11381,6 +11481,7 @@ impl Game {
                     || (a.once && self.obj(id).used_once)
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
+                    || self.obj(id).kind_counters < a.min_kind_counters as i32
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
                     || (a.remove_counters_self as i32 > self.counter_total(id))
                     || (a.sacrifice_n_creatures > 0
@@ -14534,6 +14635,7 @@ impl Game {
         let offspring = mode.kicked && self.offspring_cost(p, card).is_some();
         self.obj_mut(card).offspring_paid = offspring;
         self.obj_mut(card).from_hand = self.obj(card).zone == Zone::Hand;
+        self.obj_mut(card).from_exile = self.obj(card).zone == Zone::Exile;
         let citadel = self.citadel_top(p, card);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
@@ -15467,6 +15569,7 @@ impl Game {
             if !free_zone(self.obj(c).zone)
                 || self.cast_zone_blocked(p, self.obj(c).zone)
                 || self.legendary_sorcery_blocked(p, c)
+                || self.creature_walker_spell_locked(c)
             {
                 continue;
             }
@@ -16648,6 +16751,10 @@ impl Game {
                     SearchFor::ManaValueAtMost(mv) => d.cost.mana_value() <= mv,
                     SearchFor::ManaValueAtMostLands => false, // resolved first
                     SearchFor::AnySubtype(subs) => d.subtypes.iter().any(|s| subs.contains(&s.as_str())),
+                    SearchFor::AuraOrEquipment => {
+                        (d.types.enchantment && d.subtypes.iter().any(|s| s == "Aura"))
+                            || (d.types.artifact && d.subtypes.iter().any(|s| s == "Equipment"))
+                    }
                 }
             })
             .collect()
@@ -17425,6 +17532,24 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::SacrificeLandToCopy { .. } => self.sacrifice_land_to_copy_actions(p),
+            Decision::ExhumePick { .. } => self.exhume_actions(p),
+            Decision::SacrificeNontokenEnchantment => self
+                .nontoken_enchantments_to_sacrifice(p)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
+            Decision::KeepOne { bounce, .. } => self
+                .keep_one_options(p, *bounce)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
+            d @ Decision::SearchDifferentNames { .. } => self.search_different_names_actions(p, d),
+            Decision::SplitFoundCards { cards, chosen, .. } => cards
+                .iter()
+                .filter(|c| !chosen.contains(c))
+                .map(|&c| Action::Pick(c))
+                .collect(),
             Decision::MaySacrificeLand { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -18613,6 +18738,41 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
+            (Decision::SacrificeLandToCopy { .. }, a) => self.sacrifice_land_to_copy(p, a),
+            (Decision::ExhumePick { me, mut chosen, left }, Action::Pick(c)) => {
+                chosen.push(c);
+                self.exhume(me, chosen, left.saturating_sub(1));
+            }
+            (Decision::SacrificeNontokenEnchantment, Action::Pick(c)) => {
+                self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, p);
+            }
+            (
+                Decision::KeepOne {
+                    caster,
+                    mut kept,
+                    last,
+                    bounce,
+                },
+                Action::Pick(c),
+            ) => {
+                kept.push(c);
+                self.keep_one_after(p, caster, kept, last, bounce);
+            }
+            (d @ Decision::SearchDifferentNames { .. }, a) => self.search_different_names_decide(p, d, a),
+            (
+                Decision::SplitFoundCards {
+                    owner,
+                    cards,
+                    mut chosen,
+                    left,
+                    to_hand,
+                },
+                Action::Pick(c),
+            ) => {
+                chosen.push(c);
+                self.split_found_next(p, owner, cards, chosen, left.saturating_sub(1), to_hand);
+            }
             (Decision::MaySacrificeLand { .. }, Action::Pick(c))
             | (Decision::MaySacrificeArtifactOrCreature { .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
@@ -19310,6 +19470,7 @@ impl Game {
                         o.playable = Some((p, turn));
                         o.cast_free = true;
                     }
+                    SearchTo::ExileFaceDownPlayable => self.exile_face_down_playable(p, c),
                 }
                 // Myriad Landscape: the rest share a basic land type with the first found.
                 let what = if what == SearchFor::BasicLandSharingType {
@@ -26010,6 +26171,73 @@ impl Game {
                     self.counters_placed(item.controller, item.amount);
                     self.kind_counters_reached(src, before);
                 }
+            }
+            Effect::BounceThenMaySacrificeLandToCopy(n) => {
+                self.bounce_then_may_sacrifice_land_to_copy(item, legal, n)
+            }
+            Effect::CounterOpponentItemsUnlessPay { generic, at, len } => {
+                self.counter_opponent_items_unless_pay(item, generic, at, len)
+            }
+            Effect::DestroyThenTwoHalfCopies(n) => self.destroy_then_two_half_copies(item, legal, n),
+            Effect::EachCreatureDealsDamageToItsController(n) => self.each_creature_damages_its_controller(n),
+            Effect::EachPlayerReturnsCreatureCard => self.exhume(item.controller, Vec::new(), 2),
+            Effect::LivingDeath => self.living_death(item.controller),
+            Effect::DrawPerYourAuraAttachedToCreature => {
+                let n = self.your_auras_on_creatures(item.controller) as u32;
+                self.draws_with_dredge(vec![(item.controller, n)], false);
+            }
+            Effect::SacrificeNontokenEnchantment(who) => {
+                for p in self.players_for(item, legal, who) {
+                    if self.sacrifice_nontoken_enchantment(p) {
+                        return;
+                    }
+                }
+            }
+            Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest => {
+                let p = item.controller;
+                self.keep_one_choose(p, p, Vec::new(), false, false);
+            }
+            Effect::EachKeepsNonlandBouncesRest => {
+                let p = item.controller;
+                self.keep_one_choose(p, p, Vec::new(), false, true);
+            }
+            Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn => {
+                // "Until the end of your next turn": two turns on, or the next one if it's yours.
+                let ahead = if self.active == item.controller { 2 } else { 1 };
+                self.creature_walker_spells_locked_until = self.turn + ahead;
+            }
+            Effect::DrawPerOpponentWithMoreCardsInHand => {
+                let p = item.controller;
+                if self.players[opponent(p)].hand.len() > self.players[p].hand.len() {
+                    self.draws_with_dredge(vec![(p, 1)], false);
+                }
+            }
+            Effect::SearchDifferentNamesOpponentSplits {
+                max,
+                exactly,
+                picks,
+                picked_to_hand,
+            } => {
+                let d = Decision::SearchDifferentNames {
+                    source: src,
+                    found: Vec::new(),
+                    max,
+                    exactly,
+                    picks,
+                    picked_to_hand,
+                };
+                self.search_different_names_next(item.controller, d);
+            }
+            Effect::SacrificeNontokenCreature(who) => {
+                for p in self.players_for(item, legal, who) {
+                    self.sacrifice_nontoken_next(p, None);
+                    if self.decision.is_some() {
+                        return;
+                    }
+                }
+            }
+            Effect::GainControlBecomesSubtypes(n, subs) => {
+                self.gain_control_becomes_subtypes(item, legal, n, subs)
             }
             Effect::SacrificeYourSubtype(sub) => {
                 let p = item.controller;
@@ -33582,6 +33810,9 @@ impl Game {
                     // creature (CR 301.5c).
                     let fits = match self.def_of(id).spell.as_ref().and_then(|s| s.targets.first()) {
                         _ if self.def_of(id).reanimating_aura => ty.creature,
+                        Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {
+                            false
+                        }
                         Some(f) if self.def_of(id).aura => {
                             (ty.creature && f.creatures)
                                 || (ty.land && f.lands)

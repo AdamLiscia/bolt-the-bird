@@ -154,6 +154,12 @@ pub struct Filter {
     pub land_cards: bool,
     /// Basic permanents only (Earthcraft: "target basic land").
     pub basic_only: bool,
+    /// A permanent with an Aura attached to it (Daybreak Coronet: "enchant creature with another
+    /// Aura attached to it"; the Aura spell isn't attached yet, and the state-based check leaves
+    /// itself out).
+    pub with_another_aura: bool,
+    /// Enchantment cards or permanents only (Heliod, the Radiant Dawn: "target enchantment card").
+    pub enchantment_cards: bool,
 }
 
 impl Filter {
@@ -226,6 +232,8 @@ impl Filter {
         spell_not_from_hand_unless_alt: false,
         land_cards: false,
         basic_only: false,
+        with_another_aura: false,
+        enchantment_cards: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3448,6 +3456,63 @@ pub enum Effect {
     /// Counter the triggering spell (the trigger's `extra`) if no mana was spent to cast it
     /// (`Object::mana_spent`; Lavinia, Azorius Renegade).
     CounterTriggeringSpellIfNoManaSpent,
+    /// Chain of Vapor: return the permanent in slot `n` to its owner's hand; then its controller may
+    /// sacrifice a land (`Decision::SacrificeLandToCopy`). If they do, they copy this spell and choose
+    /// a new target for the copy (`Game::pending_copies`).
+    BounceThenMaySacrificeLandToCopy(u8),
+    /// Whirlwind Denial: "For each spell and ability your opponents control, counter it unless its
+    /// controller pays {generic}": top of the stack down, one `Decision::PayOrCountered` each. Script
+    /// it with `at` and `len` 0; it re-queues itself with the next item (`len`: how many opponent
+    /// items there were when the last one was asked, so a countered one doesn't skip the next).
+    CounterOpponentItemsUnlessPay {
+        generic: u8,
+        at: u8,
+        len: u8,
+    },
+    /// Saw in Half: destroy the creature in slot `n`; if it dies this way, its controller creates two
+    /// token copies of it with half its power and toughness, rounded up (`Object::copy_base_pt`).
+    DestroyThenTwoHalfCopies(u8),
+    /// Captivating Vampire: gain control of the creature in slot `n` for as long as it stays; it
+    /// becomes these creature types in addition to its other types.
+    GainControlBecomesSubtypes(u8, &'static [&'static str]),
+    /// "Each creature deals N damage to its controller." (Rakdos Charm: 1)
+    EachCreatureDealsDamageToItsController(u8),
+    /// Exhume: "Each player puts a creature card from their graveyard onto the battlefield": you,
+    /// then the opponent, each pick their own (`Decision::ExhumePick`); then they enter together.
+    EachPlayerReturnsCreatureCard,
+    /// Living Death: each player exiles all creature cards from their graveyard, then sacrifices all
+    /// creatures they control, then puts all cards they exiled this way onto the battlefield.
+    LivingDeath,
+    /// "Draw a card for each Aura you control that's attached to a creature." (Sage's Reverie)
+    DrawPerYourAuraAttachedToCreature,
+    /// `who` sacrifices a nontoken enchantment of their choice (Vile Mutilator), as
+    /// `Decision::SacrificeNontokenEnchantment` (automatic with one).
+    SacrificeNontokenEnchantment(Who),
+    /// `who` sacrifices a nontoken creature of their choice (Vile Mutilator), as
+    /// `Decision::SacrificeNontokenCreatureEach` with no next player.
+    SacrificeNontokenCreature(Who),
+    /// Each player, you first, chooses a creature or planeswalker they control, then sacrifices
+    /// the rest (Single Combat), as `Decision::KeepOne`.
+    EachKeepsCreatureOrPlaneswalkerSacrificesRest,
+    /// Players can't cast creature or planeswalker spells until the end of your next turn (Single
+    /// Combat), in `Game::creature_walker_spells_locked_until`.
+    NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn,
+    /// Each player, you first, chooses a nonland permanent they control; all other nonland
+    /// permanents return to their owners' hands (Consuming Tide), as `Decision::KeepOne`.
+    EachKeepsNonlandBouncesRest,
+    /// You draw a card for each opponent with more cards in hand than you (Consuming Tide).
+    DrawPerOpponentWithMoreCardsInHand,
+    /// Search your library for up to `max` cards with different names (`exactly`: exactly `max`,
+    /// none named like the source, or nothing; a "may"), as `Decision::SearchDifferentNames`; the
+    /// opponent then chooses `picks` of them (`Decision::SplitFoundCards`). The chosen go to your
+    /// hand if `picked_to_hand`, otherwise to your graveyard, the rest the other way; then shuffle
+    /// (Gifts Ungiven: 4, 2, graveyard; Burning-Rune Demon: exactly 2, 1, hand).
+    SearchDifferentNamesOpponentSplits {
+        max: u8,
+        exactly: bool,
+        picks: u8,
+        picked_to_hand: bool,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3538,6 +3603,8 @@ pub enum SearchFor {
     ManaValueAtMostLands,
     /// A card with any of these subtypes ("an Aura, God, or Demigod card": Invasion of Theros).
     AnySubtype(&'static [&'static str]),
+    /// An Aura or Equipment card (Open the Armory).
+    AuraOrEquipment,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3570,6 +3637,9 @@ pub enum SearchTo {
     /// Onto the battlefield tapped if it's a land card, otherwise into your hand (Archdruid's
     /// Charm).
     TappedIfLandElseHand,
+    /// Exiled face down; the searcher may play it for as long as it remains exiled (Hoarding
+    /// Broodlord).
+    ExileFaceDownPlayable,
 }
 
 /// What a static ability affects.
@@ -3673,6 +3743,15 @@ pub enum Scale {
     PerOtherYourCreatureWithFlying,
     /// Lands you control (Blackblade Reforged).
     PerLandYouControl,
+    /// Enchantments you control (Ethereal Armor).
+    PerEnchantmentYouControl,
+    /// Artifacts and/or enchantments you control (All That Glitters).
+    PerArtifactOrEnchantmentYouControl,
+    /// Auras attached to the permanent this is attached to, anyone's, this one included
+    /// (Auramancer's Guise).
+    PerAuraAttachedToIt,
+    /// Auras you control that are attached to a creature (Sage's Reverie).
+    PerYourAuraAttachedToCreature,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -4680,6 +4759,8 @@ pub enum When {
     /// "Whenever another enchantment you control enters" (Ephara, Ever-Sheltering): constellation
     /// without the source itself.
     AnotherEnchantmentYouControlEnters,
+    /// "Whenever you sacrifice a land" (Hearthhull, the Worldseed), fired in `Game::sacrificed`.
+    YouSacrificeLand,
 }
 
 #[derive(Clone, Debug, PartialEq)]

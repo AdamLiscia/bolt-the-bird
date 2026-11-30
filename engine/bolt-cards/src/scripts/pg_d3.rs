@@ -14,6 +14,15 @@ const PERMANENT: Filter = Filter {
     ..Filter::ANY
 };
 
+/// "target nonland permanent": anyone's.
+const NONLAND_PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    nonland_permanents: true,
+    ..Filter::ANY
+};
+
 /// "{T}: Add {A} or {B}." (or more colors).
 fn lands_mana(d: &mut CardDef, colors: &[Color]) {
     d.mana = Some(ManaSource::of(colors));
@@ -2613,6 +2622,259 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YourSubtypeDealCombatDamageToPlayer("Dragon"), vec![], vec![Effect::MayPutPermanentFromHandMvAtMostAmount]);
             },
         ),
+        "Hearthhull, the Worldseed" => s(
+            &[
+                "Station",
+                "2+ | {1}, {T}, Sacrifice a land: Draw two cards. You may play an additional land this turn.",
+                "8+ | Flying, vigilance, haste",
+                "Whenever you sacrifice a land, each opponent loses 2 life.",
+            ],
+            |d, _| {
+                // Station: the player names the other creature to tap (`ActivateWith`); its power in
+                // charge counters (the source's kind counters).
+                let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].sorcery = true;
+                d.activated[n].amount_from_victim_power = true;
+                let n = activated(d, "{1}", true, vec![], vec![draw(2), Effect::ExtraLandThisTurn]);
+                d.activated[n].sacrifice_land = true;
+                d.activated[n].min_kind_counters = 2;
+                // 8+: an artifact creature (`Game::types_of`); the keywords are printed, and only
+                // matter while it's a creature.
+                d.station_creature_at = 8;
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::VIGILANCE).with(Keywords::HASTE);
+                on(d, When::YouSacrificeLand, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }]);
+            },
+        ),
+        "Chain of Vapor" => s(
+            &["Return target nonland permanent to its owner's hand. Then that permanent's controller may sacrifice a land of their choice. If the player does, they may copy this spell and may choose a new target for that copy."],
+            |d, _| {
+                spell(d, vec![NONLAND_PERMANENT], vec![Effect::BounceThenMaySacrificeLandToCopy(0)]);
+            },
+        ),
+        "Whirlwind Denial" => s(
+            &["For each spell and ability your opponents control, counter it unless its controller pays {4}."],
+            |d, _| {
+                spell(d, vec![], vec![Effect::CounterOpponentItemsUnlessPay { generic: 4, at: 0, len: 0 }]);
+            },
+        ),
+        "Saw in Half" => s(
+            &["Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each time."],
+            |d, _| {
+                spell(d, vec![CREATURE], vec![Effect::DestroyThenTwoHalfCopies(0)]);
+            },
+        ),
+        "Captivating Vampire" => s(
+            &[
+                "Other Vampire creatures you control get +1/+1.",
+                "Tap five untapped Vampires you control: Gain control of target creature. It becomes a Vampire in addition to its other types.",
+            ],
+            |d, _| {
+                lord(d, "Vampire");
+                let n = activated(d, "", false, vec![CREATURE], vec![Effect::GainControlBecomesSubtypes(0, &["Vampire"])]);
+                // The player names each Vampire (`ActivateWith`, then `Decision::TapNamedForCost`).
+                d.activated[n].tap_named_permanent = Some(Filter {
+                    subtype: Some("Vampire"),
+                    ..YOUR_CREATURE
+                });
+                d.activated[n].tap_named_count = 5;
+            },
+        ),
+        "Open the Armory" => s(
+            &["Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle."],
+            |d, _| spell(d, vec![], vec![search(SearchFor::AuraOrEquipment, SearchTo::Hand)]),
+        ),
+        "Burning Inquiry" => s(&["Each player draws three cards, then discards three cards at random."], |d, _| {
+            spell(
+                d,
+                vec![],
+                vec![
+                    Effect::Draw { who: Who::You, n: 3 },
+                    Effect::Draw { who: Who::EachOpponent, n: 3 },
+                    Effect::DiscardAtRandom { who: Who::You, n: 3 },
+                    Effect::DiscardAtRandom { who: Who::EachOpponent, n: 3 },
+                ],
+            );
+        }),
+        "Rakdos Charm" => s(
+            &[
+                "Choose one —",
+                "• Exile target player's graveyard.",
+                "• Destroy target artifact.",
+                "• Each creature deals 1 damage to its controller.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![Filter::PLAYER], vec![Effect::ExileGraveyard { who: Who::TargetPlayer(0) }]),
+                        Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![], vec![Effect::EachCreatureDealsDamageToItsController(1)]),
+                    ],
+                );
+            },
+        ),
+        "Exhume" => s(
+            &["Each player puts a creature card from their graveyard onto the battlefield."],
+            |d, _| spell(d, vec![], vec![Effect::EachPlayerReturnsCreatureCard]),
+        ),
+        "Living Death" => s(
+            &["Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield."],
+            |d, _| spell(d, vec![], vec![Effect::LivingDeath]),
+        ),
+        "Ethereal Armor" => s(
+            &["Enchant creature", "Enchanted creature gets +1/+1 for each enchantment you control and has first strike."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::FIRST_STRIKE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerEnchantmentYouControl);
+            },
+        ),
+        "All That Glitters" => s(
+            &["Enchant creature", "Enchanted creature gets +1/+1 for each artifact and/or enchantment you control."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerArtifactOrEnchantmentYouControl);
+            },
+        ),
+        "Auramancer's Guise" => s(
+            &["Enchant creature", "Enchanted creature gets +2/+2 for each Aura attached to it and has vigilance."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 2, 2, Keywords::VIGILANCE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerAuraAttachedToIt);
+            },
+        ),
+        "Sage's Reverie" => s(
+            &[
+                "Enchant creature",
+                "When this Aura enters, draw a card for each Aura you control that's attached to a creature.",
+                "Enchanted creature gets +1/+1 for each Aura you control that's attached to a creature.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerYourAuraAttachedToCreature);
+                on(d, When::Enters, vec![], vec![Effect::DrawPerYourAuraAttachedToCreature]);
+            },
+        ),
+        "Hoarding Broodlord" => s(
+            &[
+                "Convoke",
+                "When this creature enters, search your library for a card, exile it face down, then shuffle. For as long as that card remains exiled, you may play it.",
+                "Spells you cast from exile have convoke.",
+            ],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                d.mana_ext.exile_spells_convoke = true;
+                on(d, When::Enters, vec![], vec![search(SearchFor::Any, SearchTo::ExileFaceDownPlayable)]);
+            },
+        ),
+        "Unquestioned Authority" => s(
+            &["Enchant creature", "When this Aura enters, draw a card.", "Enchanted creature has protection from creatures."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.attached_type_protection = 1 << 1;
+                on(d, When::Enters, vec![], vec![draw(1)]);
+            },
+        ),
+        "Daybreak Coronet" => s(
+            &[
+                "Enchant creature with another Aura attached to it",
+                "Enchanted creature gets +3/+3 and has first strike, vigilance, and lifelink.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![Filter { with_another_aura: true, ..CREATURE }], vec![]));
+                let k = Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE).with(Keywords::LIFELINK);
+                attached(d, false, 3, 3, k);
+            },
+        ),
+        "Super State" => s(
+            &[
+                "Enchant creature you control",
+                "Enchanted creature has base power and toughness 9/9 and has flying, first strike, trample, and haste.",
+                "Whenever enchanted creature deals combat damage to an opponent, it deals that much damage to each other opponent.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![YOUR_CREATURE], vec![]));
+                let k = Keywords::FLYING.with(Keywords::FIRST_STRIKE).with(Keywords::TRAMPLE).with(Keywords::HASTE);
+                d.statics.push(Static { scope: Scope::Attached, base_pt: Some((9, 9)), keywords: k, ..neutral_static() });
+                // "Each other opponent": a two-player game has none, so the trigger does nothing.
+            },
+        ),
+        "Vile Mutilator" => s(
+            &[
+                "As an additional cost to cast this spell, sacrifice a creature or enchantment.",
+                "When this creature enters, each opponent sacrifices a nontoken enchantment of their choice, then sacrifices a nontoken creature of their choice.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::SacrificeCreatureOrEnchantment);
+                let effects = vec![
+                    Effect::SacrificeNontokenEnchantment(Who::EachOpponent),
+                    Effect::SacrificeNontokenCreature(Who::EachOpponent),
+                ];
+                on(d, When::Enters, vec![], effects);
+            },
+        ),
+        "Single Combat" => s(
+            &["Each player chooses a creature or planeswalker they control, then sacrifices the rest. Players can't cast creature or planeswalker spells until the end of your next turn."],
+            |d, _| {
+                let effects = vec![
+                    Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest,
+                    Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn,
+                ];
+                spell(d, vec![], effects);
+            },
+        ),
+        "Consuming Tide" => s(
+            &["Each player chooses a nonland permanent they control. Return all nonland permanents not chosen this way to their owners' hands. Then you draw a card for each opponent who has more cards in their hand than you."],
+            |d, _| spell(d, vec![], vec![Effect::EachKeepsNonlandBouncesRest, Effect::DrawPerOpponentWithMoreCardsInHand]),
+        ),
+        "Gifts Ungiven" => s(
+            &["Search your library for up to four cards with different names and reveal them. Target opponent chooses two of those cards. Put the chosen cards into your graveyard and the rest into your hand. Then shuffle."],
+            |d, _| {
+                // 1v1: "target opponent" is the opponent.
+                let e = Effect::SearchDifferentNamesOpponentSplits { max: 4, exactly: false, picks: 2, picked_to_hand: false };
+                spell(d, vec![], vec![e]);
+            },
+        ),
+        "Burning-Rune Demon" => s(
+            &["When this creature enters, you may search your library for exactly two cards not named Burning-Rune Demon that have different names. If you do, reveal those cards. An opponent chooses one of them. Put the chosen card into your hand and the other into your graveyard, then shuffle."],
+            |d, _| {
+                let e = Effect::SearchDifferentNamesOpponentSplits { max: 2, exactly: true, picks: 1, picked_to_hand: true };
+                on(d, When::Enters, vec![], vec![e]);
+            },
+        ),
+        "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse" => s(
+            &[
+                "When Heliod enters, return target enchantment card that isn't a God from your graveyard to your hand.",
+                "{3}{U/P}: Transform Heliod. Activate only as a sorcery.",
+                "Back: You may cast spells as though they had flash.",
+                "Back: Spells you cast cost {1} less to cast for each card your opponents have drawn this turn.",
+            ],
+            |d, _| {
+                let card = Filter {
+                    enchantment_cards: true,
+                    not_subtype: Some("God"),
+                    ..graveyard_cards(false, Controller::You)
+                };
+                on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+                let n = activated(d, "{3}{U}", false, vec![], vec![Effect::TransformSelf]);
+                d.activated[n].phyrexian = [0, 1, 0, 0, 0];
+                d.activated[n].sorcery = true;
+                let b = d.back.as_mut().expect("Heliod, the Warped Eclipse");
+                b.grants_flash = true;
+                b.mana_ext.discount_per_card_opponents_drew = true;
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -2982,4 +3244,35 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Regrowth",
     "Bala Ged Recovery // Bala Ged Sanctuary",
     "Broodcaller Scourge",
+    // Core theme d3, batch 50
+    "Hearthhull, the Worldseed",
+    "Chain of Vapor",
+    // Core theme d3, batch 51
+    "Whirlwind Denial",
+    "Saw in Half",
+    "Captivating Vampire",
+    // Core theme d3, batch 52
+    "Open the Armory",
+    "Burning Inquiry",
+    "Rakdos Charm",
+    "Exhume",
+    "Living Death",
+    // Core theme d3, batch 53
+    "Ethereal Armor",
+    "All That Glitters",
+    "Auramancer's Guise",
+    "Sage's Reverie",
+    // Core theme d3, batch 54
+    "Hoarding Broodlord",
+    "Unquestioned Authority",
+    "Daybreak Coronet",
+    "Super State",
+    "Vile Mutilator",
+    // Core theme d3, batch 55
+    "Single Combat",
+    "Consuming Tide",
+    "Gifts Ungiven",
+    "Burning-Rune Demon",
+    // Core theme d3, batch 56
+    "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse",
 ];

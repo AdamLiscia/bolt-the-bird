@@ -8499,6 +8499,33 @@
    "lane": "d2",
    "theme": "triggers",
    "owner": "d2"
+  },
+  {
+   "card": "Hearthhull, the Worldseed",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 50 (Station: Activated::min_kind_counters, CardDef::station_creature_at; When::YouSacrificeLand; Effect::BounceThenMaySacrificeLandToCopy, Decision::SacrificeLandToCopy)"
+  },
+  {
+   "card": "Chain of Vapor",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 50 (Station: Activated::min_kind_counters, CardDef::station_creature_at; When::YouSacrificeLand; Effect::BounceThenMaySacrificeLandToCopy, Decision::SacrificeLandToCopy) Known limit (Bolt OK, 2026-11-29): sacrificing the land always copies the spell; the second \"may\" (copy it) is folded into the first."
+  },
+  {
+   "card": "Captivating Vampire",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes)"
   }
  ]
 }

@@ -586,6 +586,8 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         defense: None,
         modes_once_ever: false,
         opponents_noncreature_mv_at_most_lands: false,
+        station_creature_at: 0,
+        attached_type_protection: 0,
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;

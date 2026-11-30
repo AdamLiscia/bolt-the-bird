@@ -3951,3 +3951,140 @@ fn stop_unless_an_opponent_has_the_most_life() {
     cast_test(&mut g, t, &[], &[]);
     assert_eq!(g.players[0].life, 45, "you have more: stops");
 }
+
+/// Station's pieces on a test Spacecraft: `CardDef::station_creature_at` makes it a creature at N+
+/// counters, `Activated::min_kind_counters` gates an ability, and `When::YouSacrificeLand` fires for
+/// a land sacrificed as a cost.
+#[test]
+fn station_threshold_gate_and_land_sacrifice_trigger() {
+    let mut ship = CardDef {
+        name: "Test Spacecraft".into(),
+        cost: ManaCost::parse("{0}").unwrap(),
+        types: Types {
+            artifact: true,
+            ..Types::default()
+        },
+        power: 3,
+        toughness: 3,
+        station_creature_at: 3,
+        ..CardDef::default()
+    };
+    ship.activated.push(bolt_core::Activated {
+        ability: Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]),
+        sacrifice_land: true,
+        min_kind_counters: 1,
+        ..Default::default()
+    });
+    ship.triggers.push(Trigger {
+        when: When::YouSacrificeLand,
+        ability: Ability::new(
+            vec![],
+            vec![Effect::LoseLife {
+                who: Who::EachOpponent,
+                n: 2,
+            }],
+        ),
+    });
+    let (mut g, n) = game_with(vec![ship]);
+    let s = g.add_card(0, n, Zone::Battlefield);
+    let land = g.permanents(0).find(|&x| g.def_of(x).name == "Forest").unwrap();
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(s, 0, land)),
+        "no counters yet"
+    );
+    g.objects[s.0 as usize].kind_counters = 2;
+    assert!(!g.types_of(s).creature);
+    let life = g.players[1].life;
+    act(&mut g, Action::ActivateWith(s, 0, land));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, life - 2);
+    g.objects[s.0 as usize].kind_counters = 3;
+    assert!(g.types_of(s).creature);
+}
+
+/// `Effect::DestroyThenTwoHalfCopies` on an indestructible creature: it doesn't die, so no copies.
+#[test]
+fn destroy_then_half_copies_needs_the_creature_to_die() {
+    let wall = CardDef {
+        name: "Test Indestructible".into(),
+        types: Types {
+            creature: true,
+            ..Types::default()
+        },
+        power: 2,
+        toughness: 2,
+        keywords: Keywords::INDESTRUCTIBLE,
+        ..CardDef::default()
+    };
+    let (mut g, n) = game_with(vec![
+        sorcery(vec![Filter::CREATURE], vec![Effect::DestroyThenTwoHalfCopies(0)]),
+        wall,
+    ]);
+    let c = g.add_card(1, n + 1, Zone::Battlefield);
+    let before = g.creatures(1).count();
+    cast_test(&mut g, n, &[obj(c)], &[]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!(g.creatures(1).count(), before);
+}
+
+/// `Effect::CounterOpponentItemsUnlessPay` with no opponent item on the stack does nothing.
+#[test]
+fn counter_opponent_items_with_none_does_nothing() {
+    let (mut g, n) = game_with(vec![sorcery(
+        vec![],
+        vec![Effect::CounterOpponentItemsUnlessPay {
+            generic: 4,
+            at: 0,
+            len: 0,
+        }],
+    )]);
+    cast_test(&mut g, n, &[], &[]);
+    assert!(g.items.is_empty());
+}
+
+/// `Effect::GainControlBecomesSubtypes`: control and the creature type last past the turn.
+#[test]
+fn gain_control_becomes_subtypes_lasts() {
+    let (mut g, n) = game_with(vec![sorcery(
+        vec![Filter::CREATURE],
+        vec![Effect::GainControlBecomesSubtypes(0, &["Vampire"])],
+    )]);
+    let c = g.add_card(1, cid("Savannah Lions"), Zone::Battlefield);
+    cast_test(&mut g, n, &[obj(c)], &[]);
+    assert_eq!(g.obj(c).controller, 0);
+    g.turn += 1;
+    assert!(g.has_subtype(c, "Vampire") && g.has_subtype(c, "Cat"));
+}
+
+/// `Effect::EachPlayerReturnsCreatureCard` skips a player with no creature card; `Effect::LivingDeath`
+/// with empty graveyards just sacrifices every creature.
+#[test]
+fn exhume_skips_empty_graveyards_and_living_death_with_none_exiled() {
+    let (mut g, n) = game_with(vec![
+        sorcery(vec![], vec![Effect::EachPlayerReturnsCreatureCard]),
+        sorcery(vec![], vec![Effect::LivingDeath]),
+    ]);
+    let theirs = g.add_card(1, cid("Savannah Lions"), Zone::Graveyard);
+    cast_test(&mut g, n, &[], &[Action::Pick(theirs)]);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield, "only the opponent had one");
+    cast_test(&mut g, n + 1, &[], &[]);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.creatures(0).count() + g.creatures(1).count(), 0);
+}
+
+/// The Aura scales on an unattached Aura: `Scale::PerAuraAttachedToIt` counts nothing (it's attached
+/// to nothing), and `Effect::DrawPerYourAuraAttachedToCreature` draws none.
+#[test]
+fn aura_scales_count_nothing_when_unattached() {
+    let (mut g, n) = game_with(vec![sorcery(
+        vec![],
+        vec![Effect::DrawPerYourAuraAttachedToCreature],
+    )]);
+    let guise = g.add_card(0, cid("Auramancer's Guise"), Zone::Battlefield);
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    assert_eq!(g.power(lions), 2, "the loose Aura pumps nothing");
+    let hand = g.players[0].hand.len();
+    cast_test(&mut g, n, &[], &[]);
+    assert_eq!(g.players[0].hand.len(), hand, "no Aura is on a creature");
+    assert_eq!(g.obj(guise).zone, Zone::Battlefield);
+}
