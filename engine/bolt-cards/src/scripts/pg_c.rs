@@ -2858,6 +2858,58 @@ pub fn script(name: &str) -> Option<Script> {
                 d.zones.mana_per_subtype_with_artifacts = Some(("Urza's", 3));
             },
         ),
+        "Liberator, Urza's Battlethopter" => s(
+            &[
+                "You may cast colorless spells and artifact spells as though they had flash.",
+                "Whenever you cast a spell, if the amount of mana spent to cast that spell is greater than Liberator's power, put a +1/+1 counter on Liberator.",
+            ],
+            |d, _| {
+                d.zones.colorless_and_artifact_flash = true;
+                on(d, When::YouCastSpentMoreThanPower, vec![], vec![Effect::CounterSelfIfAmountAbovePower]);
+            },
+        ),
+        "Ugin's Labyrinth" => s(
+            &[
+                "Imprint — When this land enters, you may exile a colorless card with mana value 7 or greater from your hand.",
+                "{T}: Add {C}. If a card is exiled with this land, add {C}{C} instead.",
+                "{T}: Return the exiled card to its owner's hand.",
+            ],
+            |d, _| {
+                // The imprint is Chrome Mox's Decision, limited to colorless cards of mana value 7+.
+                on(d, When::Enters, vec![], vec![Effect::ImprintNonartifactNonlandFromHand]);
+                d.zones.imprint_colorless_mv_at_least = 7;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.zones.mana_two_if_imprinted = true;
+                activated(d, "", true, vec![], vec![Effect::ReturnImprintedToHand]);
+            },
+        ),
+        "Scorched Ruins" => s(
+            &[
+                "If this land would enter, sacrifice two untapped lands instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
+                "{T}: Add {C}{C}{C}{C}.",
+            ],
+            |d, _| {
+                // As it's played only (`Decision::SacrificeTwoUntappedLands`); see needs_core.json.
+                d.zones.enters_sacrificing_two_untapped_lands = true;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.mana_amount = 4;
+            },
+        ),
+        "Wandering Archaic // Explore the Vastlands" => s(
+            &[
+                "Whenever an opponent casts an instant or sorcery spell, they may pay {2}. If they don't, you may copy that spell. You may choose new targets for the copy.",
+                "Back: Each player looks at the top five cards of their library and may reveal a land card and/or an instant or sorcery card from among them. Each player puts the cards they revealed this way into their hand and the rest on the bottom of their library in a random order. Each player gains 3 life.",
+            ],
+            |d, _| {
+                // That player (the one opponent) decides on the {2} first; then you decide on the copy.
+                let effects = vec![Effect::UnlessOpponentPays(2), Effect::MayContinue, Effect::CopySpellNewTargets];
+                on(d, When::OpponentCastsInstantOrSorcery, vec![], effects);
+                d.modal_back = true;
+                let b = d.back.as_mut().expect("Explore the Vastlands");
+                let gain = |who| Effect::GainLife { who, n: 3 };
+                spell(b, vec![], vec![Effect::EachPlayerTakesLandAndSpellFromTopFive, gain(Who::You), gain(Who::EachOpponent)]);
+            },
+        ),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3259,5 +3311,9 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Kaldra Compleat",
     "Planar Nexus",
     "Urza's Workshop",
+    "Liberator, Urza's Battlethopter",
+    "Ugin's Labyrinth",
+    "Scorched Ruins",
+    "Wandering Archaic // Explore the Vastlands",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

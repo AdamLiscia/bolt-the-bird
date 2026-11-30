@@ -2641,6 +2641,20 @@ pub struct ZonesExt {
     pub mana_per_subtype_with_artifacts: Option<(&'static str, u8)>,
     /// "This mana can't be spent to cast a nonartifact spell." (the Powerstone token)
     pub mana_not_for_nonartifact_spells: bool,
+    /// "You may cast colorless spells and artifact spells as though they had flash." (Liberator,
+    /// Urza's Battlethopter)
+    pub colorless_and_artifact_flash: bool,
+    /// With `ImprintNonartifactNonlandFromHand`: it imprints a colorless card with mana value at
+    /// least this instead (Ugin's Labyrinth: 7).
+    pub imprint_colorless_mv_at_least: u8,
+    /// "{T}: Add {C}. If a card is exiled with this land, add {C}{C} instead." (Ugin's Labyrinth):
+    /// two mana while its imprinted card (`Object::hideaway`) is still in exile.
+    pub mana_two_if_imprinted: bool,
+    /// "If this land would enter, sacrifice two untapped lands instead. If you do, put this land
+    /// onto the battlefield. If you don't, put it into its owner's graveyard." (Scorched Ruins): as it
+    /// is played, `Decision::SacrificeTwoUntappedLands`; without two other untapped lands it goes to
+    /// the graveyard.
+    pub enters_sacrificing_two_untapped_lands: bool,
 }
 
 impl Keywords {

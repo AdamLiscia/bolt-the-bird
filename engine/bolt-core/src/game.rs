@@ -1615,6 +1615,18 @@ pub enum Decision {
     /// Mox Diamond entering: `Pick` a land card in your hand to discard (it stays), or `No` (it
     /// goes to its owner's graveyard instead).
     DiscardLandOrGraveyard { card: ObjId },
+    /// Scorched Ruins, as it's played: `Pick` an untapped land you control to sacrifice (two in
+    /// all; `first` is the one already picked). It enters once both are sacrificed.
+    SacrificeTwoUntappedLands { card: ObjId, first: Option<ObjId> },
+    /// Explore the Vastlands: `Pick` a land card and/or an instant or sorcery card among `cards`
+    /// (your top five) to put into your hand, or `No` to stop; `land`/`spell` say which are taken.
+    /// The rest go on the bottom in a random order, then `next` is asked.
+    ExploreVastlands {
+        cards: Vec<ObjId>,
+        land: bool,
+        spell: bool,
+        next: Option<PlayerId>,
+    },
     /// Lion's Eye Diamond: `Mode` 0-4 (WUBRG), the color of the `n` mana it adds.
     ManaOfOneColor { source: ObjId, n: u8 },
     /// Westvale Abbey's cost: `Pick` another creature to sacrifice (`chosen` so far, `need` in
@@ -8756,7 +8768,8 @@ impl Game {
                 || flash_all
                 || def.types.instant
                 || def.keywords.has(Keywords::FLASH)
-                || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")));
+                || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
+                || self.colorless_or_artifact_flash(p, c);
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
@@ -12153,6 +12166,17 @@ impl Game {
                 }
                 _ => n,
             };
+            // Ugin's Labyrinth: {C}{C} while a card is exiled with it.
+            let n = if self.def_of(id).zones.mana_two_if_imprinted
+                && self
+                    .obj(id)
+                    .hideaway
+                    .is_some_and(|c| self.obj(c).zone == Zone::Exile)
+            {
+                n.max(2)
+            } else {
+                n
+            };
             let fero = self.def_of(id).ferocious_mana_amount as usize;
             let n = if fero > 0 && self.creatures(p).any(|c| self.power(c) >= 4) {
                 n.max(fero) // Ferocious: "{T}: Add {G}{G}{G}{G}"
@@ -13163,6 +13187,17 @@ impl Game {
             }
             (Pending::Priority(p), Action::PassPriority) => self.pass(p),
             (Pending::Priority(p), Action::TapForMana(id, c)) => self.tap_for_mana(p, id, c),
+            (Pending::Priority(p), Action::PlayLand(c))
+                if self.def_of(c).zones.enters_sacrificing_two_untapped_lands =>
+            {
+                // Scorched Ruins (game/zones.rs): the replacement is chosen before it would enter.
+                let from_window = matches!(self.pending, Pending::FreeCast(_));
+                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
+                    self.graveyard_types_used[p][3] = true; // Muldrotha's land
+                }
+                self.played_from_exile(p, c); // Prosper's Pact Boon
+                self.play_scorched_ruins(p, c, from_window);
+            }
             (Pending::Priority(p), Action::PlayLand(c)) => {
                 // Evercoat Ursine's window: the land play is the one card it allows.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
@@ -14495,6 +14530,7 @@ impl Game {
             self.fire(p, When::YouCastOnOpponentsTurn, None);
         }
         self.fire(opponent(p), When::OpponentCasts, None);
+        self.fire_spent_more_than_power(p, card);
         if noncreature {
             // Uncover the Moon-Letters: X is the mana spent to cast it.
             let before = self.triggered.len();
@@ -16641,14 +16677,28 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::ImprintNonartifactNonland { .. } => {
+            Decision::ImprintNonartifactNonland { source } => {
                 let mut v: Vec<Action> = hand
                     .iter()
                     .copied()
-                    .filter(|&x| {
-                        let t = self.def_of(x).types;
-                        !t.artifact && !t.land
-                    })
+                    .filter(|&x| self.imprintable(*source, x))
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
+            Decision::SacrificeTwoUntappedLands { card, first } => self
+                .scorched_ruins_options(p, *card, *first)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
+            Decision::ExploreVastlands {
+                cards, land, spell, ..
+            } => {
+                let mut v: Vec<Action> = cards
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.vastlands_takes(c, *land, *spell))
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -17870,6 +17920,10 @@ impl Game {
                 }
                 _ => self.give_priority(p), // not crewed
             }
+            return;
+        }
+        if let Decision::SacrificeTwoUntappedLands { card, first } = d {
+            self.scorched_ruins_answer(p, card, first, a);
             return;
         }
         if let Decision::DiscardLandOrGraveyard { card } = d {
@@ -19312,6 +19366,15 @@ impl Game {
                 }
                 self.expropriate_next_pick(p, money);
             }
+            (
+                Decision::ExploreVastlands {
+                    cards,
+                    land,
+                    spell,
+                    next,
+                },
+                a,
+            ) => self.vastlands_answer(p, cards, land, spell, next, a),
             (Decision::MayDrawGainOne { next }, a) => {
                 if a == Action::Yes {
                     self.draw(p);
@@ -29347,10 +29410,7 @@ impl Game {
             Effect::ImprintNonartifactNonlandFromHand => {
                 let p = item.controller;
                 self.obj_mut(src).hideaway = None; // a new object: nothing imprinted yet
-                let any = self.players[p].hand.iter().any(|&x| {
-                    let t = self.def_of(x).types;
-                    !t.artifact && !t.land
-                });
+                let any = self.players[p].hand.iter().any(|&x| self.imprintable(src, x));
                 if any && self.obj(src).zone == Zone::Battlefield {
                     self.ask(p, Decision::ImprintNonartifactNonland { source: src });
                 }
@@ -29887,6 +29947,25 @@ impl Game {
                 self.copy_target_spell(item, legal, slot, permanent)
             }
             Effect::CopyTargetSpell(slot) => self.copy_any_target_spell(item, legal, slot),
+            Effect::CounterSelfIfAmountAbovePower => {
+                if self.obj(src).zone == Zone::Battlefield && item.amount > self.power(src) {
+                    self.add_counters(src, 1);
+                }
+            }
+            Effect::ReturnImprintedToHand => {
+                if let Some(c) = self
+                    .obj(src)
+                    .hideaway
+                    .filter(|&c| self.obj(c).zone == Zone::Exile)
+                {
+                    self.move_to(c, Zone::Hand);
+                    self.obj_mut(src).hideaway = None;
+                }
+            }
+            Effect::EachPlayerTakesLandAndSpellFromTopFive => {
+                let p = item.controller;
+                self.vastlands_ask(p, Some(opponent(p)));
+            }
             Effect::DestroyTargetControllerCreatesTappedToken { slot, def } => {
                 self.destroy_controller_creates_tapped(item, legal, slot, def)
             }

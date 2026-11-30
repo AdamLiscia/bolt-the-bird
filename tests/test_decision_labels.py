@@ -565,3 +565,11 @@ def test_paradigm_offers_a_free_copy_each_first_main_phase():
     dec = {"kind": "ParadigmCast", "card": [7, 2]}
     assert label(dec, "Yes", 0) == "Cast a copy of Secluded Courtyard (paradigm, free)"
     assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_scorched_ruins_and_explore_the_vastlands_name_their_picks():
+    ruins = {"kind": "SacrificeTwoUntappedLands", "card": [3, 1], "first": None}
+    assert sv._decision_label(ruins, "Pick", 0, "Forest") == "Sacrifice (for Scorched Ruins): Forest"
+    explore = {"kind": "ExploreVastlands", "cards": [], "land": False, "spell": False, "next": None}
+    assert sv._decision_label(explore, "Pick", 0, "Opt") == "Reveal and put into your hand: Opt"
+    assert label(explore, "No", 0) == "Take nothing more (the rest go to the bottom)"

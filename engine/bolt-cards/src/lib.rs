@@ -126,6 +126,10 @@ pub struct Oracle {
     /// The back face of a transforming double-faced card (CR 712).
     #[serde(default)]
     pub back: Option<BackFace>,
+    /// Scryfall's layout ("modal_dfc", "transform", ...): a modal double-faced card's back face
+    /// has its own mana cost (CR 712.11b); a transforming card's back has none (CR 712.8e).
+    #[serde(default)]
+    pub layout: String,
     /// A split card's right half (CR 709); the front fields are its left half.
     #[serde(default)]
     pub split: Option<OmenFace>,
@@ -619,9 +623,15 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
             omen: None,
             back: None,
             split: None,
+            layout: String::new(),
         };
         let (mut back, _) = definition(&face, tokens);
-        back.cost = ManaCost::default();
+        // A modal DFC's back is cast for its own mana cost (CR 712.11b: Tergrid's Lantern {3}{B});
+        // a transforming card's back is never cast and has no mana cost (CR 712.8e).
+        back.cost = match (o.layout.as_str(), b.mana_cost.as_deref()) {
+            ("modal_dfc", Some(c)) if !c.is_empty() => ManaCost::parse(c).unwrap_or_default(),
+            _ => ManaCost::default(),
+        };
         back.color_identity = def.color_identity;
         def.back = Some(Box::new(back));
         rest.extend(

@@ -1450,3 +1450,36 @@ and attack triggers with `min_targets: Some(0)`, Unearth {8} as Perennial Behemo
 Gardens' `paid_mana`), Urza's Workshop. Tests in core_objects (129).
 Left from the Zhulodok half: Liberator, Ugin's Labyrinth, Wandering Archaic // Explore the Vastlands,
 Scorched Ruins (batch 36).
+
+## Batch 36 (2026-11-29): modal DFC back costs; Zhulodok's half, part 2
+
+**Fix first (affects every lane's MDFCs):** `bolt-cards/src/lib.rs` set every back face's cost to
+`ManaCost::default()`, so a modal DFC's permanent back (Tergrid's Lantern {3}{B}, Egon's Throne of Death
+{B}, Birgi's Harnfel {4}{R}) was castable for free through `CastModal(c, 1)`. `Oracle` now reads
+Scryfall's `layout`; a `modal_dfc` back gets its printed mana cost (CR 712.11b), and a `transform` back
+keeps none (it's never cast; `modal_back` stays false). The only reader of a back's cost is
+`back_face_castable` (zones.rs). Known gap left as it was: a transformed permanent's mana value should be
+its front face's (CR 712.8e), and here it's 0.
+`back_face_castable` also allows a nonpermanent back with a spell ability (Explore the Vastlands), at
+sorcery timing unless it's an instant.
+
+Core (appended; zones.rs unless noted):
+- `ZonesExt::colorless_and_artifact_flash` (Liberator; one clause in the cast timing check), and
+  `When::YouCastSpentMoreThanPower` (`fire_spent_more_than_power`, before the Moon-Letters block: the
+  trigger is kept only while the mana spent is more than the source's power, CR 603.4; amount and extra
+  set) with `Effect::CounterSelfIfAmountAbovePower` (checked again on resolution).
+- `ZonesExt::{imprint_colorless_mv_at_least, mana_two_if_imprinted}` and `Effect::ReturnImprintedToHand`
+  (Ugin's Labyrinth). The imprint reuses Chrome Mox's `Decision::ImprintNonartifactNonland` and its label,
+  with the card filter in `imprintable`.
+- `ZonesExt::enters_sacrificing_two_untapped_lands` with `Decision::SacrificeTwoUntappedLands { card,
+  first }` (Scorched Ruins). A guarded `PlayLand` arm comes first in `apply`, and the land play is used
+  either way. **Only the play-land path** is covered (merger-approved, the Mox Diamond precedent); entering
+  by other effects is logged in needs_core.json.
+- `Effect::EachPlayerTakesLandAndSpellFromTopFive` with `Decision::ExploreVastlands { cards, land, spell,
+  next }`: you, then the opponent. A pick goes to the hand, and No (or nothing left to take) puts the rest
+  on the bottom at random.
+- Labels in service_view (`SacrificeTwoUntappedLands`, `ExploreVastlands`), tested in test_decision_labels.
+Cards (4): Liberator, Urza's Battlethopter; Ugin's Labyrinth; Scorched Ruins; Wandering Archaic // Explore
+the Vastlands. The front is `UnlessOpponentPays(2)` (the caster decides), then `MayContinue` (you), then
+`CopySpellNewTargets` on that spell. Tests in core_objects (135).
+This finishes the Zhulodok half the merger gave lane C (Forsaken Monument is the desktop's).

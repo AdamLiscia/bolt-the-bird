@@ -454,10 +454,10 @@ impl Game {
             && self.obj(c).zone == Zone::Hand
             && !self.obj(c).transformed
             && !b.types.land
-            && b.types.is_permanent()
+            && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
             && !b.aura
             && b.cost.x == 0
-            && (timing_ok || b.keywords.has(Keywords::FLASH))
+            && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
             && self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
     }
@@ -648,6 +648,182 @@ impl Game {
                 self.fire_source(e, When::EquippedDealsCombatDamageToCreature);
                 self.fill_triggering(before, hit);
             }
+        }
+    }
+
+    /// Liberator: "You may cast colorless spells and artifact spells as though they had flash."
+    pub(super) fn colorless_or_artifact_flash(&self, p: PlayerId, c: ObjId) -> bool {
+        let colorless_or_artifact = self.def_of(c).types.artifact || !self.colors_of(c).iter().any(|&b| b);
+        colorless_or_artifact
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).zones.colorless_and_artifact_flash && !self.lost_abilities(x))
+    }
+
+    /// Liberator: `When::YouCastSpentMoreThanPower` for `p`'s spell `card`, kept only for sources
+    /// whose power is less than the mana spent on it (the intervening "if", CR 603.4).
+    pub(super) fn fire_spent_more_than_power(&mut self, p: PlayerId, card: ObjId) {
+        let spent = self.obj(card).mana_spent as i32;
+        let before = self.triggered.len();
+        self.fire(p, When::YouCastSpentMoreThanPower, None);
+        let mut i = before;
+        while i < self.triggered.len() {
+            if spent > self.power(self.triggered[i].source) {
+                self.triggered[i].amount = spent;
+                self.triggered[i].extra = Some(card);
+                i += 1;
+            } else {
+                self.triggered.remove(i);
+            }
+        }
+    }
+
+    /// The card `x` in hand that `source`'s imprint may exile: a colorless card with mana value at
+    /// least N (Ugin's Labyrinth), else a nonartifact, nonland card (Chrome Mox).
+    pub(super) fn imprintable(&self, source: ObjId, x: ObjId) -> bool {
+        let d = self.def_of(x);
+        match self.def_of(source).zones.imprint_colorless_mv_at_least {
+            0 => !d.types.artifact && !d.types.land,
+            n => !self.colors_of(x).iter().any(|&b| b) && d.cost.mana_value() >= n as u32,
+        }
+    }
+
+    /// The untapped lands `p` could sacrifice for Scorched Ruins `card` (not the one already picked).
+    pub(super) fn scorched_ruins_options(
+        &self,
+        p: PlayerId,
+        card: ObjId,
+        first: Option<ObjId>,
+    ) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| x != card && Some(x) != first && self.types_of(x).land && !self.obj(x).tapped)
+            .collect()
+    }
+
+    /// Scorched Ruins is played (CR 305.1, the land play is used): "If this land would enter,
+    /// sacrifice two untapped lands instead." Without two untapped lands it goes to the graveyard
+    /// (CR 614.12: the replacement can't be done); otherwise the player picks the two.
+    pub(super) fn play_scorched_ruins(&mut self, p: PlayerId, c: ObjId, from_window: bool) {
+        self.players[p].lands_played += 1;
+        self.passes = 0;
+        if from_window {
+            self.close_free_casts();
+        }
+        if self.scorched_ruins_options(p, c, None).len() < 2 {
+            self.move_to(c, Zone::Graveyard);
+            for q in 0..2 {
+                self.fire(q, When::PlayerPlaysLand, None);
+            }
+            self.give_priority(p);
+            return;
+        }
+        self.ask(p, Decision::SacrificeTwoUntappedLands { card: c, first: None });
+    }
+
+    /// The answer to `Decision::SacrificeTwoUntappedLands`: the first pick is remembered, the
+    /// second sacrifices both and puts Scorched Ruins onto the battlefield.
+    pub(super) fn scorched_ruins_answer(
+        &mut self,
+        p: PlayerId,
+        card: ObjId,
+        first: Option<ObjId>,
+        a: Action,
+    ) {
+        let Action::Pick(land) = a else {
+            unreachable!("only Pick is offered");
+        };
+        let Some(other) = first else {
+            self.ask(
+                p,
+                Decision::SacrificeTwoUntappedLands {
+                    card,
+                    first: Some(land),
+                },
+            );
+            return;
+        };
+        for x in [other, land] {
+            if self.obj(x).zone == Zone::Battlefield && !self.cant_be_sacrificed(x) {
+                self.move_to(x, Zone::Graveyard);
+                self.sacrificed(x, p);
+            }
+        }
+        if matches!(
+            self.obj(card).zone,
+            Zone::Hand | Zone::Graveyard | Zone::Exile | Zone::Library
+        ) {
+            self.move_to(card, Zone::Battlefield);
+        }
+        for q in 0..2 {
+            self.fire(q, When::PlayerPlaysLand, None);
+        }
+        self.give_priority(p);
+    }
+
+    /// Explore the Vastlands: whether `c` can still be taken (a land card if none was, an instant
+    /// or sorcery card if none was).
+    pub(super) fn vastlands_takes(&self, c: ObjId, land: bool, spell: bool) -> bool {
+        let t = self.def_of(c).types;
+        (t.land && !land) || ((t.instant || t.sorcery) && !spell)
+    }
+
+    /// Explore the Vastlands: ask `p` about their top five, then `next`.
+    pub(super) fn vastlands_ask(&mut self, p: PlayerId, next: Option<PlayerId>) {
+        let lib = &self.players[p].library;
+        let cards: Vec<ObjId> = lib.iter().rev().take(5).copied().collect();
+        if cards.is_empty() {
+            if let Some(q) = next {
+                self.vastlands_ask(q, None);
+            }
+            return;
+        }
+        self.ask(
+            p,
+            Decision::ExploreVastlands {
+                cards,
+                land: false,
+                spell: false,
+                next,
+            },
+        );
+    }
+
+    /// The answer to `Decision::ExploreVastlands`: a pick goes to the hand (asked again while the
+    /// other kind can still be taken); `No`, or nothing left, puts the rest on the bottom in a random
+    /// order and asks `next`.
+    pub(super) fn vastlands_answer(
+        &mut self,
+        p: PlayerId,
+        mut cards: Vec<ObjId>,
+        mut land: bool,
+        mut spell: bool,
+        next: Option<PlayerId>,
+        a: Action,
+    ) {
+        if let Action::Pick(c) = a {
+            if self.def_of(c).types.land && !land {
+                land = true;
+            } else {
+                spell = true;
+            }
+            self.move_to(c, Zone::Hand);
+            cards.retain(|&x| x != c);
+            if cards.iter().any(|&x| self.vastlands_takes(x, land, spell)) {
+                self.ask(
+                    p,
+                    Decision::ExploreVastlands {
+                        cards,
+                        land,
+                        spell,
+                        next,
+                    },
+                );
+                return;
+            }
+        }
+        self.put_among_rest(p, cards, false);
+        if let Some(q) = next {
+            self.vastlands_ask(q, None);
         }
     }
 

@@ -3384,6 +3384,15 @@ pub enum Effect {
         slot: u8,
         def: usize,
     },
+    /// "put a +1/+1 counter on [the source]" if the trigger's amount (the mana spent on that spell)
+    /// is still greater than the source's power (Liberator's intervening "if", CR 603.4).
+    CounterSelfIfAmountAbovePower,
+    /// "{T}: Return the exiled card to its owner's hand." (Ugin's Labyrinth): its imprinted card.
+    ReturnImprintedToHand,
+    /// Explore the Vastlands: each player, you first, looks at the top five cards of their library
+    /// and may take a land card and/or an instant or sorcery card from among them into their hand
+    /// (`Decision::ExploreVastlands`); the rest go on the bottom in a random order.
+    EachPlayerTakesLandAndSpellFromTopFive,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4578,6 +4587,10 @@ pub enum When {
     /// "Whenever equipped creature deals combat damage to a creature" (Kaldra Compleat's granted
     /// "exile that creature"): fires on the Equipment, with that creature as the triggering object.
     EquippedDealsCombatDamageToCreature,
+    /// "Whenever you cast a spell, if the amount of mana spent to cast that spell is greater than
+    /// [this creature's] power" (Liberator): the amount spent is the trigger's `amount`, that spell
+    /// its `extra`. Only triggers while the condition holds (CR 603.4).
+    YouCastSpentMoreThanPower,
 }
 
 #[derive(Clone, Debug, PartialEq)]

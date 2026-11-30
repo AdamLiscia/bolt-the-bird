@@ -2929,3 +2929,123 @@ fn cityscape_leveler_unearths_for_eight() {
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(leveler).zone, Zone::Battlefield);
 }
+
+// ---- Batch 36: modal DFC back costs; Zhulodok's half, part 2 ----
+
+#[test]
+fn a_modal_dfc_back_face_costs_its_own_mana_cost() {
+    // CR 712.11b: Tergrid's Lantern is cast for {3}{B}, not for free.
+    let mut g = game(&["Swamp", "Swamp", "Swamp"]);
+    let t = hand(&mut g, 0, "Tergrid, God of Fright // Tergrid's Lantern");
+    assert!(
+        !g.legal_actions().contains(&Action::CastModal(t, 1)),
+        "three mana"
+    );
+    put(&mut g, 0, "Swamp");
+    assert!(g.legal_actions().contains(&Action::CastModal(t, 1)), "{{3}}{{B}}");
+    // A transforming card's back face is never cast (CR 712.8e).
+    let nissa = hand(&mut g, 0, "Nissa, Vastwood Seer // Nissa, Sage Animist");
+    assert!(!g.legal_actions().contains(&Action::CastModal(nissa, 1)));
+}
+
+#[test]
+fn liberator_gives_artifacts_flash_and_grows_on_big_spells() {
+    let mut g = table();
+    let lib = put(&mut g, 0, "Liberator, Urza's Battlethopter");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let relic = hand(&mut g, 0, "Coalition Relic");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(relic)),
+        "an artifact spell as though it had flash"
+    );
+    act(&mut g, Action::Cast(relic));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(lib).counters, 1, "three mana spent, power 1");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, false, &[], &[]);
+    assert_eq!(g.obj(lib).counters, 1, "one mana isn't more than power 2");
+}
+
+#[test]
+fn ugins_labyrinth_imprints_a_big_colorless_card_for_two_mana_and_returns_it() {
+    let mut g = game(&[]);
+    let lab = hand(&mut g, 0, "Ugin's Labyrinth");
+    let kaldra = hand(&mut g, 0, "Kaldra Compleat");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::PlayLand(lab));
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(elves)),
+        "colorless, mana value 7 or more"
+    );
+    resolve_all(&mut g, &[Action::Pick(kaldra)]);
+    assert_eq!(g.obj(kaldra).zone, Zone::Exile);
+    let stone = hand(&mut g, 0, "Mind Stone");
+    assert!(g.legal_actions().contains(&Action::Cast(stone)), "{{C}}{{C}}");
+    act(&mut g, Action::Activate(lab, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(kaldra).zone, Zone::Hand);
+}
+
+#[test]
+fn scorched_ruins_sacrifices_two_untapped_lands_as_it_is_played() {
+    let mut g = game(&["Forest", "Forest", "Plains"]);
+    let lands: Vec<ObjId> = g.permanents(0).collect();
+    let ruins = hand(&mut g, 0, "Scorched Ruins");
+    act(&mut g, Action::PlayLand(ruins));
+    assert!(
+        matches!(g.pending, Pending::Decide(0)),
+        "which two: the player's choice"
+    );
+    act(&mut g, Action::Pick(lands[0]));
+    act(&mut g, Action::Pick(lands[2]));
+    assert_eq!(g.obj(ruins).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lands[0]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(lands[2]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(lands[1]).zone, Zone::Battlefield);
+    // Without two other untapped lands it goes to the graveyard.
+    let mut g = game(&["Forest"]);
+    let ruins = hand(&mut g, 0, "Scorched Ruins");
+    act(&mut g, Action::PlayLand(ruins));
+    assert_eq!(g.obj(ruins).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].lands_played, 1, "the land play is used");
+}
+
+#[test]
+fn wandering_archaic_copies_unless_the_caster_pays_two() {
+    let mut g = table();
+    put(&mut g, 0, "Wandering Archaic // Explore the Vastlands");
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul");
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(ghoul));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    // The caster declines {2}; you copy, aimed at them.
+    resolve_all(
+        &mut g,
+        &[Action::No, Action::Yes, Action::Target(Target::Player(1))],
+    );
+    assert_eq!(g.players[1].life, l1 - 3, "the copy");
+    assert_eq!(g.players[0].life, l0 - 3, "the original");
+}
+
+#[test]
+fn explore_the_vastlands_lets_each_player_take_a_land_and_a_spell() {
+    let mut g = table();
+    let wa = hand(&mut g, 0, "Wandering Archaic // Explore the Vastlands");
+    let forest = top(&mut g, "Forest");
+    let bolt = top(&mut g, "Lightning Bolt");
+    let opt = top(&mut g, "Counterspell");
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    act(&mut g, Action::CastModal(wa, 1));
+    resolve_all(&mut g, &[Action::Pick(forest), Action::Pick(bolt), Action::No]);
+    assert_eq!(g.obj(forest).zone, Zone::Hand);
+    assert_eq!(g.obj(bolt).zone, Zone::Hand);
+    assert_eq!(g.obj(opt).zone, Zone::Library, "one instant or sorcery only");
+    assert!(g.players[0].library[..3].contains(&opt), "the rest on the bottom");
+    assert_eq!((g.players[0].life, g.players[1].life), (l0 + 3, l1 + 3));
+    assert_eq!(g.obj(wa).zone, Zone::Graveyard);
+}

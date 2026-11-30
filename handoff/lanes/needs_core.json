@@ -8427,6 +8427,14 @@
    "lane": "mac-c",
    "theme": "triggers",
    "owner": "mac-c"
+  },
+  {
+   "card": "Scorched Ruins",
+   "deck": "Adam: Zhulodok, Void Gorger",
+   "missing": "Partly covered (scripted by lane C, batch 36). The replacement 'If this land would enter, sacrifice two untapped lands instead' is applied only when it's played as a land (Decision::SacrificeTwoUntappedLands; to the graveyard without two other untapped lands), on the Mox Diamond precedent. Not covered: put onto the battlefield by any other effect (a search, reanimation, Planar Bridge-style puts). There it enters without the sacrifice. Needs the zone-move code to ask a Decision before an entry that isn't a land play.",
+   "lane": "mac-c",
+   "theme": "objects_zones",
+   "owner": "mac-c"
   }
  ]
 }
