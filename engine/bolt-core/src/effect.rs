@@ -3716,6 +3716,9 @@ pub enum Scope {
     OtherYourTappedCreatures,
     /// Creatures you control with a mana ability, as printed (Raggadragga, Goreguts Boss).
     YourCreaturesWithManaAbility,
+    /// Other permanents you control with this subtype, any card type (Scion of Oona: "Other
+    /// Faeries you control have shroud").
+    OtherYourSubtypePermanents(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -4758,6 +4761,9 @@ pub enum When {
     /// "Whenever a permanent you control of the chosen type enters" (the source's
     /// `Object::chosen_type`; Dawn-Blessed Pennant), from `Game::chosen_type_permanent_entered`.
     PermanentYouControlOfChosenTypeEnters,
+    /// "Whenever another nontoken [subtype] you control enters": any permanent with the subtype,
+    /// creature or not (Lathliss, Dragon Queen), from `Game::nontoken_subtype_entered`.
+    AnotherNontokenPermanentYouControlEntersWithSubtype(&'static str),
 }
 
 #[derive(Clone, Debug, PartialEq)]

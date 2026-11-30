@@ -3865,6 +3865,9 @@ impl Game {
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.has_base_subtype(id, sub)
                             }
+                            Scope::OtherYourSubtypePermanents(sub) => {
+                                mine && src != id && self.has_base_subtype(id, sub)
+                            }
                             Scope::YourUntappedSubtype(sub) => {
                                 mine && creature && !o.tapped && self.has_base_subtype(id, sub)
                             }
@@ -7592,6 +7595,7 @@ impl Game {
                 }
             }
             self.chosen_type_permanent_entered(id); // Dawn-Blessed Pennant (game/d3.rs)
+            self.nontoken_subtype_entered(id); // Lathliss (game/d3.rs)
         }
         if from == Zone::Battlefield {
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
@@ -12598,11 +12602,21 @@ impl Game {
                     m.colors = [true; 5]; // Chromatic Lantern: "{T}: Add one mana of any color."
                     return Some((id, m));
                 }
-                let forests = self.types_of(id).land
+                let forests = (self.types_of(id).land
                     && self
                         .battlefield
                         .iter()
-                        .any(|&x| self.def_of(x).lands_are_forests && !self.lost_abilities(x));
+                        .any(|&x| self.def_of(x).lands_are_forests && !self.lost_abilities(x)))
+                    // Ashaya: a creature made a Forest keeps its own mana ability and also has
+                    // "{T}: Add {G}" (one source making either).
+                    || self.permanents(p).any(|x| {
+                        !self.lost_abilities(x)
+                            && self
+                                .def_of(x)
+                                .your_subtypes_tap_for_green
+                                .iter()
+                                .any(|s| self.has_subtype(id, s))
+                    });
                 let swamp = self.urborged(id); // Urborg: "{T}: Add {B}"
                 let mana = if swamp && d.mana.is_none() {
                     Some(ManaSource::default())

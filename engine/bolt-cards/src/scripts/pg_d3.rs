@@ -2419,7 +2419,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 lord(d, "Faerie");
                 d.statics.push(Static {
-                    scope: Scope::OtherYourSubtype("Faerie"),
+                    scope: Scope::OtherYourSubtypePermanents("Faerie"),
                     keywords: Keywords::SHROUD,
                     ..neutral_static()
                 });
@@ -2989,9 +2989,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "{1}{R}: Dragons you control get +1/+0 until end of turn.",
             ],
             |d, t| {
-                // The entering creature fills slot 0; a non-Dragon makes it fizzle.
-                let it = Filter { triggering: true, subtype: Some("Dragon"), ..CREATURE };
-                on(d, When::AnotherNontokenCreatureYouControlEnters, vec![it], vec![Effect::CreateToken { who: Who::You, def: t.red_dragon_5, n: 1 }]);
+                // Any nontoken Dragon permanent, creature or not.
+                let when = When::AnotherNontokenPermanentYouControlEntersWithSubtype("Dragon");
+                on(d, when, vec![], vec![Effect::CreateToken { who: Who::You, def: t.red_dragon_5, n: 1 }]);
                 activated(d, "{1}{R}", false, vec![], vec![Effect::PumpYourSubtypeEot { sub: "Dragon", power: 1, toughness: 0 }]);
             },
         ),

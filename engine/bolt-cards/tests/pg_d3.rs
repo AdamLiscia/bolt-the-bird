@@ -7246,3 +7246,41 @@ fn iroas_prevents_damage_to_your_attacking_creatures() {
     assert_eq!(g.obj(attacker).damage, 0);
     assert_eq!(g.obj(b1).zone, Zone::Graveyard, "its own damage isn't prevented");
 }
+
+// Night round 2, quality fixes
+
+#[test]
+fn ashaya_lets_a_mana_creature_keep_its_ability_and_tap_for_green() {
+    let mut g = table();
+    put(&mut g, 0, "Ashaya, Soul of the Wild");
+    let pilgrim = put(&mut g, 0, "Avacyn's Pilgrim");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let src: Vec<_> = g.mana_sources(0).into_iter().filter(|s| s.0 == pilgrim).collect();
+    assert_eq!(src.len(), 1);
+    assert!(src[0].1.colors[0], "its own {{W}}");
+    assert!(src[0].1.colors[4], "the Forest's {{G}}");
+}
+
+#[test]
+fn scion_of_oona_gives_noncreature_faeries_shroud() {
+    let mut g = table();
+    put(&mut g, 0, "Scion of Oona");
+    let bb = put(&mut g, 0, "Bitterblossom");
+    assert!(g.keywords(bb).has(Keywords::SHROUD));
+    let theirs = put(&mut g, 1, "Bitterblossom");
+    assert!(!g.keywords(theirs).has(Keywords::SHROUD));
+}
+
+#[test]
+fn lathliss_triggers_on_another_nontoken_dragon_not_itself() {
+    let mut g = table();
+    let lath = hand(&mut g, 0, "Lathliss, Dragon Queen");
+    play(&mut g, lath, false, &[], &[]);
+    assert_eq!(tokens(&g, 0, "Dragon").len(), 0, "not itself");
+    let shivan = hand(&mut g, 0, "Shivan Dragon");
+    play(&mut g, shivan, false, &[], &[]);
+    assert_eq!(tokens(&g, 0, "Dragon").len(), 1);
+}

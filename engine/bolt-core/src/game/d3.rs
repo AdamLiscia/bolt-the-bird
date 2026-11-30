@@ -942,4 +942,33 @@ impl Game {
             self.create_token(p, def);
         }
     }
+
+    /// Lathliss: nontoken `id` entered; other permanents its controller controls with "whenever
+    /// another nontoken [subtype] you control enters" trigger if `id` has that subtype.
+    pub(super) fn nontoken_subtype_entered(&mut self, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield || self.is_token(id) {
+            return;
+        }
+        let controller = self.obj(id).controller;
+        for any in self
+            .permanents(controller)
+            .filter(|&x| x != id)
+            .collect::<Vec<_>>()
+        {
+            let ns: Vec<usize> = (0..self.def_of(any).triggers.len())
+                .filter(|&n| match self.def_of(any).triggers[n].when {
+                    When::AnotherNontokenPermanentYouControlEntersWithSubtype(sub) => {
+                        self.has_subtype(id, sub)
+                    }
+                    _ => false,
+                })
+                .collect();
+            for n in ns {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(any, controller)
+                });
+            }
+        }
+    }
 }
