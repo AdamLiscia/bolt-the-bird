@@ -10967,12 +10967,20 @@ impl Game {
     /// A copy of the game with card `c` taken out of its zone and onto the stack, as it is when its
     /// cost is paid (CR 601.2a), for pricing a spell whose cost reads the board: one with a cost
     /// reduction. `None` when it's on the stack already or its cost can't depend on where it is.
-    fn lifted_for_pricing(&self, c: ObjId) -> Option<Game> {
+    fn lifted_for_pricing(&self, p: PlayerId, c: ObjId) -> Option<Game> {
         if self.obj(c).zone == Zone::Stack || self.def_of(c).reduction.is_none() {
             return None;
         }
         let mut h = self.clone();
         let (owner, zone) = (h.obj(c).owner, h.obj(c).zone);
+        // What `cast_now` records about where it came from, which `spell_cost` reads once it's on
+        // the stack: the commander tax (CR 903.8), cast from hand, cast from the top with Citadel.
+        let citadel = self.citadel_top(p, c);
+        let o = h.obj_mut(c);
+        o.from_hand = zone == Zone::Hand;
+        o.from_command = zone == Zone::Command;
+        o.commander_tax = o.command_zone_casts.saturating_mul(2);
+        o.citadel_cast = citadel;
         h.zone_list(owner, zone).retain(|&x| x != c);
         h.obj_mut(c).zone = Zone::Stack;
         Some(h)
@@ -11013,7 +11021,7 @@ impl Game {
         // CR 601.2a, 601.2f: the card is on the stack before its cost is locked in, so a cost that
         // reads the board is priced without the card where it is now (The Great Henge with Psychosis
         // Crawler, whose power is the hand Henge is leaving).
-        if let Some(h) = self.lifted_for_pricing(c) {
+        if let Some(h) = self.lifted_for_pricing(p, c) {
             return h.mode_affordable_now(p, c, mode);
         }
         // Ashling, Rimebound's mana reads the spell's mana value, X included: price it at this X.

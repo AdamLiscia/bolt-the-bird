@@ -861,3 +861,83 @@ fn progenitor_mimic_copying_zegana_enters_with_her_counters_and_draws() {
     assert_eq!(g.power(m), 6);
     assert_eq!(g.players[0].hand.len(), hand0 + 6);
 }
+
+// ---- Commander tax on a commander whose cost reads the board (Karador, Emry) ----
+
+/// Player 0's commander is `commander`, already cast once from the command zone and back there
+/// (so its tax is {2}), at player 0's first main phase with no lands.
+fn commander_cast_once(commander: &str) -> (Game, ObjId) {
+    let plains = vec![cid("Plains"); 99];
+    let mut g = Game::new_commander(
+        set("CMD").unwrap().defs.clone(),
+        [&plains, &plains],
+        [cid(commander), cid("Ms. Bumbleflower")],
+        7,
+        0,
+    );
+    g.auto_pass = false;
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for _ in 0..2 {
+            put(&mut g, 0, land);
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let c = g.commanders[0].unwrap();
+    act(&mut g, Action::Cast(c));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    g.move_card(c, Zone::Graveyard); // a commander goes to the command zone instead
+    assert_eq!(g.obj(c).zone, Zone::Command);
+    assert_eq!(g.commander_casts[0], 1);
+    for land in g.permanents(0).collect::<Vec<_>>() {
+        g.move_card(land, Zone::Exile);
+    }
+    (g, c)
+}
+
+#[test]
+fn karador_from_the_command_zone_is_offered_only_when_its_tax_can_be_paid() {
+    // {5}{W}{B}{G}, two creature cards in the graveyard: {3}, plus {2} tax (CR 903.8): 8 mana.
+    let (mut g, k) = commander_cast_once("Karador, Ghost Chieftain");
+    g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    for land in [
+        "Plains", "Swamp", "Forest", "Wastes", "Wastes", "Wastes", "Wastes",
+    ] {
+        put(&mut g, 0, land);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(k)),
+        "seven mana can't pay {{5}}{{W}}{{B}}{{G}}"
+    );
+    put(&mut g, 0, "Wastes");
+    assert!(g.legal_actions().contains(&Action::Cast(k)), "eight can");
+    act(&mut g, Action::Cast(k));
+    assert_eq!(g.obj(k).zone, Zone::Stack, "cast, not rolled back");
+    assert!(g.permanents(0).all(|x| g.obj(x).tapped), "all eight paid");
+}
+
+#[test]
+fn emry_from_the_command_zone_is_offered_only_when_its_tax_can_be_paid() {
+    // {2}{U}, affinity for artifacts with one artifact: {1}{U}, plus {2} tax: 4 mana.
+    let (mut g, e) = commander_cast_once("Emry, Lurker of the Loch");
+    put(&mut g, 0, "Ornithopter");
+    for land in ["Island", "Wastes", "Wastes"] {
+        put(&mut g, 0, land);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(e)),
+        "three mana can't pay {{3}}{{U}}"
+    );
+    put(&mut g, 0, "Wastes");
+    assert!(g.legal_actions().contains(&Action::Cast(e)), "four can");
+    act(&mut g, Action::Cast(e));
+    assert_eq!(g.obj(e).zone, Zone::Stack, "cast, not rolled back");
+    assert!(
+        g.permanents(0).all(|x| g.obj(x).tapped || g.types_of(x).artifact),
+        "all four lands paid"
+    );
+}
