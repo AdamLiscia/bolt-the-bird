@@ -1584,6 +1584,10 @@ pub struct ManaExt {
     /// (`Game::give_priority`), kept in `Object::chosen_type`; it taps for that type's mana (CR
     /// 305.6).
     pub choose_basic_land_type: bool,
+    /// Dash (CR 702.109), its cost in `alt_cost`: cast for it, the permanent gains haste and returns
+    /// from the battlefield to its owner's hand at the beginning of the next end step
+    /// (`Game::return_to_hand_at_end`).
+    pub dash: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

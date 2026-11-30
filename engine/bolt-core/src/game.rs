@@ -377,6 +377,9 @@ pub struct Object {
     pub prototyped: bool,
     /// Defense counters on a battle (CR 310).
     pub defense: i32,
+    /// With `playable`: "you may cast that card" (Ragavan), so a land card can't be played this
+    /// way. Cleared as it leaves exile.
+    pub playable_cast_only: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -3085,6 +3088,7 @@ impl Game {
             chosen_number: None,
             prototyped: false,
             defense: 0,
+            playable_cast_only: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -6393,6 +6397,7 @@ impl Game {
         }
         if to != Zone::Exile {
             o.playable = None;
+            o.playable_cast_only = false;
         }
         if to != Zone::Exile && to != Zone::Stack {
             o.stash = false;
@@ -8752,8 +8757,10 @@ impl Game {
             let mdfc_land =
                 def.modal_back && !def.types.land && def.back.as_ref().is_some_and(|b| b.types.land);
             if def.types.land || mdfc_land {
-                // CR 305.2: one land per turn, at sorcery timing.
-                if sorcery_timing && self.land_play_left(p) {
+                // CR 305.2: one land per turn, at sorcery timing. Ragavan's "cast" permission
+                // doesn't let a land be played.
+                let cast_only = self.obj(c).zone == Zone::Exile && self.obj(c).playable_cast_only;
+                if sorcery_timing && self.land_play_left(p) && !cast_only {
                     v.push(Action::PlayLand(c));
                 }
                 if def.types.land && def.omen.is_none() {
@@ -16003,6 +16010,22 @@ impl Game {
                     self.obj_mut(source).warped = true;
                 }
                 self.obj_mut(source).was_cast = true;
+                // Dash: haste, and back to its owner's hand at the beginning of the next end step.
+                if r.item.alt
+                    && self.def_of(source).mana_ext.dash
+                    && self.obj(source).zone == Zone::Battlefield
+                {
+                    let zcc = self.obj(source).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: source,
+                        zcc,
+                        power: 0,
+                        toughness: 0,
+                        keywords: Keywords::HASTE,
+                        dies: None,
+                    });
+                    self.return_to_hand_at_end.push((source, zcc));
+                }
                 // Blitz: haste, "When this creature dies, draw a card", sacrificed at the next end step.
                 if let (true, Some(n)) = (r.item.alt, self.def_of(source).blitz) {
                     if self.obj(source).zone == Zone::Battlefield {
@@ -29890,6 +29913,16 @@ impl Game {
                     self.obj_mut(t).tapped = true;
                 }
                 self.fire(item.controller, When::YouGiveGift, None);
+            }
+            Effect::ExileTopOfDamagedCastThisTurn => {
+                let p = item.controller;
+                if let Some(&c) = self.players[opponent(p)].library.last() {
+                    self.move_to(c, Zone::Exile);
+                    let turn = self.turn;
+                    let o = self.obj_mut(c);
+                    o.playable = Some((p, turn));
+                    o.playable_cast_only = true;
+                }
             }
             Effect::SacrificeCreatureElseSource => {
                 let p = item.controller;

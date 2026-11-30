@@ -6255,3 +6255,52 @@ fn circuitous_route_fetches_thran_portal_and_its_type_is_still_chosen() {
     g.objects[portal.0 as usize].tapped = false;
     assert_eq!(makes(&g, portal), ([false, false, false, false, true], false));
 }
+
+// ---- Ragavan, Nimble Pilferer ----
+
+#[test]
+fn ragavan_dashes_in_with_haste_steals_a_spell_makes_a_treasure_and_returns_at_end() {
+    let mut g = game(&["Mountain", "Mountain"]);
+    let bolt = g.add_card(1, cid("Lightning Bolt"), Zone::Library); // their top card
+    let rag = hand(&mut g, 0, "Ragavan, Nimble Pilferer");
+    act(&mut g, Action::CastAlternative(rag)); // dash {1}{R}
+    resolve_all(&mut g, &[]);
+    assert!(g.keywords(rag).has(Keywords::HASTE), "dashed: haste");
+    let life = g.players[1].life;
+    attack_with(&mut g, &[rag]);
+    assert_eq!(g.players[1].life, life - 2);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    assert!(
+        g.legal_actions().contains(&Action::Cast(bolt)),
+        "you may cast it this turn"
+    );
+    for _ in 0..40 {
+        if g.obj(rag).zone == Zone::Hand {
+            break;
+        }
+        let a = match g.pending {
+            Pending::Decide(_) | Pending::ChooseTarget(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(rag).zone, Zone::Hand, "returned at the end step");
+}
+
+#[test]
+fn ragavan_cast_normally_has_no_haste_and_a_stolen_land_cant_be_played() {
+    let mut g = game(&["Mountain"]);
+    let rag = hand(&mut g, 0, "Ragavan, Nimble Pilferer");
+    play(&mut g, rag, false, &[], &[]);
+    assert!(!g.keywords(rag).has(Keywords::HASTE));
+    let mut g = game(&["Mountain", "Mountain", "Ragavan, Nimble Pilferer"]);
+    let rag = named(&g, 0, "Ragavan, Nimble Pilferer");
+    let top = *g.players[1].library.last().unwrap(); // a Plains
+    attack_with(&mut g, &[rag]);
+    assert_eq!(g.obj(top).zone, Zone::Exile);
+    assert!(
+        !g.legal_actions().contains(&Action::PlayLand(top)),
+        "cast only: a land can't be played"
+    );
+}

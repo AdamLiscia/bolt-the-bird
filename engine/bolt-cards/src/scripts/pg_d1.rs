@@ -2967,6 +2967,19 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.mana_life_cost = 1;
             },
         ),
+        // ---- Ragavan (new pool) ----
+        "Ragavan, Nimble Pilferer" => s(
+            &[
+                "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.",
+                "Dash {1}{R}",
+            ],
+            |d, t| {
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![treasure, Effect::ExileTopOfDamagedCastThisTurn]);
+                d.alt_cost = Some((ManaCost::parse("{1}{R}").expect("cost"), 0));
+                d.mana_ext.dash = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -3312,4 +3325,6 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Glistening Sphere",
     "Argoth, Sanctum of Nature",
     "Thran Portal",
+    // New pool
+    "Ragavan, Nimble Pilferer",
 ];

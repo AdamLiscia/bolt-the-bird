@@ -3411,6 +3411,10 @@ pub enum Effect {
     /// "Sacrifice a creature. If you can't, sacrifice this [permanent]." (Eldrazi Monument): the
     /// creature is the controller's choice (`Decision::SacrificeCreatures`).
     SacrificeCreatureElseSource,
+    /// "Exile the top card of that player's library. Until end of turn, you may cast that card."
+    /// (Ragavan; 1v1, the damaged player is the opponent): `Object::playable` this turn, with
+    /// `playable_cast_only` (a land can't be played).
+    ExileTopOfDamagedCastThisTurn,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
