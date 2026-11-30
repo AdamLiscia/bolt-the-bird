@@ -26845,5 +26845,3449 @@
   "types": [
    "Sorcery"
   ]
+ },
+ {
+  "name": "Aang's Journey",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Abandoned Air Temple",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Agna Qel'a",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Akoum Refuge",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Alena, Kessig Trapper",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Alpine Grizzly",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Altar of Bone",
+  "color": "WG",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Ancient Amphitheater",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Ancient Crab",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Ancient Craving",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Annul",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Apprentice Wizard",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Arbor Adherent",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Archway of Innovation",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Arena of Glory",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Armillary Sphere",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Ashcoat Bear",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Assassinate",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Atarka Monument",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Atraxa's Fall",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Attune with Aether",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Atzocan Seer",
+  "color": "WG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Auntie's Hovel",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Avengers Hangar",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Avoid Fate",
+  "color": "G",
+  "rarity": "special",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Axebane Guardian",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Azorius Chancery",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Azorius Keyrune",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Azorius Locket",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Ba Sing Se",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Balduvian Bears",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Barad-d\u00fbr",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Bathe in Dragonfire",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Bear Cub",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Beseech the Mirror",
+  "color": "B",
+  "rarity": "mythic",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Bilbo's Deadly Slice",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Blackcleave Cliffs",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Blooming Marsh",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Borg Scout Sphere",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Boros Cluestone",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Boros Keyrune",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Boros Locket",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Boundless Realms",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Bountiful Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Breath of Life",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Brilliant Plan",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Bring to Light",
+  "color": "UG",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Bugenhagen, Wise Elder",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Caldera Lake",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Cancel",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Canopy Tactician",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Canyon Slough",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Cast Down",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Castle Embereth",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Castle Vantress",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Catalyst Stone",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Cauldron Dance",
+  "color": "BR",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Celebrate the Harvest",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Centaur Garden",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Chandra's Embercat",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Chardalyn Dragon",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Charity Extractor",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Chocobo Camp",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Chromatic Sphere",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Citanul Hierophants",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Coastal Peak",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Coiling Rebirth",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Colossal Dreadmaw",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Commander's Sphere",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Concealed Courtyard",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Concentrate",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Conduct Electricity",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Contaminated Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Coveted Prize",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Cradle to Grave",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Cruel Tutor",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Crypt of the Eternals",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Crystacean",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Cut Down",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Cycle of Renewal",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Dark Petition",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Dark Sphere",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Deathbloom Gardener",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Deathbloom Ritualist",
+  "color": "BG",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Deathcap Cultivator",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Deathsprout",
+  "color": "BG",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Deceptive Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Dedicated Commons",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Defy Death",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Demolish",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Demystify",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Desert Twister",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Desert of the Fervent",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Desert of the Glorified",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Desert of the Indomitable",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Desert of the Mindful",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Desert of the True",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Dimir Keyrune",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Dimir Locket",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Dina's Guidance",
+  "color": "BG",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Disallow",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Disenchant",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Dispel",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Divination",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Draconic Disciple",
+  "color": "RG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Dreadbore",
+  "color": "BR",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Drifting Meadow",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Drover of the Mighty",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Drumhunter",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Dwarven Trader",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Earth, Sector 001",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Earthshaking Si",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Echoing Calm",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Eclipsed Steppe",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Elvish Aberration",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Elvish Warrior",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Emergent Sequence",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Environmental Sciences",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Epic Downfall",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Erase",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Evil Reawakened",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Exorcise",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Explosive Vegetation",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Eyeblight's Ending",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Kindred",
+   "Instant"
+  ]
+ },
+ {
+  "name": "Fang of Shigeki",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Enchantment",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Far Wanderings",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Fatehold Annex",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Feiyi Snake",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Festering Thicket",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Fetid Pools",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Fire Nation Palace",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Firemind's Foresight",
+  "color": "UR",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Fisk Tower",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Flame Slash",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Flamebraider",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Flamekin Village",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Flare of Cultivation",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Flashfreeze",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Foot Headquarters",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Force Spike",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Foreboding Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Fork in the Road",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Formidable Commons",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Fortified Rampart",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Fortress Crab",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Fracture",
+  "color": "WB",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Fragmentize",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Frog Butler",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Frostboil Snarl",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Furycalm Snarl",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Fusion Elemental",
+  "color": "WUBRG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Fyndhorn Elder",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Gathering Stone",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Gemhide Sliver",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Ghastly Demise",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Gilanra, Caller of Wirewood",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Gilt-Leaf Palace",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Glimmerpost",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Glittering Massif",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Gold Myr",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Goobbue Gardener",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Graveyard Shift",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Graypelt Refuge",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Great Divide Guide",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Greenhouse Propagator",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Greenweaver Druid",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Grizzly Bears",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Grotesque Demise",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Growth Spasm",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Guildless Commons",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Gut Shot",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Guttural Response",
+  "color": "RG",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Harabaz Druid",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Hardbristle Bandit",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Hargilde, Kindly Runechanter",
+  "color": "WU",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Harvest Season",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Hazoret's Monument",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Hedron Crawler",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Hell's Kitchen",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Heroic Return",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Hour of Promise",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Humble Naturalist",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Hydraulic Helper",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Illegitimate Business",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Illicit Shipment",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Ilysian Caryatid",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Increasing Ambition",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Indomitable Ancients",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Innovative Commons",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Insatiable Avarice",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Into the North",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Iron Myr",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Irrigated Farmland",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Isolate",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Ixalli's Lorekeeper",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Izzet Locket",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Joiner Adept",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Judgment Bolt",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Jwar Isle Refuge",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Karametra's Acolyte",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Kazandu Refuge",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Keening Stone",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Kefnet's Monument",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Konstrari Annex",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Kraken Hatchling",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Kydele, Chosen of Kruphix",
+  "color": "UG",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Land Grant",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Last Kiss",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Late to Dinner",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Lay of the Land",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Leafkin Druid",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Legions to Ashes",
+  "color": "WB",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Leyline Prowler",
+  "color": "BG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Lightning Strike",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Lively Dirge",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Llanowar Dead",
+  "color": "BG",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Llanowar Tribe",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Llanowar Visionary",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Lonely Sandbar",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Long-Term Plans",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Loreseeker's Stone",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Lullmage's Familiar",
+  "color": "UG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Magewright's Stone",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Mana Tithe",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Manakin",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Manaweft Sliver",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Many Partings",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Map the Frontier",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Maraleaf Pixie",
+  "color": "UG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Maritime Guard",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Memnite",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Meticulous Commons",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Mines of Moria",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Minor Misstep",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Miscast",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Mnemonic Sphere",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Mona Lisa, Science Geek",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Monumental Henge",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Murder",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Mutant Town",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Nardole, Resourceful Cyborg",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Natural Connection",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Naturalize",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Neutralizing Blast",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "New Benalia",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "New Generation's Technique",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Nexos",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Night Market",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Nightshade Dryad",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Nissa's Expedition",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Nissa's Renewal",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Noxious Newt",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Nyxborn Marauder",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Enchantment",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Oaken Siren",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Oasis Gardener",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Oblivion Stone",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Oketra's Monument",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Ordinary Bear",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Orochi Merge-Keeper",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Orzhov Cluestone",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Orzhov Locket",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Overgrown Battlement",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Overgrown Zealot",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Path of the Animist",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Path to the Festival",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Pearl Medallion",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Perilous Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Persist",
+  "color": "B",
+  "rarity": "mythic",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Personal Tutor",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Pine Barrens",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Plague Myr",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Planar Incision",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Plummet",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Poison Dart Frog",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Polluted Mire",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Power Word Kill",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Primal Beyond",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Primal Growth",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Prishe's Wanderings",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Prison Break",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Profane Tutor",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Puncturing Light",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Pym Technologies",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Quench",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Quick Study",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Quiet Purity",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Quirion Elves",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Quirion Explorer",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Radha, Heir to Keld",
+  "color": "RG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Radiant Summit",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Rain-Slicked Copse",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Rakdos Cluestone",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Rakdos Keyrune",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Rakdos Locket",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Raucous Audience",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Razaketh's Rite",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Reach Through Mists",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Reach the Horizon",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Realm of Koh",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Rebuff the Wicked",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Reciprocate",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Relic Crush",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Remote Isle",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Remove Soul",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Repel Calamity",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Repulsor Rays",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Reshape",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Reshape the Earth",
+  "color": "G",
+  "rarity": "mythic",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Return Upon the Tide",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Revoke Existence",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Rhonas's Monument",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Rift Sower",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Ringsight",
+  "color": "UB",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Risa",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Rise Again",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Rivendell",
+  "color": "",
+  "rarity": "mythic",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Riverchurn Monument",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Roiling Terrain",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Runeclaw Bear",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Sapphire Medallion",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Scaled Nurturer",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Scorched Geyser",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Scorching Shot",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Scour from Existence",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Scuttlemutt",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Search for Tomorrow",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Secluded Glen",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Secluded Steppe",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Secret Salvage",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Seek the Horizon",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Seething Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Sejiri Refuge",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Selesnya Sanctuary",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Seraph Sanctuary",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Shared Roots",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Shattered Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Shield Sphere",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Shock",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Shoot the Sheriff",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Silent Observer",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Silver Myr",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Simic Keyrune",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Simic Locket",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Skull Prophet",
+  "color": "BG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Skyshroud Forest",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Slippery Karst",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Smokebraider",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Smoldering Crater",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Snapping Voidcraw",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Sodden Verdure",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Solve the Equation",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Spell Snare",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Spell Stutter",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Spider Manifestation",
+  "color": "RG",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Splinter's Technique",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Stark Industries",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Steel Wall",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Stern Scolding",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Stifle",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Stone Rain",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Subterranean Cavern",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Sundering Growth",
+  "color": "WG",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Suntail Hawk",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Sylvan Tutor",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Sylvok Explorer",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "TCRI Building",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Tale's End",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Talisman of Creativity",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Temple of Deceit",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Temple of Malice",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Temple of the Dragon Queen",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Tend the Sprigs",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Terramorph",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Terrian, World Tyrant",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "The Lonely Mountain",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "The Mind Stone",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "The Soul Stone",
+  "color": "B",
+  "rarity": "mythic",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Theorix Annex",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Three Tree Rootweaver",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Thrumming Stone",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Thunderherd Migration",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Thwart the Grave",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Tomb of Urami",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Tower Gargoyle",
+  "color": "WUB",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Toxicrene",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Tranquil Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Transdimensional Bovine",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Transformative Commons",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Traverse the Outlands",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Traverse the Ulvenwald",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Trostani's Judgment",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Turn Aside",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Twisted Landscape",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Typhoid Rats",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Umbral Expanse",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Unbreakable Bond",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Unburial Rites",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Undercellar Myconid",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Unfinished Business",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Untamed Wilds",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Urborg Elf",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Vanishing Verse",
+  "color": "WB",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Vanquish the Weak",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Vastwood Surge",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Vedalken Engineer",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Verdant Confluence",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Verdant Mastery",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Victim of Night",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Viewpoint Synchronization",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Vigorbloom Annex",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Vine Trellis",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Vulcan",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Wall of Mist",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Wander Off",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Wanderwine Hub",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Wardscale Crocodile",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Werebear",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Whir of Invention",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Whisperer of the Wilds",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Wing Snare",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Wirewood Channeler",
+  "color": "G",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Wirewood Elf",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Wose Pathfinder",
+  "color": "G",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Wrecking Ball",
+  "color": "BR",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Writ of Return",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Yotian Medic",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Zhur-Taa Druid",
+  "color": "RG",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Zookeeper Mechan",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
  }
 ]

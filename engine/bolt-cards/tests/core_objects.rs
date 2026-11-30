@@ -2715,3 +2715,494 @@ fn mirage_mirror_becomes_a_copy_until_end_of_turn() {
     }
     assert_eq!(g.def_of(mirror).name, "Mirage Mirror");
 }
+
+// ---- See Double (Time's Ral) ----
+
+#[test]
+fn see_double_copies_an_opponents_spell_under_your_control() {
+    // CR 707.10: the copy is controlled by See Double's controller, who chooses its new target.
+    let mut g = table();
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul");
+    let sd = hand(&mut g, 0, "See Double");
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(ghoul));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::PassPriority);
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    act(&mut g, Action::CastModal(sd, 0));
+    act(&mut g, Action::Target(obj(bolt)));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, l1 - 3, "the copy, aimed at the opponent");
+    assert_eq!(g.players[0].life, l0 - 3, "the original");
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield);
+}
+
+#[test]
+fn see_double_chooses_both_only_with_eight_in_an_opponents_graveyard() {
+    let mut g = table();
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    let sd = hand(&mut g, 0, "See Double");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(g.legal_actions().contains(&Action::CastModal(sd, 1)));
+    assert!(
+        !g.legal_actions().contains(&Action::CastModal(sd, 2)),
+        "seven or fewer cards in the opponent's graveyard"
+    );
+    for _ in 0..8 {
+        g.add_card(1, cid("Plains"), Zone::Graveyard);
+    }
+    assert!(g.legal_actions().contains(&Action::CastModal(sd, 2)));
+    let life = g.players[1].life;
+    act(&mut g, Action::CastModal(sd, 2));
+    act(&mut g, Action::Target(obj(bolt)));
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, life - 6, "the bolt and its copy");
+    assert_eq!(
+        tokens(&g, 0, "Hungry Ghoul").len(),
+        1,
+        "a token copy of their creature"
+    );
+}
+
+#[test]
+fn see_double_cant_be_copied() {
+    // "This spell can't be copied." Lithoform Engine's copy of it never reaches the stack.
+    let mut g = table();
+    let engine = put(&mut g, 0, "Lithoform Engine");
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    let sd = hand(&mut g, 0, "See Double");
+    act(&mut g, Action::CastModal(sd, 1));
+    act(&mut g, Action::Target(obj(ghoul)));
+    act(&mut g, Action::Activate(engine, 1));
+    act(&mut g, Action::Target(obj(sd)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Hungry Ghoul").len(), 1, "one token, no copy");
+}
+
+// ---- Zhulodok's lands and artifacts (Adam's deck), batch 35 ----
+
+fn def_index(g: &Game, name: &str) -> usize {
+    g.defs.iter().position(|d| d.name == name).expect("a definition")
+}
+
+#[test]
+fn chimil_makes_your_spells_uncounterable_and_discovers_at_your_end_step() {
+    let mut g = table();
+    put(&mut g, 0, "Chimil, the Inner Sun");
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul");
+    let counter = hand(&mut g, 1, "Counterspell");
+    act(&mut g, Action::Cast(ghoul));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(counter));
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield, "it can't be countered");
+    let elves = top(&mut g, "Llanowar Elves");
+    pass_to(&mut g, Step::End);
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(elves).zone, Zone::Exile, "discover 5 found it");
+    act(&mut g, Action::Cast(elves));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+}
+
+#[test]
+fn bonders_enclave_draws_only_with_a_power_four_creature() {
+    let mut g = table();
+    let enclave = put(&mut g, 0, "Bonders' Enclave");
+    assert!(!g.legal_actions().contains(&Action::Activate(enclave, 0)));
+    put(&mut g, 0, "Craterhoof Behemoth");
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(enclave, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), hand_before + 1);
+}
+
+#[test]
+fn urzas_workshop_counts_planar_nexus_with_metalcraft() {
+    // Workshop: one {C} per Urza's land with three artifacts; Planar Nexus is every nonbasic land
+    // type (CR 205.3i), so it's an Urza's land. With two artifacts, the Workshop makes one.
+    let mut g = game(&["Urza's Workshop", "Planar Nexus", "Ornithopter", "Ornithopter"]);
+    let relic = hand(&mut g, 0, "Coalition Relic");
+    assert!(!g.legal_actions().contains(&Action::Cast(relic)), "two mana");
+    let nexus = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Planar Nexus")
+        .unwrap();
+    assert!(g.has_subtype(nexus, "Urza's") && g.has_subtype(nexus, "Desert"));
+    put(&mut g, 0, "Ornithopter");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(relic)),
+        "metalcraft: three mana"
+    );
+}
+
+#[test]
+fn planar_nexus_pays_one_for_a_color() {
+    let mut g = game(&["Planar Nexus", "Plains"]);
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elves, false, &[], &[]);
+    assert_eq!(
+        g.obj(elves).zone,
+        Zone::Battlefield,
+        "{{1}}, {{T}}: one mana of any color"
+    );
+}
+
+#[test]
+fn kaldra_compleat_makes_a_germ_and_exiles_what_it_damages() {
+    let mut g = table();
+    let kaldra = hand(&mut g, 0, "Kaldra Compleat");
+    play(&mut g, kaldra, false, &[], &[]);
+    let germ = tokens(&g, 0, "Phyrexian Germ")[0];
+    assert_eq!(
+        g.obj(kaldra).attached_to.map(|(c, _)| c),
+        Some(germ),
+        "living weapon"
+    );
+    assert_eq!((g.power(germ), g.toughness(germ)), (5, 5));
+    let k = g.keywords(germ);
+    assert!(k.has(Keywords::FIRST_STRIKE) && k.has(Keywords::TRAMPLE) && k.has(Keywords::HASTE));
+    let wurm = put(&mut g, 1, "Wurmcoil Engine"); // 6/6: survives the 5
+    while g.step != Step::DeclareAttackers {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(germ));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: wurm,
+            attacker: germ,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    pass_to(&mut g, Step::EndCombat);
+    assert_eq!(g.obj(wurm).zone, Zone::Exile, "exiled by the granted trigger");
+    assert_eq!(g.obj(germ).zone, Zone::Battlefield, "indestructible");
+}
+
+#[test]
+fn cityscape_leveler_destroys_on_cast_and_leaves_a_tapped_powerstone() {
+    let mut g = table();
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    let leveler = hand(&mut g, 0, "Cityscape Leveler");
+    act(&mut g, Action::Cast(leveler));
+    resolve_all(&mut g, &[Action::Target(obj(ghoul))]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Graveyard);
+    let stones = tokens(&g, 1, "Powerstone");
+    assert_eq!(stones.len(), 1, "its controller's Powerstone");
+    assert!(g.obj(stones[0]).tapped);
+    assert_eq!(g.obj(leveler).zone, Zone::Battlefield);
+}
+
+#[test]
+fn powerstone_mana_pays_only_for_artifact_spells() {
+    let mut g = game(&["Forest"]);
+    let stone = def_index(&g, "Powerstone");
+    g.add_card(0, stone, Zone::Battlefield);
+    let growth = hand(&mut g, 0, "Rampant Growth");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::Cast(growth)),
+        "not for a nonartifact spell"
+    );
+    assert!(legal.contains(&Action::Cast(ring)));
+}
+
+#[test]
+fn cityscape_leveler_unearths_for_eight() {
+    let mut g = table();
+    let leveler = g.add_card(0, cid("Cityscape Leveler"), Zone::Graveyard);
+    act(&mut g, Action::Activate(leveler, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(leveler).zone, Zone::Battlefield);
+}
+
+// ---- Batch 36: modal DFC back costs; Zhulodok's half, part 2 ----
+
+#[test]
+fn a_modal_dfc_back_face_costs_its_own_mana_cost() {
+    // CR 712.11b: Tergrid's Lantern is cast for {3}{B}, not for free.
+    let mut g = game(&["Swamp", "Swamp", "Swamp"]);
+    let t = hand(&mut g, 0, "Tergrid, God of Fright // Tergrid's Lantern");
+    assert!(
+        !g.legal_actions().contains(&Action::CastModal(t, 1)),
+        "three mana"
+    );
+    put(&mut g, 0, "Swamp");
+    assert!(g.legal_actions().contains(&Action::CastModal(t, 1)), "{{3}}{{B}}");
+    // A transforming card's back face is never cast (CR 712.8e).
+    let nissa = hand(&mut g, 0, "Nissa, Vastwood Seer // Nissa, Sage Animist");
+    assert!(!g.legal_actions().contains(&Action::CastModal(nissa, 1)));
+}
+
+#[test]
+fn liberator_gives_artifacts_flash_and_grows_on_big_spells() {
+    let mut g = table();
+    let lib = put(&mut g, 0, "Liberator, Urza's Battlethopter");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let relic = hand(&mut g, 0, "Coalition Relic");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(relic)),
+        "an artifact spell as though it had flash"
+    );
+    act(&mut g, Action::Cast(relic));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(lib).counters, 1, "three mana spent, power 1");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, false, &[], &[]);
+    assert_eq!(g.obj(lib).counters, 1, "one mana isn't more than power 2");
+}
+
+#[test]
+fn ugins_labyrinth_imprints_a_big_colorless_card_for_two_mana_and_returns_it() {
+    let mut g = game(&[]);
+    let lab = hand(&mut g, 0, "Ugin's Labyrinth");
+    let kaldra = hand(&mut g, 0, "Kaldra Compleat");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::PlayLand(lab));
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(elves)),
+        "colorless, mana value 7 or more"
+    );
+    resolve_all(&mut g, &[Action::Pick(kaldra)]);
+    assert_eq!(g.obj(kaldra).zone, Zone::Exile);
+    let stone = hand(&mut g, 0, "Mind Stone");
+    assert!(g.legal_actions().contains(&Action::Cast(stone)), "{{C}}{{C}}");
+    act(&mut g, Action::Activate(lab, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(kaldra).zone, Zone::Hand);
+}
+
+#[test]
+fn scorched_ruins_sacrifices_two_untapped_lands_as_it_is_played() {
+    let mut g = game(&["Forest", "Forest", "Plains"]);
+    let lands: Vec<ObjId> = g.permanents(0).collect();
+    let ruins = hand(&mut g, 0, "Scorched Ruins");
+    act(&mut g, Action::PlayLand(ruins));
+    assert!(
+        matches!(g.pending, Pending::Decide(0)),
+        "which two: the player's choice"
+    );
+    act(&mut g, Action::Pick(lands[0]));
+    act(&mut g, Action::Pick(lands[2]));
+    assert_eq!(g.obj(ruins).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lands[0]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(lands[2]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(lands[1]).zone, Zone::Battlefield);
+    // Without two other untapped lands it goes to the graveyard.
+    let mut g = game(&["Forest"]);
+    let ruins = hand(&mut g, 0, "Scorched Ruins");
+    act(&mut g, Action::PlayLand(ruins));
+    assert_eq!(g.obj(ruins).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].lands_played, 1, "the land play is used");
+}
+
+#[test]
+fn wandering_archaic_copies_unless_the_caster_pays_two() {
+    let mut g = table();
+    put(&mut g, 0, "Wandering Archaic // Explore the Vastlands");
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul");
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(ghoul));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    // The caster declines {2}; you copy, aimed at them.
+    resolve_all(
+        &mut g,
+        &[Action::No, Action::Yes, Action::Target(Target::Player(1))],
+    );
+    assert_eq!(g.players[1].life, l1 - 3, "the copy");
+    assert_eq!(g.players[0].life, l0 - 3, "the original");
+}
+
+#[test]
+fn explore_the_vastlands_lets_each_player_take_a_land_and_a_spell() {
+    let mut g = table();
+    let wa = hand(&mut g, 0, "Wandering Archaic // Explore the Vastlands");
+    let forest = top(&mut g, "Forest");
+    let bolt = top(&mut g, "Lightning Bolt");
+    let opt = top(&mut g, "Counterspell");
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    act(&mut g, Action::CastModal(wa, 1));
+    resolve_all(&mut g, &[Action::Pick(forest), Action::Pick(bolt), Action::No]);
+    assert_eq!(g.obj(forest).zone, Zone::Hand);
+    assert_eq!(g.obj(bolt).zone, Zone::Hand);
+    assert_eq!(g.obj(opt).zone, Zone::Library, "one instant or sorcery only");
+    assert!(g.players[0].library[..3].contains(&opt), "the rest on the bottom");
+    assert_eq!((g.players[0].life, g.players[1].life), (l0 + 3, l1 + 3));
+    assert_eq!(g.obj(wa).zone, Zone::Graveyard);
+}
+
+// ---- Batch 37: static sources follow a face changed in place ----
+
+#[test]
+fn a_permanent_that_becomes_a_copy_of_a_lord_applies_its_static() {
+    // CR 707.2: Mirage Mirror as a copy of Morcant's Loyalist has "Other Elves you control get
+    // +1/+1" (its statics are listed when the copy begins, and dropped when it ends).
+    let mut g = table();
+    let mirror = put(&mut g, 0, "Mirage Mirror");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let loyalist = put(&mut g, 1, "Morcant's Loyalist");
+    assert_eq!(g.power(elves), 1);
+    act(&mut g, Action::Activate(mirror, 0));
+    resolve_all(&mut g, &[Action::Target(obj(loyalist))]);
+    assert_eq!(g.power(elves), 2, "the copy's lord static");
+    assert!(g.static_sources.contains(&mirror));
+    let turn = g.turn;
+    while g.turn == turn {
+        let legal = g.legal_actions();
+        let a = [Action::PassPriority, Action::FinishAttacks, Action::FinishBlocks]
+            .into_iter()
+            .find(|a| legal.contains(a))
+            .unwrap_or(legal[0]);
+        act(&mut g, a);
+    }
+    assert_eq!(g.def_of(mirror).name, "Mirage Mirror");
+    assert_eq!(g.power(elves), 1, "the copy ended");
+    assert!(
+        !g.static_sources.contains(&mirror),
+        "Mirage Mirror has no statics of its own"
+    );
+}
+
+// ---- Batch 38: Rooms (Walk-In Closet // Forgotten Cellar) ----
+
+#[test]
+fn walk_in_closet_lets_you_play_lands_from_your_graveyard_once_its_door_is_unlocked() {
+    let mut g = table();
+    let room = hand(&mut g, 0, "Walk-In Closet // Forgotten Cellar");
+    let forest = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    play(&mut g, room, false, &[], &[]);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield, "cast as its left door");
+    assert!(g.legal_actions().contains(&Action::PlayLand(forest)));
+    // The other door: as a sorcery, for {3}{G}{G}; "when you unlock this door" (CR 709.5).
+    let unlock = Action::Activate(room, bolt_core::ROOM_UNLOCK + 1);
+    assert!(g.legal_actions().contains(&unlock));
+    act(&mut g, unlock);
+    resolve_all(&mut g, &[]);
+    assert!(!g.legal_actions().contains(&unlock), "unlocked");
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    let legal = g.legal_actions();
+    assert!(
+        legal
+            .iter()
+            .any(|a| matches!(a, Action::Cast(c) | Action::CastFromGraveyard(c) if *c == bolt)),
+        "spells from your graveyard this turn: {legal:?}"
+    );
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let bolt2 = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt2, false, &[obj(ghoul)], &[]);
+    assert_eq!(
+        g.obj(ghoul).zone,
+        Zone::Exile,
+        "exiled instead of put into your graveyard"
+    );
+    assert_eq!(g.obj(bolt2).zone, Zone::Exile);
+}
+
+#[test]
+fn forgotten_cellar_cast_first_leaves_walk_in_closet_locked() {
+    let mut g = table();
+    let room = hand(&mut g, 0, "Walk-In Closet // Forgotten Cellar");
+    let forest = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    assert!(g.legal_actions().contains(&Action::CastOmen(room)), "either half");
+    act(&mut g, Action::CastOmen(room));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield);
+    assert!(
+        !g.legal_actions().contains(&Action::PlayLand(forest)),
+        "the left door is locked"
+    );
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(ghoul)], &[]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Exile, "the unlock trigger on entering");
+    assert!(g
+        .legal_actions()
+        .contains(&Action::Activate(room, bolt_core::ROOM_UNLOCK)));
+}
+
+// ---- Batch 39: a transformed permanent's mana value; mana-neutral untap loops ----
+
+#[test]
+fn a_transformed_permanent_has_its_front_faces_mana_value() {
+    // CR 712.8e: Etali, Primal Sickness has Etali, Primal Conqueror's mana value, 7, so Abrupt
+    // Decay ("mana value 3 or less") can't target it.
+    let mut g = table();
+    let etali = put(&mut g, 0, "Etali, Primal Conqueror // Etali, Primal Sickness");
+    act(&mut g, Action::Activate(etali, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.def_of(etali).name, "Etali, Primal Sickness");
+    assert_eq!(g.def_of(etali).cost.mana_value(), 7);
+    let decay = hand(&mut g, 0, "Abrupt Decay");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(decay)),
+        "no target with mana value 3 or less"
+    );
+}
+
+/// Taps Basalt Monolith for {C}{C}{C} and spends it on "{3}: Untap this artifact", `times` times.
+fn spin_monolith(g: &mut Game, mono: ObjId, times: usize) {
+    for _ in 0..times {
+        act(g, Action::TapForMana(mono, 5));
+        act(g, Action::Activate(mono, 0));
+        resolve_all(g, &[]);
+    }
+}
+
+#[test]
+fn basalt_monolith_paying_its_own_untap_stops_at_the_cap() {
+    // The self-play loop: the auto-payer taps Monolith for {C}{C}{C} to untap Monolith.
+    let mut g = game(&[]);
+    let mono = put(&mut g, 0, "Basalt Monolith");
+    for _ in 0..bolt_core::game::MAX_MANA_NEUTRAL_UNTAPS {
+        act(&mut g, Action::Activate(mono, 0));
+        resolve_all(&mut g, &[]);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(mono, 0)),
+        "a no-op, capped"
+    );
+}
+
+#[test]
+fn basalt_monolith_stops_spinning_for_no_mana_at_the_cap() {
+    let mut g = game(&[]);
+    g.manual_mana[0] = true;
+    let mono = put(&mut g, 0, "Basalt Monolith");
+    spin_monolith(&mut g, mono, bolt_core::game::MAX_MANA_NEUTRAL_UNTAPS as usize);
+    act(&mut g, Action::TapForMana(mono, 5));
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(mono, 0)),
+        "the same {{3}} floating, twenty times: not offered again this turn"
+    );
+}
+
+#[test]
+fn an_untap_loop_that_makes_mana_is_not_capped() {
+    // Nyxbloom Ancient triples it: each spin nets {C}x6, so the pool grows and the count starts over.
+    let mut g = game(&[]);
+    g.manual_mana[0] = true;
+    let mono = put(&mut g, 0, "Basalt Monolith");
+    put(&mut g, 0, "Nyxbloom Ancient");
+    spin_monolith(&mut g, mono, 25);
+    act(&mut g, Action::TapForMana(mono, 5));
+    assert!(g.legal_actions().contains(&Action::Activate(mono, 0)));
+}

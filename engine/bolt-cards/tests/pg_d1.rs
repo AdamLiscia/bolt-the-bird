@@ -2649,7 +2649,7 @@ fn eye_of_ugin_discounts_colorless_eldrazi_spells() {
     let mut g = game(&["Eye of Ugin", "Plains", "Plains", "Plains", "Plains"]);
     let k = hand(&mut g, 0, "Conduit of Ruin"); // {6} colorless Eldrazi
     act(&mut g, Action::Cast(k));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::No]); // its "you may search" cast trigger (lane B, 2026-11-29)
     assert_eq!(
         g.obj(k).zone,
         Zone::Battlefield,
@@ -5191,4 +5191,2315 @@ fn evercoat_ursine_casts_a_hidden_spell_and_no_land_without_a_land_play() {
     assert_eq!(g.players[1].life, 31, "6 combat, 3 free Bolt");
     assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
     assert_eq!(g.obj(forest).zone, Zone::Exile);
+}
+
+// ---- Heritage Druid (Toski), Lyse Hext (Y'shtola) ----
+
+#[test]
+fn heritage_druid_taps_three_elves_itself_included_for_three_green() {
+    let mut g = table();
+    let druid = put(&mut g, 0, "Heritage Druid");
+    let a = put(&mut g, 0, "Llanowar Elves");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|x| matches!(x, Action::ActivateWith(d, 0, _) if *d == druid)),
+        "two Elves aren't enough"
+    );
+    let b = put(&mut g, 0, "Llanowar Elves");
+    let bear = put(&mut g, 0, "Eternal Witness");
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::ActivateWith(druid, 0, druid)),
+        "summoning sick, but no {{T}}"
+    );
+    assert!(
+        !legal.contains(&Action::ActivateWith(druid, 0, bear)),
+        "not an Elf"
+    );
+    act(&mut g, Action::ActivateWith(druid, 0, druid));
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::Pick(a))
+            && legal.contains(&Action::Pick(b))
+            && !legal.contains(&Action::Pick(druid))
+    );
+    act(&mut g, Action::Pick(b));
+    act(&mut g, Action::Pick(a));
+    assert!(g.obj(druid).tapped && g.obj(a).tapped && g.obj(b).tapped);
+    assert_eq!(
+        g.players[0].pool.iter().filter(|m| m.colors[4]).count(),
+        3,
+        "{{G}}{{G}}{{G}}, no stack"
+    );
+}
+
+#[test]
+fn lyse_hext_discounts_noncreature_spells_and_double_strikes_after_two() {
+    let mut g = game(&["Swamp", "Swamp"]);
+    let lyse = put(&mut g, 0, "Lyse Hext");
+    let first = hand(&mut g, 0, "Night's Whisper");
+    let second = hand(&mut g, 0, "Night's Whisper");
+    play(&mut g, first, false, &[], &[]);
+    assert_eq!(g.power(lyse), 3, "prowess");
+    assert!(
+        !g.keywords(lyse).has(Keywords::DOUBLE_STRIKE),
+        "one noncreature spell"
+    );
+    assert!(
+        g.legal_actions().contains(&Action::Cast(second)),
+        "{{1}}{{B}} for {{B}}: one Swamp left"
+    );
+    play(&mut g, second, false, &[], &[]);
+    assert_eq!(g.power(lyse), 4);
+    assert!(g.keywords(lyse).has(Keywords::DOUBLE_STRIKE), "two this turn");
+    g.start_turn(4, 1);
+    assert!(!g.keywords(lyse).has(Keywords::DOUBLE_STRIKE), "only this turn");
+}
+
+// ---- Endurance, Manglehorn, Carpet of Flowers (Toski) ----
+
+/// Passes and answers until `g` is at `step` with an empty stack: trigger targets with `target`,
+/// a yes/no with `yes`, a color with `color`. Returns how many colors were asked.
+fn pass_to(g: &mut Game, step: Step, target: Option<Target>, yes: bool, color: u8) -> usize {
+    let mut asked = 0;
+    while g.step != step || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(target.expect("a target")),
+            Pending::Decide(_) if legal.contains(&Action::Yes) => {
+                if yes {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            Pending::Decide(_) if legal.contains(&Action::Mode(color)) => {
+                asked += 1;
+                Action::Mode(color)
+            }
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+    asked
+}
+
+#[test]
+fn endurance_evoked_by_a_green_card_bottoms_a_graveyard_then_is_sacrificed() {
+    let mut g = game(&[]);
+    let e = hand(&mut g, 0, "Endurance");
+    let green = hand(&mut g, 0, "Llanowar Elves");
+    let blue = hand(&mut g, 0, "Brainstorm");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastWith(e, green)) && !legal.contains(&Action::CastWith(e, blue)));
+    let dead: Vec<ObjId> = (0..3)
+        .map(|_| g.add_card(1, cid("Lightning Bolt"), Zone::Graveyard))
+        .collect();
+    let lib = g.players[1].library.len();
+    act(&mut g, Action::CastWith(e, green));
+    pass_to(&mut g, Step::Main1, Some(Target::Player(1)), true, 0);
+    assert_eq!(g.obj(green).zone, Zone::Exile, "the pitched card");
+    assert!(g.players[1].graveyard.is_empty());
+    assert_eq!(g.players[1].library.len(), lib + 3);
+    for c in dead {
+        assert!(g.players[1].library[..3].contains(&c), "on the bottom");
+    }
+    assert_eq!(g.obj(e).zone, Zone::Graveyard, "evoked: sacrificed");
+}
+
+#[test]
+fn endurance_hard_cast_stays_and_may_target_no_one() {
+    let mut g = table();
+    let e = hand(&mut g, 0, "Endurance");
+    let mine = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    act(&mut g, Action::Cast(e));
+    while g.pending != Pending::Priority(0) || !g.items.is_empty() {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::No,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(e).zone, Zone::Battlefield);
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard, "no player chosen");
+}
+
+#[test]
+fn manglehorn_destroys_an_artifact_and_taps_opposing_artifacts_as_they_enter() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let horn = hand(&mut g, 0, "Manglehorn");
+    act(&mut g, Action::Cast(horn));
+    pass_to(&mut g, Step::Main1, Some(obj(ring)), true, 0);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    // Its static: opposing artifacts enter tapped, its controller's don't.
+    let mut g = table();
+    put(&mut g, 1, "Manglehorn");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, false, &[], &[]);
+    assert!(g.obj(ring).tapped, "an opponent's Manglehorn");
+    let mut g = table();
+    put(&mut g, 0, "Manglehorn");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, false, &[], &[]);
+    assert!(!g.obj(ring).tapped, "my own Manglehorn");
+}
+
+#[test]
+fn carpet_of_flowers_adds_mana_per_opposing_island_once_each_turn() {
+    let mut g = game(&[]);
+    put(&mut g, 0, "Carpet of Flowers");
+    // Turn 5: declined in the first main phase, so the second main phase can still add it.
+    g.start_turn(5, 0);
+    assert_eq!(pass_to(&mut g, Step::Main1, None, false, 4), 0);
+    assert_eq!(pooled(&g, 4), 0, "declined");
+    assert_eq!(pass_to(&mut g, Step::Main2, None, true, 4), 1);
+    assert_eq!(pooled(&g, 4), 5, "five Islands");
+    // Turn 7: added in the first main phase, so not again in the second.
+    g.start_turn(7, 0);
+    assert_eq!(pass_to(&mut g, Step::Main1, None, true, 1), 1);
+    assert_eq!(pooled(&g, 1), 5);
+    assert_eq!(pass_to(&mut g, Step::Main2, None, true, 1), 0, "once this turn");
+    assert_eq!(pooled(&g, 1), 0);
+}
+
+// ---- Underworld Breach (Kenrith), Joraga Treespeaker (Toski) ----
+
+#[test]
+fn underworld_breach_escapes_a_nonland_card_exiling_three_picked_then_is_sacrificed() {
+    let mut g = table();
+    let breach = put(&mut g, 0, "Underworld Breach");
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    let forest = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    let others: Vec<ObjId> = (0..3)
+        .map(|_| g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard))
+        .collect();
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastFromGraveyard(bolt)));
+    assert!(
+        !legal.contains(&Action::CastFromGraveyard(forest)),
+        "nonland only"
+    );
+    act(&mut g, Action::CastFromGraveyard(bolt));
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::Pick(forest))
+            && !legal.contains(&Action::Pick(bolt))
+            && legal.contains(&Action::No)
+    );
+    act(&mut g, Action::Pick(others[0]));
+    act(&mut g, Action::Pick(forest));
+    act(&mut g, Action::Pick(others[1]));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, 37);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard, "escaped, not exiled");
+    assert!([others[0], forest, others[1]]
+        .iter()
+        .all(|&c| g.obj(c).zone == Zone::Exile));
+    assert_eq!(g.obj(others[2]).zone, Zone::Graveyard, "the one not picked");
+    // Two cards left: not enough for another escape.
+    assert!(!g.legal_actions().contains(&Action::CastFromGraveyard(others[2])));
+    // Cancelled picks exile nothing; then the end step sacrifices it.
+    for _ in 0..3 {
+        g.add_card(0, cid("Brainstorm"), Zone::Graveyard);
+    }
+    act(&mut g, Action::CastFromGraveyard(bolt));
+    act(&mut g, Action::Pick(others[2]));
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(others[2]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    for _ in 0..50 {
+        if g.obj(breach).zone != Zone::Battlefield {
+            break;
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.step, Step::End);
+    assert_eq!(g.obj(breach).zone, Zone::Graveyard, "sacrificed at the end step");
+}
+
+#[test]
+fn joraga_treespeaker_levels_up_for_mana_and_bigger_and_grants_elves_two_green() {
+    let mut g = game(&[
+        "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest", "Forest",
+    ]);
+    let j = put(&mut g, 0, "Joraga Treespeaker");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    g.start_turn(5, 0);
+    pass_to(&mut g, Step::Main1, None, true, 0);
+    g.manual_mana[0] = true;
+    assert_eq!((g.power(j), g.toughness(j)), (1, 1));
+    assert!(
+        !g.legal_actions().contains(&Action::TapForMana(j, 4)),
+        "level 0: no mana ability"
+    );
+    act(&mut g, Action::Activate(j, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.power(j), g.toughness(j)), (1, 2), "level 1");
+    act(&mut g, Action::TapForMana(elf, 4));
+    assert_eq!(pooled(&g, 4), 1, "Elves get {{G}}{{G}} only at level 5");
+    act(&mut g, Action::TapForMana(j, 4));
+    assert_eq!(pooled(&g, 4), 3, "{{T}}: Add {{G}}{{G}}");
+    // Level 5: three more level-ups this turn, then the next turn's untapped Elves.
+    for _ in 0..4 {
+        act(&mut g, Action::Activate(j, 0));
+        resolve_all(&mut g, &[]);
+    }
+    assert_eq!(g.obj(j).kind_counters, 5);
+    assert_eq!((g.power(j), g.toughness(j)), (1, 4), "level 5");
+    g.start_turn(7, 0);
+    pass_to(&mut g, Step::Main1, None, true, 0);
+    act(&mut g, Action::TapForMana(elf, 4));
+    assert_eq!(pooled(&g, 4), 2, "Elves you control have {{T}}: Add {{G}}{{G}}");
+}
+
+#[test]
+fn light_up_the_stage_costs_r_with_spectacle_and_exiles_two_to_play() {
+    let mut g = game(&["Mountain"]);
+    let c = hand(&mut g, 0, "Light Up the Stage");
+    assert!(
+        !g.legal_actions().contains(&Action::CastAlternative(c)),
+        "no opponent lost life yet"
+    );
+    g.life_lost_this_turn[1] = true;
+    assert!(g.legal_actions().contains(&Action::CastAlternative(c)));
+    let top: Vec<ObjId> = g.players[0].library.iter().rev().take(2).copied().collect();
+    act(&mut g, Action::CastAlternative(c));
+    resolve_all(&mut g, &[]);
+    assert!(top.iter().all(|&x| g.obj(x).zone == Zone::Exile));
+    assert!(
+        g.legal_actions().contains(&Action::PlayLand(top[0])),
+        "a Plains, playable from exile"
+    );
+}
+
+#[test]
+fn underworld_breach_escapes_x_spells_asking_x_and_modal_spells_by_mode() {
+    let mut g = table();
+    put(&mut g, 0, "Underworld Breach");
+    let x = g.add_card(0, cid("Stroke of Genius"), Zone::Graveyard);
+    let modal = g.add_card(0, cid("Seize Opportunity"), Zone::Graveyard);
+    let fodder: Vec<ObjId> = (0..6)
+        .map(|_| g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard))
+        .collect();
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastFromGraveyard(x)));
+    assert!(
+        legal.contains(&Action::CastModal(modal, 0)),
+        "Seize Opportunity's exile mode"
+    );
+    // The X spell: three picked, then the player's X (not 0 for them), then the target.
+    let hand = g.players[0].hand.len();
+    act(&mut g, Action::CastFromGraveyard(x));
+    for &f in &fodder[..3] {
+        act(&mut g, Action::Pick(f));
+    }
+    assert!(
+        g.legal_actions().contains(&Action::Amount(3)),
+        "X is the player's choice"
+    );
+    act(&mut g, Action::Amount(3));
+    resolve_all(&mut g, &[Action::Target(Target::Player(0))]);
+    assert_eq!(g.players[0].hand.len(), hand + 3, "drew X = 3");
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    // The modal spell: its mode from the action.
+    let top: Vec<ObjId> = g.players[0].library.iter().rev().take(2).copied().collect();
+    act(&mut g, Action::CastModal(modal, 0));
+    for &f in &fodder[3..] {
+        act(&mut g, Action::Pick(f));
+    }
+    resolve_all(&mut g, &[]);
+    assert!(
+        top.iter().all(|&c| g.obj(c).zone == Zone::Exile),
+        "its first mode"
+    );
+    assert!(fodder.iter().all(|&f| g.obj(f).zone == Zone::Exile));
+}
+
+// ---- Ashling, Rekindled // Ashling, Rimebound (Niv-Mizzet) ----
+
+#[test]
+fn ashling_transforms_for_u_into_mana_only_big_spells_can_spend() {
+    let mut g = game(&["Island", "Mountain", "Mountain"]);
+    let ash = put(&mut g, 0, "Ashling, Rekindled // Ashling, Rimebound");
+    let big = hand(&mut g, 0, "Stroke of Genius");
+    g.start_turn(5, 0);
+    // Its first main phase: pay {U} (the Island) to transform; the transform trigger adds {U}{U}.
+    let mut colors = 0;
+    while g.step != Step::Main1 || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::Yes) {
+            Action::Yes
+        } else if legal.contains(&Action::Mode(1)) {
+            colors += 1;
+            Action::Mode(1)
+        } else if let Pending::Decide(_) = g.pending {
+            legal[0]
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert!(g.obj(ash).transformed, "paid {{U}}: Ashling, Rimebound");
+    assert_eq!(colors, 1, "the transform trigger, one color choice");
+    assert_eq!(g.big_spell_color_mana[0].0, [0, 2, 0, 0, 0]);
+    // Two Mountains and the restricted {U}{U}: Stroke of Genius at X = 0 (mana value 3) can't use
+    // it, so it has no {U}; at X = 1 (mana value 4) it can.
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::CastX(big, 0)), "mana value 3");
+    assert!(legal.contains(&Action::CastX(big, 1)), "mana value 4");
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, Action::CastX(big, 1));
+    resolve_all(&mut g, &[Action::Target(Target::Player(0))]);
+    assert_eq!(g.players[0].hand.len(), hand_before, "cast, then drew one");
+    assert_eq!(g.big_spell_color_mana[0].0, [0; 5], "spent");
+}
+
+// ---- Bruna and Olivia (DonSpider): Bitter Triumph, Cathartic Reunion, Demand Answers, Neheb, Ozai, Sazacap's Brew ----
+
+#[test]
+fn bitter_triumph_pays_3_life_or_discards_a_named_card() {
+    let mut g = table();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let bear = put(&mut g, 1, "Eternal Witness");
+    let a = hand(&mut g, 0, "Bitter Triumph");
+    let b = hand(&mut g, 0, "Bitter Triumph");
+    let card = hand(&mut g, 0, "Brainstorm");
+    play(&mut g, a, false, &[obj(elf)], &[]);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].life, 37, "paid 3 life");
+    assert!(g.legal_actions().contains(&Action::CastWith(b, card)));
+    act(&mut g, Action::CastWith(b, card));
+    act(&mut g, Action::Target(obj(bear)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard, "discarded instead");
+    assert_eq!(g.players[0].life, 37);
+}
+
+#[test]
+fn cathartic_reunion_discards_two_picked_cards_then_draws_three() {
+    let mut g = table();
+    let c = hand(&mut g, 0, "Cathartic Reunion");
+    let x = hand(&mut g, 0, "Brainstorm");
+    let y = hand(&mut g, 0, "Lightning Bolt");
+    let z = hand(&mut g, 0, "Opt");
+    act(&mut g, Action::Cast(c));
+    assert!(g.legal_actions().contains(&Action::No), "can cancel");
+    act(&mut g, Action::Pick(x));
+    act(&mut g, Action::Pick(z));
+    let n = g.players[0].hand.len();
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    assert_eq!(g.obj(z).zone, Zone::Graveyard);
+    assert_eq!(g.obj(y).zone, Zone::Hand, "not picked");
+    assert_eq!(g.players[0].hand.len(), n + 3);
+}
+
+#[test]
+fn demand_answers_sacrifices_an_artifact_or_discards_to_draw_two() {
+    let mut g = table();
+    let ring = put(&mut g, 0, "Sol Ring");
+    let c = hand(&mut g, 0, "Demand Answers");
+    let card = hand(&mut g, 0, "Brainstorm");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastWith(c, ring)) && legal.contains(&Action::CastWith(c, card)));
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::CastWith(c, ring));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard, "sacrificed");
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2);
+}
+
+#[test]
+fn neheb_adds_red_for_the_life_the_opponent_lost_this_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Neheb, the Eternal");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, 37);
+    pass_to(&mut g, Step::Main2, None, true, 0);
+    assert_eq!(pooled(&g, 3), 3, "three red");
+}
+
+#[test]
+fn ozai_keeps_unspent_mana_as_red_and_flies_with_six() {
+    let mut g = table();
+    let ozai = put(&mut g, 0, "Ozai, the Phoenix King");
+    g.manual_mana[0] = true;
+    let lands: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.def_of(x).name == "Forest")
+        .collect();
+    for &l in &lands[..5] {
+        act(&mut g, Action::TapForMana(l, 4));
+    }
+    assert!(!g.keywords(ozai).has(Keywords::FLYING), "five");
+    let island = g.permanents(0).find(|&x| g.def_of(x).name == "Island").unwrap();
+    act(&mut g, Action::TapForMana(island, 1));
+    assert!(g.keywords(ozai).has(Keywords::FLYING) && g.keywords(ozai).has(Keywords::INDESTRUCTIBLE));
+    while g.step == Step::Main1 {
+        act(&mut g, Action::PassPriority); // on to combat: the pool would empty
+    }
+    assert_eq!(pooled(&g, 3), 6, "all of it, red");
+    assert!(g.keywords(ozai).has(Keywords::FLYING));
+}
+
+#[test]
+fn sazacaps_brew_promised_gifts_a_tapped_fish_and_pumps() {
+    let mut g = table();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let brew = hand(&mut g, 0, "Sazacap's Brew");
+    let card = hand(&mut g, 0, "Brainstorm");
+    act(&mut g, Action::CastKicked(brew));
+    act(&mut g, Action::Pick(card));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::Target(obj(elf)));
+    let n = g.players[0].hand.len();
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard, "discarded");
+    assert_eq!(g.players[0].hand.len(), n + 2);
+    let fish = tokens(&g, 1, "Fish");
+    assert_eq!(fish.len(), 1);
+    assert!(g.obj(fish[0]).tapped, "a tapped Fish");
+    assert_eq!(g.power(elf), 3);
+}
+
+// ---- Wave A lands and rocks: karoos, snarls, Talismans, a scry land ----
+
+#[test]
+fn wave_a_karoos_bounce_a_land_and_tap_for_both_colors() {
+    for (name, pair) in [
+        ("Boros Garrison", [true, false, false, true, false]),
+        ("Dimir Aqueduct", [false, true, true, false, false]),
+        ("Izzet Boilerworks", [false, true, false, true, false]),
+        ("Orzhov Basilica", [true, false, true, false, false]),
+    ] {
+        let mut g = game(&["Forest"]);
+        let forest = g.permanents(0).next().unwrap();
+        let k = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(k));
+        resolve_all(&mut g, &[Action::Pick(forest)]);
+        assert!(g.obj(k).tapped, "{name}");
+        assert_eq!(g.obj(forest).zone, Zone::Hand, "{name}");
+        let pm = &g.def_of(k).paid_mana.as_ref().unwrap().1;
+        let both: [bool; 5] = std::array::from_fn(|i| pm[0].colors[i] || pm[1].colors[i]);
+        assert_eq!(both, pair, "{name}");
+    }
+}
+
+#[test]
+fn wave_a_snarls_enter_untapped_only_revealing_a_matching_basic() {
+    for (name, basic, pair) in [
+        ("Fortified Village", "Forest", [true, false, false, false, true]),
+        ("Shineshadow Snarl", "Swamp", [true, false, true, false, false]),
+    ] {
+        let mut g = game(&[]);
+        for x in g.players[0].hand.clone() {
+            g.move_card(x, Zone::Library); // no Plains to reveal
+        }
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(c));
+        assert!(g.obj(c).tapped, "{name}: nothing to reveal");
+        let mut g = game(&[]);
+        for x in g.players[0].hand.clone() {
+            g.move_card(x, Zone::Library);
+        }
+        hand(&mut g, 0, basic);
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(c));
+        assert!(!g.obj(c).tapped, "{name}: revealed a {basic}");
+        assert_eq!(makes(&g, c), (pair, false), "{name}");
+    }
+}
+
+#[test]
+fn wave_a_talismans_make_colorless_or_either_color_for_a_point_of_damage() {
+    for (name, pair) in [
+        ("Talisman of Conviction", [true, false, false, true, false]),
+        ("Talisman of Unity", [true, false, false, false, true]),
+    ] {
+        let mut g = game(&[]);
+        let t = put(&mut g, 0, name);
+        assert_eq!(makes(&g, t), (pair, true), "{name}");
+        assert!(g.def_of(t).pain_colored, "{name}");
+    }
+}
+
+#[test]
+fn temple_of_silence_enters_tapped_scries_and_taps_for_white_or_black() {
+    let mut g = game(&[]);
+    let top = g.add_card(0, cid("Counterspell"), Zone::Library);
+    let l = hand(&mut g, 0, "Temple of Silence");
+    act(&mut g, Action::PlayLand(l));
+    resolve_all(&mut g, &[Action::Yes]); // bottom it
+    assert!(g.obj(l).tapped);
+    assert_ne!(*g.players[0].library.last().unwrap(), top, "scried to the bottom");
+    g.objects[l.0 as usize].tapped = false;
+    assert_eq!(makes(&g, l), ([true, false, true, false, false], false));
+}
+
+// ---- Ral (Time's deck): Jin-Gitaxias // The Great Synthesis, Pink Horror ----
+
+/// Starts player 0's turn `turn` and plays it to its first main phase, resolving what triggers (a
+/// Saga's lore counter after the draw step) and passing every choice.
+fn main_of_turn(g: &mut Game, turn: u32) {
+    g.start_turn(turn, 0);
+    while g.step != Step::Main1 || !g.items.is_empty() {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn jin_gitaxias_draws_on_big_noncreature_spells_and_transforms_with_seven_in_hand() {
+    let mut g = table();
+    let jin = put(&mut g, 0, "Jin-Gitaxias // The Great Synthesis");
+    assert!(g.def_of(jin).ward.is_some());
+    let n = g.players[0].hand.len();
+    let arena = hand(&mut g, 0, "Phyrexian Arena"); // an enchantment, mana value 3
+    act(&mut g, Action::Cast(arena));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), n + 1, "drew one");
+    let small = hand(&mut g, 0, "Night's Whisper"); // mana value 2
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Cast(small));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2, "Night's Whisper's two only");
+    while g.players[0].hand.len() > 6 {
+        let c = g.players[0].hand[0];
+        g.move_card(c, Zone::Library);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(jin, 0)),
+        "six cards"
+    );
+    hand(&mut g, 0, "Plains");
+    assert!(g.legal_actions().contains(&Action::Activate(jin, 0)));
+}
+
+#[test]
+fn the_great_synthesis_draws_bounces_non_phyrexians_and_casts_from_hand_free() {
+    let mut g = table();
+    let jin = put(&mut g, 0, "Jin-Gitaxias // The Great Synthesis");
+    while g.players[0].hand.len() < 7 {
+        hand(&mut g, 0, "Plains");
+    }
+    act(&mut g, Action::Activate(jin, 0));
+    let n = g.players[0].hand.len();
+    resolve_all(&mut g, &[]);
+    // Chapter I: draw as many as are in hand.
+    assert!(g.obj(jin).transformed);
+    assert_eq!(g.def_of(jin).name, "The Great Synthesis");
+    assert_eq!(g.players[0].hand.len(), 2 * n, "doubled");
+    assert!(g.def_of(jin).no_max_hand_size);
+    // Chapter II: non-Phyrexian creatures return to their owners' hands.
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let augur = put(&mut g, 0, "Jin-Gitaxias, Core Augur");
+    main_of_turn(&mut g, 5);
+    assert_eq!(g.obj(jin).lore, 2);
+    assert_eq!(g.obj(elves).zone, Zone::Hand);
+    assert_eq!(g.obj(augur).zone, Zone::Battlefield, "a Phyrexian stays");
+    // Chapter III: cast any number of spells from hand free, then it returns front face up.
+    let a = hand(&mut g, 0, "Night's Whisper");
+    let b = hand(&mut g, 0, "Phyrexian Arena");
+    g.start_turn(7, 0);
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let life = g.players[0].life;
+    act(&mut g, Action::Cast(a));
+    assert!(
+        matches!(g.pending, Pending::FreeCast(_)),
+        "still open for another"
+    );
+    act(&mut g, Action::Cast(b));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].life, life - 2, "Night's Whisper resolved");
+    assert_eq!(g.obj(jin).zone, Zone::Battlefield);
+    assert!(!g.obj(jin).transformed, "front face up");
+}
+
+#[test]
+fn pink_horror_pings_for_two_and_splits_into_two_blue_horrors() {
+    let mut g = table();
+    let pink = put(&mut g, 0, "Pink Horror");
+    let life = g.players[1].life;
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(whisper));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.players[1].life, life - 2);
+    let putrefy = hand(&mut g, 0, "Putrefy");
+    act(&mut g, Action::Cast(putrefy));
+    act(&mut g, Action::Target(obj(pink)));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.obj(pink).zone, Zone::Graveyard);
+    let blues = tokens(&g, 0, "Blue Horror");
+    assert_eq!(blues.len(), 2);
+    for &b in &blues {
+        assert_eq!((g.power(b), g.toughness(b)), (2, 2));
+        assert!(g.has_subtype(b, "Demon") && g.has_subtype(b, "Horror"));
+    }
+    let life = g.players[1].life;
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(whisper));
+    resolve_all(
+        &mut g,
+        &[
+            Action::Target(Target::Player(1)),
+            Action::Target(Target::Player(1)),
+        ],
+    );
+    assert_eq!(g.players[1].life, life - 2, "1 from each Blue Horror");
+}
+
+#[test]
+fn rings_of_brighthearth_may_pay_two_to_copy_a_non_mana_ability() {
+    let mut g = table();
+    put(&mut g, 0, "Rings of Brighthearth");
+    let forge = put(&mut g, 0, "Mystic Forge");
+    let a = g.add_card(0, cid("Plains"), Zone::Library);
+    let b = g.add_card(0, cid("Plains"), Zone::Library);
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(forge, 0));
+    resolve_all(&mut g, &[Action::Yes]); // pay {2}: copy it
+    assert_eq!(g.obj(a).zone, Zone::Exile, "the copy");
+    assert_eq!(g.obj(b).zone, Zone::Exile, "the original");
+    assert_eq!(g.players[0].life, life - 1, "the copy's cost isn't paid again");
+    let c = g.add_card(0, cid("Plains"), Zone::Library);
+    let d = g.add_card(0, cid("Plains"), Zone::Library);
+    let forge = put(&mut g, 0, "Mystic Forge"); // the first is tapped
+    act(&mut g, Action::Activate(forge, 0));
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!(g.obj(d).zone, Zone::Exile);
+    assert_eq!(g.obj(c).zone, Zone::Library, "declined: no copy");
+}
+
+// ---- Wave A lands, batch 57: slow lands, a fast land, cycling lands, Grand Coliseum ----
+
+/// Plays `name` from player 0's hand with `lands` already out; whether it entered tapped.
+fn enters_tapped_with(lands: &[&str], name: &str) -> bool {
+    let mut g = game(lands);
+    let l = hand(&mut g, 0, name);
+    act(&mut g, Action::PlayLand(l));
+    g.obj(l).tapped
+}
+
+#[test]
+fn wave_a_slow_lands_enter_untapped_with_two_other_lands() {
+    for (name, pair) in [
+        ("Dreamroot Cascade", [false, true, false, false, true]),
+        ("Stormcarved Coast", [false, true, false, true, false]),
+        ("Deathcap Glade", [false, false, true, false, true]),
+        ("Shipwreck Marsh", [false, true, true, false, false]),
+        ("Rockfall Vale", [false, false, false, true, true]),
+    ] {
+        assert!(enters_tapped_with(&["Forest"], name), "{name}: one other land");
+        assert!(!enters_tapped_with(&["Forest", "Island"], name), "{name}: two");
+        let mut g = game(&[]);
+        let l = put(&mut g, 0, name);
+        assert_eq!(makes(&g, l), (pair, false), "{name}");
+    }
+}
+
+#[test]
+fn spirebluff_canal_enters_tapped_with_three_other_lands() {
+    assert!(!enters_tapped_with(&["Forest", "Island"], "Spirebluff Canal"));
+    assert!(enters_tapped_with(
+        &["Forest", "Island", "Swamp"],
+        "Spirebluff Canal"
+    ));
+    let mut g = game(&[]);
+    let l = put(&mut g, 0, "Spirebluff Canal");
+    assert_eq!(makes(&g, l), ([false, true, false, true, false], false));
+}
+
+#[test]
+fn grand_coliseum_enters_tapped_and_pains_for_any_color() {
+    assert!(enters_tapped_with(&[], "Grand Coliseum"));
+    let mut g = game(&[]);
+    let l = put(&mut g, 0, "Grand Coliseum");
+    assert_eq!(makes(&g, l), ([true; 5], true));
+    assert!(g.def_of(l).pain_colored);
+}
+
+#[test]
+fn wave_a_cycling_lands_enter_tapped_and_cycle_from_hand() {
+    for (name, colors) in [
+        ("Scattered Groves", [true, false, false, false, true]),
+        ("Raugrin Triome", [true, true, false, true, false]),
+        ("Indatha Triome", [true, false, true, false, true]),
+    ] {
+        assert!(enters_tapped_with(&[], name), "{name}");
+        let mut g = game(&[]);
+        let l = put(&mut g, 0, name);
+        assert_eq!(makes(&g, l), (colors, false), "{name}");
+        let mut g = table();
+        let l = hand(&mut g, 0, name);
+        let n = g.players[0].hand.len();
+        act(&mut g, Action::Activate(l, 0));
+        resolve_all(&mut g, &[]);
+        assert_eq!(g.obj(l).zone, Zone::Graveyard, "{name}: cycled");
+        assert_eq!(g.players[0].hand.len(), n, "{name}: discarded one, drew one");
+    }
+}
+
+// ---- Wave A, batch 58: Triomes, mana creatures, removal ----
+
+#[test]
+fn sparas_headquarters_and_xanders_lounge_are_tapped_three_color_cycling_lands() {
+    for (name, colors) in [
+        ("Spara's Headquarters", [true, true, false, false, true]),
+        ("Xander's Lounge", [false, true, true, true, false]),
+    ] {
+        assert!(enters_tapped_with(&[], name), "{name}");
+        let mut g = game(&[]);
+        let l = put(&mut g, 0, name);
+        assert_eq!(makes(&g, l), (colors, false), "{name}");
+        assert!(g.def_of(l).activated[0].from_hand_discard, "{name}: cycling");
+    }
+}
+
+#[test]
+fn wave_a_mana_creatures_tap_for_their_colors() {
+    for (name, colors) in [
+        ("Leaden Myr", [false, false, true, false, false]),
+        ("Copper Myr", [false, false, false, false, true]),
+        ("Great Forest Druid", [true; 5]),
+    ] {
+        let g = game(&[name]);
+        let c = named(&g, 0, name);
+        assert_eq!(makes(&g, c), (colors, false), "{name}");
+    }
+}
+
+#[test]
+fn magus_of_the_coffers_adds_black_per_swamp() {
+    let mut g = game(&[
+        "Swamp",
+        "Swamp",
+        "Swamp",
+        "Plains",
+        "Plains",
+        "Magus of the Coffers",
+    ]);
+    let magus = named(&g, 0, "Magus of the Coffers");
+    act(&mut g, Action::Activate(magus, 0));
+    assert_eq!(pooled(&g, 2), 3);
+}
+
+#[test]
+fn magus_of_the_library_draws_only_with_exactly_seven_in_hand() {
+    let mut g = game(&["Magus of the Library"]);
+    let magus = named(&g, 0, "Magus of the Library");
+    while g.players[0].hand.len() > 7 {
+        let c = g.players[0].hand[0];
+        g.move_card(c, Zone::Library);
+    }
+    while g.players[0].hand.len() < 7 {
+        hand(&mut g, 0, "Plains");
+    }
+    assert!(g.legal_actions().contains(&Action::Activate(magus, 0)));
+    hand(&mut g, 0, "Plains");
+    assert!(!g.legal_actions().contains(&Action::Activate(magus, 0)), "eight");
+    let c = g.players[0].hand[0];
+    g.move_card(c, Zone::Library);
+    act(&mut g, Action::Activate(magus, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), 8);
+    assert!(g.def_of(magus).mana.unwrap().colorless, "and {{C}}");
+}
+
+#[test]
+fn bedevil_and_vindicate_destroy_their_targets() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bedevil = hand(&mut g, 0, "Bedevil");
+    play(&mut g, bedevil, false, &[obj(ring)], &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    let land = g.permanents(1).next().unwrap();
+    let vindicate = hand(&mut g, 0, "Vindicate");
+    play(&mut g, vindicate, false, &[obj(land)], &[]);
+    assert_eq!(g.obj(land).zone, Zone::Graveyard);
+}
+
+// ---- Wave A, batch 59: tutors and ramp ----
+
+#[test]
+fn fabricate_finds_an_artifact() {
+    let mut g = table();
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let f = hand(&mut g, 0, "Fabricate");
+    play(&mut g, f, false, &[], &[Action::Pick(ring)]);
+    assert_eq!(g.obj(ring).zone, Zone::Hand);
+}
+
+#[test]
+fn beseech_the_queen_finds_a_card_with_mana_value_at_most_your_lands() {
+    let mut g = table(); // 25 lands
+    let big = g.add_card(0, cid("Jin-Gitaxias, Core Augur"), Zone::Library); // 10
+    let b = hand(&mut g, 0, "Beseech the Queen");
+    play(&mut g, b, false, &[], &[Action::Pick(big)]);
+    assert_eq!(g.obj(big).zone, Zone::Hand);
+    let mut g = game(&["Swamp", "Swamp", "Swamp", "Swamp", "Swamp", "Swamp"]);
+    let big = g.add_card(0, cid("Jin-Gitaxias, Core Augur"), Zone::Library);
+    let ok = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let b = hand(&mut g, 0, "Beseech the Queen");
+    act(&mut g, Action::Cast(b));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(ok)));
+    assert!(
+        !legal.contains(&Action::Pick(big)),
+        "mana value 10 with six lands"
+    );
+}
+
+#[test]
+fn sylvan_scrying_and_open_the_gates_find_lands() {
+    let mut g = table();
+    let land = g.add_card(0, cid("Shipwreck Marsh"), Zone::Library);
+    let s = hand(&mut g, 0, "Sylvan Scrying");
+    play(&mut g, s, false, &[], &[Action::Pick(land)]);
+    assert_eq!(g.obj(land).zone, Zone::Hand);
+    let mut g = table();
+    let marsh = g.add_card(0, cid("Shipwreck Marsh"), Zone::Library);
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let o = hand(&mut g, 0, "Open the Gates");
+    act(&mut g, Action::Cast(o));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(marsh)),
+        "not basic, not a Gate"
+    );
+    act(&mut g, Action::Pick(forest));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(forest).zone, Zone::Hand);
+}
+
+#[test]
+fn circuitous_route_puts_two_basics_onto_the_battlefield_tapped() {
+    let mut g = table();
+    let a = g.add_card(0, cid("Forest"), Zone::Library);
+    let b = g.add_card(0, cid("Island"), Zone::Library);
+    let c = hand(&mut g, 0, "Circuitous Route");
+    play(&mut g, c, false, &[], &[Action::Pick(a), Action::Pick(b)]);
+    for l in [a, b] {
+        assert_eq!(g.obj(l).zone, Zone::Battlefield);
+        assert!(g.obj(l).tapped);
+    }
+}
+
+// ---- Wave A, batch 60: Gyre Sage, Tender Wildguide, the Monuments, Glistening Sphere, Argoth ----
+
+#[test]
+fn gyre_sage_evolves_and_taps_for_green_per_counter() {
+    let mut g = game(&["Gyre Sage", "Plains"]);
+    let sage = named(&g, 0, "Gyre Sage");
+    let lions = hand(&mut g, 0, "Savannah Lions"); // 2/1: greater power
+    play(&mut g, lions, false, &[], &[]);
+    assert_eq!(g.obj(sage).counters, 1, "evolved");
+    act(&mut g, Action::Activate(sage, 0));
+    assert_eq!(pooled(&g, 4), 1);
+}
+
+#[test]
+fn tender_wildguide_taps_for_any_color_or_grows() {
+    let mut g = game(&["Tender Wildguide"]);
+    let w = named(&g, 0, "Tender Wildguide");
+    assert!(g.def_of(w).offspring.is_some());
+    assert_eq!(makes(&g, w), ([true; 5], false));
+    act(&mut g, Action::Activate(w, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(w).counters, 1);
+}
+
+#[test]
+fn eldrazi_monument_pumps_and_eats_a_creature_or_itself_each_upkeep() {
+    let mut g = table();
+    let monument = put(&mut g, 0, "Eldrazi Monument");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    assert_eq!((g.power(elves), g.toughness(elves)), (2, 2));
+    let k = g.keywords(elves);
+    assert!(k.has(Keywords::FLYING) && k.has(Keywords::INDESTRUCTIBLE));
+    main_of_turn(&mut g, 5);
+    assert_eq!(
+        g.obj(elves).zone,
+        Zone::Graveyard,
+        "sacrificed despite indestructible"
+    );
+    assert_eq!(g.obj(monument).zone, Zone::Battlefield);
+    main_of_turn(&mut g, 7);
+    assert_eq!(g.obj(monument).zone, Zone::Graveyard, "no creature: itself");
+}
+
+#[test]
+fn forsaken_monument_pumps_colorless_creatures_doubles_c_and_gains_on_colorless_spells() {
+    let mut g = table();
+    let ring = put(&mut g, 0, "Sol Ring");
+    let before = g.mana_sources(0).iter().filter(|&&(x, _)| x == ring).count();
+    put(&mut g, 0, "Forsaken Monument");
+    let after = g.mana_sources(0).iter().filter(|&&(x, _)| x == ring).count();
+    assert_eq!(after, before + 1, "an additional {{C}}");
+    let myr = put(&mut g, 0, "Copper Myr");
+    assert_eq!((g.power(myr), g.toughness(myr)), (3, 3));
+    let life = g.players[0].life;
+    let r = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, r, false, &[], &[]);
+    assert_eq!(g.players[0].life, life + 2);
+}
+
+#[test]
+fn glistening_sphere_enters_tapped_and_its_corrupted_ability_needs_three_poison() {
+    let mut g = table();
+    let s = hand(&mut g, 0, "Glistening Sphere");
+    play(&mut g, s, false, &[], &[]);
+    assert!(g.obj(s).tapped);
+    g.objects[s.0 as usize].tapped = false;
+    assert_eq!(makes(&g, s), ([true; 5], false));
+    assert!(!g.legal_actions().contains(&Action::Activate(s, 0)));
+    g.players[1].poison = 3;
+    assert!(g.legal_actions().contains(&Action::Activate(s, 0)));
+}
+
+#[test]
+fn argoth_enters_untapped_with_a_legendary_green_creature_and_makes_bears() {
+    assert!(
+        enters_tapped_with(&["Gyre Sage"], "Argoth, Sanctum of Nature"),
+        "not legendary"
+    );
+    assert!(!enters_tapped_with(
+        &["Marwyn, the Nurturer"],
+        "Argoth, Sanctum of Nature"
+    ));
+    let mut g = table();
+    let argoth = put(&mut g, 0, "Argoth, Sanctum of Nature");
+    g.objects[argoth.0 as usize].since_turn = 0;
+    let lib = g.players[0].library.len();
+    act(&mut g, Action::Activate(argoth, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Bear").len(), 1);
+    assert_eq!(g.players[0].library.len(), lib - 3);
+}
+
+#[test]
+fn thran_portal_becomes_the_chosen_basic_type_and_its_mana_costs_life() {
+    let mut g = game(&["Plains", "Plains"]);
+    let portal = hand(&mut g, 0, "Thran Portal");
+    act(&mut g, Action::PlayLand(portal));
+    assert!(!g.obj(portal).tapped, "two other lands");
+    assert_eq!(
+        g.legal_actions(),
+        (0..5).map(Action::Mode).collect::<Vec<_>>(),
+        "the player chooses"
+    );
+    act(&mut g, Action::Mode(1)); // Island
+    assert!(g.has_subtype(portal, "Island") && g.has_subtype(portal, "Gate"));
+    assert!(!g.has_subtype(portal, "Swamp"));
+    assert_eq!(makes(&g, portal), ([false, true, false, false, false], false));
+    let life = g.players[0].life;
+    let brainstorm = hand(&mut g, 0, "Brainstorm"); // {U}
+    act(&mut g, Action::Cast(brainstorm));
+    assert_eq!(g.players[0].life, life - 1, "1 life for its mana");
+    assert!(enters_tapped_with(
+        &["Plains", "Plains", "Plains"],
+        "Thran Portal"
+    ));
+}
+
+#[test]
+fn forsaken_monument_adds_c_to_a_talisman_tapped_for_c_by_hand() {
+    let mut g = table();
+    put(&mut g, 0, "Forsaken Monument");
+    let t = put(&mut g, 0, "Talisman of Unity");
+    g.manual_mana[0] = true; // a player tapping by hand
+    act(&mut g, Action::TapForMana(t, 5));
+    let c = g.players[0].pool.iter().filter(|m| m.colorless).count();
+    assert_eq!(c, 2, "{{C}} and the additional {{C}}");
+}
+
+#[test]
+fn circuitous_route_fetches_thran_portal_and_its_type_is_still_chosen() {
+    let mut g = table();
+    let portal = g.add_card(0, cid("Thran Portal"), Zone::Library);
+    let c = hand(&mut g, 0, "Circuitous Route");
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(portal)); // a Gate card
+    let modes: Vec<Action> = (0..5).map(Action::Mode).collect();
+    for _ in 0..20 {
+        if g.legal_actions() == modes {
+            break;
+        }
+        let a = if matches!(g.pending, Pending::Decide(_)) {
+            Action::No
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a); // no second card
+    }
+    assert_eq!(g.obj(portal).zone, Zone::Battlefield);
+    assert_eq!(g.legal_actions(), modes, "the type is asked");
+    act(&mut g, Action::Mode(4)); // Forest
+    assert!(g.has_subtype(portal, "Forest"));
+    g.objects[portal.0 as usize].tapped = false;
+    assert_eq!(makes(&g, portal), ([false, false, false, false, true], false));
+}
+
+// ---- Ragavan, Nimble Pilferer ----
+
+#[test]
+fn ragavan_dashes_in_with_haste_steals_a_spell_makes_a_treasure_and_returns_at_end() {
+    let mut g = game(&["Mountain", "Mountain"]);
+    let bolt = g.add_card(1, cid("Lightning Bolt"), Zone::Library); // their top card
+    let rag = hand(&mut g, 0, "Ragavan, Nimble Pilferer");
+    act(&mut g, Action::CastAlternative(rag)); // dash {1}{R}
+    resolve_all(&mut g, &[]);
+    assert!(g.keywords(rag).has(Keywords::HASTE), "dashed: haste");
+    let life = g.players[1].life;
+    attack_with(&mut g, &[rag]);
+    assert_eq!(g.players[1].life, life - 2);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    assert!(
+        g.legal_actions().contains(&Action::Cast(bolt)),
+        "you may cast it this turn"
+    );
+    for _ in 0..40 {
+        if g.obj(rag).zone == Zone::Hand {
+            break;
+        }
+        let a = match g.pending {
+            Pending::Decide(_) | Pending::ChooseTarget(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(rag).zone, Zone::Hand, "returned at the end step");
+}
+
+#[test]
+fn ragavan_cast_normally_has_no_haste_and_a_stolen_land_cant_be_played() {
+    let mut g = game(&["Mountain"]);
+    let rag = hand(&mut g, 0, "Ragavan, Nimble Pilferer");
+    play(&mut g, rag, false, &[], &[]);
+    assert!(!g.keywords(rag).has(Keywords::HASTE));
+    let mut g = game(&["Mountain", "Mountain", "Ragavan, Nimble Pilferer"]);
+    let rag = named(&g, 0, "Ragavan, Nimble Pilferer");
+    let top = *g.players[1].library.last().unwrap(); // a Plains
+    attack_with(&mut g, &[rag]);
+    assert_eq!(g.obj(top).zone, Zone::Exile);
+    assert!(
+        !g.legal_actions().contains(&Action::PlayLand(top)),
+        "cast only: a land can't be played"
+    );
+}
+
+// ---- Selvala, Heart of the Wilds (RuricMo) ----
+
+#[test]
+fn blighted_woodland_fetches_two_basics_tapped() {
+    let mut g = table();
+    let bw = put(&mut g, 0, "Blighted Woodland");
+    assert_eq!(makes(&g, bw), ([false; 5], true));
+    let f1 = g.add_card(0, cid("Forest"), Zone::Library);
+    let i1 = g.add_card(0, cid("Island"), Zone::Library);
+    act(&mut g, Action::Activate(bw, 0));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(f1));
+    act(&mut g, Action::Pick(i1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bw).zone, Zone::Graveyard);
+    assert!(g.obj(f1).zone == Zone::Battlefield && g.obj(f1).tapped);
+    assert!(g.obj(i1).zone == Zone::Battlefield && g.obj(i1).tapped);
+}
+
+#[test]
+fn ghost_quarter_destroys_a_land_and_its_controller_may_fetch_a_basic_untapped() {
+    let mut g = table();
+    let gq = put(&mut g, 0, "Ghost Quarter");
+    assert_eq!(makes(&g, gq), ([false; 5], true));
+    let theirs = named(&g, 1, "Forest");
+    let lands = g.permanents(1).filter(|&x| g.types_of(x).land).count();
+    act(&mut g, Action::Activate(gq, 0));
+    act(&mut g, Action::Target(obj(theirs)));
+    while !matches!(g.pending, Pending::Decide(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(gq).zone, Zone::Graveyard);
+    let pick = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Pick(_)))
+        .expect("a basic");
+    act(&mut g, pick);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.permanents(1).filter(|&x| g.types_of(x).land).count(), lands);
+    assert!(g
+        .permanents(1)
+        .filter(|&x| g.types_of(x).land)
+        .all(|x| !g.obj(x).tapped));
+}
+
+#[test]
+fn voyaging_satyr_untaps_target_land() {
+    let mut g = table();
+    let satyr = put(&mut g, 0, "Voyaging Satyr");
+    let forest = named(&g, 0, "Forest");
+    tap(&mut g, forest);
+    activate(&mut g, satyr, 0, &[obj(forest)]);
+    assert!(!g.obj(forest).tapped && g.obj(satyr).tapped);
+}
+
+#[test]
+fn krosan_restorer_untaps_one_land_or_three_with_threshold() {
+    let mut g = table();
+    let kr = put(&mut g, 0, "Krosan Restorer");
+    let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).take(3).collect();
+    for &l in &lands {
+        tap(&mut g, l);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(kr, 1)),
+        "no threshold yet"
+    );
+    for _ in 0..7 {
+        g.add_card(0, cid("Plains"), Zone::Graveyard);
+    }
+    assert!(g.legal_actions().contains(&Action::Activate(kr, 1)));
+    let targets: Vec<Target> = lands.iter().map(|&l| obj(l)).collect();
+    activate(&mut g, kr, 1, &targets);
+    assert!(lands.iter().all(|&l| !g.obj(l).tapped));
+    assert!(g.obj(kr).tapped);
+
+    // The plain ability: one land.
+    let mut g = table();
+    let kr = put(&mut g, 0, "Krosan Restorer");
+    let forest = named(&g, 0, "Forest");
+    tap(&mut g, forest);
+    activate(&mut g, kr, 0, &[obj(forest)]);
+    assert!(!g.obj(forest).tapped);
+}
+
+// ---- Saskia the Unyielding (RuricMo) ----
+
+#[test]
+fn windbrisk_heights_plays_its_card_after_three_attackers() {
+    let mut g = table();
+    let hidden = g.add_card(0, cid("Night's Whisper"), Zone::Library);
+    let wh = hand(&mut g, 0, "Windbrisk Heights");
+    act(&mut g, Action::PlayLand(wh));
+    resolve_all(&mut g, &[Action::Pick(hidden)]);
+    assert!(g.obj(wh).tapped);
+    assert_eq!(g.obj(hidden).zone, Zone::Exile);
+    g.objects[wh.0 as usize].tapped = false;
+    assert_eq!(makes(&g, wh), ([true, false, false, false, false], false));
+    activate(&mut g, wh, 0, &[]);
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(hidden)),
+        "no attack yet"
+    );
+    g.objects[wh.0 as usize].tapped = false;
+    for name in ["Fyndhorn Elves", "Blood Artist", "Viscera Seer"] {
+        let c = put(&mut g, 0, name);
+        g.attacked_creatures_this_turn.push(c);
+    }
+    activate(&mut g, wh, 0, &[]);
+    assert!(g.legal_actions().contains(&Action::Cast(hidden)));
+    let hand_before = g.players[0].hand.len();
+    play(&mut g, hidden, false, &[], &[]);
+    assert_eq!(
+        g.players[0].hand.len(),
+        hand_before + 2,
+        "free: Night's Whisper drew two"
+    );
+}
+
+#[test]
+fn blade_of_selves_equips_for_four_and_myriad_does_nothing_in_1v1() {
+    let mut g = table();
+    let blade = put(&mut g, 0, "Blade of Selves");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    assert_eq!(g.def_of(blade).activated.len(), 1);
+    activate(&mut g, blade, 0, &[obj(elf)]);
+    assert_eq!(g.obj(blade).attached_to.map(|a| a.0), Some(elf));
+    assert_eq!((g.power(elf), g.toughness(elf)), (1, 1));
+}
+
+// ---- Kokusho, the Evening Star (Grande) ----
+
+#[test]
+fn vampiric_rites_sacrifices_a_creature_to_gain_one_and_draw() {
+    let mut g = table();
+    let rites = put(&mut g, 0, "Vampiric Rites");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let (life, hand) = (g.players[0].life, g.players[0].hand.len());
+    act(&mut g, Action::ActivateWith(rites, 0, elf));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!((g.players[0].life, g.players[0].hand.len()), (life + 1, hand + 1));
+}
+
+#[test]
+fn strands_of_night_sacrifices_a_swamp_and_pays_two_life_to_reanimate() {
+    let mut g = table();
+    let strands = put(&mut g, 0, "Strands of Night");
+    let dead = g.add_card(0, cid("Blood Artist"), Zone::Graveyard);
+    let swamp = named(&g, 0, "Swamp");
+    let plains = named(&g, 0, "Plains");
+    assert!(
+        !g.legal_actions()
+            .contains(&Action::ActivateWith(strands, 0, plains)),
+        "a Swamp only"
+    );
+    let life = g.players[0].life;
+    act(&mut g, Action::ActivateWith(strands, 0, swamp));
+    act(&mut g, Action::Target(obj(dead)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(swamp).zone, Zone::Graveyard);
+    assert_eq!(g.obj(dead).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].life, life - 2);
+}
+
+fn black_in_pool(g: &Game) -> usize {
+    g.players[0].pool.iter().filter(|m| m.colors[2]).count()
+}
+
+#[test]
+fn soldevi_adnate_sacrifices_a_black_or_artifact_creature_for_its_mana_value_in_black() {
+    let mut g = table();
+    let adnate = put(&mut g, 0, "Soldevi Adnate");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let myr = put(&mut g, 0, "Palladium Myr");
+    let artist = put(&mut g, 0, "Blood Artist");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::ActivateWith(adnate, 0, elf)),
+        "green, not an artifact"
+    );
+    assert!(legal.contains(&Action::ActivateWith(adnate, 0, artist)));
+    act(&mut g, Action::ActivateWith(adnate, 0, myr));
+    assert_eq!(g.obj(myr).zone, Zone::Graveyard);
+    assert_eq!(black_in_pool(&g), 3, "Palladium Myr's mana value");
+    assert!(g.obj(adnate).tapped);
+}
+
+#[test]
+fn illuminor_szeras_sacrifices_another_creature_for_its_mana_value_in_black() {
+    let mut g = table();
+    let szeras = put(&mut g, 0, "Illuminor Szeras");
+    let artist = put(&mut g, 0, "Blood Artist");
+    assert!(
+        !g.legal_actions()
+            .contains(&Action::ActivateWith(szeras, 0, szeras)),
+        "another"
+    );
+    act(&mut g, Action::ActivateWith(szeras, 0, artist));
+    assert_eq!(g.obj(artist).zone, Zone::Graveyard);
+    assert_eq!(black_in_pool(&g), 2);
+}
+
+fn untap_lands(g: &mut Game, p: usize) {
+    let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.types_of(x).land).collect();
+    for l in lands {
+        g.objects[l.0 as usize].tapped = false;
+    }
+}
+
+/// How many mana entries player `p`'s untapped source `id` offers (one per mana it makes).
+fn mana_entries(g: &Game, p: usize, id: ObjId) -> usize {
+    g.mana_sources(p).into_iter().filter(|&(x, _)| x == id).count()
+}
+
+#[test]
+fn nirkana_revenant_adds_black_for_each_swamp_and_pumps() {
+    let mut g = table();
+    let swamp = named(&g, 0, "Swamp");
+    let plains = named(&g, 0, "Plains");
+    assert_eq!(mana_entries(&g, 0, swamp), 1);
+    let nr = put(&mut g, 0, "Nirkana Revenant");
+    assert_eq!((mana_entries(&g, 0, swamp), mana_entries(&g, 0, plains)), (2, 1));
+    activate(&mut g, nr, 0, &[]);
+    assert_eq!((g.power(nr), g.toughness(nr)), (5, 5));
+}
+
+fn red_in_pool(g: &Game, p: usize) -> usize {
+    g.players[p].pool.iter().filter(|m| m.colors[3]).count()
+}
+
+/// Taps `id` (player `p`'s) for color `c` (WUBRG index) and returns the mana it added.
+fn tap_count(g: &mut Game, p: usize, id: ObjId, c: u8) -> usize {
+    g.manual_mana[p] = true;
+    let before = g.players[p].pool.len();
+    act(g, Action::TapForMana(id, c));
+    g.players[p].pool.len() - before
+}
+
+#[test]
+fn caged_sun_pumps_your_chosen_color_and_your_lands_add_one_more_of_it() {
+    let mut g = table();
+    let mine = put(&mut g, 0, "Ragavan, Nimble Pilferer");
+    let theirs = put(&mut g, 1, "Ragavan, Nimble Pilferer");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let badlands = put(&mut g, 0, "Badlands");
+    let badlands2 = put(&mut g, 0, "Badlands");
+    let c = hand(&mut g, 0, "Caged Sun");
+    play(&mut g, c, false, &[], &[Action::Mode(3)]);
+    untap_lands(&mut g, 0);
+    assert_eq!(g.obj(c).chosen_color, Some(3));
+    assert_eq!((g.power(mine), g.toughness(mine)), (3, 2));
+    assert_eq!(
+        (g.power(theirs), g.power(elf)),
+        (2, 1),
+        "yours, of the chosen color"
+    );
+    let mountain = named(&g, 0, "Mountain");
+    let swamp = named(&g, 0, "Swamp");
+    assert_eq!(
+        (mana_entries(&g, 0, mountain), mana_entries(&g, 0, swamp)),
+        (2, 1)
+    );
+    assert_eq!(mana_entries(&g, 0, elf), 1, "a creature, not a land");
+    // Badlands: the extra follows the color it actually makes.
+    assert_eq!(tap_count(&mut g, 0, badlands, 2), 1, "tapped for B: nothing more");
+    assert_eq!(tap_count(&mut g, 0, badlands2, 3), 2, "tapped for R: one more R");
+    assert_eq!(tap_count(&mut g, 0, mountain, 3), 2);
+    assert_eq!(red_in_pool(&g, 0), 4);
+    let their_mountain = named(&g, 1, "Mountain");
+    assert_eq!(mana_entries(&g, 1, their_mountain), 1, "your lands only");
+}
+
+#[test]
+fn gauntlet_of_power_pumps_and_doubles_the_chosen_color_on_basics_for_everyone() {
+    let mut g = table();
+    let mine = put(&mut g, 0, "Ragavan, Nimble Pilferer");
+    let theirs = put(&mut g, 1, "Ragavan, Nimble Pilferer");
+    let badlands = put(&mut g, 0, "Badlands");
+    let c = hand(&mut g, 0, "Gauntlet of Power");
+    play(&mut g, c, false, &[], &[Action::Mode(3)]);
+    untap_lands(&mut g, 0);
+    assert_eq!((g.power(mine), g.power(theirs)), (3, 3), "both sides");
+    let mountain = named(&g, 0, "Mountain");
+    assert_eq!(tap_count(&mut g, 0, mountain, 3), 2);
+    assert_eq!(tap_count(&mut g, 0, badlands, 3), 1, "not a basic land");
+    let their_mountain = named(&g, 1, "Mountain");
+    let their_swamp = named(&g, 1, "Swamp");
+    assert_eq!(
+        (
+            mana_entries(&g, 1, their_mountain),
+            mana_entries(&g, 1, their_swamp)
+        ),
+        (2, 1),
+        "an opponent's Mountain too"
+    );
+}
+
+#[test]
+fn extraplanar_lens_imprints_a_land_and_same_named_lands_add_one_more() {
+    let mut g = table();
+    let swamps: Vec<ObjId> = g.permanents(0).filter(|&x| g.def_of(x).name == "Swamp").collect();
+    let plains = named(&g, 0, "Plains");
+    let their_swamp = named(&g, 1, "Swamp");
+    let c = hand(&mut g, 0, "Extraplanar Lens");
+    play(
+        &mut g,
+        c,
+        false,
+        &[],
+        &[Action::Target(obj(swamps[0])), Action::Yes],
+    );
+    untap_lands(&mut g, 0);
+    assert_eq!(g.obj(swamps[0]).zone, Zone::Exile);
+    assert_eq!(g.obj(c).hideaway, Some(swamps[0]));
+    let untapped = swamps[1..].iter().copied().find(|&x| !g.obj(x).tapped).unwrap();
+    assert_eq!(mana_entries(&g, 0, untapped), 2);
+    assert_eq!(mana_entries(&g, 0, plains), 1);
+    assert_eq!(mana_entries(&g, 1, their_swamp), 2, "anyone's");
+}
+
+#[test]
+fn yawgmoths_will_plays_lands_and_casts_spells_from_your_graveyard_then_exiles() {
+    let yawg = Action::CastFromGraveyardAs;
+    let cast = bolt_core::game::YAWGMOTH_CAST;
+    let mut g = table();
+    let whisper = g.add_card(0, cid("Night's Whisper"), Zone::Graveyard);
+    let forest = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    let elf = g.add_card(0, cid("Fyndhorn Elves"), Zone::Graveyard);
+    let theirs = g.add_card(1, cid("Blood Artist"), Zone::Graveyard);
+    assert!(!g.legal_actions().contains(&yawg(whisper, cast)), "not yet");
+    let c = hand(&mut g, 0, "Yawgmoth's Will");
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(g.obj(c).zone, Zone::Exile, "it's exiled too");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&yawg(whisper, cast)) && legal.contains(&yawg(elf, cast)));
+    assert!(!legal.contains(&yawg(theirs, cast)), "your graveyard only");
+    assert!(legal.contains(&Action::PlayLand(forest)));
+    act(&mut g, Action::PlayLand(forest));
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, yawg(whisper, cast));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), hand_before + 2);
+    assert_eq!(
+        g.obj(whisper).zone,
+        Zone::Exile,
+        "exiled instead of your graveyard"
+    );
+    act(&mut g, yawg(elf, cast));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    // A creature of yours dying this turn is exiled.
+    let rites = put(&mut g, 0, "Vampiric Rites");
+    act(&mut g, Action::ActivateWith(rites, 0, elf));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elf).zone, Zone::Exile);
+}
+
+// ---- Chulane, Teller of Tales (Adam) ----
+
+/// Resolves everything, answering each decision with its first legal action.
+fn resolve_first(g: &mut Game) {
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn farhaven_elf_fetches_a_basic_tapped_and_sylvan_ranger_to_hand() {
+    let mut g = table();
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let c = hand(&mut g, 0, "Farhaven Elf");
+    play(&mut g, c, false, &[], &[Action::Pick(forest)]);
+    assert!(g.obj(forest).zone == Zone::Battlefield && g.obj(forest).tapped);
+    let island = g.add_card(0, cid("Island"), Zone::Library);
+    let c = hand(&mut g, 0, "Sylvan Ranger");
+    play(&mut g, c, false, &[], &[Action::Pick(island)]);
+    assert_eq!(g.obj(island).zone, Zone::Hand);
+}
+
+#[test]
+fn uro_is_sacrificed_unless_it_escaped_and_gains_draws_and_puts_a_land() {
+    let mut g = table();
+    let uro = hand(&mut g, 0, "Uro, Titan of Nature's Wrath");
+    let life = g.players[0].life;
+    act(&mut g, Action::Cast(uro));
+    resolve_first(&mut g);
+    assert_eq!(g.obj(uro).zone, Zone::Graveyard, "cast: sacrificed");
+    assert_eq!(g.players[0].life, life + 3);
+    for _ in 0..4 {
+        g.add_card(0, cid("Forest"), Zone::Graveyard);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::CastAlternative(uro)),
+        "four others"
+    );
+    g.add_card(0, cid("Forest"), Zone::Graveyard);
+    assert!(g.legal_actions().contains(&Action::CastAlternative(uro)));
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::CastAlternative(uro));
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::Decide(_) if g.legal_actions().contains(&Action::Pick(land)) => Action::Pick(land),
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(uro).zone, Zone::Battlefield, "escaped: kept");
+    assert_eq!(g.players[0].life, life + 6);
+    assert_eq!(g.obj(land).zone, Zone::Battlefield, "a land from your hand");
+}
+
+#[test]
+fn illusionists_bracers_copies_the_equipped_creatures_abilities_only() {
+    let mut g = table();
+    let bracers = put(&mut g, 0, "Illusionist's Bracers");
+    let kr = put(&mut g, 0, "Krosan Restorer");
+    let satyr = put(&mut g, 0, "Voyaging Satyr");
+    activate(&mut g, bracers, 0, &[obj(kr)]);
+    assert_eq!(g.obj(bracers).attached_to.map(|a| a.0), Some(kr));
+    let lands: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .take(3)
+        .collect();
+    for &l in &lands {
+        tap(&mut g, l);
+    }
+    act(&mut g, Action::Activate(kr, 0));
+    act(&mut g, Action::Target(obj(lands[0])));
+    resolve_all(&mut g, &[Action::Target(obj(lands[1]))]);
+    assert!(
+        !g.obj(lands[0]).tapped && !g.obj(lands[1]).tapped,
+        "the copy untapped another"
+    );
+    activate(&mut g, satyr, 0, &[obj(lands[2])]);
+    assert!(g.items.is_empty() && !g.obj(lands[2]).tapped);
+}
+
+// ---- Zhulodok, Void Gorger (Adam) ----
+
+/// Player 0 discards `emrakul` to a Bitter Triumph aimed at `target`; stops at the madness window
+/// (or when the stack is empty).
+fn discard_to_bitter_triumph(g: &mut Game, emrakul: ObjId, target: ObjId) {
+    let bt = hand(g, 0, "Bitter Triumph");
+    act(g, Action::CastWith(bt, emrakul));
+    act(g, Action::Target(obj(target)));
+    while !g.items.is_empty() && !matches!(g.pending, Pending::FreeCast(_)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn emrakul_the_world_anew_madness_casts_it_for_six_colorless_and_steals_creatures() {
+    let mut g = table();
+    for _ in 0..3 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let witness = put(&mut g, 1, "Eternal Witness");
+    let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    discard_to_bitter_triumph(&mut g, emrakul, elf);
+    assert_eq!(g.obj(emrakul).zone, Zone::Exile, "exiled instead");
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastAlternative(emrakul)));
+    assert!(!legal.contains(&Action::Cast(emrakul)), "only its madness cost");
+    act(&mut g, Action::CastAlternative(emrakul));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.obj(emrakul).zone, Zone::Battlefield);
+    assert_eq!(g.obj(witness).controller, 0, "gained control");
+    assert!(g.keywords(emrakul).has(Keywords::FLYING));
+    // Protection from spells: a Bitter Triumph can't target it.
+    let bt = hand(&mut g, 1, "Bitter Triumph");
+    g.start_turn(4, 1);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(bt));
+    assert!(!g.legal_actions().contains(&Action::Target(obj(emrakul))));
+}
+
+#[test]
+fn emrakul_goes_to_the_graveyard_if_its_madness_cast_is_declined() {
+    let mut g = table();
+    for _ in 0..3 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    discard_to_bitter_triumph(&mut g, emrakul, elf);
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    act(&mut g, Action::PassPriority);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(emrakul).zone, Zone::Graveyard);
+    // No colorless mana: no window, straight to the graveyard.
+    let mut g = table();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    discard_to_bitter_triumph(&mut g, emrakul, elf);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(emrakul).zone, Zone::Graveyard);
+}
+
+#[test]
+fn emrakul_leaving_sacrifices_all_your_creatures() {
+    let mut g = table();
+    let emrakul = put(&mut g, 0, "Emrakul, the World Anew");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let rites = put(&mut g, 0, "Vampiric Rites");
+    act(&mut g, Action::ActivateWith(rites, 0, emrakul));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(emrakul).zone, Zone::Graveyard);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard, "sacrificed");
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+}
+
+/// Emrakul (player 0's) attacks; player 1 has a creature cast this turn and one cast on an earlier
+/// turn. Returns the game at player 1's block declaration, with (emrakul, fresh, old).
+fn emrakul_attacks() -> (Game, ObjId, ObjId, ObjId) {
+    let mut g = table();
+    let emrakul = put(&mut g, 0, "Emrakul, the World Anew");
+    let fresh = put(&mut g, 1, "Mocking Sprite"); // flying: Emrakul flies
+    let old = put(&mut g, 1, "Mocking Sprite");
+    let turn = g.turn;
+    for (x, since) in [(fresh, turn), (old, turn - 1)] {
+        let o = &mut g.objects[x.0 as usize];
+        o.was_cast = true;
+        o.since_turn = since;
+    }
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(emrakul));
+    act(&mut g, Action::FinishAttacks);
+    while g.pending != Pending::DeclareBlockers(1) {
+        act(&mut g, Action::PassPriority);
+    }
+    (g, emrakul, fresh, old)
+}
+
+#[test]
+fn emrakul_cant_be_blocked_or_damaged_by_permanents_cast_this_turn() {
+    let (mut g, emrakul, fresh, old) = emrakul_attacks();
+    let legal = g.legal_actions();
+    let block = |b| Action::Block {
+        blocker: b,
+        attacker: emrakul,
+    };
+    assert!(!legal.contains(&block(fresh)), "cast this turn: can't block it");
+    assert!(legal.contains(&block(old)), "cast on an earlier turn: can");
+    act(&mut g, block(old));
+    act(&mut g, Action::FinishBlocks);
+    while g.step != Step::Main2 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(emrakul).damage, 2, "an older permanent's damage is dealt");
+
+    // The same blocker, now counting as cast this turn: its damage is prevented.
+    let (mut g, emrakul, _, old) = emrakul_attacks();
+    act(&mut g, block_action(old, emrakul));
+    act(&mut g, Action::FinishBlocks);
+    g.objects[old.0 as usize].since_turn = g.turn;
+    while g.step != Step::Main2 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(emrakul).damage, 0, "prevented");
+}
+
+fn block_action(blocker: ObjId, attacker: ObjId) -> Action {
+    Action::Block { blocker, attacker }
+}
+
+// ---- Kynaios and Tiro of Meletis (Adam) ----
+
+#[test]
+fn electrodominance_deals_x_and_may_cast_a_spell_with_mana_value_x_or_less_free() {
+    let mut g = table();
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    let will = hand(&mut g, 0, "Yawgmoth's Will");
+    let c = hand(&mut g, 0, "Electrodominance");
+    let life = g.players[1].life;
+    act(&mut g, Action::CastX(c, 2));
+    act(&mut g, Action::Target(Target::Player(1)));
+    while !g.items.is_empty() && !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[1].life, life - 2);
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(whisper)), "mana value 2");
+    assert!(!legal.contains(&Action::Cast(will)), "mana value 3");
+    let tapped = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    act(&mut g, Action::Cast(whisper));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(whisper).zone, Zone::Graveyard);
+    assert_eq!(
+        g.permanents(0).filter(|&x| g.obj(x).tapped).count(),
+        tapped,
+        "free"
+    );
+}
+
+#[test]
+fn vedalken_orrery_lets_you_cast_sorceries_at_instant_speed() {
+    let mut g = table();
+    let a = hand(&mut g, 0, "Night's Whisper");
+    let b = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(a));
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(b)),
+        "the stack isn't empty"
+    );
+    resolve_all(&mut g, &[]);
+    put(&mut g, 0, "Vedalken Orrery");
+    let c = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(b));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(c)),
+        "as though it had flash"
+    );
+}
+
+#[test]
+fn whispersilk_cloak_grants_unblockable_and_shroud() {
+    let mut g = table();
+    let cloak = put(&mut g, 0, "Whispersilk Cloak");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    activate(&mut g, cloak, 0, &[obj(elf)]);
+    let k = g.keywords(elf);
+    assert!(k.has(Keywords::UNBLOCKABLE) && k.has(Keywords::SHROUD));
+}
+
+#[test]
+fn madness_ignores_timing_and_the_exile_still_counts_as_a_discard() {
+    let mut g = table();
+    for _ in 0..3 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let vizier = put(&mut g, 0, "Shadowstorm Vizier");
+    let power = g.power(vizier);
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    let bt = hand(&mut g, 0, "Bitter Triumph");
+    // The opponent's turn: player 0 gets priority in its first main phase.
+    g.start_turn(4, 1);
+    while !(g.step == Step::Main1 && g.pending == Pending::Priority(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    act(&mut g, Action::CastWith(bt, emrakul));
+    act(&mut g, Action::Target(obj(elf)));
+    assert_eq!(
+        g.obj(emrakul).zone,
+        Zone::Exile,
+        "exiled instead of discarded to the graveyard"
+    );
+    assert!(!g.players[0].graveyard.contains(&emrakul));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        let a = match g.pending {
+            Pending::Decide(_) | Pending::ChooseTarget(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    // As the madness trigger resolves: the opponent's turn, Bitter Triumph still on the stack.
+    assert_eq!(g.active, 1);
+    assert!(!g.items.is_empty(), "the stack isn't empty");
+    assert_eq!(g.obj(emrakul).zone, Zone::Exile);
+    assert!(g.legal_actions().contains(&Action::CastAlternative(emrakul)));
+    act(&mut g, Action::CastAlternative(emrakul));
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_)) {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(Target::Player(1)),
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(emrakul).zone, Zone::Battlefield, "cast at instant speed");
+    assert_eq!(
+        g.power(vizier),
+        power + 1,
+        "\"whenever you discard\" still triggered"
+    );
+}
+
+/// Casts Electrodominance for X = 2 at player 1 and plays on until its free-cast window opens.
+fn electrodominance_window(g: &mut Game) {
+    let c = hand(g, 0, "Electrodominance");
+    act(g, Action::CastX(c, 2));
+    act(g, Action::Target(Target::Player(1)));
+    while !g.items.is_empty() && !matches!(g.pending, Pending::FreeCast(_)) {
+        act(g, Action::PassPriority);
+    }
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+}
+
+#[test]
+fn electrodominance_can_be_declined_and_never_casts_on_its_own() {
+    let mut g = table();
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    electrodominance_window(&mut g);
+    assert!(
+        g.legal_actions().contains(&Action::PassPriority),
+        "the player may decline"
+    );
+    act(&mut g, Action::PassPriority);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(whisper).zone, Zone::Hand, "nothing cast");
+    assert!(g.items.is_empty());
+}
+
+#[test]
+fn electrodominance_casts_a_sorcery_free_during_the_opponents_turn() {
+    let mut g = table();
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    g.start_turn(4, 1);
+    while !(g.step == Step::Main1 && g.pending == Pending::Priority(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    electrodominance_window(&mut g);
+    assert_eq!(g.active, 1, "the opponent's turn");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(whisper)),
+        "a sorcery, offered anyway"
+    );
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Cast(whisper));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(whisper).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2);
+}
+
+// ---- Muldrotha, the Gravetide (Adam) ----
+
+#[test]
+fn springleaf_drum_taps_a_creature_for_one_mana_of_any_color() {
+    let mut g = table();
+    let drum = put(&mut g, 0, "Springleaf Drum");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(drum, 0, drum)),
+        "a creature"
+    );
+    let n = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(drum, 0, elf));
+    resolve_first(&mut g);
+    assert!(g.obj(elf).tapped && g.obj(drum).tapped);
+    assert_eq!(g.players[0].pool.len(), n + 1);
+}
+
+#[test]
+fn lofty_dreams_draws_and_gives_plus_two_and_flying() {
+    let mut g = table();
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let c = hand(&mut g, 0, "Lofty Dreams");
+    let n = g.players[0].hand.len();
+    play(&mut g, c, false, &[obj(elf)], &[]);
+    assert_eq!(g.players[0].hand.len(), n, "cast one, drew one");
+    assert_eq!((g.power(elf), g.toughness(elf)), (3, 3));
+    assert!(g.keywords(elf).has(Keywords::FLYING));
+}
+
+#[test]
+fn prismatic_undercurrents_fetches_a_basic_per_color_and_gives_an_extra_land_drop() {
+    let mut g = table();
+    put(&mut g, 0, "Fyndhorn Elves"); // green
+    put(&mut g, 0, "Blood Artist"); // black
+    let f = g.add_card(0, cid("Forest"), Zone::Library);
+    let s = g.add_card(0, cid("Swamp"), Zone::Library);
+    let i = g.add_card(0, cid("Island"), Zone::Library);
+    let c = hand(&mut g, 0, "Prismatic Undercurrents");
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(f));
+    act(&mut g, Action::Pick(s));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(f).zone, g.obj(s).zone, g.obj(i).zone),
+        (Zone::Hand, Zone::Hand, Zone::Library),
+        "green, black and the enchantment's green: two colors"
+    );
+    act(&mut g, Action::PlayLand(f));
+    assert!(
+        g.legal_actions().contains(&Action::PlayLand(s)),
+        "an additional land"
+    );
+}
+
+#[test]
+fn lys_alana_dignitary_beholds_an_elf_or_costs_two_more() {
+    let untapped = |g: &Game| {
+        g.permanents(0)
+            .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+            .count()
+    };
+    let mut g = table();
+    let c = hand(&mut g, 0, "Lys Alana Dignitary");
+    hand(&mut g, 0, "Boulderborn Dragon"); // a Dragon isn't an Elf
+    assert!(
+        !g.legal_actions().contains(&Action::CastKicked(c)),
+        "no Elf to behold"
+    );
+    let before = untapped(&g);
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!(before - untapped(&g), 4, "{{1}}{{G}} plus {{2}}");
+
+    let c2 = hand(&mut g, 0, "Lys Alana Dignitary");
+    let elf = hand(&mut g, 0, "Fyndhorn Elves"); // an Elf card to reveal
+    let before = untapped(&g);
+    play(&mut g, c2, true, &[], &[]);
+    assert_eq!(g.obj(c2).zone, Zone::Battlefield);
+    assert_eq!(before - untapped(&g), 2, "beheld: just {{1}}{{G}}");
+    assert_eq!(g.obj(elf).zone, Zone::Hand, "revealed, not spent");
+}
+
+#[test]
+fn lys_alana_dignitary_taps_for_two_green_only_with_an_elf_card_in_your_graveyard() {
+    let mut g = table();
+    let d = put(&mut g, 0, "Lys Alana Dignitary");
+    assert!(
+        g.mana_sources(0).iter().all(|(x, _)| *x != d),
+        "no Elf card in the graveyard"
+    );
+    g.add_card(1, cid("Fyndhorn Elves"), Zone::Graveyard);
+    assert!(
+        g.mana_sources(0).iter().all(|(x, _)| *x != d),
+        "the opponent's graveyard doesn't count"
+    );
+    g.add_card(0, cid("Fyndhorn Elves"), Zone::Graveyard);
+    let from: Vec<_> = g.mana_sources(0).into_iter().filter(|(x, _)| *x == d).collect();
+    assert!(!from.is_empty(), "an Elf card in your graveyard");
+    assert!(from
+        .iter()
+        .all(|(_, m)| m.colors == [false, false, false, false, true]));
+}
+
+/// Resolves everything, targeting `target` and otherwise taking the first legal answer (a discard,
+/// the trigger order).
+fn wistful_resolve(g: &mut Game, target: ObjId) {
+    while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(target)),
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+/// Manual mana: taps each of `lands` for `color` (WUBRG 0-4) into the pool.
+fn tap_into_pool(g: &mut Game, lands: &[(ObjId, u8)]) {
+    g.manual_mana[0] = true;
+    for &(l, color) in lands {
+        act(g, Action::TapForMana(l, color));
+    }
+}
+
+fn lands_named(g: &Game, name: &str) -> Vec<ObjId> {
+    g.permanents(0).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+#[test]
+fn wistfulness_isnt_offered_to_the_auto_payer() {
+    let mut g = game(&["Forest"; 5]);
+    let w = hand(&mut g, 0, "Wistfulness");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::Cast(w)) && !legal.contains(&Action::CastAlternative(w)),
+        "the colors spent wouldn't be recorded"
+    );
+    // A pool with mana of any color in it isn't exact either.
+    let forests = lands_named(&g, "Forest");
+    tap_into_pool(&mut g, &[(forests[0], 4), (forests[1], 4)]);
+    assert!(
+        g.legal_actions().contains(&Action::CastAlternative(w)),
+        "{{G}}{{G}} in the pool: evoke"
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(w)),
+        "the pool doesn't pay {{3}}{{G/U}}{{G/U}}"
+    );
+}
+
+#[test]
+fn wistfulness_cast_with_green_exiles_an_artifact_and_draws_nothing() {
+    let mut g = game(&["Forest"; 5]);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let w = hand(&mut g, 0, "Wistfulness");
+    let n = g.players[0].hand.len();
+    let pool: Vec<(ObjId, u8)> = lands_named(&g, "Forest").into_iter().map(|l| (l, 4)).collect();
+    tap_into_pool(&mut g, &pool);
+    act(&mut g, Action::Cast(w));
+    wistful_resolve(&mut g, ring);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert_eq!(g.obj(w).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].hand.len(), n - 1, "no {{U}}{{U}}: no draw");
+}
+
+#[test]
+fn wistfulness_cast_with_blue_draws_two_and_discards_one() {
+    let mut g = game(&["Island"; 5]);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let w = hand(&mut g, 0, "Wistfulness");
+    let n = g.players[0].hand.len();
+    let pool: Vec<(ObjId, u8)> = lands_named(&g, "Island").into_iter().map(|l| (l, 1)).collect();
+    tap_into_pool(&mut g, &pool);
+    act(&mut g, Action::Cast(w));
+    wistful_resolve(&mut g, ring);
+    assert_eq!(
+        g.obj(ring).zone,
+        Zone::Battlefield,
+        "no {{G}}{{G}}: nothing exiled"
+    );
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2 - 1);
+    assert_eq!(g.players[0].graveyard.len(), 1, "the discard");
+}
+
+#[test]
+fn wistfulness_cast_with_both_gets_both() {
+    let mut g = game(&["Forest", "Forest", "Island", "Island", "Plains"]);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let w = hand(&mut g, 0, "Wistfulness");
+    let n = g.players[0].hand.len();
+    let (f, i, p) = (
+        lands_named(&g, "Forest"),
+        lands_named(&g, "Island"),
+        lands_named(&g, "Plains"),
+    );
+    tap_into_pool(&mut g, &[(f[0], 4), (f[1], 4), (i[0], 1), (i[1], 1), (p[0], 0)]);
+    act(&mut g, Action::Cast(w));
+    wistful_resolve(&mut g, ring);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2 - 1);
+}
+
+#[test]
+fn wistfulness_evoked_with_dual_lands_gets_what_their_mana_was() {
+    for (colors, exiled, drew) in [
+        ([4, 4], true, false),
+        ([1, 1], false, true),
+        ([4, 1], false, false),
+    ] {
+        let mut g = game(&["Hinterland Harbor", "Hinterland Harbor"]);
+        let ring = put(&mut g, 1, "Sol Ring");
+        let w = hand(&mut g, 0, "Wistfulness");
+        let n = g.players[0].hand.len();
+        let duals = lands_named(&g, "Hinterland Harbor");
+        tap_into_pool(&mut g, &[(duals[0], colors[0]), (duals[1], colors[1])]);
+        act(&mut g, Action::CastAlternative(w));
+        wistful_resolve(&mut g, ring);
+        assert_eq!(g.obj(w).zone, Zone::Graveyard, "evoked: sacrificed");
+        assert_eq!(g.obj(ring).zone == Zone::Exile, exiled, "{colors:?}");
+        let expect = if drew { n - 1 + 2 - 1 } else { n - 1 };
+        assert_eq!(g.players[0].hand.len(), expect, "{colors:?}");
+    }
+}
+
+#[test]
+fn wistfulness_reanimated_was_not_cast_and_does_nothing() {
+    let mut g = game(&["Swamp"; 2]);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let w = g.add_card(0, cid("Wistfulness"), Zone::Graveyard);
+    let r = hand(&mut g, 0, "Reanimate");
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Cast(r));
+    act(&mut g, Action::Target(obj(w)));
+    wistful_resolve(&mut g, ring);
+    assert_eq!(g.obj(w).zone, Zone::Battlefield);
+    assert_eq!(
+        g.obj(ring).zone,
+        Zone::Battlefield,
+        "nothing was spent to cast it"
+    );
+    assert_eq!(g.players[0].hand.len(), n - 1);
+}
+#[test]
+fn dawnhand_dissident_blights_a_creature_of_yours_to_surveil() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let theirs = put(&mut g, 1, "Gray Merchant of Asphodel");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::ActivateWith(dis, 0, dis)), "itself");
+    assert!(legal.contains(&Action::ActivateWith(dis, 0, hoof)));
+    assert!(
+        !legal.contains(&Action::ActivateWith(dis, 0, theirs)),
+        "only yours"
+    );
+    let top = g.players[0].library.last().copied();
+    act(&mut g, Action::ActivateWith(dis, 0, hoof));
+    resolve_all(&mut g, &[Action::Yes]); // surveil: into the graveyard
+    assert!(g.obj(dis).tapped);
+    assert_eq!(g.obj(hoof).counters, -1, "a -1/-1 counter");
+    assert_eq!((g.power(hoof), g.toughness(hoof)), (4, 4));
+    assert_eq!(
+        g.players[0].graveyard.last().copied(),
+        top,
+        "surveilled into the graveyard"
+    );
+}
+
+#[test]
+fn dawnhand_dissident_casts_a_creature_it_exiled_by_removing_three_counters() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let other = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    act(&mut g, Action::ActivateWith(dis, 1, hoof)); // blight 2
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Exile);
+    assert_eq!(g.obj(hoof).counters, -2);
+    let cast = Action::CastFromGraveyardAs(elves, bolt_core::game::DISSIDENT_CAST);
+    assert!(!g.legal_actions().contains(&cast), "two counters: not enough");
+    act(&mut g, Action::ActivateWith(other, 0, hoof)); // blight 1
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!(g.obj(hoof).counters, -3);
+    assert!(g.legal_actions().contains(&cast), "three counters to remove");
+    act(&mut g, cast);
+    assert!(
+        matches!(g.pending, Pending::Decide(0)),
+        "the player picks the counters"
+    );
+    for _ in 0..3 {
+        remove_counter(&mut g, hoof, 1); // -1/-1
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield, "cast from exile");
+    assert_eq!(g.obj(hoof).counters, 0, "the -1/-1 counters removed");
+}
+
+#[test]
+fn dawnhand_dissident_only_casts_cards_you_own_that_it_exiled() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let other = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let theirs = g.add_card(1, cid("Llanowar Elves"), Zone::Graveyard);
+    let mine = g.add_card(0, cid("Llanowar Elves"), Zone::Exile); // not exiled with it
+    act(&mut g, Action::ActivateWith(dis, 1, hoof));
+    act(&mut g, Action::Target(obj(theirs)));
+    resolve_all(&mut g, &[]);
+    act(&mut g, Action::ActivateWith(other, 0, hoof));
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!((g.obj(theirs).zone, g.obj(hoof).counters), (Zone::Exile, -3));
+    let legal = g.legal_actions();
+    assert!(
+        !legal
+            .iter()
+            .any(|a| matches!(a, Action::CastFromGraveyardAs(c, _) if *c == theirs || *c == mine)),
+        "the opponent's card, and a card it didn't exile"
+    );
+}
+
+/// Answers `Decision::RemoveCountersForCast` with one counter of kind `k` off `c`.
+fn remove_counter(g: &mut Game, c: ObjId, k: u8) {
+    let Some(bolt_core::Decision::RemoveCountersForCast { options, .. }) = &g.decision else {
+        panic!("not removing counters: {:?}", g.decision);
+    };
+    let i = options.iter().position(|&o| o == (c, k)).expect("that counter");
+    act(g, Action::Mode(i as u8));
+}
+
+#[test]
+fn dawnhand_dissident_lets_the_player_pick_which_counters_from_which_creatures() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let merchant = put(&mut g, 0, "Gray Merchant of Asphodel");
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    act(&mut g, Action::ActivateWith(dis, 1, hoof)); // blight 2: two -1/-1 counters
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[]);
+    g.objects[merchant.0 as usize].counters = 2; // two +1/+1 counters
+    let cast = Action::CastFromGraveyardAs(elves, bolt_core::game::DISSIDENT_CAST);
+    act(&mut g, cast);
+    let Some(bolt_core::Decision::RemoveCountersForCast { options, .. }) = g.decision.clone() else {
+        panic!("asked");
+    };
+    assert!(
+        options.contains(&(hoof, 1)) && options.contains(&(merchant, 0)),
+        "{options:?}"
+    );
+    remove_counter(&mut g, hoof, 1);
+    remove_counter(&mut g, merchant, 0);
+    remove_counter(&mut g, hoof, 1);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    assert_eq!(
+        (g.obj(hoof).counters, g.obj(merchant).counters),
+        (0, 1),
+        "the ones picked"
+    );
+}
+
+#[test]
+fn dawnhand_dissident_cancelling_the_counter_removal_removes_nothing() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let merchant = put(&mut g, 0, "Gray Merchant of Asphodel");
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    act(&mut g, Action::ActivateWith(dis, 1, hoof));
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[]);
+    g.objects[merchant.0 as usize].counters = 2;
+    act(
+        &mut g,
+        Action::CastFromGraveyardAs(elves, bolt_core::game::DISSIDENT_CAST),
+    );
+    remove_counter(&mut g, hoof, 1);
+    remove_counter(&mut g, merchant, 0);
+    act(&mut g, Action::No);
+    assert!(matches!(g.pending, Pending::Priority(0)));
+    assert_eq!(g.obj(elves).zone, Zone::Exile, "not cast");
+    assert_eq!(
+        (g.obj(hoof).counters, g.obj(merchant).counters),
+        (-2, 2),
+        "nothing removed"
+    );
+}
+
+#[test]
+fn removing_counters_that_were_paying_for_the_cast_refuses_it_and_removes_nothing() {
+    // Quilled Greatwurm ({4}{G}{G}): four Forests plus Joraga Treespeaker's {G}{G} at level 1.
+    let mut g = game(&["Forest"; 4]);
+    let wurm = g.add_card(0, cid("Quilled Greatwurm"), Zone::Graveyard);
+    let joraga = put(&mut g, 0, "Joraga Treespeaker");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    g.objects[joraga.0 as usize].kind_counters = 1; // level 1: {T}: Add {G}{G}
+    g.objects[hoof.0 as usize].counters = 6;
+    assert!(g.legal_actions().contains(&Action::CastFromGraveyard(wurm)));
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    remove_counter(&mut g, joraga, 9); // its level counter: no more {G}{G}
+    for _ in 0..5 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    assert!(matches!(g.pending, Pending::Priority(0)), "refused");
+    assert_eq!(g.obj(wurm).zone, Zone::Graveyard, "not cast");
+    assert_eq!(
+        (g.obj(joraga).kind_counters, g.obj(hoof).counters),
+        (1, 6),
+        "nothing removed"
+    );
+    assert!(g.items.is_empty());
+    // The Behemoth's six instead: cast.
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    for _ in 0..6 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+    assert_eq!((g.obj(joraga).kind_counters, g.obj(hoof).counters), (1, 0));
+}
+
+#[test]
+fn mana_floated_before_the_cast_still_pays_after_its_source_loses_the_counter() {
+    // Manual mana: Joraga Treespeaker tapped for {G}{G} first (CR 601.2g order), then its level
+    // counter removed for Quilled Greatwurm's cost; the floating mana still pays.
+    let mut g = game(&["Forest"; 4]);
+    let wurm = g.add_card(0, cid("Quilled Greatwurm"), Zone::Graveyard);
+    let joraga = put(&mut g, 0, "Joraga Treespeaker");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    g.objects[joraga.0 as usize].kind_counters = 1;
+    g.objects[hoof.0 as usize].counters = 6;
+    g.manual_mana[0] = true;
+    act(&mut g, Action::TapForMana(joraga, 4));
+    assert_eq!(g.players[0].pool.len(), 2, "{{G}}{{G}} floating");
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    remove_counter(&mut g, joraga, 9);
+    for _ in 0..5 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield, "cast");
+    assert_eq!((g.obj(joraga).kind_counters, g.obj(hoof).counters), (0, 1));
+    assert!(g.players[0].pool.is_empty(), "the floating mana paid");
 }

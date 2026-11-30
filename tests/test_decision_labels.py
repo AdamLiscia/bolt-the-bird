@@ -5,7 +5,7 @@ import pytest
 
 import bolt.service_view as sv
 
-CARDS = {0: "Darkbore Pathway // Slitherbore Pathway", 1: "Thriving Heath", 2: "Secluded Courtyard"}
+CARDS = {0: "Darkbore Pathway // Slitherbore Pathway", 1: "Thriving Heath", 2: "Secluded Courtyard", 3: "Thran Portal"}
 
 
 @pytest.fixture(autouse=True)
@@ -69,6 +69,11 @@ def test_lane_d3_batch_5_decisions_read_as_their_moves():
     assert label({"kind": "TaintedPact"}, "Yes", 0) == "Put it into your hand"
     assert label({"kind": "TaintedPact"}, "No", 0) == "Exile the next card"
     assert label({"kind": "ProtectionColor"}, "Mode", 3) == "Protection from red"
+    assert label({"kind": "ProtectionColorOrColorless"}, "Mode", 0) == "Protection from white"
+    assert label({"kind": "ProtectionColorOrColorless"}, "Mode", 5) == "Protection from colorless"
+    assert label({"kind": "MayPayCopyAttachedElseToken", "cost": "{1}{G}"}, "No", 0) == (
+        "Don't pay (create a 1/1 Insect)"
+    )
     assert label({"kind": "ChooseCardType"}, "Mode", 3) == "It: protection from instants"
     assert pick({"kind": "ConniveDiscard", "left": 2}, "Plains") == "Discard (connive): Plains"
     vow = pick({"kind": "VowCreature", "caster": 0, "kept": [], "last": False}, "Llanowar Elves")
@@ -268,11 +273,22 @@ def test_karadors_graveyard_cast_is_named():
     assert karador == "Cast Llanowar Elves from your graveyard (Karador)"
     muldrotha = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (1,), 0, (0, 1, -1))
     assert muldrotha == "Cast Llanowar Elves from your graveyard (option 2)"
+    yawgmoth = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (6,), 0, (0, 6, -1))
+    assert yawgmoth == "Cast Llanowar Elves from your graveyard (Yawgmoth's Will)"
+    dissident = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (7,), 0, (0, 7, -1))
+    assert dissident == "Cast Llanowar Elves from exile (Dawnhand Dissident, removing three counters)"
 
 
 def test_currency_converter_returns_an_exiled_card():
     dec = {"kind": "ExiledWithToGraveyard"}
     assert sv._decision_label(dec, "Pick", 0, "Forest") == "Put into its owner's graveyard: Forest"
+
+
+def test_emperor_of_bones_puts_an_exiled_creature_onto_the_battlefield():
+    dec = {"kind": "ExiledWithToBattlefieldFinality"}
+    assert (
+        sv._decision_label(dec, "Pick", 0, "Serra Angel") == "Put onto the battlefield (finality, haste): Serra Angel"
+    )
 
 
 def test_mirrormind_crown_asks_copies_or_the_tokens():
@@ -565,3 +581,129 @@ def test_paradigm_offers_a_free_copy_each_first_main_phase():
     dec = {"kind": "ParadigmCast", "card": [7, 2]}
     assert label(dec, "Yes", 0) == "Cast a copy of Secluded Courtyard (paradigm, free)"
     assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_underworld_breach_picks_the_cards_to_exile_for_escape():
+    dec = {"kind": "EscapeExile", "card": [3, 1], "chosen": [], "need": 3}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Exile (for its escape cost): Opt"
+    assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_ashling_rimebound_adds_mana_only_big_spells_can_spend():
+    dec = {"kind": "ManaOfOneColorForBigSpells", "source": [3, 1], "n": 2, "min_mv": 4}
+    assert label(dec, "Mode", 1) == "Add 2 blue mana (only for spells with mana value 4+)"
+
+
+def test_counters_removed_for_a_cast_name_the_creature_and_kind():
+    dec = {"kind": "RemoveCountersForCast", "card": [3, 1], "options": [[[5, 1], 0], [[6, 1], 1]], "left": 3}
+    assert label(dec, "Mode", 0) == "Remove a +1/+1 counter from Thriving Heath (to cast Thriving Heath)"
+    assert label(dec, "Mode", 1) == "Remove a -1/-1 counter from Thriving Heath (to cast Thriving Heath)"
+    assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_cathartic_reunion_picks_the_cards_to_discard():
+    dec = {"kind": "DiscardCardsForCost", "card": [3, 1], "chosen": [], "need": 2, "kicked": False}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Discard (for its cost): Opt"
+    assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_a_basic_land_type_choice_names_the_type():
+    dec = {"kind": "ChooseBasicLandType", "card": [7, 3]}
+    assert label(dec, "Mode", 1) == "Thran Portal: choose Island"
+
+
+def test_chain_of_vapor_sacrifices_a_land_to_copy():
+    dec = {"kind": "SacrificeLandToCopy", "source": [3, 1]}
+    assert sv._decision_label(dec, "Pick", 0, "Island") == "Sacrifice (and copy the spell): Island"
+    assert label(dec, "No", 0) == "Don't sacrifice (no copy)"
+
+
+def test_exhume_puts_your_creature_card_onto_the_battlefield():
+    dec = {"kind": "ExhumePick", "me": 0, "chosen": [], "left": 2}
+    assert sv._decision_label(dec, "Pick", 0, "Savannah Lions") == "Put onto the battlefield: Savannah Lions"
+
+
+def test_vile_mutilator_sacrifices_a_nontoken_enchantment():
+    dec = {"kind": "SacrificeNontokenEnchantment"}
+    assert sv._decision_label(dec, "Pick", 0, "Ethereal Armor") == "Sacrifice Ethereal Armor"
+
+
+def test_single_combat_and_consuming_tide_keep_one():
+    tide = {"kind": "KeepOne", "caster": 0, "kept": [], "last": False, "bounce": True}
+    assert sv._decision_label(tide, "Pick", 0, "Sol Ring") == "Keep (the rest return to hand): Sol Ring"
+    combat = {**tide, "bounce": False}
+    assert sv._decision_label(combat, "Pick", 0, "Savannah Lions") == "Keep (sacrifice the rest): Savannah Lions"
+
+
+def test_gifts_ungiven_search_and_split():
+    dec = {"kind": "SearchDifferentNames", "found": [], "max": 4, "exactly": False, "picks": 2}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Find (a different name): Opt"
+    assert label(dec, "No", 0) == "Done searching"
+    split = {"kind": "SplitFoundCards", "owner": 0, "cards": [], "chosen": [], "left": 2, "to_hand": False}
+    assert sv._decision_label(split, "Pick", 0, "Opt") == "Put into their graveyard: Opt"
+    assert sv._decision_label({**split, "to_hand": True}, "Pick", 0, "Opt") == "Put into their hand: Opt"
+
+
+def test_saskia_names_the_chosen_player(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: "Saskia the Unyielding")
+    dec = {"kind": "ChooseEnterMode", "card": [7, 3]}
+    assert label(dec, "Mode", 0) == "Saskia: choose your opponent"
+    assert label(dec, "Mode", 1) == "Saskia: choose yourself"
+
+
+def test_kynaios_and_tiro_put_a_land_or_draw():
+    dec = {"kind": "LandFromHandElseDraw"}
+    assert sv._decision_label(dec, "Pick", 0, "Forest") == "Put onto the battlefield (or draw): Forest"
+    assert label(dec, "No", 0) == "Don't put a land: draw a card"
+
+
+def test_scorched_ruins_and_explore_the_vastlands_name_their_picks():
+    ruins = {"kind": "SacrificeTwoUntappedLands", "card": [3, 1], "first": None}
+    assert sv._decision_label(ruins, "Pick", 0, "Forest") == "Sacrifice (for Scorched Ruins): Forest"
+    explore = {"kind": "ExploreVastlands", "cards": [], "land": False, "spell": False, "next": None}
+    assert sv._decision_label(explore, "Pick", 0, "Opt") == "Reveal and put into your hand: Opt"
+    assert label(explore, "No", 0) == "Take nothing more (the rest go to the bottom)"
+
+
+def test_azra_oddsmaker_chooses_a_creature(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: "Azra Oddsmaker")
+    dec = {"kind": "ChooseCreatureForTrigger", "source": [7, 3], "trigger": 1}
+    assert sv._decision_label(dec, "Pick", 0, "Sylvan Caryatid") == "Azra Oddsmaker: choose Sylvan Caryatid"
+
+
+def test_twilight_diviner_copies_one_from_a_graveyard():
+    dec = {"kind": "CopyOneFromGraveyardBatch", "cards": [[4, 1], [5, 1]]}
+    assert sv._decision_label(dec, "Pick", 0, "Savannah Lions") == "Create a token copy of Savannah Lions"
+
+
+def test_liliana_of_the_dark_realms_minus_three_chooses_on_resolution():
+    dec = {"kind": "PumpOrShrink", "card": [7, 1], "n": 6}
+    assert label(dec, "Mode", 0) == "Thriving Heath gets +6/+6 until end of turn"
+    assert label(dec, "Mode", 1) == "Thriving Heath gets \u22126/\u22126 until end of turn"
+
+
+def test_liliana_emblem_swamp_mana_label():
+    assert sv._label("TapForMana", ["Swamp"], (), 0, (3, 6, -1)) == "Tap Swamp for {B}{B}{B}{B}"
+    assert sv._label("TapForMana", ["Swamp"], (), 0, (3, 2, -1)) == "Tap Swamp for {B}"
+
+
+def test_treachery_untaps_lands_the_player_picks():
+    dec = {"kind": "UntapLandsUpTo", "left": 5}
+    assert sv._decision_label(dec, "Pick", 0, "Island") == "Untap Island"
+    assert sv._decision_label(dec, "No", 0, "") == "Untap no more lands"
+
+
+def test_bloodline_bidding_names_the_type():
+    dec = {"kind": "ReanimateAllOfType", "options": ["Dragon", "Elf"]}
+    assert label(dec, "Mode", 1) == "Return all Elf creature cards from your graveyard"
+
+
+def test_spry_and_mighty_chooses_two_creatures():
+    dec = {"kind": "ChooseTwoCreatures", "first": None}
+    assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Choose (Spry and Mighty): Llanowar Elves"
+
+
+def test_abdel_adrian_exiles_permanents_the_player_picks():
+    dec = {"kind": "ExileYoursUntilLeaves", "picked": []}
+    assert sv._decision_label(dec, "Pick", 0, "Sol Ring") == "Exile (until it leaves the battlefield): Sol Ring"
+    assert sv._decision_label(dec, "No", 0, "") == "Exile no more permanents"

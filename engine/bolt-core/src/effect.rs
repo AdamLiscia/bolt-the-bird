@@ -154,6 +154,23 @@ pub struct Filter {
     pub land_cards: bool,
     /// Basic permanents only (Earthcraft: "target basic land").
     pub basic_only: bool,
+    /// A permanent with an Aura attached to it (Daybreak Coronet: "enchant creature with another
+    /// Aura attached to it"; the Aura spell isn't attached yet, and the state-based check leaves
+    /// itself out).
+    pub with_another_aura: bool,
+    /// Enchantment cards or permanents only (Heliod, the Radiant Dawn: "target enchantment card").
+    pub enchantment_cards: bool,
+    /// Spells or abilities that target a permanent the filter's controller controls (Not of This
+    /// World).
+    pub targets_your_permanent: bool,
+    /// Permanents the ability's controller owns, whoever controls them (Sword of Hearth and Home:
+    /// "target creature you own").
+    pub owned_by_you: bool,
+    /// Graveyard cards put there from the battlefield this turn (Brought Back).
+    pub from_battlefield_this_turn: bool,
+    /// Cards or permanents of the source's chosen creature type (`Object::chosen_type`, else as it
+    /// last left: Dawn-Blessed Pennant).
+    pub of_source_chosen_type: bool,
 }
 
 impl Filter {
@@ -226,6 +243,12 @@ impl Filter {
         spell_not_from_hand_unless_alt: false,
         land_cards: false,
         basic_only: false,
+        with_another_aura: false,
+        enchantment_cards: false,
+        targets_your_permanent: false,
+        owned_by_you: false,
+        from_battlefield_this_turn: false,
+        of_source_chosen_type: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -1402,9 +1425,6 @@ pub enum Effect {
     /// Soulbond, as another creature enters: pair the source with the creature in `slot`, if both
     /// are unpaired.
     SoulbondPairWith(u8),
-    /// Untap up to `n` lands you control (Frantic Search): tapped ones, those making the most colors
-    /// first.
-    UntapLandsUpTo(u8),
     /// "You may put a land card from your hand onto the battlefield tapped." (Zimone, Quandrix
     /// Prodigy)
     MayPutLandFromHandTapped,
@@ -1591,7 +1611,8 @@ pub enum Effect {
     Hideaway(u8),
     /// You may play the source's hideaway card without paying its mana cost this turn, if `cond`
     /// holds: 0, creatures you control have total power 10 or greater (Mosswort Bridge); 1, an
-    /// opponent was dealt 7 or more damage this turn (Spinerock Knoll).
+    /// opponent was dealt 7 or more damage this turn (Spinerock Knoll); 2, you attacked with three
+    /// or more creatures this turn (Windbrisk Heights).
     PlayHideaway(u8),
     /// Wand of Wonder: roll a d20 (X: 1 for 1–9, 2 for 10–19, 3 for 20); each opponent exiles
     /// cards from the top until an instant or sorcery card, then shuffles the rest in; you may cast
@@ -3373,6 +3394,357 @@ pub enum Effect {
         subtype: Option<&'static str>,
         nonlegendary: bool,
     },
+    /// The player in `slot` puts all the cards from their graveyard on the bottom of their library in
+    /// a random order (Endurance).
+    PlayerGraveyardToBottomRandom(u8),
+    /// "If you haven't added mana with this ability this turn, ... add X mana of any one color, where
+    /// X is the number of [subtype] target opponent controls." (Carpet of Flowers: Island; 1v1, the
+    /// opponent). Asked as `Decision::ManaOfOneColor`; adding mana counts the source's
+    /// `Object::resolved_this_turn`, and a counted source adds none.
+    AddManaOneColorPerOpponentSubtypeOnceEachTurn(&'static str),
+    /// "Add N mana of any one color. Spend this mana only to cast spells with mana value M or
+    /// greater." (Ashling, Rimebound: 2, 4), as `Decision::ManaOfOneColorForBigSpells`; held in
+    /// `Game::big_spell_color_mana` (it empties with the pool as the step ends).
+    AddManaOneColorForBigSpells {
+        n: u8,
+        min_mv: u8,
+    },
+    /// "Gift a tapped [token]": the opponent creates `def` tapped (the gift was promised: the spell
+    /// was cast kicked), and "whenever you give a gift" triggers (Sazacap's Brew: a Fish).
+    GiftTappedToken(usize),
+    /// "Add {R} for each 1 life your opponents have lost this turn." (Neheb, the Eternal; 1v1: the
+    /// opponent's `Game::life_lost_now`)
+    AddRedPerOpponentLifeLostThisTurn,
+    /// "Draw cards equal to the number of cards in your hand." (The Great Synthesis I), counted as
+    /// it resolves.
+    DrawPerCardInHand,
+    /// "Return all non-[subtype] creatures to their owners' hands." (The Great Synthesis II:
+    /// Phyrexian)
+    BounceAllCreaturesExceptSubtype(&'static str),
+    /// "You may cast any number of spells from your hand without paying their mana costs." (The
+    /// Great Synthesis III): a free-cast window over the nonland cards in your hand
+    /// (`Game::free_casts_from_hand`), open as the ability finishes resolving (CR 608.2g).
+    MayCastAnyFromHandFree,
+    /// "Copy that ability." (Rings of Brighthearth): the topmost ability on the stack from the
+    /// source in `StackItem::extra`, if you control it; the copy goes on the stack after this
+    /// ability finishes resolving, choosing new targets (`Game::pending_copies`).
+    CopyExtraAbility,
+    /// "Sacrifice a creature. If you can't, sacrifice this [permanent]." (Eldrazi Monument): the
+    /// creature is the controller's choice (`Decision::SacrificeCreatures`).
+    SacrificeCreatureElseSource,
+    /// The creature in `slot` gets -X/-X until end of turn, X the ability's X (Grim Hireling).
+    PumpMinusXMinusX(u8),
+    /// Each creature you control with any of `keywords` (printed or granted) gets +P/+T until end
+    /// of turn ("with flying, deathtouch, and/or lifelink": Henrika, Infernal Seer).
+    PumpYoursWithAnyKeyword {
+        keywords: crate::Keywords,
+        power: i32,
+        toughness: i32,
+    },
+    /// Stop here unless the source is on the battlefield transformed: the "If you do" after
+    /// `ExileSelfReturn { transformed: true }` (Liliana, Heretical Healer).
+    StopUnlessSourceTransformed,
+    /// Return the card in `slot` (in a graveyard or exile) to the battlefield under the ability's
+    /// controller's control at the beginning of the next end step (`Game::delayed_returns_yours`;
+    /// Liliana, Defiant Necromancer's emblem).
+    ReturnSlotAtNextEndStepUnderYourControl(u8),
+    /// Gain control of the permanent in `slot` until the end of your next turn
+    /// (`Game::control_until_your_next_turn`; Treasure Nabber).
+    GainControlUntilEndOfYourNextTurn(u8),
+    /// You draw a card for each card you've discarded this turn (`Game::discarded_turn`; Change of
+    /// Fortune, after `YouDiscardHand`).
+    DrawPerCardYouDiscardedThisTurn,
+    /// Double the life total of the controller of the creature the source is attached to
+    /// (Celestial Mantle: "double its controller's life total"; CR 107.1b: gain or lose the
+    /// difference).
+    DoubleLifeOfAttachedController,
+    /// Reveal the top card of your library and put it into your hand; each opponent loses X life
+    /// and you gain X life, X its mana value (Twilight Prophet).
+    RevealTopToHandDrainManaValue,
+    /// Emperor of Bones: put a creature card exiled with the source (`Game::exiled_with`) onto the
+    /// battlefield under your control with a finality counter; it gains haste and is sacrificed at
+    /// the beginning of the next end step. The player picks it
+    /// (`Decision::ExiledWithToBattlefieldFinality`).
+    ExiledWithSourceCreatureToBattlefieldFinality,
+    /// Counter the triggering spell (the trigger's `extra`) if no mana was spent to cast it
+    /// (`Object::mana_spent`; Lavinia, Azorius Renegade).
+    CounterTriggeringSpellIfNoManaSpent,
+    /// Chain of Vapor: return the permanent in slot `n` to its owner's hand; then its controller may
+    /// sacrifice a land (`Decision::SacrificeLandToCopy`). If they do, they copy this spell and choose
+    /// a new target for the copy (`Game::pending_copies`).
+    BounceThenMaySacrificeLandToCopy(u8),
+    /// Whirlwind Denial: "For each spell and ability your opponents control, counter it unless its
+    /// controller pays {generic}": top of the stack down, one `Decision::PayOrCountered` each. Script
+    /// it with `at` and `len` 0; it re-queues itself with the next item (`len`: how many opponent
+    /// items there were when the last one was asked, so a countered one doesn't skip the next).
+    CounterOpponentItemsUnlessPay {
+        generic: u8,
+        at: u8,
+        len: u8,
+    },
+    /// Saw in Half: destroy the creature in slot `n`; if it dies this way, its controller creates two
+    /// token copies of it with half its power and toughness, rounded up (`Object::copy_base_pt`).
+    DestroyThenTwoHalfCopies(u8),
+    /// Captivating Vampire: gain control of the creature in slot `n` for as long as it stays; it
+    /// becomes these creature types in addition to its other types.
+    GainControlBecomesSubtypes(u8, &'static [&'static str]),
+    /// "Each creature deals N damage to its controller." (Rakdos Charm: 1)
+    EachCreatureDealsDamageToItsController(u8),
+    /// Exhume: "Each player puts a creature card from their graveyard onto the battlefield": you,
+    /// then the opponent, each pick their own (`Decision::ExhumePick`); then they enter together.
+    EachPlayerReturnsCreatureCard,
+    /// Living Death: each player exiles all creature cards from their graveyard, then sacrifices all
+    /// creatures they control, then puts all cards they exiled this way onto the battlefield.
+    LivingDeath,
+    /// "Draw a card for each Aura you control that's attached to a creature." (Sage's Reverie)
+    DrawPerYourAuraAttachedToCreature,
+    /// `who` sacrifices a nontoken enchantment of their choice (Vile Mutilator), as
+    /// `Decision::SacrificeNontokenEnchantment` (automatic with one).
+    SacrificeNontokenEnchantment(Who),
+    /// `who` sacrifices a nontoken creature of their choice (Vile Mutilator), as
+    /// `Decision::SacrificeNontokenCreatureEach` with no next player.
+    SacrificeNontokenCreature(Who),
+    /// Each player, you first, chooses a creature or planeswalker they control, then sacrifices
+    /// the rest (Single Combat), as `Decision::KeepOne`.
+    EachKeepsCreatureOrPlaneswalkerSacrificesRest,
+    /// Players can't cast creature or planeswalker spells until the end of your next turn (Single
+    /// Combat), in `Game::creature_walker_spells_locked_until`.
+    NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn,
+    /// Each player, you first, chooses a nonland permanent they control; all other nonland
+    /// permanents return to their owners' hands (Consuming Tide), as `Decision::KeepOne`.
+    EachKeepsNonlandBouncesRest,
+    /// You draw a card for each opponent with more cards in hand than you (Consuming Tide).
+    DrawPerOpponentWithMoreCardsInHand,
+    /// Search your library for up to `max` cards with different names (`exactly`: exactly `max`,
+    /// none named like the source, or nothing; a "may"), as `Decision::SearchDifferentNames`; the
+    /// opponent then chooses `picks` of them (`Decision::SplitFoundCards`). The chosen go to your
+    /// hand if `picked_to_hand`, otherwise to your graveyard, the rest the other way; then shuffle
+    /// (Gifts Ungiven: 4, 2, graveyard; Burning-Rune Demon: exactly 2, 1, hand).
+    SearchDifferentNamesOpponentSplits {
+        max: u8,
+        exactly: bool,
+        picks: u8,
+        picked_to_hand: bool,
+    },
+    /// "Copy target spell. You may choose new targets for the copy." (See Double): the spell in
+    /// `slot`, whoever controls it; you control the copy (CR 707.10), and a copy of a permanent
+    /// spell becomes a token (CR 707.10f).
+    CopyTargetSpell(u8),
+    /// "Exile the top card of that player's library. Until end of turn, you may cast that card."
+    /// (Ragavan; 1v1, the damaged player is the opponent): `Object::playable` this turn, with
+    /// `playable_cast_only` (a land can't be played).
+    ExileTopOfDamagedCastThisTurn,
+    /// Add mana of this color equal to the mana value of the card in the item's `extra` (the
+    /// activation's victim, with `Activated::victim_in_extra`) (Soldevi Adnate, Illuminor Szeras:
+    /// "Add an amount of {B} equal to the sacrificed creature's mana value").
+    AddManaExtraMv(crate::Color),
+    /// Imprint (Extraplanar Lens): exile the permanent in `slot`; it's the source's linked card
+    /// (`Object::hideaway`).
+    ExileTargetImprint(u8),
+    /// Yawgmoth's Will: "Until end of turn, you may play lands and cast spells from your graveyard.
+    /// If a card would be put into your graveyard from anywhere this turn, exile that card
+    /// instead." Sets `Game::yawgmoth_turn`.
+    PlayFromYourGraveyardThisTurn,
+    /// "When [this] enters, sacrifice it unless it escaped." (Uro, Titan of Nature's Wrath; see
+    /// `Game::entered_escaped`)
+    SacrificeSourceUnlessEscaped,
+    /// Madness's trigger (CR 702.35a): the source, exiled as it was discarded, may be cast for its
+    /// madness cost (`ManaExt::madness`) in a one-card cast window; if it isn't, it's put into its
+    /// owner's graveyard (the window's `free_casts_rest_to_graveyard`).
+    MadnessCastWindow,
+    /// "Gain control of all creatures target player controls." (Emrakul, the World Anew)
+    GainControlAllCreaturesOfTarget(u8),
+    /// "Sacrifice all creatures you control." (Emrakul, the World Anew)
+    SacrificeAllCreaturesYouControl,
+    /// "You may cast a spell with mana value X or less from your hand without paying its mana
+    /// cost." (Electrodominance): `MayCastFromHandFree` with the item's X.
+    MayCastFromHandFreeMvAtMostX,
+    /// "Search your library for up to X basic land cards, where X is the number of colors among
+    /// permanents you control. Reveal those cards, put them into your hand, then shuffle."
+    /// (Prismatic Undercurrents' vivid)
+    SearchBasicsToHandPerColorsAmongYours,
+    /// The creature in `slot` deals damage equal to the trigger's amount to `who` (Saskia the
+    /// Unyielding: "it deals that much damage to the chosen player"); it deals the damage even if
+    /// it has left the battlefield (last known information, CR 608.2h).
+    SlotDealsDamageAmountToPlayer {
+        slot: u8,
+        who: Who,
+    },
+    /// The controller of the object in `extra` sacrifices permanents of their choice equal to the
+    /// trigger's amount (Phyrexian Obliterator, after `When::DealtDamage`: "that source's
+    /// controller sacrifices that many permanents").
+    ExtrasControllerSacrificesAmount,
+    /// Each opponent may put a land card from their hand onto the battlefield; one who doesn't
+    /// draws a card (Kynaios and Tiro of Meletis, after `MayPutLandFromHand` for you), as
+    /// `Decision::LandFromHandElseDraw`.
+    OpponentMayPutLandElseDraws,
+    /// The player in `slot` may search their library for `what` and put it `to` (`Decision::Search`,
+    /// where `No` finds nothing), then shuffle (Pattern of Rebirth: "that creature's controller").
+    SlotPlayerSearches {
+        slot: u8,
+        what: SearchFor,
+        to: SearchTo,
+    },
+    /// Each opponent loses X life and you scry X, X the permanents you control with this subtype
+    /// (The Scarab God: Zombies).
+    OpponentsLoseAndScryPerYourSubtype(&'static str),
+    /// Exile the graveyard card in `slot`; create a token that's a copy of it, except it's a 4/4
+    /// black Zombie (its only creature type) (The Scarab God).
+    ExileSlotTokenCopyBlackZombie4(u8),
+    /// The source, now in a graveyard (its dies trigger), returns to its owner's hand at the
+    /// beginning of the next end step (The Scarab God), through `Game::return_to_hand_at_end`.
+    ReturnSelfFromGraveyardToHandAtNextEnd,
+    /// Exile the creature in `slot`, then return it to the battlefield under its owner's control
+    /// (Emiel the Blessed).
+    BlinkSlotToOwner(u8),
+    /// Put `n` +1/+1 counters on the creature in `slot`, or `subtype_n` instead if it has
+    /// `subtype` (Emiel the Blessed: 1, or 2 on a Unicorn).
+    CountersSlotMoreIfSubtype {
+        slot: u8,
+        n: i32,
+        subtype: &'static str,
+        subtype_n: i32,
+    },
+    /// A token copy of the creature card in `slot` (in a graveyard), except it's an artifact in
+    /// addition (`Object::also_artifact`); the copies are the `last_created`, so `GrantCreated` and
+    /// `SacrificeCreatedAtEnd` can follow (Feldon of the Third Path).
+    TokenCopyOfGraveyardCardArtifact(u8),
+    /// A token copy of the permanent in `slot`, only once each turn for the source
+    /// (`Object::once_each_turn`; Ondu Spiritdancer: "Do this only once each turn").
+    TokenCopyOfSlotOnceEachTurn(u8),
+    /// Destroy all artifacts and enchantments; you gain `n` life for each permanent destroyed this
+    /// way (Fracturing Gust: 2).
+    DestroyAllArtifactsAndEnchantmentsGainPer(i32),
+    /// "Destroy [the nonland permanent in `slot`]. Its controller creates a tapped [`def`] token."
+    /// (Cityscape Leveler: a Powerstone). The token is made even if the permanent isn't destroyed
+    /// (indestructible); nothing happens if the target is gone or no target was chosen.
+    DestroyTargetControllerCreatesTappedToken {
+        slot: u8,
+        def: usize,
+    },
+    /// "put a +1/+1 counter on [the source]" if the trigger's amount (the mana spent on that spell)
+    /// is still greater than the source's power (Liberator's intervening "if", CR 603.4).
+    CounterSelfIfAmountAbovePower,
+    /// "{T}: Return the exiled card to its owner's hand." (Ugin's Labyrinth): its imprinted card.
+    ReturnImprintedToHand,
+    /// Explore the Vastlands: each player, you first, looks at the top five cards of their library
+    /// and may take a land card and/or an instant or sorcery card from among them into their hand
+    /// (`Decision::ExploreVastlands`); the rest go on the bottom in a random order.
+    EachPlayerTakesLandAndSpellFromTopFive,
+    /// Forgotten Cellar: "you may cast spells from your graveyard this turn, and if a card would be
+    /// put into your graveyard from anywhere this turn, exile it instead." (`Game::cellar_turn`)
+    CastFromGraveyardAndExileInsteadThisTurn,
+    /// The creature in `slot` gains protection from colorless or from the color of your choice
+    /// until end of turn, as `Decision::ProtectionColorOrColorless` (Giver of Runes).
+    ProtectionChosenColorOrColorlessEot(u8),
+    /// "You may pay {cost} if this permanent is attached to a creature you control. If you do,
+    /// create a token that's a copy of that creature. If you didn't create a token this way, create
+    /// a `def` token." (Springheart Nantuko's landfall), as `Decision::MayPayCopyAttachedElseToken`.
+    MayPayCopyAttachedElseToken {
+        cost: crate::mana::ManaCost,
+        def: usize,
+    },
+    /// "Until end of turn, this creature gains `keywords` and gets +X/+X, where X is that spell's
+    /// mana value" (Skittering Cicada), the spell in the trigger's `extra`.
+    PumpSelfByExtraMv(Keywords),
+    /// The creature in `slot` has base power and toughness `power`/`toughness` until end of turn
+    /// (layer 7b) (Flayer of Loyalties: 10/10).
+    BasePtEot {
+        slot: u8,
+        power: i32,
+        toughness: i32,
+    },
+    /// The creature in `slot` gets +X/+X or -X/-X until end of turn, X the number of permanents you
+    /// control with this subtype as it resolves (Liliana of the Dark Realms: Swamps). The
+    /// controller chooses on resolution (`Decision::PumpOrShrink`).
+    PumpOrShrinkPerYourSubtype {
+        slot: u8,
+        sub: &'static str,
+    },
+    /// Until end of turn, creatures the player in `slot` controls lose all abilities and have base
+    /// power and toughness `power`/`toughness` (Sudden Spoiling: 0/2), in the type-changing store.
+    PlayersCreaturesLoseAbilitiesBaseEot {
+        slot: u8,
+        power: i32,
+        toughness: i32,
+    },
+    /// Until end of turn, the creature in `slot` has the source's trigger number `trigger`, a
+    /// "Whenever this creature attacks" trigger, fired for it (Flayer of Loyalties: annihilator 2).
+    GrantAttackTrigger {
+        slot: u8,
+        trigger: usize,
+    },
+    /// The opponent (the triggering spell's caster, 1v1) exiles the top card of their library; if
+    /// it's a nonland card, you may cast it without paying its mana cost (Mind's Dilation), as a
+    /// free cast (`Game::free_casts`; not cast, it stays exiled).
+    ExileTriggeringPlayersTopCastFree,
+    /// "Do this only once each turn" (Deep Gnome Terramancer): the rest of the effects happen only
+    /// the first time this ability gets here each turn (`Game::first_trigger_this_turn`, keyed by
+    /// the source and the trigger); later, the rest is skipped. Put it after the "you may", so a
+    /// declined one doesn't use the turn's once.
+    OnlyOnceEachTurn,
+    /// "Choose a creature. Whenever that creature deals combat damage to a player this turn, ..."
+    /// (Azra Oddsmaker): not a target, so any creature on the battlefield (hexproof, shroud and
+    /// protection don't stop it), asked as `Decision::ChooseCreatureForTrigger`. The source's
+    /// trigger number `trigger` fires, controlled by this ability's controller
+    /// (`Game::chosen_combat_damage`).
+    ChooseCreatureCombatDamageTrigger {
+        trigger: usize,
+    },
+    /// At the beginning of the next end step, return the source (a nontoken card that died) from
+    /// your graveyard to the battlefield under your control (Avacyn, Angel of Horror:
+    /// `Game::delayed_returns_yours`).
+    ReturnSelfAtNextEndStepUnderYourControl,
+    /// Exile the graveyard card in `slot`; you may play it this turn (Containment Construct).
+    ExileGraveyardCardPlayableThisTurn(u8),
+    /// Twilight Diviner: "create a token that's a copy of one of them", the player's pick
+    /// (`Decision::CopyOneFromGraveyardBatch`) among the batch's creatures that entered or were
+    /// cast from a graveyard and are still on the battlefield (`Game::token_batch`).
+    TokenCopyOfOneFromGraveyardBatch,
+    /// Death Cloud: each player loses X life, discards X cards, sacrifices X creatures, then X
+    /// lands (X the spell's), queued as those effects, you first in each.
+    DeathCloud,
+    /// `who` sacrifices `n` lands of their choice, as `Decision::SacrificeLands`.
+    SacrificeLandsBy(Who, u8),
+    /// Destroy the permanent in `slot`; if it's put into a graveyard this way, its controller creates
+    /// a `def` token (Terastodon: a 3/3 green Elephant).
+    DestroyControllerCreatesToken {
+        slot: u8,
+        def: usize,
+    },
+    /// Return the card in `slot` from a graveyard to the battlefield tapped under your control
+    /// (Brought Back).
+    ReanimateTapped(u8),
+    /// The permanent in `slot` becomes all colors until end of turn (Tam, Mindful First-Year).
+    BecomeAllColorsEot(u8),
+    /// Untap up to `n` lands you control, the player picking each (`Decision::UntapLandsUpTo`;
+    /// Treachery: 5; Frantic Search: 3).
+    UntapLandsUpToChosen(u8),
+    /// Enter the Infinite: draw cards equal to the number in your library, then put a card from
+    /// your hand on top (`Decision::HandToTop`); no maximum hand size this turn
+    /// (`Game::no_max_hand_turn`).
+    EnterTheInfinite,
+    /// "Choose a creature type. Return all creature cards of the chosen type from your graveyard to
+    /// the battlefield." (Bloodline Bidding), as `Decision::ReanimateAllOfType`.
+    ReanimateAllOfChosenType,
+    /// Spry and Mighty: choose exactly two creatures you control (`Decision::ChooseTwoCreatures`);
+    /// draw X, and they get +X/+X and trample until end of turn, X the difference in their powers.
+    SpryAndMighty,
+    /// Creatures the player in `slot` controls get +`n`/+`n` until end of turn; untap them
+    /// (Trystan's Command: 3).
+    PumpUntapPlayersCreatures {
+        slot: u8,
+        n: i32,
+    },
+    /// Exile the permanent in `slot`; it returns under its owner's control at the beginning of the
+    /// next end step with an additional +1/+1 or loyalty counter (Semester's End).
+    ExileReturnNextEndStepWithCounter(u8),
+    /// Creatures can't be blocked this turn (Venser, the Sojourner's -1).
+    CreaturesUnblockableThisTurn,
+    /// Abdel Adrian: exile any number of other nonland permanents you control until the source
+    /// leaves the battlefield (`Decision::ExileYoursUntilLeaves`), then create a `def` token for
+    /// each one exiled.
+    ExileYoursUntilLeavesTokenEach(usize),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3386,6 +3758,8 @@ pub enum ManaCount {
     OnBattlefieldSubtype(&'static str),
     /// Creature cards of this color (WUBRG index) in your graveyard (Crypt of Agadeem: black).
     CreatureCardsOfColorInYourGraveyard(u8),
+    /// The +1/+1 counters on the source (Gyre Sage).
+    PlusCountersOnSource,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3446,12 +3820,34 @@ pub enum SearchFor {
     ArtifactManaCostZeroOrOne,
     /// A colorless creature card (Sanctum of Ugin).
     ColorlessCreature,
+    /// A colorless creature card with mana value at least this (Conduit of Ruin: 7).
+    ColorlessCreatureMvAtLeast(u32),
     /// An artifact card (Inventors' Fair, Goblin Engineer, Reckless Handling).
     Artifact,
     /// A creature or land card (Archdruid's Charm).
     CreatureOrLand,
     /// An enchantment card with mana value at most this (Zur the Enchanter: 3).
     EnchantmentMvAtMost(u32),
+    /// "a basic land card or Gate card" (Open the Gates, Circuitous Route).
+    BasicLandOrGate,
+    /// A card with mana value N or less (Beseech the Queen, resolved from `ManaValueAtMostLands`).
+    ManaValueAtMost(u32),
+    /// "a card with mana value less than or equal to the number of lands you control" (Beseech the
+    /// Queen): counted as the search resolves, into `ManaValueAtMost`.
+    ManaValueAtMostLands,
+    /// A card with any of these subtypes ("an Aura, God, or Demigod card": Invasion of Theros).
+    AnySubtype(&'static [&'static str]),
+    /// An Aura or Equipment card (Open the Armory).
+    AuraOrEquipment,
+    /// A permanent card with mana value X or less (Wargate); resolved to `PermanentMvAtMost`.
+    PermanentMvAtMostX,
+    /// A permanent card with mana value at most this.
+    PermanentMvAtMost(u32),
+    /// A permanent card (Planar Bridge).
+    Permanent,
+    /// A nonlegendary creature card of this color (WUBRG index) with mana value at most this
+    /// (Woodland Bellower: green, 3).
+    NonlegendaryColoredCreatureMvAtMost(u8, u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3484,6 +3880,9 @@ pub enum SearchTo {
     /// Onto the battlefield tapped if it's a land card, otherwise into your hand (Archdruid's
     /// Charm).
     TappedIfLandElseHand,
+    /// Exiled face down; the searcher may play it for as long as it remains exiled (Hoarding
+    /// Broodlord).
+    ExileFaceDownPlayable,
 }
 
 /// What a static ability affects.
@@ -3542,6 +3941,13 @@ pub enum Scope {
     OtherYourTappedCreatures,
     /// Creatures you control with a mana ability, as printed (Raggadragga, Goreguts Boss).
     YourCreaturesWithManaAbility,
+    /// Creature tokens you control (Caretaker's Talent).
+    YourCreatureTokens,
+    /// All creatures of the source's chosen color, anyone's (Gauntlet of Power).
+    CreaturesOfChosenColor,
+    /// Other permanents you control with this subtype, any card type (Scion of Oona: "Other
+    /// Faeries you control have shroud").
+    OtherYourSubtypePermanents(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -3585,6 +3991,15 @@ pub enum Scale {
     PerOtherYourCreatureWithFlying,
     /// Lands you control (Blackblade Reforged).
     PerLandYouControl,
+    /// Enchantments you control (Ethereal Armor).
+    PerEnchantmentYouControl,
+    /// Artifacts and/or enchantments you control (All That Glitters).
+    PerArtifactOrEnchantmentYouControl,
+    /// Auras attached to the permanent this is attached to, anyone's, this one included
+    /// (Auramancer's Guise).
+    PerAuraAttachedToIt,
+    /// Auras you control that are attached to a creature (Sage's Reverie).
+    PerYourAuraAttachedToCreature,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -3684,6 +4099,9 @@ pub enum EmblemKind {
     /// (written with `When::Never`), for its owner's spells of `color` (a `Color` index; Chandra,
     /// Dressed to Kill: red). The trigger's `extra` is that spell.
     OnYourColorSpellCast { color: usize, trigger: usize },
+    /// "Swamps you control have '{T}: Add {B}{B}{B}{B}.'" (Liliana of the Dark Realms): each Swamp
+    /// you control adds {B}{B}{B} more as it taps for mana.
+    SwampsAddFourBlack,
 }
 
 /// Which looked-at card may be picked.
@@ -3713,6 +4131,9 @@ pub enum Pick {
     NoncreatureNonland,
     /// A non-Human creature card with mana value at most this (Invasion of Ikoria).
     NonHumanCreatureManaValueAtMost(u32),
+    /// A card with any of these subtypes; changeling counts for creature types (Eclipsed Elf: an
+    /// Elf, Swamp, or Forest card).
+    SubtypesAny(&'static [&'static str]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3906,6 +4327,19 @@ pub enum Condition {
     PlayerLostLifeThisTurnAtLeast(i32),
     /// You control no permanent with this subtype other than the source (Thopter Assembly).
     ControlNoOtherSubtype(&'static str),
+    /// No spells were cast last turn, by any player (the werewolves' front faces).
+    NoSpellsCastLastTurn,
+    /// A player cast two or more spells last turn (the werewolves' back faces).
+    PlayerCastTwoOrMoreSpellsLastTurn,
+    /// You have the city's blessing (ascend; Twilight Prophet's upkeep trigger).
+    YouHaveCitysBlessing,
+    /// Another creature (not the source) entered the battlefield under your control last turn
+    /// (Ephara, God of the Polis; `Game::creature_entries`).
+    CreatureEnteredUnderYourControlLastTurn,
+    /// "If [mana] was spent to cast it" on an enters trigger (Wistfulness: {G}{G}, {U}{U}; by color,
+    /// WUBRG): the permanent was cast and its paying sources made these pips
+    /// (`Game::spent_could_include`; exact with `ManaExt::cast_only_from_single_color_pool`).
+    ManaSpentToCastIncludes([u8; 5]),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -4564,6 +4998,73 @@ pub enum When {
     /// "Whenever one or more players sacrifice one or more creatures, ... This ability triggers only
     /// once each turn." (Evin, Waterdeep Opportunist), with `Game::first_trigger_this_turn`.
     PlayersSacrificeCreaturesOnceEachTurn,
+    /// "Whenever this creature transforms into [this face]" (Ashling, Rekindled // Ashling,
+    /// Rimebound): fired on the permanent after it transforms on the battlefield, for the face it is
+    /// now (its triggers are that face's). A d2-theme piece added by d1.
+    TransformsIntoThisFace,
+    /// "Whenever you activate an ability, if it isn't a mana ability" (Rings of Brighthearth):
+    /// fired as its costs are paid (loyalty abilities too), with the ability's source in the
+    /// trigger's `StackItem::extra`.
+    YouActivateNonManaAbility,
+    /// "Whenever one or more tokens you control enter, ... This ability triggers only once each
+    /// turn." (Caretaker's Talent): `OneOrMoreTokensYouControlEnter`, once each turn.
+    OneOrMoreTokensYouControlEnterOnceEachTurn,
+    /// "Whenever an opponent taps an artifact for mana" (Treasure Nabber): fired for the tapper's
+    /// opponent, once per tap, with the artifact in slot 0 (a `triggering` filter) and as `extra`.
+    OpponentTapsArtifactForMana,
+    /// "Whenever this creature deals damage" (Olivia's Attendants), to anything, combat or not:
+    /// once per damage event (once for a combat damage step), with the damage dealt as the amount.
+    DealsDamageAmount,
+    /// "Whenever a land an opponent controls enters" (Archaeomancer's Map).
+    LandOpponentControlsEnters,
+    /// "Whenever another enchantment you control enters" (Ephara, Ever-Sheltering): constellation
+    /// without the source itself.
+    AnotherEnchantmentYouControlEnters,
+    /// "Whenever you sacrifice a land" (Hearthhull, the Worldseed), fired in `Game::sacrificed`.
+    YouSacrificeLand,
+    /// Madness (CR 702.35a): this card was discarded and exiled instead (fired from exile).
+    MadnessExiled,
+    /// "When enchanted creature dies" (Pattern of Rebirth): on an Aura attached to the creature as
+    /// it died; slot 0 (a `triggering` filter) is that creature's controller as it died (last
+    /// known information, `Chosen::Player`), and `extra` is the creature.
+    EnchantedCreatureDies,
+    /// "Whenever equipped creature deals combat damage to a creature" (Kaldra Compleat's granted
+    /// "exile that creature"): fires on the Equipment, with that creature as the triggering object.
+    EquippedDealsCombatDamageToCreature,
+    /// "Whenever you cast a spell, if the amount of mana spent to cast that spell is greater than
+    /// [this creature's] power" (Liberator): the amount spent is the trigger's `amount`, that spell
+    /// its `extra`. Only triggers while the condition holds (CR 603.4).
+    YouCastSpentMoreThanPower,
+    /// "When you unlock this door" (a Room, CR 709.5): door 0 is the left half, 1 the right. It
+    /// triggers when the Room enters with that door unlocked (that half was cast) too.
+    UnlockThisDoor(u8),
+    /// "Colorless spells you cast from your hand with mana value N or greater have cascade" (Zhulodok,
+    /// Void Gorger: 7, two triggers for "cascade, cascade"); the spell in `extra`.
+    YouCastColorlessFromHandMvAtLeast(u32),
+    /// "Whenever an opponent casts their first spell each turn" (Mind's Dilation).
+    OpponentCastsFirstSpell,
+    /// "Whenever a spell or ability an opponent controls destroys a noncreature permanent you
+    /// control" (Karmic Justice): fired from `destroy` while an opponent's spell or ability
+    /// resolves, once per permanent actually put into the graveyard; the permanent in `extra`.
+    OpponentDestroysYourNoncreature,
+    /// "Whenever one or more lands enter under an opponent's control without being played" (Deep
+    /// Gnome Terramancer): fired for each land put onto the battlefield while a spell or ability
+    /// resolves (a land played isn't), for the land controller's opponent.
+    LandEntersUnderOpponentNotPlayed,
+    /// "Whenever a [subtype or subtype] you control deals combat damage to a player" (Moria
+    /// Marauder: a Goblin or Orc), once for each such creature.
+    YourCreatureOfSubtypesDealsCombatDamageToPlayer(&'static [&'static str]),
+    /// "Whenever one or more other creatures you control enter, if they entered or were cast from
+    /// a graveyard, ... This ability triggers only once each turn." (Twilight Diviner): batched
+    /// like the token batches, with only the creatures from a graveyard (`Object::graveyard_origin`)
+    /// in the batch (`Game::token_batch`); a batch with none doesn't trigger.
+    OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn,
+    /// "Whenever a permanent you control of the chosen type enters" (the source's
+    /// `Object::chosen_type`; Dawn-Blessed Pennant), from `Game::chosen_type_permanent_entered`.
+    PermanentYouControlOfChosenTypeEnters,
+    /// "Whenever another nontoken [subtype] you control enters": any permanent with the subtype,
+    /// creature or not (Lathliss, Dragon Queen), from `Game::nontoken_subtype_entered`.
+    AnotherNontokenPermanentYouControlEntersWithSubtype(&'static str),
 }
 
 #[derive(Clone, Debug, PartialEq)]

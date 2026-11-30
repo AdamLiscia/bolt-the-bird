@@ -4419,17 +4419,18 @@
   {
    "card": "Emrakul, the Promised End",
    "deck": "Zhulodok, Void Gorger (Adam)",
-   "missing": "cost reduction or alternative cost",
+   "demo_swap": "2026-11-30: out of Zhulodok (Adam's deck) for the Mon/Tue demo, Adam approved. Meteor Golem is the placeholder until Deep Space 9 (tarkir-s3 4015dce) deploys. Temporary; put Emrakul back once CR 722 turn control lands. Record: ~/bolt-handoff/playgroup_all.json demo_swaps.",
+   "missing": "control of another player during their turn (CR 722): one seat answering the other's decisions and seeing their hand, then their extra turn. The rest is small (a cost reduction per card type, protection from instants). Mac lane B, 2026-11-29",
    "lane": "mac-b",
-   "theme": "mana",
-   "owner": "d1"
+   "theme": "existing_code",
+   "owner": "merger"
   },
   {
    "card": "Emrakul, the World Anew",
    "deck": "Zhulodok, Void Gorger (Adam)",
-   "missing": "cost reduction or alternative cost",
+   "missing": "madness (CR 702.35: a discard replaced by exile, then a may-cast for six {C}); protection from spells and from permanents cast this turn; gain control of all creatures target player controls. Mac lane B, 2026-11-29",
    "lane": "mac-b",
-   "theme": "mana",
+   "theme": "keywords",
    "owner": "d1"
   },
   {
@@ -8427,6 +8428,313 @@
    "lane": "mac-c",
    "theme": "triggers",
    "owner": "mac-c"
+  },
+  {
+   "card": "Underworld Breach",
+   "deck": "Kenrith, the Returned King",
+   "missing": "[d1 batch 51: scripted. Escape-casts nonland cards (Decision::EscapeExile picks the 3), X spells via ChooseCastX, modal spells per mode via CastModal. Known limits: no kicker or other additional-cost choices through Breach's escape; a card with its own graveyard cast (flashback, escape, retrace, a permission) uses only that]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Joraga Treespeaker",
+   "deck": "Toski, Bearer of Secrets",
+   "missing": "[d1 batch 51: scripted (level up). Known limit: at level 5+, the granted '{T}: Add {G}{G}' replaces only an Elf's own {G}-only mana ability; an Elf with any other mana ability keeps just its own]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Neheb, the Eternal",
+   "deck": "Bruna, the Fading Light",
+   "missing": "[d1 batch 54: scripted. 1v1 simplification, revisit for 4-player: afflict 3 makes each opponent lose 3 (not just the defending player)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Carpet of Flowers",
+   "deck": "Toski, Bearer of Secrets",
+   "missing": "[d1 batch 50: scripted. 1v1 simplification, revisit for 4-player: 'target opponent' is the opponent (no target chosen)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Ozai, the Phoenix King",
+   "deck": "Olivia, Crimson Bride",
+   "missing": "[d1 batch 54: scripted. Simplification: firebending 4 adds {R}{R}{R}{R} on attack without 'this mana lasts until end of combat' (moot while Ozai's unspent mana becomes red)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Rings of Brighthearth",
+   "deck": "Ral, Monsoon Mage // Ral, Leyline Prodigy",
+   "missing": "[d1 batch 56: scripted. Simplification: 'that ability' is the topmost ability on the stack from that source (two abilities from one source: the later one is copied); the copy always chooses new targets]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Forsaken Monument",
+   "deck": "Zhulodok, Void Gorger (Adam)",
+   "missing": "[d1 batch 61: scripted. Known limit: 'whenever you tap a permanent for {C}' adds the extra {C} for colorless-only sources, and for a source that can also make colors (a Talisman, a pain land) only when tapped for {C} by hand (manual mana); the automatic payer doesn't give the extra {C} to such a source]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Ashling, Rekindled // Ashling, Rimebound",
+   "deck": "Niv-Mizzet (idea)",
+   "missing": "d1: restricted pool mana added by a triggered ability: 'add two mana of any one color. Spend this mana only to cast spells with mana value 4 or greater' (ManaSource in the pool has no spending restriction). The rest is ordinary: an enters-or-transforms-into trigger (may discard, then draw; d2 can add the 'transforms into this face' emit if wanted), and 'at the beginning of your first main phase, you may pay {U}/{R}. If you do, transform' (When::FirstMainPhaseYourTurn + Effect::MayPay + TransformSelf). Handed back by d2, round 8.",
+   "lane": "d2",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Emperor of Bones",
+   "deck": "Henrika Domnathi",
+   "missing": "d2: put a creature card exiled with it onto the battlefield with a finality counter (Object::finality exists, lane B's), haste, sacrificed at the next end step; the player picks the card. [done: lane-d2 round 8, Effect::ExiledWithSourceCreatureToBattlefieldFinality and Decision::ExiledWithToBattlefieldFinality]",
+   "lane": "d2",
+   "theme": "triggers",
+   "owner": "d2"
+  },
+  {
+   "card": "Hearthhull, the Worldseed",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 50 (Station: Activated::min_kind_counters, CardDef::station_creature_at; When::YouSacrificeLand; Effect::BounceThenMaySacrificeLandToCopy, Decision::SacrificeLandToCopy)"
+  },
+  {
+   "card": "Chain of Vapor",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 50 (Station: Activated::min_kind_counters, CardDef::station_creature_at; When::YouSacrificeLand; Effect::BounceThenMaySacrificeLandToCopy, Decision::SacrificeLandToCopy) Known limit (Bolt OK, 2026-11-29): sacrificing the land always copies the spell; the second \"may\" (copy it) is folded into the first."
+  },
+  {
+   "card": "Captivating Vampire",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes)"
+  },
+  {
+   "card": "Caged Sun",
+   "deck": "Kokusho, the Evening Star (Grande)",
+   "missing": "[d1 batches 65/67: scripted. Known limit (as Forsaken Monument): a land that makes only the chosen color gets the additional mana always; a land that can make other colors too (a dual) gets it only when tapped for the chosen color by hand (manual mana); the automatic payer doesn't give it to such a land]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Gauntlet of Power",
+   "deck": "Kokusho, the Evening Star (Grande)",
+   "missing": "[d1 batches 65/67: scripted. Known limit: as Caged Sun, for basic lands that can make several colors (none in the pool's basics); a nonbasic land never gets it]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Yawgmoth's Will",
+   "deck": "Kokusho, the Evening Star (Grande)",
+   "missing": "[d1 batch 66: scripted. Known limit: modal spells (CastModal) in your graveyard aren't offered under Yawgmoth's Will; lands and non-modal spells are]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "The Scarab God",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 57 (Effect::OpponentsLoseAndScryPerYourSubtype, ExileSlotTokenCopyBlackZombie4, ReturnSelfFromGraveyardToHandAtNextEnd, BlinkSlotToOwner, CountersSlotMoreIfSubtype, TokenCopyOfGraveyardCardArtifact (Object::also_artifact), TokenCopyOfSlotOnceEachTurn; constellation triggers fill a triggering slot)"
+  },
+  {
+   "card": "Emiel the Blessed",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 57 (Effect::OpponentsLoseAndScryPerYourSubtype, ExileSlotTokenCopyBlackZombie4, ReturnSelfFromGraveyardToHandAtNextEnd, BlinkSlotToOwner, CountersSlotMoreIfSubtype, TokenCopyOfGraveyardCardArtifact (Object::also_artifact), TokenCopyOfSlotOnceEachTurn; constellation triggers fill a triggering slot)"
+  },
+  {
+   "card": "Feldon of the Third Path",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 57 (Effect::OpponentsLoseAndScryPerYourSubtype, ExileSlotTokenCopyBlackZombie4, ReturnSelfFromGraveyardToHandAtNextEnd, BlinkSlotToOwner, CountersSlotMoreIfSubtype, TokenCopyOfGraveyardCardArtifact (Object::also_artifact), TokenCopyOfSlotOnceEachTurn; constellation triggers fill a triggering slot)"
+  },
+  {
+   "card": "Ondu Spiritdancer",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 57 (Effect::OpponentsLoseAndScryPerYourSubtype, ExileSlotTokenCopyBlackZombie4, ReturnSelfFromGraveyardToHandAtNextEnd, BlinkSlotToOwner, CountersSlotMoreIfSubtype, TokenCopyOfGraveyardCardArtifact (Object::also_artifact), TokenCopyOfSlotOnceEachTurn; constellation triggers fill a triggering slot)"
+  },
+  {
+   "card": "City on Fire",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 58 (CardDef::prevents_damage_to_your_attackers; Effect::DestroyAllArtifactsAndEnchantmentsGainPer; reuses triples_your_damage, creature_unless_devotion, enter_modes with Condition::Both)"
+  },
+  {
+   "card": "Fracturing Gust",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 58 (CardDef::prevents_damage_to_your_attackers; Effect::DestroyAllArtifactsAndEnchantmentsGainPer; reuses triples_your_damage, creature_unless_devotion, enter_modes with Condition::Both)"
+  },
+  {
+   "card": "Iroas, God of Victory",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 58 (CardDef::prevents_damage_to_your_attackers; Effect::DestroyAllArtifactsAndEnchantmentsGainPer; reuses triples_your_damage, creature_unless_devotion, enter_modes with Condition::Both)"
+  },
+  {
+   "card": "Citadel Siege",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 58 (CardDef::prevents_damage_to_your_attackers; Effect::DestroyAllArtifactsAndEnchantmentsGainPer; reuses triples_your_damage, creature_unless_devotion, enter_modes with Condition::Both)"
+  },
+  {
+   "card": "Scorched Ruins",
+   "deck": "Adam: Zhulodok, Void Gorger",
+   "missing": "Partly covered (scripted by lane C, batch 36). The replacement 'If this land would enter, sacrifice two untapped lands instead' is applied only when it's played as a land (Decision::SacrificeTwoUntappedLands; to the graveyard without two other untapped lands), on the Mox Diamond precedent. Not covered: put onto the battlefield by any other effect (a search, reanimation, Planar Bridge-style puts). There it enters without the sacrifice. Needs the zone-move code to ask a Decision before an entry that isn't a land play.",
+   "lane": "mac-c",
+   "theme": "objects_zones",
+   "owner": "mac-c"
+  },
+  {
+   "card": "Wistfulness",
+   "deck": "Muldrotha, the Gravetide (Adam)",
+   "missing": "[d1 batch 72 fix: scripted, castable only when single-color mana already in the pool pays the whole cost (manual mana), so the {G}{G}/{U}{U} spent is exact (CR 601.2g-h). Needs core: the automatic payer should offer each color pattern it can produce as its own cast choice (cast paying {G}{G} / {U}{U}) and record the colors it made; until then Wistfulness isn't offered under the auto-payer]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Quilled Greatwurm",
+   "deck": "Muldrotha, the Gravetide (Adam); also Dawnhand Dissident",
+   "missing": "[d1 batch 72 fix: counter-removal cost paid before mana abilities: a source that loses its ability by the removal can't help pay (CR 601.2g order: mana abilities are activated before costs are paid, 601.2h). The automatic payer removes the counters first, then pays, so a line like tapping Joraga Treespeaker for {G}{G} and then removing its level counter is refused (under-offered, never misplayed; the removal is tried on a copy and nothing is removed). Under manual mana it already works: tap Joraga first, the {G}{G} floats, then remove its counter and the pool pays (test mana_floated_before_the_cast_still_pays_after_its_source_loses_the_counter)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Prime Speaker Zegana",
+   "deck": "Chulane, Teller of Tales",
+   "missing": "Mac B: 'enters with X +1/+1 counters on it, where X is the greatest power among other creatures you control' (an enters-with replacement, beside enters_with_x_counters). The rest is ordinary: 'When it enters, draw cards equal to its power' needs a draw-equal-to-source-power effect. Handed back by d2.",
+   "lane": "d2",
+   "theme": "replace_filter",
+   "owner": "mac-b"
+  },
+  {
+   "card": "Dawn-Blessed Pennant",
+   "deck": "Muldrotha, the Gravetide",
+   "missing": "d3: a 'card of the chosen type' target filter (Object::chosen_type of the source) for '{2}, {T}, Sacrifice: return target card of the chosen type from your graveyard to your hand'; and a creature-type choice limited to eight listed types (ChooseCreatureType offers every known type). d2 can add 'whenever a permanent you control of the chosen type enters' once those exist. Handed back by d2.",
+   "lane": "d2",
+   "theme": "effects",
+   "owner": "d3"
+  },
+  {
+   "card": "Death Cloud",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 59 (Effect::DeathCloud queues LoseLife/Discard/SacrificeCreatures/SacrificeLandsBy; EmblemKind::SwampsAddFourBlack; Effect::PlayersCreaturesLoseAbilitiesBaseEot)"
+  },
+  {
+   "card": "Sudden Spoiling",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 59 (Effect::DeathCloud queues LoseLife/Discard/SacrificeCreatures/SacrificeLandsBy; EmblemKind::SwampsAddFourBlack; Effect::PlayersCreaturesLoseAbilitiesBaseEot)"
+  },
+  {
+   "card": "Liliana of the Dark Realms",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 59, fixed in batch 60 per the merger's ruling: one -3, Effect::PumpOrShrinkPerYourSubtype asks Decision::PumpOrShrink on resolution (X counted then); the emblem (EmblemKind::SwampsAddFourBlack) grants Swamps a separate '{T}: Add {B}{B}{B}{B}' (manual mana: TapForMana code 6; the plain {B} stays)."
+  },
+  {
+   "card": "Venser, the Sojourner",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 63 (Effect::CreaturesUnblockableThisTurn; emblem = EmblemKind::Triggered { YouCast }). OPEN: the +2 must target permanents you OWN (it offers permanents you control); switch to d2's Filter::owned_by_you after the d2 merge, with a test (a stolen creature isn't a legal target; your own creature under an opponent's control is, and returns under your control)."
+  },
+  {
+   "card": "Approach of the Second Sun",
+   "deck": "Kynaios and Tiro",
+   "missing": "a game-long record of spells cast by name (cast from hand, and 'another spell named X this game'), plus putting the card seventh from the top; a win-the-game condition",
+   "lane": "d3",
+   "theme": "core: win conditions / cast history",
+   "owner": "core",
+   "status": "needs core (d3 night round 2): skipped"
+  },
+  {
+   "card": "Bribery",
+   "deck": "Kynaios and Tiro",
+   "missing": "searching an opponent's library (the searcher sees and picks from another player's library; that player shuffles) and putting the card onto the battlefield under your control",
+   "lane": "d3",
+   "theme": "core: library search of another player",
+   "owner": "core",
+   "status": "needs core (d3 night round 2): skipped"
+  },
+  {
+   "card": "Selvala's Stampede",
+   "deck": "Kynaios and Tiro",
+   "missing": "council's dilemma voting (each player votes wild or free, starting with you); then reveal-until per wild vote and put permanents from hand per free vote",
+   "lane": "d3",
+   "theme": "core: voting subsystem",
+   "owner": "core",
+   "status": "needs core (d3 night round 2): skipped"
+  },
+  {
+   "card": "Progenitor Mimic",
+   "deck": "Chulane",
+   "missing": "a copy exception that grants a triggered ability not on the copied card ('At the beginning of your upkeep, if this creature isn't a token, create a token that's a copy of this creature'), kept by token copies of it",
+   "lane": "d3",
+   "theme": "copy (Mac C's copy core)",
+   "owner": "core",
+   "status": "needs core (d3 night round 2): skipped"
   }
  ]
 }

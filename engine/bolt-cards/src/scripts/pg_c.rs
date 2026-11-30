@@ -2768,6 +2768,161 @@ pub fn script(name: &str) -> Option<Script> {
             let any = Filter { players: false, planeswalkers: false, artifacts: true, creatures: true, enchantments: true, lands: true, controller: Controller::Any, ..Filter::ANY };
             activated(d, "{2}", false, vec![any], vec![Effect::BecomeCopyOfSlotUntilEot(0)]);
         }),
+        "See Double" => s(
+            &[
+                "This spell can't be copied.",
+                "Choose one. If an opponent has eight or more cards in their graveyard, you may choose both instead.",
+                "• Copy target spell. You may choose new targets for the copy.",
+                "• Create a token that's a copy of target creature.",
+            ],
+            |d, _| {
+                // The third mode is both, offered only while an opponent has eight or more cards
+                // in their graveyard as it's cast (Will of the Abzan's shape).
+                let copy = Effect::CopyTargetSpell(0);
+                let token = |slot| Effect::TokenCopyOfSlot { slot, subtype: None, nonlegendary: false };
+                d.modes = vec![
+                    Ability::new(vec![SPELL], vec![copy]),
+                    Ability::new(vec![CREATURE], vec![token(0)]),
+                    Ability::new(vec![SPELL, CREATURE], vec![copy, token(1)]),
+                ];
+                d.zones.cant_be_copied = true;
+                d.zones.last_mode_needs_opponent_graveyard = 8;
+            },
+        ),
+        "Bonders' Enclave" => s(
+            &["{T}: Add {C}.", "{3}, {T}: Draw a card. Activate only if you control a creature with power 4 or greater."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "{3}", true, vec![], vec![draw(1)]);
+                d.activated[n].min_power_creature = 4;
+            },
+        ),
+        "Chimil, the Inner Sun" => s(
+            &["Spells you control can't be countered.", "At the beginning of your end step, discover 5."],
+            |d, _| {
+                d.zones.your_spells_uncounterable = true;
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::Discover(5)]);
+            },
+        ),
+        "Cityscape Leveler" => s(
+            &[
+                "When you cast this spell and whenever this creature attacks, destroy up to one target nonland permanent. Its controller creates a tapped Powerstone token.",
+                "Unearth {8}",
+            ],
+            |d, t| {
+                let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, controller: Controller::Any, ..Filter::ANY };
+                let level = Effect::DestroyTargetControllerCreatesTappedToken { slot: 0, def: t.powerstone };
+                for when in [When::CastThisSpell, When::Attacks] {
+                    on(d, when, vec![nonland], vec![level]);
+                    d.triggers.last_mut().expect("a trigger").ability.min_targets = Some(0);
+                }
+                let n = activated(d, "{8}", false, vec![], vec![Effect::Unearth]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Kaldra Compleat" => s(
+            &[
+                "Living weapon",
+                "Equipped creature gets +5/+5 and has first strike, trample, indestructible, haste, and \"Whenever this creature deals combat damage to a creature, exile that creature.\"",
+                "Equip {7}",
+            ],
+            |d, t| {
+                // Living weapon (CR 702.92): a 0/0 black Phyrexian Germ, then attach to it.
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.germ, n: 1 }, Effect::AttachToCreated]);
+                let k = Keywords::FIRST_STRIKE.with(Keywords::TRAMPLE).with(Keywords::INDESTRUCTIBLE).with(Keywords::HASTE);
+                attached(d, false, 5, 5, k);
+                // The granted trigger, carried by the Equipment for the creature it's attached to.
+                let that = Filter { triggering: true, ..CREATURE };
+                on(d, When::EquippedDealsCombatDamageToCreature, vec![that], vec![Effect::Exile(0)]);
+                equip(d, "{7}");
+            },
+        ),
+        "Planar Nexus" => s(
+            &["This land is every nonbasic land type.", "{T}: Add {C}.", "{1}, {T}: Add one mana of any color."],
+            |d, _| {
+                d.zones.every_nonbasic_land_type = true;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                // A paid mana ability making one mana, as The Mycosynth Gardens' (empty second output).
+                let any = ManaSource::of(&Color::ALL);
+                d.paid_mana = Some((ManaCost::parse("{1}").expect("a mana cost"), [any, ManaSource::default()]));
+            },
+        ),
+        "Urza's Workshop" => s(
+            &[
+                "{T}: Add {C}.",
+                "Metalcraft — {T}: Add {C} for each Urza's land you control. Activate only if you control three or more artifacts.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.zones.mana_per_subtype_with_artifacts = Some(("Urza's", 3));
+            },
+        ),
+        "Liberator, Urza's Battlethopter" => s(
+            &[
+                "You may cast colorless spells and artifact spells as though they had flash.",
+                "Whenever you cast a spell, if the amount of mana spent to cast that spell is greater than Liberator's power, put a +1/+1 counter on Liberator.",
+            ],
+            |d, _| {
+                d.zones.colorless_and_artifact_flash = true;
+                on(d, When::YouCastSpentMoreThanPower, vec![], vec![Effect::CounterSelfIfAmountAbovePower]);
+            },
+        ),
+        "Ugin's Labyrinth" => s(
+            &[
+                "Imprint — When this land enters, you may exile a colorless card with mana value 7 or greater from your hand.",
+                "{T}: Add {C}. If a card is exiled with this land, add {C}{C} instead.",
+                "{T}: Return the exiled card to its owner's hand.",
+            ],
+            |d, _| {
+                // The imprint is Chrome Mox's Decision, limited to colorless cards of mana value 7+.
+                on(d, When::Enters, vec![], vec![Effect::ImprintNonartifactNonlandFromHand]);
+                d.zones.imprint_colorless_mv_at_least = 7;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.zones.mana_two_if_imprinted = true;
+                activated(d, "", true, vec![], vec![Effect::ReturnImprintedToHand]);
+            },
+        ),
+        "Scorched Ruins" => s(
+            &[
+                "If this land would enter, sacrifice two untapped lands instead. If you do, put this land onto the battlefield. If you don't, put it into its owner's graveyard.",
+                "{T}: Add {C}{C}{C}{C}.",
+            ],
+            |d, _| {
+                // As it's played only (`Decision::SacrificeTwoUntappedLands`); see needs_core.json.
+                d.zones.enters_sacrificing_two_untapped_lands = true;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.mana_amount = 4;
+            },
+        ),
+        "Wandering Archaic // Explore the Vastlands" => s(
+            &[
+                "Whenever an opponent casts an instant or sorcery spell, they may pay {2}. If they don't, you may copy that spell. You may choose new targets for the copy.",
+                "Back: Each player looks at the top five cards of their library and may reveal a land card and/or an instant or sorcery card from among them. Each player puts the cards they revealed this way into their hand and the rest on the bottom of their library in a random order. Each player gains 3 life.",
+            ],
+            |d, _| {
+                // That player (the one opponent) decides on the {2} first; then you decide on the copy.
+                let effects = vec![Effect::UnlessOpponentPays(2), Effect::MayContinue, Effect::CopySpellNewTargets];
+                on(d, When::OpponentCastsInstantOrSorcery, vec![], effects);
+                d.modal_back = true;
+                let b = d.back.as_mut().expect("Explore the Vastlands");
+                let gain = |who| Effect::GainLife { who, n: 3 };
+                spell(b, vec![], vec![Effect::EachPlayerTakesLandAndSpellFromTopFive, gain(Who::You), gain(Who::EachOpponent)]);
+            },
+        ),
+        "Walk-In Closet // Forgotten Cellar" => s(
+            &[
+                "You may play lands from your graveyard.",
+                "Split: When you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead.",
+            ],
+            |d, _| {
+                // A Room (CR 709.5): the left door's static applies only while it's unlocked.
+                d.zones.room = true;
+                d.lands_from_graveyard = true;
+                omen(d, Ability::new(vec![], vec![]));
+                on(d, When::UnlockThisDoor(1), vec![], vec![Effect::CastFromGraveyardAndExileInsteadThisTurn]);
+            },
+        ),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3162,5 +3317,17 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Quantum Misalignment",
     "Kiki-Jiki, Mirror Breaker",
     "Mirage Mirror",
+    "See Double",
+    "Bonders' Enclave",
+    "Chimil, the Inner Sun",
+    "Cityscape Leveler",
+    "Kaldra Compleat",
+    "Planar Nexus",
+    "Urza's Workshop",
+    "Liberator, Urza's Battlethopter",
+    "Ugin's Labyrinth",
+    "Scorched Ruins",
+    "Wandering Archaic // Explore the Vastlands",
+    "Walk-In Closet // Forgotten Cellar",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

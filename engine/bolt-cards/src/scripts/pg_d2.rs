@@ -5,9 +5,495 @@
 use super::*;
 use bolt_core::{EntryDoubler, Suppression, TriggerDoubler};
 
+/// Foretell (CR 702.143): "During your turn, you may pay {2} and exile this card from your hand
+/// face down. Cast it on a later turn for its foretell cost." The card is exiled face up here
+/// (as d1's `foretell` in pg_d1.rs).
+fn foretell(d: &mut CardDef, cost: &str) {
+    d.mana_ext.foretell = ManaCost::parse(cost);
+    let n = activated(d, "{2}", false, vec![], vec![]);
+    d.activated[n].foretell = true;
+    d.activated[n].your_turn_only = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
+        // ---- round 8 (Henrika) ----
+        "Warlock Class" => s(
+            &[
+                "At the beginning of your end step, if a creature died this turn, each opponent loses 1 life.",
+                "{1}{B}: Level 2",
+                "When this Class becomes level 2, look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.",
+                "{6}{B}: Level 3",
+                "At the beginning of your end step, each opponent loses life equal to the life they lost this turn.",
+            ],
+            |d, _| {
+                let end = When::EndStep { your_turn_only: true };
+                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }];
+                conditional(d, end, Condition::CreatureDiedThisTurn, vec![], drain);
+                let n = activated(d, "{1}{B}", false, vec![], vec![Effect::ClassLevelUp(2)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 2;
+                let look = Effect::LookAtTop { n: 3, pick: Pick::Any, chosen_to: LookTo::Hand, rest_to: LookRest::GraveyardTakeOne };
+                on(d, When::ClassBecomesLevel(2), vec![], vec![look]);
+                let n = activated(d, "{6}{B}", false, vec![], vec![Effect::ClassLevelUp(3)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 3;
+                // 1v1: "each opponent" is the one opponent.
+                conditional(d, end, Condition::ClassLevelAtLeast(3), vec![], vec![Effect::LoseLifeLostThisTurn(Who::EachOpponent)]);
+            },
+        ),
+        "Duskwatch Recruiter // Krallenhorde Howler" => s(
+            &[
+                "{2}{G}: Look at the top three cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order.",
+                "At the beginning of each upkeep, if no spells were cast last turn, transform this creature.",
+                "Back: Creature spells you cast cost {1} less to cast.",
+                "Back: At the beginning of each upkeep, if a player cast two or more spells last turn, transform this creature.",
+            ],
+            |d, _| {
+                // "Any order" on the bottom: a random order (hidden cards; it plays the same).
+                let creature = Pick::CreatureManaValueAtMost(u32::MAX);
+                let look = Effect::LookAtTop { n: 3, pick: creature, chosen_to: LookTo::Hand, rest_to: LookRest::BottomRandom };
+                activated(d, "{2}{G}", false, vec![], vec![look]);
+                let each_upkeep = When::Upkeep { your_turn_only: false };
+                conditional(d, each_upkeep, Condition::NoSpellsCastLastTurn, vec![], vec![Effect::TransformSelf]);
+                let b = d.back.as_mut().expect("Krallenhorde Howler");
+                b.creature_spell_discount = 1;
+                conditional(b, each_upkeep, Condition::PlayerCastTwoOrMoreSpellsLastTurn, vec![], vec![Effect::TransformSelf]);
+            },
+        ),
+        "Grim Hireling" => s(
+            &[
+                "Whenever one or more creatures you control deal combat damage to a player, create two Treasure tokens.",
+                "{B}, Sacrifice X Treasures: Target creature gets -X/-X until end of turn. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 2 }]);
+                let n = activated(d, "{B}", false, vec![CREATURE], vec![Effect::PumpMinusXMinusX(0)]);
+                d.activated[n].sacrifice_x_of_subtype = Some("Treasure");
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Henrika Domnathi // Henrika, Infernal Seer" => s(
+            &[
+                "At the beginning of combat on your turn, choose one that hasn't been chosen \u{2014}",
+                "\u{2022} Each player sacrifices a creature of their choice.",
+                "\u{2022} You draw a card and you lose 1 life.",
+                "\u{2022} Transform Henrika.",
+                "Back: {1}{B}{B}: Each creature you control with flying, deathtouch, and/or lifelink gets +1/+0 until end of turn.",
+            ],
+            |d, _| {
+                let each_sacrifices = [Who::You, Who::EachOpponent].map(|who| Effect::SacrificeCreatures { who, n: 1 });
+                let modes = vec![
+                    Ability::new(vec![], each_sacrifices.to_vec()),
+                    Ability::new(vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]),
+                    Ability::new(vec![], vec![Effect::TransformSelf]),
+                ];
+                on_modal(d, When::BeginCombatYourTurn, None, modes);
+                d.modes_once_ever = true;
+                let b = d.back.as_mut().expect("Henrika, Infernal Seer");
+                let any = Keywords::FLYING.with(Keywords::DEATHTOUCH).with(Keywords::LIFELINK);
+                activated(b, "{1}{B}{B}", false, vec![], vec![Effect::PumpYoursWithAnyKeyword { keywords: any, power: 1, toughness: 0 }]);
+            },
+        ),
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer" => s(
+            &[
+                "Whenever another nontoken creature you control dies, exile Liliana, Heretical Healer, then return her to the battlefield transformed under her owner's control. If you do, create a 2/2 black Zombie creature token.",
+                "Back: +2: Each player discards a card.",
+                "Back: \u{2212}X: Return target nonlegendary creature card with mana value X from your graveyard to the battlefield.",
+                "Back: \u{2212}8: You get an emblem with \"Whenever a creature dies, return it to the battlefield under your control at the beginning of the next end step.\"",
+            ],
+            |d, t| {
+                // Trigger 0 on both faces: the emblem's ability (it reads the card's current face).
+                let it = Filter { triggering: true, ..graveyard_cards(true, Controller::Any) };
+                let back = vec![Effect::ReturnSlotAtNextEndStepUnderYourControl(0)];
+                on(d, When::Never, vec![it], back.clone());
+                let flip = vec![
+                    Effect::ExileSelfReturn { transformed: true },
+                    Effect::StopUnlessSourceTransformed,
+                    Effect::CreateToken { who: Who::You, def: t.zombie, n: 1 },
+                ];
+                on(d, When::AnotherNontokenCreatureYouControlDies, vec![], flip);
+                let b = d.back.as_mut().expect("Liliana, Defiant Necromancer");
+                on(b, When::Never, vec![it], back);
+                let each_discards = [Who::You, Who::EachOpponent].map(|who| Effect::Discard { who, n: 1 });
+                loyalty(b, 2, Ability::new(vec![], each_discards.to_vec()));
+                let x_card = Filter { nonlegendary: true, mana_value_is_x: true, ..graveyard_cards(true, Controller::You) };
+                loyalty(b, bolt_core::card::LOYALTY_MINUS_X, Ability::new(vec![x_card], vec![Effect::Reanimate(0)]));
+                let emblem = EmblemKind::Triggered { when: When::AnotherCreatureDiesIt, trigger: 0 };
+                loyalty(b, -8, Ability::new(vec![], vec![Effect::Emblem(emblem)]));
+            },
+        ),
+        "Caretaker's Talent" => s(
+            &[
+                "Whenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.",
+                "{W}: Level 2",
+                "When this Class becomes level 2, create a token that's a copy of target token you control.",
+                "{3}{W}: Level 3",
+                "Creature tokens you control get +2/+2.",
+            ],
+            |d, _| {
+                on(d, When::OneOrMoreTokensYouControlEnterOnceEachTurn, vec![], vec![draw(1)]);
+                let n = activated(d, "{W}", false, vec![], vec![Effect::ClassLevelUp(2)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 2;
+                let token = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    tokens_only: true,
+                    ..Filter::ANY
+                };
+                on(d, When::ClassBecomesLevel(2), vec![token.controlled_by(Controller::You)], vec![Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false }]);
+                let n = activated(d, "{3}{W}", false, vec![], vec![Effect::ClassLevelUp(3)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 3;
+                static_on(d, Scope::YourCreatureTokens, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("the static");
+                (st.power, st.toughness) = (2, 2);
+                st.condition = Some(StaticCondition::ClassLevelAtLeast(3));
+            },
+        ),
+        "Treasure Nabber" => s(
+            &["Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn."],
+            |d, _| {
+                let that = Filter {
+                    triggering: true,
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    artifacts: true,
+                    ..Filter::ANY
+                };
+                on(d, When::OpponentTapsArtifactForMana, vec![that], vec![Effect::GainControlUntilEndOfYourNextTurn(0)]);
+            },
+        ),
+        "Change of Fortune" => s(&["Discard your hand, then draw a card for each card you've discarded this turn."], |d, _| {
+            spell(d, vec![], vec![Effect::YouDiscardHand, Effect::DrawPerCardYouDiscardedThisTurn]);
+        }),
+        // ---- round 8: Bruna and Olivia (DonSpider) ----
+        "Dragon Mage" => s(
+            &["Whenever this creature deals combat damage to a player, each player discards their hand, then draws seven cards."],
+            |d, _| on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::EachPlayerDiscardsHandThenDraws(7)]),
+        ),
+        "Necropolis Regent" => s(
+            &["Whenever a creature you control deals combat damage to a player, put that many +1/+1 counters on it."],
+            |d, _| {
+                let it = Filter { triggering: true, ..YOUR_CREATURE };
+                on(d, When::YourCreatureDealsCombatDamageToPlayerIt, vec![it], vec![Effect::CountersAmount(0)]);
+            },
+        ),
+        "Celestial Mantle" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature gets +3/+3.",
+                "Whenever enchanted creature deals combat damage to a player, double its controller's life total.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 3, 3, Keywords::NONE);
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![Effect::DoubleLifeOfAttachedController]);
+            },
+        ),
+        "Olivia's Attendants" => s(
+            &["Whenever this creature deals damage, create that many Blood tokens.", "{2}{R}: This creature deals 1 damage to any target."],
+            |d, t| {
+                on(d, When::DealsDamageAmount, vec![], vec![Effect::CreateTokensAmount { def: t.blood }]);
+                activated(d, "{2}{R}", false, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+            },
+        ),
+        "Twilight Prophet" => s(
+            &[
+                "Ascend",
+                "At the beginning of your upkeep, if you have the city's blessing, reveal the top card of your library and put it into your hand. Each opponent loses X life and you gain X life, where X is that card's mana value.",
+            ],
+            |d, _| {
+                d.ascend = true;
+                // 1v1: "each opponent" is the one opponent.
+                let upkeep = When::Upkeep { your_turn_only: true };
+                conditional(d, upkeep, Condition::YouHaveCitysBlessing, vec![], vec![Effect::RevealTopToHandDrainManaValue]);
+            },
+        ),
+        "Archaeomancer's Map" => s(
+            &[
+                "When this artifact enters, search your library for up to two basic Plains cards, reveal them, put them into your hand, then shuffle.",
+                "Whenever a land an opponent controls enters, if that player controls more lands than you, you may put a land card from your hand onto the battlefield.",
+            ],
+            |d, _| {
+                let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: true };
+                on(d, When::Enters, vec![], vec![Effect::Search { what: plains, to: SearchTo::Hand, n: 2, kicked_n: None }]);
+                // 1v1: "that player" is the one opponent.
+                conditional(d, When::LandOpponentControlsEnters, Condition::OpponentControlsMoreLands, vec![], vec![Effect::MayPutLandFromHand]);
+            },
+        ),
+        "Invasion of Theros // Ephara, Ever-Sheltering" => s(
+            &[
+                "When this Siege enters, search your library for an Aura, God, or Demigod card, reveal it, put it into your hand, then shuffle.",
+                "Back: Ephara has lifelink and indestructible as long as you control at least three other enchantments.",
+                "Back: Whenever another enchantment you control enters, draw a card.",
+            ],
+            |d, _| {
+                siege_battle(d, 4);
+                let what = SearchFor::AnySubtype(&["Aura", "God", "Demigod"]);
+                on(d, When::Enters, vec![], vec![search(what, SearchTo::Hand)]);
+                let b = d.back.as_mut().expect("Ephara, Ever-Sheltering");
+                static_on(b, Scope::This, false, Keywords::LIFELINK.with(Keywords::INDESTRUCTIBLE));
+                // Three others and Ephara herself.
+                b.statics.last_mut().expect("the static").condition = Some(StaticCondition::ControlEnchantmentsAtLeast(4));
+                on(b, When::AnotherEnchantmentYouControlEnters, vec![], vec![draw(1)]);
+            },
+        ),
+        "Emperor of Bones" => s(
+            &[
+                "At the beginning of combat on your turn, exile up to one target card from a graveyard.",
+                "{1}{B}: Adapt 2.",
+                "Whenever one or more +1/+1 counters are put on this creature, put a creature card exiled with this creature onto the battlefield under your control with a finality counter on it. It gains haste. Sacrifice it at the beginning of the next end step.",
+            ],
+            |d, _| {
+                let card = graveyard_cards(false, Controller::Any);
+                d.triggers.push(Trigger {
+                    when: When::BeginCombatYourTurn,
+                    ability: up_to(vec![card], vec![Effect::ExileCardWithSource(0)]),
+                });
+                activated(d, "{1}{B}", false, vec![], vec![Effect::AdaptSelf(2)]);
+                on(d, When::PlusCountersPutOnThis, vec![], vec![Effect::ExiledWithSourceCreatureToBattlefieldFinality]);
+            },
+        ),
+        "Lavinia, Azorius Renegade" => s(
+            &[
+                "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls.",
+                "Whenever an opponent casts a spell, if no mana was spent to cast it, counter that spell.",
+            ],
+            |d, _| {
+                d.opponents_noncreature_mv_at_most_lands = true;
+                on(d, When::OpponentCasts, vec![], vec![Effect::CounterTriggeringSpellIfNoManaSpent]);
+            },
+        ),
+        // ---- Saskia and Kokusho (triggers) ----
+        "Kediss, Emberclaw Familiar" => s(
+            &[
+                "Whenever a commander you control deals combat damage to an opponent, it deals that much damage to each other opponent.",
+                "Partner",
+            ],
+            |_, _| {
+                // 1v1: there's never "each other opponent", so the trigger never does anything.
+                // "Partner" is deck building only (CR 702.124).
+            },
+        ),
+        "Saskia the Unyielding" => s(
+            &[
+                "As Saskia enters, choose a player.",
+                "Whenever a creature you control deals combat damage to a player, it deals that much damage to the chosen player.",
+            ],
+            |d, _| {
+                // 1v1: the chosen player is your opponent (mode 0) or you (mode 1), as
+                // `Decision::ChooseEnterMode`.
+                d.enter_modes = true;
+                let it = Filter { triggering: true, ..YOUR_CREATURE };
+                for (m, who) in [(0, Who::EachOpponent), (1, Who::You)] {
+                    conditional(
+                        d,
+                        When::YourCreatureDealsCombatDamageToPlayerIt,
+                        Condition::ChosenMode(m),
+                        vec![it],
+                        vec![Effect::SlotDealsDamageAmountToPlayer { slot: 0, who }],
+                    );
+                }
+            },
+        ),
+        "Grave Titan" => s(&["Whenever this creature enters or attacks, create two 2/2 black Zombie creature tokens."], |d, t| {
+            for when in [When::Enters, When::Attacks] {
+                on(d, when, vec![], vec![Effect::CreateToken { who: Who::You, def: t.zombie, n: 2 }]);
+            }
+        }),
+        "Junji, the Midnight Sky" => s(
+            &[
+                "When Junji dies, choose one —",
+                "• Each opponent discards two cards and loses 2 life.",
+                "• Put target non-Dragon creature card from a graveyard onto the battlefield under your control. You lose 2 life.",
+            ],
+            |d, _| {
+                let card = Filter { not_subtype: Some("Dragon"), ..graveyard_cards(true, Controller::Any) };
+                let discard = vec![Effect::Discard { who: Who::EachOpponent, n: 2 }, Effect::LoseLife { who: Who::EachOpponent, n: 2 }];
+                let reanimate = vec![Effect::Reanimate(0), Effect::LoseLife { who: Who::You, n: 2 }];
+                on_modal(d, When::Dies, None, vec![Ability::new(vec![], discard), Ability::new(vec![card], reanimate)]);
+            },
+        ),
+        "Erebos, Bleak-Hearted" => s(
+            &[
+                "As long as your devotion to black is less than five, Erebos isn't a creature.",
+                "Whenever another creature you control dies, you may pay 2 life. If you do, draw a card.",
+                "{1}{B}, Sacrifice another creature: Target creature gets -2/-1 until end of turn.",
+            ],
+            |d, _| {
+                d.creature_unless_devotion = Some(([false, false, true, false, false], 5));
+                on(d, When::AnotherCreatureYouControlDies, vec![], vec![Effect::MayPayLife(2), draw(1)]);
+                let n = activated(d, "{1}{B}", false, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -2, toughness: -1 }]);
+                d.activated[n].sacrifice_other_creature = true;
+            },
+        ),
+        "Phyrexian Obliterator" => s(
+            &["Whenever a source deals damage to this creature, that source's controller sacrifices that many permanents of their choice."],
+            |d, _| on(d, When::DealtDamage, vec![], vec![Effect::ExtrasControllerSacrificesAmount]),
+        ),
+        "Veinwitch Coven" => s(
+            &["Whenever you gain life, you may pay {B}. If you do, return target creature card from your graveyard to your hand."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{B}").expect("a mana cost"));
+                on(d, When::YouGainLife, vec![graveyard_cards(true, Controller::You)], vec![pay, Effect::Bounce(0)]);
+            },
+        ),
+        // ---- Chulane, Kynaios and Tiro, Muldrotha (triggers) ----
+        "Chulane, Teller of Tales" => s(
+            &[
+                "Whenever you cast a creature spell, draw a card, then you may put a land card from your hand onto the battlefield.",
+                "{3}, {T}: Return target creature you control to its owner's hand.",
+            ],
+            |d, _| {
+                on(d, When::YouCastCreature, vec![], vec![draw(1), Effect::MayPutLandFromHand]);
+                activated(d, "{3}", true, vec![YOUR_CREATURE], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Ephara, God of the Polis" => s(
+            &[
+                "As long as your devotion to white and blue is less than seven, Ephara isn't a creature.",
+                "At the beginning of each upkeep, if you had another creature enter the battlefield under your control last turn, draw a card.",
+            ],
+            |d, _| {
+                d.creature_unless_devotion = Some(([true, true, false, false, false], 7));
+                let last_turn = Condition::CreatureEnteredUnderYourControlLastTurn;
+                conditional(d, When::Upkeep { your_turn_only: false }, last_turn, vec![], vec![draw(1)]);
+            },
+        ),
+        "Kynaios and Tiro of Meletis" => s(
+            &["At the beginning of your end step, draw a card. Each player may put a land card from their hand onto the battlefield, then each opponent who didn't draws a card."],
+            |d, _| {
+                let effects = vec![draw(1), Effect::MayPutLandFromHand, Effect::OpponentMayPutLandElseDraws];
+                on(d, When::EndStep { your_turn_only: true }, vec![], effects);
+            },
+        ),
+        "Pattern of Rebirth" => s(
+            &[
+                "Enchant creature",
+                "When enchanted creature dies, that creature's controller may search their library for a creature card, put that card onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                // "That creature's controller" (as it died) decides; `No` to the search is the "may".
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                let what = SearchFor::CreatureMvAtLeast(0);
+                let to = SearchTo::Battlefield { tapped: false };
+                let controller = Filter { triggering: true, ..Filter::ANY };
+                on(d, When::EnchantedCreatureDies, vec![controller], vec![Effect::SlotPlayerSearches { slot: 0, what, to }]);
+            },
+        ),
+        "Vinebred Brawler" => s(
+            &[
+                "This creature must be blocked if able.",
+                "Whenever this creature attacks, another target Elf you control gets +2/+1 until end of turn.",
+            ],
+            |d, _| {
+                // "Must be blocked if able" matters only while it's attacking: set as it attacks.
+                on(d, When::Attacks, vec![], vec![Effect::MustBeBlockedThisTurnSelf]);
+                let elf = Filter { subtype: Some("Elf"), other: true, ..YOUR_CREATURE };
+                on(d, When::Attacks, vec![elf], vec![Effect::Pump { slot: 0, power: 2, toughness: 1 }]);
+            },
+        ),
+        "Virulent Emissary" => s(&["Whenever another creature you control enters, you gain 1 life."], |d, _| {
+            on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }])
+        }),
+        "Sword of Hearth and Home" => s(
+            &[
+                "Equipped creature gets +2/+2 and has protection from green and from white.",
+                "Whenever equipped creature deals combat damage to a player, exile up to one target creature you own, then search your library for a basic land card. Put both cards onto the battlefield under your control, then shuffle.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                attached(d, false, 2, 2, Keywords::NONE);
+                d.statics.last_mut().expect("just added").protection = [true, false, false, false, true];
+                // "Target creature you own", whoever controls it; it returns under your control.
+                let land = search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: false });
+                let yours = Filter { owned_by_you: true, ..CREATURE };
+                d.triggers.push(Trigger {
+                    when: When::EquippedDealsCombatDamageToPlayer,
+                    ability: up_to(vec![yours], vec![Effect::BlinkSlot(0), land]),
+                });
+                equip(d, "{2}");
+            },
+        ),
+        "Karmic Justice" => s(
+            &["Whenever a spell or ability an opponent controls destroys a noncreature permanent you control, you may destroy target permanent that opponent controls."],
+            |d, _| {
+                let theirs = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, controller: Controller::Opponent, ..Filter::ANY };
+                may(d, When::OpponentDestroysYourNoncreature, vec![theirs], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Mind's Dilation" => s(
+            &["Whenever an opponent casts their first spell each turn, that player exiles the top card of their library. If it's a nonland card, you may cast it without paying its mana cost."],
+            |d, _| on(d, When::OpponentCastsFirstSpell, vec![], vec![Effect::ExileTriggeringPlayersTopCastFree]),
+        ),
+        // ---- Bruna and Olivia (triggers, left over) ----
+        "Azra Oddsmaker" => s(
+            &["At the beginning of combat on your turn, you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw two cards."],
+            |d, _| {
+                // "Choose a creature" isn't a target: any creature, either side; you draw.
+                let choose = Effect::ChooseCreatureCombatDamageTrigger { trigger: 1 };
+                on(d, When::BeginCombatYourTurn, vec![], vec![Effect::MayDiscardThen, choose]);
+                on(d, When::Never, vec![], vec![draw(2)]);
+            },
+        ),
+        "Deep Gnome Terramancer" => s(
+            &["Mold Earth — Whenever one or more lands enter under an opponent's control without being played, you may search your library for a Plains card, put it onto the battlefield tapped, then shuffle. Do this only once each turn."],
+            |d, _| {
+                // Each land fires (a batch asks again), but only the first search each turn happens.
+                let plains = search(SearchFor::Subtype("Plains"), SearchTo::Battlefield { tapped: true });
+                may(d, When::LandEntersUnderOpponentNotPlayed, vec![], vec![Effect::OnlyOnceEachTurn, plains]);
+            },
+        ),
+        // ---- New pool (triggers) ----
+        "Avacyn, Angel of Horror" => s(
+            &["Whenever Avacyn or another nontoken creature you control dies, return that card to the battlefield under your control at the beginning of the next end step."],
+            |d, _| {
+                on(d, When::Dies, vec![], vec![Effect::ReturnSelfAtNextEndStepUnderYourControl]);
+                let that = Filter { triggering: true, ..graveyard_cards(true, Controller::You) };
+                let back = vec![Effect::ReturnSlotAtNextEndStepUnderYourControl(0)];
+                on(d, When::AnotherNontokenCreatureYouControlDies, vec![that], back);
+            },
+        ),
+        "Containment Construct" => s(
+            &["Whenever you discard a card, you may exile that card from your graveyard. If you do, you may play that card this turn."],
+            |d, _| {
+                let that = Filter { triggering: true, ..graveyard_cards(false, Controller::You) };
+                may(d, When::YouDiscard, vec![that], vec![Effect::ExileGraveyardCardPlayableThisTurn(0)]);
+            },
+        ),
+        "Moria Marauder" => s(
+            &["Whenever a Goblin or Orc you control deals combat damage to a player, exile the top card of your library. You may play that card this turn."],
+            |d, _| {
+                let when = When::YourCreatureOfSubtypesDealsCombatDamageToPlayer(&["Goblin", "Orc"]);
+                on(d, when, vec![], vec![Effect::ExileTopToPlayThisTurn(1)]);
+            },
+        ),
+        "Twilight Diviner" => s(
+            &[
+                "When this creature enters, surveil 2.",
+                "Whenever one or more other creatures you control enter, if they entered or were cast from a graveyard, create a token that's a copy of one of them. This ability triggers only once each turn.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+                let when = When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn;
+                on(d, when, vec![], vec![Effect::TokenCopyOfOneFromGraveyardBatch]);
+            },
+        ),
+        "Rise of the Dread Marn" => s(
+            &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
+            |d, t| {
+                spell(d, vec![], vec![Effect::CreateTokenPerNontokenCreatureDiedThisTurn { def: t.zombie_berserker }]);
+                foretell(d, "{B}");
+            },
+        ),
         // ---- Core: triggers, batch 1 (trigger conditions and amounts) ----
         "Lifeblood Hydra" => s(
             &[
@@ -2686,4 +3172,49 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Spawning Pit",
     "Invasion of Ikoria // Zilortha, Apex of Ikoria",
     "Turntimber Symbiosis // Turntimber, Serpentine Wood",
+    // round 8
+    "Warlock Class",
+    "Duskwatch Recruiter // Krallenhorde Howler",
+    "Rise of the Dread Marn",
+    "Grim Hireling",
+    "Henrika Domnathi // Henrika, Infernal Seer",
+    "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+    "Caretaker's Talent",
+    "Treasure Nabber",
+    "Change of Fortune",
+    "Dragon Mage",
+    "Necropolis Regent",
+    "Celestial Mantle",
+    "Olivia's Attendants",
+    "Twilight Prophet",
+    "Archaeomancer's Map",
+    "Invasion of Theros // Ephara, Ever-Sheltering",
+    "Emperor of Bones",
+    "Lavinia, Azorius Renegade",
+    // Saskia and Kokusho
+    "Kediss, Emberclaw Familiar",
+    "Saskia the Unyielding",
+    "Grave Titan",
+    "Junji, the Midnight Sky",
+    "Erebos, Bleak-Hearted",
+    "Phyrexian Obliterator",
+    "Veinwitch Coven",
+    // Chulane, Kynaios and Tiro, Muldrotha
+    "Chulane, Teller of Tales",
+    "Ephara, God of the Polis",
+    "Kynaios and Tiro of Meletis",
+    "Pattern of Rebirth",
+    "Vinebred Brawler",
+    "Virulent Emissary",
+    "Sword of Hearth and Home",
+    "Karmic Justice",
+    "Mind's Dilation",
+    // Bruna and Olivia
+    "Azra Oddsmaker",
+    "Deep Gnome Terramancer",
+    // New pool
+    "Avacyn, Angel of Horror",
+    "Containment Construct",
+    "Moria Marauder",
+    "Twilight Diviner",
 ];

@@ -154,6 +154,19 @@ pub enum ExtraCost {
     /// 1, {3}; Wild Unraveling: 2, {1}): `Action::Cast` pays the mana, `Action::CastWith` names a
     /// creature you control to put N -1/-1 counters on (to blight N).
     BlightOrPay(u8, ManaCost),
+    /// "As an additional cost to cast this spell, discard a card or pay N life." (Bitter Triumph:
+    /// 3): `Action::Cast` pays the life (with at least that much), `Action::CastWith` names the card
+    /// to discard.
+    DiscardOrPayLife(i32),
+    /// "As an additional cost to cast this spell, sacrifice an artifact or discard a card." (Demand
+    /// Answers): `Action::CastWith` names an artifact you control or a card in your hand.
+    SacrificeArtifactOrDiscard,
+    /// "As an additional cost to cast this spell, discard N cards." (Cathartic Reunion: 2; Sazacap's
+    /// Brew: 1, with its gift): `Action::Cast` (or `CastKicked`, a gift promised), then the player
+    /// picks the cards with `Decision::DiscardCardsForCost` before it's cast.
+    DiscardCards(u8),
+    /// Sacrifice a creature or enchantment (Vile Mutilator); cast with `Action::CastWith` naming it.
+    SacrificeCreatureOrEnchantment,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -203,6 +216,9 @@ pub enum Reduction {
     /// Affinity for artifacts (CR 702.41): {1} less for each artifact you control (Emry, Lurker of
     /// the Loch).
     PerArtifactYouControl,
+    /// {n} less if it targets a spell or ability that targets a creature you control with power
+    /// `power` or greater (Not of This World: 7, {7}).
+    IfTargetsItemTargetingYourCreaturePowerAtLeast(i32, u8),
     /// "This spell costs {N} less to cast if an opponent controls a [color] permanent." (Oakhame
     /// Adversary: green (WUBRG 4), 2)
     IfOpponentControlsColor(u8, u8),
@@ -435,8 +451,35 @@ pub struct Activated {
     pub sacrifice_other_color: Option<u8>,
     /// With `tap_named_permanent`: how many to tap (The Cabbage Merchant: "Tap two untapped Foods you
     /// control"). The first is named with `Action::ActivateWith`, the rest one at a time with
-    /// `Decision::TapNamedForCost`; 0 or 1: just the one.
+    /// `Decision::TapNamedForCost`; 0 or 1: just the one. With `tap_named_includes_source`, the
+    /// source itself may be one of them.
     pub tap_named_count: u8,
+    /// With `tap_named_permanent`: the source itself may be one of the permanents tapped, when the
+    /// card's text allows it (Heritage Druid: "Tap three untapped Elves you control"; Captivating
+    /// Vampire). Default false: the source is excluded.
+    pub tap_named_includes_source: bool,
+    /// "Activate only if you have N or more cards in hand." (Jin-Gitaxias: 7)
+    pub min_cards_in_hand: u8,
+    /// "Activate only if you have exactly N cards in hand." (Magus of the Library: 7; 0: no limit)
+    pub exact_cards_in_hand: u8,
+    /// "Activate only if an opponent has N or more poison counters." (Glistening Sphere's
+    /// corrupted: 3; 1v1, the opponent)
+    pub opponent_min_poison: u8,
+    /// Activatable only while the source has this many of its kind counters (`Object::kind_counters`)
+    /// or more: a Spacecraft's "N+ |" station ability (Hearthhull, the Worldseed: 2).
+    pub min_kind_counters: u8,
+    /// With `sacrifice_creature`: only a creature of this color (WUBRG index) or an artifact
+    /// creature (Soldevi Adnate: "Sacrifice a black or artifact creature").
+    pub sacrifice_creature_color_or_artifact: Option<u8>,
+    /// "Activate only if you control a creature with power N or greater." (Bonders' Enclave: 4)
+    pub min_power_creature: u8,
+    /// The discarded card's mana value is the ability's X, for a `mana_value_is_x` target
+    /// (Kozilek, the Great Distortion: "Discard a card with mana value X: Counter target spell
+    /// with mana value X."). Only discards with a legal target are offered.
+    pub x_from_victim_mana_value: bool,
+    /// "Blight N" in the cost (Dawnhand Dissident: 1, 2): N -1/-1 counters on a creature you control
+    /// (the source too), the player naming it with `Action::ActivateWith`.
+    pub blight: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1123,7 +1166,8 @@ pub struct CardDef {
     /// Narset, Parter of Veils: "Each opponent can't draw more than one card each turn." (in `draw`)
     pub opponents_draw_at_most_one: bool,
     /// Overload (CR 702.96): the spell cast for its `alt_cost` (with no creature requirement) does
-    /// this instead ("each" for "target"; Damn).
+    /// this instead ("each" for "target"; Damn). With `ManaExt::bestow`, the bestowed Aura spell's
+    /// target (CR 702.103b).
     pub overload_spell: Option<crate::effect::Ability>,
     /// Metallic Mimic: "Each other creature you control of the chosen type enters with an
     /// additional +1/+1 counter on it." (its `chosen_type`, in the enter path)
@@ -1229,6 +1273,40 @@ pub struct CardDef {
     /// "You may activate the loyalty abilities of planeswalkers you control twice each turn rather
     /// than only once." (Oath of Teferi), counted in `Game::loyalty_uses`.
     pub loyalty_twice_each_turn: bool,
+    /// A modal trigger's "choose one that hasn't been chosen" (Henrika Domnathi): each mode once
+    /// for this object (a new object starts over, CR 400.7); see `Game::modes_chosen_ever`.
+    pub modes_once_ever: bool,
+    /// "Each opponent can't cast noncreature spells with mana value greater than the number of
+    /// lands that player controls." (Lavinia, Azorius Renegade; in `cast_modes`)
+    pub opponents_noncreature_mv_at_most_lands: bool,
+    /// Station (CR 702.184): a Spacecraft that's an artifact creature while it has this many charge
+    /// counters (`Object::kind_counters`) or more, on the battlefield (Hearthhull, the Worldseed: 8).
+    /// 0: not a Spacecraft.
+    pub station_creature_at: u8,
+    /// "Enchanted creature has protection from [card types]": `Game::type_protection_grants`'s bits
+    /// (0 artifact, 1 creature, 2 enchantment, 3 instant, 4 land, 5 planeswalker, 6 sorcery)
+    /// (Unquestioned Authority: creatures).
+    pub attached_type_protection: u8,
+    /// "Prevent all damage that would be dealt to attacking creatures you control." (Iroas, God of
+    /// Victory), in `Game::prevent_damage_replacements`.
+    pub prevents_damage_to_your_attackers: bool,
+    /// "Creatures don't untap during their controllers' untap steps." (Intruder Alarm), in
+    /// `Game::enchanted_doesnt_untap`.
+    pub creatures_dont_untap: bool,
+    /// An Aura's "You control enchanted creature." (Treachery): its controller controls the
+    /// creature while it stays attached (`Game::aura_control`, then `Game::control_while`).
+    pub controls_enchanted: bool,
+    /// An Equipment's "Equipped creature ... is all creature types." (Stalactite Dagger), in
+    /// `Game::maskwood_every_type`.
+    pub attached_all_creature_types: bool,
+    /// "Each other creature you control has hexproof from each of its colors." (Tam, Mindful
+    /// First-Year), in `Game::hexproof_from_colors_blocks`.
+    pub others_hexproof_from_own_colors: bool,
+    /// With `enter_as_copy`: "except it has changeling" (Omni-Changeling), as
+    /// `Object::copy_changeling`.
+    pub copy_adds_changeling: bool,
+    /// With `choose_creature_type`: the only types it may name (Dawn-Blessed Pennant); empty: any.
+    pub creature_type_choices: &'static [&'static str],
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1517,6 +1595,104 @@ pub struct ManaExt {
     pub prototype: Option<(crate::mana::ManaCost, i32, i32, [bool; 5])>,
     /// "Noncreature spells you cast cost {N} less to cast." (Valeria Richards, Precocious: 1)
     pub noncreature_spell_discount: u8,
+    /// "As long as you've cast N or more noncreature spells this turn, [this] has double strike."
+    /// (Lyse Hext: 2), from `Game::noncreature_casts`.
+    pub double_strike_after_noncreature_casts: u8,
+    /// With `evoke` and `pitch_with_life`: the evoke cost is the pitch ("Evoke—Exile a green card
+    /// from your hand.", Endurance: `pitch_with_life` (green, 0 life)); a cast pitching a card is
+    /// evoked.
+    pub evoke_by_pitch: bool,
+    /// "Artifacts your opponents control enter tapped." (Manglehorn)
+    pub opponents_artifacts_enter_tapped: bool,
+    /// "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana
+    /// cost plus exile N other cards from your graveyard." (Underworld Breach: 3): cast with
+    /// `Action::CastFromGraveyard` (a modal spell: `Action::CastModal`), the cards picked first with
+    /// `Decision::EscapeExile`, then X (if any) with `Decision::ChooseCastX`.
+    pub graveyard_nonland_escape: u8,
+    /// Level up (CR 702.87): level counters are its `Object::kind_counters` (the level-up ability
+    /// is an activated `Effect::KindCounterSelf(1)` at sorcery speed). Its level tiers' base P/T as
+    /// (level needed, power, toughness); a 0 level is no tier (Joraga Treespeaker: 1: 1/2, 5: 1/4).
+    pub level_pt: [(u8, i32, i32); 2],
+    /// Its own `mana` ability works only with at least this many kind counters on it (Joraga
+    /// Treespeaker's "LEVEL 1-4 ... {T}: Add {G}{G}": 1).
+    pub mana_min_kind_counters: u8,
+    /// "[Subtype]s you control have '{T}: Add {G}{G}.'" while this has at least N kind counters
+    /// (Joraga Treespeaker, LEVEL 5+: ("Elf", 5)). One with no mana ability gains it; one whose own
+    /// ability makes only {G} makes {G}{G} instead (a simplification: an Elf with another mana
+    /// ability keeps just its own).
+    pub your_subtype_taps_for_two_green_at: Option<(&'static str, u8)>,
+    /// Spectacle (CR 702.137): `alt_cost` is offered only if an opponent lost life this turn
+    /// (Light Up the Stage: {R}).
+    pub spectacle: bool,
+    /// "If you would lose unspent mana, that mana becomes red instead." (Ozai, the Phoenix King)
+    pub unspent_mana_becomes_red: bool,
+    /// "[This] has flying and indestructible as long as you have N or more unspent mana." (Ozai: 6)
+    pub flying_indestructible_with_unspent_mana: u8,
+    /// "Whenever you tap a permanent for {C}, add an additional {C}." (Forsaken Monument): for a
+    /// permanent whose mana is colorless only.
+    pub colorless_adds_c: bool,
+    /// "This land enters tapped unless you control a legendary green creature." (Argoth, Sanctum of
+    /// Nature)
+    pub enters_tapped_unless_legendary_green_creature: bool,
+    /// "As this land enters, choose a basic land type. This land is the chosen type in addition to
+    /// its other types." (Thran Portal): asked as `Decision::ChooseBasicLandType` however it enters
+    /// (`Game::give_priority`), kept in `Object::chosen_type`; it taps for that type's mana (CR
+    /// 305.6).
+    pub choose_basic_land_type: bool,
+    /// "Spells you cast from exile have convoke." (Hoarding Broodlord; see `Object::from_exile`)
+    pub exile_spells_convoke: bool,
+    /// "Spells you cast cost {1} less to cast for each card your opponents have drawn this turn."
+    /// (Heliod, the Warped Eclipse)
+    pub discount_per_card_opponents_drew: bool,
+    /// Dash (CR 702.109), its cost in `alt_cost`: cast for it, the permanent gains haste and returns
+    /// from the battlefield to its owner's hand at the beginning of the next end step
+    /// (`Game::return_to_hand_at_end`).
+    pub dash: bool,
+    /// With `choose_color`: "Whenever a land's ability causes you to add one or more mana of the
+    /// chosen color, add an additional one mana of that color." (Caged Sun: your lands)
+    pub chosen_color_lands_add: bool,
+    /// With `choose_color`: "Whenever a basic land is tapped for mana of the chosen color, its
+    /// controller adds an additional one mana of that color." (Gauntlet of Power: anyone's)
+    pub chosen_color_basics_add: bool,
+    /// "Whenever a land with the same name as the exiled card is tapped for mana, its controller
+    /// adds one mana of any type that land produced." (Extraplanar Lens: the source's `hideaway`)
+    pub imprinted_name_lands_add_same: bool,
+    /// Its `When::YouActivateNonManaAbility` triggers fire only for abilities of the creature it's
+    /// attached to (Illusionist's Bracers: "Whenever an ability of equipped creature is activated").
+    pub copies_equipped_abilities: bool,
+    /// Madness (CR 702.35): discarded, it's exiled instead and its `When::MadnessExiled` trigger
+    /// lets its owner cast it for this cost (`Effect::MadnessCastWindow`).
+    pub madness: Option<ManaCost>,
+    /// "Protection from spells and from permanents that were cast this turn" (Emrakul, the World
+    /// Anew), in `Game::protected_from`.
+    pub protection_from_spells_and_cast_this_turn: bool,
+    /// Bestow (CR 702.103): cast with `Action::CastAlternative` for `CardDef::alt_cost` (with no
+    /// creature requirement), targeting with `CardDef::overload_spell`'s creature filter. The spell
+    /// and the permanent are then an Aura enchantment, not a creature (`Object::bestowed`), until
+    /// it's unattached (Springheart Nantuko).
+    pub bestow: bool,
+    /// "This creature can't be blocked except by N or more creatures." (Pathrazer of Ulamog: 3);
+    /// menace is 2 (CR 702.111b).
+    pub min_blockers: u8,
+    /// "You may cast colorless spells as though they had flash." (Skittering Cicada)
+    pub colorless_spells_flash: bool,
+    /// With `CardDef::behold`: the subtype beheld when it isn't a Dragon (Lys Alana Dignitary:
+    /// "behold an Elf"). `None`: a Dragon.
+    pub behold_subtype: Option<&'static str>,
+    /// Its `mana` ability: "Activate only if there is a [subtype] card in your graveyard." (Lys
+    /// Alana Dignitary: an Elf)
+    pub mana_only_if_graveyard_subtype: Option<&'static str>,
+    /// "During your turn, you may cast creature spells from among cards you own exiled with this
+    /// creature by removing N counters from among creatures you control in addition to paying their
+    /// other costs." (Dawnhand Dissident: 3; `Game::exiled_with`, as `Effect::ExileCardWithSource`
+    /// records it): `Action::CastFromGraveyardAs(card, DISSIDENT_CAST)`, the counters picked as
+    /// Quilled Greatwurm's (`Pending::RemoveCounters`).
+    pub cast_exiled_creatures_removing_counters: u8,
+    /// Its text depends on the colors spent to cast it (Wistfulness): offered only when mana already
+    /// in the pool pays the whole cost and every mana there is one color (or colorless), so what was
+    /// spent is exact (CR 601.2g-h: chosen while paying). The auto-payer doesn't record which color
+    /// a flexible source made, so it isn't offered there (needs_core: cast choices per color pattern).
+    pub cast_only_from_single_color_pool: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -1570,6 +1746,9 @@ pub enum TriggerDoubler {
     /// time." (Wizard's Staff): the creature it's attached to, and its own granted prowess trigger
     /// while attached (standing in for the creature's).
     EquippedCreature,
+    /// "a colorless spell you control or another colorless permanent you control" (Echoes of
+    /// Eternity).
+    ColorlessSpellOrOtherColorlessPermanent,
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).
@@ -1925,6 +2104,17 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
+            opponents_noncreature_mv_at_most_lands: false,
+            station_creature_at: 0,
+            attached_type_protection: 0,
+            prevents_damage_to_your_attackers: false,
+            creatures_dont_untap: false,
+            controls_enchanted: false,
+            attached_all_creature_types: false,
+            others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 
@@ -2246,6 +2436,17 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
+            opponents_noncreature_mv_at_most_lands: false,
+            station_creature_at: 0,
+            attached_type_protection: 0,
+            prevents_damage_to_your_attackers: false,
+            creatures_dont_untap: false,
+            controls_enchanted: false,
+            attached_all_creature_types: false,
+            others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 
@@ -2567,6 +2768,17 @@ impl CardDef {
             zones: ZonesExt::default(),
             choose_number: None,
             defense: None,
+            modes_once_ever: false,
+            opponents_noncreature_mv_at_most_lands: false,
+            station_creature_at: 0,
+            attached_type_protection: 0,
+            prevents_damage_to_your_attackers: false,
+            creatures_dont_untap: false,
+            controls_enchanted: false,
+            attached_all_creature_types: false,
+            others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 }
@@ -2622,6 +2834,43 @@ pub struct ZonesExt {
     /// `copy_equipment_only` an Equipment only (Masterwork of Ingenuity).
     pub copy_artifact_only: bool,
     pub copy_equipment_only: bool,
+    /// "This spell can't be copied." (See Double): a copy of it is never put on the stack
+    /// (CR 707.10).
+    pub cant_be_copied: bool,
+    /// "Choose one. If an opponent has `n` or more cards in their graveyard, you may choose both
+    /// instead." (See Double: 8): the last mode (both) is offered only then, checked as it's cast.
+    pub last_mode_needs_opponent_graveyard: u8,
+    /// "Spells you control can't be countered." (Chimil, the Inner Sun)
+    pub your_spells_uncounterable: bool,
+    /// "This land is every nonbasic land type." (Planar Nexus, CR 205.3i), a characteristic-defining
+    /// ability (CR 604.3): `has_subtype` is true for each nonbasic land type.
+    pub every_nonbasic_land_type: bool,
+    /// "Metalcraft — {T}: Add {C} for each [subtype] you control. Activate only if you control N or
+    /// more artifacts." (Urza's Workshop: ("Urza's", 3)): while you control N artifacts, one tap makes
+    /// one mana per permanent with the subtype; otherwise its plain `mana`.
+    pub mana_per_subtype_with_artifacts: Option<(&'static str, u8)>,
+    /// "This mana can't be spent to cast a nonartifact spell." (the Powerstone token)
+    pub mana_not_for_nonartifact_spells: bool,
+    /// "You may cast colorless spells and artifact spells as though they had flash." (Liberator,
+    /// Urza's Battlethopter)
+    pub colorless_and_artifact_flash: bool,
+    /// With `ImprintNonartifactNonlandFromHand`: it imprints a colorless card with mana value at
+    /// least this instead (Ugin's Labyrinth: 7).
+    pub imprint_colorless_mv_at_least: u8,
+    /// "{T}: Add {C}. If a card is exiled with this land, add {C}{C} instead." (Ugin's Labyrinth):
+    /// two mana while its imprinted card (`Object::hideaway`) is still in exile.
+    pub mana_two_if_imprinted: bool,
+    /// "If this land would enter, sacrifice two untapped lands instead. If you do, put this land
+    /// onto the battlefield. If you don't, put it into its owner's graveyard." (Scorched Ruins): as it
+    /// is played, `Decision::SacrificeTwoUntappedLands`; without two other untapped lands it goes to
+    /// the graveyard.
+    pub enters_sacrificing_two_untapped_lands: bool,
+    /// A Room (CR 709.5): a split enchantment whose halves are doors. Casting a half puts it onto
+    /// the battlefield with that door unlocked (`Game::room_doors`); a locked door is unlocked as a
+    /// sorcery-speed special action for its mana cost (`Action::Activate(room, ROOM_UNLOCK + door)`).
+    /// The left door's abilities (`CardDef`'s own) apply only while it's unlocked; the right door's
+    /// are "when you unlock this door" triggers (`When::UnlockThisDoor(1)`).
+    pub room: bool,
 }
 
 impl Keywords {

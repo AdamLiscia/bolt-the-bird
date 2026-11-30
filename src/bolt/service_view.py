@@ -12,6 +12,7 @@ import bolt_engine as be
 SET = os.environ.get("BOLT_SET", "FDN").upper()
 _NAMES = be.card_names() if SET == "FDN" else be.card_names(SET)
 COLORS = ("White", "Blue", "Black", "Red", "Green")  # the engine's Mode index for ChooseColor (WUBRG)
+LAND_TYPES = ("Plains", "Island", "Swamp", "Mountain", "Forest")  # the Mode index for ChooseBasicLandType
 SACRIFICE_FOR_MANA = {"Treasure"}  # tokens whose mana ability sacrifices them
 
 
@@ -40,6 +41,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
     if kind == "TargetPlayer":
         return "Target yourself" if a == me else "Target opponent"
     if kind == "TapForMana":
+        if b == 6:  # Liliana of the Dark Realms' emblem on a Swamp
+            return f"Tap {c} for {{B}}{{B}}{{B}}{{B}}"
         sym = "WUBRGC"[b] if 0 <= b <= 5 else "C"
         verb = "Sacrifice" if c in SACRIFICE_FOR_MANA else "Tap"
         return f"{verb} {c} for {{{sym}}}"
@@ -56,6 +59,10 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c.split(' // ', 1)[1]}"
     if kind == "CastFromGraveyardAs" and n == 5:  # KARADOR_CAST: Karador's once-each-turn creature
         return f"Cast {c} from your graveyard (Karador)"
+    if kind == "CastFromGraveyardAs" and n == 6:  # YAWGMOTH_CAST: Yawgmoth's Will's permission
+        return f"Cast {c} from your graveyard (Yawgmoth's Will)"
+    if kind == "CastFromGraveyardAs" and n == 7:  # DISSIDENT_CAST: from exile, removing counters
+        return f"Cast {c} from exile (Dawnhand Dissident, removing three counters)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",
@@ -154,11 +161,21 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "PayAnyAmountForTokens":
             return f"Pay {value} mana ({value} Squirrels)" if value else "Pay nothing"
         return None
+    kinds = ("+1/+1", "-1/-1", "stun", "incubation", "soul", "revival", "fellowship", "bait")
+    kinds += ("quest", "its own kind of", "slime", "time", "shield", "loyalty", "lore")
     if d in ("ChooseCounterKind", "MoveCounterKind") and kind == "Mode":
-        kinds = ("+1/+1", "-1/-1", "stun", "incubation", "soul", "revival", "fellowship", "bait")
-        kinds += ("quest", "its own kind of", "slime", "time", "shield", "loyalty", "lore")
         verb = "Another" if d == "ChooseCounterKind" else "Move a"
         return f"{verb} {kinds[value]} counter" if 0 <= value < len(kinds) else None
+    if d == "LandFromHandElseDraw" and kind == "No":
+        return "Don't put a land: draw a card"
+
+    if d == "RemoveCountersForCast" and kind == "Mode":
+        opts = dec.get("options", [])
+        if not 0 <= value < len(opts):
+            return None
+        (_, cid), k = opts[value]
+        what = kinds[k] if 0 <= k < len(kinds) else "a"
+        return f"Remove a {what} counter from {name(cid)} (to cast {card})"
     if d == "AdNauseamAgain" and kind in ("Yes", "No"):
         return "Reveal another card (Ad Nauseam)" if kind == "Yes" else "Stop (Ad Nauseam)"
     if d == "Proliferate":
@@ -173,8 +190,12 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"It counts as {COLORS[value]} (Sanar)"
         if d == "ChooseColor" and 0 <= value < 5:
             return f"{src}: choose {COLORS[value]}"
+        if d == "ChooseBasicLandType" and 0 <= value < 5:
+            return f"{src}: choose {LAND_TYPES[value]}"
         if d == "ChooseCreatureType" and 0 <= value < len(dec.get("options", [])):
             return f"{src}: choose {dec['options'][value]}"
+        if d == "ReanimateAllOfType" and 0 <= value < len(dec.get("options", [])):
+            return f"Return all {dec['options'][value]} creature cards from your graveyard"
         if d == "KindredSummonsType" and 0 <= value < len(dec.get("options", [])):
             return f"Kindred Summons: choose {dec['options'][value]}"
         if d == "ChooseDamageRoll" and value in (0, 1) and len(dec.get("rolls", [])) == 2:
@@ -186,14 +207,25 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"Play it as {face}"
         if d == "ManaOfOneColor" and 0 <= value < 5:
             return f"Add {dec.get('n', 1)} {COLORS[value].lower()} mana"
+        if d == "ManaOfOneColorForBigSpells" and 0 <= value < 5:
+            return f"Add {dec.get('n', 1)} {COLORS[value].lower()} mana (only for spells with mana value {dec.get('min_mv', 4)}+)"
         if d == "ProtectionColor" and 0 <= value < 5:
             return f"Protection from {COLORS[value].lower()}"
+        if d == "ProtectionColorOrColorless" and 0 <= value < 6:
+            return "Protection from " + (COLORS[value].lower() if value < 5 else "colorless")
         if d == "ChooseCardType" and 0 <= value < 7:
             kinds = ("artifacts", "creatures", "enchantments", "instants", "lands", "planeswalkers", "sorceries")
             return f"{src or 'It'}: protection from {kinds[value]}"
         if d == "ProtectionCardType" and 0 <= value < 7:
             kinds = ("artifacts", "creatures", "enchantments", "instants", "lands", "planeswalkers", "sorceries")
             return f"Protection from {kinds[value]}"
+        if d == "ChooseEnterMode" and src == "Saskia the Unyielding" and value in (0, 1):
+            return "Saskia: choose " + ("your opponent" if value == 0 else "yourself")
+
+        if d == "PumpOrShrink" and value in (0, 1):
+            sign = "+" if value == 0 else "\u2212"
+            n = dec.get("n", "X")
+            return f"{card or 'It'} gets {sign}{n}/{sign}{n} until end of turn"
         if d == "Riot" and value in (0, 1):
             return f"{card or 'It'}: riot, " + ("a +1/+1 counter" if value == 0 else "haste")
         if d == "TargetToSource":
@@ -209,6 +241,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"Sacrifice {card_name} (gain life and draw equal to its power)"
     if kind == "Pick" and d == "ReturnLandOrSacrifice":
         return f"Return {card_name} to your hand"
+    if kind == "No" and d == "ExileYoursUntilLeaves":
+        return "Exile no more permanents"
+    if kind == "No" and d == "UntapLandsUpTo":
+        return "Untap no more lands"
     if kind == "No" and d == "ReturnLandOrSacrifice":
         return f"Sacrifice {src} instead" if src else "Sacrifice it instead"
     if kind == "Pick":
@@ -222,11 +258,17 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ConniveDiscard": "Discard (connive):"}.get(d)
         verb = verb or {"LandOrCreatureFromHandTapped": "Put onto the battlefield tapped:"}.get(d)
         verb = verb or {"ExiledWithToGraveyard": "Put into its owner's graveyard:"}.get(d)
+        verb = verb or {"ExiledWithToBattlefieldFinality": "Put onto the battlefield (finality, haste):"}.get(d)
         verb = verb or {"VowCreature": "Put a vow counter on (sacrifice the rest):", "DiscardOrLoseLife": "Discard"}.get(d)  # fmt: skip
         verb = verb or {"SacrificeOfType": "Sacrifice", "RevealedCreatureOnto": "Put onto the battlefield:"}.get(d)  # fmt: skip
         verb = verb or {"SacrificeAnotherPermanent": "Sacrifice", "TakeMilledCard": "Put into your hand:"}.get(d)
         verb = verb or {"ReturnSharingType": "Return to its owner's hand:", "ExileOwnPermanent": "Exile"}.get(d)
         verb = verb or {"UntapOwnCreature": "Untap"}.get(d)
+        verb = verb or {"LandFromHandElseDraw": "Put onto the battlefield (or draw):"}.get(d)
+
+        verb = verb or {"UntapOwnCreature": "Untap", "UntapLandsUpTo": "Untap"}.get(d)
+        verb = verb or {"ChooseTwoCreatures": "Choose (Spry and Mighty):"}.get(d)
+        verb = verb or {"ExileYoursUntilLeaves": "Exile (until it leaves the battlefield):"}.get(d)
         verb = verb or {"PutFromOpponentsTop": "Put onto the battlefield under your control:"}.get(d)
         verb = verb or {"ExileUntilYourNextUpkeep": "Exile until your next upkeep:"}.get(d)
         verb = verb or {"CastFromGraveyardThisTurn": "You may cast this turn (then exile it):"}.get(d)
@@ -236,17 +278,29 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SacrificeNontokenCreatureEach": "Sacrifice"}.get(d)
         verb = verb or {"SacrificeNontokenCreatureOrPlaneswalker": "Sacrifice"}.get(d)
         verb = verb or {"VividExile": "Exile (you may cast it this turn):"}.get(d)
+        verb = verb or {"EscapeExile": "Exile (for its escape cost):"}.get(d)
+        verb = verb or {"DiscardCardsForCost": "Discard (for its cost):"}.get(d)
         verb = verb or {"SacrificeNontokenArtifact": "Sacrifice", "ExileThreeForFood": "Exile (three for a Food):"}.get(d)  # fmt: skip
         verb = verb or {"SylvanPick": "Choose (pay 4 life or put it back):"}.get(d)
         verb = verb or {"CrewTap": "Also tap (to crew or saddle):"}.get(d)
         verb = verb or {"Dredge": "Dredge instead of drawing:"}.get(d)
         verb = verb or {"GemstoneCaverns": "Exile from your hand:"}.get(d)
         verb = verb or {"SacrificeSaddler": "Sacrifice (it saddled the Mount):"}.get(d)
+        verb = verb or {"ChooseCreatureForTrigger": f"{src or 'It'}: choose"}.get(d)
+        verb = verb or {"CopyOneFromGraveyardBatch": "Create a token copy of"}.get(d)
         verb = verb or {"GitrogLandPick": "Put onto the battlefield tapped:"}.get(d)
         verb = verb or {"RemoveCountersFromOthers": "Remove a counter from"}.get(d)
         verb = verb or {"ImprintNonartifactNonland": "Exile (imprint):", "DiscardLandOrGraveyard": "Discard (it stays):"}.get(d)  # fmt: skip
         verb = verb or {"SacrificeCreaturesForCost": "Sacrifice (for the cost):"}.get(d)
         verb = verb or {"TapNamedForCost": "Tap (for the cost):"}.get(d)
+        verb = verb or {"SacrificeLandToCopy": "Sacrifice (and copy the spell):"}.get(d)
+        verb = verb or {"ExhumePick": "Put onto the battlefield:"}.get(d)
+        verb = verb or {"SacrificeNontokenEnchantment": "Sacrifice"}.get(d)
+        if d == "KeepOne":
+            verb = "Keep (the rest return to hand):" if dec.get("bounce") else "Keep (sacrifice the rest):"
+        verb = verb or {"SearchDifferentNames": "Find (a different name):"}.get(d)
+        if d == "SplitFoundCards":
+            verb = "Put into their hand:" if dec.get("to_hand") else "Put into their graveyard:"
         if d == "IterationPick":
             verb = "Put into your hand:" if dec.get("to_hand") else "Put on the bottom:"
         verb = verb or {"ChooseRingBearer": "Choose as your Ring-bearer:"}.get(d)
@@ -258,6 +312,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"PermanentFromHandMvAtMost": "Put onto the battlefield:"}.get(d)
         verb = verb or {"ExileCardFromHand": "Exile from your hand:"}.get(d)
         verb = verb or {"SacrificeLands": "Sacrifice"}.get(d)
+        verb = verb or {"SacrificeTwoUntappedLands": "Sacrifice (for Scorched Ruins):"}.get(d)
+        verb = verb or {"ExploreVastlands": "Reveal and put into your hand:"}.get(d)
         verb = verb or {"SacrificeLandsDraw": "Sacrifice (draw a card)"}.get(d)
         verb = verb or {"SacrificeGreatestMv": "Sacrifice"}.get(d)
         verb = verb or {"EachSacrificesCreatureOrPlaneswalker": "Sacrifice"}.get(d)
@@ -293,6 +349,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "Tuck": (f"Put {subject} on top of your library", f"Put {subject} on the bottom"),
         "May": (f"{src}: yes", f"{src}: no"),
         "MayPay": (f"Pay {dec.get('cost', '')} ({src})", "Don't pay"),
+        "MayPayCopyAttachedElseToken": (
+            f"Pay {dec.get('cost', '')}: copy {subject}",
+            "Don't pay (create a 1/1 Insect)",
+        ),
         "PayOrLoseGame": (
             f"Pay {dec.get('cost', '')} ({src})" if src else f"Pay {dec.get('cost', '')}",
             "Don't pay (you lose the game)",
@@ -376,6 +436,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["ReturnSharingType"] = "Return nothing"
     d3_no["ReanimateTotalManaValue"] = "Done choosing"
     d3_no["ExileThreeForFood"] = "Don't exile (no more Food)"
+    d3_no["SacrificeLandToCopy"] = "Don't sacrifice (no copy)"
+    d3_no["SearchDifferentNames"] = "Done searching"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:
@@ -395,7 +457,9 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "GenesisPick": "Done choosing", "EnterAsCopy": "Don't copy anything",
                 "MaySacrificeLand": "Don't sacrifice", "MaySacrificeArtifactOrCreature": "Don't sacrifice",
                 "NameCardInLibrary": "Name a card that isn't in your library",
-                "VividExile": "Exile nothing more (shuffle)"}.get(d)  # fmt: skip
+                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it",
+                "ExploreVastlands": "Take nothing more (the rest go to the bottom)",
+                "RemoveCountersForCast": "Don't cast it"}.get(d)  # fmt: skip
     return None
 
 
@@ -440,7 +504,7 @@ def actions(obs: dict, me: int) -> list[dict]:
         if kind == "TargetPlayer":
             act["player"] = a
         elif kind == "TapForMana":
-            act["color"] = "WUBRGC"[b] if 0 <= b <= 5 else "C"
+            act["color"] = "WUBRGC"[b] if 0 <= b <= 5 else "B" if b == 6 else "C"
         elif kind in ("Mode", "Amount"):
             act["number"] = a
         elif kind == "ActivateX":

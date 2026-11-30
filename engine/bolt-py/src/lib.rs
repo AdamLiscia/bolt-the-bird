@@ -608,6 +608,11 @@ impl Game {
                     }
                     D::ParadigmCast { card, .. } => e.set_item("card", one(*card))?,
                     D::MayPay { cost } => e.set_item("cost", cost_text(cost))?,
+                    // Springheart Nantuko: the cost, and the creature a token would copy.
+                    D::MayPayCopyAttachedElseToken { cost, creature, .. } => {
+                        e.set_item("cost", cost_text(cost))?;
+                        e.set_item("card", one(*creature))?;
+                    }
                     D::PayOrLoseGame { cost } => e.set_item("cost", cost_text(cost))?,
                     D::PayXDrawX { max } => e.set_item("max", *max)?,
                     D::PayXDamage { max, .. } => e.set_item("max", *max)?,
@@ -649,6 +654,17 @@ impl Game {
                         e.set_item("life", if life > 0 { life } else { 2 })?;
                     }
                     D::DiscardLandOrGraveyard { card } => e.set_item("card", one(*card))?,
+                    D::RemoveCountersForCast {
+                        card,
+                        options,
+                        chosen,
+                        need,
+                    } => {
+                        e.set_item("card", one(*card))?;
+                        let opts: Vec<((i64, i64), u8)> = options.iter().map(|&(c, k)| (one(c), k)).collect();
+                        e.set_item("options", opts)?;
+                        e.set_item("left", *need as usize - chosen.len())?;
+                    }
                     D::ManaOfOneColor { n, .. } => e.set_item("n", *n)?,
                     D::UpkeepAddManaOrSacrifice { source, n, .. } => {
                         e.set_item("card", one(*source))?;

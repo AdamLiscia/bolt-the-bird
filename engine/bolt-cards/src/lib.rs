@@ -126,6 +126,10 @@ pub struct Oracle {
     /// The back face of a transforming double-faced card (CR 712).
     #[serde(default)]
     pub back: Option<BackFace>,
+    /// Scryfall's layout ("modal_dfc", "transform", ...): a modal double-faced card's back face
+    /// has its own mana cost (CR 712.11b); a transforming card's back has none (CR 712.8e).
+    #[serde(default)]
+    pub layout: String,
     /// A split card's right half (CR 709); the front fields are its left half.
     #[serde(default)]
     pub split: Option<OmenFace>,
@@ -584,6 +588,17 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         your_nontoken_creatures_are_forest_lands: false,
         attached_colors_become: None,
         defense: None,
+        modes_once_ever: false,
+        opponents_noncreature_mv_at_most_lands: false,
+        station_creature_at: 0,
+        attached_type_protection: 0,
+        prevents_damage_to_your_attackers: false,
+        creatures_dont_untap: false,
+        controls_enchanted: false,
+        attached_all_creature_types: false,
+        others_hexproof_from_own_colors: false,
+        copy_adds_changeling: false,
+        creature_type_choices: &[],
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;
@@ -619,9 +634,19 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
             omen: None,
             back: None,
             split: None,
+            layout: String::new(),
         };
         let (mut back, _) = definition(&face, tokens);
-        back.cost = ManaCost::default();
+        // A modal DFC's back is cast for its own mana cost (CR 712.11b: Tergrid's Lantern {3}{B});
+        // a transforming card's back is never cast and has no mana cost (CR 712.8e).
+        // A transforming card's back face has no mana cost, and its mana value is the front face's
+        // (CR 712.8e): the back carries the front's cost so every mana-value check reads it right.
+        // It's never cast (`modal_back` is false), so the cost is never paid.
+        back.cost = match (o.layout.as_str(), b.mana_cost.as_deref()) {
+            ("modal_dfc", Some(c)) if !c.is_empty() => ManaCost::parse(c).unwrap_or_default(),
+            ("modal_dfc", _) => ManaCost::default(),
+            _ => def.cost,
+        };
         back.color_identity = def.color_identity;
         def.back = Some(Box::new(back));
         rest.extend(

@@ -655,10 +655,33 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
-        // 138: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
-        token("Placeholder 138", "Placeholder", 0, 0, Keywords::NONE),
-        // 139: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
-        token("Placeholder 139", "Placeholder", 0, 0, Keywords::NONE),
+        // 138, lane d2: Rise of the Dread Marn's "2/2 black Zombie Berserker creature tokens".
+        black(token(
+            "Zombie Berserker",
+            "Zombie Berserker",
+            2,
+            2,
+            Keywords::NONE,
+        )),
+        {
+            // 139, lane d1: Pink Horror's "2/2 blue and red Demon Horror creature tokens named Blue
+            // Horror with 'Whenever you cast an instant or sorcery spell, this token deals 1 damage
+            // to any target.'"
+            let mut t = token("Blue Horror", "Demon Horror", 2, 2, Keywords::NONE);
+            t.colors = [false, true, false, true, false];
+            let ping = Effect::Damage {
+                amount: 1,
+                kicked: None,
+                to: Recipient::Target(0),
+            };
+            on(
+                &mut t,
+                When::YouCastInstantOrSorcery,
+                vec![Filter::ANY],
+                vec![ping],
+            );
+            t
+        },
         // 140: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
         token("Placeholder 140", "Placeholder", 0, 0, Keywords::NONE),
         // 141: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
@@ -682,6 +705,19 @@ pub fn token_defs() -> Vec<CardDef> {
             let mut t = token("Spirit", "Spirit", 1, 1, Keywords::FLYING);
             t.colors = [true, false, true, false, false];
             t
+        },
+        // 150, lane C: living weapon's "0/0 black Phyrexian Germ creature token" (Kaldra Compleat).
+        black(token("Phyrexian Germ", "Phyrexian Germ", 0, 0, Keywords::NONE)),
+        // 151, lane C: a Powerstone, "{T}: Add {C}. This mana can't be spent to cast a nonartifact
+        // spell." (Cityscape Leveler)
+        {
+            let mut d = artifact_token("Powerstone");
+            d.mana = Some(ManaSource {
+                colorless: true,
+                ..ManaSource::default()
+            });
+            d.zones.mana_not_for_nonartifact_spells = true;
+            d
         },
     ]
 }
@@ -966,10 +1002,11 @@ pub struct Tokens {
     pub rat_cant_block: usize,
     /// 137, lane d2: Spawning Pit's 2/2 colorless Spawn artifact creature.
     pub spawn_artifact_2: usize,
-    /// 138: the desktop lanes' block, a placeholder until it lands on tarkir.
-    pub placeholder_138: usize,
-    /// 139: the desktop lanes' block, a placeholder until it lands on tarkir.
-    pub placeholder_139: usize,
+    /// 138, lane d2: Rise of the Dread Marn's 2/2 black Zombie Berserker.
+    pub zombie_berserker: usize,
+    /// 139, lane d1: Pink Horror's Blue Horror, a 2/2 blue and red Demon Horror that pings any
+    /// target whenever you cast an instant or sorcery spell.
+    pub blue_horror: usize,
     /// 140: the desktop lanes' block, a placeholder until it lands on tarkir.
     pub placeholder_140: usize,
     /// 141: the desktop lanes' block, a placeholder until it lands on tarkir.
@@ -990,6 +1027,10 @@ pub struct Tokens {
     pub dinosaur_3_1_red: usize,
     /// 149, lane B: Kaya's Guile's 1/1 white and black Spirit with flying.
     pub spirit_wb: usize,
+    /// 150, lane C: living weapon's 0/0 black Phyrexian Germ.
+    pub germ: usize,
+    /// 151, lane C: a Powerstone ({C}, not for nonartifact spells).
+    pub powerstone: usize,
 }
 
 impl Tokens {
@@ -1133,8 +1174,8 @@ impl Tokens {
             wurm_6: base + 135,
             rat_cant_block: base + 136,
             spawn_artifact_2: base + 137,
-            placeholder_138: base + 138,
-            placeholder_139: base + 139,
+            zombie_berserker: base + 138,
+            blue_horror: base + 139,
             placeholder_140: base + 140,
             placeholder_141: base + 141,
             placeholder_142: base + 142,
@@ -1145,6 +1186,8 @@ impl Tokens {
             placeholder_147: base + 147,
             dinosaur_3_1_red: base + 148,
             spirit_wb: base + 149,
+            germ: base + 150,
+            powerstone: base + 151,
         }
     }
 }
