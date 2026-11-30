@@ -7479,3 +7479,27 @@ fn removing_counters_that_were_paying_for_the_cast_refuses_it_and_removes_nothin
     assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
     assert_eq!((g.obj(joraga).kind_counters, g.obj(hoof).counters), (1, 0));
 }
+
+#[test]
+fn mana_floated_before_the_cast_still_pays_after_its_source_loses_the_counter() {
+    // Manual mana: Joraga Treespeaker tapped for {G}{G} first (CR 601.2g order), then its level
+    // counter removed for Quilled Greatwurm's cost; the floating mana still pays.
+    let mut g = game(&["Forest"; 4]);
+    let wurm = g.add_card(0, cid("Quilled Greatwurm"), Zone::Graveyard);
+    let joraga = put(&mut g, 0, "Joraga Treespeaker");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    g.objects[joraga.0 as usize].kind_counters = 1;
+    g.objects[hoof.0 as usize].counters = 6;
+    g.manual_mana[0] = true;
+    act(&mut g, Action::TapForMana(joraga, 4));
+    assert_eq!(g.players[0].pool.len(), 2, "{{G}}{{G}} floating");
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    remove_counter(&mut g, joraga, 9);
+    for _ in 0..5 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield, "cast");
+    assert_eq!((g.obj(joraga).kind_counters, g.obj(hoof).counters), (0, 1));
+    assert!(g.players[0].pool.is_empty(), "the floating mana paid");
+}
