@@ -169,7 +169,6 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     if d == "LandFromHandElseDraw" and kind == "No":
         return "Don't put a land: draw a card"
 
-
     if d == "RemoveCountersForCast" and kind == "Mode":
         opts = dec.get("options", [])
         if not 0 <= value < len(opts):
@@ -223,7 +222,6 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "ChooseEnterMode" and src == "Saskia the Unyielding" and value in (0, 1):
             return "Saskia: choose " + ("your opponent" if value == 0 else "yourself")
 
-
         if d == "PumpOrShrink" and value in (0, 1):
             sign = "+" if value == 0 else "\u2212"
             n = dec.get("n", "X")
@@ -267,7 +265,6 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ReturnSharingType": "Return to its owner's hand:", "ExileOwnPermanent": "Exile"}.get(d)
         verb = verb or {"UntapOwnCreature": "Untap"}.get(d)
         verb = verb or {"LandFromHandElseDraw": "Put onto the battlefield (or draw):"}.get(d)
-
 
         verb = verb or {"UntapOwnCreature": "Untap", "UntapLandsUpTo": "Untap"}.get(d)
         verb = verb or {"ChooseTwoCreatures": "Choose (Spry and Mighty):"}.get(d)
