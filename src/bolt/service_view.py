@@ -59,6 +59,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c} from your graveyard (Karador)"
     if kind == "CastFromGraveyardAs" and n == 6:  # YAWGMOTH_CAST: Yawgmoth's Will's permission
         return f"Cast {c} from your graveyard (Yawgmoth's Will)"
+    if kind == "CastFromGraveyardAs" and n == 7:  # DISSIDENT_CAST: from exile, removing counters
+        return f"Cast {c} from exile (Dawnhand Dissident, removing three counters)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",
@@ -157,13 +159,22 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "PayAnyAmountForTokens":
             return f"Pay {value} mana ({value} Squirrels)" if value else "Pay nothing"
         return None
+    kinds = ("+1/+1", "-1/-1", "stun", "incubation", "soul", "revival", "fellowship", "bait")
+    kinds += ("quest", "its own kind of", "slime", "time", "shield", "loyalty", "lore")
     if d in ("ChooseCounterKind", "MoveCounterKind") and kind == "Mode":
-        kinds = ("+1/+1", "-1/-1", "stun", "incubation", "soul", "revival", "fellowship", "bait")
-        kinds += ("quest", "its own kind of", "slime", "time", "shield", "loyalty", "lore")
         verb = "Another" if d == "ChooseCounterKind" else "Move a"
         return f"{verb} {kinds[value]} counter" if 0 <= value < len(kinds) else None
     if d == "LandFromHandElseDraw" and kind == "No":
         return "Don't put a land: draw a card"
+
+
+    if d == "RemoveCountersForCast" and kind == "Mode":
+        opts = dec.get("options", [])
+        if not 0 <= value < len(opts):
+            return None
+        (_, cid), k = opts[value]
+        what = kinds[k] if 0 <= k < len(kinds) else "a"
+        return f"Remove a {what} counter from {name(cid)} (to cast {card})"
     if d == "AdNauseamAgain" and kind in ("Yes", "No"):
         return "Reveal another card (Ad Nauseam)" if kind == "Yes" else "Stop (Ad Nauseam)"
     if d == "Proliferate":
@@ -433,6 +444,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
 
                 "VividExile": "Exile nothing more (shuffle)",
                 "ExploreVastlands": "Take nothing more (the rest go to the bottom)"}.get(d)  # fmt: skip
+
+
+                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it",
+                "RemoveCountersForCast": "Don't cast it"}.get(d)  # fmt: skip
     return None
 
 

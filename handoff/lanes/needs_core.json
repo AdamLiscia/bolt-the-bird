@@ -8630,6 +8630,22 @@
    "lane": "mac-c",
    "theme": "objects_zones",
    "owner": "mac-c"
+  },
+  {
+   "card": "Wistfulness",
+   "deck": "Muldrotha, the Gravetide (Adam)",
+   "missing": "[d1 batch 72 fix: scripted, castable only when single-color mana already in the pool pays the whole cost (manual mana), so the {G}{G}/{U}{U} spent is exact (CR 601.2g-h). Needs core: the automatic payer should offer each color pattern it can produce as its own cast choice (cast paying {G}{G} / {U}{U}) and record the colors it made; until then Wistfulness isn't offered under the auto-payer]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Quilled Greatwurm",
+   "deck": "Muldrotha, the Gravetide (Adam); also Dawnhand Dissident",
+   "missing": "[d1 batch 72 fix: counter-removal cost paid before mana abilities: a source that loses its ability by the removal can't help pay (CR 601.2g order: mana abilities are activated before costs are paid, 601.2h). The automatic payer removes the counters first, then pays, so a line like tapping Joraga Treespeaker for {G}{G} and then removing its level counter is refused (under-offered, never misplayed; the removal is tried on a copy and nothing is removed). Under manual mana it already works: tap Joraga first, the {G}{G} floats, then remove its counter and the pool pays (test mana_floated_before_the_cast_still_pays_after_its_source_loses_the_counter)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
   }
  ]
 }

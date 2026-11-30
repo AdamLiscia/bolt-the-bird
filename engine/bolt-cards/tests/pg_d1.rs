@@ -7110,3 +7110,396 @@ fn prismatic_undercurrents_fetches_a_basic_per_color_and_gives_an_extra_land_dro
         "an additional land"
     );
 }
+
+#[test]
+fn lys_alana_dignitary_beholds_an_elf_or_costs_two_more() {
+    let untapped = |g: &Game| {
+        g.permanents(0)
+            .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+            .count()
+    };
+    let mut g = table();
+    let c = hand(&mut g, 0, "Lys Alana Dignitary");
+    hand(&mut g, 0, "Boulderborn Dragon"); // a Dragon isn't an Elf
+    assert!(
+        !g.legal_actions().contains(&Action::CastKicked(c)),
+        "no Elf to behold"
+    );
+    let before = untapped(&g);
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!(before - untapped(&g), 4, "{{1}}{{G}} plus {{2}}");
+
+    let c2 = hand(&mut g, 0, "Lys Alana Dignitary");
+    let elf = hand(&mut g, 0, "Fyndhorn Elves"); // an Elf card to reveal
+    let before = untapped(&g);
+    play(&mut g, c2, true, &[], &[]);
+    assert_eq!(g.obj(c2).zone, Zone::Battlefield);
+    assert_eq!(before - untapped(&g), 2, "beheld: just {{1}}{{G}}");
+    assert_eq!(g.obj(elf).zone, Zone::Hand, "revealed, not spent");
+}
+
+#[test]
+fn lys_alana_dignitary_taps_for_two_green_only_with_an_elf_card_in_your_graveyard() {
+    let mut g = table();
+    let d = put(&mut g, 0, "Lys Alana Dignitary");
+    assert!(
+        g.mana_sources(0).iter().all(|(x, _)| *x != d),
+        "no Elf card in the graveyard"
+    );
+    g.add_card(1, cid("Fyndhorn Elves"), Zone::Graveyard);
+    assert!(
+        g.mana_sources(0).iter().all(|(x, _)| *x != d),
+        "the opponent's graveyard doesn't count"
+    );
+    g.add_card(0, cid("Fyndhorn Elves"), Zone::Graveyard);
+    let from: Vec<_> = g.mana_sources(0).into_iter().filter(|(x, _)| *x == d).collect();
+    assert!(!from.is_empty(), "an Elf card in your graveyard");
+    assert!(from
+        .iter()
+        .all(|(_, m)| m.colors == [false, false, false, false, true]));
+}
+
+/// Resolves everything, targeting `target` and otherwise taking the first legal answer (a discard,
+/// the trigger order).
+fn wistful_resolve(g: &mut Game, target: ObjId) {
+    while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(target)),
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+/// Manual mana: taps each of `lands` for `color` (WUBRG 0-4) into the pool.
+fn tap_into_pool(g: &mut Game, lands: &[(ObjId, u8)]) {
+    g.manual_mana[0] = true;
+    for &(l, color) in lands {
+        act(g, Action::TapForMana(l, color));
+    }
+}
+
+fn lands_named(g: &Game, name: &str) -> Vec<ObjId> {
+    g.permanents(0).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+#[test]
+fn wistfulness_isnt_offered_to_the_auto_payer() {
+    let mut g = game(&["Forest"; 5]);
+    let w = hand(&mut g, 0, "Wistfulness");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::Cast(w)) && !legal.contains(&Action::CastAlternative(w)),
+        "the colors spent wouldn't be recorded"
+    );
+    // A pool with mana of any color in it isn't exact either.
+    let forests = lands_named(&g, "Forest");
+    tap_into_pool(&mut g, &[(forests[0], 4), (forests[1], 4)]);
+    assert!(
+        g.legal_actions().contains(&Action::CastAlternative(w)),
+        "{{G}}{{G}} in the pool: evoke"
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(w)),
+        "the pool doesn't pay {{3}}{{G/U}}{{G/U}}"
+    );
+}
+
+#[test]
+fn wistfulness_cast_with_green_exiles_an_artifact_and_draws_nothing() {
+    let mut g = game(&["Forest"; 5]);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let w = hand(&mut g, 0, "Wistfulness");
+    let n = g.players[0].hand.len();
+    let pool: Vec<(ObjId, u8)> = lands_named(&g, "Forest").into_iter().map(|l| (l, 4)).collect();
+    tap_into_pool(&mut g, &pool);
+    act(&mut g, Action::Cast(w));
+    wistful_resolve(&mut g, ring);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert_eq!(g.obj(w).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].hand.len(), n - 1, "no {{U}}{{U}}: no draw");
+}
+
+#[test]
+fn wistfulness_cast_with_blue_draws_two_and_discards_one() {
+    let mut g = game(&["Island"; 5]);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let w = hand(&mut g, 0, "Wistfulness");
+    let n = g.players[0].hand.len();
+    let pool: Vec<(ObjId, u8)> = lands_named(&g, "Island").into_iter().map(|l| (l, 1)).collect();
+    tap_into_pool(&mut g, &pool);
+    act(&mut g, Action::Cast(w));
+    wistful_resolve(&mut g, ring);
+    assert_eq!(
+        g.obj(ring).zone,
+        Zone::Battlefield,
+        "no {{G}}{{G}}: nothing exiled"
+    );
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2 - 1);
+    assert_eq!(g.players[0].graveyard.len(), 1, "the discard");
+}
+
+#[test]
+fn wistfulness_cast_with_both_gets_both() {
+    let mut g = game(&["Forest", "Forest", "Island", "Island", "Plains"]);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let w = hand(&mut g, 0, "Wistfulness");
+    let n = g.players[0].hand.len();
+    let (f, i, p) = (
+        lands_named(&g, "Forest"),
+        lands_named(&g, "Island"),
+        lands_named(&g, "Plains"),
+    );
+    tap_into_pool(&mut g, &[(f[0], 4), (f[1], 4), (i[0], 1), (i[1], 1), (p[0], 0)]);
+    act(&mut g, Action::Cast(w));
+    wistful_resolve(&mut g, ring);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2 - 1);
+}
+
+#[test]
+fn wistfulness_evoked_with_dual_lands_gets_what_their_mana_was() {
+    for (colors, exiled, drew) in [
+        ([4, 4], true, false),
+        ([1, 1], false, true),
+        ([4, 1], false, false),
+    ] {
+        let mut g = game(&["Hinterland Harbor", "Hinterland Harbor"]);
+        let ring = put(&mut g, 1, "Sol Ring");
+        let w = hand(&mut g, 0, "Wistfulness");
+        let n = g.players[0].hand.len();
+        let duals = lands_named(&g, "Hinterland Harbor");
+        tap_into_pool(&mut g, &[(duals[0], colors[0]), (duals[1], colors[1])]);
+        act(&mut g, Action::CastAlternative(w));
+        wistful_resolve(&mut g, ring);
+        assert_eq!(g.obj(w).zone, Zone::Graveyard, "evoked: sacrificed");
+        assert_eq!(g.obj(ring).zone == Zone::Exile, exiled, "{colors:?}");
+        let expect = if drew { n - 1 + 2 - 1 } else { n - 1 };
+        assert_eq!(g.players[0].hand.len(), expect, "{colors:?}");
+    }
+}
+
+#[test]
+fn wistfulness_reanimated_was_not_cast_and_does_nothing() {
+    let mut g = game(&["Swamp"; 2]);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let w = g.add_card(0, cid("Wistfulness"), Zone::Graveyard);
+    let r = hand(&mut g, 0, "Reanimate");
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Cast(r));
+    act(&mut g, Action::Target(obj(w)));
+    wistful_resolve(&mut g, ring);
+    assert_eq!(g.obj(w).zone, Zone::Battlefield);
+    assert_eq!(
+        g.obj(ring).zone,
+        Zone::Battlefield,
+        "nothing was spent to cast it"
+    );
+    assert_eq!(g.players[0].hand.len(), n - 1);
+}
+#[test]
+fn dawnhand_dissident_blights_a_creature_of_yours_to_surveil() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let theirs = put(&mut g, 1, "Gray Merchant of Asphodel");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::ActivateWith(dis, 0, dis)), "itself");
+    assert!(legal.contains(&Action::ActivateWith(dis, 0, hoof)));
+    assert!(
+        !legal.contains(&Action::ActivateWith(dis, 0, theirs)),
+        "only yours"
+    );
+    let top = g.players[0].library.last().copied();
+    act(&mut g, Action::ActivateWith(dis, 0, hoof));
+    resolve_all(&mut g, &[Action::Yes]); // surveil: into the graveyard
+    assert!(g.obj(dis).tapped);
+    assert_eq!(g.obj(hoof).counters, -1, "a -1/-1 counter");
+    assert_eq!((g.power(hoof), g.toughness(hoof)), (4, 4));
+    assert_eq!(
+        g.players[0].graveyard.last().copied(),
+        top,
+        "surveilled into the graveyard"
+    );
+}
+
+#[test]
+fn dawnhand_dissident_casts_a_creature_it_exiled_by_removing_three_counters() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let other = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    act(&mut g, Action::ActivateWith(dis, 1, hoof)); // blight 2
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Exile);
+    assert_eq!(g.obj(hoof).counters, -2);
+    let cast = Action::CastFromGraveyardAs(elves, bolt_core::game::DISSIDENT_CAST);
+    assert!(!g.legal_actions().contains(&cast), "two counters: not enough");
+    act(&mut g, Action::ActivateWith(other, 0, hoof)); // blight 1
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!(g.obj(hoof).counters, -3);
+    assert!(g.legal_actions().contains(&cast), "three counters to remove");
+    act(&mut g, cast);
+    assert!(
+        matches!(g.pending, Pending::Decide(0)),
+        "the player picks the counters"
+    );
+    for _ in 0..3 {
+        remove_counter(&mut g, hoof, 1); // -1/-1
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield, "cast from exile");
+    assert_eq!(g.obj(hoof).counters, 0, "the -1/-1 counters removed");
+}
+
+#[test]
+fn dawnhand_dissident_only_casts_cards_you_own_that_it_exiled() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let other = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let theirs = g.add_card(1, cid("Llanowar Elves"), Zone::Graveyard);
+    let mine = g.add_card(0, cid("Llanowar Elves"), Zone::Exile); // not exiled with it
+    act(&mut g, Action::ActivateWith(dis, 1, hoof));
+    act(&mut g, Action::Target(obj(theirs)));
+    resolve_all(&mut g, &[]);
+    act(&mut g, Action::ActivateWith(other, 0, hoof));
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!((g.obj(theirs).zone, g.obj(hoof).counters), (Zone::Exile, -3));
+    let legal = g.legal_actions();
+    assert!(
+        !legal
+            .iter()
+            .any(|a| matches!(a, Action::CastFromGraveyardAs(c, _) if *c == theirs || *c == mine)),
+        "the opponent's card, and a card it didn't exile"
+    );
+}
+
+/// Answers `Decision::RemoveCountersForCast` with one counter of kind `k` off `c`.
+fn remove_counter(g: &mut Game, c: ObjId, k: u8) {
+    let Some(bolt_core::Decision::RemoveCountersForCast { options, .. }) = &g.decision else {
+        panic!("not removing counters: {:?}", g.decision);
+    };
+    let i = options.iter().position(|&o| o == (c, k)).expect("that counter");
+    act(g, Action::Mode(i as u8));
+}
+
+#[test]
+fn dawnhand_dissident_lets_the_player_pick_which_counters_from_which_creatures() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let merchant = put(&mut g, 0, "Gray Merchant of Asphodel");
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    act(&mut g, Action::ActivateWith(dis, 1, hoof)); // blight 2: two -1/-1 counters
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[]);
+    g.objects[merchant.0 as usize].counters = 2; // two +1/+1 counters
+    let cast = Action::CastFromGraveyardAs(elves, bolt_core::game::DISSIDENT_CAST);
+    act(&mut g, cast);
+    let Some(bolt_core::Decision::RemoveCountersForCast { options, .. }) = g.decision.clone() else {
+        panic!("asked");
+    };
+    assert!(
+        options.contains(&(hoof, 1)) && options.contains(&(merchant, 0)),
+        "{options:?}"
+    );
+    remove_counter(&mut g, hoof, 1);
+    remove_counter(&mut g, merchant, 0);
+    remove_counter(&mut g, hoof, 1);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    assert_eq!(
+        (g.obj(hoof).counters, g.obj(merchant).counters),
+        (0, 1),
+        "the ones picked"
+    );
+}
+
+#[test]
+fn dawnhand_dissident_cancelling_the_counter_removal_removes_nothing() {
+    let mut g = table();
+    let dis = put(&mut g, 0, "Dawnhand Dissident");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    let merchant = put(&mut g, 0, "Gray Merchant of Asphodel");
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    act(&mut g, Action::ActivateWith(dis, 1, hoof));
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[]);
+    g.objects[merchant.0 as usize].counters = 2;
+    act(
+        &mut g,
+        Action::CastFromGraveyardAs(elves, bolt_core::game::DISSIDENT_CAST),
+    );
+    remove_counter(&mut g, hoof, 1);
+    remove_counter(&mut g, merchant, 0);
+    act(&mut g, Action::No);
+    assert!(matches!(g.pending, Pending::Priority(0)));
+    assert_eq!(g.obj(elves).zone, Zone::Exile, "not cast");
+    assert_eq!(
+        (g.obj(hoof).counters, g.obj(merchant).counters),
+        (-2, 2),
+        "nothing removed"
+    );
+}
+
+#[test]
+fn removing_counters_that_were_paying_for_the_cast_refuses_it_and_removes_nothing() {
+    // Quilled Greatwurm ({4}{G}{G}): four Forests plus Joraga Treespeaker's {G}{G} at level 1.
+    let mut g = game(&["Forest"; 4]);
+    let wurm = g.add_card(0, cid("Quilled Greatwurm"), Zone::Graveyard);
+    let joraga = put(&mut g, 0, "Joraga Treespeaker");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    g.objects[joraga.0 as usize].kind_counters = 1; // level 1: {T}: Add {G}{G}
+    g.objects[hoof.0 as usize].counters = 6;
+    assert!(g.legal_actions().contains(&Action::CastFromGraveyard(wurm)));
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    remove_counter(&mut g, joraga, 9); // its level counter: no more {G}{G}
+    for _ in 0..5 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    assert!(matches!(g.pending, Pending::Priority(0)), "refused");
+    assert_eq!(g.obj(wurm).zone, Zone::Graveyard, "not cast");
+    assert_eq!(
+        (g.obj(joraga).kind_counters, g.obj(hoof).counters),
+        (1, 6),
+        "nothing removed"
+    );
+    assert!(g.items.is_empty());
+    // The Behemoth's six instead: cast.
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    for _ in 0..6 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+    assert_eq!((g.obj(joraga).kind_counters, g.obj(hoof).counters), (1, 0));
+}
+
+#[test]
+fn mana_floated_before_the_cast_still_pays_after_its_source_loses_the_counter() {
+    // Manual mana: Joraga Treespeaker tapped for {G}{G} first (CR 601.2g order), then its level
+    // counter removed for Quilled Greatwurm's cost; the floating mana still pays.
+    let mut g = game(&["Forest"; 4]);
+    let wurm = g.add_card(0, cid("Quilled Greatwurm"), Zone::Graveyard);
+    let joraga = put(&mut g, 0, "Joraga Treespeaker");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    g.objects[joraga.0 as usize].kind_counters = 1;
+    g.objects[hoof.0 as usize].counters = 6;
+    g.manual_mana[0] = true;
+    act(&mut g, Action::TapForMana(joraga, 4));
+    assert_eq!(g.players[0].pool.len(), 2, "{{G}}{{G}} floating");
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    remove_counter(&mut g, joraga, 9);
+    for _ in 0..5 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield, "cast");
+    assert_eq!((g.obj(joraga).kind_counters, g.obj(hoof).counters), (0, 1));
+    assert!(g.players[0].pool.is_empty(), "the floating mana paid");
+}

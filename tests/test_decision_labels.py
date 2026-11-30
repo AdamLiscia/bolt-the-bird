@@ -275,6 +275,8 @@ def test_karadors_graveyard_cast_is_named():
     assert muldrotha == "Cast Llanowar Elves from your graveyard (option 2)"
     yawgmoth = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (6,), 0, (0, 6, -1))
     assert yawgmoth == "Cast Llanowar Elves from your graveyard (Yawgmoth's Will)"
+    dissident = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (7,), 0, (0, 7, -1))
+    assert dissident == "Cast Llanowar Elves from exile (Dawnhand Dissident, removing three counters)"
 
 
 def test_currency_converter_returns_an_exiled_card():
@@ -590,6 +592,13 @@ def test_underworld_breach_picks_the_cards_to_exile_for_escape():
 def test_ashling_rimebound_adds_mana_only_big_spells_can_spend():
     dec = {"kind": "ManaOfOneColorForBigSpells", "source": [3, 1], "n": 2, "min_mv": 4}
     assert label(dec, "Mode", 1) == "Add 2 blue mana (only for spells with mana value 4+)"
+
+
+def test_counters_removed_for_a_cast_name_the_creature_and_kind():
+    dec = {"kind": "RemoveCountersForCast", "card": [3, 1], "options": [[[5, 1], 0], [[6, 1], 1]], "left": 3}
+    assert label(dec, "Mode", 0) == "Remove a +1/+1 counter from Thriving Heath (to cast Thriving Heath)"
+    assert label(dec, "Mode", 1) == "Remove a -1/-1 counter from Thriving Heath (to cast Thriving Heath)"
+    assert label(dec, "No", 0) == "Don't cast it"
 
 
 def test_cathartic_reunion_picks_the_cards_to_discard():

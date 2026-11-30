@@ -477,6 +477,9 @@ pub struct Activated {
     /// (Kozilek, the Great Distortion: "Discard a card with mana value X: Counter target spell
     /// with mana value X."). Only discards with a legal target are offered.
     pub x_from_victim_mana_value: bool,
+    /// "Blight N" in the cost (Dawnhand Dissident: 1, 2): N -1/-1 counters on a creature you control
+    /// (the source too), the player naming it with `Action::ActivateWith`.
+    pub blight: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1656,6 +1659,23 @@ pub struct ManaExt {
     pub min_blockers: u8,
     /// "You may cast colorless spells as though they had flash." (Skittering Cicada)
     pub colorless_spells_flash: bool,
+    /// With `CardDef::behold`: the subtype beheld when it isn't a Dragon (Lys Alana Dignitary:
+    /// "behold an Elf"). `None`: a Dragon.
+    pub behold_subtype: Option<&'static str>,
+    /// Its `mana` ability: "Activate only if there is a [subtype] card in your graveyard." (Lys
+    /// Alana Dignitary: an Elf)
+    pub mana_only_if_graveyard_subtype: Option<&'static str>,
+    /// "During your turn, you may cast creature spells from among cards you own exiled with this
+    /// creature by removing N counters from among creatures you control in addition to paying their
+    /// other costs." (Dawnhand Dissident: 3; `Game::exiled_with`, as `Effect::ExileCardWithSource`
+    /// records it): `Action::CastFromGraveyardAs(card, DISSIDENT_CAST)`, the counters picked as
+    /// Quilled Greatwurm's (`Pending::RemoveCounters`).
+    pub cast_exiled_creatures_removing_counters: u8,
+    /// Its text depends on the colors spent to cast it (Wistfulness): offered only when mana already
+    /// in the pool pays the whole cost and every mana there is one color (or colorless), so what was
+    /// spent is exact (CR 601.2g-h: chosen while paying). The auto-payer doesn't record which color
+    /// a flexible source made, so it isn't offered there (needs_core: cast choices per color pattern).
+    pub cast_only_from_single_color_pool: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

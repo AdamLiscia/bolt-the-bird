@@ -1870,6 +1870,17 @@ pub enum Decision {
         creature: ObjId,
         def: usize,
     },
+    /// Removing `need` counters from among creatures you control as a spell's additional cost
+    /// (Quilled Greatwurm from the graveyard; Dawnhand Dissident's exiled creature cards): `Mode(i)`
+    /// picks `options[i]` (a creature and a counter kind, `Game::counter_kinds_on`' codes), one
+    /// counter at a time; when `chosen` has `need`, they're removed and `card` is cast. `No` cancels
+    /// before anything is removed.
+    RemoveCountersForCast {
+        card: ObjId,
+        options: Vec<(ObjId, u8)>,
+        chosen: Vec<(ObjId, u8)>,
+        need: u8,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2607,6 +2618,11 @@ pub const KARADOR_CAST: u8 = 5;
 /// `Action::CastFromGraveyardAs`'s second number for a spell cast with Yawgmoth's Will's
 /// permission (`Game::yawgmoth_turn`).
 pub const YAWGMOTH_CAST: u8 = 6;
+
+/// `Action::CastFromGraveyardAs`'s second number for a creature card cast from exile with Dawnhand
+/// Dissident's permission (`ManaExt::cast_exiled_creatures_removing_counters`): from exile, not the
+/// graveyard.
+pub const DISSIDENT_CAST: u8 = 7;
 
 pub fn opponent(p: PlayerId) -> PlayerId {
     1 - p
@@ -8207,7 +8223,7 @@ impl Game {
             }
             Pending::RemoveCounters(p) => self
                 .creatures(p)
-                .filter(|&c| Game::removable_counters(self.obj(c)) > 0)
+                .filter(|&c| self.removable_counters(c) > 0)
                 .map(Action::Pick)
                 .collect(),
             Pending::Divide(_) => {
@@ -9296,6 +9312,9 @@ impl Game {
                 if behold_flash && !mode.kicked {
                     continue;
                 }
+                if def.mana_ext.cast_only_from_single_color_pool && !self.single_color_pool_pays(p, c, mode) {
+                    continue; // Wistfulness: the colors spent must be exact
+                }
                 if warp_only && !matches!(action, Action::CastAlternative(_)) {
                     continue;
                 }
@@ -9384,10 +9403,7 @@ impl Game {
             }
         }
         // Cast from the graveyard by removing counters from your creatures.
-        let available: i32 = self
-            .creatures(p)
-            .map(|c| Game::removable_counters(self.obj(c)))
-            .sum();
+        let available: i32 = self.creatures(p).map(|c| self.removable_counters(c)).sum();
         for &c in &self.players[p].graveyard {
             let n = self.def_of(c).graveyard_cast_remove_counters;
             if n > 0
@@ -9402,6 +9418,19 @@ impl Game {
                 && self.mode_affordable(p, c, CastMode::default())
             {
                 v.push(Action::CastFromGraveyard(c));
+            }
+        }
+        // Dawnhand Dissident: creature cards you own exiled with it, during your turn.
+        let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        for &c in &self.exile {
+            let n = self.dissident_cast_counters(p, c);
+            let def = self.def_of(c);
+            if n > 0
+                && (sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH))
+                && available >= n as i32
+                && self.mode_affordable(p, c, CastMode::default())
+            {
+                v.push(Action::CastFromGraveyardAs(c, DISSIDENT_CAST));
             }
         }
         // Underworld Breach: each nonland card has escape (its mana cost, plus exiling others).
@@ -9469,8 +9498,94 @@ impl Game {
     }
 
     /// Counters a cost like "remove six counters from among creatures you control" can use.
-    fn removable_counters(o: &Object) -> i32 {
-        o.counters.max(0) + o.stun.max(0) + o.revival.max(0)
+    /// Whether `p`'s mana pool alone pays `c`'s cost in `mode`, with every mana in it one color or
+    /// colorless (`ManaExt::cast_only_from_single_color_pool`).
+    fn single_color_pool_pays(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        let pool = &self.players[p].pool;
+        let single = pool
+            .iter()
+            .all(|m| m.colors.iter().filter(|&&b| b).count() + usize::from(m.colorless) <= 1);
+        single && !pool.is_empty() && mana::pay(&self.spell_cost(p, c, mode, &[]), pool).is_some()
+    }
+
+    /// The (creature, counter kind) pairs `p` could still remove for `Decision::RemoveCountersForCast`
+    /// after the `chosen` ones.
+    fn counter_removal_options(&self, p: PlayerId, chosen: &[(ObjId, u8)]) -> Vec<(ObjId, u8)> {
+        let mut g = self.clone();
+        for &(c, k) in chosen {
+            g.remove_counter_kind(c, k);
+        }
+        self.creatures(p)
+            .flat_map(|c| g.counter_kinds_on(c).into_iter().map(move |k| (c, k)))
+            .collect()
+    }
+
+    /// Asks `p` which counters to remove to cast `card` (`Decision::RemoveCountersForCast`).
+    fn ask_remove_counters_for_cast(&mut self, p: PlayerId, card: ObjId, chosen: Vec<(ObjId, u8)>, need: u8) {
+        let options = self.counter_removal_options(p, &chosen);
+        self.ask(
+            p,
+            Decision::RemoveCountersForCast {
+                card,
+                options,
+                chosen,
+                need,
+            },
+        );
+    }
+
+    /// How many counters `p` removes to cast `c` from exile with a Dawnhand Dissident they control
+    /// (`ManaExt::cast_exiled_creatures_removing_counters`), or 0 if they can't: a creature card
+    /// they own, exiled with it (both still the same objects), during their turn.
+    fn dissident_cast_counters(&self, p: PlayerId, c: ObjId) -> u8 {
+        let o = self.obj(c);
+        if p != self.active || o.zone != Zone::Exile || o.owner != p || !self.def_of(c).types.creature {
+            return 0;
+        }
+        self.exiled_with
+            .iter()
+            .filter(|&&(src, szcc, card, czcc)| {
+                card == c
+                    && czcc == o.zcc
+                    && self.obj(src).zcc == szcc
+                    && self.obj(src).zone == Zone::Battlefield
+                    && self.obj(src).controller == p
+                    && !self.lost_abilities(src)
+            })
+            .map(|&(src, ..)| self.def_of(src).mana_ext.cast_exiled_creatures_removing_counters)
+            .filter(|&n| n > 0)
+            .min()
+            .unwrap_or(0)
+    }
+
+    /// Every counter on `id`, of any kind (`counter_kinds_on`' kinds), for "remove N counters from
+    /// among creatures you control".
+    fn removable_counters(&self, id: ObjId) -> i32 {
+        let o = self.obj(id);
+        let loyalty = if self.types_of(id).planeswalker {
+            o.loyalty
+        } else {
+            0
+        };
+        o.counters.abs()
+            + [
+                o.stun,
+                o.incubation,
+                o.soul,
+                o.revival,
+                o.fellowship,
+                o.bait,
+                o.quest,
+                o.kind_counters,
+                o.slime,
+                i32::from(o.time_counters),
+                i32::from(o.shield_counters),
+                loyalty,
+                o.lore as i32,
+            ]
+            .iter()
+            .map(|&n: &i32| n.max(0))
+            .sum::<i32>()
     }
 
     /// The ways to cast `c`: plain, kicked, flashback, or paying an additional cost with each
@@ -9979,13 +10094,15 @@ impl Game {
         }
     }
 
-    /// Whether `p` can behold a Dragon for `c`: a Dragon they control, or another Dragon card in hand.
+    /// Whether `p` can behold a Dragon (or `ManaExt::behold_subtype`) for `c`: one they control, or
+    /// another such card in hand.
     fn can_behold(&self, p: PlayerId, c: ObjId) -> bool {
-        self.permanents(p).any(|x| self.has_subtype(x, "Dragon"))
+        let sub = self.def_of(c).mana_ext.behold_subtype.unwrap_or("Dragon");
+        self.permanents(p).any(|x| self.has_subtype(x, sub))
             || self.players[p]
                 .hand
                 .iter()
-                .any(|&x| x != c && self.def_of(x).subtypes.iter().any(|s| s == "Dragon"))
+                .any(|&x| x != c && self.def_of(x).subtypes.iter().any(|s| s == sub))
     }
 
     /// The mana a spell costs in `mode` with these targets (CR 601.2f).
@@ -12115,6 +12232,9 @@ impl Game {
                             .filter(|&c| self.def_of(c).types.land)
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
+                } else if a.blight > 0 {
+                    // Blight N (Dawnhand Dissident): any creature you control, the source too.
+                    v.extend(self.creatures(p).map(|c| Action::ActivateWith(id, n, c)));
                 } else if let Some(f) = a.tap_named_permanent {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
@@ -12566,6 +12686,10 @@ impl Game {
             } else if a.discard_creature_card || a.discard_any_card || a.discard_land_card {
                 if self.obj(v).zone == Zone::Hand {
                     self.move_to(v, Zone::Graveyard); // discarded
+                }
+            } else if a.blight > 0 {
+                if self.obj(v).zone == Zone::Battlefield {
+                    self.obj_mut(v).counters -= a.blight as i32; // -1/-1 counters
                 }
             } else if a.tap_named_permanent.is_some() {
                 // Earthcraft, The Shire, Urza: tapped before the mana, above.
@@ -13120,6 +13244,14 @@ impl Game {
                     .is_some_and(|sub| !self.permanents(p).any(|x| self.has_subtype(x, sub)))
                 {
                     return None; // "Activate only if you control a Dragon"
+                }
+                if d.mana_ext.mana_only_if_graveyard_subtype.is_some_and(|sub| {
+                    !self.players[p]
+                        .graveyard
+                        .iter()
+                        .any(|&x| self.def_of(x).subtypes.iter().any(|s| s == sub))
+                }) {
+                    return None; // Lys Alana Dignitary: "only if there is an Elf card in your graveyard"
                 }
                 if d.vivid_mana {
                     return Some((id, ManaSource::default()));
@@ -14104,6 +14236,11 @@ impl Game {
                 self.ask(p, d);
             }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISSIDENT_CAST)) => {
+                // Dawnhand Dissident: the player picks the counters, then it's cast.
+                let need = self.dissident_cast_counters(p, c);
+                self.ask_remove_counters_for_cast(p, c, Vec::new(), need);
+            }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
                     self.karador_turn[p] = self.turn;
@@ -14153,8 +14290,14 @@ impl Game {
                     },
                 );
             }
+            (Pending::Priority(p), Action::CastFromGraveyard(c))
+                if self.def_of(c).graveyard_cast_remove_counters > 0 =>
+            {
+                // Quilled Greatwurm: the player picks the counters, then it's cast.
+                let need = self.def_of(c).graveyard_cast_remove_counters;
+                self.ask_remove_counters_for_cast(p, c, Vec::new(), need);
+            }
             (Pending::Priority(p), Action::CastFromGraveyard(c)) => {
-                self.removal_to_cast = self.def_of(c).graveyard_cast_remove_counters;
                 let finality = self.def_of(c).cast_from_graveyard_finality;
                 self.cast(p, c, CastMode::default());
                 if finality {
@@ -14162,12 +14305,13 @@ impl Game {
                 }
             }
             (Pending::RemoveCounters(_), Action::Pick(c)) => {
-                // Stun counters first (losing one helps you), then +1/+1, then revival.
+                // Stun counters first (losing one helps you), then -1/-1 or +1/+1 (`counters` is
+                // signed: never both, CR 704.5q), then revival.
                 let o = self.obj_mut(c);
                 if o.stun > 0 {
                     o.stun -= 1;
-                } else if o.counters > 0 {
-                    o.counters -= 1;
+                } else if o.counters != 0 {
+                    o.counters -= o.counters.signum();
                 } else {
                     o.revival -= 1;
                 }
@@ -14726,6 +14870,7 @@ impl Game {
             && !a.return_land
             && a.return_own_subtype.is_none()
             && !a.forage
+            && a.blight == 0
     }
 
     /// Whether `action` activates a free ability already activated [`MAX_FREE_ACTIVATIONS`] times
@@ -17899,6 +18044,13 @@ impl Game {
             Decision::ManaOfOneColor { .. } => (0..5).map(Action::Mode).collect(),
             Decision::ManaOfOneColorForBigSpells { .. } => (0..5).map(Action::Mode).collect(),
             Decision::UpkeepAddManaOrSacrifice { .. } => vec![Action::Yes, Action::No],
+            Decision::RemoveCountersForCast { options, .. } => {
+                let mut v: Vec<Action> = (0..options.len().min(256) as u16)
+                    .map(|i| Action::Mode(i as u8))
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::UpkeepGainLandsOrSacrifice { chosen, need, .. } => {
                 let lands: Vec<ObjId> = self
                     .battlefield
@@ -19013,6 +19165,40 @@ impl Game {
                 self.give_priority(active);
             } else if self.resolving.is_some() {
                 self.continue_resolving();
+            }
+            return;
+        }
+        if let Decision::RemoveCountersForCast {
+            card,
+            options,
+            mut chosen,
+            need,
+        } = d.clone()
+        {
+            match a {
+                Action::Mode(i) if (i as usize) < options.len() => {
+                    chosen.push(options[i as usize]);
+                    if chosen.len() < need as usize {
+                        self.ask_remove_counters_for_cast(p, card, chosen, need);
+                    } else {
+                        // Removing them can't leave a half-paid cast: if the spell couldn't be paid
+                        // for afterwards (a level counter off Joraga Treespeaker, power off a
+                        // creature whose mana counts it), it's refused and nothing is removed.
+                        let mut after = self.clone();
+                        for &(c, k) in &chosen {
+                            after.remove_counter_kind(c, k);
+                        }
+                        if !after.mode_affordable(p, card, CastMode::default()) {
+                            self.give_priority(p);
+                            return;
+                        }
+                        for (c, k) in chosen {
+                            self.remove_counter_kind(c, k);
+                        }
+                        self.cast(p, card, CastMode::default());
+                    }
+                }
+                _ => self.give_priority(p), // cancelled: nothing was removed
             }
             return;
         }
@@ -32343,6 +32529,9 @@ impl Game {
             }
             Some(Condition::PlayerLostLifeThisTurnAtLeast(n)) => {
                 self.life_lost_now(0) >= *n || self.life_lost_now(1) >= *n
+            }
+            Some(Condition::ManaSpentToCastIncludes(need)) => {
+                self.obj(source).was_cast && self.spent_could_include(source, *need)
             }
             Some(Condition::ControlNoOtherSubtype(sub)) => !self
                 .permanents(controller)

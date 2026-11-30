@@ -4225,6 +4225,10 @@ pub enum Condition {
     /// Another creature (not the source) entered the battlefield under your control last turn
     /// (Ephara, God of the Polis; `Game::creature_entries`).
     CreatureEnteredUnderYourControlLastTurn,
+    /// "If [mana] was spent to cast it" on an enters trigger (Wistfulness: {G}{G}, {U}{U}; by color,
+    /// WUBRG): the permanent was cast and its paying sources made these pips
+    /// (`Game::spent_could_include`; exact with `ManaExt::cast_only_from_single_color_pool`).
+    ManaSpentToCastIncludes([u8; 5]),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
