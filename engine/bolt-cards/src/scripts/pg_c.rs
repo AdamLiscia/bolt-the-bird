@@ -2910,6 +2910,19 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(b, vec![], vec![Effect::EachPlayerTakesLandAndSpellFromTopFive, gain(Who::You), gain(Who::EachOpponent)]);
             },
         ),
+        "Walk-In Closet // Forgotten Cellar" => s(
+            &[
+                "You may play lands from your graveyard.",
+                "Split: When you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead.",
+            ],
+            |d, _| {
+                // A Room (CR 709.5): the left door's static applies only while it's unlocked.
+                d.zones.room = true;
+                d.lands_from_graveyard = true;
+                omen(d, Ability::new(vec![], vec![]));
+                on(d, When::UnlockThisDoor(1), vec![], vec![Effect::CastFromGraveyardAndExileInsteadThisTurn]);
+            },
+        ),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3315,5 +3328,6 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Ugin's Labyrinth",
     "Scorched Ruins",
     "Wandering Archaic // Explore the Vastlands",
+    "Walk-In Closet // Forgotten Cellar",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

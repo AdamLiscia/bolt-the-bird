@@ -827,6 +827,96 @@ impl Game {
         }
     }
 
+    /// A Room's unlocked doors now (bit 0 left, bit 1 right); none off the battlefield.
+    pub(super) fn room_doors_of(&self, id: ObjId) -> u8 {
+        let zcc = self.obj(id).zcc;
+        self.room_doors
+            .iter()
+            .find(|&&(c, z, _)| c == id && z == zcc)
+            .map_or(0, |e| e.2)
+    }
+
+    /// Whether door `k`'s abilities apply to `id`: always for a card that isn't a Room; for a Room
+    /// on the battlefield, only while that door is unlocked (CR 709.5).
+    pub(super) fn door_applies(&self, id: ObjId, k: u8) -> bool {
+        !self.def_of(id).zones.room
+            || self.obj(id).zone != Zone::Battlefield
+            || self.room_doors_of(id) & (1 << k) != 0
+    }
+
+    /// A Room resolved onto the battlefield: the half that was cast (the right one through the
+    /// Omen path) is its unlocked door, and "when you unlock this door" triggers.
+    pub(super) fn room_entered(&mut self, id: ObjId, right: bool) {
+        if !self.def_of(id).zones.room || self.obj(id).zone != Zone::Battlefield {
+            return;
+        }
+        self.unlock_door(id, if right { 1 } else { 0 });
+    }
+
+    fn unlock_door(&mut self, id: ObjId, k: u8) {
+        let zcc = self.obj(id).zcc;
+        let doors = self.room_doors_of(id) | (1 << k);
+        // Forget this one's old entry, and any Room that has since left the battlefield.
+        let live: Vec<bool> = self
+            .room_doors
+            .iter()
+            .map(|&(c, z, _)| self.obj(c).zcc == z)
+            .collect();
+        let mut i = 0;
+        self.room_doors.retain(|&(c, z, _)| {
+            i += 1;
+            live[i - 1] && !(c == id && z == zcc)
+        });
+        self.room_doors.push((id, zcc, doors));
+        self.fire_source(id, When::UnlockThisDoor(k));
+    }
+
+    /// The locked doors of `p`'s Rooms they could unlock now: as a sorcery, paying that door's mana
+    /// cost (the left half's `subsystems.left_cost`, the right half's Omen cost).
+    pub(super) fn room_unlock_actions(&self, p: PlayerId) -> Vec<Action> {
+        let sorcery =
+            p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
+        if !sorcery {
+            return Vec::new();
+        }
+        let mut v = Vec::new();
+        for id in self.permanents(p) {
+            if !self.def_of(id).zones.room {
+                continue;
+            }
+            let doors = self.room_doors_of(id);
+            for k in 0..2u8 {
+                if doors & (1 << k) != 0 {
+                    continue;
+                }
+                if let Some(cost) = self.door_cost(id, k) {
+                    if self.can_pay_for(p, &cost, None, PayFor::Ability(id)) {
+                        v.push(Action::Activate(id, ROOM_UNLOCK + k as usize));
+                    }
+                }
+            }
+        }
+        v
+    }
+
+    fn door_cost(&self, id: ObjId, k: u8) -> Option<ManaCost> {
+        let d = self.def_of(id);
+        match k {
+            0 => d.subsystems.left_cost,
+            _ => d.omen.as_ref().map(|o| o.cost),
+        }
+    }
+
+    /// Unlocking a door (a special action: no stack, CR 116.2m): pay its cost, then it's unlocked.
+    pub(super) fn unlock_door_paid(&mut self, p: PlayerId, id: ObjId, k: u8) {
+        if let Some(cost) = self.door_cost(id, k) {
+            self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
+            self.unlock_door(id, k);
+        }
+        self.passes = 0;
+        self.give_priority(p);
+    }
+
     /// See Double: whether its last mode (both) may be chosen, i.e. the card has no opponent
     /// graveyard condition or an opponent of `p` has that many cards in their graveyard.
     pub(super) fn opponent_graveyard_allows_both(&self, p: PlayerId, def: &CardDef) -> bool {

@@ -1502,3 +1502,21 @@ pump ends with the copy. No scripted transforming card today has statics on only
 future scripts. Bloodline Keeper // Lord of Lineage would be the end-to-end case. It needs an "only if you
 control five or more Vampires" activation gate and a 2/2 flying Vampire token. It's not claimed, pending
 the merger.
+
+## Batch 38 (2026-11-29): Rooms; Walk-In Closet // Forgotten Cellar
+
+The oracle data now carries the second door (the `split` field), so the card is no longer held.
+- `ZonesExt::room`, `Game::room_doors` ((card, zcc, unlocked bits)), `When::UnlockThisDoor(door)`, and
+  `ROOM_UNLOCK` (200). A Room is a split card. The left half is cast normally and the right half through
+  the Omen path; resolving, it enters with that door unlocked and fires that door's "when you unlock" trigger
+  (`room_entered`). A locked door is unlocked as a special action (no stack, CR 116.2m) at sorcery timing
+  for its own cost (`left_cost` / the Omen cost): `Action::Activate(room, ROOM_UNLOCK + door)`, offered
+  by `room_unlock_actions`, applied by a guarded arm before the normal `Activate` arm.
+- The left door's static (Walk-In Closet's `lands_from_graveyard`) applies only while that door is
+  unlocked (`door_applies`, at the one read site). A Room's right half is no longer counted as an
+  instant or sorcery by the three Omen-half discounts in `mana_ext_discount`.
+- `Effect::CastFromGraveyardAndExileInsteadThisTurn` (Forgotten Cellar): `Game::cellar_turn`. That
+  player's graveyard spells (not lands) are castable this turn (`graveyard_cast_permitted`), and in
+  `move_to` their cards that would go to the graveyard are exiled.
+Tests in core_objects (138). Gaps (in needs_core.json): a Room's name and mana value on the battlefield
+should count only its unlocked doors (CR 709.5); here they're both halves'.

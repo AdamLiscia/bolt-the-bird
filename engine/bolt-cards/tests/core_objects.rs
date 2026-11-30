@@ -3081,3 +3081,60 @@ fn a_permanent_that_becomes_a_copy_of_a_lord_applies_its_static() {
         "Mirage Mirror has no statics of its own"
     );
 }
+
+// ---- Batch 38: Rooms (Walk-In Closet // Forgotten Cellar) ----
+
+#[test]
+fn walk_in_closet_lets_you_play_lands_from_your_graveyard_once_its_door_is_unlocked() {
+    let mut g = table();
+    let room = hand(&mut g, 0, "Walk-In Closet // Forgotten Cellar");
+    let forest = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    play(&mut g, room, false, &[], &[]);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield, "cast as its left door");
+    assert!(g.legal_actions().contains(&Action::PlayLand(forest)));
+    // The other door: as a sorcery, for {3}{G}{G}; "when you unlock this door" (CR 709.5).
+    let unlock = Action::Activate(room, bolt_core::ROOM_UNLOCK + 1);
+    assert!(g.legal_actions().contains(&unlock));
+    act(&mut g, unlock);
+    resolve_all(&mut g, &[]);
+    assert!(!g.legal_actions().contains(&unlock), "unlocked");
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    let legal = g.legal_actions();
+    assert!(
+        legal
+            .iter()
+            .any(|a| matches!(a, Action::Cast(c) | Action::CastFromGraveyard(c) if *c == bolt)),
+        "spells from your graveyard this turn: {legal:?}"
+    );
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let bolt2 = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt2, false, &[obj(ghoul)], &[]);
+    assert_eq!(
+        g.obj(ghoul).zone,
+        Zone::Exile,
+        "exiled instead of put into your graveyard"
+    );
+    assert_eq!(g.obj(bolt2).zone, Zone::Exile);
+}
+
+#[test]
+fn forgotten_cellar_cast_first_leaves_walk_in_closet_locked() {
+    let mut g = table();
+    let room = hand(&mut g, 0, "Walk-In Closet // Forgotten Cellar");
+    let forest = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    assert!(g.legal_actions().contains(&Action::CastOmen(room)), "either half");
+    act(&mut g, Action::CastOmen(room));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield);
+    assert!(
+        !g.legal_actions().contains(&Action::PlayLand(forest)),
+        "the left door is locked"
+    );
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(ghoul)], &[]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Exile, "the unlock trigger on entering");
+    assert!(g
+        .legal_actions()
+        .contains(&Action::Activate(room, bolt_core::ROOM_UNLOCK)));
+}

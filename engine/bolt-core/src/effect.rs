@@ -3393,6 +3393,9 @@ pub enum Effect {
     /// and may take a land card and/or an instant or sorcery card from among them into their hand
     /// (`Decision::ExploreVastlands`); the rest go on the bottom in a random order.
     EachPlayerTakesLandAndSpellFromTopFive,
+    /// Forgotten Cellar: "you may cast spells from your graveyard this turn, and if a card would be
+    /// put into your graveyard from anywhere this turn, exile it instead." (`Game::cellar_turn`)
+    CastFromGraveyardAndExileInsteadThisTurn,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4591,6 +4594,9 @@ pub enum When {
     /// [this creature's] power" (Liberator): the amount spent is the trigger's `amount`, that spell
     /// its `extra`. Only triggers while the condition holds (CR 603.4).
     YouCastSpentMoreThanPower,
+    /// "When you unlock this door" (a Room, CR 709.5): door 0 is the left half, 1 the right. It
+    /// triggers when the Room enters with that door unlocked (that half was cast) too.
+    UnlockThisDoor(u8),
 }
 
 #[derive(Clone, Debug, PartialEq)]

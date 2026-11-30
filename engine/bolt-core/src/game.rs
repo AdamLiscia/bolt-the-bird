@@ -921,6 +921,10 @@ pub struct StackItem {
 /// `CastMode::mode` (and `StackItem::mode`) for a spell cast as its Omen half.
 pub const OMEN_MODE: u8 = 255;
 
+/// `Action::Activate(room, ROOM_UNLOCK + door)`: unlock that door of a Room (a special action,
+/// CR 116.2m); door 0 is the left half, 1 the right.
+pub const ROOM_UNLOCK: usize = 200;
+
 /// How a spell is being cast.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CastMode {
@@ -2284,6 +2288,12 @@ pub struct Game {
     /// The turn each player may cast instant and sorcery spells from any graveyard in (The Great
     /// Work's chapter III; see `Game::casts_from_any_graveyard`).
     pub any_graveyard_spells_turn: [u32; 2],
+    /// Rooms (CR 709.5): each Room permanent's unlocked doors (bit 0 the left door, bit 1 the right),
+    /// with its zone-change count; one that left the battlefield is a new object with none.
+    pub room_doors: Vec<(ObjId, u32, u8)>,
+    /// Forgotten Cellar: the turn on which each player may cast spells from their graveyard, and
+    /// cards that would go to their graveyard are exiled instead.
+    pub cellar_turn: [u32; 2],
     /// Spells cast for their mana cost from a graveyard under The Great Work's chapter III (cards
     /// with their own flashback, which also have the `CastFlashback` route): (spell, its zcc on the
     /// stack). `leave_stack` exiles them.
@@ -2763,6 +2773,8 @@ impl Game {
             saddled: Vec::new(),
             karador_turn: [0; 2],
             any_graveyard_spells_turn: [0; 2],
+            room_doors: Vec::new(),
+            cellar_turn: [0; 2],
             any_graveyard_casts: Vec::new(),
             type_protection_grants: Vec::new(),
             next_main_colorless: Vec::new(),
@@ -5661,7 +5673,7 @@ impl Game {
             self.def_of(x)
                 .graveyard_lands_in_mode
                 .is_some_and(|m| self.obj(x).chosen_mode == Some(m))
-                || (self.def_of(x).lands_from_graveyard && !self.lost_abilities(x))
+                || (self.def_of(x).lands_from_graveyard && !self.lost_abilities(x) && self.door_applies(x, 0))
         })
     }
 
@@ -6223,6 +6235,11 @@ impl Game {
             && !(from == Zone::Command && to == Zone::Hand)
         {
             to = Zone::Command;
+        }
+        // Forgotten Cellar: "if a card would be put into your graveyard from anywhere this turn,
+        // exile it instead."
+        if to == Zone::Graveyard && self.turn > 0 && self.cellar_turn[self.obj(id).owner] == self.turn {
+            to = Zone::Exile;
         }
         if to == Zone::Graveyard {
             let o = self.obj(id);
@@ -8959,6 +8976,8 @@ impl Game {
             .playable
             .is_some_and(|(q, until)| q == p && turn <= until)
             || (conduit_ok && turn > 0 && self.obj(c).conduit_turn == turn)
+            // Forgotten Cellar: spells, not lands (CR 305.9: a land isn't cast)
+            || (turn > 0 && self.cellar_turn[p] == turn && self.obj(c).owner == p && !self.def_of(c).types.land)
             || self.def_of(c).zones.cast_from_graveyard_or_exile // Squee, the Immortal
             || self
                 .def_of(c)
@@ -9796,6 +9815,7 @@ impl Game {
         let def = self.def_of(c);
         let t = def.types;
         let creature = t.creature && mode.mode != Some(OMEN_MODE);
+        let room = def.zones.room; // a Room's right door is an enchantment spell, not an Omen half
         let mut n = 0usize;
         for x in self.permanents(p) {
             if self.lost_abilities(x) {
@@ -9803,7 +9823,7 @@ impl Game {
             }
             let e = &self.def_of(x).mana_ext;
             n += e.spell_discount_all as usize;
-            if t.instant || t.sorcery || mode.mode == Some(OMEN_MODE) {
+            if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
             }
             if !creature {
@@ -9861,7 +9881,7 @@ impl Game {
                     n += k as usize;
                 }
             }
-            if (t.instant || t.sorcery || mode.mode == Some(OMEN_MODE))
+            if (t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room))
                 && e.instant_sorcery_discount_per_creature_token
             {
                 n += self.creatures(p).filter(|&k| self.is_token(k)).count();
@@ -9877,7 +9897,7 @@ impl Game {
             }
         }
         // Ral, Leyline Prodigy's +1: until your next turn.
-        if t.instant || t.sorcery || mode.mode == Some(OMEN_MODE) {
+        if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
             for &(q, until, k) in &self.instant_sorcery_discount_until {
                 if q == p && self.turn < until {
                     n += k as usize;
@@ -11534,6 +11554,7 @@ impl Game {
                 }
             }
         }
+        v.extend(self.room_unlock_actions(p));
         // A face-down creature card may be turned face up for its mana cost (CR 701.40b).
         for id in self.permanents(p).collect::<Vec<_>>() {
             let o = self.obj(id);
@@ -13384,6 +13405,11 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::Activate(id, n))
+                if n >= ROOM_UNLOCK && self.def_of(id).zones.room =>
+            {
+                self.unlock_door_paid(p, id, (n - ROOM_UNLOCK) as u8);
+            }
             (Pending::Priority(p), Action::Activate(id, n)) => {
                 let left = self.activated_of(id, n).remove_counters_from_others;
                 let need = self.activated_of(id, n).sacrifice_n_creatures;
@@ -15711,6 +15737,7 @@ impl Game {
             } else if r.acts && self.types_of(source).is_permanent() {
                 self.move_to(source, Zone::Battlefield);
                 self.obj_mut(source).controller = r.item.controller;
+                self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
                 }
@@ -29988,6 +30015,9 @@ impl Game {
                     self.move_to(c, Zone::Hand);
                     self.obj_mut(src).hideaway = None;
                 }
+            }
+            Effect::CastFromGraveyardAndExileInsteadThisTurn => {
+                self.cellar_turn[item.controller] = self.turn;
             }
             Effect::EachPlayerTakesLandAndSpellFromTopFive => {
                 let p = item.controller;

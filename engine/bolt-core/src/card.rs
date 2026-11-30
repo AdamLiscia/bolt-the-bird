@@ -2655,6 +2655,12 @@ pub struct ZonesExt {
     /// is played, `Decision::SacrificeTwoUntappedLands`; without two other untapped lands it goes to
     /// the graveyard.
     pub enters_sacrificing_two_untapped_lands: bool,
+    /// A Room (CR 709.5): a split enchantment whose halves are doors. Casting a half puts it onto
+    /// the battlefield with that door unlocked (`Game::room_doors`); a locked door is unlocked as a
+    /// sorcery-speed special action for its mana cost (`Action::Activate(room, ROOM_UNLOCK + door)`).
+    /// The left door's abilities (`CardDef`'s own) apply only while it's unlocked; the right door's
+    /// are "when you unlock this door" triggers (`When::UnlockThisDoor(1)`).
+    pub room: bool,
 }
 
 impl Keywords {

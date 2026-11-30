@@ -8415,7 +8415,7 @@
   {
    "card": "Walk-In Closet // Forgotten Cellar",
    "deck": "idea (top 9)",
-   "missing": "Rooms subsystem plus a second-door oracle fetch: the oracle data has only Walk-In Closet's door (and the Room reminder); Forgotten Cellar's text and cost need fetch_oracle.py to keep both doors, and the engine needs Rooms (cast either half, unlock a door as a sorcery). Held by lane C 2026-11-27.",
+   "missing": "Rooms subsystem plus a second-door oracle fetch: the oracle data has only Walk-In Closet's door (and the Room reminder); Forgotten Cellar's text and cost need fetch_oracle.py to keep both doors, and the engine needs Rooms (cast either half, unlock a door as a sorcery). Held by lane C 2026-11-27. [scripted by lane C 2026-11-29, batch 38: the oracle's split field now has Forgotten Cellar; a minimal Rooms subsystem (ZonesExt::room, Game::room_doors, When::UnlockThisDoor, unlock as Activate(room, ROOM_UNLOCK + door)). Left as gaps: a Room's name and mana value on the battlefield aren't limited to its unlocked doors (CR 709.5)]",
    "lane": "mac-c",
    "theme": "objects_zones",
    "owner": "mac-c"
