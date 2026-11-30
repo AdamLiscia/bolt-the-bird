@@ -1309,3 +1309,30 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   controls a permanent with the flag (`Game::loyalty_use_left`). `loyalty_turn` is still set, so
   everything else that reads it is unchanged. Tests: Jace Beleren activates once without the Oath,
   and twice but not three times with it.
+
+### Bestow, Springheart Nantuko; Giver of Runes (2026-11-29, tarkir-b2)
+
+- Started fresh on origin/tarkir f4fd761. Oath of Teferi is already there (c2e95b8, test fixed in
+  f0b5837) and its pg_b test passes; nothing more to do for it.
+- Bestow (CR 702.103): `ManaExt::bestow`. The bestow cast is `Action::CastAlternative` for
+  `CardDef::alt_cost` (with no creature requirement), and its target comes from
+  `CardDef::overload_spell` (a creature filter, no effects), so the existing per-mode target and
+  price checks apply. Casting it sets `Object::bestowed`: `types_of` gives an enchantment and no
+  creature, and `has_subtype` gives Aura and no creature types (702.103b). It stays set through the
+  stack-to-battlefield move, so nothing sees a creature enter, and the resolving permanent is
+  attached to its target. An illegal target at resolution clears it and resolves it as an
+  enchantment creature, without countering it (702.103e). When the SBA unattaches it, it becomes a
+  creature again and stays on the battlefield (702.103f). Every other zone change clears it, after
+  that move's triggers have been collected.
+- Springheart Nantuko: `Effect::MayPayCopyAttachedElseToken { cost, def: t.insect_green }` on
+  landfall. When it's attached to a creature you control as the trigger resolves, the player
+  answers `Decision::MayPayCopyAttachedElseToken`: `Yes` (offered only if payable) pays and makes
+  a token copy, and `No` makes the Insect. Otherwise the Insect is made without asking.
+- Giver of Runes: `Effect::ProtectionChosenColorOrColorlessEot(0)` on "another target creature you
+  control". The player answers `Decision::ProtectionColorOrColorless`: `Mode` 0–4 for WUBRG, or
+  5 for colorless, stored in `Game::colorless_protection_grants`. `protected_from` covers any
+  source with no colors (CR 105.2c). Labels are in service_view.
+- Tests (pg_b): bestow onto a creature then copy on landfall; decline for an Insect, then the
+  creature dies and the Aura becomes a creature; an illegal bestow target resolves as a creature;
+  a creature cast makes an Insect without asking; Giver's colorless protection stops a colorless
+  blocker but not a green one, and a color choice works.

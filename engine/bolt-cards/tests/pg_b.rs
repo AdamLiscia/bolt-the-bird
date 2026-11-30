@@ -5294,3 +5294,163 @@ fn oath_of_teferi_lets_a_planeswalker_activate_twice_a_turn() {
         }
     }
 }
+
+// ---- Giver of Runes (Bruna) ----
+
+#[test]
+fn giver_of_runes_gives_another_creature_protection_from_colorless() {
+    let mut g = table();
+    let giver = put(&mut g, 0, "Giver of Runes");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let myr = put(&mut g, 1, "Palladium Myr");
+    let elf = put(&mut g, 1, "Elvish Mystic");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Activate(giver, 0));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(obj(ghoul))));
+    assert!(
+        !legal.contains(&Action::Target(obj(giver))),
+        "another target creature"
+    );
+    act(&mut g, Action::Target(obj(ghoul)));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    // The player chooses: the five colors or colorless (Mode 5).
+    let legal = g.legal_actions();
+    assert!((0..6).all(|m| legal.contains(&Action::Mode(m))));
+    act(&mut g, Action::Mode(5));
+    assert!(g.colorless_protected(ghoul));
+    assert_eq!(g.protection(ghoul), [false; 5], "no color");
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(ghoul));
+    act(&mut g, Action::FinishAttacks);
+    while g.pending != Pending::DeclareBlockers(1) {
+        act(&mut g, Action::PassPriority);
+    }
+    // CR 702.16: a creature with protection from colorless can't be blocked by colorless creatures.
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::Block {
+        blocker: myr,
+        attacker: ghoul
+    }));
+    assert!(legal.contains(&Action::Block {
+        blocker: elf,
+        attacker: ghoul
+    }));
+}
+
+#[test]
+fn giver_of_runes_can_choose_a_color() {
+    let mut g = table();
+    let giver = put(&mut g, 0, "Giver of Runes");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Activate(giver, 0));
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[Action::Mode(2)]);
+    assert!(g.protection(ghoul)[2], "protection from black");
+    assert!(!g.colorless_protected(ghoul));
+}
+
+// ---- Springheart Nantuko: bestow (CR 702.103) ----
+
+#[test]
+fn springheart_nantuko_bestowed_is_an_aura_that_copies_its_creature_on_landfall() {
+    let mut g = table();
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let sn = hand(&mut g, 0, "Springheart Nantuko");
+    let before = g.power(ghoul);
+    // Bestow is the player's choice: a separate cast action next to the creature cast.
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(sn)));
+    assert!(legal.contains(&Action::CastAlternative(sn)));
+    act(&mut g, Action::CastAlternative(sn));
+    assert_eq!(g.pending, Pending::ChooseTarget(0));
+    act(&mut g, Action::Target(obj(ghoul)));
+    // CR 702.103b: on the stack it's an Aura enchantment spell, not a creature spell.
+    assert!(!g.types_of(sn).creature && g.types_of(sn).enchantment);
+    assert!(g.has_subtype(sn, "Aura") && !g.has_subtype(sn, "Insect"));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(sn).zone, Zone::Battlefield);
+    assert_eq!(g.obj(sn).attached_to.map(|a| a.0), Some(ghoul));
+    assert!(!g.types_of(sn).creature, "an Aura while attached");
+    assert_eq!(g.power(ghoul), before + 1, "enchanted creature gets +1/+1");
+    let forest = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Yes) && legal.contains(&Action::No));
+    act(&mut g, Action::Yes);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        tokens(&g, 0, "Hungry Ghoul").len(),
+        1,
+        "a token copy of the enchanted creature"
+    );
+    assert!(
+        tokens(&g, 0, "Insect").is_empty(),
+        "a token was created, so no Insect"
+    );
+}
+
+#[test]
+fn springheart_nantuko_declined_makes_an_insect_and_becomes_a_creature_when_unattached() {
+    let mut g = table();
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let sn = hand(&mut g, 0, "Springheart Nantuko");
+    act(&mut g, Action::CastAlternative(sn));
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[]);
+    let forest = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!(tokens(&g, 0, "Insect").len(), 1);
+    assert!(tokens(&g, 0, "Hungry Ghoul").is_empty());
+    // CR 702.103f: the enchanted creature leaves; the Aura stays as an enchantment creature.
+    g.move_card(ghoul, Zone::Graveyard);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.obj(sn).zone, Zone::Battlefield);
+    assert!(g.obj(sn).attached_to.is_none());
+    assert!(g.types_of(sn).creature && g.types_of(sn).enchantment);
+    assert!(g.has_subtype(sn, "Insect"));
+    assert_eq!(g.power(sn), 1);
+}
+
+#[test]
+fn springheart_nantuko_with_an_illegal_bestow_target_resolves_as_a_creature() {
+    let mut g = table();
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let sn = hand(&mut g, 0, "Springheart Nantuko");
+    act(&mut g, Action::CastAlternative(sn));
+    act(&mut g, Action::Target(obj(ghoul)));
+    g.move_card(ghoul, Zone::Graveyard);
+    resolve_all(&mut g, &[]);
+    // CR 702.103e: not countered; it enters as an enchantment creature.
+    assert_eq!(g.obj(sn).zone, Zone::Battlefield);
+    assert!(g.types_of(sn).creature);
+    assert!(g.obj(sn).attached_to.is_none());
+}
+
+#[test]
+fn springheart_nantuko_cast_as_a_creature_makes_an_insect_without_asking() {
+    let mut g = table();
+    let sn = hand(&mut g, 0, "Springheart Nantuko");
+    act(&mut g, Action::Cast(sn));
+    resolve_all(&mut g, &[]);
+    assert!(g.types_of(sn).creature);
+    let forest = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Insect").len(), 1);
+}

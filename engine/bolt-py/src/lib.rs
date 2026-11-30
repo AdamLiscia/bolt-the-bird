@@ -608,6 +608,11 @@ impl Game {
                     }
                     D::ParadigmCast { card, .. } => e.set_item("card", one(*card))?,
                     D::MayPay { cost } => e.set_item("cost", cost_text(cost))?,
+                    // Springheart Nantuko: the cost, and the creature a token would copy.
+                    D::MayPayCopyAttachedElseToken { cost, creature, .. } => {
+                        e.set_item("cost", cost_text(cost))?;
+                        e.set_item("card", one(*creature))?;
+                    }
                     D::PayOrLoseGame { cost } => e.set_item("cost", cost_text(cost))?,
                     D::PayXDrawX { max } => e.set_item("max", *max)?,
                     D::PayXDamage { max, .. } => e.set_item("max", *max)?,

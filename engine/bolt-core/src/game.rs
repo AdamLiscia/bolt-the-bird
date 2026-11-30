@@ -377,6 +377,10 @@ pub struct Object {
     pub prototyped: bool,
     /// Defense counters on a battle (CR 310).
     pub defense: i32,
+    /// Cast with bestow (CR 702.103b): an Aura enchantment spell, then an Aura attached to a
+    /// creature, and not a creature. Cleared when it's unattached (CR 702.103f) or changes zones
+    /// other than from the stack to the battlefield.
+    pub bestowed: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1728,6 +1732,16 @@ pub enum Decision {
     /// Paradigm, as your first main phase begins: `Yes` casts a copy of the exiled `card` without
     /// paying its mana cost, `No` doesn't; `asked` are this phase's paradigms already offered.
     ParadigmCast { card: ObjId, asked: Vec<ObjId> },
+    /// `Mode(c)`: `target` gains protection from color `c` (WUBRG), or from colorless with
+    /// `Mode(5)`, until end of turn (Giver of Runes).
+    ProtectionColorOrColorless { target: ObjId },
+    /// `Yes` pays `cost` and creates a token copy of `creature`; `No` creates a `def` token
+    /// (Springheart Nantuko).
+    MayPayCopyAttachedElseToken {
+        cost: ManaCost,
+        creature: ObjId,
+        def: usize,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2403,6 +2417,9 @@ pub struct Game {
     /// Loyalty abilities activated this turn: (planeswalker, its zone change count, the turn, how
     /// many), for Oath of Teferi's second activation.
     pub loyalty_uses: Vec<(ObjId, u32, u32, u8)>,
+    /// Protection from colorless until end of turn: (permanent, its zone change count, the turn)
+    /// (Giver of Runes).
+    pub colorless_protection_grants: Vec<(ObjId, u32, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2717,6 +2734,7 @@ impl Game {
             spent_sources: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
+            colorless_protection_grants: Vec::new(),
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -3049,6 +3067,7 @@ impl Game {
             chosen_number: None,
             prototyped: false,
             defense: 0,
+            bestowed: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -3135,6 +3154,11 @@ impl Game {
         }
         if o.not_legendary {
             t.legendary = false;
+        }
+        if o.bestowed {
+            // CR 702.103b: an Aura enchantment, not a creature.
+            t.creature = false;
+            t.enchantment = true;
         }
         if let Some((colors, n)) = self.def_of(id).creature_unless_devotion {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
@@ -3663,6 +3687,15 @@ impl Game {
             "Aura",
         ];
         let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
+        if self.obj(id).bestowed {
+            // CR 702.103b: the Aura subtype, and no creature types.
+            if s == "Aura" {
+                return true;
+            }
+            if creature_type {
+                return false;
+            }
+        }
         if creature_type {
             if let Some(only) = self.attached_creature_type(id) {
                 return s == only; // Noggle the Mind: "loses all other creature types"
@@ -4078,8 +4111,19 @@ impl Game {
         if self.type_protected(id, source) {
             return true; // Pippin, Seasoned Dungeoneer: protection from a card type
         }
+        if self.colors_of(source).iter().all(|c| !c) && self.colorless_protected(id) {
+            return true; // Giver of Runes: protection from colorless (CR 105.2c)
+        }
         let p = self.protection(id);
         self.colors_of(source).iter().zip(p).any(|(c, pr)| *c && pr)
+    }
+
+    /// Whether `id` has protection from colorless this turn (`Game::colorless_protection_grants`).
+    pub fn colorless_protected(&self, id: ObjId) -> bool {
+        let zcc = self.obj(id).zcc;
+        self.colorless_protection_grants
+            .iter()
+            .any(|g| g.0 == id && g.1 == zcc && g.2 == self.turn)
     }
 
     /// Whether a card-type protection grant on `id` this turn (`Game::type_protection_grants`)
@@ -6422,6 +6466,11 @@ impl Game {
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
         self.zone_triggers(id, from, to, last_controller);
+        // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
+        // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
+        if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
+            self.obj_mut(id).bestowed = false;
+        }
     }
 
     /// CR 603.6a, 603.6c, 603.10a: enters and dies triggers.
@@ -14134,6 +14183,9 @@ impl Game {
         }
         let any_graveyard = !mode.flashback && self.casts_from_any_graveyard(p, card); // The Great Work
         self.move_to(card, Zone::Stack);
+        if mode.alt && self.def_of(card).mana_ext.bestow {
+            self.obj_mut(card).bestowed = true; // CR 702.103b
+        }
         if any_graveyard {
             self.any_graveyard_casts.push((card, self.obj(card).zcc));
         }
@@ -15485,9 +15537,21 @@ impl Game {
             self.continue_resolving();
             return;
         }
-        let legal: Vec<bool> = (0..item.targets.len())
+        let mut item = item;
+        let mut legal: Vec<bool> = (0..item.targets.len())
             .map(|i| self.still_legal(&item, i))
             .collect();
+        if item.kind == StackKind::Spell
+            && self.obj(source).bestowed
+            && !legal.is_empty()
+            && !legal.iter().any(|&b| b)
+        {
+            // CR 702.103e: a bestowed Aura spell with an illegal target isn't countered; it
+            // resolves as an enchantment creature spell.
+            self.obj_mut(source).bestowed = false;
+            item.targets.clear();
+            legal.clear();
+        }
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed =
@@ -15600,6 +15664,12 @@ impl Game {
                 }
                 if r.item.alt && self.defs[self.obj(source).def].warp.is_some() {
                     self.obj_mut(source).warped = true;
+                }
+                // Bestow (CR 702.103b): it enters attached to its target.
+                if self.obj(source).bestowed {
+                    if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
+                        self.obj_mut(source).attached_to = Some((t, z));
+                    }
                 }
                 self.obj_mut(source).was_cast = true;
                 // Blitz: haste, "When this creature dies, draw a card", sacrificed at the next end step.
@@ -16285,6 +16355,14 @@ impl Game {
                 v
             }
             Decision::SplitPiles { .. } | Decision::ChoosePile { .. } => vec![Action::Yes, Action::No],
+            Decision::MayPayCopyAttachedElseToken { cost, .. } => {
+                let mut v = Vec::new();
+                if self.can_pay(p, cost, None) {
+                    v.push(Action::Yes);
+                }
+                v.push(Action::No);
+                v
+            }
             Decision::MayPay { cost } | Decision::PayOrLoseGame { cost } => {
                 let mut v = Vec::new();
                 if self.can_pay(p, cost, None) {
@@ -17288,6 +17366,7 @@ impl Game {
             }
             Decision::TaintedPact { .. } => vec![Action::Yes, Action::No],
             Decision::ProtectionColor { .. } => (0..5).map(Action::Mode).collect(),
+            Decision::ProtectionColorOrColorless { .. } => (0..6).map(Action::Mode).collect(),
             Decision::ProtectionCardType { .. } => (0..7).map(Action::Mode).collect(),
             Decision::ChooseCardType { .. } => (0..7).map(Action::Mode).collect(),
             Decision::ConniveDiscard { .. } => hand.iter().copied().map(Action::Pick).collect(),
@@ -18043,6 +18122,15 @@ impl Game {
                 self.demonic_consultation(p, name);
             }
             (Decision::MayPay { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
+            (Decision::MayPayCopyAttachedElseToken { cost, creature, def }, Action::Yes) => {
+                self.pay_mana(p, &cost, None);
+                // "If you didn't create a token this way": the creature may be gone by now.
+                self.token_copy_of_slot(p, creature, None, false);
+                if self.last_created.is_empty() {
+                    self.create_token(p, def);
+                }
+            }
+            (Decision::MayPayCopyAttachedElseToken { def, .. }, Action::No) => self.create_token(p, def),
             (Decision::PayXDamage { source, target, .. }, Action::Amount(x)) => {
                 if x > 0 {
                     let cost = ManaCost {
@@ -19529,7 +19617,15 @@ impl Game {
                     self.grant_type_protection(target, 1 << (t % 7));
                 }
             }
-            (Decision::ProtectionColor { target }, Action::Mode(c)) => {
+            (Decision::ProtectionColorOrColorless { target }, Action::Mode(5)) => {
+                let (zcc, turn) = (self.obj(target).zcc, self.turn);
+                self.colorless_protection_grants.retain(|g| g.2 == turn);
+                self.colorless_protection_grants.push((target, zcc, turn));
+            }
+            (
+                Decision::ProtectionColor { target } | Decision::ProtectionColorOrColorless { target },
+                Action::Mode(c),
+            ) => {
                 let mut colors = [false; 5];
                 colors[c as usize % 5] = true;
                 let (zcc, turn) = (self.obj(target).zcc, self.turn);
@@ -27866,6 +27962,37 @@ impl Game {
                     self.ask(item.controller, Decision::ProtectionColor { target: t });
                 }
             }
+            Effect::MayPayCopyAttachedElseToken { cost, def } => {
+                let p = item.controller;
+                let o = self.obj(src);
+                let creature = o
+                    .attached_to
+                    .filter(|_| o.zone == Zone::Battlefield)
+                    .filter(|&(c, z)| {
+                        let t = self.obj(c);
+                        t.zone == Zone::Battlefield
+                            && t.zcc == z
+                            && t.controller == p
+                            && self.types_of(c).creature
+                    })
+                    .map(|(c, _)| c);
+                match creature {
+                    Some(creature) => {
+                        self.ask(p, Decision::MayPayCopyAttachedElseToken { cost, creature, def })
+                    }
+                    None => self.create_token(p, def),
+                }
+            }
+            Effect::ProtectionChosenColorOrColorlessEot(n) => {
+                if let Some(t) =
+                    Game::slot_object(item, legal, n).filter(|&t| self.obj(t).zone == Zone::Battlefield)
+                {
+                    self.ask(
+                        item.controller,
+                        Decision::ProtectionColorOrColorless { target: t },
+                    );
+                }
+            }
             Effect::ProtectionFromCardTypeEot { slot, kind } => {
                 let target = match slot {
                     Some(n) => Game::slot_object(item, legal, n),
@@ -32617,7 +32744,9 @@ impl Game {
                         if self.def_of(id).aura || self.def_of(id).reanimating_aura {
                             dies.push(id);
                         } else {
+                            // CR 702.103f: an unattached bestowed Aura becomes a creature again.
                             self.obj_mut(id).attached_to = None;
+                            self.obj_mut(id).bestowed = false;
                         }
                     }
                 }

@@ -1123,7 +1123,8 @@ pub struct CardDef {
     /// Narset, Parter of Veils: "Each opponent can't draw more than one card each turn." (in `draw`)
     pub opponents_draw_at_most_one: bool,
     /// Overload (CR 702.96): the spell cast for its `alt_cost` (with no creature requirement) does
-    /// this instead ("each" for "target"; Damn).
+    /// this instead ("each" for "target"; Damn). With `ManaExt::bestow`, the bestowed Aura spell's
+    /// target (CR 702.103b).
     pub overload_spell: Option<crate::effect::Ability>,
     /// Metallic Mimic: "Each other creature you control of the chosen type enters with an
     /// additional +1/+1 counter on it." (its `chosen_type`, in the enter path)
@@ -1517,6 +1518,11 @@ pub struct ManaExt {
     pub prototype: Option<(crate::mana::ManaCost, i32, i32, [bool; 5])>,
     /// "Noncreature spells you cast cost {N} less to cast." (Valeria Richards, Precocious: 1)
     pub noncreature_spell_discount: u8,
+    /// Bestow (CR 702.103): cast with `Action::CastAlternative` for `CardDef::alt_cost` (with no
+    /// creature requirement), targeting with `CardDef::overload_spell`'s creature filter. The spell
+    /// and the permanent are then an Aura enchantment, not a creature (`Object::bestowed`), until
+    /// it's unattached (Springheart Nantuko).
+    pub bestow: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

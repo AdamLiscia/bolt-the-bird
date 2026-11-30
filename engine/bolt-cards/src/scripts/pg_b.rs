@@ -2630,6 +2630,29 @@ pub fn script(name: &str) -> Option<Script> {
                 d.loyalty_twice_each_turn = true;
             },
         ),
+        "Giver of Runes" => s(
+            &["{T}: Another target creature you control gains protection from colorless or from the color of your choice until end of turn."],
+            |d, _| {
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                activated(d, "", true, vec![another], vec![Effect::ProtectionChosenColorOrColorlessEot(0)]);
+            },
+        ),
+        "Springheart Nantuko" => s(
+            &[
+                "Bestow {1}{G}",
+                "Enchanted creature gets +1/+1.",
+                "Landfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token.",
+            ],
+            |d, t| {
+                // Bestow (CR 702.103): `CastAlternative` for {1}{G}, targeting a creature.
+                d.alt_cost = Some((ManaCost::parse("{1}{G}").expect("cost"), 0));
+                d.overload_spell = Some(Ability::new(vec![Filter::CREATURE], vec![]));
+                d.mana_ext.bestow = true;
+                attached(d, false, 1, 1, Keywords::NONE);
+                let cost = ManaCost::parse("{1}{G}").expect("cost");
+                on(d, When::LandYouControlEnters, vec![], vec![Effect::MayPayCopyAttachedElseToken { cost, def: t.insect_green }]);
+            },
+        ),
         "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
             d.castable_while_searching = true;
         }),
@@ -2931,6 +2954,8 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Improvisation Capstone",
     "Echocasting Symposium",
     "Oath of Teferi",
+    "Giver of Runes",
+    "Springheart Nantuko",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

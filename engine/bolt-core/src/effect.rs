@@ -3373,6 +3373,16 @@ pub enum Effect {
         subtype: Option<&'static str>,
         nonlegendary: bool,
     },
+    /// The creature in `slot` gains protection from colorless or from the color of your choice
+    /// until end of turn, as `Decision::ProtectionColorOrColorless` (Giver of Runes).
+    ProtectionChosenColorOrColorlessEot(u8),
+    /// "You may pay {cost} if this permanent is attached to a creature you control. If you do,
+    /// create a token that's a copy of that creature. If you didn't create a token this way, create
+    /// a `def` token." (Springheart Nantuko's landfall), as `Decision::MayPayCopyAttachedElseToken`.
+    MayPayCopyAttachedElseToken {
+        cost: crate::mana::ManaCost,
+        def: usize,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

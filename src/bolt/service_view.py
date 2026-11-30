@@ -188,6 +188,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"Add {dec.get('n', 1)} {COLORS[value].lower()} mana"
         if d == "ProtectionColor" and 0 <= value < 5:
             return f"Protection from {COLORS[value].lower()}"
+        if d == "ProtectionColorOrColorless" and 0 <= value < 6:
+            return "Protection from " + (COLORS[value].lower() if value < 5 else "colorless")
         if d == "ChooseCardType" and 0 <= value < 7:
             kinds = ("artifacts", "creatures", "enchantments", "instants", "lands", "planeswalkers", "sorceries")
             return f"{src or 'It'}: protection from {kinds[value]}"
@@ -293,6 +295,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "Tuck": (f"Put {subject} on top of your library", f"Put {subject} on the bottom"),
         "May": (f"{src}: yes", f"{src}: no"),
         "MayPay": (f"Pay {dec.get('cost', '')} ({src})", "Don't pay"),
+        "MayPayCopyAttachedElseToken": (
+            f"Pay {dec.get('cost', '')}: copy {subject}",
+            "Don't pay (create a 1/1 Insect)",
+        ),
         "PayOrLoseGame": (
             f"Pay {dec.get('cost', '')} ({src})" if src else f"Pay {dec.get('cost', '')}",
             "Don't pay (you lose the game)",
