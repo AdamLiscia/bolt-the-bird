@@ -24446,7 +24446,11 @@ impl Game {
                     self.draws_with_dredge(vec![(q, item.x as u32)], false);
                 }
             }
-            Effect::MayCastFromHandFree { max_mv } => {
+            Effect::MayCastFromHandFree { .. } | Effect::MayCastFromHandFreeMvAtMostX => {
+                let max_mv = match e {
+                    Effect::MayCastFromHandFree { max_mv } => max_mv,
+                    _ => item.x as u32, // Electrodominance
+                };
                 // Cast as the ability finishes resolving (CR 608.2g), one spell (`free_casts_one`).
                 let p = item.controller;
                 let cards: Vec<ObjId> = self.players[p]

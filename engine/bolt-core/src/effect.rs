@@ -3438,6 +3438,9 @@ pub enum Effect {
     GainControlAllCreaturesOfTarget(u8),
     /// "Sacrifice all creatures you control." (Emrakul, the World Anew)
     SacrificeAllCreaturesYouControl,
+    /// "You may cast a spell with mana value X or less from your hand without paying its mana
+    /// cost." (Electrodominance): `MayCastFromHandFree` with the item's X.
+    MayCastFromHandFreeMvAtMostX,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

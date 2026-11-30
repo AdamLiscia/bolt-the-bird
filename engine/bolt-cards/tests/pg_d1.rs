@@ -6832,3 +6832,119 @@ fn emrakul_leaving_sacrifices_all_your_creatures() {
     assert_eq!(g.obj(elf).zone, Zone::Graveyard, "sacrificed");
     assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
 }
+
+/// Emrakul (player 0's) attacks; player 1 has a creature cast this turn and one cast on an earlier
+/// turn. Returns the game at player 1's block declaration, with (emrakul, fresh, old).
+fn emrakul_attacks() -> (Game, ObjId, ObjId, ObjId) {
+    let mut g = table();
+    let emrakul = put(&mut g, 0, "Emrakul, the World Anew");
+    let fresh = put(&mut g, 1, "Mocking Sprite"); // flying: Emrakul flies
+    let old = put(&mut g, 1, "Mocking Sprite");
+    let turn = g.turn;
+    for (x, since) in [(fresh, turn), (old, turn - 1)] {
+        let o = &mut g.objects[x.0 as usize];
+        o.was_cast = true;
+        o.since_turn = since;
+    }
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(emrakul));
+    act(&mut g, Action::FinishAttacks);
+    while g.pending != Pending::DeclareBlockers(1) {
+        act(&mut g, Action::PassPriority);
+    }
+    (g, emrakul, fresh, old)
+}
+
+#[test]
+fn emrakul_cant_be_blocked_or_damaged_by_permanents_cast_this_turn() {
+    let (mut g, emrakul, fresh, old) = emrakul_attacks();
+    let legal = g.legal_actions();
+    let block = |b| Action::Block {
+        blocker: b,
+        attacker: emrakul,
+    };
+    assert!(!legal.contains(&block(fresh)), "cast this turn: can't block it");
+    assert!(legal.contains(&block(old)), "cast on an earlier turn: can");
+    act(&mut g, block(old));
+    act(&mut g, Action::FinishBlocks);
+    while g.step != Step::Main2 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(emrakul).damage, 2, "an older permanent's damage is dealt");
+
+    // The same blocker, now counting as cast this turn: its damage is prevented.
+    let (mut g, emrakul, _, old) = emrakul_attacks();
+    act(&mut g, block_action(old, emrakul));
+    act(&mut g, Action::FinishBlocks);
+    g.objects[old.0 as usize].since_turn = g.turn;
+    while g.step != Step::Main2 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(emrakul).damage, 0, "prevented");
+}
+
+fn block_action(blocker: ObjId, attacker: ObjId) -> Action {
+    Action::Block { blocker, attacker }
+}
+
+// ---- Kynaios and Tiro of Meletis (Adam) ----
+
+#[test]
+fn electrodominance_deals_x_and_may_cast_a_spell_with_mana_value_x_or_less_free() {
+    let mut g = table();
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    let will = hand(&mut g, 0, "Yawgmoth's Will");
+    let c = hand(&mut g, 0, "Electrodominance");
+    let life = g.players[1].life;
+    act(&mut g, Action::CastX(c, 2));
+    act(&mut g, Action::Target(Target::Player(1)));
+    while !g.items.is_empty() && !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[1].life, life - 2);
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(whisper)), "mana value 2");
+    assert!(!legal.contains(&Action::Cast(will)), "mana value 3");
+    let tapped = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    act(&mut g, Action::Cast(whisper));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(whisper).zone, Zone::Graveyard);
+    assert_eq!(
+        g.permanents(0).filter(|&x| g.obj(x).tapped).count(),
+        tapped,
+        "free"
+    );
+}
+
+#[test]
+fn vedalken_orrery_lets_you_cast_sorceries_at_instant_speed() {
+    let mut g = table();
+    let a = hand(&mut g, 0, "Night's Whisper");
+    let b = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(a));
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(b)),
+        "the stack isn't empty"
+    );
+    resolve_all(&mut g, &[]);
+    put(&mut g, 0, "Vedalken Orrery");
+    let c = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(b));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(c)),
+        "as though it had flash"
+    );
+}
+
+#[test]
+fn whispersilk_cloak_grants_unblockable_and_shroud() {
+    let mut g = table();
+    let cloak = put(&mut g, 0, "Whispersilk Cloak");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    activate(&mut g, cloak, 0, &[obj(elf)]);
+    let k = g.keywords(elf);
+    assert!(k.has(Keywords::UNBLOCKABLE) && k.has(Keywords::SHROUD));
+}

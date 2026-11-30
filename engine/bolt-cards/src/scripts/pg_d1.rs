@@ -3208,6 +3208,16 @@ pub fn script(name: &str) -> Option<Script> {
                 madness(d, "{C}{C}{C}{C}{C}{C}");
             },
         ),
+        // ---- Kynaios and Tiro of Meletis (Adam) ----
+        "Electrodominance" => s(
+            &["Electrodominance deals X damage to any target. You may cast a spell with mana value X or less from your hand without paying its mana cost."],
+            |d, _| spell(d, vec![Filter::ANY], vec![Effect::DamageX { to: Recipient::Target(0) }, Effect::MayCastFromHandFreeMvAtMostX]),
+        ),
+        "Vedalken Orrery" => s(&["You may cast spells as though they had flash."], |d, _| d.grants_flash = true),
+        "Whispersilk Cloak" => s(&["Equipped creature can't be blocked and has shroud.", "Equip {2}"], |d, _| {
+            attached(d, false, 0, 0, Keywords::UNBLOCKABLE.with(Keywords::SHROUD));
+            equip(d, "{2}");
+        }),
         _ => None,
     }
 }
@@ -3580,4 +3590,8 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Illusionist's Bracers",
     // Zhulodok, Void Gorger (Adam)
     "Emrakul, the World Anew",
+    // Kynaios and Tiro of Meletis (Adam)
+    "Electrodominance",
+    "Vedalken Orrery",
+    "Whispersilk Cloak",
 ];
