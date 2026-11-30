@@ -13550,14 +13550,10 @@ impl Game {
                     return (!colors.is_empty()).then(|| (id, ManaSource::of(&colors)));
                 }
                 if d.mana_opponent_land_colors {
-                    let mut could = [false; 5];
-                    for l in self.permanents(opponent(p)).filter(|&l| self.types_of(l).land) {
-                        if let Some(m) = self.def_of(l).mana {
-                            for (c, has) in could.iter_mut().zip(m.colors) {
-                                *c |= has;
-                            }
-                        }
-                    }
+                    // Exotic Orchard, Fellwar Stone (CR 106.7): every mana ability of every land an
+                    // opponent controls, its costs and its tapped state ignored. Colorless doesn't
+                    // count: it says "any color".
+                    let could = self.lands_could_produce(opponent(p), None).colors;
                     let colors: Vec<crate::Color> = crate::Color::ALL
                         .into_iter()
                         .filter(|&c| could[c as usize])
@@ -13575,15 +13571,8 @@ impl Game {
                 }
                 if d.mana_own_land_colors {
                     // Reflecting Pool: what its controller's other lands could produce.
-                    let mut m = ManaSource::default();
-                    for l in self.permanents(p).filter(|&l| l != id && self.types_of(l).land) {
-                        if let Some(lm) = self.def_of(l).mana {
-                            for (c, has) in m.colors.iter_mut().zip(lm.colors) {
-                                *c |= has;
-                            }
-                            m.colorless |= lm.colorless;
-                        }
-                    }
+                    // CR 106.7: every mana ability of those lands, costs and tapped state ignored.
+                    let m = self.lands_could_produce(p, Some(id));
                     return (m.colorless || m.colors.iter().any(|&c| c)).then_some((id, m));
                 }
                 if d.mana_ext.mana_per_kind_counter && self.obj(id).kind_counters <= 0 {
@@ -22040,6 +22029,229 @@ impl Game {
             let card = lib.remove(pos);
             lib.push(card);
         }
+    }
+
+    /// The types of mana the lands `p` controls (all but `except`) could produce (CR 106.7): every
+    /// mana ability each one has, ignoring whether its costs could be paid and whether the land is
+    /// tapped. A land whose ability itself looks at other lands' mana (Exotic Orchard, Reflecting
+    /// Pool) adds what the lands it looks at could produce without such an ability, so two of them
+    /// never feed each other mana neither could make.
+    fn lands_could_produce(&self, p: PlayerId, except: Option<ObjId>) -> ManaSource {
+        let mut m = ManaSource::default();
+        for l in self
+            .permanents(p)
+            .filter(|&l| Some(l) != except && self.types_of(l).land)
+        {
+            let lm = self.land_could_produce(l);
+            for (c, has) in m.colors.iter_mut().zip(lm.colors) {
+                *c |= has;
+            }
+            m.colorless |= lm.colorless;
+            let d = self.def_of(l);
+            if self.lost_abilities(l) || self.blood_mooned(l) {
+                continue;
+            }
+            let looks_at = if d.mana_opponent_land_colors {
+                Some(opponent(self.obj(l).controller))
+            } else if d.mana_own_land_colors {
+                Some(self.obj(l).controller)
+            } else {
+                None
+            };
+            if let Some(q) = looks_at {
+                for x in self
+                    .permanents(q)
+                    .filter(|&x| x != l && Some(x) != except && self.types_of(x).land)
+                {
+                    let xm = self.land_could_produce(x);
+                    for (c, has) in m.colors.iter_mut().zip(xm.colors) {
+                        *c |= has;
+                    }
+                    // Reflecting Pool makes any type, {C} too; Exotic Orchard only colors.
+                    m.colorless |= d.mana_own_land_colors && xm.colorless;
+                }
+            }
+        }
+        m
+    }
+
+    /// The types of mana land `l` could produce by itself (CR 106.7): every mana ability it has, in
+    /// whichever form its definition carries it (fixed, karoo and other paid, filter, any-color,
+    /// activated), plus those granted by land types, ignoring costs, conditions and whether it's
+    /// tapped. Mana that depends on other lands' mana (Exotic Orchard, Reflecting Pool) is left to
+    /// `lands_could_produce`.
+    fn land_could_produce(&self, l: ObjId) -> ManaSource {
+        let all = ManaSource::of(&crate::Color::ALL);
+        let mut m = ManaSource::default();
+        fn add(m: &mut ManaSource, x: ManaSource) {
+            for (c, has) in m.colors.iter_mut().zip(x.colors) {
+                *c |= has;
+            }
+            m.colorless |= x.colorless;
+        }
+        let p = self.obj(l).controller;
+        // Basic land types, printed or granted, each have their intrinsic ability (CR 305.6).
+        for (i, t) in LAND_TYPES.iter().enumerate() {
+            if self.has_subtype(l, t) {
+                add(&mut m, ManaSource::of(&[crate::Color::ALL[i]]));
+            }
+        }
+        if self.urborged(l) {
+            add(&mut m, ManaSource::of(&[crate::Color::Black]));
+        }
+        if self.blood_mooned(l) {
+            add(&mut m, ManaSource::of(&[crate::Color::Red]));
+            return m; // CR 613.1d, 305.7: Blood Moon removes every other ability.
+        }
+        if self.lost_abilities(l) {
+            if self
+                .attached_static(l)
+                .is_some_and(|s| s.becomes_land && s.subtype.is_none())
+            {
+                add(
+                    &mut m,
+                    ManaSource {
+                        colorless: true,
+                        ..ManaSource::default()
+                    },
+                ); // Imprisoned in the Moon: "{T}: Add {C}"
+            }
+            return m;
+        }
+        if self.every_basic_type(l) {
+            add(&mut m, all);
+        }
+        if self.forest_granted(p, l) {
+            add(&mut m, ManaSource::of(&[crate::Color::Green]));
+        }
+        if self
+            .permanents(p)
+            .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
+        {
+            add(&mut m, all); // Chromatic Lantern
+        }
+        let d = self.def_of(l);
+        if let Some(x) = d.mana {
+            add(&mut m, x);
+        }
+        if let Some((_, outs)) = d.paid_mana {
+            // Karoos ({T}: Add {R}{G}) and the {1}: two-color lands (Shadowblood Ridge).
+            for x in outs {
+                add(&mut m, x);
+            }
+        }
+        if let Some(colors) = d.filter_mana {
+            add(
+                &mut m,
+                ManaSource {
+                    colors,
+                    colorless: false,
+                },
+            );
+        }
+        if d.vivid_mana
+            || d.plaza_mana
+            || d.mana_ext.any_color_with_kind_counter
+            || d.mana_ext.choose_basic_land_type && self.obj(l).chosen_type.is_none()
+        {
+            add(&mut m, all);
+        }
+        if d.mana_ext.choose_basic_land_type {
+            let t = self.obj(l).chosen_type.as_deref();
+            if let Some(i) = LAND_TYPES.iter().position(|&b| Some(b) == t) {
+                add(&mut m, ManaSource::of(&[crate::Color::ALL[i]]));
+            }
+        }
+        if d.mana_of_chosen_color {
+            match self.obj(l).chosen_color {
+                Some(c) => add(&mut m, ManaSource::of(&[crate::Color::ALL[c as usize]])),
+                None => add(&mut m, all),
+            }
+        }
+        if let Some(fixed) = d.thriving_color {
+            add(&mut m, ManaSource::of(&[fixed]));
+            match self.obj(l).chosen_color {
+                Some(c) => add(&mut m, ManaSource::of(&[crate::Color::ALL[c as usize]])),
+                None => add(&mut m, all),
+            }
+        }
+        for (c, sub) in d.mana_ext.colors_if_you_control.iter().enumerate() {
+            if sub.is_some() {
+                add(&mut m, ManaSource::of(&[crate::Color::ALL[c]])); // Nimbus Maze
+            }
+        }
+        if let Some((extra, _)) = d.extra_color_if_you_control {
+            add(&mut m, ManaSource::of(&[extra])); // Thornspire Verge
+        }
+        if d.mana_commander_identity {
+            // Command Tower: its controller's commander's identity (CR 903.4f).
+            if let Some(c) = self.commanders[p] {
+                add(
+                    &mut m,
+                    ManaSource {
+                        colors: self.def_of(c).color_identity,
+                        colorless: false,
+                    },
+                );
+            }
+        }
+        if d.mana_legendary_colors {
+            for x in self.permanents(p).filter(|&x| self.types_of(x).legendary) {
+                add(
+                    &mut m,
+                    ManaSource {
+                        colors: self.colors_of(x),
+                        colorless: false,
+                    },
+                );
+            }
+        }
+        if d.mana_per_subtype.is_some() {
+            add(
+                &mut m,
+                ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                },
+            );
+        }
+        for a in &d.activated {
+            for e in &a.ability.effects {
+                use crate::effect::Effect as E;
+                match *e {
+                    E::AddMana { color, .. }
+                    | E::AddManaEither(color, _)
+                    | E::AddManaDevotion(color)
+                    | E::AddManaPerCount { color, .. }
+                    | E::AddManaSourcePower(color)
+                    | E::AddManaPerHandSize { color, .. }
+                    | E::AddCreatureSpellOrAbilityMana(_, color)
+                    | E::AddManaExtraMv(color) => {
+                        add(&mut m, ManaSource::of(&[color]));
+                        if let E::AddManaEither(_, other) = *e {
+                            add(&mut m, ManaSource::of(&[other]));
+                        }
+                    }
+                    E::AddColorless(_) => add(
+                        &mut m,
+                        ManaSource {
+                            colorless: true,
+                            ..ManaSource::default()
+                        },
+                    ),
+                    E::AddRedOrGreenPerCreature => {
+                        add(&mut m, ManaSource::of(&[crate::Color::Red, crate::Color::Green]))
+                    }
+                    E::AddManaAnyColor
+                    | E::AddManaAnyColorsX
+                    | E::AddAnyColorsGreatestPower
+                    | E::AddManaOneColor(_)
+                    | E::AddManaOneColorPerChosenType => add(&mut m, all),
+                    _ => {}
+                }
+            }
+        }
+        m
     }
 
     /// Whether a card has a mana ability: a mana source (of any kind the definition has), a filter

@@ -439,3 +439,147 @@ fn kozileks_command_is_offered_when_some_affordable_x_can_target() {
     act(&mut g, Action::Amount(1));
     assert!(g.legal_actions().contains(&Action::Target(Target::Object(lions))));
 }
+
+// ---- Exotic Orchard, Fellwar Stone, Reflecting Pool: "could produce" (CR 106.7) ----
+//
+// Live game g_1c69e712ff78 (2026-11-30), turn 8: Adam (Xenagos) had Stomping Ground, Mountain and
+// Exotic Orchard untapped against Shadowblood Ridge, Gruul Turf and Deserted Temple, all tapped,
+// and Kodama's Reach in hand wasn't castable. The Orchard only read each land's fixed `mana`, so
+// the karoo and the {1}: B/R land showed it no colors.
+
+/// Player 0's Main 1 in a Commander game with only the lands named, each untapped for player 0
+/// and tapped for player 1 (CR 106.7: tapped lands still count).
+fn lands_table(mine: &[&str], theirs: &[&str]) -> Game {
+    let filler = vec![cid("Plains"); 99];
+    let mut g = Game::new_commander(
+        set("CMD").unwrap().defs.clone(),
+        [&filler, &filler],
+        [cid("Bello, Bard of the Brambles"), cid("Ms. Bumbleflower")],
+        7,
+        0,
+    );
+    g.auto_pass = false;
+    g.start_turn(8, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    for name in mine {
+        put(&mut g, 0, name);
+    }
+    for name in theirs {
+        let l = put(&mut g, 1, name);
+        g.objects[l.0 as usize].tapped = true;
+    }
+    g
+}
+
+/// The colors (and {C}) player 0's `src` can make, from its mana sources.
+fn makes(g: &Game, src: ObjId) -> ([bool; 5], bool) {
+    let mut colors = [false; 5];
+    let mut c = false;
+    for (id, m) in g.mana_sources(0) {
+        if id == src {
+            for (x, has) in colors.iter_mut().zip(m.colors) {
+                *x |= has;
+            }
+            c |= m.colorless;
+        }
+    }
+    (colors, c)
+}
+
+fn find(g: &Game, p: usize, name: &str) -> ObjId {
+    g.permanents(p)
+        .find(|&x| g.def_of(x).name == name)
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+const W: usize = 0;
+const U: usize = 1;
+const B: usize = 2;
+const R: usize = 3;
+const G: usize = 4;
+
+#[test]
+fn orchard_sees_the_karoo_and_the_paid_land_kodamas_reach_is_castable() {
+    let mut g = lands_table(
+        &["Stomping Ground", "Mountain", "Exotic Orchard"],
+        &["Shadowblood Ridge", "Gruul Turf", "Deserted Temple"],
+    );
+    let reach = hand(&mut g, 0, "Kodama's Reach");
+    let empath = hand(&mut g, 0, "Fierce Empath");
+    let orchard = find(&g, 0, "Exotic Orchard");
+    let (colors, c) = makes(&g, orchard);
+    assert!(
+        colors[R] && colors[G] && colors[B],
+        "R/G from Gruul Turf, B/R from Shadowblood Ridge: {colors:?}"
+    );
+    assert!(!colors[W] && !colors[U]);
+    assert!(!c, "Exotic Orchard makes colors only");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(reach)), "Kodama's Reach: {legal:?}");
+    assert!(legal.contains(&Action::Cast(empath)), "Fierce Empath: {legal:?}");
+}
+
+#[test]
+fn orchard_sees_a_karoo_only_opponent() {
+    let g = lands_table(&["Exotic Orchard"], &["Gruul Turf"]);
+    let (colors, _) = makes(&g, find(&g, 0, "Exotic Orchard"));
+    assert_eq!(colors, [false, false, false, true, true]);
+}
+
+#[test]
+fn orchard_sees_a_paid_mana_only_opponent() {
+    let g = lands_table(&["Exotic Orchard"], &["Shadowblood Ridge"]);
+    let (colors, _) = makes(&g, find(&g, 0, "Exotic Orchard"));
+    assert_eq!(colors, [false, false, true, true, false]);
+}
+
+#[test]
+fn fellwar_stone_sees_a_karoo_too() {
+    let g = lands_table(&["Fellwar Stone"], &["Gruul Turf"]);
+    let (colors, _) = makes(&g, find(&g, 0, "Fellwar Stone"));
+    assert_eq!(colors, [false, false, false, true, true]);
+}
+
+#[test]
+fn orchard_makes_nothing_against_colorless_lands() {
+    let mut g = lands_table(&["Exotic Orchard"], &["Deserted Temple"]);
+    let orchard = find(&g, 0, "Exotic Orchard");
+    assert!(
+        !g.mana_sources(0).iter().any(|&(id, _)| id == orchard),
+        "colorless doesn't count for \"any color\""
+    );
+    let reach = hand(&mut g, 0, "Kodama's Reach");
+    assert!(!g.legal_actions().contains(&Action::Cast(reach)));
+}
+
+#[test]
+fn reflecting_pool_sees_your_karoo_and_paid_land() {
+    let g = lands_table(&["Reflecting Pool", "Gruul Turf", "Shadowblood Ridge"], &[]);
+    let (colors, _) = makes(&g, find(&g, 0, "Reflecting Pool"));
+    assert_eq!(colors, [false, false, true, true, true]);
+}
+
+#[test]
+fn reflecting_pool_makes_colorless_from_a_colorless_land() {
+    let g = lands_table(&["Reflecting Pool", "Deserted Temple"], &[]);
+    let (colors, c) = makes(&g, find(&g, 0, "Reflecting Pool"));
+    assert_eq!(colors, [false; 5]);
+    assert!(c, "Reflecting Pool makes any type, {{C}} included");
+}
+
+#[test]
+fn two_orchards_dont_feed_each_other() {
+    // Each looks at the other's lands: with nothing else there, neither makes mana.
+    let g = lands_table(&["Exotic Orchard"], &["Exotic Orchard"]);
+    let orchard = find(&g, 0, "Exotic Orchard");
+    assert!(!g.mana_sources(0).iter().any(|&(id, _)| id == orchard));
+}
+
+#[test]
+fn orchard_sees_through_an_opponents_reflecting_pool() {
+    let g = lands_table(&["Exotic Orchard"], &["Reflecting Pool", "Gruul Turf"]);
+    let (colors, _) = makes(&g, find(&g, 0, "Exotic Orchard"));
+    assert_eq!(colors, [false, false, false, true, true]);
+}
