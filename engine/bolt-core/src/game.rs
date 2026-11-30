@@ -26710,6 +26710,22 @@ impl Game {
                     }
                 }
             }
+            Effect::SlotDealsDamageAmountToPlayer { slot, who } => {
+                let Some(Chosen::Object(a, _)) = item.targets.get(slot as usize).copied() else {
+                    return;
+                };
+                if item.amount > 0 {
+                    for q in self.players_for(item, legal, who) {
+                        self.deal_damage(a, Target::Player(q), item.amount);
+                    }
+                }
+            }
+            Effect::ExtrasControllerSacrificesAmount => {
+                if let (Some(s), true) = (item.extra, item.amount > 0) {
+                    let them = self.obj(s).controller;
+                    self.sacrifice_permanents(them, item.amount.min(255) as u8);
+                }
+            }
             Effect::DoubleLifeOfAttachedController => {
                 if let Some((c, zcc)) = self.obj(src).attached_to {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Battlefield {

@@ -271,6 +271,80 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::OpponentCasts, vec![], vec![Effect::CounterTriggeringSpellIfNoManaSpent]);
             },
         ),
+        // ---- Saskia and Kokusho (triggers) ----
+        "Kediss, Emberclaw Familiar" => s(
+            &[
+                "Whenever a commander you control deals combat damage to an opponent, it deals that much damage to each other opponent.",
+                "Partner",
+            ],
+            |_, _| {
+                // 1v1: there's never "each other opponent", so the trigger never does anything.
+                // "Partner" is deck building only (CR 702.124).
+            },
+        ),
+        "Saskia the Unyielding" => s(
+            &[
+                "As Saskia enters, choose a player.",
+                "Whenever a creature you control deals combat damage to a player, it deals that much damage to the chosen player.",
+            ],
+            |d, _| {
+                // 1v1: the chosen player is your opponent (mode 0) or you (mode 1), as
+                // `Decision::ChooseEnterMode`.
+                d.enter_modes = true;
+                let it = Filter { triggering: true, ..YOUR_CREATURE };
+                for (m, who) in [(0, Who::EachOpponent), (1, Who::You)] {
+                    conditional(
+                        d,
+                        When::YourCreatureDealsCombatDamageToPlayerIt,
+                        Condition::ChosenMode(m),
+                        vec![it],
+                        vec![Effect::SlotDealsDamageAmountToPlayer { slot: 0, who }],
+                    );
+                }
+            },
+        ),
+        "Grave Titan" => s(&["Whenever this creature enters or attacks, create two 2/2 black Zombie creature tokens."], |d, t| {
+            for when in [When::Enters, When::Attacks] {
+                on(d, when, vec![], vec![Effect::CreateToken { who: Who::You, def: t.zombie, n: 2 }]);
+            }
+        }),
+        "Junji, the Midnight Sky" => s(
+            &[
+                "When Junji dies, choose one —",
+                "• Each opponent discards two cards and loses 2 life.",
+                "• Put target non-Dragon creature card from a graveyard onto the battlefield under your control. You lose 2 life.",
+            ],
+            |d, _| {
+                let card = Filter { not_subtype: Some("Dragon"), ..graveyard_cards(true, Controller::Any) };
+                let discard = vec![Effect::Discard { who: Who::EachOpponent, n: 2 }, Effect::LoseLife { who: Who::EachOpponent, n: 2 }];
+                let reanimate = vec![Effect::Reanimate(0), Effect::LoseLife { who: Who::You, n: 2 }];
+                on_modal(d, When::Dies, None, vec![Ability::new(vec![], discard), Ability::new(vec![card], reanimate)]);
+            },
+        ),
+        "Erebos, Bleak-Hearted" => s(
+            &[
+                "As long as your devotion to black is less than five, Erebos isn't a creature.",
+                "Whenever another creature you control dies, you may pay 2 life. If you do, draw a card.",
+                "{1}{B}, Sacrifice another creature: Target creature gets -2/-1 until end of turn.",
+            ],
+            |d, _| {
+                d.creature_unless_devotion = Some(([false, false, true, false, false], 5));
+                on(d, When::AnotherCreatureYouControlDies, vec![], vec![Effect::MayPayLife(2), draw(1)]);
+                let n = activated(d, "{1}{B}", false, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -2, toughness: -1 }]);
+                d.activated[n].sacrifice_other_creature = true;
+            },
+        ),
+        "Phyrexian Obliterator" => s(
+            &["Whenever a source deals damage to this creature, that source's controller sacrifices that many permanents of their choice."],
+            |d, _| on(d, When::DealtDamage, vec![], vec![Effect::ExtrasControllerSacrificesAmount]),
+        ),
+        "Veinwitch Coven" => s(
+            &["Whenever you gain life, you may pay {B}. If you do, return target creature card from your graveyard to your hand."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{B}").expect("a mana cost"));
+                on(d, When::YouGainLife, vec![graveyard_cards(true, Controller::You)], vec![pay, Effect::Bounce(0)]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -2975,4 +3049,12 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Invasion of Theros // Ephara, Ever-Sheltering",
     "Emperor of Bones",
     "Lavinia, Azorius Renegade",
+    // Saskia and Kokusho
+    "Kediss, Emberclaw Familiar",
+    "Saskia the Unyielding",
+    "Grave Titan",
+    "Junji, the Midnight Sky",
+    "Erebos, Bleak-Hearted",
+    "Phyrexian Obliterator",
+    "Veinwitch Coven",
 ];

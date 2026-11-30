@@ -3514,3 +3514,77 @@ fn another_enchantment_you_control_enters_skips_the_source() {
     play(&mut g, b, false, &[], &[]);
     assert_eq!(g.players[0].life, 41, "the first one sees the second");
 }
+
+/// Attacks with `attackers` on turn 5 and runs to the second main phase, unblocked.
+fn hit_with(g: &mut Game, attackers: &[ObjId]) {
+    g.start_turn(5, 0);
+    while g.pending != bolt_core::Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            legal[0]
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn slot_deals_damage_amount_to_player_uses_the_creature_as_the_source() {
+    // Savannah Lions, given lifelink and Saskia's trigger: the second 2 damage is the Lions', so
+    // its lifelink gains 2 more.
+    let mut g = game_with(|d| {
+        let lions = &mut d[cid("Savannah Lions")];
+        lions.keywords = lions.keywords.with(bolt_core::Keywords::LIFELINK);
+        let mut t = trigger(
+            When::YourCreatureDealsCombatDamageToPlayerIt,
+            None,
+            vec![Effect::SlotDealsDamageAmountToPlayer {
+                slot: 0,
+                who: Who::EachOpponent,
+            }],
+        );
+        t.ability.targets = vec![Filter {
+            triggering: true,
+            ..Filter::CREATURE
+        }];
+        lions.triggers.push(t);
+    });
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    hit_with(&mut g, &[lions]);
+    assert_eq!(g.players[1].life, 36, "2 combat damage, then that much again");
+    assert_eq!(g.players[0].life, 44, "both from the Lions, with lifelink");
+}
+
+#[test]
+fn extras_controller_sacrifices_amount_makes_the_damage_sources_controller_sacrifice() {
+    let mut g = game_with(|d| {
+        d[cid("Serra Angel")].triggers.push(trigger(
+            When::DealtDamage,
+            None,
+            vec![Effect::ExtrasControllerSacrificesAmount],
+        ));
+    });
+    let angel = g.add_card(1, cid("Serra Angel"), Zone::Battlefield);
+    let lands: Vec<ObjId> = g.permanents(0).take(3).collect();
+    let n = g.permanents(0).count();
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Hand);
+    let picks: Vec<Action> = lands.iter().map(|&x| Action::Pick(x)).collect();
+    play(&mut g, bolt, false, &[obj(angel)], &picks);
+    assert_eq!(
+        g.permanents(0).count(),
+        n - 3,
+        "3 damage: Bolt's controller sacrifices 3"
+    );
+    assert!(lands.iter().all(|&x| g.obj(x).zone == Zone::Graveyard));
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+}

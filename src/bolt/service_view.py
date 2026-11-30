@@ -194,6 +194,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "ProtectionCardType" and 0 <= value < 7:
             kinds = ("artifacts", "creatures", "enchantments", "instants", "lands", "planeswalkers", "sorceries")
             return f"Protection from {kinds[value]}"
+        if d == "ChooseEnterMode" and src == "Saskia the Unyielding" and value in (0, 1):
+            return "Saskia: choose " + ("your opponent" if value == 0 else "yourself")
         if d == "Riot" and value in (0, 1):
             return f"{card or 'It'}: riot, " + ("a +1/+1 counter" if value == 0 else "haste")
         if d == "TargetToSource":

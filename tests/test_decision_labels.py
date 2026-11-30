@@ -572,3 +572,10 @@ def test_paradigm_offers_a_free_copy_each_first_main_phase():
     dec = {"kind": "ParadigmCast", "card": [7, 2]}
     assert label(dec, "Yes", 0) == "Cast a copy of Secluded Courtyard (paradigm, free)"
     assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_saskia_names_the_chosen_player(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: "Saskia the Unyielding")
+    dec = {"kind": "ChooseEnterMode", "card": [7, 3]}
+    assert label(dec, "Mode", 0) == "Saskia: choose your opponent"
+    assert label(dec, "Mode", 1) == "Saskia: choose yourself"

@@ -3410,6 +3410,17 @@ pub enum Effect {
     /// Counter the triggering spell (the trigger's `extra`) if no mana was spent to cast it
     /// (`Object::mana_spent`; Lavinia, Azorius Renegade).
     CounterTriggeringSpellIfNoManaSpent,
+    /// The creature in `slot` deals damage equal to the trigger's amount to `who` (Saskia the
+    /// Unyielding: "it deals that much damage to the chosen player"); it deals the damage even if
+    /// it has left the battlefield (last known information, CR 608.2h).
+    SlotDealsDamageAmountToPlayer {
+        slot: u8,
+        who: Who,
+    },
+    /// The controller of the object in `extra` sacrifices permanents of their choice equal to the
+    /// trigger's amount (Phyrexian Obliterator, after `When::DealtDamage`: "that source's
+    /// controller sacrifices that many permanents").
+    ExtrasControllerSacrificesAmount,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
