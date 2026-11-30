@@ -232,3 +232,107 @@ fn vigilance_creature_can_still_block_next_turn() {
     act(&mut g, Action::Attack(w));
     assert!(!g.obj(w).tapped);
 }
+
+// ---- The block/reset cap (MAX_BLOCK_RESETS) ----
+
+fn block(blocker: bolt_core::ObjId, attacker: bolt_core::ObjId) -> Action {
+    Action::Block { blocker, attacker }
+}
+
+/// Player 0 attacks with a menace Brute and a flying Bird; player 1 has a Bear (can block only the
+/// Brute) and a reach Spider (can block either). Returns (brute, bird, bear, spider) at player 1's
+/// declare blockers.
+fn brute_and_bird_vs_bear_and_spider() -> (bolt_core::Game, [bolt_core::ObjId; 4]) {
+    let mut g = board();
+    let brute = put(&mut g, 0, BRUTE);
+    let bird = put(&mut g, 0, BIRD);
+    let bear = put(&mut g, 1, BEAR);
+    let spider = put(&mut g, 1, SPIDER);
+    to_attacks(&mut g);
+    act(&mut g, Action::Attack(brute));
+    act(&mut g, Action::Attack(bird));
+    act(&mut g, Action::FinishAttacks);
+    assert_eq!(g.pending, bolt_core::Pending::DeclareBlockers(1));
+    (g, [brute, bird, bear, spider])
+}
+
+/// Declares the dead-end set (the Bear alone on the Brute, the Spider on the Bird) and resets it
+/// until the cap.
+fn reset_to_the_cap(g: &mut bolt_core::Game, [brute, bird, bear, spider]: [bolt_core::ObjId; 4]) {
+    for _ in 0..bolt_core::game::MAX_BLOCK_RESETS {
+        act(g, block(bear, brute));
+        act(g, block(spider, bird));
+        assert!(
+            !g.legal_actions().contains(&Action::FinishBlocks),
+            "one blocker on menace"
+        );
+        act(g, Action::ResetBlocks);
+    }
+}
+
+#[test]
+fn past_the_reset_cap_a_menace_attacker_with_one_possible_blocker_offers_only_finishing() {
+    let (mut g, cards) = brute_and_bird_vs_bear_and_spider();
+    let [brute, bird, bear, spider] = cards;
+    reset_to_the_cap(&mut g, cards);
+    // The Spider blocks the Bird: only the Bear could still block the Brute, and menace needs two.
+    act(&mut g, block(spider, bird));
+    assert_eq!(g.legal_actions(), vec![Action::FinishBlocks]);
+    // And the dead end can't be declared again: with the Bear on the Brute, the Spider must join it.
+    let (mut g, cards) = brute_and_bird_vs_bear_and_spider();
+    reset_to_the_cap(&mut g, cards);
+    act(&mut g, block(bear, brute));
+    assert_eq!(
+        g.legal_actions(),
+        vec![block(spider, brute)],
+        "no Spider on the Bird, no reset"
+    );
+    assert!(g.apply(block(spider, bird)).is_err());
+    act(&mut g, block(spider, brute));
+    assert_eq!(g.legal_actions(), vec![Action::FinishBlocks]);
+}
+
+#[test]
+fn past_the_reset_cap_a_menace_attacker_with_two_possible_blockers_can_still_be_double_blocked() {
+    let mut g = board();
+    let brute = put(&mut g, 0, BRUTE);
+    let b1 = put(&mut g, 1, BEAR);
+    let b2 = put(&mut g, 1, BEAR);
+    to_attacks(&mut g);
+    act(&mut g, Action::Attack(brute));
+    act(&mut g, Action::FinishAttacks);
+    for _ in 0..bolt_core::game::MAX_BLOCK_RESETS {
+        act(&mut g, block(b1, brute));
+        act(&mut g, Action::ResetBlocks);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&block(b1, brute)) && legal.contains(&block(b2, brute)));
+    assert!(legal.contains(&Action::FinishBlocks), "no blocks is legal");
+    act(&mut g, block(b1, brute));
+    assert_eq!(g.legal_actions(), vec![block(b2, brute)]);
+    act(&mut g, block(b2, brute));
+    act(&mut g, Action::FinishBlocks);
+    assert!(!alive(&g, brute));
+}
+
+#[test]
+fn a_pilot_that_always_resets_out_of_a_menace_dead_end_still_finishes() {
+    // The farm's loop: the Bear alone on the Brute can't be finished once the Spider blocks the
+    // Bird, and an illegal set always offered a reset. A pilot that resets whenever it can and
+    // otherwise takes the first block offered (the Bear on the Brute) gets through.
+    let (mut g, _) = brute_and_bird_vs_bear_and_spider();
+    let mut steps = 0;
+    while g.pending == bolt_core::Pending::DeclareBlockers(1) {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::ResetBlocks) {
+            Action::ResetBlocks
+        } else if let Some(&b) = legal.iter().find(|a| matches!(a, Action::Block { .. })) {
+            b
+        } else {
+            Action::FinishBlocks
+        };
+        act(&mut g, a);
+        steps += 1;
+        assert!(steps < 100, "blocks never finished");
+    }
+}

@@ -219,13 +219,16 @@ impl Game {
             }
             left -= 1;
         }
+        // Both chosen cards enter at the same time (CR 603.6a: each sees the other enter).
+        let mut entered = Vec::new();
         for c in chosen {
             if self.obj(c).zone == Zone::Graveyard {
-                self.move_to(c, Zone::Battlefield);
                 let owner = self.obj(c).owner;
-                self.obj_mut(c).controller = owner;
+                self.move_to_under(c, owner);
+                entered.push(c);
             }
         }
+        self.entered_together(&entered);
     }
 
     /// Living Death, for both players (you first): exile the graveyards' creature cards, sacrifice
@@ -255,13 +258,16 @@ impl Game {
                 }
             }
         }
+        // All of them enter at the same time (CR 603.6a: each sees the others enter).
+        let mut entered = Vec::new();
         for c in exiled {
             if self.obj(c).zone == Zone::Exile {
-                self.move_to(c, Zone::Battlefield);
                 let owner = self.obj(c).owner;
-                self.obj_mut(c).controller = owner;
+                self.move_to_under(c, owner);
+                entered.push(c);
             }
         }
+        self.entered_together(&entered);
     }
 
     /// Whether `a` is an Aura (by its card: read from the statics, so no `has_subtype`).
@@ -855,10 +861,10 @@ impl Game {
             .copied()
             .filter(|&c| self.def_of(c).types.creature && self.has_subtype(c, t))
             .collect();
-        for c in cards {
-            self.move_to(c, Zone::Battlefield);
-            self.obj_mut(c).controller = p;
+        for &c in &cards {
+            self.move_to_under(c, p);
         }
+        self.entered_together(&cards); // all at once (CR 603.6a)
     }
 
     /// Spry and Mighty with `a` and `b` chosen: draw X; both get +X/+X and trample until end of turn.
@@ -890,9 +896,8 @@ impl Game {
             if o.zcc != zcc || o.zone != Zone::Exile {
                 continue;
             }
-            self.move_to(c, Zone::Battlefield);
-            let o = self.obj_mut(c);
-            o.controller = o.owner;
+            let owner = self.obj(c).owner;
+            self.move_to_under(c, owner);
             if self.types_of(c).planeswalker {
                 self.obj_mut(c).loyalty += 1;
             }

@@ -67,9 +67,16 @@ pub const MAX_FREE_ACTIVATIONS: u8 = 20;
 /// A shortcut names the number of repetitions (CR 732), and no player needs more than this.
 pub const MAX_MANA_NEUTRAL_UNTAPS: u8 = 20;
 
-/// The most times one declare blockers step offers to reset the blocks while the blocks as declared
-/// are legal. Declaring, resetting and declaring again looped forever in self-play; a reset is still
-/// offered past this whenever the blocks as they stand couldn't be finished (menace).
+/// The most times one declare blockers step offers to reset the blocks. Declaring, resetting and
+/// declaring again looped forever in self-play.
+///
+/// Past the cap there is no reset, and a block is offered only if the blocks with it added can
+/// still be finished legally (`Game::blocks_completable`): every attacker short of blockers (menace
+/// and "N or more", CR 702.111b; "must be blocked if able") can still get them from the free
+/// creatures. So a set that can't be finished (one blocker on a menace attacker, the only other one
+/// spent on a second attacker) can't be declared again, while every legal declaration can still be
+/// built one block at a time, the double block included. A reset past the cap is offered only out of
+/// such a dead end, which these rules never lead into.
 pub const MAX_BLOCK_RESETS: u8 = 3;
 
 /// The most passes `settle` makes for players with nothing else to do before the game is a draw:
@@ -2633,6 +2640,9 @@ pub struct Game {
     /// The card being exiled by madness as it's discarded (set in `move_to`, read in
     /// `zone_triggers_once`).
     madness_exiling: Option<ObjId>,
+    /// The player the next `move_to` onto the battlefield puts the object under (`move_to_under`),
+    /// set before anything sees it enter (CR 110.2a).
+    enter_under: Option<PlayerId>,
     /// Cards open for a madness cast in the current cast window (`Effect::MadnessCastWindow`): only
     /// their madness cost is offered.
     pub madness_casts: Vec<ObjId>,
@@ -3031,6 +3041,7 @@ impl Game {
             yawgmoth_turn: [0; 2],
             entered_escaped: Vec::new(),
             madness_exiling: None,
+            enter_under: None,
             madness_casts: Vec::new(),
 
             tokens_created_count: [(0, 0); 2],
@@ -4719,11 +4730,10 @@ impl Game {
             return;
         }
         let tapped = self.def_of(aura).reanimates_tapped;
-        self.move_to(card, Zone::Battlefield);
+        self.move_to_under(card, p);
         if self.obj(card).zone == Zone::Battlefield {
             let turn = self.turn;
             let o = self.obj_mut(card);
-            o.controller = p;
             o.since_turn = turn;
             o.tapped |= tapped;
             let zcc = o.zcc;
@@ -6649,8 +6659,22 @@ impl Game {
         }
     }
 
+    /// Puts `id` onto the battlefield under `p`'s control: "onto the battlefield under your
+    /// control" (CR 110.2a). The controller is set as it enters, before its own enters triggers and
+    /// anyone's "whenever a creature enters under your control" look at it, so its owner's triggers
+    /// don't fire and its ETB is `p`'s. Setting `controller` after a plain `move_to` is wrong for
+    /// exactly that reason.
+    fn move_to_under(&mut self, id: ObjId, p: PlayerId) {
+        self.enter_under = Some(p);
+        self.move_to(id, Zone::Battlefield);
+        self.enter_under = None;
+    }
+
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        // `move_to_under`'s controller, consumed here so a nested move (an Aura's creature being
+        // sacrificed) never sees it.
+        let enter_under = self.enter_under.take().filter(|_| to == Zone::Battlefield);
         // A phased-out permanent is treated as though it doesn't exist (CR 702.26b): nothing moves
         // it (Reveillark's evoke sacrifice after Teferi, Master of Time phased it out). Anything else
         // not where it says it is would be an engine bug: logged, and left alone.
@@ -6776,6 +6800,9 @@ impl Game {
             self.obj_mut(id).last_toughness = t;
         }
         let last_controller = self.obj(id).controller;
+        if let Some(p) = enter_under {
+            self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
+        }
         // Undying as a keyword (printed, or granted by a static like Mikaeus's), as it last existed
         // on the battlefield; a card scripted with its own undying trigger keeps only that one.
         let undying_kw = from == Zone::Battlefield
@@ -8975,10 +9002,8 @@ impl Game {
     /// Manifest `card` (CR 701.40a): put it onto the battlefield face down as a 2/2 creature.
     fn manifest(&mut self, p: PlayerId, card: ObjId) {
         self.obj_mut(card).face_down = true;
-        self.move_to(card, Zone::Battlefield);
-        if self.obj(card).zone == Zone::Battlefield {
-            self.obj_mut(card).controller = p;
-        } else {
+        self.move_to_under(card, p);
+        if self.obj(card).zone != Zone::Battlefield {
             self.obj_mut(card).face_down = false;
         }
     }
@@ -14180,6 +14205,7 @@ impl Game {
             .filter(|_| !arbiter || combat.blocks.is_empty())
             .collect();
         let mut v = Vec::new();
+        let past_cap = self.block_resets_this_step() >= MAX_BLOCK_RESETS;
         for &a in &combat.attackers {
             let able: Vec<ObjId> = free.iter().copied().filter(|&b| self.can_block(b, a)).collect();
             // CR 702.111b: menace needs two or more blockers. Only offer the first block if a second
@@ -14190,13 +14216,19 @@ impl Game {
             if menace_first && (able.len() < min || arbiter) {
                 continue;
             }
-            v.extend(able.into_iter().map(|b| Action::Block {
-                blocker: b,
-                attacker: a,
-            }));
+            v.extend(
+                able.into_iter()
+                    .filter(|&b| !past_cap || self.block_completable(p, combat, b, a))
+                    .map(|b| Action::Block {
+                        blocker: b,
+                        attacker: a,
+                    }),
+            );
         }
         let legal_now = self.blocks_are_legal(combat);
-        if !combat.blocks.is_empty() && (self.block_resets_this_step() < MAX_BLOCK_RESETS || !legal_now) {
+        // Past the cap, a reset only out of a dead end (see `MAX_BLOCK_RESETS`).
+        let reset = !past_cap || (!legal_now && !self.blocks_completable(p, combat, &combat.blocks));
+        if !combat.blocks.is_empty() && reset {
             v.push(Action::ResetBlocks);
         }
         if legal_now {
@@ -14228,12 +14260,16 @@ impl Game {
                 // CR 702.111b: a first block on a menace attacker needs a second blocker available.
                 let min = self.min_blockers(attacker);
                 let menace_first = min > 1 && !combat.is_blocked(attacker);
-                !menace_first
+                let second = !menace_first
                     || self
                         .creatures(p)
                         .filter(|&b| b != blocker && free(b) && self.can_block(b, attacker))
                         .count()
-                        >= min - 1
+                        >= min - 1;
+                // Past the reset cap, only a block that can still be finished (`MAX_BLOCK_RESETS`).
+                second
+                    && (self.block_resets_this_step() < MAX_BLOCK_RESETS
+                        || self.block_completable(p, combat, blocker, attacker))
             }
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
@@ -14264,20 +14300,95 @@ impl Game {
             let n = combat.blockers_of(a).count();
             n == 0 || n >= self.min_blockers(a)
         });
-        // "Must be blocked if able" (Anzrag): some untapped creature that could block it does.
-        let turn = self.turn;
-        let lure_ok = combat.attackers.iter().all(|&a| {
-            let lured = self
-                .must_be_blocked
-                .iter()
-                .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn);
-            !lured
-                || combat.blockers_of(a).count() > 0
-                || !self
-                    .creatures(opponent(self.obj(a).controller))
-                    .any(|b| !self.obj(b).tapped && self.can_block(b, a))
-        });
+        let lure_ok = combat.attackers.iter().all(|&a| !self.lure_unmet(combat, a));
         menace_ok && lure_ok
+    }
+
+    /// "Must be blocked if able" (Anzrag): attacker `a` is lured, unblocked in `combat`, and some
+    /// untapped creature could block it.
+    fn lure_unmet(&self, combat: &Combat, a: ObjId) -> bool {
+        let turn = self.turn;
+        let lured = self
+            .must_be_blocked
+            .iter()
+            .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn);
+        lured
+            && combat.blockers_of(a).count() == 0
+            && self
+                .creatures(opponent(self.obj(a).controller))
+                .any(|b| !self.obj(b).tapped && self.can_block(b, a))
+    }
+
+    /// Whether `p`'s blocks so far plus `blocker` blocking `attacker` can still be finished legally
+    /// (`blocks_completable`).
+    fn block_completable(&self, p: PlayerId, combat: &Combat, blocker: ObjId, attacker: ObjId) -> bool {
+        let mut blocks = combat.blocks.clone();
+        blocks.push((blocker, attacker));
+        self.blocks_completable(p, combat, &blocks)
+    }
+
+    /// Whether the blocks `blocks` (by defending player `p`, in `combat`) are legal or can be made
+    /// legal by adding blocks: each attacker still short of blockers (menace and "N or more", CR
+    /// 702.111b; a lured attacker, "must be blocked if able") gets the ones it needs from `p`'s free
+    /// creatures, each blocking one attacker. A matching (augmenting paths); see `MAX_BLOCK_RESETS`.
+    fn blocks_completable(&self, p: PlayerId, combat: &Combat, blocks: &[(ObjId, ObjId)]) -> bool {
+        let trial = Combat {
+            blocks: blocks.to_vec(),
+            ..combat.clone()
+        };
+        if self.blocks_are_legal(&trial) {
+            return true;
+        }
+        let mut slots = Vec::new();
+        for &a in &trial.attackers {
+            let (k, min) = (trial.blockers_of(a).count(), self.min_blockers(a));
+            let need = match k {
+                0 if self.lure_unmet(&trial, a) => min,
+                0 => 0,
+                _ => min.saturating_sub(k),
+            };
+            slots.extend(std::iter::repeat_n(a, need));
+        }
+        // Silent Arbiter: one blocker each combat.
+        if self.silent_arbiter() && blocks.len() + slots.len() > 1 {
+            return false;
+        }
+        let free: Vec<ObjId> = self
+            .creatures(p)
+            .filter(|&b| !self.obj(b).tapped && !trial.is_blocking(b))
+            .collect();
+        let mut matched: Vec<Option<usize>> = vec![None; free.len()];
+        (0..slots.len()).all(|s| {
+            let mut seen = vec![false; free.len()];
+            self.block_slot_augment(s, &slots, &free, &mut matched, &mut seen)
+        })
+    }
+
+    /// One augmenting-path step of `blocks_completable`'s matching: a free creature for slot `s`
+    /// (an attacker needing a blocker), moving earlier matches along if need be.
+    fn block_slot_augment(
+        &self,
+        s: usize,
+        slots: &[ObjId],
+        free: &[ObjId],
+        matched: &mut [Option<usize>],
+        seen: &mut [bool],
+    ) -> bool {
+        for i in 0..free.len() {
+            if seen[i] || !self.can_block(free[i], slots[s]) {
+                continue;
+            }
+            seen[i] = true;
+            let open = match matched[i] {
+                None => true,
+                Some(t) => self.block_slot_augment(t, slots, free, matched, seen),
+            };
+            if open {
+                matched[i] = Some(s);
+                return true;
+            }
+        }
+        false
     }
 
     // ---------------------------------------------------------------- applying actions
@@ -17057,8 +17168,7 @@ impl Game {
             let def = self.obj(source).def;
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
-            self.move_to(id, Zone::Battlefield);
-            self.obj_mut(id).controller = r.item.controller;
+            self.move_to_under(id, r.item.controller);
             if self.def_of(id).aura {
                 if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
                     self.obj_mut(id).attached_to = Some((t, z));
@@ -17109,8 +17219,7 @@ impl Game {
                 );
                 return;
             } else if r.acts && self.types_of(source).is_permanent() {
-                self.move_to(source, Zone::Battlefield);
-                self.obj_mut(source).controller = r.item.controller;
+                self.move_to_under(source, r.item.controller);
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
@@ -19620,8 +19729,7 @@ impl Game {
                 match a {
                     Action::Pick(land) => {
                         self.move_to(land, Zone::Graveyard); // discarded
-                        self.move_to(card, Zone::Battlefield);
-                        self.obj_mut(card).controller = p;
+                        self.move_to_under(card, p);
                         self.obj_mut(card).was_cast = true;
                     }
                     _ => self.move_to(card, Zone::Graveyard), // straight from the stack
@@ -20522,12 +20630,11 @@ impl Game {
                         self.counter_put_on(c);
                     }
                     SearchTo::BattlefieldTappedUnder(q) => {
-                        self.move_to(c, Zone::Battlefield);
+                        self.move_to_under(c, q as PlayerId);
                         let turn = self.turn;
                         let o = self.obj_mut(c);
                         o.tapped = true;
                         if o.zone == Zone::Battlefield {
-                            o.controller = q as PlayerId;
                             o.since_turn = turn;
                         }
                     }
@@ -20704,11 +20811,7 @@ impl Game {
             (Decision::ImprintInstant { .. }, Action::No) => {}
             (Decision::PutFromOpponentsTop { victim, cards, .. }, Action::Pick(c)) => {
                 let rest: Vec<ObjId> = cards.into_iter().filter(|&k| k != c).collect();
-                self.obj_mut(c).controller = p; // under your control as it enters
-                self.move_to(c, Zone::Battlefield);
-                if self.obj(c).zone == Zone::Battlefield {
-                    self.obj_mut(c).controller = p;
-                }
+                self.move_to_under(c, p);
                 self.put_among_rest(victim, rest, false);
             }
             (Decision::ExileUntilYourNextUpkeep, Action::Pick(c)) => {
@@ -20769,11 +20872,10 @@ impl Game {
             (Decision::ExiledWithToGraveyard { .. }, _) => {}
             (Decision::ExiledWithToBattlefieldFinality { .. }, Action::Pick(c)) => {
                 self.exiled_with.retain(|e| e.2 != c);
-                self.move_to(c, Zone::Battlefield);
+                self.move_to_under(c, p);
                 if self.obj(c).zone == Zone::Battlefield {
                     let turn = self.turn;
                     let o = self.obj_mut(c);
-                    o.controller = p;
                     o.since_turn = turn;
                     o.finality = true;
                     o.sacrifice_at_end = true;
@@ -21567,10 +21669,7 @@ impl Game {
             (Decision::ReanimateTotalManaValue { left }, a) => {
                 if let Action::Pick(c) = a {
                     let mv = self.def_of(c).cost.mana_value();
-                    self.move_to(c, Zone::Battlefield);
-                    if self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(c).controller = p;
-                    }
+                    self.move_to_under(c, p);
                     self.reanimate_total_next(p, left.saturating_sub(mv));
                 }
             }
@@ -21607,8 +21706,7 @@ impl Game {
             }
             (Decision::MayPutExiledLandOntoBattlefield { card }, a) => {
                 if a == Action::Yes && self.obj(card).zone == Zone::Exile {
-                    self.obj_mut(card).controller = p;
-                    self.move_to(card, Zone::Battlefield);
+                    self.move_to_under(card, p);
                 }
             }
             (Decision::MoveAuraTo { aura }, Action::Pick(c)) => {
@@ -21658,8 +21756,7 @@ impl Game {
             }
             (Decision::PermanentFromHandMaxMv { .. }, a) => {
                 if let Action::Pick(c) = a {
-                    self.obj_mut(c).controller = p;
-                    self.move_to(c, Zone::Battlefield);
+                    self.move_to_under(c, p);
                     if self.obj(c).zone == Zone::Battlefield {
                         self.obj_mut(c).put_by_kodama = true;
                     }
@@ -21667,8 +21764,7 @@ impl Game {
             }
             (Decision::PermanentFromHandMvAtMost { .. }, a) => {
                 if let Action::Pick(c) = a {
-                    self.obj_mut(c).controller = p;
-                    self.move_to(c, Zone::Battlefield);
+                    self.move_to_under(c, p);
                 }
             }
             (Decision::ExileCardFromHand, Action::Pick(c)) => self.move_to(c, Zone::Exile),
@@ -22371,9 +22467,8 @@ impl Game {
     /// `keywords` until your next turn; then shuffle.
     fn reveal_creature_onto(&mut self, p: PlayerId, pick: Option<ObjId>, counters: u8, keywords: Keywords) {
         if let Some(c) = pick {
-            self.move_to(c, Zone::Battlefield);
+            self.move_to_under(c, p);
             if self.obj(c).zone == Zone::Battlefield {
-                self.obj_mut(c).controller = p;
                 self.add_counters(c, counters as i32);
                 let zcc = self.obj(c).zcc;
                 self.until_your_next_turn.push((c, zcc, keywords, p));
@@ -23203,8 +23298,7 @@ impl Game {
             Effect::Reanimate(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if self.obj(id).zone == Zone::Graveyard {
-                        self.move_to(id, Zone::Battlefield);
-                        self.obj_mut(id).controller = item.controller;
+                        self.move_to_under(id, item.controller);
                     }
                 }
             }
@@ -23642,8 +23736,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.move_to(id, Zone::Exile);
-                        self.move_to(id, Zone::Battlefield);
-                        self.obj_mut(id).controller = item.controller;
+                        self.move_to_under(id, item.controller);
                     }
                 }
             }
@@ -25497,10 +25590,8 @@ impl Game {
                 if o.zone == Zone::Graveyard && !o.last_enchantment_only {
                     let owner = o.owner;
                     self.obj_mut(src).copy_enchantment_only = true;
-                    self.move_to(src, Zone::Battlefield);
-                    if self.obj(src).zone == Zone::Battlefield {
-                        self.obj_mut(src).controller = owner;
-                    } else {
+                    self.move_to_under(src, owner);
+                    if self.obj(src).zone != Zone::Battlefield {
                         self.obj_mut(src).copy_enchantment_only = false;
                     }
                 }
@@ -25619,10 +25710,9 @@ impl Game {
             Effect::ReanimateUnearthed(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Graveyard {
-                        self.move_to(c, Zone::Battlefield);
+                        self.move_to_under(c, item.controller);
                         if self.obj(c).zone == Zone::Battlefield {
                             let o = self.obj_mut(c);
-                            o.controller = item.controller;
                             o.unearthed = true;
                             o.suspend_haste = true;
                         }
@@ -26586,11 +26676,9 @@ impl Game {
             Effect::ReanimateWithCorpseCounter(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if self.obj(id).zone == Zone::Graveyard {
-                        self.move_to(id, Zone::Battlefield);
+                        self.move_to_under(id, item.controller);
                         if self.obj(id).zone == Zone::Battlefield {
-                            let o = self.obj_mut(id);
-                            o.controller = item.controller;
-                            o.corpse_counter = true;
+                            self.obj_mut(id).corpse_counter = true;
                         }
                     }
                 }
@@ -26699,8 +26787,7 @@ impl Game {
                 if let Some(c) = item.extra {
                     if self.obj(c).zone == Zone::Graveyard {
                         let owner = self.obj(c).owner;
-                        self.move_to(c, Zone::Battlefield);
-                        self.obj_mut(c).controller = owner;
+                        self.move_to_under(c, owner);
                         let o = self.obj_mut(c);
                         o.keyword_counters = o.keyword_counters.with(Keywords::FLYING);
                         self.counters_placed(item.controller, 1);
@@ -27039,8 +27126,7 @@ impl Game {
                     })
                     .collect();
                 for &c in &cards {
-                    self.move_to(c, Zone::Battlefield);
-                    self.obj_mut(c).controller = item.controller;
+                    self.move_to_under(c, item.controller);
                 }
                 self.entered_together(&cards);
             }
@@ -27278,9 +27364,8 @@ impl Game {
             Effect::ReanimateUnderOwner(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Graveyard {
-                        self.move_to(id, Zone::Battlefield);
                         let owner = self.obj(id).owner;
-                        self.obj_mut(id).controller = owner;
+                        self.move_to_under(id, owner);
                     }
                 }
             }
@@ -27419,10 +27504,8 @@ impl Game {
             Effect::ReanimateTapped(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if self.obj(id).zone == Zone::Graveyard {
-                        self.move_to(id, Zone::Battlefield);
-                        let o = self.obj_mut(id);
-                        o.controller = item.controller;
-                        o.tapped = true;
+                        self.move_to_under(id, item.controller);
+                        self.obj_mut(id).tapped = true;
                     }
                 }
             }
@@ -27552,9 +27635,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.move_to(id, Zone::Exile);
-                        self.move_to(id, Zone::Battlefield);
                         let owner = self.obj(id).owner;
-                        self.obj_mut(id).controller = owner;
+                        self.move_to_under(id, owner);
                     }
                 }
             }
@@ -27839,9 +27921,9 @@ impl Game {
                     None => Some(src),
                 };
                 if let Some(c) = card.filter(|&c| self.obj(c).zone == Zone::Graveyard) {
-                    self.move_to(c, Zone::Battlefield);
+                    let owner = self.obj(c).owner;
+                    self.move_to_under(c, owner);
                     let o = self.obj_mut(c);
-                    o.controller = o.owner;
                     o.extra_subtypes.extend(subtype);
                     o.granted = o.granted.with(keywords);
                     self.add_counters(c, counters);
@@ -29479,10 +29561,9 @@ impl Game {
                 let undying = e == Effect::Undying;
                 let had_none = if undying { net <= 0 } else { net >= 0 };
                 if had_none && self.obj(src).zone == Zone::Graveyard {
-                    self.move_to(src, Zone::Battlefield);
+                    let owner = self.obj(src).owner;
+                    self.move_to_under(src, owner);
                     if self.obj(src).zone == Zone::Battlefield {
-                        let o = self.obj_mut(src);
-                        o.controller = o.owner;
                         if undying {
                             self.add_counters(src, 1);
                         } else {
@@ -30936,10 +31017,9 @@ impl Game {
                     .filter(|&c| self.def_of(c).types.creature)
                     .collect();
                 for &c in &cards {
-                    self.move_to(c, Zone::Battlefield);
+                    self.move_to_under(c, p);
                     if self.obj(c).zone == Zone::Battlefield {
                         let o = self.obj_mut(c);
-                        o.controller = p;
                         o.eot_creature = Some((u32::MAX, power, toughness, subtype, keywords));
                     }
                 }
@@ -31267,11 +31347,9 @@ impl Game {
             Effect::ReanimateWithSubtype { slot, subtype } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Graveyard {
-                        self.move_to(id, Zone::Battlefield);
+                        self.move_to_under(id, item.controller);
                         if self.obj(id).zone == Zone::Battlefield {
-                            let o = self.obj_mut(id);
-                            o.controller = item.controller;
-                            o.extra_subtypes.push(subtype);
+                            self.obj_mut(id).extra_subtypes.push(subtype);
                         }
                     }
                 }
@@ -31450,11 +31528,9 @@ impl Game {
             Effect::ReanimateHasteExileAtEnd(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Graveyard && self.def_of(id).types.creature {
-                        self.obj_mut(id).controller = item.controller; // under your control as it enters
-                        self.move_to(id, Zone::Battlefield);
+                        self.move_to_under(id, item.controller);
                         if self.obj(id).zone == Zone::Battlefield {
                             let o = self.obj_mut(id);
-                            o.controller = item.controller;
                             o.granted = o.granted.with(Keywords::HASTE);
                             o.exile_at_end = true;
                         }
@@ -34116,12 +34192,10 @@ impl Game {
                 for (c, zcc, revival) in std::mem::take(&mut self.delayed_returns) {
                     let o = self.obj(c);
                     if o.zcc == zcc && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
-                        self.move_to(c, Zone::Battlefield);
-                        let n = revival * self.doubling(self.obj(c).owner);
-                        let o = self.obj_mut(c);
-                        o.controller = o.owner;
-                        o.revival = n;
                         let owner = self.obj(c).owner;
+                        self.move_to_under(c, owner);
+                        let n = revival * self.doubling(owner);
+                        self.obj_mut(c).revival = n;
                         self.counters_placed(owner, n);
                     }
                 }
@@ -34129,20 +34203,16 @@ impl Game {
                 for (c, zcc, p) in std::mem::take(&mut self.delayed_returns_yours) {
                     let o = self.obj(c);
                     if o.zcc == zcc && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
-                        self.move_to(c, Zone::Battlefield);
-                        if self.obj(c).zone == Zone::Battlefield {
-                            self.obj_mut(c).controller = p;
-                        }
+                        self.move_to_under(c, p);
                     }
                 }
                 self.semesters_end_returns(); // game/d3.rs
                                               // Golden Argosy: its crewers come back tapped.
                 for (c, zcc) in std::mem::take(&mut self.delayed_returns_tapped) {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Exile {
-                        self.move_to(c, Zone::Battlefield);
-                        let o = self.obj_mut(c);
-                        o.controller = o.owner;
-                        o.tapped = true;
+                        let owner = self.obj(c).owner;
+                        self.move_to_under(c, owner);
+                        self.obj_mut(c).tapped = true;
                     }
                 }
                 self.delayed_end_step_exiled_due(a); // Dragonhawk (game/zones.rs)

@@ -36,13 +36,12 @@ impl Game {
         if self.obj(to).zcc != zcc || !self.could_enchant(aura, to, p) {
             return false;
         }
-        self.move_to(aura, Zone::Battlefield);
+        self.move_to_under(aura, p);
         if self.obj(aura).zone != Zone::Battlefield {
             return false;
         }
         let turn = self.turn;
         let o = self.obj_mut(aura);
-        o.controller = p;
         o.since_turn = turn;
         o.attached_to = Some((to, zcc));
         true
@@ -224,14 +223,12 @@ impl Game {
         if self.obj(c).zone != Zone::Graveyard || !self.def_of(c).types.creature {
             return;
         }
-        self.obj_mut(c).controller = p;
-        self.move_to(c, Zone::Battlefield);
+        self.move_to_under(c, p);
         if self.obj(c).zone != Zone::Battlefield {
             return;
         }
         let turn = self.turn;
         let o = self.obj_mut(c);
-        o.controller = p;
         o.since_turn = turn;
         o.tapped = true;
         o.exile_without_legendary_vampire = Some(o.zcc);
@@ -365,10 +362,7 @@ impl Game {
             } else if d.aura || d.reanimating_aura {
                 auras.push(c);
             } else {
-                self.move_to(c, Zone::Battlefield);
-                if self.obj(c).zone == Zone::Battlefield {
-                    self.obj_mut(c).controller = p;
-                }
+                self.move_to_under(c, p);
             }
         }
         self.glimpse_next_aura(p, auras, rest);
@@ -430,12 +424,9 @@ impl Game {
             if o.zone != Zone::Exile || o.zcc != czcc || !self.def_of(c).types.creature {
                 continue;
             }
-            self.obj_mut(c).controller = p;
-            self.move_to(c, Zone::Battlefield);
+            self.move_to_under(c, p);
             if self.obj(c).zone == Zone::Battlefield {
-                let o = self.obj_mut(c);
-                o.controller = p;
-                o.decayed = true;
+                self.obj_mut(c).decayed = true;
             }
         }
     }
@@ -515,12 +506,11 @@ impl Game {
     /// Put `c` onto the battlefield under `p`'s control tapped and attacking (never declared as an
     /// attacker, so "attacks" triggers don't fire, CR 506.3a).
     pub(super) fn put_onto_battlefield_attacking(&mut self, c: ObjId, p: PlayerId) {
-        self.move_to(c, Zone::Battlefield);
+        self.move_to_under(c, p);
         if self.obj(c).zone != Zone::Battlefield {
             return;
         }
         let o = self.obj_mut(c);
-        o.controller = p;
         o.tapped = true;
         if let Some(combat) = self.combat.as_mut() {
             combat.attackers.push(c);
@@ -1785,9 +1775,8 @@ impl Game {
             return;
         }
         self.move_to(c, Zone::Exile);
-        self.move_to(c, Zone::Battlefield);
         let owner = self.obj(c).owner;
-        self.obj_mut(c).controller = owner;
+        self.move_to_under(c, owner);
         if self.obj(c).zone == Zone::Battlefield && self.has_subtype(c, subtype) {
             self.add_counters(c, 1);
         }
