@@ -154,6 +154,9 @@ pub struct Filter {
     pub land_cards: bool,
     /// Basic permanents only (Earthcraft: "target basic land").
     pub basic_only: bool,
+    /// Permanents the ability's controller owns, whoever controls them (Sword of Hearth and Home:
+    /// "target creature you own").
+    pub owned_by_you: bool,
 }
 
 impl Filter {
@@ -226,6 +229,7 @@ impl Filter {
         spell_not_from_hand_unless_alt: false,
         land_cards: false,
         basic_only: false,
+        owned_by_you: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3441,6 +3445,14 @@ pub enum Effect {
     /// the source and the trigger); later, the rest is skipped. Put it after the "you may", so a
     /// declined one doesn't use the turn's once.
     OnlyOnceEachTurn,
+    /// "Choose a creature. Whenever that creature deals combat damage to a player this turn, ..."
+    /// (Azra Oddsmaker): not a target, so any creature on the battlefield (hexproof, shroud and
+    /// protection don't stop it), asked as `Decision::ChooseCreatureForTrigger`. The source's
+    /// trigger number `trigger` fires, controlled by this ability's controller
+    /// (`Game::chosen_combat_damage`).
+    ChooseCreatureCombatDamageTrigger {
+        trigger: usize,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

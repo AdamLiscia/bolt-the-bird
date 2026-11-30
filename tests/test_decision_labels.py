@@ -585,3 +585,9 @@ def test_kynaios_and_tiro_put_a_land_or_draw():
     dec = {"kind": "LandFromHandElseDraw"}
     assert sv._decision_label(dec, "Pick", 0, "Forest") == "Put onto the battlefield (or draw): Forest"
     assert label(dec, "No", 0) == "Don't put a land: draw a card"
+
+
+def test_azra_oddsmaker_chooses_a_creature(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: "Azra Oddsmaker")
+    dec = {"kind": "ChooseCreatureForTrigger", "source": [7, 3], "trigger": 1}
+    assert sv._decision_label(dec, "Pick", 0, "Sylvan Caryatid") == "Azra Oddsmaker: choose Sylvan Caryatid"

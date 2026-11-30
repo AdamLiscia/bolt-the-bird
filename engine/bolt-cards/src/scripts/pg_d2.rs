@@ -413,12 +413,12 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 attached(d, false, 2, 2, Keywords::NONE);
                 d.statics.last_mut().expect("just added").protection = [true, false, false, false, true];
-                // "A creature you own" is a creature you control (a creature you own but don't
-                // control isn't offered; one you control but don't own is).
+                // "Target creature you own", whoever controls it; it returns under your control.
                 let land = search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: false });
+                let yours = Filter { owned_by_you: true, ..CREATURE };
                 d.triggers.push(Trigger {
                     when: When::EquippedDealsCombatDamageToPlayer,
-                    ability: up_to(vec![YOUR_CREATURE], vec![Effect::BlinkSlot(0), land]),
+                    ability: up_to(vec![yours], vec![Effect::BlinkSlot(0), land]),
                 });
                 equip(d, "{2}");
             },
@@ -438,11 +438,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Azra Oddsmaker" => s(
             &["At the beginning of combat on your turn, you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw two cards."],
             |d, _| {
-                // "Choose a creature" is a target of the reflexive part (a creature with shroud
-                // or protection from black or red can't be chosen); the granted trigger is
-                // controlled by that creature's controller (you, for your own creature).
-                on(d, When::BeginCombatYourTurn, vec![], vec![Effect::MayDiscardThen, Effect::Reflexive(1)]);
-                on(d, When::Never, vec![CREATURE], vec![Effect::GrantCombatDamageTrigger { slot: 0, trigger: 2 }]);
+                // "Choose a creature" isn't a target: any creature, either side; you draw.
+                let choose = Effect::ChooseCreatureCombatDamageTrigger { trigger: 1 };
+                on(d, When::BeginCombatYourTurn, vec![], vec![Effect::MayDiscardThen, choose]);
                 on(d, When::Never, vec![], vec![draw(2)]);
             },
         ),

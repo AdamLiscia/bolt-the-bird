@@ -6241,8 +6241,8 @@ fn azra_oddsmaker_discards_to_have_the_chosen_creature_draw_two_on_a_hit() {
     let n = g.players[0].hand.len();
     while g.pending != Pending::DeclareAttackers(0) {
         let a = match g.pending {
-            Pending::ChooseTarget(_) => Action::Target(obj(lions)),
             Pending::Decide(0) if has(&g, Action::Discard(junk)) => Action::Discard(junk),
+            Pending::Decide(0) if has(&g, Action::Pick(lions)) => Action::Pick(lions),
             Pending::Decide(0) => Action::Yes,
             _ => Action::PassPriority,
         };
@@ -6298,4 +6298,151 @@ fn deep_gnome_terramancer_fetches_a_plains_once_each_turn_when_their_lands_enter
     assert!(g
         .permanents(0)
         .any(|x| g.def_of(x).name == "Plains" && g.obj(x).tapped));
+}
+
+#[test]
+fn azra_oddsmaker_chooses_any_creature_even_an_opponents_hexproof_one() {
+    let mut g = table();
+    put(&mut g, 0, "Azra Oddsmaker");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let caryatid = put(&mut g, 1, "Sylvan Caryatid");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let junk = hand(&mut g, 0, "Plains");
+    let mut offered = false;
+    while g.pending != Pending::DeclareAttackers(0) {
+        assert!(
+            !matches!(g.pending, Pending::ChooseTarget(_)),
+            "choosing isn't targeting"
+        );
+        let a = match g.pending {
+            Pending::Decide(0) if has(&g, Action::Discard(junk)) => Action::Discard(junk),
+            Pending::Decide(0) if has(&g, Action::Pick(caryatid)) => {
+                assert!(has(&g, Action::Pick(lions)), "either side");
+                offered = true;
+                Action::Pick(caryatid)
+            }
+            Pending::Decide(0) => Action::Yes,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(offered, "an opponent's hexproof creature can be chosen");
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Attack(lions));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 38);
+    assert_eq!(g.players[0].hand.len(), n, "the Lions weren't chosen: no draw");
+}
+
+#[test]
+fn sword_of_hearth_and_home_targets_a_creature_you_own_and_returns_it_to_you() {
+    let mut g = table();
+    let sword = put(&mut g, 0, "Sword of Hearth and Home");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    g.objects[mine.0 as usize].controller = 1; // yours, under their control
+    let stolen = put(&mut g, 1, "Savannah Lions");
+    g.objects[stolen.0 as usize].controller = 0; // theirs, under your control
+    act(&mut g, Action::Activate(sword, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    attack(&mut g, &[lions]);
+    let mut asked = false;
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => {
+                assert!(legal.contains(&Action::Target(obj(mine))), "you own it");
+                assert!(
+                    !legal.contains(&Action::Target(obj(stolen))),
+                    "you only control it"
+                );
+                asked = true;
+                Action::Target(obj(mine))
+            }
+            Pending::Decide(0) => *legal
+                .iter()
+                .find(|a| matches!(a, Action::Pick(_)))
+                .expect("a basic"),
+            _ if legal.contains(&Action::FinishBlocks) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(asked);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    assert_eq!(g.obj(mine).controller, 0, "it returns under its owner's control");
+    assert_eq!(g.obj(stolen).controller, 0, "untouched");
+}
+
+/// Player 1 casts Rampant Growth; player 0 answers its "may" with `yes`. Whether player 0 was
+/// offered a Plains.
+fn their_growth_offers_a_plains(g: &mut Game, yes: bool) -> bool {
+    let growth = hand(g, 1, "Rampant Growth");
+    act(g, Action::Cast(growth));
+    let mut offered = false;
+    while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::Decide(1) | Pending::ChooseTarget(_) => legal[0],
+            Pending::Decide(0) if legal.contains(&Action::Yes) => {
+                if yes {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            Pending::Decide(0) => {
+                offered = true;
+                *legal
+                    .iter()
+                    .find(|a| matches!(a, Action::Pick(_)))
+                    .expect("a Plains")
+            }
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+    offered
+}
+
+#[test]
+fn deep_gnome_terramancer_declined_still_offers_on_a_later_batch() {
+    let mut g = table();
+    put(&mut g, 0, "Deep Gnome Terramancer");
+    let plains = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Plains").count();
+    let before = plains(&g);
+    their_main(&mut g);
+    assert!(!their_growth_offers_a_plains(&mut g, false), "declined");
+    assert_eq!(plains(&g), before);
+    assert!(
+        their_growth_offers_a_plains(&mut g, true),
+        "a declined may doesn't use the once"
+    );
+    assert_eq!(plains(&g), before + 1);
+}
+
+#[test]
+fn deep_gnome_terramancer_searches_no_more_after_one_search() {
+    let mut g = table();
+    put(&mut g, 0, "Deep Gnome Terramancer");
+    let plains = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Plains").count();
+    let before = plains(&g);
+    their_main(&mut g);
+    assert!(their_growth_offers_a_plains(&mut g, true));
+    assert!(!their_growth_offers_a_plains(&mut g, true), "once each turn");
+    assert!(!their_growth_offers_a_plains(&mut g, true), "still once");
+    assert_eq!(plains(&g), before + 1);
 }

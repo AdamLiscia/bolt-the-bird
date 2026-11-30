@@ -1735,6 +1735,10 @@ pub enum Decision {
     /// Kynaios and Tiro: `Pick` a land card in your hand to put onto the battlefield, or `No` to
     /// draw a card instead.
     LandFromHandElseDraw,
+    /// "Choose a creature" (not a target): `Pick` any creature on the battlefield; whenever it deals
+    /// combat damage to a player this turn, `source`'s trigger number `trigger` fires for you
+    /// (Azra Oddsmaker).
+    ChooseCreatureForTrigger { source: ObjId, trigger: usize },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2425,6 +2429,9 @@ pub struct Game {
     /// Creatures that entered the battlefield this turn and last turn: (controller, the creature,
     /// the turn) (Ephara: "another creature ... last turn"); older entries are dropped.
     pub creature_entries: Vec<(PlayerId, ObjId, u32)>,
+    /// A chosen creature's "whenever that creature deals combat damage to a player this turn"
+    /// (Azra Oddsmaker): (creature, its zcc, source, trigger, the trigger's controller, turn).
+    pub chosen_combat_damage: Vec<(ObjId, u32, ObjId, usize, PlayerId, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2796,6 +2803,7 @@ impl Game {
             control_until_your_next_turn: Vec::new(),
             discarded_turn: [(0, 0); 2],
             creature_entries: Vec::new(),
+            chosen_combat_damage: Vec::new(),
         }
     }
 
@@ -8214,6 +8222,7 @@ impl Game {
                     && (!f.noncreature || !ty.creature)
                     && (!f.nonbasic || !ty.basic)
                     && (!f.basic_only || ty.basic)
+                    && (!f.owned_by_you || o.owner == controller)
                     && (!f.nonlegendary || !ty.legendary)
                     && (!f.legendary_only || ty.legendary)
                     && (!f.tokens_only || self.is_token(id))
@@ -16633,6 +16642,13 @@ impl Game {
             Decision::ExiledWithToBattlefieldFinality { cards } => {
                 cards.iter().copied().map(Action::Pick).collect()
             }
+            Decision::ChooseCreatureForTrigger { .. } => self
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&c| self.types_of(c).creature)
+                .map(Action::Pick)
+                .collect(),
             Decision::LandFromHandElseDraw => {
                 let mut v: Vec<Action> = hand
                     .iter()
@@ -19068,6 +19084,10 @@ impl Game {
             }
             (Decision::ExiledWithToBattlefieldFinality { .. }, _) => {}
             (Decision::LandFromHandElseDraw, Action::Pick(c)) => self.move_to(c, Zone::Battlefield),
+            (Decision::ChooseCreatureForTrigger { source, trigger }, Action::Pick(c)) => {
+                let entry = (c, self.obj(c).zcc, source, trigger, p, self.turn);
+                self.chosen_combat_damage.push(entry);
+            }
             (Decision::LandFromHandElseDraw, _) => self.draw(p),
             (Decision::LetDrawOrMill { player, .. }, Action::Yes) => {
                 self.draw(player);
@@ -26755,6 +26775,12 @@ impl Game {
                     }
                 }
             }
+            Effect::ChooseCreatureCombatDamageTrigger { trigger } => {
+                if self.battlefield.iter().any(|&c| self.types_of(c).creature) {
+                    let d = Decision::ChooseCreatureForTrigger { source: src, trigger };
+                    self.ask(item.controller, d);
+                }
+            }
             Effect::OnlyOnceEachTurn => {
                 let n = match item.kind {
                     StackKind::Trigger(n) => n,
@@ -31268,6 +31294,7 @@ impl Game {
         self.delayed_on_attack.clear();
         self.dies_under_control.clear();
         self.granted_combat_damage.clear();
+        self.chosen_combat_damage.clear();
         self.granted_tapped.clear();
         self.delayed_on_next_attack.clear();
         self.extra_combats.clear();
@@ -32320,6 +32347,15 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         amount,
                         ..Game::casting(src, controller)
+                    });
+                }
+            }
+            for (c, z, src, n, who, t) in self.chosen_combat_damage.clone() {
+                if c == a && z == zcc && t == turn {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        amount,
+                        ..Game::casting(src, who)
                     });
                 }
             }
