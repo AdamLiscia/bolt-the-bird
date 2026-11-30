@@ -3568,6 +3568,15 @@ pub enum SearchFor {
     EnchantmentMvAtMost(u32),
     /// An Aura or Equipment card (Open the Armory).
     AuraOrEquipment,
+    /// A permanent card with mana value X or less (Wargate); resolved to `PermanentMvAtMost`.
+    PermanentMvAtMostX,
+    /// A permanent card with mana value at most this.
+    PermanentMvAtMost(u32),
+    /// A permanent card (Planar Bridge).
+    Permanent,
+    /// A nonlegendary creature card of this color (WUBRG index) with mana value at most this
+    /// (Woodland Bellower: green, 3).
+    NonlegendaryColoredCreatureMvAtMost(u8, u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

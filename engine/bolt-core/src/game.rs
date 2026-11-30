@@ -16284,6 +16284,15 @@ impl Game {
                         (d.types.enchantment && d.subtypes.iter().any(|s| s == "Aura"))
                             || (d.types.artifact && d.subtypes.iter().any(|s| s == "Equipment"))
                     }
+                    SearchFor::PermanentMvAtMostX => false, // resolved first
+                    SearchFor::PermanentMvAtMost(mv) => d.types.is_permanent() && d.cost.mana_value() <= mv,
+                    SearchFor::Permanent => d.types.is_permanent(),
+                    SearchFor::NonlegendaryColoredCreatureMvAtMost(c, mv) => {
+                        d.types.creature
+                            && !d.types.legendary
+                            && d.colors[c as usize]
+                            && d.cost.mana_value() <= mv
+                    }
                 }
             })
             .collect()
@@ -21232,6 +21241,7 @@ impl Game {
                 let what = match what {
                     SearchFor::CreatureMvAtMostX => SearchFor::CreatureMvAtMost(item.x as u32),
                     SearchFor::GreenCreatureMvAtMostX => SearchFor::ColoredCreatureMvAtMost(4, item.x as u32),
+                    SearchFor::PermanentMvAtMostX => SearchFor::PermanentMvAtMost(item.x as u32),
                     w => w,
                 };
                 let to = match to {

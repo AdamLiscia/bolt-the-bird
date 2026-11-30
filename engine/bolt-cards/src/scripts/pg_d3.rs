@@ -3012,6 +3012,61 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AttacksFirstTimeEachTurn, vec![], extra);
             },
         ),
+        // Night round 2: Chulane, Kynaios and Tiro, Muldrotha.
+        "Time Warp" => s(&["Target player takes an extra turn after this one."], |d, _| {
+            spell(d, vec![Filter::PLAYER], vec![Effect::ExtraTurnFor(0)]);
+        }),
+        "Blossoming Defense" => s(
+            &["Target creature you control gets +2/+2 and gains hexproof until end of turn."],
+            |d, _| {
+                let fx = vec![
+                    Effect::Pump { slot: 0, power: 2, toughness: 2 },
+                    Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF },
+                ];
+                spell(d, vec![YOUR_CREATURE], fx);
+            },
+        ),
+        "Wargate" => s(
+            &["Search your library for a permanent card with mana value X or less, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                let to = SearchTo::Battlefield { tapped: false };
+                spell(d, vec![], vec![search(SearchFor::PermanentMvAtMostX, to)]);
+            },
+        ),
+        "Woodland Bellower" => s(
+            &["When this creature enters, you may search your library for a nonlegendary green creature card with mana value 3 or less, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                // "You may": the search can find nothing.
+                let to = SearchTo::Battlefield { tapped: false };
+                let what = SearchFor::NonlegendaryColoredCreatureMvAtMost(Color::Green as u8, 3);
+                on(d, When::Enters, vec![], vec![search(what, to)]);
+            },
+        ),
+        "Planar Bridge" => s(
+            &["{8}, {T}: Search your library for a permanent card, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                let to = SearchTo::Battlefield { tapped: false };
+                activated(d, "{8}", true, vec![], vec![search(SearchFor::Permanent, to)]);
+            },
+        ),
+        "Asceticism" => s(
+            &["Creatures you control have hexproof.", "{1}{G}: Regenerate target creature."],
+            |d, _| {
+                static_on(d, Scope::YourCreatures, false, Keywords::HEXPROOF);
+                activated(d, "{1}{G}", false, vec![CREATURE], vec![Effect::Regenerate(0)]);
+            },
+        ),
+        "Moon-Vigil Adherents" => s(
+            &["This creature gets +1/+1 for each creature you control and each creature card in your graveyard."],
+            |d, _| {
+                d.pt_per_graveyard_creature = true;
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+                st.scale = Some(Scale::PerCreatureYouControl);
+            },
+        ),
         _ => None,
     }
 }
@@ -3397,4 +3452,12 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Death Cloud",
     "Liliana of the Dark Realms",
     "Sudden Spoiling",
+    // Night round 2, batch 61
+    "Time Warp",
+    "Blossoming Defense",
+    "Wargate",
+    "Woodland Bellower",
+    "Planar Bridge",
+    "Asceticism",
+    "Moon-Vigil Adherents",
 ];

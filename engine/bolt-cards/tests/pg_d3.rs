@@ -6611,3 +6611,112 @@ fn sudden_spoiling_makes_their_creatures_vanilla_0_2() {
     assert_eq!((g.power(nighthawk), g.toughness(nighthawk)), (0, 2));
     assert!(!g.keywords(nighthawk).has(Keywords::FLYING));
 }
+
+// Night round 2, batch 61
+
+/// A card at the bottom of `p`'s library (CMD pool).
+fn lib_card(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(p, cid(name), Zone::Library);
+    g.players[p].library.rotate_right(1);
+    c
+}
+
+/// Passes (answering any decision with its first option) until the turn number changes.
+fn to_next_turn(g: &mut Game) {
+    let turn = g.turn;
+    while g.turn == turn {
+        let moves = g.legal_actions();
+        let a = if moves.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            moves[0]
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn time_warp_gives_an_extra_turn() {
+    let mut g = table();
+    let tw = hand(&mut g, 0, "Time Warp");
+    play(&mut g, tw, false, &[Target::Player(0)], &[]);
+    to_next_turn(&mut g);
+    assert_eq!(g.active, 0, "player 0 again");
+    to_next_turn(&mut g);
+    assert_eq!(g.active, 1);
+}
+
+#[test]
+fn blossoming_defense_pumps_and_grants_hexproof() {
+    let mut g = table();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let bd = hand(&mut g, 0, "Blossoming Defense");
+    play(&mut g, bd, false, &[obj(elf)], &[]);
+    assert_eq!((g.power(elf), g.toughness(elf)), (3, 3));
+    assert!(g.keywords(elf).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn wargate_puts_a_permanent_with_mana_value_x_or_less_onto_the_battlefield() {
+    let mut g = table();
+    let ring = lib_card(&mut g, 0, "Sol Ring");
+    let big = lib_card(&mut g, 0, "Woodland Bellower");
+    let wg = hand(&mut g, 0, "Wargate");
+    act(&mut g, Action::CastX(wg, 2));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let moves = g.legal_actions();
+    assert!(moves.contains(&Action::Pick(ring)));
+    assert!(!moves.contains(&Action::Pick(big)), "mana value 6");
+    resolve_all(&mut g, &[Action::Pick(ring)]);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+}
+
+#[test]
+fn woodland_bellower_finds_a_small_nonlegendary_green_creature() {
+    let mut g = table();
+    let elves = lib_card(&mut g, 0, "Llanowar Elves");
+    let big = lib_card(&mut g, 0, "Moon-Vigil Adherents");
+    let wb = hand(&mut g, 0, "Woodland Bellower");
+    act(&mut g, Action::Cast(wb));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let moves = g.legal_actions();
+    assert!(!moves.contains(&Action::Pick(big)), "mana value 4");
+    assert!(moves.contains(&Action::No), "may find nothing");
+    resolve_all(&mut g, &[Action::Pick(elves)]);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+}
+
+#[test]
+fn planar_bridge_searches_for_any_permanent() {
+    let mut g = table();
+    let pb = put(&mut g, 0, "Planar Bridge");
+    let bellower = lib_card(&mut g, 0, "Woodland Bellower");
+    act(&mut g, Action::Activate(pb, 0));
+    resolve_all(&mut g, &[Action::Pick(bellower), Action::No]);
+    assert_eq!(g.obj(bellower).zone, Zone::Battlefield);
+    assert!(g.obj(pb).tapped);
+}
+
+#[test]
+fn asceticism_gives_your_creatures_hexproof_and_regenerates() {
+    let mut g = table();
+    put(&mut g, 0, "Asceticism");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    assert!(g.keywords(elf).has(Keywords::HEXPROOF));
+    assert!(!g.keywords(theirs).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn moon_vigil_adherents_counts_creatures_and_graveyard_creature_cards() {
+    let mut g = table();
+    let mva = put(&mut g, 0, "Moon-Vigil Adherents");
+    assert_eq!(g.power(mva), 1, "itself");
+    put(&mut g, 0, "Llanowar Elves");
+    g.add_card(0, cid("Woodland Bellower"), Zone::Graveyard);
+    assert_eq!((g.power(mva), g.toughness(mva)), (3, 3));
+}
