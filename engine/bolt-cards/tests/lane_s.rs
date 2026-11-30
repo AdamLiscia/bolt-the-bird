@@ -173,3 +173,201 @@ fn living_death_returns_from_exile_so_twilight_diviner_doesnt_trigger() {
     assert!(offers.is_empty(), "{offers:?}");
     assert!(tokens(&g, 0, "Savannah Lions").is_empty());
 }
+
+// Deep Space 9 (Zhulodok's deck): `Effect::ExileTopPutAllPermanents`, `StaticCondition::
+// KindCountersAtLeast` and Station.
+
+/// Puts `names` on top of player `p`'s library, the first name on top. Returns them in that order.
+fn on_top(g: &mut Game, p: usize, names: &[&str]) -> Vec<ObjId> {
+    let ids: Vec<ObjId> = names
+        .iter()
+        .rev()
+        .map(|n| g.add_card(p, cid(n), Zone::Library))
+        .collect();
+    ids.into_iter().rev().collect()
+}
+
+/// Passes priority until `active`'s first main phase (resolving whatever goes on the stack).
+fn pass_to_main(g: &mut Game, active: usize) {
+    while !(g.step == Step::Main1 && g.active == active) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn deep_space_9_enters_and_puts_every_exiled_permanent_card_onto_the_battlefield_together() {
+    let mut g = table();
+    put(&mut g, 0, "Dazzling Angel"); // "whenever another creature you control enters, gain 1 life"
+    let top = on_top(
+        &mut g,
+        0,
+        &[
+            "Savannah Lions",
+            "Lightning Bolt",
+            "Forest",
+            "Sol Ring",
+            "Divination",
+        ],
+    );
+    let [lions, bolt, forest, ring, div] = top[..] else {
+        unreachable!()
+    };
+    let ds9 = hand(&mut g, 0, "Deep Space 9");
+    let (lib, life) = (g.players[0].library.len(), g.players[0].life);
+    play(&mut g, ds9, false, &[], &[]);
+    assert_eq!(g.obj(ds9).zone, Zone::Battlefield);
+    assert!(!g.types_of(ds9).creature, "never a creature");
+    for c in [lions, forest, ring] {
+        assert_eq!(g.obj(c).zone, Zone::Battlefield, "{}", g.def_of(c).name);
+        assert_eq!(g.obj(c).controller, 0);
+    }
+    assert_eq!(g.obj(bolt).zone, Zone::Exile, "an instant stays exiled");
+    assert_eq!(g.obj(div).zone, Zone::Library, "only the top four");
+    assert_eq!(g.players[0].library.len(), lib - 4);
+    assert_eq!(
+        g.players[0].life,
+        life + 1,
+        "the Angel saw the Lions enter under your control"
+    );
+}
+
+#[test]
+fn deep_space_9_triggers_on_your_upkeep_only() {
+    let mut g = table();
+    let ds9 = put(&mut g, 0, "Deep Space 9");
+    let top = on_top(
+        &mut g,
+        0,
+        &["Grizzly Bears", "Divination", "Forest", "Savannah Lions", "Opt"],
+    );
+    let theirs = on_top(
+        &mut g,
+        1,
+        &["Grizzly Bears", "Forest", "Lightning Bolt", "Sol Ring"],
+    );
+    g.start_turn(4, 1);
+    pass_to_main(&mut g, 1);
+    assert!(
+        top.iter().all(|&c| g.obj(c).zone == Zone::Library),
+        "not on the opponent's upkeep"
+    );
+    assert_eq!(g.obj(theirs[0]).zone, Zone::Hand, "their draw, nothing exiled");
+    assert!(theirs[1..].iter().all(|&c| g.obj(c).zone == Zone::Library));
+    g.start_turn(5, 0);
+    pass_to_main(&mut g, 0);
+    let [bears, div, forest, lions, opt] = top[..] else {
+        unreachable!()
+    };
+    for c in [bears, forest, lions] {
+        assert_eq!(g.obj(c).zone, Zone::Battlefield, "{}", g.def_of(c).name);
+    }
+    assert_eq!(g.obj(div).zone, Zone::Exile);
+    assert_eq!(
+        g.obj(opt).zone,
+        Zone::Hand,
+        "upkeep first, then the draw step's card"
+    );
+    assert_eq!(g.obj(ds9).zone, Zone::Battlefield);
+}
+
+#[test]
+fn deep_space_9_station_adds_the_tapped_creatures_power_at_sorcery_speed() {
+    let mut g = table();
+    let ds9 = put(&mut g, 0, "Deep Space 9");
+    let dragon = put(&mut g, 0, "Shivan Dragon");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(ds9, 0, ds9)),
+        "another creature"
+    );
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(ds9, 0, dragon)),
+        "not with a spell on the stack"
+    );
+    resolve_all(&mut g, &[]);
+    act(&mut g, Action::ActivateWith(ds9, 0, dragon));
+    resolve_all(&mut g, &[]);
+    assert!(g.obj(dragon).tapped);
+    assert_eq!(g.obj(ds9).kind_counters, 5, "the Dragon's power");
+    act(&mut g, Action::ActivateWith(ds9, 0, lions));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ds9).kind_counters, 7);
+    assert!(!g.types_of(ds9).creature);
+}
+
+#[test]
+fn deep_space_9_gives_your_creatures_plus_three_at_nine_counters() {
+    let mut g = table();
+    let ds9 = put(&mut g, 0, "Deep Space 9");
+    let mine = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Savannah Lions");
+    g.objects[ds9.0 as usize].kind_counters = 8;
+    assert_eq!((g.power(mine), g.toughness(mine)), (2, 1), "8 counters: no bonus");
+    g.objects[ds9.0 as usize].kind_counters = 9;
+    assert_eq!((g.power(mine), g.toughness(mine)), (5, 4), "9+: +3/+3");
+    assert_eq!((g.power(theirs), g.toughness(theirs)), (2, 1), "only yours");
+    assert!(
+        !g.types_of(ds9).creature,
+        "the Spacecraft itself isn't a creature"
+    );
+}
+
+#[test]
+fn deep_space_9_with_fewer_than_four_cards_exiles_what_there_is() {
+    let mut g = table();
+    g.players[0].library.clear();
+    let top = on_top(&mut g, 0, &["Grizzly Bears", "Lightning Bolt"]);
+    let ds9 = hand(&mut g, 0, "Deep Space 9");
+    play(&mut g, ds9, false, &[], &[]);
+    assert_eq!(g.obj(top[0]).zone, Zone::Battlefield);
+    assert_eq!(g.obj(top[1]).zone, Zone::Exile);
+    assert!(g.players[0].library.is_empty());
+    assert_eq!(g.obj(ds9).zone, Zone::Battlefield);
+}
+
+#[test]
+fn deep_space_9_asks_what_an_exiled_aura_enters_attached_to() {
+    // CR 303.4f: the player chooses, among what's already on the battlefield (the Lions entering
+    // at the same time can't be chosen).
+    let mut g = table();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let top = on_top(
+        &mut g,
+        0,
+        &["Eel Umbra", "Savannah Lions", "Forest", "Divination"],
+    );
+    let ds9 = hand(&mut g, 0, "Deep Space 9");
+    act(&mut g, Action::Cast(ds9));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.legal_actions(), vec![Action::Pick(bears)]);
+    act(&mut g, Action::Pick(bears));
+    resolve_all(&mut g, &[]);
+    let [umbra, lions, forest, div] = top[..] else {
+        unreachable!()
+    };
+    assert_eq!(g.obj(umbra).zone, Zone::Battlefield);
+    assert_eq!(g.obj(umbra).attached_to.map(|(x, _)| x), Some(bears));
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 3), "Eel Umbra's +1/+1");
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert_eq!(g.obj(div).zone, Zone::Exile);
+}
+
+#[test]
+fn deep_space_9_leaves_an_aura_with_nothing_to_enchant_in_exile() {
+    let mut g = table();
+    let top = on_top(&mut g, 0, &["Eel Umbra", "Savannah Lions"]);
+    let ds9 = hand(&mut g, 0, "Deep Space 9");
+    play(&mut g, ds9, false, &[], &[]);
+    assert_eq!(
+        g.obj(top[0]).zone,
+        Zone::Exile,
+        "no creature on the battlefield to enchant"
+    );
+    assert_eq!(g.obj(top[1]).zone, Zone::Battlefield);
+}

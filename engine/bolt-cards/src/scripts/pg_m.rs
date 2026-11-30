@@ -23,6 +23,29 @@ pub fn script(name: &str) -> Option<Script> {
             &["Each player puts a vow counter on a creature they control and sacrifices the rest. Each of those creatures can't attack you or planeswalkers you control for as long as it has a vow counter on it."],
             |d, _| spell(d, vec![], vec![Effect::EachVowsOneSacrificesRest]),
         ),
+        // Zhulodok's deck (Adam's pick, 2026-11-30).
+        "Deep Space 9" => s(
+            &[
+                "When Deep Space 9 enters and at the beginning of your upkeep, exile the top four cards of your library. Put all permanent cards exiled this way onto the battlefield.",
+                "Station",
+                "9+ | Creatures you control get +3/+3.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::ExileTopPutAllPermanents(4)]);
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::ExileTopPutAllPermanents(4)]);
+                // Station: tap another creature you control (named as the ability is activated), its
+                // power in charge counters, only as a sorcery (Hearthhull's). Never a creature.
+                let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].sorcery = true;
+                d.activated[n].amount_from_victim_power = true;
+                static_on(d, Scope::YourCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 3;
+                st.toughness = 3;
+                st.condition = Some(StaticCondition::KindCountersAtLeast(9));
+            },
+        ),
         _ => None,
     }
 }
@@ -32,4 +55,5 @@ pub const PG_M_SCRIPTED: &[&str] = &[
     "Propaganda",
     "Sphere of Safety",
     "Promise of Loyalty",
+    "Deep Space 9",
 ];

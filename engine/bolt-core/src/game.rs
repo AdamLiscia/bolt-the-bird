@@ -1924,6 +1924,16 @@ pub enum Decision {
         def: usize,
         picked: Vec<ObjId>,
     },
+    /// Deep Space 9 (`Effect::ExileTopPutAllPermanents`): `Pick` the object the exiled Aura card
+    /// `aura` enters attached to (CR 303.4f), chosen among what's already on the battlefield; then
+    /// the rest of `auras`. Once all are chosen, `others` and the Auras (`chosen`: aura, host, host
+    /// zcc) enter together.
+    ExiledAuraEntersAttachedTo {
+        aura: ObjId,
+        auras: Vec<ObjId>,
+        others: Vec<ObjId>,
+        chosen: Vec<(ObjId, ObjId, u32)>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -4269,6 +4279,7 @@ impl Game {
                             Some(StaticCondition::OutsideCommanderIdentity(c)) => {
                                 self.outside_commander_identity(so.controller, c)
                             }
+                            Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -19272,6 +19283,9 @@ impl Game {
             Decision::AuraEntersAttachedTo { aura, .. } => {
                 self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
             }
+            Decision::ExiledAuraEntersAttachedTo { aura, .. } => {
+                self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
+            }
         }
     }
 
@@ -21916,6 +21930,18 @@ impl Game {
                     self.put_aura_attached(aura, x, zcc, p);
                 }
                 self.glimpse_next_aura(p, auras, rest);
+            }
+            (
+                Decision::ExiledAuraEntersAttachedTo {
+                    aura,
+                    auras,
+                    others,
+                    mut chosen,
+                },
+                Action::Pick(x),
+            ) => {
+                chosen.push((aura, x, self.obj(x).zcc));
+                self.exiled_permanents_enter(p, auras, others, chosen);
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
@@ -24712,6 +24738,30 @@ impl Game {
                 if !cards.is_empty() {
                     self.ask(p, Decision::ExiledToBattlefield { cards });
                 }
+            }
+            Effect::ExileTopPutAllPermanents(n) => {
+                let p = item.controller;
+                let mut auras = Vec::new();
+                let mut others = Vec::new();
+                for _ in 0..n {
+                    let Some(&c) = self.players[p].library.last() else {
+                        break;
+                    };
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone != Zone::Exile {
+                        continue; // a replacement sent it elsewhere (a commander to the command zone)
+                    }
+                    let d = self.def_of(c);
+                    if !d.types.is_permanent() {
+                        continue; // instants and sorceries stay exiled
+                    }
+                    if d.aura || d.reanimating_aura {
+                        auras.push(c);
+                    } else {
+                        others.push(c);
+                    }
+                }
+                self.exiled_permanents_enter(p, auras, others, Vec::new());
             }
             Effect::CreaturesFromHand => {
                 let p = item.controller;

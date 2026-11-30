@@ -3745,6 +3745,10 @@ pub enum Effect {
     /// leaves the battlefield (`Decision::ExileYoursUntilLeaves`), then create a `def` token for
     /// each one exiled.
     ExileYoursUntilLeavesTokenEach(usize),
+    /// Exile the top `n` cards of your library; put all permanent cards exiled this way onto the
+    /// battlefield under your control at the same time (Deep Space 9). No choice, except where an
+    /// Aura card enters attached (`Decision::ExiledAuraEntersAttachedTo`, CR 303.4f).
+    ExileTopPutAllPermanents(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4048,6 +4052,9 @@ pub enum StaticCondition {
     /// Its controller controls at least this many enchantments (Hallowed Haunting: seven), printed
     /// card types counted, as `ControlArtifactsAtLeast` does.
     ControlEnchantmentsAtLeast(u8),
+    /// The source has at least this many kind counters (`Object::kind_counters`: a Spacecraft's
+    /// charge counters; Deep Space 9's "9+ | ...").
+    KindCountersAtLeast(i32),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).

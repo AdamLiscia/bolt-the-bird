@@ -1869,4 +1869,48 @@ impl Game {
             }
         }
     }
+
+    /// `Effect::ExileTopPutAllPermanents` once the cards are exiled: each Aura card among them
+    /// first gets the object it will enter attached to (`Decision::ExiledAuraEntersAttachedTo`,
+    /// one at a time, from what's already on the battlefield: CR 303.4f; one that could enchant
+    /// nothing stays in exile, CR 303.4g), then `others` and the Auras enter under `p`'s control
+    /// together (CR 603.6a).
+    pub(super) fn exiled_permanents_enter(
+        &mut self,
+        p: PlayerId,
+        mut auras: Vec<ObjId>,
+        others: Vec<ObjId>,
+        chosen: Vec<(ObjId, ObjId, u32)>,
+    ) {
+        while !auras.is_empty() {
+            let aura = auras.remove(0);
+            if self.obj(aura).zone == Zone::Exile && !self.aura_hosts(aura, p).is_empty() {
+                self.ask(
+                    p,
+                    Decision::ExiledAuraEntersAttachedTo {
+                        aura,
+                        auras,
+                        others,
+                        chosen,
+                    },
+                );
+                return;
+            }
+        }
+        let mut entered = Vec::new();
+        for c in others {
+            if self.obj(c).zone == Zone::Exile {
+                self.move_to_under(c, p);
+                if self.obj(c).zone == Zone::Battlefield {
+                    entered.push(c);
+                }
+            }
+        }
+        for (aura, to, zcc) in chosen {
+            if self.obj(aura).zone == Zone::Exile && self.put_aura_attached(aura, to, zcc, p) {
+                entered.push(aura);
+            }
+        }
+        self.entered_together(&entered);
+    }
 }
