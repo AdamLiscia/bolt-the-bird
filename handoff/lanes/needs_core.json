@@ -4419,7 +4419,7 @@
   {
    "card": "Emrakul, the Promised End",
    "deck": "Zhulodok, Void Gorger (Adam)",
-   "demo_swap": "2026-11-30: out of Zhulodok (Adam's deck) for the Mon/Tue demo, Adam approved. Meteor Golem is the placeholder until Deep Space 9 (tarkir-s3 4015dce) deploys. Temporary; put Emrakul back once CR 722 turn control lands. Record: ~/bolt-handoff/playgroup_all.json demo_swaps.",
+   "demo_swap": "2026-11-30: out of Zhulodok (Adam's deck) for the Mon/Tue demo, Adam approved. Deep Space 9 replaces it (deployed with next7 2a1f22a; Meteor Golem was the placeholder before). Temporary; put Emrakul back once CR 722 turn control lands. Record: ~/bolt-handoff/playgroup_all.json demo_swaps.",
    "missing": "control of another player during their turn (CR 722): one seat answering the other's decisions and seeing their hand, then their extra turn. The rest is small (a cost reduction per card type, protection from instants). Mac lane B, 2026-11-29",
    "lane": "mac-b",
    "theme": "existing_code",
