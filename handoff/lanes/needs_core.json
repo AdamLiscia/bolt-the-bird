@@ -8526,6 +8526,30 @@
    "theme": "effects",
    "owner": "d3",
    "status": "done: d3 batch 51 (Effect::CounterOpponentItemsUnlessPay, DestroyThenTwoHalfCopies, GainControlBecomesSubtypes)"
+  },
+  {
+   "card": "Caged Sun",
+   "deck": "Kokusho, the Evening Star (Grande)",
+   "missing": "[d1 batches 65/67: scripted. Known limit (as Forsaken Monument): a land that makes only the chosen color gets the additional mana always; a land that can make other colors too (a dual) gets it only when tapped for the chosen color by hand (manual mana); the automatic payer doesn't give it to such a land]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Gauntlet of Power",
+   "deck": "Kokusho, the Evening Star (Grande)",
+   "missing": "[d1 batches 65/67: scripted. Known limit: as Caged Sun, for basic lands that can make several colors (none in the pool's basics); a nonbasic land never gets it]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Yawgmoth's Will",
+   "deck": "Kokusho, the Evening Star (Grande)",
+   "missing": "[d1 batch 66: scripted. Known limit: modal spells (CastModal) in your graveyard aren't offered under Yawgmoth's Will; lands and non-modal spells are]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
   }
  ]
 }

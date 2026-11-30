@@ -380,6 +380,9 @@ pub struct Object {
     pub defense: i32,
     /// Cast from exile (set as it's cast, like `from_hand`): Hoarding Broodlord's convoke.
     pub from_exile: bool,
+    /// With `playable`: "you may cast that card" (Ragavan), so a land card can't be played this
+    /// way. Cleared as it leaves exile.
+    pub playable_cast_only: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -2500,11 +2503,27 @@ pub struct Game {
     /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
     /// none).
     pub creature_walker_spells_locked_until: u32,
+    /// The turn each player may play lands and cast spells from their graveyard in, and has cards
+    /// headed for their graveyard exiled instead (Yawgmoth's Will).
+    pub yawgmoth_turn: [u32; 2],
+    /// Permanents that entered the battlefield escaped, as (object, its zcc there) (Uro: "sacrifice
+    /// it unless it escaped").
+    pub entered_escaped: Vec<(ObjId, u32)>,
+    /// The card being exiled by madness as it's discarded (set in `move_to`, read in
+    /// `zone_triggers_once`).
+    madness_exiling: Option<ObjId>,
+    /// Cards open for a madness cast in the current cast window (`Effect::MadnessCastWindow`): only
+    /// their madness cost is offered.
+    pub madness_casts: Vec<ObjId>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
 /// creature spell (0 through 4 are Muldrotha's permanent types).
 pub const KARADOR_CAST: u8 = 5;
+
+/// `Action::CastFromGraveyardAs`'s second number for a spell cast with Yawgmoth's Will's
+/// permission (`Game::yawgmoth_turn`).
+pub const YAWGMOTH_CAST: u8 = 6;
 
 pub fn opponent(p: PlayerId) -> PlayerId {
     1 - p
@@ -2858,6 +2877,10 @@ impl Game {
             big_spell_color_mana: [([0; 5], 0, Step::PreGame, 0); 2],
             free_casts_from_hand: false,
             basic_land_type_then: 0,
+            yawgmoth_turn: [0; 2],
+            entered_escaped: Vec::new(),
+            madness_exiling: None,
+            madness_casts: Vec::new(),
 
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
@@ -3199,6 +3222,7 @@ impl Game {
             prototyped: false,
             defense: 0,
             from_exile: false,
+            playable_cast_only: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -3919,6 +3943,9 @@ impl Game {
                                 mine && creature
                                     && so.chosen_color.is_some_and(|c| self.colors_of(id)[c as usize])
                             }
+                            Scope::CreaturesOfChosenColor => {
+                                creature && so.chosen_color.is_some_and(|c| self.colors_of(id)[c as usize])
+                            }
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.has_base_subtype(id, sub)
                             }
@@ -4224,6 +4251,18 @@ impl Game {
 
     /// Whether `id` has protection from any of `source`'s colors.
     fn protected_from(&self, id: ObjId, source: ObjId) -> bool {
+        // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
+        if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
+            && self.obj(id).zone == Zone::Battlefield
+            && !self.lost_abilities(id)
+        {
+            let s = self.obj(source);
+            if s.zone == Zone::Stack
+                || (s.zone == Zone::Battlefield && s.was_cast && s.since_turn == self.turn && self.turn > 0)
+            {
+                return true;
+            }
+        }
         if self.def_of(id).protection_from_everything
             && self.obj(id).zone == Zone::Battlefield
             && !self.lost_abilities(id)
@@ -5836,7 +5875,33 @@ impl Game {
                 .graveyard_lands_in_mode
                 .is_some_and(|m| self.obj(x).chosen_mode == Some(m))
                 || (self.def_of(x).lands_from_graveyard && !self.lost_abilities(x))
-        })
+        }) || self.yawgmoth_now(p)
+    }
+
+    /// Caged Sun (your lands) and Gauntlet of Power (basic lands only, anyone's) affecting `p`'s
+    /// lands: each one's chosen color (WUBRG index), and whether only basic lands count.
+    fn chosen_color_adders(&self, p: PlayerId) -> Vec<(usize, bool)> {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| {
+                let e = &self.def_of(x).mana_ext;
+                let c = self.obj(x).chosen_color? as usize;
+                if e.chosen_color_basics_add {
+                    Some((c, true))
+                } else if e.chosen_color_lands_add && self.obj(x).controller == p {
+                    Some((c, false))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    /// Yawgmoth's Will's turn for `p` (`Game::yawgmoth_turn`).
+    fn yawgmoth_now(&self, p: PlayerId) -> bool {
+        self.turn > 0 && self.yawgmoth_turn[p] == self.turn
     }
 
     /// A counter of any kind was put on `id` (CR 122.6 includes entering with counters):
@@ -6359,6 +6424,20 @@ impl Game {
         if void {
             to = Zone::Exile;
         }
+        // Madness (CR 702.35a): a discarded card with madness is exiled instead.
+        if from == Zone::Hand
+            && to == Zone::Graveyard
+            && self.def_of(id).mana_ext.madness.is_some()
+            && !self.lost_abilities(id)
+        {
+            to = Zone::Exile;
+            self.madness_exiling = Some(id);
+        }
+        // Yawgmoth's Will: "If a card would be put into your graveyard from anywhere this turn,
+        // exile that card instead."
+        if to == Zone::Graveyard && !self.is_token(id) && self.yawgmoth_now(owner) {
+            to = Zone::Exile;
+        }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
         let gisa = if from_battlefield_creature_dies(self, id, to) {
             let c = self.obj(id).controller;
@@ -6538,6 +6617,7 @@ impl Game {
         }
         if to != Zone::Exile {
             o.playable = None;
+            o.playable_cast_only = false;
         }
         if to != Zone::Exile && to != Zone::Stack {
             o.stash = false;
@@ -6771,7 +6851,12 @@ impl Game {
             self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
         }
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
-        if from == Zone::Hand && to == Zone::Graveyard {
+        let madness = to == Zone::Exile && self.madness_exiling == Some(id);
+        if madness {
+            self.madness_exiling = None;
+            self.fire_source(id, When::MadnessExiled);
+        }
+        if from == Zone::Hand && (to == Zone::Graveyard || madness) {
             // A card going from hand to graveyard was discarded (CR 701.9).
             let owner = self.obj(id).owner;
             let now = self.obj(id).zcc;
@@ -7393,6 +7478,8 @@ impl Game {
             let zcc = self.obj(id).zcc;
             if let Some(pos) = self.escaped.iter().position(|&e| e == (id, zcc)) {
                 self.escaped.remove(pos);
+                self.entered_escaped.retain(|e| e.0 != id);
+                self.entered_escaped.push((id, zcc));
                 let n = def.mana_ext.escape.map_or(0, |e| e.2);
                 self.add_counters(id, n);
             }
@@ -8912,8 +8999,10 @@ impl Game {
             let mdfc_land =
                 def.modal_back && !def.types.land && def.back.as_ref().is_some_and(|b| b.types.land);
             if def.types.land || mdfc_land {
-                // CR 305.2: one land per turn, at sorcery timing.
-                if sorcery_timing && self.land_play_left(p) {
+                // CR 305.2: one land per turn, at sorcery timing. Ragavan's "cast" permission
+                // doesn't let a land be played.
+                let cast_only = self.obj(c).zone == Zone::Exile && self.obj(c).playable_cast_only;
+                if sorcery_timing && self.land_play_left(p) && !cast_only {
                     v.push(Action::PlayLand(c));
                 }
                 if def.types.land && def.omen.is_none() {
@@ -9097,6 +9186,23 @@ impl Game {
                 }
             }
         }
+        // Yawgmoth's Will: spells from your graveyard this turn, at their normal timing.
+        if self.yawgmoth_now(p) {
+            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            for &c in &self.players[p].graveyard {
+                let def = self.def_of(c);
+                let timing =
+                    sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                if !def.types.land
+                    && !def.zones.no_mana_cost
+                    && def.modes.is_empty()
+                    && timing
+                    && self.mode_affordable(p, c, CastMode::default())
+                {
+                    v.push(Action::CastFromGraveyardAs(c, YAWGMOTH_CAST));
+                }
+            }
+        }
         // Cast from the graveyard by removing counters from your creatures.
         let available: i32 = self
             .creatures(p)
@@ -9208,6 +9314,16 @@ impl Game {
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
         let def = self.def_of(c);
+        // Madness: in its cast window, only for its madness cost.
+        if self.madness_casts.contains(&c) && self.obj(c).zone == Zone::Exile {
+            return vec![(
+                Action::CastAlternative(c),
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            )];
+        }
         // CR 202.1b: no mana cost, so it's cast only without paying it (suspend).
         if def.zones.no_mana_cost && !self.obj(c).cast_free {
             return Vec::new();
@@ -9732,6 +9848,7 @@ impl Game {
                 None if def.mana_ext.escape.is_some() => {
                     def.mana_ext.escape.expect("escape").0.with_x(mode.x)
                 }
+                None if def.mana_ext.madness.is_some() => def.mana_ext.madness.expect("madness"),
                 None if def.phyrexian.iter().any(|&n| n > 0) => {
                     let mut c = def.cost.with_x(mode.x);
                     for (k, &n) in def.phyrexian.iter().enumerate() {
@@ -10698,6 +10815,22 @@ impl Game {
             && made
                 .first()
                 .is_some_and(|m| m.colorless && m.colors.iter().any(|&b| b));
+        // Caged Sun, Gauntlet of Power: a land that can make the chosen color and others, tapped
+        // for the chosen color (a source making only that color has it among its sources already).
+        let mixed_chosen = if c < 5 && self.types_of(id).land {
+            let mixed = self
+                .single_sources(p)
+                .into_iter()
+                .find(|s| s.0 == id)
+                .is_some_and(|(_, m)| m.colorless || m.colors.iter().filter(|&&b| b).count() > 1);
+            let basic = self.types_of(id).basic;
+            self.chosen_color_adders(p)
+                .into_iter()
+                .filter(|&(k, basic_only)| mixed && k == c as usize && (!basic_only || basic))
+                .count()
+        } else {
+            0
+        };
         let vivid = self.def_of(id).vivid_mana;
         let counter_mana = self.def_of(id).mana_ext.counter_mana_no_tap;
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
@@ -10713,6 +10846,10 @@ impl Game {
             };
             self.players[p].pool.push(one);
         }
+        self.players[p].pool.extend(std::iter::repeat_n(
+            ManaSource::of(&[crate::Color::ALL[(c as usize).min(4)]]),
+            mixed_chosen,
+        ));
         if mixed_c {
             let monuments = self
                 .permanents(p)
@@ -11261,6 +11398,18 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = Some(id);
         }
+        // Illusionist's Bracers: only the equipped creature's abilities.
+        let mut i = before;
+        while i < self.triggered.len() {
+            let s = self.triggered[i].source;
+            if self.def_of(s).mana_ext.copies_equipped_abilities
+                && self.obj(s).attached_to.map(|a| a.0) != Some(id)
+            {
+                self.triggered.remove(i);
+            } else {
+                i += 1;
+            }
+        }
     }
 
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
@@ -11389,6 +11538,8 @@ impl Game {
                 | Effect::AddManaOneColor(_)
                 | Effect::AddManaOneColorPerChosenType
                 | Effect::AddCreatureSpellOrAbilityMana(..)
+                // d1: Soldevi Adnate, Illuminor Szeras.
+                | Effect::AddManaExtraMv(_)
         )
     }
 
@@ -11843,6 +11994,11 @@ impl Game {
                     v.extend(
                         self.creatures(p)
                             .filter(|&c| !self.cant_be_sacrificed(c))
+                            .filter(|&c| {
+                                a.sacrifice_creature_color_or_artifact.is_none_or(|k| {
+                                    self.colors_of(c)[k as usize] || self.types_of(c).artifact
+                                })
+                            })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if a.sacrifice_artifact_or_creature {
@@ -12423,6 +12579,16 @@ impl Game {
             .iter()
             .filter(|&&x| self.def_of(x).mana_ext.basic_lands_add_extra && !self.lost_abilities(x))
             .count();
+        let chosen_adders = self.chosen_color_adders(p);
+        // Extraplanar Lens: its exiled land card.
+        let lens_cards: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).mana_ext.imprinted_name_lands_add_same && !self.lost_abilities(x))
+            .filter_map(|x| self.obj(x).hideaway)
+            .filter(|&c| self.obj(c).zone == Zone::Exile)
+            .collect();
         for (id, m) in base {
             let life_cost = self.def_of(id).mana_ext.mana_life_cost;
             if life_cost > 0 && self.players[p].life < life_cost {
@@ -12438,6 +12604,21 @@ impl Game {
             }
             if leapers > 0 && self.types_of(id).land && self.types_of(id).basic {
                 out.extend(std::iter::repeat_n((id, m), leapers)); // Lavaleaper
+            }
+            if self.types_of(id).land {
+                // Caged Sun, Gauntlet of Power: here only for a source that makes just the chosen
+                // color; one that can make others gets it in `tap_for_mana`, when tapped for it.
+                let only = m.colors.iter().filter(|&&b| b).count() == 1 && !m.colorless;
+                for &(c, basic_only) in &chosen_adders {
+                    if only && m.colors[c] && (!basic_only || self.types_of(id).basic) {
+                        out.push((id, ManaSource::of(&[crate::Color::ALL[c]])));
+                    }
+                }
+                for &c in &lens_cards {
+                    if self.def_of(c).name == self.def_of(id).name {
+                        out.push((id, m)); // Extraplanar Lens
+                    }
+                }
             }
             if tide > 0 && self.types_of(id).land && self.has_subtype(id, "Island") {
                 // High Tide: an additional {U} for each one this turn.
@@ -13631,6 +13812,8 @@ impl Game {
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
                     self.karador_turn[p] = self.turn;
+                } else if t == YAWGMOTH_CAST {
+                    // Yawgmoth's Will: nothing to track.
                 } else {
                     self.graveyard_types_used[p][t as usize] = true;
                 }
@@ -15610,6 +15793,7 @@ impl Game {
         self.free_casts_from_hand = false;
         self.free_casts_lands = false;
         self.free_casts_max = 0;
+        self.madness_casts.clear();
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         for c in std::mem::take(&mut self.free_casts_rest_to_graveyard) {
             if self.obj(c).zone == Zone::Exile {
@@ -16209,6 +16393,22 @@ impl Game {
                     self.obj_mut(source).warped = true;
                 }
                 self.obj_mut(source).was_cast = true;
+                // Dash: haste, and back to its owner's hand at the beginning of the next end step.
+                if r.item.alt
+                    && self.def_of(source).mana_ext.dash
+                    && self.obj(source).zone == Zone::Battlefield
+                {
+                    let zcc = self.obj(source).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: source,
+                        zcc,
+                        power: 0,
+                        toughness: 0,
+                        keywords: Keywords::HASTE,
+                        dies: None,
+                    });
+                    self.return_to_hand_at_end.push((source, zcc));
+                }
                 // Blitz: haste, "When this creature dies, draw a card", sacrificed at the next end step.
                 if let (true, Some(n)) = (r.item.alt, self.def_of(source).blitz) {
                     if self.obj(source).zone == Zone::Battlefield {
@@ -23635,6 +23835,8 @@ impl Game {
                 let p = item.controller;
                 let ok = match cond {
                     0 => self.creatures(p).map(|c| self.power(c).max(0)).sum::<i32>() >= 10,
+                    // Windbrisk Heights: "if you attacked with three or more creatures this turn".
+                    2 => p == self.active && self.attacked_creatures_this_turn.len() >= 3,
                     _ => {
                         let q = opponent(p);
                         let (t, total) = self.damage_to_player_turn[q];
@@ -24157,6 +24359,22 @@ impl Game {
                     self.draw(p);
                 }
             }
+            Effect::SearchBasicsToHandPerColorsAmongYours => {
+                let p = item.controller;
+                let colors = (0..5)
+                    .filter(|&c| self.permanents(p).any(|x| self.colors_of(x)[c]))
+                    .count() as u8;
+                if colors > 0 {
+                    self.ask(
+                        p,
+                        Decision::Search {
+                            what: SearchFor::BasicLand,
+                            to: SearchTo::Hand,
+                            left: colors,
+                        },
+                    );
+                }
+            }
             Effect::SearchBasicsPerAttackersTapped => {
                 let p = item.controller;
                 let attacking = self.combat.as_ref().map_or(0, |c| {
@@ -24542,7 +24760,11 @@ impl Game {
                     self.draws_with_dredge(vec![(q, item.x as u32)], false);
                 }
             }
-            Effect::MayCastFromHandFree { max_mv } => {
+            Effect::MayCastFromHandFree { .. } | Effect::MayCastFromHandFreeMvAtMostX => {
+                let max_mv = match e {
+                    Effect::MayCastFromHandFree { max_mv } => max_mv,
+                    _ => item.x as u32, // Electrodominance
+                };
                 // Cast as the ability finishes resolving (CR 608.2g), one spell (`free_casts_one`).
                 let p = item.controller;
                 let cards: Vec<ObjId> = self.players[p]
@@ -28070,6 +28292,68 @@ impl Game {
                     .pool
                     .extend(std::iter::repeat_n(ManaSource::of(&[color]), n));
             }
+            Effect::MadnessCastWindow => {
+                if self.obj(src).zone == Zone::Exile {
+                    let p = self.obj(src).owner;
+                    self.madness_casts.push(src);
+                    self.free_casts.push(src);
+                    self.free_caster = p;
+                    self.free_casts_one = true;
+                    self.free_casts_rest_to_graveyard.push(src);
+                }
+            }
+            Effect::GainControlAllCreaturesOfTarget(slot) => {
+                let me = item.controller;
+                let turn = self.turn;
+                if let (Some(&Chosen::Player(q)), true) = (
+                    item.targets.get(slot as usize),
+                    legal.get(slot as usize).copied().unwrap_or(false),
+                ) {
+                    let all: Vec<ObjId> = self.creatures(q).collect();
+                    for x in all {
+                        if self.obj(x).controller != me {
+                            let o = self.obj_mut(x);
+                            o.controller = me;
+                            o.since_turn = turn; // CR 302.6
+                        }
+                    }
+                }
+            }
+            Effect::SacrificeAllCreaturesYouControl => {
+                let all: Vec<ObjId> = self
+                    .creatures(item.controller)
+                    .filter(|&c| !self.cant_be_sacrificed(c))
+                    .collect();
+                for c in all {
+                    self.move_to(c, Zone::Graveyard);
+                }
+            }
+            Effect::SacrificeSourceUnlessEscaped => {
+                let zcc = self.obj(src).zcc;
+                if self.obj(src).zone == Zone::Battlefield
+                    && !self.entered_escaped.contains(&(src, zcc))
+                    && !self.cant_be_sacrificed(src)
+                {
+                    self.move_to(src, Zone::Graveyard);
+                }
+            }
+            Effect::PlayFromYourGraveyardThisTurn => {
+                self.yawgmoth_turn[item.controller] = self.turn;
+            }
+            Effect::ExileTargetImprint(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    self.move_to(id, Zone::Exile);
+                    if self.obj(src).zone == Zone::Battlefield {
+                        self.obj_mut(src).hideaway = Some(id); // the linked exiled card
+                    }
+                }
+            }
+            Effect::AddManaExtraMv(color) => {
+                let n = item.extra.map_or(0, |x| self.def_of(x).cost.mana_value());
+                self.players[item.controller]
+                    .pool
+                    .extend(std::iter::repeat_n(ManaSource::of(&[color]), n as usize));
+            }
             Effect::AddManaSourcePower(color) => {
                 let n = if self.obj(src).zone == Zone::Battlefield {
                     self.power(src)
@@ -30387,6 +30671,16 @@ impl Game {
                     self.obj_mut(t).tapped = true;
                 }
                 self.fire(item.controller, When::YouGiveGift, None);
+            }
+            Effect::ExileTopOfDamagedCastThisTurn => {
+                let p = item.controller;
+                if let Some(&c) = self.players[opponent(p)].library.last() {
+                    self.move_to(c, Zone::Exile);
+                    let turn = self.turn;
+                    let o = self.obj_mut(c);
+                    o.playable = Some((p, turn));
+                    o.playable_cast_only = true;
+                }
             }
             Effect::SacrificeCreatureElseSource => {
                 let p = item.controller;

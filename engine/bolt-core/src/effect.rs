@@ -1599,7 +1599,8 @@ pub enum Effect {
     Hideaway(u8),
     /// You may play the source's hideaway card without paying its mana cost this turn, if `cond`
     /// holds: 0, creatures you control have total power 10 or greater (Mosswort Bridge); 1, an
-    /// opponent was dealt 7 or more damage this turn (Spinerock Knoll).
+    /// opponent was dealt 7 or more damage this turn (Spinerock Knoll); 2, you attacked with three
+    /// or more creatures this turn (Windbrisk Heights).
     PlayHideaway(u8),
     /// Wand of Wonder: roll a d20 (X: 1 for 1–9, 2 for 10–19, 3 for 20); each opponent exiles
     /// cards from the top until an instant or sorcery card, then shuffles the rest in; you may cast
@@ -3517,6 +3518,39 @@ pub enum Effect {
     /// `slot`, whoever controls it; you control the copy (CR 707.10), and a copy of a permanent
     /// spell becomes a token (CR 707.10f).
     CopyTargetSpell(u8),
+    /// "Exile the top card of that player's library. Until end of turn, you may cast that card."
+    /// (Ragavan; 1v1, the damaged player is the opponent): `Object::playable` this turn, with
+    /// `playable_cast_only` (a land can't be played).
+    ExileTopOfDamagedCastThisTurn,
+    /// Add mana of this color equal to the mana value of the card in the item's `extra` (the
+    /// activation's victim, with `Activated::victim_in_extra`) (Soldevi Adnate, Illuminor Szeras:
+    /// "Add an amount of {B} equal to the sacrificed creature's mana value").
+    AddManaExtraMv(crate::Color),
+    /// Imprint (Extraplanar Lens): exile the permanent in `slot`; it's the source's linked card
+    /// (`Object::hideaway`).
+    ExileTargetImprint(u8),
+    /// Yawgmoth's Will: "Until end of turn, you may play lands and cast spells from your graveyard.
+    /// If a card would be put into your graveyard from anywhere this turn, exile that card
+    /// instead." Sets `Game::yawgmoth_turn`.
+    PlayFromYourGraveyardThisTurn,
+    /// "When [this] enters, sacrifice it unless it escaped." (Uro, Titan of Nature's Wrath; see
+    /// `Game::entered_escaped`)
+    SacrificeSourceUnlessEscaped,
+    /// Madness's trigger (CR 702.35a): the source, exiled as it was discarded, may be cast for its
+    /// madness cost (`ManaExt::madness`) in a one-card cast window; if it isn't, it's put into its
+    /// owner's graveyard (the window's `free_casts_rest_to_graveyard`).
+    MadnessCastWindow,
+    /// "Gain control of all creatures target player controls." (Emrakul, the World Anew)
+    GainControlAllCreaturesOfTarget(u8),
+    /// "Sacrifice all creatures you control." (Emrakul, the World Anew)
+    SacrificeAllCreaturesYouControl,
+    /// "You may cast a spell with mana value X or less from your hand without paying its mana
+    /// cost." (Electrodominance): `MayCastFromHandFree` with the item's X.
+    MayCastFromHandFreeMvAtMostX,
+    /// "Search your library for up to X basic land cards, where X is the number of colors among
+    /// permanents you control. Reveal those cards, put them into your hand, then shuffle."
+    /// (Prismatic Undercurrents' vivid)
+    SearchBasicsToHandPerColorsAmongYours,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3704,6 +3738,8 @@ pub enum Scope {
     YourCreaturesWithManaAbility,
     /// Creature tokens you control (Caretaker's Talent).
     YourCreatureTokens,
+    /// All creatures of the source's chosen color, anyone's (Gauntlet of Power).
+    CreaturesOfChosenColor,
 }
 
 /// What a scaled static ability counts.
@@ -4765,6 +4801,8 @@ pub enum When {
     AnotherEnchantmentYouControlEnters,
     /// "Whenever you sacrifice a land" (Hearthhull, the Worldseed), fired in `Game::sacrificed`.
     YouSacrificeLand,
+    /// Madness (CR 702.35a): this card was discarded and exiled instead (fired from exile).
+    MadnessExiled,
 }
 
 #[derive(Clone, Debug, PartialEq)]

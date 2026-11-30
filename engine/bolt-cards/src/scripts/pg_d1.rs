@@ -87,6 +87,31 @@ fn cycling(d: &mut CardDef, cost: &str) {
     d.activated[n].from_hand_discard = true;
 }
 
+/// "Creatures [you control] of the chosen color get +1/+1." (Caged Sun, Gauntlet of Power)
+fn chosen_color_anthem(d: &mut CardDef, scope: Scope) {
+    d.statics.push(Static {
+        subtype: None,
+        lose_abilities: false,
+        base_pt: None,
+        protection: [false; 5],
+        scale: None,
+        scope,
+        your_turn_only: false,
+        condition: None,
+        power: 1,
+        toughness: 1,
+        keywords: Keywords::NONE,
+        set_colors: None,
+        becomes_land: false,
+    });
+}
+
+/// Madness (CR 702.35): discarded, it's exiled and may be cast for `cost` (`Effect::MadnessCastWindow`).
+fn madness(d: &mut CardDef, cost: &str) {
+    d.mana_ext.madness = Some(ManaCost::parse(cost).expect("cost"));
+    on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -2967,6 +2992,257 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.mana_life_cost = 1;
             },
         ),
+        // ---- Ragavan (new pool) ----
+        "Ragavan, Nimble Pilferer" => s(
+            &[
+                "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.",
+                "Dash {1}{R}",
+            ],
+            |d, t| {
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![treasure, Effect::ExileTopOfDamagedCastThisTurn]);
+                d.alt_cost = Some((ManaCost::parse("{1}{R}").expect("cost"), 0));
+                d.mana_ext.dash = true;
+            },
+        ),
+        // ---- Selvala, Heart of the Wilds (RuricMo) ----
+        "Blighted Woodland" => s(
+            &[
+                "{T}: Add {C}.",
+                "{3}{G}, {T}, Sacrifice this land: Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let two = Effect::Search { what: SearchFor::BasicLand, to: SearchTo::Battlefield { tapped: true }, n: 2, kicked_n: None };
+                let n = activated(d, "{3}{G}", true, vec![], vec![two]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Ghost Quarter" => s(
+            &[
+                "{T}: Add {C}.",
+                "{T}, Sacrifice this land: Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                let n = activated(d, "", true, vec![land], vec![Effect::DestroyControllerMayFetchBasic(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Voyaging Satyr" => s(&["{T}: Untap target land."], |d, _| {
+            let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+            activated(d, "", true, vec![land], vec![Effect::UntapTarget(0)]);
+        }),
+        "Krosan Restorer" => s(
+            &[
+                "{T}: Untap target land.",
+                "Threshold — {T}: Untap up to three target lands. Activate only if there are seven or more cards in your graveyard.",
+            ],
+            |d, _| {
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                activated(d, "", true, vec![land], vec![Effect::UntapTarget(0)]);
+                d.activated.push(Activated {
+                    tap: true,
+                    ability: up_to(
+                        vec![land, land, land],
+                        vec![Effect::UntapTarget(0), Effect::UntapTarget(1), Effect::UntapTarget(2)],
+                    ),
+                    needs_threshold: true,
+                    ..Activated::default()
+                });
+            },
+        ),
+        // ---- Saskia the Unyielding (RuricMo) ----
+        "Windbrisk Heights" => s(
+            &[
+                "Hideaway 4",
+                "This land enters tapped.",
+                "{T}: Add {W}.",
+                "{W}, {T}: You may play the exiled card without paying its mana cost if you attacked with three or more creatures this turn.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Hideaway(4)]);
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White]));
+                activated(d, "{W}", true, vec![], vec![Effect::PlayHideaway(2)]);
+            },
+        ),
+        "Blade of Selves" => s(
+            &[
+                "Equipped creature has myriad.",
+                "Equip {4}",
+            ],
+            |d, _| {
+                // Myriad (CR 702.116) copies for each opponent other than the defending player:
+                // none in a 1v1 game, so it does nothing here.
+                equip(d, "{4}");
+            },
+        ),
+        // ---- Kokusho, the Evening Star (Grande) ----
+        "Vampiric Rites" => s(&["{1}{B}, Sacrifice a creature: You gain 1 life and draw a card."], |d, _| {
+            let n = activated(d, "{1}{B}", false, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, draw(1)]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        "Strands of Night" => s(
+            &["{B}{B}, Pay 2 life, Sacrifice a Swamp: Return target creature card from your graveyard to the battlefield."],
+            |d, _| {
+                let n = activated(d, "{B}{B}", false, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
+                d.activated[n].life = 2;
+                d.activated[n].sacrifice_subtype = Some("Swamp");
+            },
+        ),
+        "Soldevi Adnate" => s(
+            &["{T}, Sacrifice a black or artifact creature: Add an amount of {B} equal to the sacrificed creature's mana value."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaExtraMv(Color::Black)]);
+                d.activated[n].sacrifice_creature = true;
+                d.activated[n].sacrifice_creature_color_or_artifact = Some(2);
+                d.activated[n].victim_in_extra = true;
+            },
+        ),
+        "Illuminor Szeras" => s(
+            &["Secrets of the Soul — {T}, Sacrifice another creature: Add an amount of {B} equal to the sacrificed creature's mana value."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaExtraMv(Color::Black)]);
+                d.activated[n].sacrifice_other_creature = true;
+                d.activated[n].victim_in_extra = true;
+            },
+        ),
+        "Nirkana Revenant" => s(
+            &["Whenever you tap a Swamp for mana, add an additional {B}.", "{B}: This creature gets +1/+1 until end of turn."],
+            |d, _| {
+                d.mana_ext.your_subtype_lands_add = Some(("Swamp", Color::Black));
+                activated(d, "{B}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+            },
+        ),
+        "Caged Sun" => s(
+            &[
+                "As this artifact enters, choose a color.",
+                "Creatures you control of the chosen color get +1/+1.",
+                "Whenever a land's ability causes you to add one or more mana of the chosen color, add an additional one mana of that color.",
+            ],
+            |d, _| {
+                d.choose_color = true;
+                d.mana_ext.chosen_color_lands_add = true;
+                chosen_color_anthem(d, Scope::YourCreaturesOfChosenColor);
+            },
+        ),
+        "Gauntlet of Power" => s(
+            &[
+                "As this artifact enters, choose a color.",
+                "Creatures of the chosen color get +1/+1.",
+                "Whenever a basic land is tapped for mana of the chosen color, its controller adds an additional one mana of that color.",
+            ],
+            |d, _| {
+                d.choose_color = true;
+                d.mana_ext.chosen_color_basics_add = true;
+                chosen_color_anthem(d, Scope::CreaturesOfChosenColor);
+            },
+        ),
+        "Extraplanar Lens" => s(
+            &[
+                "Imprint — When this artifact enters, you may exile target land you control.",
+                "Whenever a land with the same name as the exiled card is tapped for mana, its controller adds one mana of any type that land produced.",
+            ],
+            |d, _| {
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, controller: Controller::You, ..Filter::ANY };
+                may(d, When::Enters, vec![land], vec![Effect::ExileTargetImprint(0)]);
+                d.mana_ext.imprinted_name_lands_add_same = true;
+            },
+        ),
+        "Yawgmoth's Will" => s(
+            &[
+                "Until end of turn, you may play lands and cast spells from your graveyard.",
+                "If a card would be put into your graveyard from anywhere this turn, exile that card instead.",
+            ],
+            |d, _| spell(d, vec![], vec![Effect::PlayFromYourGraveyardThisTurn]),
+        ),
+        // ---- Chulane, Teller of Tales (Adam) ----
+        "Farhaven Elf" => s(
+            &["When this creature enters, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| on(d, When::Enters, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]),
+        ),
+        "Sylvan Ranger" => s(
+            &["When this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle."],
+            |d, _| on(d, When::Enters, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]),
+        ),
+        "Uro, Titan of Nature's Wrath" => s(
+            &[
+                "When Uro enters, sacrifice it unless it escaped.",
+                "Whenever Uro enters or attacks, you gain 3 life and draw a card, then you may put a land card from your hand onto the battlefield.",
+                "Escape—{G}{G}{U}{U}, Exile five other cards from your graveyard.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::SacrificeSourceUnlessEscaped]);
+                let gain = vec![Effect::GainLife { who: Who::You, n: 3 }, draw(1), Effect::MayPutLandFromHand];
+                on(d, When::Enters, vec![], gain.clone());
+                on(d, When::Attacks, vec![], gain);
+                d.mana_ext.escape = Some((ManaCost::parse("{G}{G}{U}{U}").expect("cost"), 5, 0));
+            },
+        ),
+        "Illusionist's Bracers" => s(
+            &[
+                "Whenever an ability of equipped creature is activated, if it isn't a mana ability, copy that ability. You may choose new targets for the copy.",
+                "Equip {3}",
+            ],
+            |d, _| {
+                on(d, When::YouActivateNonManaAbility, vec![], vec![Effect::CopyExtraAbility]);
+                d.mana_ext.copies_equipped_abilities = true;
+                equip(d, "{3}");
+            },
+        ),
+        // ---- Zhulodok, Void Gorger (Adam) ----
+        "Emrakul, the World Anew" => s(
+            &[
+                "When you cast this spell, gain control of all creatures target player controls.",
+                "Flying, protection from spells and from permanents that were cast this turn",
+                "When Emrakul leaves the battlefield, sacrifice all creatures you control.",
+                "Madness—Pay six {C}.",
+            ],
+            |d, _| {
+                on(d, When::YouCastThis, vec![Filter::PLAYER], vec![Effect::GainControlAllCreaturesOfTarget(0)]);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.mana_ext.protection_from_spells_and_cast_this_turn = true;
+                on(d, When::LeavesBattlefield, vec![], vec![Effect::SacrificeAllCreaturesYouControl]);
+                madness(d, "{C}{C}{C}{C}{C}{C}");
+            },
+        ),
+        // ---- Kynaios and Tiro of Meletis (Adam) ----
+        "Electrodominance" => s(
+            &["Electrodominance deals X damage to any target. You may cast a spell with mana value X or less from your hand without paying its mana cost."],
+            |d, _| spell(d, vec![Filter::ANY], vec![Effect::DamageX { to: Recipient::Target(0) }, Effect::MayCastFromHandFreeMvAtMostX]),
+        ),
+        "Vedalken Orrery" => s(&["You may cast spells as though they had flash."], |d, _| d.grants_flash = true),
+        "Whispersilk Cloak" => s(&["Equipped creature can't be blocked and has shroud.", "Equip {2}"], |d, _| {
+            attached(d, false, 0, 0, Keywords::UNBLOCKABLE.with(Keywords::SHROUD));
+            equip(d, "{2}");
+        }),
+        // ---- Muldrotha, the Gravetide (Adam) ----
+        "Springleaf Drum" => s(&["{T}, Tap an untapped creature you control: Add one mana of any color."], |d, _| {
+            let n = activated(d, "", true, vec![], vec![Effect::AddManaAnyColor]);
+            d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+        }),
+        "Lofty Dreams" => s(
+            &["Convoke", "Enchant creature", "When this Aura enters, draw a card.", "Enchanted creature gets +2/+2 and has flying."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                on(d, When::Enters, vec![], vec![draw(1)]);
+                attached(d, false, 2, 2, Keywords::FLYING);
+            },
+        ),
+        "Prismatic Undercurrents" => s(
+            &[
+                "Vivid — When this enchantment enters, search your library for up to X basic land cards, where X is the number of colors among permanents you control. Reveal those cards, put them into your hand, then shuffle.",
+                "You may play an additional land on each of your turns.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::SearchBasicsToHandPerColorsAmongYours]);
+                d.extra_land_drops = 1;
+            },
+        ),
         _ => None,
     }
 }
@@ -3312,4 +3588,39 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Glistening Sphere",
     "Argoth, Sanctum of Nature",
     "Thran Portal",
+    // New pool
+    "Ragavan, Nimble Pilferer",
+    // Selvala, Heart of the Wilds (RuricMo)
+    "Blighted Woodland",
+    "Ghost Quarter",
+    "Voyaging Satyr",
+    "Krosan Restorer",
+    // Saskia the Unyielding (RuricMo)
+    "Windbrisk Heights",
+    "Blade of Selves",
+    // Kokusho, the Evening Star (Grande)
+    "Vampiric Rites",
+    "Strands of Night",
+    "Soldevi Adnate",
+    "Illuminor Szeras",
+    "Nirkana Revenant",
+    "Caged Sun",
+    "Gauntlet of Power",
+    "Extraplanar Lens",
+    "Yawgmoth's Will",
+    // Chulane, Teller of Tales (Adam)
+    "Farhaven Elf",
+    "Sylvan Ranger",
+    "Uro, Titan of Nature's Wrath",
+    "Illusionist's Bracers",
+    // Zhulodok, Void Gorger (Adam)
+    "Emrakul, the World Anew",
+    // Kynaios and Tiro of Meletis (Adam)
+    "Electrodominance",
+    "Vedalken Orrery",
+    "Whispersilk Cloak",
+    // Muldrotha, the Gravetide (Adam)
+    "Springleaf Drum",
+    "Lofty Dreams",
+    "Prismatic Undercurrents",
 ];

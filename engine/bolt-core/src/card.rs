@@ -465,6 +465,9 @@ pub struct Activated {
     /// Activatable only while the source has this many of its kind counters (`Object::kind_counters`)
     /// or more: a Spacecraft's "N+ |" station ability (Hearthhull, the Worldseed: 2).
     pub min_kind_counters: u8,
+    /// With `sacrifice_creature`: only a creature of this color (WUBRG index) or an artifact
+    /// creature (Soldevi Adnate: "Sacrifice a black or artifact creature").
+    pub sacrifice_creature_color_or_artifact: Option<u8>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1608,6 +1611,28 @@ pub struct ManaExt {
     /// "Spells you cast cost {1} less to cast for each card your opponents have drawn this turn."
     /// (Heliod, the Warped Eclipse)
     pub discount_per_card_opponents_drew: bool,
+    /// Dash (CR 702.109), its cost in `alt_cost`: cast for it, the permanent gains haste and returns
+    /// from the battlefield to its owner's hand at the beginning of the next end step
+    /// (`Game::return_to_hand_at_end`).
+    pub dash: bool,
+    /// With `choose_color`: "Whenever a land's ability causes you to add one or more mana of the
+    /// chosen color, add an additional one mana of that color." (Caged Sun: your lands)
+    pub chosen_color_lands_add: bool,
+    /// With `choose_color`: "Whenever a basic land is tapped for mana of the chosen color, its
+    /// controller adds an additional one mana of that color." (Gauntlet of Power: anyone's)
+    pub chosen_color_basics_add: bool,
+    /// "Whenever a land with the same name as the exiled card is tapped for mana, its controller
+    /// adds one mana of any type that land produced." (Extraplanar Lens: the source's `hideaway`)
+    pub imprinted_name_lands_add_same: bool,
+    /// Its `When::YouActivateNonManaAbility` triggers fire only for abilities of the creature it's
+    /// attached to (Illusionist's Bracers: "Whenever an ability of equipped creature is activated").
+    pub copies_equipped_abilities: bool,
+    /// Madness (CR 702.35): discarded, it's exiled instead and its `When::MadnessExiled` trigger
+    /// lets its owner cast it for this cost (`Effect::MadnessCastWindow`).
+    pub madness: Option<ManaCost>,
+    /// "Protection from spells and from permanents that were cast this turn" (Emrakul, the World
+    /// Anew), in `Game::protected_from`.
+    pub protection_from_spells_and_cast_this_turn: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
