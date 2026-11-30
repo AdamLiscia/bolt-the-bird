@@ -941,3 +941,35 @@ fn emry_from_the_command_zone_is_offered_only_when_its_tax_can_be_paid() {
         "all four lands paid"
     );
 }
+
+// ---- A player who loses by declining a Pact's upkeep payment loses the game (CR 104.3a) ----
+
+/// Plays on until player `p` is asked to pay a Pact's upkeep cost, answering everything else
+/// with the first legal action.
+fn until_pact_upkeep(g: &mut Game, p: usize) {
+    for _ in 0..500 {
+        if g.is_over() {
+            panic!("the game ended first: {:?}", g.result);
+        }
+        let legal = g.legal_actions();
+        if g.pending == Pending::Decide(p) && g.step == Step::Upkeep && legal == vec![Action::Yes, Action::No]
+        {
+            return;
+        }
+        act(g, legal[0]);
+    }
+    panic!("no Pact upkeep payment was asked");
+}
+
+#[test]
+fn declining_summoners_pacts_upkeep_payment_ends_the_game() {
+    let mut g = table();
+    let pact = hand(&mut g, 0, "Summoner's Pact");
+    act(&mut g, Action::Cast(pact));
+    until_pact_upkeep(&mut g, 0);
+    assert_eq!(g.turn, 5, "player 0's next upkeep");
+    act(&mut g, Action::No); // don't pay {2}{G}{G}
+    assert!(g.players[0].lost);
+    assert_eq!(g.result, Some(bolt_core::Outcome::Winner(1)));
+    assert!(g.is_over() && g.legal_actions().is_empty());
+}

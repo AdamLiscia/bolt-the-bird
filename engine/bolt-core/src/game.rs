@@ -20192,7 +20192,12 @@ impl Game {
                 }
             }
             (Decision::PayOrLoseGame { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
-            (Decision::PayOrLoseGame { .. }, _) => self.players[p].lost = true,
+            (Decision::PayOrLoseGame { .. }, _) => {
+                // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
+                if !self.permanents(p).any(|c| self.def_of(c).cant_lose) {
+                    self.players[p].lost = true;
+                }
+            }
             (Decision::KeepOfType { ty, mut kept }, Action::Pick(c)) => {
                 if !kept.contains(&c) {
                     kept.push(c);
@@ -36083,7 +36088,8 @@ impl Game {
             }
             dies.sort_unstable();
             dies.dedup();
-            let mut lost = false;
+            // A player who already lost outside this check (a Pact's upkeep) ends the game too.
+            let mut lost = self.players.iter().any(|pl| pl.lost);
             for p in 0..2 {
                 let pl = &self.players[p];
                 // "You can't lose the game" (Herald of Eternal Dawn).
