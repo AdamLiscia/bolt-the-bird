@@ -2919,6 +2919,43 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::EnchantmentYouControlEnters, vec![that], vec![Effect::TokenCopyOfSlotOnceEachTurn(0)]);
             },
         ),
+        "City on Fire" => s(
+            &["Convoke", "If a source you control would deal damage to a permanent or player, it deals triple that damage instead."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                d.triples_your_damage = true;
+            },
+        ),
+        "Fracturing Gust" => s(
+            &["Destroy all artifacts and enchantments. You gain 2 life for each permanent destroyed this way."],
+            |d, _| spell(d, vec![], vec![Effect::DestroyAllArtifactsAndEnchantmentsGainPer(2)]),
+        ),
+        "Iroas, God of Victory" => s(
+            &[
+                "As long as your devotion to red and white is less than seven, Iroas isn't a creature.",
+                "Creatures you control have menace.",
+                "Prevent all damage that would be dealt to attacking creatures you control.",
+            ],
+            |d, _| {
+                d.creature_unless_devotion = Some(([true, false, false, true, false], 7));
+                d.statics.push(Static { scope: Scope::YourCreatures, keywords: Keywords::MENACE, ..neutral_static() });
+                d.prevents_damage_to_your_attackers = true;
+            },
+        ),
+        "Citadel Siege" => s(
+            &[
+                "As this enchantment enters, choose Khans or Dragons.",
+                "• Khans — At the beginning of combat on your turn, put two +1/+1 counters on target creature you control.",
+                "• Dragons — At the beginning of combat on each opponent's turn, tap target creature that player controls.",
+            ],
+            |d, _| {
+                d.enter_modes = true;
+                conditional(d, When::BeginCombatYourTurn, Condition::ChosenMode(0), vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 2 }]);
+                let theirs_turn = Condition::Both(Box::new(Condition::ChosenMode(1)), Box::new(Condition::NotYourTurn));
+                let theirs = Filter::CREATURE.controlled_by(Controller::Opponent);
+                conditional(d, When::BeginCombatEachTurn, theirs_turn, vec![theirs], vec![Effect::Tap(0)]);
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3324,4 +3361,9 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Emiel the Blessed",
     "Feldon of the Third Path",
     "Ondu Spiritdancer",
+    // Core theme d3, batch 58
+    "City on Fire",
+    "Fracturing Gust",
+    "Iroas, God of Victory",
+    "Citadel Siege",
 ];

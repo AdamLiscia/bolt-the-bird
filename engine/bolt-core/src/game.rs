@@ -16185,6 +16185,9 @@ impl Game {
             amount /= 2; // half prevented, rounded up: the rest rounds down
         }
         if let Target::Object(id) = target {
+            if self.attacker_damage_prevented(id) {
+                return 0; // Iroas, God of Victory
+            }
             let (zcc, turn) = (self.obj(id).zcc, self.turn);
             for e in self.damage_shields_on.iter_mut() {
                 if amount > 0 && e.0 == id && e.1 == zcc && e.3 == turn && e.2 > 0 {
@@ -25574,6 +25577,27 @@ impl Game {
                 if self.obj(src).zone == Zone::Graveyard {
                     let zcc = self.obj(src).zcc;
                     self.return_to_hand_at_end.push((src, zcc));
+                }
+            }
+            Effect::DestroyAllArtifactsAndEnchantmentsGainPer(n) => {
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| {
+                        let t = self.types_of(x);
+                        t.artifact || t.enchantment
+                    })
+                    .collect();
+                let mut destroyed = 0;
+                for x in all {
+                    self.destroy(x);
+                    if self.obj(x).zone != Zone::Battlefield {
+                        destroyed += 1;
+                    }
+                }
+                if destroyed > 0 {
+                    self.gain_life(item.controller, n * destroyed);
                 }
             }
             Effect::BlinkSlotToOwner(slot) => {

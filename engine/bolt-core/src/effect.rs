@@ -3465,6 +3465,9 @@ pub enum Effect {
     /// A token copy of the permanent in `slot`, only once each turn for the source
     /// (`Object::once_each_turn`; Ondu Spiritdancer: "Do this only once each turn").
     TokenCopyOfSlotOnceEachTurn(u8),
+    /// Destroy all artifacts and enchantments; you gain `n` life for each permanent destroyed this
+    /// way (Fracturing Gust: 2).
+    DestroyAllArtifactsAndEnchantmentsGainPer(i32),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

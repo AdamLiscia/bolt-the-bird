@@ -1242,6 +1242,9 @@ pub struct CardDef {
     /// (0 artifact, 1 creature, 2 enchantment, 3 instant, 4 land, 5 planeswalker, 6 sorcery)
     /// (Unquestioned Authority: creatures).
     pub attached_type_protection: u8,
+    /// "Prevent all damage that would be dealt to attacking creatures you control." (Iroas, God of
+    /// Victory), in `Game::prevent_damage_replacements`.
+    pub prevents_damage_to_your_attackers: bool,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1945,6 +1948,7 @@ impl CardDef {
             defense: None,
             station_creature_at: 0,
             attached_type_protection: 0,
+            prevents_damage_to_your_attackers: false,
         }
     }
 
@@ -2268,6 +2272,7 @@ impl CardDef {
             defense: None,
             station_creature_at: 0,
             attached_type_protection: 0,
+            prevents_damage_to_your_attackers: false,
         }
     }
 
@@ -2591,6 +2596,7 @@ impl CardDef {
             defense: None,
             station_creature_at: 0,
             attached_type_protection: 0,
+            prevents_damage_to_your_attackers: false,
         }
     }
 }

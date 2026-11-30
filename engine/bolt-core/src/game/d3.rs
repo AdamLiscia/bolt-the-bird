@@ -712,4 +712,13 @@ impl Game {
             self.last_created.push(id);
         }
     }
+
+    /// Iroas, God of Victory: `id` is an attacking creature whose controller has such a permanent.
+    pub(super) fn attacker_damage_prevented(&self, id: ObjId) -> bool {
+        let p = self.obj(id).controller;
+        self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id))
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).prevents_damage_to_your_attackers && !self.lost_abilities(x))
+    }
 }

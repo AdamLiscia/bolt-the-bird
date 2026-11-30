@@ -6447,3 +6447,59 @@ fn ondu_spiritdancer_copies_an_entering_enchantment_once_each_turn() {
     play(&mut g, more, false, &[], &[Action::Yes]);
     assert_eq!(copies(&g), 1, "only once each turn");
 }
+
+#[test]
+fn fracturing_gust_destroys_artifacts_and_enchantments_and_gains_two_each() {
+    let mut g = table();
+    put(&mut g, 1, "Authority of the Consuls");
+    put(&mut g, 1, "Sol Ring");
+    put(&mut g, 0, "Blind Obedience");
+    let life = g.players[0].life;
+    let gust = hand(&mut g, 0, "Fracturing Gust");
+    play(&mut g, gust, false, &[], &[]);
+    assert_eq!(g.players[0].life, life + 6);
+    let left = |p| {
+        g.permanents(p)
+            .filter(|&x| g.types_of(x).enchantment || g.types_of(x).artifact)
+            .count()
+    };
+    assert_eq!((left(0), left(1)), (0, 0));
+}
+
+#[test]
+fn iroas_grants_menace_and_isnt_a_creature_without_devotion() {
+    let mut g = table();
+    let iroas = put(&mut g, 0, "Iroas, God of Victory");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    assert!(!g.types_of(iroas).creature, "devotion 2 (and the Lions' 1)");
+    assert!(g.keywords(lions).has(Keywords::MENACE));
+}
+
+#[test]
+fn city_on_fire_triples_your_damage() {
+    let mut g = table();
+    put(&mut g, 0, "City on Fire");
+    let life = g.players[1].life;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, life - 9);
+}
+
+#[test]
+fn citadel_siege_khans_puts_two_counters_at_your_combat() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let siege = hand(&mut g, 0, "Citadel Siege");
+    act(&mut g, Action::Cast(siege));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Mode(0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(siege).zone, Zone::Battlefield);
+    while g.step != Step::BeginCombat {
+        act(&mut g, Action::PassPriority);
+    }
+    resolve_all(&mut g, &[Action::Target(obj(lions))]);
+    assert_eq!(g.obj(lions).counters, 2);
+}
