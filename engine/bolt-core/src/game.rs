@@ -1443,7 +1443,8 @@ pub enum Decision {
     /// Forgotten Ancient: `Pick` another creature to move one +1/+1 counter onto from `source`,
     /// or `No` to stop.
     MoveCounterFrom { source: ObjId },
-    /// A −X loyalty ability (`card::LOYALTY_MINUS_X`): `Amount` X, 0 to the loyalty.
+    /// A −X loyalty ability (`card::LOYALTY_MINUS_X`): `Amount` X, 0 to the loyalty, each with a
+    /// legal choice for targets that read X (`Game::loyalty_x_usable`).
     ChooseLoyaltyX { source: ObjId, n: usize },
     /// `Pick` a permanent card in your hand to put onto the battlefield, `left` more, or `No`.
     PermanentsFromHandUpTo { left: u8 },
@@ -11896,26 +11897,18 @@ impl Game {
                 continue;
             }
             for (n, (cost, ability)) in self.loyalty_list(id).into_iter().enumerate() {
-                let (cost, ability) = (&cost, &ability);
-                let item = StackItem {
-                    kind: StackKind::Loyalty(n),
-                    ..Game::casting(id, p)
-                };
-                let affordable = *cost == crate::card::LOYALTY_MINUS_X || o.loyalty + cost >= 0;
-                // A −X ability whose target depends on X (Liliana, Defiant Necromancer: "mana value
-                // X"): legal if some X up to the loyalty has a target.
-                let targetable = if *cost == crate::card::LOYALTY_MINUS_X {
-                    (0..=o.loyalty.clamp(0, 255)).any(|x| {
-                        let with_x = StackItem {
-                            x: x as u8,
-                            ..item.clone()
-                        };
-                        self.trigger_can_target(&with_x, ability)
-                    })
+                // A −X ability (Liliana, Defiant Necromancer: "mana value X"): legal if some X its
+                // `ChooseLoyaltyX` would accept is payable and has a target.
+                let usable = if cost == crate::card::LOYALTY_MINUS_X {
+                    self.some_loyalty_x_usable(p, id, n)
                 } else {
-                    self.trigger_can_target(&item, ability)
+                    let item = StackItem {
+                        kind: StackKind::Loyalty(n),
+                        ..Game::casting(id, p)
+                    };
+                    o.loyalty + cost >= 0 && self.trigger_can_target(&item, &ability)
                 };
-                if affordable && targetable {
+                if usable {
                     v.push(Action::Loyalty(id, n));
                 }
             }
@@ -11997,6 +11990,35 @@ impl Game {
         o.loyalty_turn = turn;
         let controller = self.obj(id).controller;
         self.counters_placed(controller, cost);
+    }
+
+    /// The largest X a `Decision::ChooseLoyaltyX` for `id` can offer: its loyalty (at most 60).
+    fn loyalty_x_max(&self, id: ObjId) -> u8 {
+        self.obj(id).loyalty.clamp(0, 60) as u8
+    }
+
+    /// Whether `p` can activate `id`'s −X loyalty ability `n` with this X: X loyalty counters can
+    /// be removed (CR 606.4), and its targets, which may read X ("mana value X"), have a legal
+    /// choice at it. `Decision::ChooseLoyaltyX`'s answers, and what the loyalty offer checks
+    /// (`some_loyalty_x_usable`), so the two can't drift.
+    fn loyalty_x_usable(&self, p: PlayerId, id: ObjId, n: usize, x: u8) -> bool {
+        if x > self.loyalty_x_max(id) {
+            return false;
+        }
+        let Some((_, ability)) = self.loyalty_list(id).into_iter().nth(n) else {
+            return false;
+        };
+        let item = StackItem {
+            kind: StackKind::Loyalty(n),
+            x,
+            ..Game::casting(id, p)
+        };
+        self.trigger_can_target(&item, &ability)
+    }
+
+    /// Whether `Decision::ChooseLoyaltyX` for `id`'s ability `n` would have an answer.
+    fn some_loyalty_x_usable(&self, p: PlayerId, id: ObjId, n: usize) -> bool {
+        (0..=self.loyalty_x_max(id)).any(|x| self.loyalty_x_usable(p, id, n, x))
     }
 
     fn activate_loyalty(&mut self, p: PlayerId, id: ObjId, n: usize) {
@@ -18512,10 +18534,10 @@ impl Game {
                 .filter(|&x| self.obj(x).owner == *owner)
                 .map(Action::Pick)
                 .collect(),
-            Decision::ChooseLoyaltyX { source, .. } => {
-                let max = self.obj(*source).loyalty.clamp(0, 60) as u8;
-                (0..=max).map(Action::Amount).collect()
-            }
+            Decision::ChooseLoyaltyX { source, n } => (0..=self.loyalty_x_max(*source))
+                .filter(|&x| self.loyalty_x_usable(p, *source, *n, x))
+                .map(Action::Amount)
+                .collect(),
             Decision::PayXDamage { max, .. } => (0..=*max)
                 .filter(|&x| {
                     let cost = ManaCost {
