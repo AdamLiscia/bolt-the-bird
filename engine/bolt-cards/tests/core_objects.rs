@@ -2362,3 +2362,356 @@ fn ocelot_pride_does_nothing_without_lifegain() {
     resolve_all(&mut g, &[]);
     assert!(tokens(&g, 0, "Cat").is_empty());
 }
+
+// ---- Olivia and Bruna (DonSpider), batch 29 ----
+
+#[test]
+fn summon_bahamut_destroys_then_mega_flares_by_your_other_permanents() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bahamut = hand(&mut g, 0, "Summon: Bahamut");
+    play(&mut g, bahamut, false, &[], &[Action::Target(obj(ring))]);
+    assert_eq!(
+        g.obj(ring).zone,
+        Zone::Graveyard,
+        "I: destroy up to one nonland permanent"
+    );
+    put(&mut g, 0, "Sol Ring"); // mana value 1; lands are 0
+    g.objects[bahamut.0 as usize].lore = 3;
+    let them = g.players[1].life;
+    to_main1(&mut g, 5, 0);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, them - 1, "IV: Mega Flare");
+    assert_eq!(g.obj(bahamut).zone, Zone::Graveyard, "sacrificed after IV");
+}
+
+// ---- Copies, blinks, control (batch 30, from the coverage queue) ----
+
+#[test]
+fn spark_double_copies_your_legend_with_a_counter_and_isnt_legendary() {
+    let mut g = table();
+    let rhys = put(&mut g, 0, "Rhys the Redeemed");
+    let theirs = put(&mut g, 1, "Hungry Ghoul");
+    let spark = hand(&mut g, 0, "Spark Double");
+    act(&mut g, Action::Cast(spark));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(theirs)),
+        "one you control"
+    );
+    resolve_all(&mut g, &[Action::Pick(rhys)]);
+    assert_eq!(g.def_of(spark).name, "Rhys the Redeemed");
+    assert_eq!(g.obj(spark).counters, 1, "an additional +1/+1 counter");
+    assert_eq!(
+        (g.obj(rhys).zone, g.obj(spark).zone),
+        (Zone::Battlefield, Zone::Battlefield),
+        "not legendary"
+    );
+}
+
+#[test]
+fn miirym_copies_each_nontoken_dragon_as_a_nonlegendary_token() {
+    let mut g = table();
+    put(&mut g, 0, "Miirym, Sentinel Wyrm");
+    let gadrak = hand(&mut g, 0, "Gadrak, the Crown-Scourge");
+    play(&mut g, gadrak, false, &[], &[]);
+    let copies: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == "Gadrak, the Crown-Scourge")
+        .collect();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(g.obj(gadrak).zone, Zone::Battlefield, "the copy isn't legendary");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elves, false, &[], &[]);
+    assert!(
+        !g.permanents(0)
+            .any(|x| g.is_token(x) && g.def_of(x).name == "Llanowar Elves"),
+        "Dragons only"
+    );
+}
+
+#[test]
+fn essence_flux_blinks_and_counters_a_spirit() {
+    let mut g = table();
+    let sailor = put(&mut g, 0, "Spectral Sailor");
+    let zcc = g.obj(sailor).zcc;
+    let flux = hand(&mut g, 0, "Essence Flux");
+    play(&mut g, flux, false, &[obj(sailor)], &[]);
+    assert_eq!(g.obj(sailor).zone, Zone::Battlefield);
+    assert!(g.obj(sailor).zcc > zcc, "a new object");
+    assert_eq!(g.obj(sailor).counters, 1, "a Spirit gets a counter");
+}
+
+#[test]
+fn humble_defector_draws_two_then_changes_sides() {
+    let mut g = table();
+    let defector = put(&mut g, 0, "Humble Defector");
+    to_main1(&mut g, 5, 0);
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Activate(defector, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), cards + 2);
+    assert_eq!(g.obj(defector).controller, 1);
+}
+
+#[test]
+fn rhys_copies_each_creature_token_you_control() {
+    let mut g = table();
+    let rhys = put(&mut g, 0, "Rhys the Redeemed");
+    to_main1(&mut g, 5, 0);
+    act(&mut g, Action::Activate(rhys, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 1);
+    to_main1(&mut g, 7, 0);
+    act(&mut g, Action::Activate(rhys, 1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        tokens(&g, 0, "Elf Warrior").len(),
+        2,
+        "a copy of each creature token"
+    );
+}
+
+// ---- Batch 31: Eerie Interlude, Bonehoard Dracosaur, Ixhel ----
+
+#[test]
+fn eerie_interlude_flickers_any_number_of_your_creatures_at_end_step() {
+    let mut g = table();
+    let a = put(&mut g, 0, "Hungry Ghoul");
+    let b = put(&mut g, 0, "Llanowar Elves");
+    let eerie = hand(&mut g, 0, "Eerie Interlude");
+    act(&mut g, Action::Cast(eerie));
+    act(&mut g, Action::Target(obj(a)));
+    act(&mut g, Action::Target(obj(b)));
+    act(&mut g, Action::No); // done choosing ("any number")
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.obj(a).zone, g.obj(b).zone), (Zone::Exile, Zone::Exile));
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(a).zone, g.obj(b).zone),
+        (Zone::Battlefield, Zone::Battlefield),
+        "back at the end step"
+    );
+}
+
+#[test]
+fn bonehoard_dracosaur_exiles_two_to_play_with_a_dinosaur_and_a_treasure() {
+    let mut g = table();
+    put(&mut g, 0, "Bonehoard Dracosaur");
+    let bolt = top(&mut g, "Lightning Bolt");
+    let land = top(&mut g, "Mountain");
+    to_main1(&mut g, 5, 0);
+    assert_eq!((g.obj(bolt).zone, g.obj(land).zone), (Zone::Exile, Zone::Exile));
+    assert_eq!(tokens(&g, 0, "Dinosaur").len(), 1, "a land: a 3/1 Dinosaur");
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1, "a nonland: a Treasure");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::PlayLand(land)) && legal.contains(&Action::Cast(bolt)));
+}
+
+#[test]
+fn ixhel_takes_a_poisoned_opponents_top_card_face_down_to_play() {
+    let mut g = table();
+    put(&mut g, 0, "Ixhel, Scion of Atraxa");
+    let card = g.add_card(1, cid("Lightning Bolt"), Zone::Library);
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        g.obj(card).zone,
+        Zone::Library,
+        "fewer than three poison counters"
+    );
+    g.players[1].poison = 3;
+    to_main1(&mut g, 5, 0);
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(card).zone, Zone::Exile);
+    assert!(g.exiled_face_down(card));
+    to_main1(&mut g, 7, 0);
+    assert!(
+        g.legal_actions().contains(&Action::Cast(card)),
+        "for as long as it remains exiled"
+    );
+}
+
+// ---- Batch 32: graveyard returns ----
+
+#[test]
+fn aftermath_analyst_mills_three_then_returns_every_land_tapped() {
+    let mut g = table();
+    for _ in 0..3 {
+        top(&mut g, "Forest");
+    }
+    let analyst = hand(&mut g, 0, "Aftermath Analyst");
+    play(&mut g, analyst, false, &[], &[]);
+    let lands: Vec<ObjId> = g.players[0]
+        .graveyard
+        .iter()
+        .copied()
+        .filter(|&c| g.types_of(c).land)
+        .collect();
+    assert_eq!(lands.len(), 3, "milled three lands");
+    act(&mut g, Action::Activate(analyst, 0));
+    resolve_all(&mut g, &[]);
+    assert!(lands
+        .iter()
+        .all(|&c| g.obj(c).zone == Zone::Battlefield && g.obj(c).tapped));
+}
+
+#[test]
+fn phyrexian_delver_reanimates_for_its_mana_value_in_life() {
+    let mut g = table();
+    let ghoul = g.add_card(0, cid("Hungry Ghoul"), Zone::Graveyard);
+    let life = g.players[0].life;
+    let delver = hand(&mut g, 0, "Phyrexian Delver");
+    play(&mut g, delver, false, &[], &[Action::Target(obj(ghoul))]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].life, life - 2);
+}
+
+#[test]
+fn unearth_returns_a_small_creature_only() {
+    let mut g = table();
+    let ghoul = g.add_card(0, cid("Hungry Ghoul"), Zone::Graveyard);
+    let big = g.add_card(0, cid("Phyrexian Delver"), Zone::Graveyard);
+    let unearth = hand(&mut g, 0, "Unearth");
+    act(&mut g, Action::Cast(unearth));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(big))),
+        "mana value 3 or less"
+    );
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield);
+}
+
+#[test]
+fn morcants_loyalist_pumps_elves_and_returns_another_elf_when_it_dies() {
+    let mut g = table();
+    let loyalist = put(&mut g, 0, "Morcant's Loyalist");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    assert_eq!(g.power(elves), 2, "other Elves +1/+1");
+    let old = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(loyalist)], &[Action::Target(obj(old))]);
+    assert_eq!(g.obj(old).zone, Zone::Hand);
+}
+
+#[test]
+fn phyrexian_reclamation_buys_back_a_creature_for_two_life() {
+    let mut g = table();
+    let rec = put(&mut g, 0, "Phyrexian Reclamation");
+    let ghoul = g.add_card(0, cid("Hungry Ghoul"), Zone::Graveyard);
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(rec, 0));
+    resolve_all(&mut g, &[Action::Target(obj(ghoul))]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Hand);
+    assert_eq!(g.players[0].life, life - 2);
+}
+
+// ---- Batch 33: new pool cards (tarkir-next2): copies and flickers ----
+
+#[test]
+fn flickerwisp_flickers_another_permanent_until_the_end_step() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let wisp = hand(&mut g, 0, "Flickerwisp");
+    play(&mut g, wisp, false, &[], &[Action::Target(obj(ring))]);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(ring).zone, g.obj(ring).controller),
+        (Zone::Battlefield, 1),
+        "its owner's control"
+    );
+}
+
+#[test]
+fn sculpting_steel_and_masterwork_copy_only_their_kind() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let steel = hand(&mut g, 0, "Sculpting Steel");
+    act(&mut g, Action::Cast(steel));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(ghoul)),
+        "artifacts only"
+    );
+    resolve_all(&mut g, &[Action::Pick(ring)]);
+    assert_eq!(g.def_of(steel).name, "Sol Ring");
+    let sabres = put(&mut g, 0, "Bone Sabres");
+    let work = hand(&mut g, 0, "Masterwork of Ingenuity");
+    act(&mut g, Action::Cast(work));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(!g.legal_actions().contains(&Action::Pick(ring)), "Equipment only");
+    resolve_all(&mut g, &[Action::Pick(sabres)]);
+    assert_eq!(g.def_of(work).name, "Bone Sabres");
+}
+
+#[test]
+fn necroduality_copies_each_nontoken_zombie() {
+    let mut g = table();
+    put(&mut g, 0, "Necroduality");
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul"); // a Zombie
+    play(&mut g, ghoul, false, &[], &[]);
+    assert_eq!(tokens(&g, 0, "Hungry Ghoul").len(), 1);
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elves, false, &[], &[]);
+    assert!(tokens(&g, 0, "Llanowar Elves").is_empty(), "Zombies only");
+}
+
+#[test]
+fn quantum_misalignment_copies_a_legend_as_a_nonlegendary_token() {
+    let mut g = table();
+    let rhys = put(&mut g, 0, "Rhys the Redeemed");
+    let q = hand(&mut g, 0, "Quantum Misalignment");
+    play(&mut g, q, false, &[obj(rhys)], &[]);
+    assert_eq!(tokens(&g, 0, "Rhys the Redeemed").len(), 1);
+    assert_eq!(g.obj(rhys).zone, Zone::Battlefield, "the copy isn't legendary");
+    assert_eq!(g.obj(q).zone, Zone::Exile, "rebound");
+}
+
+#[test]
+fn kiki_jiki_copies_with_haste_and_sacrifices_it_at_end_step() {
+    let mut g = table();
+    let kiki = put(&mut g, 0, "Kiki-Jiki, Mirror Breaker");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    act(&mut g, Action::Activate(kiki, 0));
+    resolve_all(&mut g, &[Action::Target(obj(ghoul))]);
+    let copy = tokens(&g, 0, "Hungry Ghoul")[0];
+    assert!(g.keywords(copy).has(Keywords::HASTE));
+    pass_to(&mut g, Step::End);
+    resolve_all(&mut g, &[]);
+    assert!(
+        tokens(&g, 0, "Hungry Ghoul").is_empty(),
+        "sacrificed at the end step"
+    );
+}
+
+#[test]
+fn mirage_mirror_becomes_a_copy_until_end_of_turn() {
+    let mut g = table();
+    let mirror = put(&mut g, 0, "Mirage Mirror");
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    act(&mut g, Action::Activate(mirror, 0));
+    resolve_all(&mut g, &[Action::Target(obj(ghoul))]);
+    assert_eq!(g.def_of(mirror).name, "Hungry Ghoul");
+    let turn = g.turn;
+    while g.turn == turn {
+        let legal = g.legal_actions();
+        let a = [Action::PassPriority, Action::FinishAttacks, Action::FinishBlocks]
+            .into_iter()
+            .find(|a| legal.contains(a))
+            .unwrap_or(legal[0]);
+        act(&mut g, a);
+    }
+    assert_eq!(g.def_of(mirror).name, "Mirage Mirror");
+}

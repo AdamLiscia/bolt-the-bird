@@ -676,6 +676,30 @@ pub fn token_defs() -> Vec<CardDef> {
             );
             t
         },
+        // 140: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 140", "Placeholder", 0, 0, Keywords::NONE),
+        // 141: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 141", "Placeholder", 0, 0, Keywords::NONE),
+        // 142: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 142", "Placeholder", 0, 0, Keywords::NONE),
+        // 143: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 143", "Placeholder", 0, 0, Keywords::NONE),
+        // 144: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 144", "Placeholder", 0, 0, Keywords::NONE),
+        // 145: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 145", "Placeholder", 0, 0, Keywords::NONE),
+        // 146: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 146", "Placeholder", 0, 0, Keywords::NONE),
+        // 147: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
+        token("Placeholder 147", "Placeholder", 0, 0, Keywords::NONE),
+        // 148, lane C: Bonehoard Dracosaur's "3/1 red Dinosaur creature token".
+        red(token("Dinosaur", "Dinosaur", 3, 1, Keywords::NONE)),
+        {
+            // 149, lane B: Kaya's Guile's "1/1 white and black Spirit creature token with flying".
+            let mut t = token("Spirit", "Spirit", 1, 1, Keywords::FLYING);
+            t.colors = [true, false, true, false, false];
+            t
+        },
     ]
 }
 
@@ -964,6 +988,26 @@ pub struct Tokens {
     /// 139, lane d1: Pink Horror's Blue Horror, a 2/2 blue and red Demon Horror that pings any
     /// target whenever you cast an instant or sorcery spell.
     pub blue_horror: usize,
+    /// 140: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_140: usize,
+    /// 141: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_141: usize,
+    /// 142: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_142: usize,
+    /// 143: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_143: usize,
+    /// 144: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_144: usize,
+    /// 145: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_145: usize,
+    /// 146: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_146: usize,
+    /// 147: the desktop lanes' block, a placeholder until it lands on tarkir.
+    pub placeholder_147: usize,
+    /// 148: lane C's Bonehoard Dracosaur Dinosaur, a 3/1 red.
+    pub dinosaur_3_1_red: usize,
+    /// 149, lane B: Kaya's Guile's 1/1 white and black Spirit with flying.
+    pub spirit_wb: usize,
 }
 
 impl Tokens {
@@ -1109,6 +1153,16 @@ impl Tokens {
             spawn_artifact_2: base + 137,
             placeholder_138: base + 138,
             blue_horror: base + 139,
+            placeholder_140: base + 140,
+            placeholder_141: base + 141,
+            placeholder_142: base + 142,
+            placeholder_143: base + 143,
+            placeholder_144: base + 144,
+            placeholder_145: base + 145,
+            placeholder_146: base + 146,
+            placeholder_147: base + 147,
+            dinosaur_3_1_red: base + 148,
+            spirit_wb: base + 149,
         }
     }
 }
