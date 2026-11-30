@@ -24061,6 +24061,22 @@ impl Game {
                     self.draw(p);
                 }
             }
+            Effect::SearchBasicsToHandPerColorsAmongYours => {
+                let p = item.controller;
+                let colors = (0..5)
+                    .filter(|&c| self.permanents(p).any(|x| self.colors_of(x)[c]))
+                    .count() as u8;
+                if colors > 0 {
+                    self.ask(
+                        p,
+                        Decision::Search {
+                            what: SearchFor::BasicLand,
+                            to: SearchTo::Hand,
+                            left: colors,
+                        },
+                    );
+                }
+            }
             Effect::SearchBasicsPerAttackersTapped => {
                 let p = item.controller;
                 let attacking = self.combat.as_ref().map_or(0, |c| {

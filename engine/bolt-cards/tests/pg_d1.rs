@@ -7052,3 +7052,61 @@ fn electrodominance_casts_a_sorcery_free_during_the_opponents_turn() {
     assert_eq!(g.obj(whisper).zone, Zone::Graveyard);
     assert_eq!(g.players[0].hand.len(), n - 1 + 2);
 }
+
+// ---- Muldrotha, the Gravetide (Adam) ----
+
+#[test]
+fn springleaf_drum_taps_a_creature_for_one_mana_of_any_color() {
+    let mut g = table();
+    let drum = put(&mut g, 0, "Springleaf Drum");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(drum, 0, drum)),
+        "a creature"
+    );
+    let n = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(drum, 0, elf));
+    resolve_first(&mut g);
+    assert!(g.obj(elf).tapped && g.obj(drum).tapped);
+    assert_eq!(g.players[0].pool.len(), n + 1);
+}
+
+#[test]
+fn lofty_dreams_draws_and_gives_plus_two_and_flying() {
+    let mut g = table();
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let c = hand(&mut g, 0, "Lofty Dreams");
+    let n = g.players[0].hand.len();
+    play(&mut g, c, false, &[obj(elf)], &[]);
+    assert_eq!(g.players[0].hand.len(), n, "cast one, drew one");
+    assert_eq!((g.power(elf), g.toughness(elf)), (3, 3));
+    assert!(g.keywords(elf).has(Keywords::FLYING));
+}
+
+#[test]
+fn prismatic_undercurrents_fetches_a_basic_per_color_and_gives_an_extra_land_drop() {
+    let mut g = table();
+    put(&mut g, 0, "Fyndhorn Elves"); // green
+    put(&mut g, 0, "Blood Artist"); // black
+    let f = g.add_card(0, cid("Forest"), Zone::Library);
+    let s = g.add_card(0, cid("Swamp"), Zone::Library);
+    let i = g.add_card(0, cid("Island"), Zone::Library);
+    let c = hand(&mut g, 0, "Prismatic Undercurrents");
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(f));
+    act(&mut g, Action::Pick(s));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        (g.obj(f).zone, g.obj(s).zone, g.obj(i).zone),
+        (Zone::Hand, Zone::Hand, Zone::Library),
+        "green, black and the enchantment's green: two colors"
+    );
+    act(&mut g, Action::PlayLand(f));
+    assert!(
+        g.legal_actions().contains(&Action::PlayLand(s)),
+        "an additional land"
+    );
+}

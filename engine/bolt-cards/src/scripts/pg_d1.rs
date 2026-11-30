@@ -3218,6 +3218,31 @@ pub fn script(name: &str) -> Option<Script> {
             attached(d, false, 0, 0, Keywords::UNBLOCKABLE.with(Keywords::SHROUD));
             equip(d, "{2}");
         }),
+        // ---- Muldrotha, the Gravetide (Adam) ----
+        "Springleaf Drum" => s(&["{T}, Tap an untapped creature you control: Add one mana of any color."], |d, _| {
+            let n = activated(d, "", true, vec![], vec![Effect::AddManaAnyColor]);
+            d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+        }),
+        "Lofty Dreams" => s(
+            &["Convoke", "Enchant creature", "When this Aura enters, draw a card.", "Enchanted creature gets +2/+2 and has flying."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                on(d, When::Enters, vec![], vec![draw(1)]);
+                attached(d, false, 2, 2, Keywords::FLYING);
+            },
+        ),
+        "Prismatic Undercurrents" => s(
+            &[
+                "Vivid — When this enchantment enters, search your library for up to X basic land cards, where X is the number of colors among permanents you control. Reveal those cards, put them into your hand, then shuffle.",
+                "You may play an additional land on each of your turns.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::SearchBasicsToHandPerColorsAmongYours]);
+                d.extra_land_drops = 1;
+            },
+        ),
         _ => None,
     }
 }
@@ -3594,4 +3619,8 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Electrodominance",
     "Vedalken Orrery",
     "Whispersilk Cloak",
+    // Muldrotha, the Gravetide (Adam)
+    "Springleaf Drum",
+    "Lofty Dreams",
+    "Prismatic Undercurrents",
 ];

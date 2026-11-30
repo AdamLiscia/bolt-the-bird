@@ -3441,6 +3441,10 @@ pub enum Effect {
     /// "You may cast a spell with mana value X or less from your hand without paying its mana
     /// cost." (Electrodominance): `MayCastFromHandFree` with the item's X.
     MayCastFromHandFreeMvAtMostX,
+    /// "Search your library for up to X basic land cards, where X is the number of colors among
+    /// permanents you control. Reveal those cards, put them into your hand, then shuffle."
+    /// (Prismatic Undercurrents' vivid)
+    SearchBasicsToHandPerColorsAmongYours,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
