@@ -49322,5 +49322,8387 @@
 "loyalty": null,
 "produced_mana": null,
 "collector_number": null
+},
+{
+"name": "Aang's Journey",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Sorcery \u2014 Lesson",
+"oracle_text": "Kicker {2} (You may pay an additional {2} as you cast this spell.)\nSearch your library for a basic land card. If this spell was kicked, instead search your library for a basic land card and a Shrine card. Reveal those cards, put them into your hand, then shuffle.\nYou gain 2 life.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Kicker"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "1"
+},
+{
+"name": "Abandoned Air Temple",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a basic land.\n{T}: Add {W}.\n{3}{W}, {T}: Put a +1/+1 counter on each creature you control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"W"
+],
+"collector_number": "263s"
+},
+{
+"name": "Agna Qel'a",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a basic land.\n{T}: Add {U}.\n{2}{U}, {T}: Draw a card, then discard a card.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "387"
+},
+{
+"name": "Akoum Refuge",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "272"
+},
+{
+"name": "Alena, Kessig Trapper",
+"mana_cost": "{4}{R}",
+"cmc": 5.0,
+"type_line": "Legendary Creature \u2014 Human Scout",
+"oracle_text": "First strike\n{T}: Add an amount of {R} equal to the greatest power among creatures you control that entered this turn.\nPartner (You can have two commanders if both have partner.)",
+"power": "4",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"First strike",
+"Partner"
+],
+"colors": [
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "570"
+},
+{
+"name": "Alpine Grizzly",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Bear",
+"oracle_text": "",
+"power": "4",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "127"
+},
+{
+"name": "Altar of Bone",
+"mana_cost": "{G}{W}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a creature card, reveal it, put it into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G",
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "281"
+},
+{
+"name": "Ancient Amphitheater",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal a Giant card from your hand. If you don't, this land enters tapped.\n{T}: Add {R} or {W}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R",
+"W"
+],
+"collector_number": "276"
+},
+{
+"name": "Ancient Crab",
+"mana_cost": "{1}{U}{U}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Crab",
+"oracle_text": "",
+"power": "1",
+"toughness": "5",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "50"
+},
+{
+"name": "Ancient Craving",
+"mana_cost": "{3}{B}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "You draw three cards and you lose 3 life.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "79"
+},
+{
+"name": "Annul",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target artifact or enchantment spell.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "ap29sb"
+},
+{
+"name": "Apprentice Wizard",
+"mana_cost": "{1}{U}{U}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Human Wizard",
+"oracle_text": "{U}, {T}: Add {C}{C}{C}.",
+"power": "0",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "21"
+},
+{
+"name": "Arbor Adherent",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Dog Druid",
+"oracle_text": "{T}: Add one mana of any color.\n{T}: Add X mana of any one color, where X is the greatest toughness among other creatures you control.",
+"power": "2",
+"toughness": "4",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "82"
+},
+{
+"name": "Archway of Innovation",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control an Island.\n{T}: Add {U}.\n{U}, {T}: The next spell you cast this turn has improvise. (Your artifacts can help cast that spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "350"
+},
+{
+"name": "Arena of Glory",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn. (An exerted permanent won't untap during your next untap step.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Exert"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "351"
+},
+{
+"name": "Armillary Sphere",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "{2}, {T}, Sacrifice this artifact: Search your library for up to two basic land cards, reveal them, put them into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "207"
+},
+{
+"name": "Ashcoat Bear",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Bear",
+"oracle_text": "Flash (You may cast this spell any time you could cast an instant.)",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Flash"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "190"
+},
+{
+"name": "Assassinate",
+"mana_cost": "{2}{B}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target tapped creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "113"
+},
+{
+"name": "Atarka Monument",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {R} or {G}.\n{4}{R}{G}: This artifact becomes a 4/4 red and green Dragon artifact creature with flying until end of turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G",
+"R"
+],
+"collector_number": "258"
+},
+{
+"name": "Atraxa's Fall",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target artifact, battle, enchantment, or creature with flying.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "MOM-176"
+},
+{
+"name": "Attune with Aether",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, reveal it, put it into your hand, then shuffle. You get {E}{E} (two energy counters).",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "145"
+},
+{
+"name": "Atzocan Seer",
+"mana_cost": "{1}{G}{W}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{T}: Add one mana of any color.\nSacrifice this creature: Return target Dinosaur card from your graveyard to your hand.",
+"power": "2",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G",
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "265"
+},
+{
+"name": "Auntie's Hovel",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal a Goblin card from your hand. If you don't, this land enters tapped.\n{T}: Add {B} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "267"
+},
+{
+"name": "Avengers Hangar",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "259"
+},
+{
+"name": "Avoid Fate",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target instant or Aura spell that targets a permanent you control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "special",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "73"
+},
+{
+"name": "Axebane Guardian",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "Defender\n{T}: Add X mana in any combination of colors, where X is the number of creatures you control with defender.",
+"power": "0",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Defender"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "RTR-115"
+},
+{
+"name": "Azorius Chancery",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {W}{U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "233"
+},
+{
+"name": "Azorius Keyrune",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {W} or {U}.\n{W}{U}: This artifact becomes a 2/2 white and blue Bird artifact creature with flying until end of turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "225"
+},
+{
+"name": "Azorius Locket",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {W} or {U}.\n{W/U}{W/U}{W/U}{W/U}, {T}, Sacrifice this artifact: Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "231"
+},
+{
+"name": "Ba Sing Se",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a basic land.\n{T}: Add {G}.\n{2}{G}, {T}: Earthbend 2. Activate only as a sorcery. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Earthbend"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "266s"
+},
+{
+"name": "Balduvian Bears",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Bear",
+"oracle_text": "",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "22"
+},
+{
+"name": "Barad-d\u00fbr",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Legendary Land",
+"oracle_text": "Barad-d\u00fbr enters tapped unless you control a legendary creature.\n{T}: Add {B}.\n{X}{X}{B}, {T}: Amass Orcs X. Activate only if a creature died this turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Amass"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B"
+],
+"collector_number": "253s"
+},
+{
+"name": "Bathe in Dragonfire",
+"mana_cost": "{2}{R}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Bathe in Dragonfire deals 4 damage to target creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "293"
+},
+{
+"name": "Bear Cub",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Bear",
+"oracle_text": "",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "546"
+},
+{
+"name": "Beseech the Mirror",
+"mana_cost": "{1}{B}{B}{B}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Bargain"
+],
+"colors": [
+"B"
+],
+"rarity": "mythic",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "82"
+},
+{
+"name": "Bilbo's Deadly Slice",
+"mana_cost": "{1}{B}{B}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "62"
+},
+{
+"name": "Blackcleave Cliffs",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {B} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "248"
+},
+{
+"name": "Blooming Marsh",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {B} or {G}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G"
+],
+"collector_number": "243s"
+},
+{
+"name": "Borg Scout Sphere",
+"mana_cost": "{2}{U}",
+"cmc": 3.0,
+"type_line": "Artifact \u2014 Spacecraft",
+"oracle_text": "When this Spacecraft enters, draw a card.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Artifact creatures you control have flying.",
+"power": "5",
+"toughness": "5",
+"loyalty": null,
+"keywords": [
+"Station"
+],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "36"
+},
+{
+"name": "Boros Cluestone",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {R} or {W}.\n{R}{W}, {T}, Sacrifice this artifact: Draw a card.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R",
+"W"
+],
+"collector_number": "175"
+},
+{
+"name": "Boros Keyrune",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {R} or {W}.\n{R}{W}: This artifact becomes a 1/1 red and white Soldier artifact creature with double strike until end of turn. (It deals both first-strike and regular combat damage.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"R",
+"W"
+],
+"collector_number": "227"
+},
+{
+"name": "Boros Locket",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {R} or {W}.\n{R/W}{R/W}{R/W}{R/W}, {T}, Sacrifice this artifact: Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R",
+"W"
+],
+"collector_number": "231"
+},
+{
+"name": "Boundless Realms",
+"mana_cost": "{6}{G}",
+"cmc": 7.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to X basic land cards, where X is the number of lands you control, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "M13-162"
+},
+{
+"name": "Bountiful Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Forest, Island, or Mountain card, put it onto the battlefield tapped, then shuffle.\nCycling {G}{U}{R} ({G}{U}{R}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "217"
+},
+{
+"name": "Breath of Life",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "POR-10"
+},
+{
+"name": "Brilliant Plan",
+"mana_cost": "{4}{U}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Draw three cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "17"
+},
+{
+"name": "Bring to Light",
+"mana_cost": "{3}{G}{U}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Converge \u2014 Search your library for a creature, instant, or sorcery card with mana value less than or equal to the number of colors of mana spent to cast this spell, exile that card, then shuffle. You may cast that card without paying its mana cost.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Converge"
+],
+"colors": [
+"G",
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "480"
+},
+{
+"name": "Bugenhagen, Wise Elder",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Legendary Creature \u2014 Human Shaman",
+"oracle_text": "Reach\nAt the beginning of your upkeep, if you control a creature with power 7 or greater, draw a card.\n{T}: Add one mana of any color.",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Reach"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "66"
+},
+{
+"name": "Caldera Lake",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {C}.\n{T}: Add {U} or {R}. This land deals 1 damage to you.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"C",
+"R",
+"U"
+],
+"collector_number": "316"
+},
+{
+"name": "Cancel",
+"mana_cost": "{1}{U}{U}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "71"
+},
+{
+"name": "Canopy Tactician",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Elf Warrior",
+"oracle_text": "Other Elves you control get +1/+1.\n{T}: Add {G}{G}{G}.",
+"power": "3",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "378"
+},
+{
+"name": "Canyon Slough",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Swamp Mountain",
+"oracle_text": "({T}: Add {B} or {R}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "1017"
+},
+{
+"name": "Cast Down",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target nonlegendary creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "68049"
+},
+{
+"name": "Castle Embereth",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{1}{R}{R}, {T}: Creatures you control get +1/+0 until end of turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "347"
+},
+{
+"name": "Castle Vantress",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control an Island.\n{T}: Add {U}.\n{2}{U}{U}, {T}: Scry 2.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Scry"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "242"
+},
+{
+"name": "Catalyst Stone",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "Flashback costs you pay cost {2} less.\nFlashback costs your opponents pay cost {2} more.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "297"
+},
+{
+"name": "Cauldron Dance",
+"mana_cost": "{4}{B}{R}",
+"cmc": 6.0,
+"type_line": "Instant",
+"oracle_text": "Cast this spell only during combat.\nReturn target creature card from your graveyard to the battlefield. That creature gains haste. Return it to your hand at the beginning of the next end step.\nYou may put a creature card from your hand onto the battlefield. That creature gains haste. Its controller sacrifices it at the beginning of the next end step.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "166"
+},
+{
+"name": "Celebrate the Harvest",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to X basic land cards, where X is the number of different powers among creatures you control. Put those cards onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "62"
+},
+{
+"name": "Centaur Garden",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {G}. This land deals 1 damage to you.\nThreshold \u2014 {G}, {T}, Sacrifice this land: Target creature gets +3/+3 until end of turn. Activate only if there are seven or more cards in your graveyard.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Threshold"
+],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "dh316"
+},
+{
+"name": "Chandra's Embercat",
+"mana_cost": "{1}{R}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elemental Cat",
+"oracle_text": "{T}: Add {R}. Spend this mana only to cast an Elemental spell or a Chandra planeswalker spell.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "129"
+},
+{
+"name": "Chardalyn Dragon",
+"mana_cost": "{6}",
+"cmc": 6.0,
+"type_line": "Artifact Creature \u2014 Dragon",
+"oracle_text": "Flying",
+"power": "4",
+"toughness": "4",
+"loyalty": null,
+"keywords": [
+"Flying"
+],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "255"
+},
+{
+"name": "Charity Extractor",
+"mana_cost": "{3}{B}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Human Knight",
+"oracle_text": "Lifelink",
+"power": "1",
+"toughness": "5",
+"loyalty": null,
+"keywords": [
+"Lifelink"
+],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "81"
+},
+{
+"name": "Chocobo Camp",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a legendary creature.\n{T}: Add {G}. When you next cast a Bird creature spell this turn, it enters with an additional +1/+1 counter on it.\n{2}{G}{G}, {T}: Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "462"
+},
+{
+"name": "Chromatic Sphere",
+"mana_cost": "{1}",
+"cmc": 1.0,
+"type_line": "Artifact",
+"oracle_text": "{1}, {T}, Sacrifice this artifact: Add one mana of any color. Draw a card. (Activate only as an instant.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "30"
+},
+{
+"name": "Citanul Hierophants",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "Creatures you control have \"{T}: Add {G}.\"",
+"power": "3",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "USG-244"
+},
+{
+"name": "Coastal Peak",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Island Mountain",
+"oracle_text": "({T}: Add {U} or {R}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R",
+"U"
+],
+"collector_number": "100"
+},
+{
+"name": "Coiling Rebirth",
+"mana_cost": "{3}{B}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nReturn target creature card from your graveyard to the battlefield. Then if the gift was promised and that creature isn't legendary, create a token that's a copy of that creature, except it's 1/1.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Gift"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "86p"
+},
+{
+"name": "Colossal Dreadmaw",
+"mana_cost": "{4}{G}{G}",
+"cmc": 6.0,
+"type_line": "Creature \u2014 Dinosaur",
+"oracle_text": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)",
+"power": "6",
+"toughness": "6",
+"loyalty": null,
+"keywords": [
+"Trample"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "73"
+},
+{
+"name": "Commander's Sphere",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add one mana of any color in your commander's color identity.\nSacrifice this artifact: Draw a card.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "339"
+},
+{
+"name": "Concealed Courtyard",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {W} or {B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"W"
+],
+"collector_number": "268p"
+},
+{
+"name": "Concentrate",
+"mana_cost": "{2}{U}{U}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Draw three cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "16"
+},
+{
+"name": "Conduct Electricity",
+"mana_cost": "{4}{R}",
+"cmc": 5.0,
+"type_line": "Instant",
+"oracle_text": "Conduct Electricity deals 6 damage to target creature and 2 damage to up to one target creature token.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "130"
+},
+{
+"name": "Contaminated Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Plains, Island, or Swamp card, put it onto the battlefield tapped, then shuffle.\nCycling {W}{U}{B} ({W}{U}{B}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "MH3-218"
+},
+{
+"name": "Coveted Prize",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nSearch your library for a card, put it into your hand, then shuffle. If you have a full party, you may cast a spell with mana value 4 or less from your hand without paying its mana cost.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "95"
+},
+{
+"name": "Cradle to Grave",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target nonblack creature that entered this turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "67"
+},
+{
+"name": "Cruel Tutor",
+"mana_cost": "{2}{B}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a card, then shuffle and put that card on top. You lose 2 life.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "65797"
+},
+{
+"name": "Crypt of the Eternals",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "When this land enters, you gain 1 life.\n{T}: Add {C}.\n{1}, {T}: Add {U}, {B}, or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"C",
+"R",
+"U"
+],
+"collector_number": "169"
+},
+{
+"name": "Crystacean",
+"mana_cost": "{3}{U}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Crab",
+"oracle_text": "Flash (You may cast this spell any time you could cast an instant.)",
+"power": "1",
+"toughness": "6",
+"loyalty": null,
+"keywords": [
+"Flash"
+],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "46"
+},
+{
+"name": "Cut Down",
+"mana_cost": "{B}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target creature with total power and toughness 5 or less.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "158"
+},
+{
+"name": "Cycle of Renewal",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Instant \u2014 Lesson",
+"oracle_text": "Sacrifice a land. Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "170"
+},
+{
+"name": "Dark Petition",
+"mana_cost": "{3}{B}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a card, put that card into your hand, then shuffle.\nSpell mastery \u2014 If there are two or more instant and/or sorcery cards in your graveyard, add {B}{B}{B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Spell mastery"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B"
+],
+"collector_number": "2525"
+},
+{
+"name": "Dark Sphere",
+"mana_cost": "{0}",
+"cmc": 0.0,
+"type_line": "Artifact",
+"oracle_text": "{T}, Sacrifice this artifact: The next time a source of your choice would deal damage to you this turn, prevent half that damage, rounded down.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "100"
+},
+{
+"name": "Deathbloom Gardener",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "Deathtouch\n{T}: Add one mana of any color.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Deathtouch"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "159"
+},
+{
+"name": "Deathbloom Ritualist",
+"mana_cost": "{3}{B}{G}",
+"cmc": 5.0,
+"type_line": "Creature \u2014 Elf Warlock",
+"oracle_text": "{T}: Add X mana of any one color, where X is the number of creature cards in your graveyard.",
+"power": "3",
+"toughness": "5",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "208s"
+},
+{
+"name": "Deathcap Cultivator",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{T}: Add {B} or {G}.\nDelirium \u2014 This creature has deathtouch as long as there are four or more card types among cards in your graveyard.",
+"power": "2",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Delirium"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G"
+],
+"collector_number": "175"
+},
+{
+"name": "Deathsprout",
+"mana_cost": "{1}{B}{B}{G}",
+"cmc": 4.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target creature. Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "208"
+},
+{
+"name": "Deceptive Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Plains, Swamp, or Forest card, put it onto the battlefield tapped, then shuffle.\nCycling {W}{B}{G} ({W}{B}{G}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "219"
+},
+{
+"name": "Dedicated Commons",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {R} or {W}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R",
+"W"
+],
+"collector_number": "175"
+},
+{
+"name": "Defy Death",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield. If it's an Angel, put two +1/+1 counters on it.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "16"
+},
+{
+"name": "Demolish",
+"mana_cost": "{3}{R}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target artifact or land.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "179"
+},
+{
+"name": "Demystify",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target enchantment.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "16"
+},
+{
+"name": "Desert Twister",
+"mana_cost": "{4}{G}{G}",
+"cmc": 6.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target permanent.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "46"
+},
+{
+"name": "Desert of the Fervent",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Desert",
+"oracle_text": "This land enters tapped.\n{T}: Add {R}.\nCycling {1}{R} ({1}{R}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "266"
+},
+{
+"name": "Desert of the Glorified",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Desert",
+"oracle_text": "This land enters tapped.\n{T}: Add {B}.\nCycling {1}{B} ({1}{B}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B"
+],
+"collector_number": "171"
+},
+{
+"name": "Desert of the Indomitable",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Desert",
+"oracle_text": "This land enters tapped.\n{T}: Add {G}.\nCycling {1}{G} ({1}{G}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "285"
+},
+{
+"name": "Desert of the Mindful",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Desert",
+"oracle_text": "This land enters tapped.\n{T}: Add {U}.\nCycling {1}{U} ({1}{U}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "267"
+},
+{
+"name": "Desert of the True",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Desert",
+"oracle_text": "This land enters tapped.\n{T}: Add {W}.\nCycling {1}{W} ({1}{W}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"W"
+],
+"collector_number": "268"
+},
+{
+"name": "Dimir Keyrune",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {U} or {B}.\n{U}{B}: This artifact becomes a 2/2 blue and black Horror artifact creature until end of turn and can't be blocked this turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"U"
+],
+"collector_number": "110"
+},
+{
+"name": "Dimir Locket",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {U} or {B}.\n{U/B}{U/B}{U/B}{U/B}, {T}, Sacrifice this artifact: Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"U"
+],
+"collector_number": "111"
+},
+{
+"name": "Dina's Guidance",
+"mana_cost": "{1}{B}{G}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "184"
+},
+{
+"name": "Disallow",
+"mana_cost": "{1}{U}{U}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell, activated ability, or triggered ability. (Mana abilities can't be targeted.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "31"
+},
+{
+"name": "Disenchant",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target artifact or enchantment.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "6"
+},
+{
+"name": "Dispel",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target instant spell.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "36"
+},
+{
+"name": "Divination",
+"mana_cost": "{2}{U}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "50"
+},
+{
+"name": "Draconic Disciple",
+"mana_cost": "{1}{R}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Human Shaman",
+"oracle_text": "{T}: Add one mana of any color.\n{7}, {T}, Sacrifice this creature: Create a 5/5 red Dragon creature token with flying.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G",
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "225"
+},
+{
+"name": "Dreadbore",
+"mana_cost": "{B}{R}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target creature or planeswalker.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"R"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "83"
+},
+{
+"name": "Drifting Meadow",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {W}.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"W"
+],
+"collector_number": "248"
+},
+{
+"name": "Drover of the Mighty",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "This creature gets +2/+2 as long as you control a Dinosaur.\n{T}: Add one mana of any color.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "239"
+},
+{
+"name": "Drumhunter",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Human Druid Warrior",
+"oracle_text": "At the beginning of your end step, if you control a creature with power 5 or greater, you may draw a card.\n{T}: Add {C}.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "142"
+},
+{
+"name": "Dwarven Trader",
+"mana_cost": "{R}",
+"cmc": 1.0,
+"type_line": "Creature \u2014 Dwarf",
+"oracle_text": "",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "72a"
+},
+{
+"name": "Earth, Sector 001",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Planet",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "281"
+},
+{
+"name": "Earthshaking Si",
+"mana_cost": "{5}{G}",
+"cmc": 6.0,
+"type_line": "Creature \u2014 Beast",
+"oracle_text": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)",
+"power": "5",
+"toughness": "5",
+"loyalty": null,
+"keywords": [
+"Trample"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "31"
+},
+{
+"name": "Echoing Calm",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target enchantment and all other enchantments with the same name as that enchantment.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "2"
+},
+{
+"name": "Eclipsed Steppe",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Plains Swamp",
+"oracle_text": "({T}: Add {W} or {B}.)\nThis land enters tapped unless you control two or more basic lands.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"W"
+],
+"collector_number": "526"
+},
+{
+"name": "Elvish Aberration",
+"mana_cost": "{5}{G}",
+"cmc": 6.0,
+"type_line": "Creature \u2014 Elf Mutant",
+"oracle_text": "{T}: Add {G}{G}{G}.\nForestcycling {2} ({2}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)",
+"power": "4",
+"toughness": "5",
+"loyalty": null,
+"keywords": [
+"Landcycling",
+"Forestcycling",
+"Typecycling",
+"Cycling"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "7"
+},
+{
+"name": "Elvish Warrior",
+"mana_cost": "{G}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elf Warrior",
+"oracle_text": "",
+"power": "2",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "260"
+},
+{
+"name": "Emergent Sequence",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. That land becomes a 0/0 green and blue Fractal creature that's still a land. Put a +1/+1 counter on it for each land you had enter the battlefield under your control this turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "129"
+},
+{
+"name": "Environmental Sciences",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Sorcery \u2014 Lesson",
+"oracle_text": "Search your library for a basic land card, reveal it, put it into your hand, then shuffle. You gain 2 life.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "2"
+},
+{
+"name": "Epic Downfall",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Exile target creature with mana value 3 or greater.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "ELD-85"
+},
+{
+"name": "Erase",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Exile target enchantment.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "7"
+},
+{
+"name": "Evil Reawakened",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "98"
+},
+{
+"name": "Exorcise",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Exile target artifact, enchantment, or creature with power 4 or greater.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "29"
+},
+{
+"name": "Explosive Vegetation",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "132"
+},
+{
+"name": "Eyeblight's Ending",
+"mana_cost": "{2}{B}",
+"cmc": 3.0,
+"type_line": "Kindred Instant \u2014 Elf",
+"oracle_text": "Destroy target non-Elf creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "75"
+},
+{
+"name": "Fang of Shigeki",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Enchantment Creature \u2014 Snake Ninja",
+"oracle_text": "Deathtouch",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Deathtouch"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "183"
+},
+{
+"name": "Far Wanderings",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nThreshold \u2014 If there are seven or more cards in your graveyard, instead search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Threshold"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "145"
+},
+{
+"name": "Fatehold Annex",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {W} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "177"
+},
+{
+"name": "Feiyi Snake",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Snake",
+"oracle_text": "Reach (This creature can block creatures with flying.)",
+"power": "2",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Reach"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "24"
+},
+{
+"name": "Festering Thicket",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Swamp Forest",
+"oracle_text": "({T}: Add {B} or {G}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G"
+],
+"collector_number": "61"
+},
+{
+"name": "Fetid Pools",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Island Swamp",
+"oracle_text": "({T}: Add {U} or {B}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"U"
+],
+"collector_number": "868"
+},
+{
+"name": "Fire Nation Palace",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a basic land.\n{T}: Add {R}.\n{1}{R}, {T}: Target creature you control gains firebending 4 until end of turn. (Whenever it attacks, add {R}{R}{R}{R}. This mana lasts until end of combat.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "268s"
+},
+{
+"name": "Firemind's Foresight",
+"mana_cost": "{5}{U}{R}",
+"cmc": 7.0,
+"type_line": "Instant",
+"oracle_text": "Search your library for an instant card with mana value 3, reveal it, and put it into your hand. Then repeat this process for instant cards with mana values 2 and 1. Then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R",
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "218"
+},
+{
+"name": "Fisk Tower",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"W"
+],
+"collector_number": "265"
+},
+{
+"name": "Flame Slash",
+"mana_cost": "{R}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Flame Slash deals 4 damage to target creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "145"
+},
+{
+"name": "Flamebraider",
+"mana_cost": "{1}{R}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elemental Bard",
+"oracle_text": "{T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elemental sources.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "139"
+},
+{
+"name": "Flamekin Village",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal an Elemental card from your hand. If you don't, this land enters tapped.\n{T}: Add {R}.\n{R}, {T}: Target creature gains haste until end of turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "251"
+},
+{
+"name": "Flare of Cultivation",
+"mana_cost": "{1}{G}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "You may sacrifice a nontoken green creature rather than pay this spell's mana cost.\nSearch your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "338"
+},
+{
+"name": "Flashfreeze",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Counter target red or green spell.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "53"
+},
+{
+"name": "Foot Headquarters",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"W"
+],
+"collector_number": "185"
+},
+{
+"name": "Force Spike",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell unless its controller pays {1}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "DDJ-14"
+},
+{
+"name": "Foreboding Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Swamp, Forest, or Island card, put it onto the battlefield tapped, then shuffle.\nCycling {B}{G}{U} ({B}{G}{U}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "221"
+},
+{
+"name": "Fork in the Road",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to two basic land cards and reveal them. Put one into your hand and the other into your graveyard. Then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "205"
+},
+{
+"name": "Formidable Commons",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {B} or {G}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G"
+],
+"collector_number": "178"
+},
+{
+"name": "Fortified Rampart",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Wall",
+"oracle_text": "Defender",
+"power": "0",
+"toughness": "6",
+"loyalty": null,
+"keywords": [
+"Defender"
+],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "27"
+},
+{
+"name": "Fortress Crab",
+"mana_cost": "{3}{U}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Crab",
+"oracle_text": "",
+"power": "1",
+"toughness": "6",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "60"
+},
+{
+"name": "Fracture",
+"mana_cost": "{W}{B}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target artifact, enchantment, or planeswalker.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "90168"
+},
+{
+"name": "Fragmentize",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target artifact or enchantment with mana value 4 or less.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "14"
+},
+{
+"name": "Frog Butler",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Frog Spirit",
+"oracle_text": "Deathtouch\n{T}: Add one mana of any color.\n{2}: This creature gains reach until end of turn.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Deathtouch"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "114"
+},
+{
+"name": "Frostboil Snarl",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal an Island or Mountain card from your hand. If you don't, this land enters tapped.\n{T}: Add {U} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R",
+"U"
+],
+"collector_number": "475"
+},
+{
+"name": "Furycalm Snarl",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal a Mountain or Plains card from your hand. If you don't, this land enters tapped.\n{T}: Add {R} or {W}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R",
+"W"
+],
+"collector_number": "404"
+},
+{
+"name": "Fusion Elemental",
+"mana_cost": "{W}{U}{B}{R}{G}",
+"cmc": 5.0,
+"type_line": "Creature \u2014 Elemental",
+"oracle_text": "",
+"power": "8",
+"toughness": "8",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "451"
+},
+{
+"name": "Fyndhorn Elder",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add {G}{G}.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "297"
+},
+{
+"name": "Gathering Stone",
+"mana_cost": "{4}",
+"cmc": 4.0,
+"type_line": "Artifact",
+"oracle_text": "As this artifact enters, choose a creature type.\nSpells you cast of the chosen type cost {1} less to cast.\nWhen this artifact enters and at the beginning of your upkeep, look at the top card of your library. If it's a card of the chosen type, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "257"
+},
+{
+"name": "Gemhide Sliver",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Sliver",
+"oracle_text": "All Slivers have \"{T}: Add one mana of any color.\"",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "205"
+},
+{
+"name": "Ghastly Demise",
+"mana_cost": "{B}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target nonblack creature if its toughness is less than or equal to the number of cards in your graveyard.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "129"
+},
+{
+"name": "Gilanra, Caller of Wirewood",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Legendary Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add {G}. When you spend this mana to cast a spell with mana value 6 or greater, draw a card.\nPartner (You can have two commanders if both have partner.)",
+"power": "1",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Partner"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "230"
+},
+{
+"name": "Gilt-Leaf Palace",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal an Elf card from your hand. If you don't, this land enters tapped.\n{T}: Add {B} or {G}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G"
+],
+"collector_number": "LRW-268"
+},
+{
+"name": "Glimmerpost",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Locus",
+"oracle_text": "When this land enters, you gain 1 life for each Locus on the battlefield.\n{T}: Add {C}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "346"
+},
+{
+"name": "Glittering Massif",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Mountain Plains",
+"oracle_text": "({T}: Add {R} or {W}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R",
+"W"
+],
+"collector_number": "376"
+},
+{
+"name": "Gold Myr",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Myr",
+"oracle_text": "{T}: Add {W}.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"W"
+],
+"collector_number": "153"
+},
+{
+"name": "Goobbue Gardener",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Plant Beast",
+"oracle_text": "{T}: Add {G}.",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "188"
+},
+{
+"name": "Graveyard Shift",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "This spell has flash as long as there are five or more mana values among cards in your graveyard.\nReturn target creature card from your graveyard to the battlefield.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "81"
+},
+{
+"name": "Graypelt Refuge",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G",
+"W"
+],
+"collector_number": "316"
+},
+{
+"name": "Great Divide Guide",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Scout Ally",
+"oracle_text": "Each land and Ally you control has \"{T}: Add one mana of any color.\"",
+"power": "2",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "181s"
+},
+{
+"name": "Greenhouse Propagator",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Cat Druid",
+"oracle_text": "Whenever another creature you control enters, you gain 1 life.\n{T}: Add {G}.",
+"power": "2",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "104"
+},
+{
+"name": "Greenweaver Druid",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add {G}{G}.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "164"
+},
+{
+"name": "Grizzly Bears",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Bear",
+"oracle_text": "",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "236"
+},
+{
+"name": "Grotesque Demise",
+"mana_cost": "{2}{B}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Exile target creature with power 3 or less.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "75"
+},
+{
+"name": "Growth Spasm",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Create a 0/1 colorless Eldrazi Spawn creature token. It has \"Sacrifice this token: Add {C}.\"",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "186"
+},
+{
+"name": "Guildless Commons",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {C}{C}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "CMR-351"
+},
+{
+"name": "Gut Shot",
+"mana_cost": "{R/P}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "({R/P} can be paid with either {R} or 2 life.)\nGut Shot deals 1 damage to any target.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "117"
+},
+{
+"name": "Guttural Response",
+"mana_cost": "{R/G}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target blue instant spell.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G",
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "DDS-56"
+},
+{
+"name": "Harabaz Druid",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Druid Ally",
+"oracle_text": "{T}: Add X mana of any one color, where X is the number of Allies you control.",
+"power": "0",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "105"
+},
+{
+"name": "Hardbristle Bandit",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Plant Rogue",
+"oracle_text": "{T}: Add one mana of any color.\nWhenever you commit a crime, untap this creature. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "168"
+},
+{
+"name": "Hargilde, Kindly Runechanter",
+"mana_cost": "{2}{W}{U}",
+"cmc": 4.0,
+"type_line": "Legendary Creature \u2014 Human",
+"oracle_text": "{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.\nPartner\u2014Friends forever (You can have two commanders if both have this ability.)",
+"power": "2",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Partner"
+],
+"colors": [
+"U",
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "342"
+},
+{
+"name": "Harvest Season",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to X basic land cards, where X is the number of tapped creatures you control, put those cards onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "170p"
+},
+{
+"name": "Hazoret's Monument",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Legendary Artifact",
+"oracle_text": "Red creature spells you cast cost {1} less to cast.\nWhenever you cast a creature spell, you may discard a card. If you do, draw a card.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "273"
+},
+{
+"name": "Hedron Crawler",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Construct",
+"oracle_text": "{T}: Add {C}. ({C} represents colorless mana.)",
+"power": "0",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "164"
+},
+{
+"name": "Hell's Kitchen",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "268"
+},
+{
+"name": "Heroic Return",
+"mana_cost": "{5}{W}",
+"cmc": 6.0,
+"type_line": "Instant",
+"oracle_text": "This spell costs {2} less to cast if a creature is attacking you.\nReturn target creature card from your graveyard to the battlefield. If a Hero enters this way, it enters with two additional +1/+1 counters on it.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "17"
+},
+{
+"name": "Hour of Promise",
+"mana_cost": "{4}{G}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to two land cards, put them onto the battlefield tapped, then shuffle. Then if you control three or more Deserts, create two 2/2 black Zombie creature tokens.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "195"
+},
+{
+"name": "Humble Naturalist",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{T}: Add one mana of any color. Spend this mana only to cast a creature spell.",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "160"
+},
+{
+"name": "Hydraulic Helper",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Robot",
+"oracle_text": "Defender\n{T}: Add {U}. This mana can't be spent to cast a nonartifact spell.",
+"power": "2",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Defender"
+],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "57"
+},
+{
+"name": "Illegitimate Business",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {G}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G"
+],
+"collector_number": "186"
+},
+{
+"name": "Illicit Shipment",
+"mana_cost": "{3}{B}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Casualty 3 (As you cast this spell, you may sacrifice a creature with power 3 or greater. When you do, copy this spell.)\nSearch your library for a card, put it into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Casualty"
+],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "83"
+},
+{
+"name": "Ilysian Caryatid",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Plant",
+"oracle_text": "{T}: Add one mana of any color. If you control a creature with power 4 or greater, add two mana of any one color instead.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "297"
+},
+{
+"name": "Increasing Ambition",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a card and put that card into your hand. If this spell was cast from a graveyard, instead search your library for two cards and put those cards into your hand. Then shuffle.\nFlashback {7}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Flashback"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "32"
+},
+{
+"name": "Indomitable Ancients",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Treefolk Warrior",
+"oracle_text": "",
+"power": "2",
+"toughness": "10",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "121"
+},
+{
+"name": "Innovative Commons",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {U} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R",
+"U"
+],
+"collector_number": "182"
+},
+{
+"name": "Insatiable Avarice",
+"mana_cost": "{B}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Spree (Choose one or more additional costs.)\n+ {2} \u2014 Search your library for a card, then shuffle and put that card on top.\n+ {B}{B} \u2014 Target player draws three cards and loses 3 life.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Spree"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "91p"
+},
+{
+"name": "Into the North",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a snow land card, put it onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "111"
+},
+{
+"name": "Iron Myr",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Myr",
+"oracle_text": "{T}: Add {R}.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "187"
+},
+{
+"name": "Irrigated Farmland",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Plains Island",
+"oracle_text": "({T}: Add {W} or {U}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "504"
+},
+{
+"name": "Isolate",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Exile target permanent with mana value 1.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "17s"
+},
+{
+"name": "Ixalli's Lorekeeper",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{T}: Add one mana of any color. Spend this mana only to cast a Dinosaur spell or activate an ability of a Dinosaur source.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "194"
+},
+{
+"name": "Izzet Locket",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {U} or {R}.\n{U/R}{U/R}{U/R}{U/R}, {T}, Sacrifice this artifact: Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R",
+"U"
+],
+"collector_number": "238"
+},
+{
+"name": "Joiner Adept",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "Lands you control have \"{T}: Add one mana of any color.\"",
+"power": "2",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "271"
+},
+{
+"name": "Judgment Bolt",
+"mana_cost": "{3}{R}",
+"cmc": 4.0,
+"type_line": "Instant",
+"oracle_text": "Judgment Bolt deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "559"
+},
+{
+"name": "Jwar Isle Refuge",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"U"
+],
+"collector_number": "256"
+},
+{
+"name": "Karametra's Acolyte",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{T}: Add an amount of {G} equal to your devotion to green. (Each {G} in the mana costs of permanents you control counts toward your devotion to green.)",
+"power": "1",
+"toughness": "4",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "50118"
+},
+{
+"name": "Kazandu Refuge",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {G}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G",
+"R"
+],
+"collector_number": "307"
+},
+{
+"name": "Keening Stone",
+"mana_cost": "{6}",
+"cmc": 6.0,
+"type_line": "Artifact",
+"oracle_text": "{5}, {T}: Target player mills X cards, where X is the number of cards in that player's graveyard.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Mill"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "259"
+},
+{
+"name": "Kefnet's Monument",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Legendary Artifact",
+"oracle_text": "Blue creature spells you cast cost {1} less to cast.\nWhenever you cast a creature spell, target creature an opponent controls doesn't untap during its controller's next untap step.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "275"
+},
+{
+"name": "Konstrari Annex",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {R} or {G}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"R"
+],
+"collector_number": "183"
+},
+{
+"name": "Kraken Hatchling",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Creature \u2014 Kraken",
+"oracle_text": "",
+"power": "0",
+"toughness": "4",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "781"
+},
+{
+"name": "Kydele, Chosen of Kruphix",
+"mana_cost": "{2}{G}{U}",
+"cmc": 4.0,
+"type_line": "Legendary Creature \u2014 Human Wizard",
+"oracle_text": "{T}: Add {C} for each card you've drawn this turn.\nPartner (You can have two commanders if both have partner.)",
+"power": "2",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Partner"
+],
+"colors": [
+"G",
+"U"
+],
+"rarity": "mythic",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "35"
+},
+{
+"name": "Land Grant",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "If you have no land cards in hand, you may reveal your hand rather than pay this spell's mana cost.\nSearch your library for a Forest card, reveal that card, put it into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "MMQ-255"
+},
+{
+"name": "Last Kiss",
+"mana_cost": "{2}{B}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Last Kiss deals 2 damage to target creature and you gain 2 life.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "116"
+},
+{
+"name": "Late to Dinner",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Food"
+],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "103"
+},
+{
+"name": "Lay of the Land",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "183"
+},
+{
+"name": "Leafkin Druid",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elemental Druid",
+"oracle_text": "{T}: Add {G}. If you control four or more creatures, add {G}{G} instead.",
+"power": "0",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "178"
+},
+{
+"name": "Legions to Ashes",
+"mana_cost": "{1}{W}{B}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Exile target nonland permanent an opponent controls and all tokens that player controls with the same name as that permanent.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "215s"
+},
+{
+"name": "Leyline Prowler",
+"mana_cost": "{1}{B}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Nightmare Beast",
+"oracle_text": "Deathtouch, lifelink\n{T}: Add one mana of any color.",
+"power": "2",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Lifelink",
+"Deathtouch"
+],
+"colors": [
+"B",
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "202"
+},
+{
+"name": "Lightning Strike",
+"mana_cost": "{1}{R}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Lightning Strike deals 3 damage to any target.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "152"
+},
+{
+"name": "Lively Dirge",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Spree (Choose one or more additional costs.)\n+ {1} \u2014 Search your library for a card, put it into your graveyard, then shuffle.\n+ {2} \u2014 Return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Spree"
+],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "93"
+},
+{
+"name": "Llanowar Dead",
+"mana_cost": "{B}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Zombie Elf",
+"oracle_text": "{T}: Add {B}.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B"
+],
+"collector_number": "109"
+},
+{
+"name": "Llanowar Tribe",
+"mana_cost": "{G}{G}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add {G}{G}{G}.",
+"power": "3",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "66"
+},
+{
+"name": "Llanowar Visionary",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "When this creature enters, draw a card.\n{T}: Add {G}.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "771"
+},
+{
+"name": "Lonely Sandbar",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {U}.\nCycling {U} ({U}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "2161"
+},
+{
+"name": "Long-Term Plans",
+"mana_cost": "{2}{U}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Search your library for a card, then shuffle and put that card third from the top.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "38"
+},
+{
+"name": "Loreseeker's Stone",
+"mana_cost": "{6}",
+"cmc": 6.0,
+"type_line": "Artifact",
+"oracle_text": "{3}, {T}: Draw three cards. This ability costs {1} more to activate for each card in your hand.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "56"
+},
+{
+"name": "Lullmage's Familiar",
+"mana_cost": "{1}{G}{U}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Beast",
+"oracle_text": "{T}: Add {G} or {U}.\nWhenever you cast a kicked spell, you gain 2 life.",
+"power": "2",
+"toughness": "4",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G",
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "227"
+},
+{
+"name": "Magewright's Stone",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "{1}, {T}: Untap target creature that has an activated ability with {T} in its cost.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "DIS-162"
+},
+{
+"name": "Mana Tithe",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell unless its controller pays {1}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "4"
+},
+{
+"name": "Manakin",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Construct",
+"oracle_text": "{T}: Add {C}.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "296"
+},
+{
+"name": "Manaweft Sliver",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Sliver",
+"oracle_text": "Sliver creatures you control have \"{T}: Add one mana of any color.\"",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "M14-184"
+},
+{
+"name": "Many Partings",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, reveal it, put it into your hand, then shuffle. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Food"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "169"
+},
+{
+"name": "Map the Frontier",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to two basic land cards and/or Desert cards, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "170"
+},
+{
+"name": "Maraleaf Pixie",
+"mana_cost": "{G}{U}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Faerie",
+"oracle_text": "Flying\n{T}: Add {G} or {U}.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Flying"
+],
+"colors": [
+"G",
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "ELD-196"
+},
+{
+"name": "Maritime Guard",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Merfolk Soldier",
+"oracle_text": "",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "63"
+},
+{
+"name": "Memnite",
+"mana_cost": "{0}",
+"cmc": 0.0,
+"type_line": "Artifact Creature \u2014 Construct",
+"oracle_text": "",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "61"
+},
+{
+"name": "Meticulous Commons",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {W} or {B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"W"
+],
+"collector_number": "184"
+},
+{
+"name": "Mines of Moria",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Legendary Land",
+"oracle_text": "Mines of Moria enters tapped unless you control a legendary creature.\n{T}: Add {R}.\n{3}{R}, {T}, Exile three cards from your graveyard: Create two Treasure tokens.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Treasure"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "257"
+},
+{
+"name": "Minor Misstep",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell with mana value 1 or less.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "64"
+},
+{
+"name": "Miscast",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target instant or sorcery spell unless its controller pays {3}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "57"
+},
+{
+"name": "Mnemonic Sphere",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "{1}{U}, Sacrifice this artifact: Draw two cards.\nChannel \u2014 {U}, Discard this card: Draw a card.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Channel"
+],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "64"
+},
+{
+"name": "Mona Lisa, Science Geek",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Legendary Creature \u2014 Lizard Mutant",
+"oracle_text": "Reach\n{T}: Add X mana of any one color, where X is Mona Lisa's power.",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Reach"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "123"
+},
+{
+"name": "Monumental Henge",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a Plains.\n{T}: Add {W}.\n{2}{W}{W}, {T}: Look at the top five cards of your library. You may reveal a historic card from among them and put it into your hand. Put the rest on the bottom of your library in a random order. (Artifacts, legendaries, and Sagas are historic.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"W"
+],
+"collector_number": "222"
+},
+{
+"name": "Murder",
+"mana_cost": "{1}{B}{B}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "47"
+},
+{
+"name": "Mutant Town",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "187"
+},
+{
+"name": "Nardole, Resourceful Cyborg",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Legendary Artifact Creature \u2014 Scientist",
+"oracle_text": "{T}: Add {U} for each counter on Nardole. Spend this mana only to cast noncreature spells.\nUndying (When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)\nDoctor's companion (You can have two commanders if the other is the Doctor.)",
+"power": "1",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Undying",
+"Doctor's companion"
+],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "50"
+},
+{
+"name": "Natural Connection",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "13"
+},
+{
+"name": "Naturalize",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target artifact or enchantment.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "139"
+},
+{
+"name": "Neutralizing Blast",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Counter target multicolored spell.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "44"
+},
+{
+"name": "New Benalia",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {W}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Scry"
+],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"W"
+],
+"collector_number": "172"
+},
+{
+"name": "New Generation's Technique",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Sneak {2}{G} (You may cast this spell for {2}{G} if you also return an unblocked attacker you control to hand during the declare blockers step.)\nSearch your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Sneak"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "240"
+},
+{
+"name": "Nexos",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Tyranid Advisor",
+"oracle_text": "Strategic Coordinator \u2014 Basic lands you control have \"{T}: Add {C}{C}. Spend this mana only on costs that contain {X}.\"",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Strategic Coordinator"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "95"
+},
+{
+"name": "Night Market",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\nCycling {3} ({3}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "258"
+},
+{
+"name": "Nightshade Dryad",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Dryad",
+"oracle_text": "Deathtouch\n{T}: Add {C}.\n{T}: Add one mana of any color.",
+"power": "1",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Deathtouch"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"C",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "163"
+},
+{
+"name": "Nissa's Expedition",
+"mana_cost": "{4}{G}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nSearch your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Convoke"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "188"
+},
+{
+"name": "Nissa's Renewal",
+"mana_cost": "{5}{G}",
+"cmc": 6.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to three basic land cards, put them onto the battlefield tapped, then shuffle. You gain 7 life.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "76"
+},
+{
+"name": "Noxious Newt",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Salamander",
+"oracle_text": "Deathtouch\n{T}: Add {G}.",
+"power": "1",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Deathtouch"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "155"
+},
+{
+"name": "Nyxborn Marauder",
+"mana_cost": "{2}{B}{B}",
+"cmc": 4.0,
+"type_line": "Enchantment Creature \u2014 Minotaur",
+"oracle_text": "",
+"power": "4",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "109"
+},
+{
+"name": "Oaken Siren",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Siren Pirate",
+"oracle_text": "Flying, vigilance\n{T}: Add {U}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.",
+"power": "1",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Flying",
+"Vigilance"
+],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "66"
+},
+{
+"name": "Oasis Gardener",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact Creature \u2014 Scarecrow",
+"oracle_text": "When this creature enters, you gain 2 life.\n{T}: Add one mana of any color.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "246"
+},
+{
+"name": "Oblivion Stone",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{4}, {T}: Put a fate counter on target permanent.\n{5}, {T}, Sacrifice this artifact: Destroy each nonland permanent without a fate counter on it, then remove all fate counters from all permanents.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "303"
+},
+{
+"name": "Oketra's Monument",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Legendary Artifact",
+"oracle_text": "White creature spells you cast cost {1} less to cast.\nWhenever you cast a creature spell, create a 1/1 white Warrior creature token with vigilance.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "AKH-233"
+},
+{
+"name": "Ordinary Bear",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Bear",
+"oracle_text": "",
+"power": "4",
+"toughness": "5",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "133"
+},
+{
+"name": "Orochi Merge-Keeper",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Snake Druid",
+"oracle_text": "{T}: Add {G}.\nAs long as this creature is modified, it has \"{T}: Add {G}{G}.\" (Equipment, Auras you control, and counters are modifications.)",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "695"
+},
+{
+"name": "Orzhov Cluestone",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {W} or {B}.\n{W}{B}, {T}, Sacrifice this artifact: Draw a card.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"W"
+],
+"collector_number": "261"
+},
+{
+"name": "Orzhov Locket",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {W} or {B}.\n{W/B}{W/B}{W/B}{W/B}, {T}, Sacrifice this artifact: Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"W"
+],
+"collector_number": "368"
+},
+{
+"name": "Overgrown Battlement",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Wall",
+"oracle_text": "Defender\n{T}: Add {G} for each creature you control with defender.",
+"power": "0",
+"toughness": "4",
+"loyalty": null,
+"keywords": [
+"Defender"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "303"
+},
+{
+"name": "Overgrown Zealot",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add one mana of any color.\n{T}: Add two mana of any one color. Spend this mana only to turn permanents face up.",
+"power": "0",
+"toughness": "4",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "193"
+},
+{
+"name": "Path of the Animist",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.\nWill of the Planeswalkers \u2014 Starting with you, each player votes for planeswalk or chaos. If planeswalk gets more votes, planeswalk. If chaos gets more votes or the vote is tied, chaos ensues.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Will of the Planeswalkers"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "125"
+},
+{
+"name": "Path to the Festival",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle. Then if there are three or more basic land types among lands you control, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nFlashback {4}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Flashback",
+"Scry"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "191"
+},
+{
+"name": "Pearl Medallion",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "White spells you cast cost {1} less to cast.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "294"
+},
+{
+"name": "Perilous Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Island, Mountain, or Plains card, put it onto the battlefield tapped, then shuffle.\nCycling {U}{R}{W} ({U}{R}{W}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "546"
+},
+{
+"name": "Persist",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target nonlegendary creature card from your graveyard to the battlefield with a -1/-1 counter on it.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "mythic",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "42"
+},
+{
+"name": "Personal Tutor",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a sorcery card, reveal it, then shuffle and put that card on top.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "64"
+},
+{
+"name": "Pine Barrens",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {C}.\n{T}: Add {B} or {G}. This land deals 1 damage to you.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"C",
+"G"
+],
+"collector_number": "307"
+},
+{
+"name": "Plague Myr",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Phyrexian Myr",
+"oracle_text": "Infect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)\n{T}: Add {C}.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Infect"
+],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "51"
+},
+{
+"name": "Planar Incision",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Exile target artifact or creature, then return it to the battlefield under its owner's control with a +1/+1 counter on it.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "72"
+},
+{
+"name": "Plummet",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target creature with flying.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "193"
+},
+{
+"name": "Poison Dart Frog",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Frog",
+"oracle_text": "Reach\n{T}: Add one mana of any color.\n{2}: This creature gains deathtouch until end of turn.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Reach"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "207"
+},
+{
+"name": "Polluted Mire",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {B}.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B"
+],
+"collector_number": "307"
+},
+{
+"name": "Power Word Kill",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target non-Angel, non-Demon, non-Devil, non-Dragon creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "1"
+},
+{
+"name": "Primal Beyond",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal an Elemental card from your hand. If you don't, this land enters tapped.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast an Elemental spell or activate an ability of an Elemental.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"C",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "149"
+},
+{
+"name": "Primal Growth",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Kicker\u2014Sacrifice a creature. (You may sacrifice a creature in addition to any other costs as you cast this spell.)\nSearch your library for a basic land card, put that card onto the battlefield, then shuffle. If this spell was kicked, instead search your library for up to two basic land cards, put them onto the battlefield, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Kicker"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "PLS-87"
+},
+{
+"name": "Prishe's Wanderings",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Search your library for a basic land card or Town card, put it onto the battlefield tapped, then shuffle. When you search your library this way, put a +1/+1 counter on target creature you control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "193"
+},
+{
+"name": "Prison Break",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield with an additional +1/+1 counter on it.\nMayhem {3}{B} (You may cast this card from your graveyard for {3}{B} if you discarded it this turn. Timing rules still apply.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Mayhem"
+],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "61"
+},
+{
+"name": "Profane Tutor",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Sorcery",
+"oracle_text": "Suspend 2\u2014{1}{B} (Rather than cast this card from your hand, pay {1}{B} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)\nSearch your library for a card, put that card into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Suspend"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "401"
+},
+{
+"name": "Puncturing Light",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target attacking or blocking creature with power 3 or less.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "40"
+},
+{
+"name": "Pym Technologies",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "271"
+},
+{
+"name": "Quench",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell unless its controller pays {2}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "56"
+},
+{
+"name": "Quick Study",
+"mana_cost": "{2}{U}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "513"
+},
+{
+"name": "Quiet Purity",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Instant \u2014 Arcane",
+"oracle_text": "Destroy target enchantment.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "39"
+},
+{
+"name": "Quirion Elves",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "MIR-234"
+},
+{
+"name": "Quirion Explorer",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elf Druid Scout",
+"oracle_text": "{T}: Add one mana of any color that a land an opponent controls could produce.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "90"
+},
+{
+"name": "Radha, Heir to Keld",
+"mana_cost": "{R}{G}",
+"cmc": 2.0,
+"type_line": "Legendary Creature \u2014 Elf Warrior",
+"oracle_text": "Whenever Radha attacks, you may add {R}{R}.\n{T}: Add {G}.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G",
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G",
+"R"
+],
+"collector_number": "364"
+},
+{
+"name": "Radiant Summit",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Mountain Plains",
+"oracle_text": "({T}: Add {R} or {W}.)\nThis land enters tapped unless you control two or more basic lands.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R",
+"W"
+],
+"collector_number": "23"
+},
+{
+"name": "Rain-Slicked Copse",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Forest Island",
+"oracle_text": "({T}: Add {G} or {U}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "23"
+},
+{
+"name": "Rakdos Cluestone",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {B} or {R}.\n{B}{R}, {T}, Sacrifice this artifact: Draw a card.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "143"
+},
+{
+"name": "Rakdos Keyrune",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {B} or {R}.\n{B}{R}: This artifact becomes a 3/1 black and red Devil artifact creature with first strike until end of turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "75"
+},
+{
+"name": "Rakdos Locket",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {B} or {R}.\n{B/R}{B/R}{B/R}{B/R}, {T}, Sacrifice this artifact: Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "237"
+},
+{
+"name": "Raucous Audience",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Citizen",
+"oracle_text": "{T}: Add {G}. If you control a creature with power 4 or greater, add {G}{G} instead.",
+"power": "2",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "190"
+},
+{
+"name": "Razaketh's Rite",
+"mana_cost": "{3}{B}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a card, put that card into your hand, then shuffle.\nCycling {B} ({B}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "74"
+},
+{
+"name": "Reach Through Mists",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant \u2014 Arcane",
+"oracle_text": "Draw a card.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "7"
+},
+{
+"name": "Reach the Horizon",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to two basic land cards and/or Town cards with different names, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "195"
+},
+{
+"name": "Realm of Koh",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a basic land.\n{T}: Add {B}.\n{3}{B}, {T}: Create a 1/1 colorless Spirit creature token with \"This token can't block or be blocked by non-Spirit creatures.\"",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B"
+],
+"collector_number": "276"
+},
+{
+"name": "Rebuff the Wicked",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell that targets a permanent you control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "PLC-12"
+},
+{
+"name": "Reciprocate",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Exile target creature that dealt damage to you this turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "24"
+},
+{
+"name": "Relic Crush",
+"mana_cost": "{4}{G}",
+"cmc": 5.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target artifact or enchantment and up to one other target artifact or enchantment.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "179"
+},
+{
+"name": "Remote Isle",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {U}.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "2162"
+},
+{
+"name": "Remove Soul",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Counter target creature spell.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "49"
+},
+{
+"name": "Repel Calamity",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target creature with power or toughness 4 or greater.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "8"
+},
+{
+"name": "Repulsor Rays",
+"mana_cost": "{R}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Repulsor Rays deals 3 damage to target creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "854"
+},
+{
+"name": "Reshape",
+"mana_cost": "{X}{U}{U}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "As an additional cost to cast this spell, sacrifice an artifact.\nSearch your library for an artifact card with mana value X or less, put it onto the battlefield, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "31"
+},
+{
+"name": "Reshape the Earth",
+"mana_cost": "{6}{G}{G}{G}",
+"cmc": 9.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to ten land cards, put them onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "mythic",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "683"
+},
+{
+"name": "Return Upon the Tide",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield. If it's an Elf, create two 1/1 green Elf Warrior creature tokens.\nForetell {3}{B} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Foretell"
+],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "106"
+},
+{
+"name": "Revoke Existence",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Exile target artifact or enchantment.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "26"
+},
+{
+"name": "Rhonas's Monument",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Legendary Artifact",
+"oracle_text": "Green creature spells you cast cost {1} less to cast.\nWhenever you cast a creature spell, target creature you control gets +2/+2 and gains trample until end of turn.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "236"
+},
+{
+"name": "Rift Sower",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add one mana of any color.\nSuspend 2\u2014{G} (Rather than cast this card from your hand, you may pay {G} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost. It has haste.)",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Suspend"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "170"
+},
+{
+"name": "Ringsight",
+"mana_cost": "{1}{U}{B}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "The Ring tempts you. Search your library for a card that shares a color with a legendary creature you control, reveal it, put it into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "220"
+},
+{
+"name": "Risa",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Planet",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"W"
+],
+"collector_number": "293"
+},
+{
+"name": "Rise Again",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "119"
+},
+{
+"name": "Rivendell",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Legendary Land",
+"oracle_text": "Rivendell enters tapped unless you control a legendary creature.\n{T}: Add {U}.\n{1}{U}, {T}: Scry 2. Activate only if you control a legendary creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Scry"
+],
+"colors": [],
+"rarity": "mythic",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "51"
+},
+{
+"name": "Riverchurn Monument",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "{1}, {T}: Any number of target players each mill two cards. (Each of them puts the top two cards of their library into their graveyard.)\nExhaust \u2014 {2}{U}{U}, {T}: Any number of target players each mill cards equal to the number of cards in their graveyard. (Activate each exhaust ability only once.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Exhaust",
+"Mill"
+],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "440"
+},
+{
+"name": "Roiling Terrain",
+"mana_cost": "{2}{R}{R}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target land, then Roiling Terrain deals damage to that land's controller equal to the number of land cards in that player's graveyard.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "88"
+},
+{
+"name": "Runeclaw Bear",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Bear",
+"oracle_text": "",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "195"
+},
+{
+"name": "Sapphire Medallion",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "Blue spells you cast cost {1} less to cast.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "TMP-306"
+},
+{
+"name": "Scaled Nurturer",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Dragon Druid",
+"oracle_text": "{T}: Add {G}. When you spend this mana to cast a Dragon creature spell, you gain 2 life.",
+"power": "0",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "222"
+},
+{
+"name": "Scorched Geyser",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Island Mountain",
+"oracle_text": "({T}: Add {U} or {R}.)\nThis land enters tapped unless you control two or more basic lands.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R",
+"U"
+],
+"collector_number": "264"
+},
+{
+"name": "Scorching Shot",
+"mana_cost": "{R}{R}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Scorching Shot deals 5 damage to target creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "369"
+},
+{
+"name": "Scour from Existence",
+"mana_cost": "{7}",
+"cmc": 7.0,
+"type_line": "Instant",
+"oracle_text": "Exile target permanent.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "13"
+},
+{
+"name": "Scuttlemutt",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact Creature \u2014 Scarecrow",
+"oracle_text": "{T}: Add one mana of any color.\n{T}: Target creature becomes the color or colors of your choice until end of turn.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "263"
+},
+{
+"name": "Search for Tomorrow",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield, then shuffle.\nSuspend 2\u2014{G} (Rather than cast this card from your hand, you may pay {G} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Suspend"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "436"
+},
+{
+"name": "Secluded Glen",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal a Faerie card from your hand. If you don't, this land enters tapped.\n{T}: Add {U} or {B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"U"
+],
+"collector_number": "166"
+},
+{
+"name": "Secluded Steppe",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {W}.\nCycling {W} ({W}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"W"
+],
+"collector_number": "307"
+},
+{
+"name": "Secret Salvage",
+"mana_cost": "{3}{B}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Exile target nonland card from your graveyard. Search your library for any number of cards with the same name as that card, reveal them, put them into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "71s"
+},
+{
+"name": "Seek the Horizon",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to three basic land cards, reveal them, put them into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "DDR-20"
+},
+{
+"name": "Seething Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.\nCycling {U}{B}{R} ({U}{B}{R}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "225"
+},
+{
+"name": "Sejiri Refuge",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "224"
+},
+{
+"name": "Selesnya Sanctuary",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {G}{W}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G",
+"W"
+],
+"collector_number": "324"
+},
+{
+"name": "Seraph Sanctuary",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "When this land enters, you gain 1 life.\nWhenever an Angel you control enters, you gain 1 life.\n{T}: Add {C}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "1292"
+},
+{
+"name": "Shared Roots",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Sorcery \u2014 Lesson",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "58"
+},
+{
+"name": "Shattered Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Mountain, Plains, or Swamp card, put it onto the battlefield tapped, then shuffle.\nCycling {R}{W}{B} ({R}{W}{B}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "557"
+},
+{
+"name": "Shield Sphere",
+"mana_cost": "{0}",
+"cmc": 0.0,
+"type_line": "Artifact Creature \u2014 Wall",
+"oracle_text": "Defender\nWhenever this creature blocks, put a -0/-1 counter on it.",
+"power": "0",
+"toughness": "6",
+"loyalty": null,
+"keywords": [
+"Defender"
+],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "129"
+},
+{
+"name": "Shock",
+"mana_cost": "{R}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Shock deals 2 damage to any target.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "98"
+},
+{
+"name": "Shoot the Sheriff",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "7166"
+},
+{
+"name": "Silent Observer",
+"mana_cost": "{3}{U}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Spirit",
+"oracle_text": "Flying",
+"power": "1",
+"toughness": "5",
+"loyalty": null,
+"keywords": [
+"Flying"
+],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "86"
+},
+{
+"name": "Silver Myr",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Myr",
+"oracle_text": "{T}: Add {U}.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U"
+],
+"collector_number": "284"
+},
+{
+"name": "Simic Keyrune",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {G} or {U}.\n{G}{U}: This artifact becomes a 2/3 green and blue Crab artifact creature with hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "265"
+},
+{
+"name": "Simic Locket",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {G} or {U}.\n{G/U}{G/U}{G/U}{G/U}, {T}, Sacrifice this artifact: Draw two cards.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "240"
+},
+{
+"name": "Skull Prophet",
+"mana_cost": "{B}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{T}: Add {B} or {G}.\n{T}: Mill two cards. (Put the top two cards of your library into your graveyard.)",
+"power": "3",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Mill"
+],
+"colors": [
+"B",
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G"
+],
+"collector_number": "206"
+},
+{
+"name": "Skyshroud Forest",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"C",
+"G",
+"U"
+],
+"collector_number": "315"
+},
+{
+"name": "Slippery Karst",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {G}.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "76"
+},
+{
+"name": "Smokebraider",
+"mana_cost": "{1}{R}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elemental Shaman",
+"oracle_text": "{T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elementals.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "125"
+},
+{
+"name": "Smoldering Crater",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {R}.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "77"
+},
+{
+"name": "Snapping Voidcraw",
+"mana_cost": "{1}{G}{U}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Eldrazi Turtle",
+"oracle_text": "Devoid (This card has no color.)\n{T}: Add {C}{C}.\n{3}{C}, {T}: Draw a card.",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Devoid"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "517"
+},
+{
+"name": "Sodden Verdure",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Forest Island",
+"oracle_text": "({T}: Add {G} or {U}.)\nThis land enters tapped unless you control two or more basic lands.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "267"
+},
+{
+"name": "Solve the Equation",
+"mana_cost": "{2}{U}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for an instant or sorcery card, reveal it, put it into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "886"
+},
+{
+"name": "Spell Snare",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell with mana value 2.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "DIS-33"
+},
+{
+"name": "Spell Stutter",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell unless its controller pays {2} plus an additional {1} for each Faerie you control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "69"
+},
+{
+"name": "Spider Manifestation",
+"mana_cost": "{1}{R/G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Spider Avatar",
+"oracle_text": "Reach\n{T}: Add {R} or {G}.\nWhenever you cast a spell with mana value 4 or greater, untap this creature.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Reach"
+],
+"colors": [
+"G",
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"R"
+],
+"collector_number": "144"
+},
+{
+"name": "Splinter's Technique",
+"mana_cost": "{3}{B}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Sneak {1}{B} (You may cast this spell for {1}{B} if you also return an unblocked attacker you control to hand during the declare blockers step.)\nSearch your library for a card, put that card into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Sneak"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "233"
+},
+{
+"name": "Stark Industries",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R",
+"U"
+],
+"collector_number": "272"
+},
+{
+"name": "Steel Wall",
+"mana_cost": "{1}",
+"cmc": 1.0,
+"type_line": "Artifact Creature \u2014 Wall",
+"oracle_text": "Defender (This creature can't attack.)",
+"power": "0",
+"toughness": "4",
+"loyalty": null,
+"keywords": [
+"Defender"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "248"
+},
+{
+"name": "Stern Scolding",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target creature spell with power or toughness 2 or less.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "71"
+},
+{
+"name": "Stifle",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target activated or triggered ability. (Mana abilities can't be targeted.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "8"
+},
+{
+"name": "Stone Rain",
+"mana_cost": "{2}{R}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target land.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "178"
+},
+{
+"name": "Subterranean Cavern",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {G}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G"
+],
+"collector_number": "273"
+},
+{
+"name": "Sundering Growth",
+"mana_cost": "{G/W}{G/W}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target artifact or enchantment, then populate. (Create a token that's a copy of a creature token you control.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Populate"
+],
+"colors": [
+"G",
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "223"
+},
+{
+"name": "Suntail Hawk",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Creature \u2014 Bird",
+"oracle_text": "Flying",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "50\u2605"
+},
+{
+"name": "Sylvan Tutor",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a creature card, reveal it, then shuffle and put that card on top.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "8"
+},
+{
+"name": "Sylvok Explorer",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{T}: Add one mana of any color that a land an opponent controls could produce.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "169"
+},
+{
+"name": "TCRI Building",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R",
+"U"
+],
+"collector_number": "189"
+},
+{
+"name": "Tale's End",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Counter target activated ability, triggered ability, or legendary spell.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "77"
+},
+{
+"name": "Talisman of Creativity",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {C}.\n{T}: Add {U} or {R}. This artifact deals 1 damage to you.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"C",
+"R",
+"U"
+],
+"collector_number": "357"
+},
+{
+"name": "Temple of Deceit",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {U} or {B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Scry"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"U"
+],
+"collector_number": "524"
+},
+{
+"name": "Temple of Malice",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {B} or {R}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Scry"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"R"
+],
+"collector_number": "310"
+},
+{
+"name": "Temple of the Dragon Queen",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal a Dragon card from your hand. This land enters tapped unless you revealed a Dragon card this way or you control a Dragon.\nAs this land enters, choose a color.\n{T}: Add one mana of the chosen color.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "357"
+},
+{
+"name": "Tend the Sprigs",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control seven or more lands and/or Treefolk, create a 3/4 green Treefolk creature token with reach. (It can block creatures with flying.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "197"
+},
+{
+"name": "Terramorph",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield, then shuffle.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Rebound"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "180"
+},
+{
+"name": "Terrian, World Tyrant",
+"mana_cost": "{2}{G}{G}{G}",
+"cmc": 5.0,
+"type_line": "Legendary Creature \u2014 Dinosaur Ooze",
+"oracle_text": "",
+"power": "9",
+"toughness": "7",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "182"
+},
+{
+"name": "The Lonely Mountain",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Mountain",
+"oracle_text": "({T}: Add {R}.)\nThis land enters tapped unless you control an Equipment.\n{4}{R}, {T}: Create a 2/2 red Dwarf creature token. This ability costs {1} less to activate for each Equipment you control. Activate only as a sorcery.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "207"
+},
+{
+"name": "The Mind Stone",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Legendary Artifact \u2014 Infinity Stone",
+"oracle_text": "Indestructible\n{T}: Add {W}.\n{5}{W}, {T}: Harness The Mind Stone. (Once harnessed, its \u221e ability is active.)\n\u221e \u2014 At the beginning of your end step, exile up to one other target nonland permanent you control, then return that card to the battlefield under its owner's control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Indestructible"
+],
+"colors": [
+"W"
+],
+"rarity": "mythic",
+"layout": "normal",
+"produced_mana": [
+"W"
+],
+"collector_number": "386"
+},
+{
+"name": "The Soul Stone",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Legendary Artifact \u2014 Infinity Stone",
+"oracle_text": "Indestructible\n{T}: Add {B}.\n{6}{B}, {T}, Exile a creature you control: Harness The Soul Stone. (Once harnessed, its \u221e ability is active.)\n\u221e \u2014 At the beginning of your upkeep, return target creature card from your graveyard to the battlefield.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Indestructible"
+],
+"colors": [
+"B"
+],
+"rarity": "mythic",
+"layout": "normal",
+"produced_mana": [
+"B"
+],
+"collector_number": "66"
+},
+{
+"name": "Theorix Annex",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {U} or {B}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"U"
+],
+"collector_number": "192"
+},
+{
+"name": "Three Tree Rootweaver",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Mole Druid",
+"oracle_text": "{T}: Add one mana of any color.",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "198"
+},
+{
+"name": "Thrumming Stone",
+"mana_cost": "{5}",
+"cmc": 5.0,
+"type_line": "Legendary Artifact",
+"oracle_text": "Spells you cast have ripple 4. (Whenever you cast a spell, you may reveal the top four cards of your library. You may cast spells with the same name as that spell from among the revealed cards without paying their mana costs. Put the rest on the bottom of your library.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "315"
+},
+{
+"name": "Thunderherd Migration",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "As an additional cost to cast this spell, reveal a Dinosaur card from your hand or pay {1}.\nSearch your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "259"
+},
+{
+"name": "Thwart the Grave",
+"mana_cost": "{4}{B}{B}",
+"cmc": 6.0,
+"type_line": "Sorcery",
+"oracle_text": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nReturn target creature card and up to one target Cleric, Rogue, Warrior, or Wizard creature card from your graveyard to the battlefield.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "130"
+},
+{
+"name": "Tomb of Urami",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Legendary Land",
+"oracle_text": "{T}: Add {B}. Tomb of Urami deals 1 damage to you if you don't control an Ogre.\n{2}{B}{B}, {T}, Sacrifice all lands you control: Create Urami, a legendary 5/5 black Demon Spirit creature token with flying.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B"
+],
+"collector_number": "165"
+},
+{
+"name": "Tower Gargoyle",
+"mana_cost": "{1}{W}{U}{B}",
+"cmc": 4.0,
+"type_line": "Artifact Creature \u2014 Gargoyle",
+"oracle_text": "Flying",
+"power": "4",
+"toughness": "4",
+"loyalty": null,
+"keywords": [
+"Flying"
+],
+"colors": [
+"B",
+"U",
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "205"
+},
+{
+"name": "Toxicrene",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Tyranid",
+"oracle_text": "Reach, deathtouch\nHypertoxic Miasma \u2014 All lands have \"{T}: Add one mana of any color\" and lose all other abilities.",
+"power": "2",
+"toughness": "4",
+"loyalty": null,
+"keywords": [
+"Deathtouch",
+"Hypertoxic Miasma",
+"Reach"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "101\u2605"
+},
+{
+"name": "Tranquil Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Forest, Plains, or Island card, put it onto the battlefield tapped, then shuffle.\nCycling {G}{W}{U} ({G}{W}{U}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "231"
+},
+{
+"name": "Transdimensional Bovine",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Ox Avatar",
+"oracle_text": "Flying\n{T}: Add two mana of any one color.",
+"power": "0",
+"toughness": "4",
+"loyalty": null,
+"keywords": [
+"Flying"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "274"
+},
+{
+"name": "Transformative Commons",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {G} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"U"
+],
+"collector_number": "193"
+},
+{
+"name": "Traverse the Outlands",
+"mana_cost": "{4}{G}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to X basic land cards, where X is the greatest power among creatures you control. Put those cards onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "C17-34"
+},
+{
+"name": "Traverse the Ulvenwald",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nDelirium \u2014 If there are four or more card types among cards in your graveyard, instead search your library for a creature or land card, reveal it, put it into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Delirium"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "422"
+},
+{
+"name": "Trostani's Judgment",
+"mana_cost": "{5}{W}",
+"cmc": 6.0,
+"type_line": "Instant",
+"oracle_text": "Exile target creature, then populate. (Create a token that's a copy of a creature token you control.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Populate"
+],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "77"
+},
+{
+"name": "Turn Aside",
+"mana_cost": "{U}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Counter target spell that targets a permanent you control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "78"
+},
+{
+"name": "Twisted Landscape",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Swamp, Mountain, or Forest card, put it onto the battlefield tapped, then shuffle.\nCycling {B}{R}{G} ({B}{R}{G}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"C"
+],
+"collector_number": "521"
+},
+{
+"name": "Typhoid Rats",
+"mana_cost": "{B}",
+"cmc": 1.0,
+"type_line": "Creature \u2014 Rat",
+"oracle_text": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Deathtouch"
+],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "130"
+},
+{
+"name": "Umbral Expanse",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Plains Swamp",
+"oracle_text": "({T}: Add {W} or {B}.)\nThis land enters tapped.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cycling"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"B",
+"W"
+],
+"collector_number": "60"
+},
+{
+"name": "Unbreakable Bond",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield with a lifelink counter on it.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "101"
+},
+{
+"name": "Unburial Rites",
+"mana_cost": "{4}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield.\nFlashback {3}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Flashback"
+],
+"colors": [
+"B"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "122"
+},
+{
+"name": "Undercellar Myconid",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Fungus",
+"oracle_text": "Whenever this creature enters or dies, create a 1/1 green Saproling creature token.\n{T}: Add one mana of any color.",
+"power": "1",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "259"
+},
+{
+"name": "Unfinished Business",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield, then return up to two target Aura and/or Equipment cards from your graveyard to the battlefield attached to that creature. (If the Auras can't enchant that creature, they remain in your graveyard.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "8"
+},
+{
+"name": "Untamed Wilds",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put that card onto the battlefield, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "191"
+},
+{
+"name": "Urborg Elf",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add {B}, {G}, or {U}.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"U"
+],
+"collector_number": "90"
+},
+{
+"name": "Vanishing Verse",
+"mana_cost": "{W}{B}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Exile target monocolored permanent.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "244s"
+},
+{
+"name": "Vanquish the Weak",
+"mana_cost": "{2}{B}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target creature with power 3 or less.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "129"
+},
+{
+"name": "Vastwood Surge",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Kicker {4} (You may pay an additional {4} as you cast this spell.)\nSearch your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle. If this spell was kicked, put two +1/+1 counters on each creature you control.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Kicker"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "133"
+},
+{
+"name": "Vedalken Engineer",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Vedalken Artificer",
+"oracle_text": "{T}: Add two mana of any one color. Spend this mana only to cast artifact spells or activate abilities of artifacts.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "100"
+},
+{
+"name": "Verdant Confluence",
+"mana_cost": "{4}{G}{G}",
+"cmc": 6.0,
+"type_line": "Sorcery",
+"oracle_text": "Choose three. You may choose the same mode more than once.\n\u2022 Put two +1/+1 counters on target creature.\n\u2022 Return target permanent card from your graveyard to your hand.\n\u2022 Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "90"
+},
+{
+"name": "Verdant Mastery",
+"mana_cost": "{5}{G}",
+"cmc": 6.0,
+"type_line": "Sorcery",
+"oracle_text": "You may pay {3}{G} rather than pay this spell's mana cost.\nSearch your library for up to four basic land cards and reveal them. Put one of them onto the battlefield tapped under an opponent's control if the {3}{G} cost was paid. Put two of them onto the battlefield tapped under your control and the rest into your hand. Then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "146"
+},
+{
+"name": "Victim of Night",
+"mana_cost": "{B}{B}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target non-Vampire, non-Werewolf, non-Zombie creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "67"
+},
+{
+"name": "Viewpoint Synchronization",
+"mana_cost": "{4}{G}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Freerunning {2}{G} (You may cast this spell for its freerunning cost if you dealt combat damage to a player this turn with an Assassin or commander.)\nSearch your library for up to three basic land cards and reveal them. Put two of them onto the battlefield tapped and the other into your hand, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Freerunning"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "43"
+},
+{
+"name": "Vigorbloom Annex",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a planeswalker.\n{T}: Add {G} or {W}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G",
+"W"
+],
+"collector_number": "194"
+},
+{
+"name": "Vine Trellis",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Plant Wall",
+"oracle_text": "Defender (This creature can't attack.)\n{T}: Add {G}.",
+"power": "0",
+"toughness": "4",
+"loyalty": null,
+"keywords": [
+"Defender"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "4"
+},
+{
+"name": "Vulcan",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land \u2014 Planet",
+"oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "579"
+},
+{
+"name": "Wall of Mist",
+"mana_cost": "{1}{U}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Wall",
+"oracle_text": "Defender",
+"power": "0",
+"toughness": "5",
+"loyalty": null,
+"keywords": [
+"Defender"
+],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "83"
+},
+{
+"name": "Wander Off",
+"mana_cost": "{3}{B}",
+"cmc": 4.0,
+"type_line": "Instant",
+"oracle_text": "Exile target creature.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "104"
+},
+{
+"name": "Wanderwine Hub",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal a Merfolk card from your hand. If you don't, this land enters tapped.\n{T}: Add {W} or {U}.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [
+"U",
+"W"
+],
+"collector_number": "LRW-280"
+},
+{
+"name": "Wardscale Crocodile",
+"mana_cost": "{4}{G}",
+"cmc": 5.0,
+"type_line": "Creature \u2014 Crocodile",
+"oracle_text": "Hexproof (This creature can't be the target of spells or abilities your opponents control.)",
+"power": "5",
+"toughness": "3",
+"loyalty": null,
+"keywords": [
+"Hexproof"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "183"
+},
+{
+"name": "Werebear",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Bear Druid",
+"oracle_text": "{T}: Add {G}.\nThreshold \u2014 This creature gets +3/+3 as long as there are seven or more cards in your graveyard.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [
+"Threshold"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "rl282"
+},
+{
+"name": "Whir of Invention",
+"mana_cost": "{X}{U}{U}{U}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nSearch your library for an artifact card with mana value X or less, put it onto the battlefield, then shuffle.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Improvise"
+],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "49"
+},
+{
+"name": "Whisperer of the Wilds",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Shaman",
+"oracle_text": "{T}: Add {G}.\nFerocious \u2014 {T}: Add {G}{G}. Activate only if you control a creature with power 4 or greater.",
+"power": "0",
+"toughness": "2",
+"loyalty": null,
+"keywords": [
+"Ferocious"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "187"
+},
+{
+"name": "Wing Snare",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Destroy target creature with flying.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "288\u2605"
+},
+{
+"name": "Wirewood Channeler",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add X mana of any one color, where X is the number of Elves on the battlefield.",
+"power": "2",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "144"
+},
+{
+"name": "Wirewood Elf",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Elf Druid",
+"oracle_text": "{T}: Add {G}.",
+"power": "1",
+"toughness": "2",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "301"
+},
+{
+"name": "Wose Pathfinder",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Shaman",
+"oracle_text": "{T}: Add one mana of any color.\n{6}{G}, {T}: Another target creature gets +3/+3 and gains trample until end of turn.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "190"
+},
+{
+"name": "Wrecking Ball",
+"mana_cost": "{2}{B}{R}",
+"cmc": 4.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target creature or land.",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [],
+"colors": [
+"B",
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "139"
+},
+{
+"name": "Writ of Return",
+"mana_cost": "{3}{B}{B}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Return target creature card from your graveyard to the battlefield tapped.\nCipher (Then you may exile this spell card encoded on a creature you control. Whenever that creature deals combat damage to a player, its controller may cast a copy of the encoded card without paying its mana cost.)",
+"power": null,
+"toughness": null,
+"loyalty": null,
+"keywords": [
+"Cipher"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "99927"
+},
+{
+"name": "Yotian Medic",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Human Cleric Soldier",
+"oracle_text": "Lifelink",
+"power": "1",
+"toughness": "4",
+"loyalty": null,
+"keywords": [
+"Lifelink"
+],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [],
+"collector_number": "33"
+},
+{
+"name": "Zhur-Taa Druid",
+"mana_cost": "{R}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{T}: Add {G}.\nWhenever you tap this creature for mana, it deals 1 damage to each opponent.",
+"power": "1",
+"toughness": "1",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"G",
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"G"
+],
+"collector_number": "101"
+},
+{
+"name": "Zookeeper Mechan",
+"mana_cost": "{1}{R}",
+"cmc": 2.0,
+"type_line": "Artifact Creature \u2014 Robot",
+"oracle_text": "{T}: Add {R}.\n{6}{R}: Target creature you control gets +4/+0 until end of turn. Activate only as a sorcery.",
+"power": "1",
+"toughness": "3",
+"loyalty": null,
+"keywords": [],
+"colors": [
+"R"
+],
+"rarity": "common",
+"layout": "normal",
+"produced_mana": [
+"R"
+],
+"collector_number": "170"
 }
 ]
