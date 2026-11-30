@@ -18498,6 +18498,17 @@ impl Game {
                     if chosen.len() < need as usize {
                         self.ask_remove_counters_for_cast(p, card, chosen, need);
                     } else {
+                        // Removing them can't leave a half-paid cast: if the spell couldn't be paid
+                        // for afterwards (a level counter off Joraga Treespeaker, power off a
+                        // creature whose mana counts it), it's refused and nothing is removed.
+                        let mut after = self.clone();
+                        for &(c, k) in &chosen {
+                            after.remove_counter_kind(c, k);
+                        }
+                        if !after.mode_affordable(p, card, CastMode::default()) {
+                            self.give_priority(p);
+                            return;
+                        }
                         for (c, k) in chosen {
                             self.remove_counter_kind(c, k);
                         }

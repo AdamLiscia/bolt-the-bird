@@ -7446,3 +7446,36 @@ fn dawnhand_dissident_cancelling_the_counter_removal_removes_nothing() {
         "nothing removed"
     );
 }
+
+#[test]
+fn removing_counters_that_were_paying_for_the_cast_refuses_it_and_removes_nothing() {
+    // Quilled Greatwurm ({4}{G}{G}): four Forests plus Joraga Treespeaker's {G}{G} at level 1.
+    let mut g = game(&["Forest"; 4]);
+    let wurm = g.add_card(0, cid("Quilled Greatwurm"), Zone::Graveyard);
+    let joraga = put(&mut g, 0, "Joraga Treespeaker");
+    let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+    g.objects[joraga.0 as usize].kind_counters = 1; // level 1: {T}: Add {G}{G}
+    g.objects[hoof.0 as usize].counters = 6;
+    assert!(g.legal_actions().contains(&Action::CastFromGraveyard(wurm)));
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    remove_counter(&mut g, joraga, 9); // its level counter: no more {G}{G}
+    for _ in 0..5 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    assert!(matches!(g.pending, Pending::Priority(0)), "refused");
+    assert_eq!(g.obj(wurm).zone, Zone::Graveyard, "not cast");
+    assert_eq!(
+        (g.obj(joraga).kind_counters, g.obj(hoof).counters),
+        (1, 6),
+        "nothing removed"
+    );
+    assert!(g.items.is_empty());
+    // The Behemoth's six instead: cast.
+    act(&mut g, Action::CastFromGraveyard(wurm));
+    for _ in 0..6 {
+        remove_counter(&mut g, hoof, 0);
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+    assert_eq!((g.obj(joraga).kind_counters, g.obj(hoof).counters), (1, 0));
+}
