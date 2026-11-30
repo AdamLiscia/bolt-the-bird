@@ -6948,3 +6948,58 @@ fn whispersilk_cloak_grants_unblockable_and_shroud() {
     let k = g.keywords(elf);
     assert!(k.has(Keywords::UNBLOCKABLE) && k.has(Keywords::SHROUD));
 }
+
+#[test]
+fn madness_ignores_timing_and_the_exile_still_counts_as_a_discard() {
+    let mut g = table();
+    for _ in 0..3 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let vizier = put(&mut g, 0, "Shadowstorm Vizier");
+    let power = g.power(vizier);
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    let bt = hand(&mut g, 0, "Bitter Triumph");
+    // The opponent's turn: player 0 gets priority in its first main phase.
+    g.start_turn(4, 1);
+    while !(g.step == Step::Main1 && g.pending == Pending::Priority(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    act(&mut g, Action::CastWith(bt, emrakul));
+    act(&mut g, Action::Target(obj(elf)));
+    assert_eq!(
+        g.obj(emrakul).zone,
+        Zone::Exile,
+        "exiled instead of discarded to the graveyard"
+    );
+    assert!(!g.players[0].graveyard.contains(&emrakul));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        let a = match g.pending {
+            Pending::Decide(_) | Pending::ChooseTarget(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    // As the madness trigger resolves: the opponent's turn, Bitter Triumph still on the stack.
+    assert_eq!(g.active, 1);
+    assert!(!g.items.is_empty(), "the stack isn't empty");
+    assert_eq!(g.obj(emrakul).zone, Zone::Exile);
+    assert!(g.legal_actions().contains(&Action::CastAlternative(emrakul)));
+    act(&mut g, Action::CastAlternative(emrakul));
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_)) {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(Target::Player(1)),
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(emrakul).zone, Zone::Battlefield, "cast at instant speed");
+    assert_eq!(
+        g.power(vizier),
+        power + 1,
+        "\"whenever you discard\" still triggered"
+    );
+}
