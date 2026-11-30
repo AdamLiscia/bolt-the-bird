@@ -401,6 +401,13 @@ pub struct Object {
     /// On the stack: cast from a graveyard. On the battlefield: it entered from a graveyard or was
     /// cast from one (Twilight Diviner). Cleared as it goes anywhere else.
     pub graveyard_origin: bool,
+    /// Its last move into a graveyard was from the battlefield (with `graveyard_turn`: Brought
+    /// Back's "put there from the battlefield this turn").
+    pub graveyard_from_battlefield: bool,
+    /// Entered as a copy "except it has changeling" (Omni-Changeling), in `has_subtype`.
+    pub copy_changeling: bool,
+    /// Its `chosen_type` as it last left the battlefield (Dawn-Blessed Pennant's sacrifice ability).
+    pub last_chosen_type: Option<String>,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1891,6 +1898,25 @@ pub enum Decision {
     /// Twilight Diviner: `Pick` one of `cards` (the creatures of the batch that entered or were
     /// cast from a graveyard) to create a token that's a copy of it.
     CopyOneFromGraveyardBatch { cards: Vec<ObjId> },
+    /// Liliana of the Dark Realms' -3 as it resolves: `Mode(0)` gives `card` +`n`/+`n` until end of
+    /// turn, `Mode(1)` -`n`/-`n` (`n` counted on resolution).
+    PumpOrShrink { card: ObjId, n: i32 },
+    /// `Pick` a tapped land you control to untap (`left` more, this one included), or `No` to stop
+    /// (Treachery: "untap up to five lands").
+    UntapLandsUpTo { left: u8 },
+    /// Bloodline Bidding: `Mode(i)` names `options[i]`; all creature cards of that type in your
+    /// graveyard return to the battlefield.
+    ReanimateAllOfType { options: Vec<String> },
+    /// Spry and Mighty: `Pick` a creature you control (`first` once one is chosen; the second must
+    /// be another).
+    ChooseTwoCreatures { first: Option<ObjId> },
+    /// Abdel Adrian: `Pick` another nonland permanent you control to exile until `source` leaves
+    /// (`picked` so far), or `No` to finish: they're exiled, and a `def` token is created for each.
+    ExileYoursUntilLeaves {
+        source: ObjId,
+        def: usize,
+        picked: Vec<ObjId>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2622,6 +2648,15 @@ pub struct Game {
     /// A chosen creature's "whenever that creature deals combat damage to a player this turn"
     /// (Azra Oddsmaker): (creature, its zcc, source, trigger, the trigger's controller, turn).
     pub chosen_combat_damage: Vec<(ObjId, u32, ObjId, usize, PlayerId, u32)>,
+    /// Enter the Infinite: the turn whose cleanup each player has no maximum hand size in ("until
+    /// your next turn"; it's a sorcery, so its own turn).
+    pub no_max_hand_turn: [u32; 2],
+    /// Venser, the Sojourner's -1: creatures can't be blocked during this turn (0: none).
+    pub all_unblockable_turn: u32,
+    /// Semester's End: (card, its zone-change count) to return under its owner's control at the
+    /// beginning of the next end step, with an additional +1/+1 counter if it's a creature and an
+    /// additional loyalty counter if it's a planeswalker.
+    pub delayed_returns_plus_counter: Vec<(ObjId, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3017,6 +3052,9 @@ impl Game {
             creature_walker_spells_locked_until: 0,
             creature_entries: Vec::new(),
             chosen_combat_damage: Vec::new(),
+            no_max_hand_turn: [0; 2],
+            all_unblockable_turn: 0,
+            delayed_returns_plus_counter: Vec::new(),
         }
     }
 
@@ -3345,6 +3383,9 @@ impl Game {
             also_artifact: false,
             bestowed: false,
             graveyard_origin: false,
+            graveyard_from_battlefield: false,
+            copy_changeling: false,
+            last_chosen_type: None,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -3556,11 +3597,11 @@ impl Game {
             _ => (self.def_of(id).types.creature, o.owner),
         };
         creature
-            && self.battlefield.iter().any(|&x| {
+            && (self.battlefield.iter().any(|&x| {
                 self.def_of(x).your_creatures_every_creature_type
                     && self.obj(x).controller == p
                     && !self.lost_abilities(x)
-            })
+            }) || self.dagger_every_type(id))
     }
 
     /// Whether a resolved effect made `id` a Treasure artifact (`TypeChange::treasure_form`).
@@ -3985,7 +4026,10 @@ impl Game {
                 return true; // Maskwood Nexus
             }
         }
-        if self.def_of(id).changeling && !NOT_CREATURE_TYPES.contains(&s) && !self.lost_abilities(id) {
+        if (self.def_of(id).changeling || self.obj(id).copy_changeling)
+            && !NOT_CREATURE_TYPES.contains(&s)
+            && !self.lost_abilities(id)
+        {
             return true; // changeling: every creature type
         }
         if self.def_of(id).zones.every_nonbasic_land_type
@@ -4091,6 +4135,9 @@ impl Game {
                             }
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.has_base_subtype(id, sub)
+                            }
+                            Scope::OtherYourSubtypePermanents(sub) => {
+                                mine && src != id && self.has_base_subtype(id, sub)
                             }
                             Scope::YourUntappedSubtype(sub) => {
                                 mine && creature && !o.tapped && self.has_base_subtype(id, sub)
@@ -5062,7 +5109,7 @@ impl Game {
     fn enchanted_doesnt_untap(&self, id: ObjId) -> bool {
         self.attached_aura_has(id, |d| {
             d.enchanted_doesnt_untap || d.enchanted_cant_become_untapped
-        })
+        }) || self.intruder_alarmed(id)
     }
 
     /// Whether an Aura attached to `id` with its abilities has `what`.
@@ -5538,6 +5585,7 @@ impl Game {
         self.hexproof_from_colors_eot
             .iter()
             .any(|&(e, z, t, h)| e == x && z == o.zcc && t == self.turn && (0..5).any(|k| h[k] && c[k]))
+            || self.tam_hexproof_blocks(x, c)
     }
 
     /// "[Creature / color] spells you control can't be countered." (Rhythm of the Wild, Surrak
@@ -6843,6 +6891,7 @@ impl Game {
         }
         if to == Zone::Graveyard {
             o.graveyard_turn = turn;
+            o.graveyard_from_battlefield = from == Zone::Battlefield;
             if from == Zone::Library {
                 o.milled_turn = turn;
             }
@@ -6891,7 +6940,8 @@ impl Game {
             o.revival = 0;
             o.chosen_color = None;
             o.chosen_number = None;
-            o.chosen_type = None;
+            o.last_chosen_type = o.chosen_type.take();
+            o.copy_changeling = false;
             o.animated = None;
             o.stage = 0;
             o.fellowship = 0;
@@ -8017,6 +8067,8 @@ impl Game {
                     }
                 }
             }
+            self.chosen_type_permanent_entered(id); // Dawn-Blessed Pennant (game/d3.rs)
+            self.nontoken_subtype_entered(id); // Lathliss (game/d3.rs)
         }
         if from == Zone::Battlefield {
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
@@ -8657,6 +8709,8 @@ impl Game {
                         && (!f.creature_or_land || d.types.creature || d.types.land)
                         && (!f.put_there_this_turn || o.graveyard_turn == self.turn)
                         && (!f.nonlegendary || !d.types.legendary)
+                        && (!f.from_battlefield_this_turn
+                            || (o.graveyard_turn == self.turn && o.graveyard_from_battlefield))
                         && f.max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
                         && (!f.nonland_cards || !d.types.land);
@@ -9040,6 +9094,13 @@ impl Game {
                 return false;
             };
             if self.obj(x).attached_to != Some((c, zcc)) {
+                return false;
+            }
+        }
+        if f.of_source_chosen_type {
+            let s = self.obj(item.source);
+            let t = s.chosen_type.as_ref().or(s.last_chosen_type.as_ref());
+            if !t.is_some_and(|t| self.has_subtype(x, t)) {
                 return false;
             }
         }
@@ -11192,6 +11253,9 @@ impl Game {
                     .collect()
             };
             v.extend(colors.into_iter().map(|c| Action::TapForMana(id, c)));
+            if self.liliana_swamp(p, id) {
+                v.push(Action::TapForMana(id, 6)); // the emblem's "{T}: Add {B}{B}{B}{B}"
+            }
         }
         v
     }
@@ -11214,12 +11278,16 @@ impl Game {
             self.pending = Pending::Priority(p);
             return;
         }
-        let made: Vec<ManaSource> = self
+        let mut made: Vec<ManaSource> = self
             .untapped_sources(p)
             .into_iter()
             .filter(|s| s.0 == id)
             .map(|s| s.1)
             .collect();
+        if self.liliana_swamp(p, id) && c != 6 {
+            // The Swamp's own ability, not the emblem's {B}{B}{B}{B}.
+            made.truncate(made.len().saturating_sub(3));
+        }
         // Forsaken Monument: a source that can make {C} or colors, tapped for {C}, adds the
         // additional {C} here (a colorless-only source has it among its sources already).
         let mixed_c = c == 5
@@ -11247,6 +11315,8 @@ impl Game {
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
             let one = if vivid {
                 m
+            } else if c == 6 {
+                ManaSource::of(&[crate::Color::Black]) // Liliana's emblem
             } else if c == 5 {
                 ManaSource {
                     colorless: true,
@@ -12996,11 +13066,16 @@ impl Game {
             .copied()
             .filter(|&a| self.def_of(a).mana_ext.enchanted_land_extra_any && !self.lost_abilities(a))
             .collect();
-        let adders: Vec<(&'static str, crate::Color)> = self
+        let mut adders: Vec<(&'static str, crate::Color)> = self
             .permanents(p)
             .filter(|&x| !self.lost_abilities(x))
             .filter_map(|x| self.def_of(x).mana_ext.your_subtype_lands_add)
             .collect();
+        // Liliana of the Dark Realms' emblem: "{T}: Add {B}{B}{B}{B}" on each Swamp, as three more
+        // {B} for the payer (any number of emblems grant the same four-mana ability).
+        if self.liliana_emblem(p) {
+            adders.extend(std::iter::repeat_n(("Swamp", crate::Color::Black), 3));
+        }
         let dictates = self
             .battlefield
             .iter()
@@ -13134,6 +13209,22 @@ impl Game {
                 n.max(self.def_of(id).mana_ext.tron_amount as usize) // Urza's Tower: {C}{C}{C}
             } else {
                 n
+            };
+            // A granted Forest's "{T}: Add {G}" is a second ability (CR 305.6), not {G} on each mana
+            // of the first: one entry per mana can't hold "{C}{C} or {G}", so an ability making more
+            // than one mana keeps only its own colors.
+            let m = if n > 1
+                && self.forest_granted(p, id)
+                && !self
+                    .def_of(id)
+                    .mana
+                    .is_some_and(|o| o.colors[crate::Color::Green as usize])
+            {
+                let mut m = m;
+                m.colors[crate::Color::Green as usize] = false;
+                m
+            } else {
+                m
             };
             // Vorinclex: "Whenever you tap a land for mana, add one mana of any type that land produced."
             let n = if self.types_of(id).land && self.permanents(p).any(|x| self.def_of(x).vorinclex) {
@@ -13522,11 +13613,9 @@ impl Game {
                     m.colors = [true; 5]; // Chromatic Lantern: "{T}: Add one mana of any color."
                     return Some((id, m));
                 }
-                let forests = self.types_of(id).land
-                    && self
-                        .battlefield
-                        .iter()
-                        .any(|&x| self.def_of(x).lands_are_forests && !self.lost_abilities(x));
+                // Yavimaya, Ashaya: it keeps its own mana ability and also has "{T}: Add {G}" (one
+                // mana either way; `untapped_sources` drops the {G} from a many-mana ability).
+                let forests = self.forest_granted(p, id);
                 let swamp = self.urborged(id); // Urborg: "{T}: Add {B}"
                 let mana = if swamp && d.mana.is_none() {
                     Some(ManaSource::default())
@@ -13625,6 +13714,7 @@ impl Game {
             || self.is_decayed(blocker)
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
+            || self.all_unblockable_turn == self.turn
             || (self.keywords(attacker).has(Keywords::FORESTWALK)
                 && self
                     .permanents(self.obj(blocker).controller)
@@ -17176,7 +17266,12 @@ impl Game {
                 && self.obj(source).zone == Zone::Battlefield
             {
                 // With no creature cards to name, any choice does nothing; skip it.
-                let options = self.creature_types_known_to(r.item.controller);
+                let listed = self.def_of(source).creature_type_choices;
+                let options = if listed.is_empty() {
+                    self.creature_types_known_to(r.item.controller)
+                } else {
+                    listed.iter().map(|s| s.to_string()).collect() // Dawn-Blessed Pennant
+                };
                 if !options.is_empty() {
                     self.ask(
                         r.item.controller,
@@ -17367,6 +17462,9 @@ impl Game {
                     && !d.changeling
                     && !d.subtypes.iter().any(|s| s == "Human")
             }
+            Pick::SubtypesAny(subs) => subs.iter().any(|&sub| {
+                d.subtypes.iter().any(|s| s == sub) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&sub))
+            }),
         }
     }
 
@@ -17607,6 +17705,15 @@ impl Game {
                     SearchFor::AuraOrEquipment => {
                         (d.types.enchantment && d.subtypes.iter().any(|s| s == "Aura"))
                             || (d.types.artifact && d.subtypes.iter().any(|s| s == "Equipment"))
+                    }
+                    SearchFor::PermanentMvAtMostX => false, // resolved first
+                    SearchFor::PermanentMvAtMost(mv) => d.types.is_permanent() && d.cost.mana_value() <= mv,
+                    SearchFor::Permanent => d.types.is_permanent(),
+                    SearchFor::NonlegendaryColoredCreatureMvAtMost(c, mv) => {
+                        d.types.creature
+                            && !d.types.legendary
+                            && d.colors[c as usize]
+                            && d.cost.mana_value() <= mv
                     }
                 }
             })
@@ -18946,6 +19053,25 @@ impl Game {
             Decision::DiscardThenIfInstantOrSorcery => hand.iter().copied().map(Action::Pick).collect(),
             Decision::DiscardMayCastFree { .. } => hand.iter().copied().map(Action::Pick).collect(),
             Decision::ChooseCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
+            Decision::PumpOrShrink { .. } => vec![Action::Mode(0), Action::Mode(1)],
+            Decision::ReanimateAllOfType { options } => (0..options.len() as u8).map(Action::Mode).collect(),
+            Decision::ExileYoursUntilLeaves { source, picked, .. } => self
+                .permanents(p)
+                .filter(|&x| x != *source && !picked.contains(&x) && !self.types_of(x).land)
+                .map(Action::Pick)
+                .chain([Action::No])
+                .collect(),
+            Decision::ChooseTwoCreatures { first } => self
+                .creatures(p)
+                .filter(|&c| Some(c) != *first)
+                .map(Action::Pick)
+                .collect(),
+            Decision::UntapLandsUpTo { .. } => self
+                .tapped_lands(p)
+                .into_iter()
+                .map(Action::Pick)
+                .chain([Action::No])
+                .collect(),
             Decision::MoveCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
             Decision::CreatureFromHandAttackingMaxMv { max } => {
                 let mut v: Vec<Action> = self
@@ -19094,8 +19220,10 @@ impl Game {
                 // Exceptions from the clone's own card: extra creature types and keywords, and
                 // Phantasmal Image's sacrifice trigger.
                 let own = self.defs[printed].zones.clone();
+                let changeling = self.defs[printed].copy_adds_changeling; // Omni-Changeling
                 let zcc = self.obj(card).zcc;
                 let o = self.obj_mut(card);
+                o.copy_changeling = changeling;
                 o.tapped |= own.enters_as_land_copy_tapped; // Vesuva enters tapped as the copy
                 o.extra_subtypes.extend(own.copy_adds_subtypes.iter().copied());
                 o.granted = o.granted.with(own.copy_adds_keywords);
@@ -21591,6 +21719,50 @@ impl Game {
                     self.move_counter_kind(p, from, to, k);
                 }
             }
+            (
+                Decision::ExileYoursUntilLeaves {
+                    source,
+                    def,
+                    mut picked,
+                },
+                Action::Pick(x),
+            ) => {
+                picked.push(x);
+                self.ask(p, Decision::ExileYoursUntilLeaves { source, def, picked });
+            }
+            (Decision::ExileYoursUntilLeaves { source, def, picked }, _) => {
+                self.exile_until_leaves_tokens(p, source, def, picked)
+            }
+            (Decision::ReanimateAllOfType { options }, Action::Mode(i)) => {
+                if let Some(t) = options.get(i as usize).cloned() {
+                    self.reanimate_all_of_type(p, &t);
+                }
+            }
+            (Decision::ChooseTwoCreatures { first: None }, Action::Pick(c)) => {
+                self.ask(p, Decision::ChooseTwoCreatures { first: Some(c) });
+            }
+            (Decision::ChooseTwoCreatures { first: Some(f) }, Action::Pick(c)) => {
+                self.spry_and_mighty(p, f, c)
+            }
+            (Decision::UntapLandsUpTo { left }, Action::Pick(l)) => {
+                self.untap_by_effect(l);
+                self.ask_untap_lands(p, left - 1);
+            }
+            (Decision::UntapLandsUpTo { .. }, _) => {}
+            (Decision::PumpOrShrink { card, n }, Action::Mode(m)) => {
+                if self.obj(card).zone == Zone::Battlefield {
+                    let n = if m == 0 { n } else { -n };
+                    let zcc = self.obj(card).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: card,
+                        zcc,
+                        power: n,
+                        toughness: n,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
             (Decision::ChooseCounterKind { target, .. }, Action::Mode(k)) => {
                 if self.obj(target).zone == Zone::Battlefield && self.add_counter_kind(target, k) > 0 {
                     self.counters_placed(p, 1);
@@ -22810,6 +22982,7 @@ impl Game {
                             self.permanents(p).filter(|&x| self.types_of(x).land).count() as u32,
                         )
                     }
+                    SearchFor::PermanentMvAtMostX => SearchFor::PermanentMvAtMost(item.x as u32),
                     w => w,
                 };
                 let to = match to {
@@ -25088,23 +25261,6 @@ impl Game {
                     self.ask(p, Decision::TurnFaceUp);
                 }
             }
-            Effect::UntapLandsUpTo(n) => {
-                let mut lands: Vec<ObjId> = self
-                    .permanents(item.controller)
-                    .filter(|&l| self.types_of(l).land && self.obj(l).tapped)
-                    .collect();
-                // The lands that make the most colors first.
-                lands.sort_by_key(|&l| {
-                    std::cmp::Reverse(
-                        self.def_of(l)
-                            .mana
-                            .map_or(0, |m| m.colors.iter().filter(|&&b| b).count()),
-                    )
-                });
-                for l in lands.into_iter().take(n as usize) {
-                    self.untap_by_effect(l);
-                }
-            }
             Effect::MayPutLandFromHandTapped => {
                 let p = item.controller;
                 if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
@@ -27233,6 +27389,163 @@ impl Game {
                 }
                 if destroyed > 0 {
                     self.gain_life(item.controller, n * destroyed);
+                }
+            }
+            Effect::PumpOrShrinkPerYourSubtype { slot, sub } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let n = self
+                        .permanents(item.controller)
+                        .filter(|&x| self.has_subtype(x, sub))
+                        .count() as i32;
+                    if self.obj(c).zone == Zone::Battlefield {
+                        self.ask(item.controller, Decision::PumpOrShrink { card: c, n });
+                    }
+                }
+            }
+            Effect::DestroyControllerCreatesToken { slot, def } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let controller = self.obj(id).controller;
+                        let token = self.is_token(id);
+                        self.destroy(id);
+                        let z = self.obj(id).zone;
+                        // A destroyed token goes to the graveyard before it ceases to exist.
+                        if z == Zone::Graveyard || (token && z != Zone::Battlefield && z != Zone::Exile) {
+                            self.create_token(controller, def);
+                        }
+                    }
+                }
+            }
+            Effect::ReanimateTapped(n) => {
+                if let Some(id) = Game::slot_object(item, legal, n) {
+                    if self.obj(id).zone == Zone::Graveyard {
+                        self.move_to(id, Zone::Battlefield);
+                        let o = self.obj_mut(id);
+                        o.controller = item.controller;
+                        o.tapped = true;
+                    }
+                }
+            }
+            Effect::BecomeAllColorsEot(n) => {
+                if let Some(id) = Game::slot_object(item, legal, n) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let change = TypeChange {
+                            turn: self.turn,
+                            colors: Some([true; 5]),
+                            ..TypeChange::default()
+                        };
+                        self.add_type_change(id, change);
+                    }
+                }
+            }
+            Effect::UntapLandsUpToChosen(n) => self.ask_untap_lands(item.controller, n),
+            Effect::EnterTheInfinite => {
+                let p = item.controller;
+                for _ in 0..self.players[p].library.len() {
+                    self.draw(p);
+                }
+                self.no_max_hand_turn[p] = self.turn;
+                if !self.players[p].hand.is_empty() {
+                    self.ask(p, Decision::HandToTop { left: 1 });
+                }
+            }
+            Effect::ReanimateAllOfChosenType => {
+                let p = item.controller;
+                let options = self.creature_types_known_to(p);
+                if !options.is_empty() {
+                    self.ask(p, Decision::ReanimateAllOfType { options });
+                }
+            }
+            Effect::SpryAndMighty => {
+                let p = item.controller;
+                if self.creatures(p).count() >= 2 {
+                    self.ask(p, Decision::ChooseTwoCreatures { first: None });
+                }
+            }
+            Effect::PumpUntapPlayersCreatures { slot, n } => {
+                if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
+                    for c in self.creatures(q).collect::<Vec<_>>() {
+                        let zcc = self.obj(c).zcc;
+                        self.until_eot.push(Modifier {
+                            obj: c,
+                            zcc,
+                            power: n,
+                            toughness: n,
+                            keywords: Keywords::NONE,
+                            dies: None,
+                        });
+                        self.untap_by_effect(c);
+                    }
+                }
+            }
+            Effect::ExileReturnNextEndStepWithCounter(n) => {
+                if let Some(id) = Game::slot_object(item, legal, n) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        self.move_to(id, Zone::Exile);
+                        if self.obj(id).zone == Zone::Exile && !self.is_token(id) {
+                            self.delayed_returns_plus_counter.push((id, self.obj(id).zcc));
+                        }
+                    }
+                }
+            }
+            Effect::CreaturesUnblockableThisTurn => self.all_unblockable_turn = self.turn,
+            Effect::ExileYoursUntilLeavesTokenEach(def) => {
+                // CR 610.3c: if the source already left, nothing is exiled.
+                if self.obj(src).zone == Zone::Battlefield {
+                    let d = Decision::ExileYoursUntilLeaves {
+                        source: src,
+                        def,
+                        picked: Vec::new(),
+                    };
+                    if !self.decision_answers_of(item.controller, &d).is_empty() {
+                        self.ask(item.controller, d);
+                    }
+                }
+            }
+            Effect::PlayersCreaturesLoseAbilitiesBaseEot {
+                slot,
+                power,
+                toughness,
+            } => {
+                if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
+                    self.creatures_lose_abilities_base_eot(q, power, toughness);
+                }
+            }
+            Effect::DeathCloud => {
+                let x = item.x;
+                let n = x as i32;
+                let queued = [
+                    Effect::LoseLife { who: Who::You, n },
+                    Effect::LoseLife {
+                        who: Who::EachOpponent,
+                        n,
+                    },
+                    Effect::Discard { who: Who::You, n: x },
+                    Effect::Discard {
+                        who: Who::EachOpponent,
+                        n: x,
+                    },
+                    Effect::SacrificeCreatures { who: Who::You, n: x },
+                    Effect::SacrificeCreatures {
+                        who: Who::EachOpponent,
+                        n: x,
+                    },
+                    Effect::SacrificeLandsBy(Who::You, x),
+                    Effect::SacrificeLandsBy(Who::EachOpponent, x),
+                ];
+                if x > 0 {
+                    let r = self.resolving.as_mut().expect("resolving");
+                    for e in queued.into_iter().rev() {
+                        r.remaining.push_front(e);
+                    }
+                }
+            }
+            Effect::SacrificeLandsBy(who, n) => {
+                for p in self.players_for(item, legal, who) {
+                    self.ask_sacrifice_lands(p, n);
+                    if self.decision.is_some() {
+                        return;
+                    }
                 }
             }
             Effect::BlinkSlotToOwner(slot) => {
@@ -33659,6 +33972,7 @@ impl Game {
                         .emblems
                         .iter()
                         .any(|&(q, k, _)| q == a && k == EmblemKind::NoMaxHandSize)
+                    && self.no_max_hand_turn[a] != self.turn
                 {
                     self.pending = Pending::Discard(a);
                 } else {
@@ -33821,6 +34135,7 @@ impl Game {
                         }
                     }
                 }
+                self.semesters_end_returns(); // game/d3.rs
                 // Golden Argosy: its crewers come back tapped.
                 for (c, zcc) in std::mem::take(&mut self.delayed_returns_tapped) {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Exile {
@@ -35093,6 +35408,8 @@ impl Game {
             }
             self.control_while_shielded = keep;
         }
+        // Treachery: "You control enchanted creature."
+        self.aura_control();
         // Roil Elemental: control lasts only as long as you control the source.
         if !self.control_while.is_empty() {
             let mut keep = Vec::new();

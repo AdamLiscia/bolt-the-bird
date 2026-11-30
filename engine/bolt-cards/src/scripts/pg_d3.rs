@@ -2419,7 +2419,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 lord(d, "Faerie");
                 d.statics.push(Static {
-                    scope: Scope::OtherYourSubtype("Faerie"),
+                    scope: Scope::OtherYourSubtypePermanents("Faerie"),
                     keywords: Keywords::SHROUD,
                     ..neutral_static()
                 });
@@ -2956,15 +2956,42 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::BeginCombatEachTurn, theirs_turn, vec![theirs], vec![Effect::Tap(0)]);
             },
         ),
+        "Death Cloud" => s(
+            &["Each player loses X life, discards X cards, sacrifices X creatures of their choice, then sacrifices X lands of their choice."],
+            |d, _| spell(d, vec![], vec![Effect::DeathCloud]),
+        ),
+        "Liliana of the Dark Realms" => s(
+            &[
+                "+1: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.",
+                "−3: Target creature gets +X/+X or -X/-X until end of turn, where X is the number of Swamps you control.",
+                "−6: You get an emblem with \"Swamps you control have '{T}: Add {B}{B}{B}{B}.'\"",
+            ],
+            |d, _| {
+                loyalty(d, 1, Ability::new(vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]));
+                // +X/+X or -X/-X is chosen on resolution (Decision::PumpOrShrink).
+                loyalty(d, -3, Ability::new(vec![CREATURE], vec![Effect::PumpOrShrinkPerYourSubtype { slot: 0, sub: "Swamp" }]));
+                loyalty(d, -6, Ability::new(vec![], vec![Effect::Emblem(EmblemKind::SwampsAddFourBlack)]));
+            },
+        ),
+        "Sudden Spoiling" => s(
+            &[
+                "Split second",
+                "Until end of turn, creatures target player controls lose all abilities and have base power and toughness 0/2.",
+            ],
+            |d, _| {
+                d.split_second = true;
+                spell(d, vec![Filter::PLAYER], vec![Effect::PlayersCreaturesLoseAbilitiesBaseEot { slot: 0, power: 0, toughness: 2 }]);
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
                 "{1}{R}: Dragons you control get +1/+0 until end of turn.",
             ],
             |d, t| {
-                // The entering creature fills slot 0; a non-Dragon makes it fizzle.
-                let it = Filter { triggering: true, subtype: Some("Dragon"), ..CREATURE };
-                on(d, When::AnotherNontokenCreatureYouControlEnters, vec![it], vec![Effect::CreateToken { who: Who::You, def: t.red_dragon_5, n: 1 }]);
+                // Any nontoken Dragon permanent, creature or not.
+                let when = When::AnotherNontokenPermanentYouControlEntersWithSubtype("Dragon");
+                on(d, when, vec![], vec![Effect::CreateToken { who: Who::You, def: t.red_dragon_5, n: 1 }]);
                 activated(d, "{1}{R}", false, vec![], vec![Effect::PumpYourSubtypeEot { sub: "Dragon", power: 1, toughness: 0 }]);
             },
         ),
@@ -2983,6 +3010,252 @@ pub fn script(name: &str) -> Option<Script> {
                     Effect::AdditionalCombatAfterThisPhase,
                 ];
                 on(d, When::AttacksFirstTimeEachTurn, vec![], extra);
+            },
+        ),
+        // Night round 2: Chulane, Kynaios and Tiro, Muldrotha.
+        "Time Warp" => s(&["Target player takes an extra turn after this one."], |d, _| {
+            spell(d, vec![Filter::PLAYER], vec![Effect::ExtraTurnFor(0)]);
+        }),
+        "Blossoming Defense" => s(
+            &["Target creature you control gets +2/+2 and gains hexproof until end of turn."],
+            |d, _| {
+                let fx = vec![
+                    Effect::Pump { slot: 0, power: 2, toughness: 2 },
+                    Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF },
+                ];
+                spell(d, vec![YOUR_CREATURE], fx);
+            },
+        ),
+        "Wargate" => s(
+            &["Search your library for a permanent card with mana value X or less, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                let to = SearchTo::Battlefield { tapped: false };
+                spell(d, vec![], vec![search(SearchFor::PermanentMvAtMostX, to)]);
+            },
+        ),
+        "Woodland Bellower" => s(
+            &["When this creature enters, you may search your library for a nonlegendary green creature card with mana value 3 or less, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                // "You may": the search can find nothing.
+                let to = SearchTo::Battlefield { tapped: false };
+                let what = SearchFor::NonlegendaryColoredCreatureMvAtMost(Color::Green as u8, 3);
+                on(d, When::Enters, vec![], vec![search(what, to)]);
+            },
+        ),
+        "Planar Bridge" => s(
+            &["{8}, {T}: Search your library for a permanent card, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                let to = SearchTo::Battlefield { tapped: false };
+                activated(d, "{8}", true, vec![], vec![search(SearchFor::Permanent, to)]);
+            },
+        ),
+        "Asceticism" => s(
+            &["Creatures you control have hexproof.", "{1}{G}: Regenerate target creature."],
+            |d, _| {
+                static_on(d, Scope::YourCreatures, false, Keywords::HEXPROOF);
+                activated(d, "{1}{G}", false, vec![CREATURE], vec![Effect::Regenerate(0)]);
+            },
+        ),
+        "Moon-Vigil Adherents" => s(
+            &["This creature gets +1/+1 for each creature you control and each creature card in your graveyard."],
+            |d, _| {
+                d.pt_per_graveyard_creature = true;
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+                st.scale = Some(Scale::PerCreatureYouControl);
+            },
+        ),
+        "Terastodon" => s(
+            &["When this creature enters, you may destroy up to three target noncreature permanents. For each permanent put into a graveyard this way, its controller creates a 3/3 green Elephant creature token."],
+            |d, t| {
+                let f = Filter { noncreature: true, ..PERMANENT };
+                let fx = (0..3).map(|slot| Effect::DestroyControllerCreatesToken { slot, def: t.elephant_3 }).collect();
+                // "You may ... up to three": zero targets is the decline.
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![f, f, f], fx) });
+            },
+        ),
+        "Intruder Alarm" => s(
+            &["Creatures don't untap during their controllers' untap steps.", "Whenever a creature enters, untap all creatures."],
+            |d, _| {
+                d.creatures_dont_untap = true;
+                // "A creature" (either player's; Intruder Alarm isn't one, so "another" leaves none out).
+                on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::UntapAllCreatures]);
+                on(d, When::CreatureOpponentControlsEnters, vec![], vec![Effect::UntapAllCreatures]);
+            },
+        ),
+        "Blatant Thievery" => s(
+            &["For each opponent, gain control of target permanent that player controls."],
+            |d, _| {
+                // One opponent: one target. Control for as long as it stays (no subtypes added).
+                let f = Filter { controller: Controller::Opponent, ..PERMANENT };
+                spell(d, vec![f], vec![Effect::GainControlBecomesSubtypes(0, &[])]);
+            },
+        ),
+        "Treachery" => s(
+            &["Enchant creature", "When this Aura enters, untap up to five lands.", "You control enchanted creature."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.controls_enchanted = true;
+                on(d, When::Enters, vec![], vec![Effect::UntapLandsUpToChosen(5)]);
+            },
+        ),
+        "Brought Back" => s(
+            &["Choose up to two target permanent cards in your graveyard that were put there from the battlefield this turn. Return them to the battlefield tapped."],
+            |d, _| {
+                let f = Filter { permanent_cards: true, from_battlefield_this_turn: true, ..graveyard_cards(false, Controller::You) };
+                d.spell = Some(up_to(vec![f, f], vec![Effect::ReanimateTapped(0), Effect::ReanimateTapped(1)]));
+            },
+        ),
+        "Eclipsed Elf" => s(
+            &["When this creature enters, look at the top four cards of your library. You may reveal an Elf, Swamp, or Forest card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let look = Effect::LookAtTop {
+                    n: 4,
+                    pick: Pick::SubtypesAny(&["Elf", "Swamp", "Forest"]),
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::BottomRandom,
+                };
+                on(d, When::Enters, vec![], vec![look]);
+            },
+        ),
+        "Stalactite Dagger" => s(
+            &[
+                "When this Equipment enters, create a 1/1 colorless Shapeshifter creature token with changeling.",
+                "Equipped creature gets +1/+1 and is all creature types.",
+                "Equip {2}",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.shapeshifter_changeling_1, n: 1 }]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.attached_all_creature_types = true;
+                equip(d, "{2}");
+            },
+        ),
+        "Tam, Mindful First-Year" => s(
+            &["Each other creature you control has hexproof from each of its colors.", "{T}: Target creature you control becomes all colors until end of turn."],
+            |d, _| {
+                d.others_hexproof_from_own_colors = true;
+                activated(d, "", true, vec![YOUR_CREATURE], vec![Effect::BecomeAllColorsEot(0)]);
+            },
+        ),
+        "Enter the Infinite" => s(
+            &["Draw cards equal to the number of cards in your library, then put a card from your hand on top of your library. You have no maximum hand size until your next turn."],
+            |d, _| spell(d, vec![], vec![Effect::EnterTheInfinite]),
+        ),
+        "Bloodline Bidding" => s(
+            &["Convoke", "Choose a creature type. Return all creature cards of the chosen type from your graveyard to the battlefield."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                spell(d, vec![], vec![Effect::ReanimateAllOfChosenType]);
+            },
+        ),
+        "Spry and Mighty" => s(
+            &["Choose exactly two creatures you control. You draw X cards and the chosen creatures get +X/+X and gain trample until end of turn, where X is the difference between the chosen creatures' powers."],
+            |d, _| spell(d, vec![], vec![Effect::SpryAndMighty]),
+        ),
+        "Trystan's Command" => s(
+            &[
+                "Choose two —",
+                "• Create a token that's a copy of target Elf you control.",
+                "• Return one or two target permanent cards from your graveyard to your hand.",
+                "• Destroy target creature or enchantment.",
+                "• Creatures target player controls get +3/+3 until end of turn. Untap them.",
+            ],
+            |d, _| {
+                // The two modes chosen, as one mode for each pair (CR 700.2). The "one or two" cards
+                // come last, so the second one is optional. "Target Elf": any Elf permanent.
+                let elf = Filter { subtypes_any: &["Elf"], controller: Controller::You, ..PERMANENT };
+                let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+                let ench = Filter { enchantments: true, ..Filter::CREATURE };
+                let part = |m: usize, at: u8| -> (Vec<Filter>, Vec<Effect>) {
+                    match m {
+                        0 => (vec![elf], vec![Effect::TokenCopyOfSlot { slot: at, subtype: Some("Elf"), nonlegendary: false }]),
+                        1 => (vec![card, card], vec![Effect::Bounce(at), Effect::Bounce(at + 1)]),
+                        2 => (vec![ench], vec![Effect::Destroy(at)]),
+                        _ => (vec![Filter::PLAYER], vec![Effect::PumpUntapPlayersCreatures { slot: at, n: 3 }]),
+                    }
+                };
+                let mut pairs = Vec::new();
+                for (a, b) in [(0, 1), (0, 2), (0, 3), (2, 1), (3, 1), (2, 3)] {
+                    let (mut targets, mut effects) = part(a, 0);
+                    let (t2, e2) = part(b, targets.len() as u8);
+                    targets.extend(t2);
+                    effects.extend(e2);
+                    let n = targets.len();
+                    let mut ability = Ability::new(targets, effects);
+                    if b == 1 {
+                        ability.min_targets = Some(n - 1);
+                    }
+                    pairs.push(ability);
+                }
+                modes(d, pairs);
+            },
+        ),
+        "Semester's End" => s(
+            &["Exile any number of target creatures and/or planeswalkers you control. At the beginning of the next end step, return each of them to the battlefield under its owner's control. Each of them enters with an additional +1/+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker."],
+            |d, _| {
+                // "Any number": up to eight targets (see docs/engine/QUESTIONS.md).
+                let yours = Filter { controller: Controller::You, ..CREATURE_OR_PLANESWALKER };
+                d.spell = Some(up_to(vec![yours; 8], (0..8).map(Effect::ExileReturnNextEndStepWithCounter).collect()));
+            },
+        ),
+        "Venser, the Sojourner" => s(
+            &[
+                "+2: Exile target permanent you own. Return it to the battlefield under your control at the beginning of the next end step.",
+                "−1: Creatures can't be blocked this turn.",
+                "−8: You get an emblem with \"Whenever you cast a spell, exile target permanent.\"",
+            ],
+            |d, _| {
+                // Trigger 0 belongs to the emblem. "A permanent you own": one you control (a
+                // simplification: your permanents an opponent controls aren't offered).
+                let n = d.triggers.len();
+                on(d, When::Never, vec![PERMANENT], vec![Effect::Exile(0)]);
+                let yours = Filter { controller: Controller::You, ..PERMANENT };
+                loyalty(d, 2, Ability::new(vec![yours], vec![Effect::Exile(0), Effect::ReturnSlotAtNextEndStep(0)]));
+                loyalty(d, -1, Ability::new(vec![], vec![Effect::CreaturesUnblockableThisTurn]));
+                let emblem = Effect::Emblem(EmblemKind::Triggered { when: When::YouCast, trigger: n });
+                loyalty(d, -8, Ability::new(vec![], vec![emblem]));
+            },
+        ),
+        "Abdel Adrian, Gorion's Ward" => s(
+            &[
+                "When Abdel Adrian enters, exile any number of other nonland permanents you control until Abdel Adrian leaves the battlefield. Create a 1/1 white Soldier creature token for each permanent exiled this way.",
+                "Choose a Background",
+            ],
+            |d, t| {
+                // Choose a Background is a deck-building rule (`commander_deck_problems_for`).
+                on(d, When::Enters, vec![], vec![Effect::ExileYoursUntilLeavesTokenEach(t.soldier)]);
+            },
+        ),
+        "Omni-Changeling" => s(
+            &[
+                "Changeling",
+                "Convoke",
+                "You may have this creature enter as a copy of any creature on the battlefield, except it has changeling.",
+            ],
+            |d, _| {
+                d.changeling = true;
+                d.mana_ext.convoke = true;
+                d.enter_as_copy = true;
+                d.copy_adds_changeling = true;
+            },
+        ),
+        "Dawn-Blessed Pennant" => s(
+            &[
+                "As this artifact enters, choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or Treefolk.",
+                "Whenever a permanent you control of the chosen type enters, you gain 1 life.",
+                "{2}, {T}, Sacrifice this artifact: Return target card of the chosen type from your graveyard to your hand.",
+            ],
+            |d, _| {
+                d.choose_creature_type = true;
+                d.creature_type_choices = &["Elemental", "Elf", "Faerie", "Giant", "Goblin", "Kithkin", "Merfolk", "Treefolk"];
+                on(d, When::PermanentYouControlOfChosenTypeEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+                let card = Filter { of_source_chosen_type: true, ..graveyard_cards(false, Controller::You) };
+                let n = activated(d, "{2}", true, vec![card], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_self = true;
             },
         ),
         _ => None,
@@ -3366,4 +3639,36 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Fracturing Gust",
     "Iroas, God of Victory",
     "Citadel Siege",
+    // Core theme d3, batch 59
+    "Death Cloud",
+    "Liliana of the Dark Realms",
+    "Sudden Spoiling",
+    // Night round 2, batch 61
+    "Time Warp",
+    "Blossoming Defense",
+    "Wargate",
+    "Woodland Bellower",
+    "Planar Bridge",
+    "Asceticism",
+    "Moon-Vigil Adherents",
+    // Night round 2, batch 62
+    "Terastodon",
+    "Intruder Alarm",
+    "Blatant Thievery",
+    "Treachery",
+    "Brought Back",
+    "Eclipsed Elf",
+    "Stalactite Dagger",
+    "Tam, Mindful First-Year",
+    // Night round 2, batch 63
+    "Enter the Infinite",
+    "Bloodline Bidding",
+    "Spry and Mighty",
+    "Trystan's Command",
+    "Semester's End",
+    "Venser, the Sojourner",
+    // Night round 2, batch 64
+    "Abdel Adrian, Gorion's Ward",
+    "Omni-Changeling",
+    "Dawn-Blessed Pennant",
 ];

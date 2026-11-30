@@ -1290,6 +1290,23 @@ pub struct CardDef {
     /// "Prevent all damage that would be dealt to attacking creatures you control." (Iroas, God of
     /// Victory), in `Game::prevent_damage_replacements`.
     pub prevents_damage_to_your_attackers: bool,
+    /// "Creatures don't untap during their controllers' untap steps." (Intruder Alarm), in
+    /// `Game::enchanted_doesnt_untap`.
+    pub creatures_dont_untap: bool,
+    /// An Aura's "You control enchanted creature." (Treachery): its controller controls the
+    /// creature while it stays attached (`Game::aura_control`, then `Game::control_while`).
+    pub controls_enchanted: bool,
+    /// An Equipment's "Equipped creature ... is all creature types." (Stalactite Dagger), in
+    /// `Game::maskwood_every_type`.
+    pub attached_all_creature_types: bool,
+    /// "Each other creature you control has hexproof from each of its colors." (Tam, Mindful
+    /// First-Year), in `Game::hexproof_from_colors_blocks`.
+    pub others_hexproof_from_own_colors: bool,
+    /// With `enter_as_copy`: "except it has changeling" (Omni-Changeling), as
+    /// `Object::copy_changeling`.
+    pub copy_adds_changeling: bool,
+    /// With `choose_creature_type`: the only types it may name (Dawn-Blessed Pennant); empty: any.
+    pub creature_type_choices: &'static [&'static str],
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2092,6 +2109,12 @@ impl CardDef {
             station_creature_at: 0,
             attached_type_protection: 0,
             prevents_damage_to_your_attackers: false,
+            creatures_dont_untap: false,
+            controls_enchanted: false,
+            attached_all_creature_types: false,
+            others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 
@@ -2418,6 +2441,12 @@ impl CardDef {
             station_creature_at: 0,
             attached_type_protection: 0,
             prevents_damage_to_your_attackers: false,
+            creatures_dont_untap: false,
+            controls_enchanted: false,
+            attached_all_creature_types: false,
+            others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 
@@ -2744,6 +2773,12 @@ impl CardDef {
             station_creature_at: 0,
             attached_type_protection: 0,
             prevents_damage_to_your_attackers: false,
+            creatures_dont_untap: false,
+            controls_enchanted: false,
+            attached_all_creature_types: false,
+            others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 }

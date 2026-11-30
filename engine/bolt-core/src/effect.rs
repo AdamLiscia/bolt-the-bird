@@ -166,6 +166,11 @@ pub struct Filter {
     /// Permanents the ability's controller owns, whoever controls them (Sword of Hearth and Home:
     /// "target creature you own").
     pub owned_by_you: bool,
+    /// Graveyard cards put there from the battlefield this turn (Brought Back).
+    pub from_battlefield_this_turn: bool,
+    /// Cards or permanents of the source's chosen creature type (`Object::chosen_type`, else as it
+    /// last left: Dawn-Blessed Pennant).
+    pub of_source_chosen_type: bool,
 }
 
 impl Filter {
@@ -242,6 +247,8 @@ impl Filter {
         enchantment_cards: false,
         targets_your_permanent: false,
         owned_by_you: false,
+        from_battlefield_this_turn: false,
+        of_source_chosen_type: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -1418,9 +1425,6 @@ pub enum Effect {
     /// Soulbond, as another creature enters: pair the source with the creature in `slot`, if both
     /// are unpaired.
     SoulbondPairWith(u8),
-    /// Untap up to `n` lands you control (Frantic Search): tapped ones, those making the most colors
-    /// first.
-    UntapLandsUpTo(u8),
     /// "You may put a land card from your hand onto the battlefield tapped." (Zimone, Quandrix
     /// Prodigy)
     MayPutLandFromHandTapped,
@@ -3650,6 +3654,20 @@ pub enum Effect {
         power: i32,
         toughness: i32,
     },
+    /// The creature in `slot` gets +X/+X or -X/-X until end of turn, X the number of permanents you
+    /// control with this subtype as it resolves (Liliana of the Dark Realms: Swamps). The
+    /// controller chooses on resolution (`Decision::PumpOrShrink`).
+    PumpOrShrinkPerYourSubtype {
+        slot: u8,
+        sub: &'static str,
+    },
+    /// Until end of turn, creatures the player in `slot` controls lose all abilities and have base
+    /// power and toughness `power`/`toughness` (Sudden Spoiling: 0/2), in the type-changing store.
+    PlayersCreaturesLoseAbilitiesBaseEot {
+        slot: u8,
+        power: i32,
+        toughness: i32,
+    },
     /// Until end of turn, the creature in `slot` has the source's trigger number `trigger`, a
     /// "Whenever this creature attacks" trigger, fired for it (Flayer of Loyalties: annihilator 2).
     GrantAttackTrigger {
@@ -3683,6 +3701,50 @@ pub enum Effect {
     /// (`Decision::CopyOneFromGraveyardBatch`) among the batch's creatures that entered or were
     /// cast from a graveyard and are still on the battlefield (`Game::token_batch`).
     TokenCopyOfOneFromGraveyardBatch,
+    /// Death Cloud: each player loses X life, discards X cards, sacrifices X creatures, then X
+    /// lands (X the spell's), queued as those effects, you first in each.
+    DeathCloud,
+    /// `who` sacrifices `n` lands of their choice, as `Decision::SacrificeLands`.
+    SacrificeLandsBy(Who, u8),
+    /// Destroy the permanent in `slot`; if it's put into a graveyard this way, its controller creates
+    /// a `def` token (Terastodon: a 3/3 green Elephant).
+    DestroyControllerCreatesToken {
+        slot: u8,
+        def: usize,
+    },
+    /// Return the card in `slot` from a graveyard to the battlefield tapped under your control
+    /// (Brought Back).
+    ReanimateTapped(u8),
+    /// The permanent in `slot` becomes all colors until end of turn (Tam, Mindful First-Year).
+    BecomeAllColorsEot(u8),
+    /// Untap up to `n` lands you control, the player picking each (`Decision::UntapLandsUpTo`;
+    /// Treachery: 5; Frantic Search: 3).
+    UntapLandsUpToChosen(u8),
+    /// Enter the Infinite: draw cards equal to the number in your library, then put a card from
+    /// your hand on top (`Decision::HandToTop`); no maximum hand size this turn
+    /// (`Game::no_max_hand_turn`).
+    EnterTheInfinite,
+    /// "Choose a creature type. Return all creature cards of the chosen type from your graveyard to
+    /// the battlefield." (Bloodline Bidding), as `Decision::ReanimateAllOfType`.
+    ReanimateAllOfChosenType,
+    /// Spry and Mighty: choose exactly two creatures you control (`Decision::ChooseTwoCreatures`);
+    /// draw X, and they get +X/+X and trample until end of turn, X the difference in their powers.
+    SpryAndMighty,
+    /// Creatures the player in `slot` controls get +`n`/+`n` until end of turn; untap them
+    /// (Trystan's Command: 3).
+    PumpUntapPlayersCreatures {
+        slot: u8,
+        n: i32,
+    },
+    /// Exile the permanent in `slot`; it returns under its owner's control at the beginning of the
+    /// next end step with an additional +1/+1 or loyalty counter (Semester's End).
+    ExileReturnNextEndStepWithCounter(u8),
+    /// Creatures can't be blocked this turn (Venser, the Sojourner's -1).
+    CreaturesUnblockableThisTurn,
+    /// Abdel Adrian: exile any number of other nonland permanents you control until the source
+    /// leaves the battlefield (`Decision::ExileYoursUntilLeaves`), then create a `def` token for
+    /// each one exiled.
+    ExileYoursUntilLeavesTokenEach(usize),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3777,6 +3839,15 @@ pub enum SearchFor {
     AnySubtype(&'static [&'static str]),
     /// An Aura or Equipment card (Open the Armory).
     AuraOrEquipment,
+    /// A permanent card with mana value X or less (Wargate); resolved to `PermanentMvAtMost`.
+    PermanentMvAtMostX,
+    /// A permanent card with mana value at most this.
+    PermanentMvAtMost(u32),
+    /// A permanent card (Planar Bridge).
+    Permanent,
+    /// A nonlegendary creature card of this color (WUBRG index) with mana value at most this
+    /// (Woodland Bellower: green, 3).
+    NonlegendaryColoredCreatureMvAtMost(u8, u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3874,6 +3945,9 @@ pub enum Scope {
     YourCreatureTokens,
     /// All creatures of the source's chosen color, anyone's (Gauntlet of Power).
     CreaturesOfChosenColor,
+    /// Other permanents you control with this subtype, any card type (Scion of Oona: "Other
+    /// Faeries you control have shroud").
+    OtherYourSubtypePermanents(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -4025,6 +4099,9 @@ pub enum EmblemKind {
     /// (written with `When::Never`), for its owner's spells of `color` (a `Color` index; Chandra,
     /// Dressed to Kill: red). The trigger's `extra` is that spell.
     OnYourColorSpellCast { color: usize, trigger: usize },
+    /// "Swamps you control have '{T}: Add {B}{B}{B}{B}.'" (Liliana of the Dark Realms): each Swamp
+    /// you control adds {B}{B}{B} more as it taps for mana.
+    SwampsAddFourBlack,
 }
 
 /// Which looked-at card may be picked.
@@ -4054,6 +4131,9 @@ pub enum Pick {
     NoncreatureNonland,
     /// A non-Human creature card with mana value at most this (Invasion of Ikoria).
     NonHumanCreatureManaValueAtMost(u32),
+    /// A card with any of these subtypes; changeling counts for creature types (Eclipsed Elf: an
+    /// Elf, Swamp, or Forest card).
+    SubtypesAny(&'static [&'static str]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4979,6 +5059,12 @@ pub enum When {
     /// like the token batches, with only the creatures from a graveyard (`Object::graveyard_origin`)
     /// in the batch (`Game::token_batch`); a batch with none doesn't trigger.
     OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn,
+    /// "Whenever a permanent you control of the chosen type enters" (the source's
+    /// `Object::chosen_type`; Dawn-Blessed Pennant), from `Game::chosen_type_permanent_entered`.
+    PermanentYouControlOfChosenTypeEnters,
+    /// "Whenever another nontoken [subtype] you control enters": any permanent with the subtype,
+    /// creature or not (Lathliss, Dragon Queen), from `Game::nontoken_subtype_entered`.
+    AnotherNontokenPermanentYouControlEntersWithSubtype(&'static str),
 }
 
 #[derive(Clone, Debug, PartialEq)]

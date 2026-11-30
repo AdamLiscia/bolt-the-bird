@@ -674,3 +674,36 @@ def test_azra_oddsmaker_chooses_a_creature(monkeypatch):
 def test_twilight_diviner_copies_one_from_a_graveyard():
     dec = {"kind": "CopyOneFromGraveyardBatch", "cards": [[4, 1], [5, 1]]}
     assert sv._decision_label(dec, "Pick", 0, "Savannah Lions") == "Create a token copy of Savannah Lions"
+
+
+def test_liliana_of_the_dark_realms_minus_three_chooses_on_resolution():
+    dec = {"kind": "PumpOrShrink", "card": [7, 1], "n": 6}
+    assert label(dec, "Mode", 0) == "Thriving Heath gets +6/+6 until end of turn"
+    assert label(dec, "Mode", 1) == "Thriving Heath gets \u22126/\u22126 until end of turn"
+
+
+def test_liliana_emblem_swamp_mana_label():
+    assert sv._label("TapForMana", ["Swamp"], (), 0, (3, 6, -1)) == "Tap Swamp for {B}{B}{B}{B}"
+    assert sv._label("TapForMana", ["Swamp"], (), 0, (3, 2, -1)) == "Tap Swamp for {B}"
+
+
+def test_treachery_untaps_lands_the_player_picks():
+    dec = {"kind": "UntapLandsUpTo", "left": 5}
+    assert sv._decision_label(dec, "Pick", 0, "Island") == "Untap Island"
+    assert sv._decision_label(dec, "No", 0, "") == "Untap no more lands"
+
+
+def test_bloodline_bidding_names_the_type():
+    dec = {"kind": "ReanimateAllOfType", "options": ["Dragon", "Elf"]}
+    assert label(dec, "Mode", 1) == "Return all Elf creature cards from your graveyard"
+
+
+def test_spry_and_mighty_chooses_two_creatures():
+    dec = {"kind": "ChooseTwoCreatures", "first": None}
+    assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Choose (Spry and Mighty): Llanowar Elves"
+
+
+def test_abdel_adrian_exiles_permanents_the_player_picks():
+    dec = {"kind": "ExileYoursUntilLeaves", "picked": []}
+    assert sv._decision_label(dec, "Pick", 0, "Sol Ring") == "Exile (until it leaves the battlefield): Sol Ring"
+    assert sv._decision_label(dec, "No", 0, "") == "Exile no more permanents"

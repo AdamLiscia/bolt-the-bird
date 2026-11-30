@@ -4,6 +4,22 @@
 use super::*;
 
 impl Game {
+    /// `p` has Liliana of the Dark Realms' emblem ("Swamps you control have '{T}: Add
+    /// {B}{B}{B}{B}.'").
+    pub(crate) fn liliana_emblem(&self, p: PlayerId) -> bool {
+        self.emblems
+            .iter()
+            .any(|e| e.0 == p && e.1 == EmblemKind::SwampsAddFourBlack)
+    }
+
+    /// `id` is a Swamp `p` controls with the emblem's "{T}: Add {B}{B}{B}{B}" (`TapForMana` code 6).
+    pub(crate) fn liliana_swamp(&self, p: PlayerId, id: ObjId) -> bool {
+        self.obj(id).controller == p
+            && self.types_of(id).land
+            && self.has_subtype(id, "Swamp")
+            && self.liliana_emblem(p)
+    }
+
     /// Station (CR 702.184): `id` is a Spacecraft on the battlefield with at least its
     /// `CardDef::station_creature_at` charge counters, so it's an artifact creature.
     pub(super) fn station_is_creature(&self, id: ObjId) -> bool {
@@ -720,5 +736,257 @@ impl Game {
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).prevents_damage_to_your_attackers && !self.lost_abilities(x))
+    }
+
+    /// Sudden Spoiling: the creatures `q` controls now lose all abilities and have base power and
+    /// toughness `p`/`t` until end of turn (CR 611.2c: the set is fixed as it resolves).
+    pub(super) fn creatures_lose_abilities_base_eot(&mut self, q: PlayerId, p: i32, t: i32) {
+        let turn = self.turn;
+        for id in self.creatures(q).collect::<Vec<_>>() {
+            let change = TypeChange {
+                turn,
+                base_pt: Some((p, t)),
+                lose_abilities: true,
+                ..TypeChange::default()
+            };
+            self.add_type_change(id, change);
+        }
+    }
+
+    /// Intruder Alarm: `id` is a creature and some permanent says "Creatures don't untap during
+    /// their controllers' untap steps."
+    pub(super) fn intruder_alarmed(&self, id: ObjId) -> bool {
+        self.types_of(id).creature
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).creatures_dont_untap && !self.lost_abilities(x))
+    }
+
+    /// Stalactite Dagger: an Equipment attached to `id` makes it all creature types.
+    pub(super) fn dagger_every_type(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield
+            && self.battlefield.iter().any(|&e| {
+                self.obj(e).attached_to == Some((id, o.zcc))
+                    && self.def_of(e).attached_all_creature_types
+                    && !self.lost_abilities(e)
+            })
+    }
+
+    /// Tam, Mindful First-Year: `x` (a creature) has hexproof from each of its colors while its
+    /// controller controls another Tam; `colors` are the opposing source's.
+    pub(super) fn tam_hexproof_blocks(&self, x: ObjId, colors: [bool; 5]) -> bool {
+        let o = self.obj(x);
+        if o.zone != Zone::Battlefield || !self.types_of(x).creature {
+            return false;
+        }
+        let own = self.colors_of(x);
+        (0..5).any(|k| own[k] && colors[k])
+            && self
+                .permanents(o.controller)
+                .any(|t| t != x && self.def_of(t).others_hexproof_from_own_colors && !self.lost_abilities(t))
+    }
+
+    /// Treachery: each Aura with "You control enchanted creature." gives its controller control of
+    /// the creature, kept in `control_while` (which hands it back once the Aura leaves).
+    pub(super) fn aura_control(&mut self) {
+        let auras: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&a| self.def_of(a).controls_enchanted && !self.lost_abilities(a))
+            .collect();
+        for a in auras {
+            let Some((id, zcc)) = self.obj(a).attached_to else {
+                continue;
+            };
+            let p = self.obj(a).controller;
+            let o = self.obj(id);
+            if o.zcc != zcc || o.zone != Zone::Battlefield || o.controller == p {
+                continue;
+            }
+            let entry = (id, zcc, a, self.obj(a).zcc, p, o.controller);
+            self.control_while.push(entry);
+            let turn = self.turn;
+            let o = self.obj_mut(id);
+            o.controller = p;
+            o.since_turn = turn; // CR 302.6
+        }
+    }
+
+    /// Whether `id` (controlled by `p`) has a granted Forest's "{T}: Add {G}": a land under
+    /// Yavimaya, or a permanent of a subtype that `p`'s Ashaya makes tap for green.
+    pub(super) fn forest_granted(&self, p: PlayerId, id: ObjId) -> bool {
+        (self.types_of(id).land
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lands_are_forests && !self.lost_abilities(x)))
+            || self.permanents(p).any(|x| {
+                !self.lost_abilities(x)
+                    && self
+                        .def_of(x)
+                        .your_subtypes_tap_for_green
+                        .iter()
+                        .any(|s| self.has_subtype(id, s))
+            })
+    }
+
+    /// Tapped lands `p` controls.
+    pub(super) fn tapped_lands(&self, p: PlayerId) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&l| self.types_of(l).land && self.obj(l).tapped)
+            .collect()
+    }
+
+    /// Asks `p` to untap up to `n` more lands (`Decision::UntapLandsUpTo`), if any is tapped.
+    pub(super) fn ask_untap_lands(&mut self, p: PlayerId, n: u8) {
+        if n > 0 && !self.tapped_lands(p).is_empty() {
+            self.ask(p, Decision::UntapLandsUpTo { left: n });
+        }
+    }
+
+    /// Bloodline Bidding: all creature cards of type `t` in `p`'s graveyard onto the battlefield.
+    pub(super) fn reanimate_all_of_type(&mut self, p: PlayerId, t: &str) {
+        let cards: Vec<ObjId> = self.players[p]
+            .graveyard
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).types.creature && self.has_subtype(c, t))
+            .collect();
+        for c in cards {
+            self.move_to(c, Zone::Battlefield);
+            self.obj_mut(c).controller = p;
+        }
+    }
+
+    /// Spry and Mighty with `a` and `b` chosen: draw X; both get +X/+X and trample until end of turn.
+    pub(super) fn spry_and_mighty(&mut self, p: PlayerId, a: ObjId, b: ObjId) {
+        let x = (self.power(a) - self.power(b)).abs();
+        for _ in 0..x {
+            self.draw(p);
+        }
+        for c in [a, b] {
+            if self.obj(c).zone == Zone::Battlefield {
+                let zcc = self.obj(c).zcc;
+                self.until_eot.push(Modifier {
+                    obj: c,
+                    zcc,
+                    power: x,
+                    toughness: x,
+                    keywords: Keywords::TRAMPLE,
+                    dies: None,
+                });
+            }
+        }
+    }
+
+    /// Semester's End's returns, at the beginning of the end step: under their owners' control,
+    /// with an additional +1/+1 counter (creatures) or loyalty counter (planeswalkers).
+    pub(super) fn semesters_end_returns(&mut self) {
+        for (c, zcc) in std::mem::take(&mut self.delayed_returns_plus_counter) {
+            let o = self.obj(c);
+            if o.zcc != zcc || o.zone != Zone::Exile {
+                continue;
+            }
+            self.move_to(c, Zone::Battlefield);
+            let o = self.obj_mut(c);
+            o.controller = o.owner;
+            if self.types_of(c).planeswalker {
+                self.obj_mut(c).loyalty += 1;
+            }
+            if self.types_of(c).creature {
+                self.add_counters(c, 1);
+            }
+        }
+    }
+
+    /// Dawn-Blessed Pennant: `id` entered; each permanent its controller controls whose chosen type
+    /// `id` has triggers its "whenever a permanent you control of the chosen type enters".
+    pub(super) fn chosen_type_permanent_entered(&mut self, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield {
+            return;
+        }
+        let controller = self.obj(id).controller;
+        for any in self.permanents(controller).collect::<Vec<_>>() {
+            let Some(t) = self.obj(any).chosen_type.clone() else {
+                continue;
+            };
+            if self.lost_abilities(any) || !self.has_subtype(id, &t) {
+                continue;
+            }
+            let ns: Vec<usize> = (0..self.def_of(any).triggers.len())
+                .filter(|&n| self.def_of(any).triggers[n].when == When::PermanentYouControlOfChosenTypeEnters)
+                .collect();
+            for n in ns {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(any, controller)
+                });
+            }
+        }
+    }
+
+    /// The answers a decision would offer `p` (used to skip an empty one).
+    pub(super) fn decision_answers_of(&mut self, p: PlayerId, d: &Decision) -> Vec<Action> {
+        let saved = self.decision.replace(d.clone());
+        let v = self.decision_answers(p);
+        self.decision = saved;
+        v.into_iter().filter(|a| *a != Action::No).collect()
+    }
+
+    /// Abdel Adrian's choice made: exile the picked permanents until `source` leaves, then a token
+    /// for each one exiled.
+    pub(super) fn exile_until_leaves_tokens(
+        &mut self,
+        p: PlayerId,
+        source: ObjId,
+        def: usize,
+        picked: Vec<ObjId>,
+    ) {
+        let mut n = 0;
+        for x in picked {
+            if self.obj(source).zone != Zone::Battlefield || self.obj(x).zone != Zone::Battlefield {
+                continue;
+            }
+            self.move_to(x, Zone::Exile);
+            if self.obj(x).zone == Zone::Exile {
+                self.links.push((source, self.obj(source).zcc, x));
+            }
+            n += 1; // a token exiled this way counts too (it ceases to exist afterwards)
+        }
+        for _ in 0..n {
+            self.create_token(p, def);
+        }
+    }
+
+    /// Lathliss: nontoken `id` entered; other permanents its controller controls with "whenever
+    /// another nontoken [subtype] you control enters" trigger if `id` has that subtype.
+    pub(super) fn nontoken_subtype_entered(&mut self, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield || self.is_token(id) {
+            return;
+        }
+        let controller = self.obj(id).controller;
+        for any in self
+            .permanents(controller)
+            .filter(|&x| x != id)
+            .collect::<Vec<_>>()
+        {
+            let ns: Vec<usize> = (0..self.def_of(any).triggers.len())
+                .filter(|&n| match self.def_of(any).triggers[n].when {
+                    When::AnotherNontokenPermanentYouControlEntersWithSubtype(sub) => {
+                        self.has_subtype(id, sub)
+                    }
+                    _ => false,
+                })
+                .collect();
+            for n in ns {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(any, controller)
+                });
+            }
+        }
     }
 }

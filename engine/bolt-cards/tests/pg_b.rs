@@ -1354,19 +1354,99 @@ fn eternal_witness_returns_a_card_and_frantic_search_untaps_three_lands() {
     let search = hand(&mut g, 0, "Frantic Search");
     let a = hand(&mut g, 0, "Savannah Lions");
     let b = hand(&mut g, 0, "Savannah Lions");
-    play(
+    act(&mut g, Action::Cast(search));
+    let lands = tapped_lands(&g);
+    assert_eq!(lands.len(), 3);
+    resolve_all(
         &mut g,
-        search,
-        false,
-        &[],
-        &[Action::Discard(a), Action::Discard(b)],
+        &[
+            Action::Discard(a),
+            Action::Discard(b),
+            Action::Pick(lands[0]),
+            Action::Pick(lands[1]),
+            Action::Pick(lands[2]),
+        ],
     );
     assert_eq!(g.obj(a).zone, Zone::Graveyard);
-    let tapped = g
-        .permanents(0)
+    assert!(tapped_lands(&g).is_empty(), "all three lands untapped");
+}
+
+fn tapped_lands(g: &Game) -> Vec<ObjId> {
+    g.permanents(0)
         .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
-        .count();
-    assert_eq!(tapped, 0, "all three lands untapped");
+        .collect()
+}
+
+#[test]
+fn frantic_search_untaps_only_the_lands_the_player_picks() {
+    // Six Islands, four of them tapped; the player picks two (fewer than three) and stops.
+    let mut g = game(&["Island"; 6]);
+    let search = hand(&mut g, 0, "Frantic Search");
+    let a = hand(&mut g, 0, "Savannah Lions");
+    let b = hand(&mut g, 0, "Savannah Lions");
+    act(&mut g, Action::Cast(search)); // taps three Islands
+    let extra = g
+        .permanents(0)
+        .find(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .unwrap();
+    g.objects[extra.0 as usize].tapped = true;
+    let lands = tapped_lands(&g);
+    assert_eq!(lands.len(), 4);
+    act(&mut g, Action::PassPriority);
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Discard(a));
+    act(&mut g, Action::Discard(b));
+    // The player is asked; every tapped land can be picked, and stopping is allowed.
+    let legal = g.legal_actions();
+    assert!(lands.iter().all(|&l| legal.contains(&Action::Pick(l))));
+    assert!(legal.contains(&Action::No));
+    act(&mut g, Action::Pick(lands[3]));
+    assert!(!g.legal_actions().contains(&Action::Pick(lands[3])));
+    act(&mut g, Action::Pick(lands[1]));
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert!(!g.obj(lands[3]).tapped && !g.obj(lands[1]).tapped);
+    assert!(g.obj(lands[0]).tapped && g.obj(lands[2]).tapped);
+    assert_eq!(tapped_lands(&g), vec![lands[0], lands[2]]);
+
+    // Three picks is the limit: the fourth tapped land is never offered.
+    let mut g = game(&["Island"; 6]);
+    let search = hand(&mut g, 0, "Frantic Search");
+    let a = hand(&mut g, 0, "Savannah Lions");
+    let b = hand(&mut g, 0, "Savannah Lions");
+    act(&mut g, Action::Cast(search));
+    let extra = g
+        .permanents(0)
+        .find(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .unwrap();
+    g.objects[extra.0 as usize].tapped = true;
+    let lands = tapped_lands(&g);
+    resolve_all(
+        &mut g,
+        &[
+            Action::Discard(a),
+            Action::Discard(b),
+            Action::Pick(lands[0]),
+            Action::Pick(lands[2]),
+            Action::Pick(lands[3]),
+        ],
+    );
+    assert_eq!(tapped_lands(&g), vec![lands[1]]);
+
+    // No tapped lands as it resolves: nothing is asked.
+    let mut g = game(&["Island"; 3]);
+    let search = hand(&mut g, 0, "Frantic Search");
+    let a = hand(&mut g, 0, "Savannah Lions");
+    let b = hand(&mut g, 0, "Savannah Lions");
+    act(&mut g, Action::Cast(search));
+    for l in tapped_lands(&g) {
+        g.objects[l.0 as usize].tapped = false;
+    }
+    resolve_all(&mut g, &[Action::Discard(a), Action::Discard(b)]);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert!(g.items.is_empty() && !matches!(g.pending, Pending::Decide(_)));
 }
 
 #[test]
