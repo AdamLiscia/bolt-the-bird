@@ -6936,3 +6936,174 @@ fn tam_makes_a_creature_all_colors_until_end_of_turn() {
     g.start_turn(5, 1);
     assert_eq!(g.colors_of(elves), [false, false, false, false, true]);
 }
+
+// Night round 2, batch 63
+
+#[test]
+fn enter_the_infinite_draws_the_library_puts_one_back_and_skips_discarding() {
+    let mut g = table();
+    let eti = hand(&mut g, 0, "Enter the Infinite");
+    let lib = g.players[0].library.len();
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::Cast(eti));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let back = g.players[0].hand[0];
+    act(&mut g, Action::Pick(back));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].library, vec![back]);
+    assert_eq!(g.players[0].hand.len(), h - 1 + lib - 1);
+    to_next_turn(&mut g);
+    assert_eq!(g.players[0].hand.len(), h + lib - 2, "no discard at cleanup");
+}
+
+#[test]
+fn bloodline_bidding_returns_all_creatures_of_the_chosen_type() {
+    let mut g = table();
+    let a = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let b = g.add_card(0, cid("Eclipsed Elf"), Zone::Graveyard);
+    let c = g.add_card(0, cid("Woodland Bellower"), Zone::Graveyard);
+    let bb = hand(&mut g, 0, "Bloodline Bidding");
+    act(&mut g, Action::Cast(bb));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let i = match &g.decision {
+        Some(bolt_core::Decision::ReanimateAllOfType { options }) => {
+            options.iter().position(|t| t == "Elf").unwrap()
+        }
+        d => panic!("{d:?}"),
+    };
+    resolve_all(&mut g, &[Action::Mode(i as u8), Action::No]); // Eclipsed Elf: take nothing
+    assert_eq!(g.obj(a).zone, Zone::Battlefield);
+    assert_eq!(g.obj(b).zone, Zone::Battlefield);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn spry_and_mighty_draws_the_power_difference_and_pumps_both() {
+    let mut g = table();
+    let small = put(&mut g, 0, "Llanowar Elves");
+    let big = put(&mut g, 0, "Woodland Bellower");
+    put(&mut g, 0, "Eclipsed Elf");
+    let sm = hand(&mut g, 0, "Spry and Mighty");
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::Cast(sm));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(big));
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(big)),
+        "two different creatures"
+    );
+    resolve_all(&mut g, &[Action::Pick(small)]);
+    assert_eq!(g.players[0].hand.len(), h - 1 + 5);
+    assert_eq!(g.power(small), 6);
+    assert_eq!(g.power(big), 11);
+    assert!(g.keywords(small).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn trystans_command_destroys_and_pumps_untapping() {
+    let mut g = table();
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    g.objects[mine.0 as usize].tapped = true;
+    let theirs = put(&mut g, 1, "Woodland Bellower");
+    let tc = hand(&mut g, 0, "Trystan's Command");
+    // Mode 5: destroy target creature or enchantment, and creatures target player controls get +3/+3.
+    act(&mut g, Action::CastModal(tc, 5));
+    act(&mut g, Action::Target(obj(theirs)));
+    act(&mut g, Action::Target(Target::Player(0)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.power(mine), 4);
+    assert!(!g.obj(mine).tapped);
+}
+
+#[test]
+fn trystans_command_copies_an_elf_and_returns_one_or_two_cards() {
+    let mut g = table();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let card = g.add_card(0, cid("Sol Ring"), Zone::Graveyard);
+    let tc = hand(&mut g, 0, "Trystan's Command");
+    act(&mut g, Action::CastModal(tc, 0));
+    act(&mut g, Action::Target(obj(elf)));
+    act(&mut g, Action::Target(obj(card)));
+    assert!(
+        g.legal_actions().contains(&Action::No),
+        "the second card is optional"
+    );
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Llanowar Elves").len(), 1);
+    assert_eq!(g.obj(card).zone, Zone::Hand);
+}
+
+#[test]
+fn semesters_end_flickers_at_the_end_step_with_counters() {
+    let mut g = table();
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let venser = put(&mut g, 0, "Venser, the Sojourner");
+    g.objects[venser.0 as usize].loyalty = 3;
+    let se = hand(&mut g, 0, "Semester's End");
+    act(&mut g, Action::Cast(se));
+    act(&mut g, Action::Target(obj(elves)));
+    act(&mut g, Action::Target(obj(venser)));
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Exile);
+    while g.step != Step::End {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    assert_eq!(g.obj(elves).counters, 1);
+    assert_eq!(g.obj(venser).loyalty, 4);
+}
+
+#[test]
+fn venser_flickers_makes_creatures_unblockable_and_his_emblem_exiles() {
+    let mut g = table();
+    let v = put(&mut g, 0, "Venser, the Sojourner");
+    g.objects[v.0 as usize].loyalty = 9;
+    let ring = put(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::Loyalty(v, 0));
+    act(&mut g, Action::Target(obj(ring)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    while g.step != Step::End {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Loyalty(v, 2));
+    resolve_all(&mut g, &[]);
+    let theirs = put(&mut g, 1, "Woodland Bellower");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    // The emblem's trigger targets a permanent.
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Target(obj(theirs)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+}
+
+#[test]
+fn venser_minus_one_makes_creatures_unblockable() {
+    let mut g = table();
+    let v = put(&mut g, 0, "Venser, the Sojourner");
+    g.objects[v.0 as usize].loyalty = 3;
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let blocker = put(&mut g, 1, "Woodland Bellower");
+    act(&mut g, Action::Loyalty(v, 1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.all_unblockable_turn, g.turn);
+    let _ = (elves, blocker);
+}

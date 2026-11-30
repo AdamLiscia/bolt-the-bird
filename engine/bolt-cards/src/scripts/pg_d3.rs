@@ -3141,6 +3141,85 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![YOUR_CREATURE], vec![Effect::BecomeAllColorsEot(0)]);
             },
         ),
+        "Enter the Infinite" => s(
+            &["Draw cards equal to the number of cards in your library, then put a card from your hand on top of your library. You have no maximum hand size until your next turn."],
+            |d, _| spell(d, vec![], vec![Effect::EnterTheInfinite]),
+        ),
+        "Bloodline Bidding" => s(
+            &["Convoke", "Choose a creature type. Return all creature cards of the chosen type from your graveyard to the battlefield."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                spell(d, vec![], vec![Effect::ReanimateAllOfChosenType]);
+            },
+        ),
+        "Spry and Mighty" => s(
+            &["Choose exactly two creatures you control. You draw X cards and the chosen creatures get +X/+X and gain trample until end of turn, where X is the difference between the chosen creatures' powers."],
+            |d, _| spell(d, vec![], vec![Effect::SpryAndMighty]),
+        ),
+        "Trystan's Command" => s(
+            &[
+                "Choose two —",
+                "• Create a token that's a copy of target Elf you control.",
+                "• Return one or two target permanent cards from your graveyard to your hand.",
+                "• Destroy target creature or enchantment.",
+                "• Creatures target player controls get +3/+3 until end of turn. Untap them.",
+            ],
+            |d, _| {
+                // The two modes chosen, as one mode for each pair (CR 700.2). The "one or two" cards
+                // come last, so the second one is optional. "Target Elf": an Elf creature.
+                let elf = Filter { subtype: Some("Elf"), ..YOUR_CREATURE };
+                let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+                let ench = Filter { enchantments: true, ..Filter::CREATURE };
+                let part = |m: usize, at: u8| -> (Vec<Filter>, Vec<Effect>) {
+                    match m {
+                        0 => (vec![elf], vec![Effect::TokenCopyOfSlot { slot: at, subtype: Some("Elf"), nonlegendary: false }]),
+                        1 => (vec![card, card], vec![Effect::Bounce(at), Effect::Bounce(at + 1)]),
+                        2 => (vec![ench], vec![Effect::Destroy(at)]),
+                        _ => (vec![Filter::PLAYER], vec![Effect::PumpUntapPlayersCreatures { slot: at, n: 3 }]),
+                    }
+                };
+                let mut pairs = Vec::new();
+                for (a, b) in [(0, 1), (0, 2), (0, 3), (2, 1), (3, 1), (2, 3)] {
+                    let (mut targets, mut effects) = part(a, 0);
+                    let (t2, e2) = part(b, targets.len() as u8);
+                    targets.extend(t2);
+                    effects.extend(e2);
+                    let n = targets.len();
+                    let mut ability = Ability::new(targets, effects);
+                    if b == 1 {
+                        ability.min_targets = Some(n - 1);
+                    }
+                    pairs.push(ability);
+                }
+                modes(d, pairs);
+            },
+        ),
+        "Semester's End" => s(
+            &["Exile any number of target creatures and/or planeswalkers you control. At the beginning of the next end step, return each of them to the battlefield under its owner's control. Each of them enters with an additional +1/+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker."],
+            |d, _| {
+                // "Any number": up to eight targets (see docs/engine/QUESTIONS.md).
+                let yours = Filter { controller: Controller::You, ..CREATURE_OR_PLANESWALKER };
+                d.spell = Some(up_to(vec![yours; 8], (0..8).map(Effect::ExileReturnNextEndStepWithCounter).collect()));
+            },
+        ),
+        "Venser, the Sojourner" => s(
+            &[
+                "+2: Exile target permanent you own. Return it to the battlefield under your control at the beginning of the next end step.",
+                "−1: Creatures can't be blocked this turn.",
+                "−8: You get an emblem with \"Whenever you cast a spell, exile target permanent.\"",
+            ],
+            |d, _| {
+                // Trigger 0 belongs to the emblem. "A permanent you own": one you control (a
+                // simplification: your permanents an opponent controls aren't offered).
+                let n = d.triggers.len();
+                on(d, When::Never, vec![PERMANENT], vec![Effect::Exile(0)]);
+                let yours = Filter { controller: Controller::You, ..PERMANENT };
+                loyalty(d, 2, Ability::new(vec![yours], vec![Effect::Exile(0), Effect::ReturnSlotAtNextEndStep(0)]));
+                loyalty(d, -1, Ability::new(vec![], vec![Effect::CreaturesUnblockableThisTurn]));
+                let emblem = Effect::Emblem(EmblemKind::Triggered { when: When::YouCast, trigger: n });
+                loyalty(d, -8, Ability::new(vec![], vec![emblem]));
+            },
+        ),
         _ => None,
     }
 }
@@ -3543,4 +3622,11 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Eclipsed Elf",
     "Stalactite Dagger",
     "Tam, Mindful First-Year",
+    // Night round 2, batch 63
+    "Enter the Infinite",
+    "Bloodline Bidding",
+    "Spry and Mighty",
+    "Trystan's Command",
+    "Semester's End",
+    "Venser, the Sojourner",
 ];

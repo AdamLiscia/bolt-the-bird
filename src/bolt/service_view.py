@@ -177,6 +177,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"{src}: choose {COLORS[value]}"
         if d == "ChooseCreatureType" and 0 <= value < len(dec.get("options", [])):
             return f"{src}: choose {dec['options'][value]}"
+        if d == "ReanimateAllOfType" and 0 <= value < len(dec.get("options", [])):
+            return f"Return all {dec['options'][value]} creature cards from your graveyard"
         if d == "KindredSummonsType" and 0 <= value < len(dec.get("options", [])):
             return f"Kindred Summons: choose {dec['options'][value]}"
         if d == "ChooseDamageRoll" and value in (0, 1) and len(dec.get("rolls", [])) == 2:
@@ -235,6 +237,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SacrificeAnotherPermanent": "Sacrifice", "TakeMilledCard": "Put into your hand:"}.get(d)
         verb = verb or {"ReturnSharingType": "Return to its owner's hand:", "ExileOwnPermanent": "Exile"}.get(d)
         verb = verb or {"UntapOwnCreature": "Untap", "UntapLandsUpTo": "Untap"}.get(d)
+        verb = verb or {"ChooseTwoCreatures": "Choose (Spry and Mighty):"}.get(d)
         verb = verb or {"PutFromOpponentsTop": "Put onto the battlefield under your control:"}.get(d)
         verb = verb or {"ExileUntilYourNextUpkeep": "Exile until your next upkeep:"}.get(d)
         verb = verb or {"CastFromGraveyardThisTurn": "You may cast this turn (then exile it):"}.get(d)

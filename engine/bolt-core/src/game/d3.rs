@@ -828,4 +828,59 @@ impl Game {
             self.ask(p, Decision::UntapLandsUpTo { left: n });
         }
     }
+
+    /// Bloodline Bidding: all creature cards of type `t` in `p`'s graveyard onto the battlefield.
+    pub(super) fn reanimate_all_of_type(&mut self, p: PlayerId, t: &str) {
+        let cards: Vec<ObjId> = self.players[p]
+            .graveyard
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).types.creature && self.has_subtype(c, t))
+            .collect();
+        for c in cards {
+            self.move_to(c, Zone::Battlefield);
+            self.obj_mut(c).controller = p;
+        }
+    }
+
+    /// Spry and Mighty with `a` and `b` chosen: draw X; both get +X/+X and trample until end of turn.
+    pub(super) fn spry_and_mighty(&mut self, p: PlayerId, a: ObjId, b: ObjId) {
+        let x = (self.power(a) - self.power(b)).abs();
+        for _ in 0..x {
+            self.draw(p);
+        }
+        for c in [a, b] {
+            if self.obj(c).zone == Zone::Battlefield {
+                let zcc = self.obj(c).zcc;
+                self.until_eot.push(Modifier {
+                    obj: c,
+                    zcc,
+                    power: x,
+                    toughness: x,
+                    keywords: Keywords::TRAMPLE,
+                    dies: None,
+                });
+            }
+        }
+    }
+
+    /// Semester's End's returns, at the beginning of the end step: under their owners' control,
+    /// with an additional +1/+1 counter (creatures) or loyalty counter (planeswalkers).
+    pub(super) fn semesters_end_returns(&mut self) {
+        for (c, zcc) in std::mem::take(&mut self.delayed_returns_plus_counter) {
+            let o = self.obj(c);
+            if o.zcc != zcc || o.zone != Zone::Exile {
+                continue;
+            }
+            self.move_to(c, Zone::Battlefield);
+            let o = self.obj_mut(c);
+            o.controller = o.owner;
+            if self.types_of(c).planeswalker {
+                self.obj_mut(c).loyalty += 1;
+            }
+            if self.types_of(c).creature {
+                self.add_counters(c, 1);
+            }
+        }
+    }
 }

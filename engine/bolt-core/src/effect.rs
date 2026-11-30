@@ -3504,6 +3504,27 @@ pub enum Effect {
     /// Untap up to `n` lands you control, the player picking each (`Decision::UntapLandsUpTo`;
     /// Treachery: 5).
     UntapLandsUpToChosen(u8),
+    /// Enter the Infinite: draw cards equal to the number in your library, then put a card from
+    /// your hand on top (`Decision::HandToTop`); no maximum hand size this turn
+    /// (`Game::no_max_hand_turn`).
+    EnterTheInfinite,
+    /// "Choose a creature type. Return all creature cards of the chosen type from your graveyard to
+    /// the battlefield." (Bloodline Bidding), as `Decision::ReanimateAllOfType`.
+    ReanimateAllOfChosenType,
+    /// Spry and Mighty: choose exactly two creatures you control (`Decision::ChooseTwoCreatures`);
+    /// draw X, and they get +X/+X and trample until end of turn, X the difference in their powers.
+    SpryAndMighty,
+    /// Creatures the player in `slot` controls get +`n`/+`n` until end of turn; untap them
+    /// (Trystan's Command: 3).
+    PumpUntapPlayersCreatures {
+        slot: u8,
+        n: i32,
+    },
+    /// Exile the permanent in `slot`; it returns under its owner's control at the beginning of the
+    /// next end step with an additional +1/+1 or loyalty counter (Semester's End).
+    ExileReturnNextEndStepWithCounter(u8),
+    /// Creatures can't be blocked this turn (Venser, the Sojourner's -1).
+    CreaturesUnblockableThisTurn,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

@@ -614,3 +614,13 @@ def test_treachery_untaps_lands_the_player_picks():
     dec = {"kind": "UntapLandsUpTo", "left": 5}
     assert sv._decision_label(dec, "Pick", 0, "Island") == "Untap Island"
     assert sv._decision_label(dec, "No", 0, "") == "Untap no more lands"
+
+
+def test_bloodline_bidding_names_the_type():
+    dec = {"kind": "ReanimateAllOfType", "options": ["Dragon", "Elf"]}
+    assert label(dec, "Mode", 1) == "Return all Elf creature cards from your graveyard"
+
+
+def test_spry_and_mighty_chooses_two_creatures():
+    dec = {"kind": "ChooseTwoCreatures", "first": None}
+    assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Choose (Spry and Mighty): Llanowar Elves"

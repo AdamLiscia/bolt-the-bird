@@ -1786,6 +1786,12 @@ pub enum Decision {
     /// `Pick` a tapped land you control to untap (`left` more, this one included), or `No` to stop
     /// (Treachery: "untap up to five lands").
     UntapLandsUpTo { left: u8 },
+    /// Bloodline Bidding: `Mode(i)` names `options[i]`; all creature cards of that type in your
+    /// graveyard return to the battlefield.
+    ReanimateAllOfType { options: Vec<String> },
+    /// Spry and Mighty: `Pick` a creature you control (`first` once one is chosen; the second must
+    /// be another).
+    ChooseTwoCreatures { first: Option<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2464,6 +2470,15 @@ pub struct Game {
     /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
     /// none).
     pub creature_walker_spells_locked_until: u32,
+    /// Enter the Infinite: the turn whose cleanup each player has no maximum hand size in ("until
+    /// your next turn"; it's a sorcery, so its own turn).
+    pub no_max_hand_turn: [u32; 2],
+    /// Venser, the Sojourner's -1: creatures can't be blocked during this turn (0: none).
+    pub all_unblockable_turn: u32,
+    /// Semester's End: (card, its zone-change count) to return under its owner's control at the
+    /// beginning of the next end step, with an additional +1/+1 counter if it's a creature and an
+    /// additional loyalty counter if it's a planeswalker.
+    pub delayed_returns_plus_counter: Vec<(ObjId, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2830,6 +2845,9 @@ impl Game {
             free_activations: Vec::new(),
             block_resets: (0, 0, 0),
             creature_walker_spells_locked_until: 0,
+            no_max_hand_turn: [0; 2],
+            all_unblockable_turn: 0,
+            delayed_returns_plus_counter: Vec::new(),
         }
     }
 
@@ -12658,6 +12676,7 @@ impl Game {
             || self.is_decayed(blocker)
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
+            || self.all_unblockable_turn == self.turn
             || (self.keywords(attacker).has(Keywords::FORESTWALK)
                 && self
                     .permanents(self.obj(blocker).controller)
@@ -17569,6 +17588,12 @@ impl Game {
             Decision::DiscardMayCastFree { .. } => hand.iter().copied().map(Action::Pick).collect(),
             Decision::ChooseCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
             Decision::PumpOrShrink { .. } => vec![Action::Mode(0), Action::Mode(1)],
+            Decision::ReanimateAllOfType { options } => (0..options.len() as u8).map(Action::Mode).collect(),
+            Decision::ChooseTwoCreatures { first } => self
+                .creatures(p)
+                .filter(|&c| Some(c) != *first)
+                .map(Action::Pick)
+                .collect(),
             Decision::UntapLandsUpTo { .. } => self
                 .tapped_lands(p)
                 .into_iter()
@@ -20033,6 +20058,17 @@ impl Game {
                 if self.obj(from).zone == Zone::Battlefield && self.obj(to).zone == Zone::Battlefield {
                     self.move_counter_kind(p, from, to, k);
                 }
+            }
+            (Decision::ReanimateAllOfType { options }, Action::Mode(i)) => {
+                if let Some(t) = options.get(i as usize).cloned() {
+                    self.reanimate_all_of_type(p, &t);
+                }
+            }
+            (Decision::ChooseTwoCreatures { first: None }, Action::Pick(c)) => {
+                self.ask(p, Decision::ChooseTwoCreatures { first: Some(c) });
+            }
+            (Decision::ChooseTwoCreatures { first: Some(f) }, Action::Pick(c)) => {
+                self.spry_and_mighty(p, f, c)
             }
             (Decision::UntapLandsUpTo { left }, Action::Pick(l)) => {
                 self.untap_by_effect(l);
@@ -25715,6 +25751,56 @@ impl Game {
                 }
             }
             Effect::UntapLandsUpToChosen(n) => self.ask_untap_lands(item.controller, n),
+            Effect::EnterTheInfinite => {
+                let p = item.controller;
+                for _ in 0..self.players[p].library.len() {
+                    self.draw(p);
+                }
+                self.no_max_hand_turn[p] = self.turn;
+                if !self.players[p].hand.is_empty() {
+                    self.ask(p, Decision::HandToTop { left: 1 });
+                }
+            }
+            Effect::ReanimateAllOfChosenType => {
+                let p = item.controller;
+                let options = self.creature_types_known_to(p);
+                if !options.is_empty() {
+                    self.ask(p, Decision::ReanimateAllOfType { options });
+                }
+            }
+            Effect::SpryAndMighty => {
+                let p = item.controller;
+                if self.creatures(p).count() >= 2 {
+                    self.ask(p, Decision::ChooseTwoCreatures { first: None });
+                }
+            }
+            Effect::PumpUntapPlayersCreatures { slot, n } => {
+                if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
+                    for c in self.creatures(q).collect::<Vec<_>>() {
+                        let zcc = self.obj(c).zcc;
+                        self.until_eot.push(Modifier {
+                            obj: c,
+                            zcc,
+                            power: n,
+                            toughness: n,
+                            keywords: Keywords::NONE,
+                            dies: None,
+                        });
+                        self.untap_by_effect(c);
+                    }
+                }
+            }
+            Effect::ExileReturnNextEndStepWithCounter(n) => {
+                if let Some(id) = Game::slot_object(item, legal, n) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        self.move_to(id, Zone::Exile);
+                        if self.obj(id).zone == Zone::Exile && !self.is_token(id) {
+                            self.delayed_returns_plus_counter.push((id, self.obj(id).zcc));
+                        }
+                    }
+                }
+            }
+            Effect::CreaturesUnblockableThisTurn => self.all_unblockable_turn = self.turn,
             Effect::PlayersCreaturesLoseAbilitiesBaseEot {
                 slot,
                 power,
@@ -31611,6 +31697,7 @@ impl Game {
                         .emblems
                         .iter()
                         .any(|&(q, k, _)| q == a && k == EmblemKind::NoMaxHandSize)
+                    && self.no_max_hand_turn[a] != self.turn
                 {
                     self.pending = Pending::Discard(a);
                 } else {
@@ -31763,7 +31850,8 @@ impl Game {
                         self.counters_placed(owner, n);
                     }
                 }
-                // Golden Argosy: its crewers come back tapped.
+                self.semesters_end_returns(); // game/d3.rs
+                                              // Golden Argosy: its crewers come back tapped.
                 for (c, zcc) in std::mem::take(&mut self.delayed_returns_tapped) {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Exile {
                         self.move_to(c, Zone::Battlefield);
