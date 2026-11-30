@@ -3138,3 +3138,71 @@ fn forgotten_cellar_cast_first_leaves_walk_in_closet_locked() {
         .legal_actions()
         .contains(&Action::Activate(room, bolt_core::ROOM_UNLOCK)));
 }
+
+// ---- Batch 39: a transformed permanent's mana value; mana-neutral untap loops ----
+
+#[test]
+fn a_transformed_permanent_has_its_front_faces_mana_value() {
+    // CR 712.8e: Etali, Primal Sickness has Etali, Primal Conqueror's mana value, 7, so Abrupt
+    // Decay ("mana value 3 or less") can't target it.
+    let mut g = table();
+    let etali = put(&mut g, 0, "Etali, Primal Conqueror // Etali, Primal Sickness");
+    act(&mut g, Action::Activate(etali, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.def_of(etali).name, "Etali, Primal Sickness");
+    assert_eq!(g.def_of(etali).cost.mana_value(), 7);
+    let decay = hand(&mut g, 0, "Abrupt Decay");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(decay)),
+        "no target with mana value 3 or less"
+    );
+}
+
+/// Taps Basalt Monolith for {C}{C}{C} and spends it on "{3}: Untap this artifact", `times` times.
+fn spin_monolith(g: &mut Game, mono: ObjId, times: usize) {
+    for _ in 0..times {
+        act(g, Action::TapForMana(mono, 5));
+        act(g, Action::Activate(mono, 0));
+        resolve_all(g, &[]);
+    }
+}
+
+#[test]
+fn basalt_monolith_paying_its_own_untap_stops_at_the_cap() {
+    // The self-play loop: the auto-payer taps Monolith for {C}{C}{C} to untap Monolith.
+    let mut g = game(&[]);
+    let mono = put(&mut g, 0, "Basalt Monolith");
+    for _ in 0..bolt_core::game::MAX_MANA_NEUTRAL_UNTAPS {
+        act(&mut g, Action::Activate(mono, 0));
+        resolve_all(&mut g, &[]);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(mono, 0)),
+        "a no-op, capped"
+    );
+}
+
+#[test]
+fn basalt_monolith_stops_spinning_for_no_mana_at_the_cap() {
+    let mut g = game(&[]);
+    g.manual_mana[0] = true;
+    let mono = put(&mut g, 0, "Basalt Monolith");
+    spin_monolith(&mut g, mono, bolt_core::game::MAX_MANA_NEUTRAL_UNTAPS as usize);
+    act(&mut g, Action::TapForMana(mono, 5));
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(mono, 0)),
+        "the same {{3}} floating, twenty times: not offered again this turn"
+    );
+}
+
+#[test]
+fn an_untap_loop_that_makes_mana_is_not_capped() {
+    // Nyxbloom Ancient triples it: each spin nets {C}x6, so the pool grows and the count starts over.
+    let mut g = game(&[]);
+    g.manual_mana[0] = true;
+    let mono = put(&mut g, 0, "Basalt Monolith");
+    put(&mut g, 0, "Nyxbloom Ancient");
+    spin_monolith(&mut g, mono, 25);
+    act(&mut g, Action::TapForMana(mono, 5));
+    assert!(g.legal_actions().contains(&Action::Activate(mono, 0)));
+}

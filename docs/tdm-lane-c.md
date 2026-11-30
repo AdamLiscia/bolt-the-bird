@@ -1520,3 +1520,22 @@ The oracle data now carries the second door (the `split` field), so the card is 
   `move_to` their cards that would go to the graveyard are exiled.
 Tests in core_objects (138). Gaps (in needs_core.json): a Room's name and mana value on the battlefield
 should count only its unlocked doors (CR 709.5); here they're both halves'.
+
+## Batch 39 (2026-11-29): a transformed permanent's mana value; mana-neutral untap loops
+
+- **CR 712.8e:** a transforming card's back face now carries the front face's cost (`lib.rs`: `transform`
+  layout; a `modal_dfc` back keeps its own printed cost, and a costless land back stays costless). Every
+  mana-value check reads `def_of(x).cost`, so a transformed Etali, Primal Sickness is mana value 7, and
+  Abrupt Decay ("mana value 3 or less") can't target it. The back is never cast (`modal_back` is false),
+  so the cost is never paid. A defeated Siege's back is cast free. Not handled: a *copy* of a transformed
+  permanent should have mana value 0 (CR 707.8), and here it has the front's.
+- **Loop cap, Basalt Monolith (lane S's queued item):** `MAX_MANA_NEUTRAL_UNTAPS` (20) with
+  `Game::neutral_untaps` ((source, ability, turn, count, pool size at the last one)). It counts every
+  activation of a mana source's ability whose only effect is `UntapSelf` (Basalt Monolith, Devoted Druid),
+  before its cost is paid, in `activate` next to `count_free_activation`. The count starts over whenever
+  the player's mana pool holds more than at the last activation (the loop is making mana). Past the cap
+  `legal_actions` stops offering it this turn (`neutral_untap_spent`, next to `free_activation_spent`).
+  It's per turn, not per priority window, because the farm's loop alternated activations with passes
+  (each one resolving). Tests in core_objects (142): Monolith paying its own untap (the no-op loop the farm
+  hit), Monolith spun with {C}{C}{C} floating (manual mana), and Monolith with Nyxbloom Ancient (netting
+  mana) still offered after 25 spins.

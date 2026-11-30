@@ -58,6 +58,14 @@ pub const MAX_CHAIN_COPIES: u8 = 10;
 /// could want (CR 732: a shortcut names how many times); an ability with a real cost isn't capped.
 pub const MAX_FREE_ACTIVATIONS: u8 = 20;
 
+/// The most times a turn one "untap this" ability of a mana source (Basalt Monolith's "{3}: Untap
+/// this artifact.", Devoted Druid's) is offered while it isn't netting mana: an activation counts
+/// unless the player's mana pool holds more than at the last one. Tapping Monolith for {C}{C}{C} to
+/// pay its own untap changes nothing, and self-play repeated it until the loop cap ended the game; a
+/// combo that makes mana each time (a doubler, Vizier of Remedies) grows the pool and isn't capped.
+/// A shortcut names the number of repetitions (CR 732), and no player needs more than this.
+pub const MAX_MANA_NEUTRAL_UNTAPS: u8 = 20;
+
 /// The most times one declare blockers step offers to reset the blocks while the blocks as declared
 /// are legal. Declaring, resetting and declaring again looped forever in self-play; a reset is still
 /// offered past this whenever the blocks as they stand couldn't be finished (menace).
@@ -2429,6 +2437,9 @@ pub struct Game {
     pub chain_copies: Vec<(ObjId, u32, u8)>,
     /// Free activations this turn, per (source, ability, turn): see [`MAX_FREE_ACTIVATIONS`].
     pub free_activations: Vec<(ObjId, usize, u32, u8)>,
+    /// "Untap this" activations of mana sources this turn, per (source, ability, turn, count, pool
+    /// size at the last one): see [`MAX_MANA_NEUTRAL_UNTAPS`].
+    pub neutral_untaps: Vec<(ObjId, usize, u32, u8, usize)>,
     /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
     /// decision to ask again once it's cast, instead of giving priority.
     cast_return: Option<(PlayerId, Decision)>,
@@ -2812,6 +2823,7 @@ impl Game {
             fail_next_payment: false,
             chain_copies: Vec::new(),
             free_activations: Vec::new(),
+            neutral_untaps: Vec::new(),
             block_resets: (0, 0, 0),
         }
     }
@@ -7712,6 +7724,9 @@ impl Game {
         if !self.free_activations.is_empty() {
             v.retain(|&a| !self.free_activation_spent(a));
         }
+        if !self.neutral_untaps.is_empty() {
+            v.retain(|&a| !self.neutral_untap_spent(a));
+        }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
                 !self
@@ -11573,6 +11588,7 @@ impl Game {
     fn activate(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>) {
         if !self.obj(id).face_down {
             self.count_free_activation(id, n);
+            self.count_neutral_untap(p, id, n);
         }
         if self.obj(id).face_down {
             // CR 701.40b: turning a manifested creature card face up for its mana cost is a special
@@ -13845,6 +13861,54 @@ impl Game {
             .iter()
             .any(|e| (e.0, e.1, e.2) == (id, n, self.turn) && e.3 >= MAX_FREE_ACTIVATIONS)
             && self.free_ability(id, n)
+    }
+
+    /// Whether ability `n` of `id` is a mana source's "untap this" (its only effect `UntapSelf`).
+    fn untap_self_of_mana_source(&self, id: ObjId, n: usize) -> bool {
+        self.def_of(id).mana.is_some()
+            && self
+                .def_of(id)
+                .activated
+                .get(n)
+                .is_some_and(|a| a.ability.effects == [Effect::UntapSelf])
+    }
+
+    /// Counts an activation toward [`MAX_MANA_NEUTRAL_UNTAPS`], before its costs are paid: it
+    /// starts over from one whenever `p`'s pool holds more than at the last activation (it's making
+    /// mana), and otherwise counts up.
+    fn count_neutral_untap(&mut self, p: PlayerId, id: ObjId, n: usize) {
+        if !self.untap_self_of_mana_source(id, n) {
+            return;
+        }
+        let (turn, pool) = (self.turn, self.players[p].pool.len());
+        self.neutral_untaps.retain(|e| e.2 == turn);
+        match self.neutral_untaps.iter_mut().find(|e| e.0 == id && e.1 == n) {
+            Some(e) if pool > e.4 => {
+                e.3 = 1;
+                e.4 = pool;
+            }
+            Some(e) => {
+                e.3 = e.3.saturating_add(1);
+                e.4 = pool;
+            }
+            None => self.neutral_untaps.push((id, n, turn, 1, pool)),
+        }
+    }
+
+    /// Whether `action` is a mana source's "untap this" already activated
+    /// [`MAX_MANA_NEUTRAL_UNTAPS`] times this turn without the pool growing (it isn't offered then).
+    fn neutral_untap_spent(&self, action: Action) -> bool {
+        let (id, n) = match action {
+            Action::Activate(id, n) => (id, n),
+            _ => return false,
+        };
+        let Pending::Priority(p) = self.pending else {
+            return false;
+        };
+        let pool = self.players[p].pool.len();
+        self.neutral_untaps
+            .iter()
+            .any(|e| (e.0, e.1, e.2) == (id, n, self.turn) && e.3 >= MAX_MANA_NEUTRAL_UNTAPS && pool <= e.4)
     }
 
     /// Counts an activation of a free ability toward [`MAX_FREE_ACTIVATIONS`].
