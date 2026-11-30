@@ -3590,7 +3590,7 @@ fn extras_controller_sacrifices_amount_makes_the_damage_sources_controller_sacri
 }
 
 #[test]
-fn creature_entered_under_your_control_last_turn_reads_the_previous_turn() {
+fn creature_entered_under_your_control_last_turn_reads_the_previous_turn_and_not_the_source() {
     let c = Condition::CreatureEnteredUnderYourControlLastTurn;
     let upkeep = trigger(
         When::Upkeep {
@@ -3599,20 +3599,50 @@ fn creature_entered_under_your_control_last_turn_reads_the_previous_turn() {
         Some(c),
         gain_one(),
     );
-    for (now, last, gains) in [
-        ((3, 1), (0, 0), true),
-        ((4, 1), (3, 1), true),
-        ((4, 1), (2, 1), false),
-        ((2, 1), (0, 0), false),
+    let lions = ObjId(0); // any other object
+    for (entry, gains) in [
+        (Some((0, 3, false)), true),
+        (Some((1, 3, false)), false),
+        (Some((0, 2, false)), false),
+        (Some((0, 3, true)), false),
+        (None, false),
     ] {
         let mut g = game_with(ring_with(upkeep.clone()));
-        g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
-        g.creatures_entered[0] = now;
-        g.creatures_entered_last[0] = last;
+        let ring = g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+        if let Some((p, turn, itself)) = entry {
+            g.creature_entries
+                .push((p, if itself { ring } else { lions }, turn));
+        }
         g.start_turn(4, 1);
         to_main(&mut g);
-        assert_eq!(g.players[0].life == 41, gains, "{now:?} {last:?}");
+        assert_eq!(g.players[0].life == 41, gains, "{entry:?}");
     }
+}
+
+#[test]
+fn enchanted_creature_dies_carries_its_controller_as_it_died() {
+    let mut g = game_with(|d| {
+        let mut t = trigger(
+            When::EnchantedCreatureDies,
+            None,
+            vec![Effect::LoseLife {
+                who: Who::TargetPlayer(0),
+                n: 3,
+            }],
+        );
+        t.ability.targets = vec![Filter {
+            triggering: true,
+            ..Filter::ANY
+        }];
+        d[cid("Pattern of Rebirth")].triggers = vec![t];
+    });
+    let lions = g.add_card(1, cid("Savannah Lions"), Zone::Battlefield);
+    let p = g.add_card(0, cid("Pattern of Rebirth"), Zone::Hand);
+    play(&mut g, p, false, &[obj(lions)], &[]);
+    let d = g.add_card(0, cid("Hero's Downfall"), Zone::Hand);
+    play(&mut g, d, false, &[obj(lions)], &[]);
+    assert_eq!(g.players[1].life, 37, "slot 0 is the Lions' controller");
+    assert_eq!(g.players[0].life, 40);
 }
 
 #[test]

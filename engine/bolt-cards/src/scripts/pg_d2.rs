@@ -362,8 +362,6 @@ pub fn script(name: &str) -> Option<Script> {
                 "At the beginning of each upkeep, if you had another creature enter the battlefield under your control last turn, draw a card.",
             ],
             |d, _| {
-                // "Another": Ephara entering as a creature (devotion seven) would count itself; a
-                // known gap.
                 d.creature_unless_devotion = Some(([true, true, false, false, false], 7));
                 let last_turn = Condition::CreatureEnteredUnderYourControlLastTurn;
                 conditional(d, When::Upkeep { your_turn_only: false }, last_turn, vec![], vec![draw(1)]);
@@ -382,12 +380,13 @@ pub fn script(name: &str) -> Option<Script> {
                 "When enchanted creature dies, that creature's controller may search their library for a creature card, put that card onto the battlefield, then shuffle.",
             ],
             |d, _| {
-                // "That creature's controller" is the Aura's controller (an Aura on your own
-                // creature, as it's played); `EquippedDies` fires for Auras too.
+                // "That creature's controller" (as it died) decides; `No` to the search is the "may".
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
-                let creature = search(SearchFor::CreatureMvAtLeast(0), SearchTo::Battlefield { tapped: false });
-                may(d, When::EquippedDies, vec![], vec![creature]);
+                let what = SearchFor::CreatureMvAtLeast(0);
+                let to = SearchTo::Battlefield { tapped: false };
+                let controller = Filter { triggering: true, ..Filter::ANY };
+                on(d, When::EnchantedCreatureDies, vec![controller], vec![Effect::SlotPlayerSearches { slot: 0, what, to }]);
             },
         ),
         "Vinebred Brawler" => s(

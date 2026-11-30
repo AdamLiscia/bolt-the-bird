@@ -2422,9 +2422,9 @@ pub struct Game {
     pub control_until_your_next_turn: Vec<(ObjId, u32, PlayerId, PlayerId, u32)>,
     /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
     pub discarded_turn: [(u32, u32); 2],
-    /// The `creatures_entered` entry each player had before it was last reset for a new turn
-    /// (Ephara: "last turn").
-    pub creatures_entered_last: [(u32, u32); 2],
+    /// Creatures that entered the battlefield this turn and last turn: (controller, the creature,
+    /// the turn) (Ephara: "another creature ... last turn"); older entries are dropped.
+    pub creature_entries: Vec<(PlayerId, ObjId, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2795,7 +2795,7 @@ impl Game {
             delayed_returns_yours: Vec::new(),
             control_until_your_next_turn: Vec::new(),
             discarded_turn: [(0, 0); 2],
-            creatures_entered_last: [(0, 0); 2],
+            creature_entries: Vec::new(),
         }
     }
 
@@ -6791,6 +6791,13 @@ impl Game {
                 .collect();
             for e in gear {
                 self.fire_source(e, When::EquippedDies);
+                // Pattern of Rebirth: "that creature's controller", as it died.
+                let before = self.triggered.len();
+                self.fire_source(e, When::EnchantedCreatureDies);
+                for t in &mut self.triggered[before..] {
+                    t.targets = vec![Chosen::Player(last_controller)];
+                    t.extra = Some(id);
+                }
             }
             self.fire(0, When::AnotherCreatureDies, Some(id));
             self.fire(1, When::AnotherCreatureDies, Some(id));
@@ -7107,9 +7114,8 @@ impl Game {
             let c = self.obj(id).controller;
             if self.types_of(id).creature {
                 let turn = self.turn;
-                if self.creatures_entered[c].0 != turn {
-                    self.creatures_entered_last[c] = self.creatures_entered[c]; // Ephara
-                }
+                self.creature_entries.retain(|e| e.2 + 1 >= turn); // Ephara
+                self.creature_entries.push((c, id, turn));
                 let e = &mut self.creatures_entered[c];
                 if e.0 != turn {
                     *e = (turn, 0);
@@ -26742,6 +26748,11 @@ impl Game {
                     }
                 }
             }
+            Effect::SlotPlayerSearches { slot, what, to } => {
+                if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
+                    self.ask(q, Decision::Search { what, to, left: 1 });
+                }
+            }
             Effect::OpponentMayPutLandElseDraws => {
                 let q = opponent(item.controller);
                 if self.players[q].hand.iter().any(|&x| self.def_of(x).types.land) {
@@ -30542,12 +30553,9 @@ impl Game {
             }
             Some(Condition::CreatureEnteredUnderYourControlLastTurn) => {
                 let last = self.turn.saturating_sub(1);
-                [
-                    self.creatures_entered[controller],
-                    self.creatures_entered_last[controller],
-                ]
-                .iter()
-                .any(|&(t, n)| t == last && n > 0)
+                self.creature_entries
+                    .iter()
+                    .any(|&(p, c, t)| p == controller && c != source && t == last)
             }
         }
     }

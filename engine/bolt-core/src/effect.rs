@@ -3425,6 +3425,13 @@ pub enum Effect {
     /// draws a card (Kynaios and Tiro of Meletis, after `MayPutLandFromHand` for you), as
     /// `Decision::LandFromHandElseDraw`.
     OpponentMayPutLandElseDraws,
+    /// The player in `slot` may search their library for `what` and put it `to` (`Decision::Search`,
+    /// where `No` finds nothing), then shuffle (Pattern of Rebirth: "that creature's controller").
+    SlotPlayerSearches {
+        slot: u8,
+        what: SearchFor,
+        to: SearchTo,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3968,8 +3975,8 @@ pub enum Condition {
     PlayerCastTwoOrMoreSpellsLastTurn,
     /// You have the city's blessing (ascend; Twilight Prophet's upkeep trigger).
     YouHaveCitysBlessing,
-    /// A creature entered the battlefield under your control last turn (Ephara, God of the Polis;
-    /// `Game::creatures_entered` and `Game::creatures_entered_last`).
+    /// Another creature (not the source) entered the battlefield under your control last turn
+    /// (Ephara, God of the Polis; `Game::creature_entries`).
     CreatureEnteredUnderYourControlLastTurn,
 }
 
@@ -4643,6 +4650,10 @@ pub enum When {
     /// "Whenever another enchantment you control enters" (Ephara, Ever-Sheltering): constellation
     /// without the source itself.
     AnotherEnchantmentYouControlEnters,
+    /// "When enchanted creature dies" (Pattern of Rebirth): on an Aura attached to the creature as
+    /// it died; slot 0 (a `triggering` filter) is that creature's controller as it died (last
+    /// known information, `Chosen::Player`), and `extra` is the creature.
+    EnchantedCreatureDies,
 }
 
 #[derive(Clone, Debug, PartialEq)]

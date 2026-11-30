@@ -6039,6 +6039,29 @@ fn ephara_draws_at_each_upkeep_after_a_turn_a_creature_entered_under_your_contro
         act(&mut g, Action::PassPriority);
     }
     assert_eq!(g.players[0].hand.len(), n + 2, "only the draw step's card");
+
+    // Ephara entering (as a creature, at devotion seven) isn't "another creature".
+    let mut g = table();
+    for _ in 0..3 {
+        put(&mut g, 0, "Serra Angel");
+    }
+    g.start_turn(4, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let e = hand(&mut g, 0, "Ephara, God of the Polis");
+    play(&mut g, e, false, &[], &[]);
+    assert!(g.types_of(e).creature, "devotion 8");
+    assert!(
+        g.creature_entries.iter().any(|x| x.1 == e),
+        "it entered as a creature"
+    );
+    let n = g.players[0].hand.len();
+    g.start_turn(5, 1);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[0].hand.len(), n, "a lone Ephara doesn't count");
 }
 
 #[test]
@@ -6072,8 +6095,21 @@ fn pattern_of_rebirth_searches_a_creature_onto_the_battlefield_when_it_dies() {
     let p = hand(&mut g, 0, "Pattern of Rebirth");
     play(&mut g, p, false, &[obj(lions)], &[]);
     let angel = g.add_card(0, cid("Serra Angel"), Zone::Library);
-    downfall(&mut g, lions, &[Action::Yes, Action::Pick(angel)]);
+    downfall(&mut g, lions, &[Action::Pick(angel)]);
     assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert_eq!(g.obj(angel).controller, 0);
+
+    // On an opponent's creature: that creature's controller searches, onto their battlefield.
+    let mut g = table();
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let p = hand(&mut g, 0, "Pattern of Rebirth");
+    play(&mut g, p, false, &[obj(lions)], &[]);
+    let angel = g.add_card(1, cid("Serra Angel"), Zone::Library);
+    let mine = g.add_card(0, cid("Serra Angel"), Zone::Library);
+    downfall(&mut g, lions, &[Action::Pick(angel)]);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert_eq!(g.obj(angel).controller, 1);
+    assert_eq!(g.obj(mine).zone, Zone::Library);
 }
 
 #[test]
