@@ -3,7 +3,7 @@
 //! It is deliberately simple and deterministic, a floor that a learned player has to beat. It
 //! looks only at the board, its own hand and the legal actions; it never peeks at hidden cards.
 
-use crate::effect::Effect;
+use crate::effect::{Ability, Effect, Recipient};
 use crate::game::{Action, Decision, Game, ObjId, Pending, PlayerId, Step, Target};
 use crate::{Keywords, Zone};
 
@@ -27,6 +27,14 @@ pub fn choose(g: &Game, legal: &[Action]) -> Action {
                 Action::No
             } else {
                 Action::Mode(opp as u8)
+            })
+        }
+        // Sylvan Library: pay 4 life to keep a card only while that leaves 20 or more; else put it back.
+        Pending::Decide(p) if matches!(g.decision, Some(Decision::SylvanPayOrTop { .. })) => {
+            Some(if g.players[p].life - 4 >= 20 {
+                Action::Yes
+            } else {
+                Action::No
             })
         }
         Pending::Decide(_) => [Action::Yes]
@@ -87,7 +95,104 @@ fn cast_value(g: &Game, a: Action) -> Option<u32> {
         Action::CastX(c, x) => (c, x as u32),
         _ => return None,
     };
+    // A symmetric wipe only when it takes more from the opponent than from us (Crux of Fate: the
+    // mode that does).
+    if spell_ability(g, a).is_some_and(|ab| !wipe_favors(g, g.obj(c).owner, ab)) {
+        return None;
+    }
+    // Bolas's Citadel: a spell from the top of the library costs life equal to its mana value. Never
+    // pay it down to 10 life or less.
+    let p = g.obj(c).owner;
+    if g.obj(c).zone == Zone::Library && g.players[p].life - mana_value(g, c) as i32 <= 10 {
+        return None;
+    }
     Some(mana_value(g, c) + extra)
+}
+
+/// The spell ability a cast action would carry out.
+fn spell_ability(g: &Game, a: Action) -> Option<&Ability> {
+    let d = |c: ObjId| g.def_of(c);
+    match a {
+        Action::CastModal(c, m) => d(c).modes.get(m as usize).or(d(c).spell.as_ref()),
+        Action::CastKicked(c) => d(c).kicked_spell.as_ref().or(d(c).spell.as_ref()),
+        Action::Cast(c)
+        | Action::CastFlashback(c)
+        | Action::CastAlternative(c)
+        | Action::CastWith(c, _)
+        | Action::CastX(c, _)
+        | Action::CastFromGraveyard(c)
+        | Action::CastFromGraveyardAs(c, _) => d(c).spell.as_ref(),
+        _ => None,
+    }
+}
+
+/// A symmetric wipe: an effect that removes permanents on both sides.
+fn is_wipe(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::DestroyAllCreatures
+            | Effect::DestroyAllCreaturesNoRegen
+            | Effect::DestroyAllCreaturesDrawPerDestroyed
+            | Effect::BounceAllCreatures { .. }
+            | Effect::DestroyAllNonartifactCreatures
+            | Effect::DestroyAllCreaturesPowerAtLeast(_)
+            | Effect::DestroyAllCreaturesWithSubtype(_)
+            | Effect::DestroyAllCreaturesExceptSubtype(_)
+            | Effect::Damage {
+                to: Recipient::EachCreature { .. } | Recipient::EachCreatureAndPlaneswalker,
+                ..
+            }
+            | Effect::ExileAllPermanents
+            | Effect::DestroyAllMatching { .. }
+            | Effect::DestroyAllArtifacts
+            | Effect::DestroyAllLands
+            | Effect::DestroyAllPlaneswalkers
+    )
+}
+
+/// Whether wipe `e` would take permanent `x`.
+fn wipe_hits(g: &Game, e: &Effect, x: ObjId) -> bool {
+    let t = g.types_of(x);
+    match *e {
+        Effect::DestroyAllNonartifactCreatures => t.creature && !t.artifact,
+        Effect::DestroyAllCreaturesPowerAtLeast(n) => t.creature && g.power(x) >= n,
+        Effect::DestroyAllCreaturesWithSubtype(s) => t.creature && g.has_subtype(x, s),
+        Effect::DestroyAllCreaturesExceptSubtype(s) => t.creature && !g.has_subtype(x, s),
+        Effect::Damage { amount, .. } => t.creature && g.toughness(x) <= amount,
+        Effect::ExileAllPermanents => true,
+        Effect::DestroyAllMatching {
+            artifacts,
+            enchantments,
+            ..
+        } => (artifacts && t.artifact) || (enchantments && t.enchantment),
+        Effect::DestroyAllArtifacts => t.artifact,
+        Effect::DestroyAllLands => t.land,
+        Effect::DestroyAllPlaneswalkers => t.planeswalker,
+        _ => t.creature, // the destroy- and bounce-all-creatures wipes
+    }
+}
+
+/// Whether a spell's symmetric wipes, if it has any, take more from `p`'s opponent than from `p`:
+/// the mana value plus power of what each side would lose. A spell with none is always fine.
+fn wipe_favors(g: &Game, p: PlayerId, ab: &Ability) -> bool {
+    let wipes: Vec<&Effect> = ab.effects.iter().filter(|e| is_wipe(e)).collect();
+    if wipes.is_empty() {
+        return true;
+    }
+    let loss = |q: PlayerId| -> i32 {
+        g.permanents(q)
+            .filter(|&x| wipes.iter().any(|e| wipe_hits(g, e, x)))
+            .map(|x| {
+                let power = if g.types_of(x).creature {
+                    g.power(x).max(0)
+                } else {
+                    0
+                };
+                g.def_of(x).cost.mana_value() as i32 + power
+            })
+            .sum()
+    };
+    loss(1 - p) > loss(p)
 }
 
 /// In your own main phase: play a land, then the biggest spell, then a loyalty ability. Pass

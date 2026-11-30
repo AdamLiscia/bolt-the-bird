@@ -236,3 +236,46 @@ def test_huge_numbers_are_capped_so_storage_stays_finite():
     assert e["feats"][1][FEATS.index("power")] == CAP or e["feats"][0][FEATS.index("power")] <= CAP
     arr = to_arrays([{"game": 0, "seat": 0, "enc": e, "action": 0, "logp": -0.7, "value": 0.0}], [{"result": "p0"}])
     assert np.isfinite(arr["feats"].astype(np.float32)).all() and finite_rows(arr).all()
+
+
+def _entropy(net, arr, idx):
+    import torch
+
+    from bolt.play_data import batch
+
+    with torch.no_grad():
+        lp = torch.log_softmax(net(batch(arr, idx)[0])[0], -1)
+        return float(-(lp.exp() * torch.where(lp.isfinite(), lp, torch.zeros_like(lp))).sum(-1).mean())
+
+
+def test_an_entropy_bonus_raises_the_policys_entropy_and_zero_changes_nothing():
+    import copy
+
+    import numpy as np
+    import torch
+
+    from bolt.play_net import PlayNet
+    from bolt.play_ppo import ppo_step
+
+    arr = _rows(16)
+    idx = np.arange(16)
+    torch.manual_seed(0)
+    base = PlayNet(n_cards=8, dim=16, layers=1, heads=2)
+    with torch.no_grad():
+        base.policy[2].weight.mul_(20)  # a sharp policy to start from
+    adv = torch.zeros(16)  # no advantage: only the bonus (and the value head) moves anything
+
+    def step(coef):
+        net = copy.deepcopy(base)
+        st = ppo_step(net, None, torch.optim.SGD(net.parameters(), lr=0.5), arr, idx, adv, ent_coef=coef)
+        return net, st
+
+    before = _entropy(base, arr, idx)
+    up, _ = step(0.5)
+    assert _entropy(up, arr, idx) > before + 1e-4
+    a, sa = step(0.0)
+    b, sb = (lambda n: (n, ppo_step(n, None, torch.optim.SGD(n.parameters(), lr=0.5), arr, idx, adv)))(
+        copy.deepcopy(base)
+    )
+    assert sa["loss"] == sb["loss"], "0.0 is the old loss exactly"
+    assert all(torch.equal(x, y) for x, y in zip(a.parameters(), b.parameters(), strict=True))

@@ -595,6 +595,18 @@ impl Game {
                         e.set_item("a", objs(a))?;
                         e.set_item("b", objs(b))?;
                     }
+                    D::CreaturePiles { rest, a, b } => {
+                        if let Some(&c) = rest.first() {
+                            e.set_item("card", one(c))?;
+                        }
+                        e.set_item("a", objs(a))?;
+                        e.set_item("b", objs(b))?;
+                    }
+                    D::SacrificePile { a, b, .. } => {
+                        e.set_item("a", objs(a))?;
+                        e.set_item("b", objs(b))?;
+                    }
+                    D::ParadigmCast { card, .. } => e.set_item("card", one(*card))?,
                     D::MayPay { cost } => e.set_item("cost", cost_text(cost))?,
                     D::PayOrLoseGame { cost } => e.set_item("cost", cost_text(cost))?,
                     D::PayXDrawX { max } => e.set_item("max", *max)?,
@@ -630,6 +642,7 @@ impl Game {
                     }
                     D::SacrificeAnother { source } => e.set_item("card", one(*source))?,
                     D::CommanderToCommandZone { card } => e.set_item("card", one(*card))?,
+                    D::AssignAsThoughUnblocked { card, .. } => e.set_item("card", one(*card))?,
                     D::ShockLand { card } => {
                         e.set_item("card", one(*card))?;
                         let life = g.def_of(*card).zones.shock_life; // 0: the usual 2

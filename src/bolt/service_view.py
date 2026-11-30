@@ -203,6 +203,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "ChooseRoom" and 0 <= value < len(dec.get("options", [])):
             return f"Venture into the room {dec['options'][value]}"
         return None
+    if kind == "Cast" and d == "Search":  # Panglacial Wurm, cast from the library mid-search
+        return f"Cast {card_name}"
     if kind == "Pick" and d == "SacrificeAnotherGainDraw":
         return f"Sacrifice {card_name} (gain life and draw equal to its power)"
     if kind == "Pick" and d == "ReturnLandOrSacrifice":
@@ -260,6 +262,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SacrificeGreatestMv": "Sacrifice"}.get(d)
         verb = verb or {"EachSacrificesCreatureOrPlaneswalker": "Sacrifice"}.get(d)
         verb = verb or {"EachSacrificesXCreatures": "Sacrifice"}.get(d)
+        verb = verb or {"KeepNonlandOfTypeFor": "Keep", "OpponentSacrificesOfKind": "Sacrifice"}.get(d)
+        verb = verb or {"SecretlyChooseCreature": "Secretly choose (to be sacrificed):"}.get(d)
         verb = verb or {"SacrificeOfSubtype": "Sacrifice"}.get(d)
         verb = verb or {"MaySacrificeLand": "Sacrifice", "MaySacrificeArtifactOrCreature": "Sacrifice"}.get(d)  # fmt: skip
         verb = verb or {"NameCardInLibrary": "Name"}.get(d)
@@ -299,7 +303,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "SplitPiles": (f"Put {subject} in pile A", f"Put {subject} in pile B"),
         "ShockLand": (f"Pay {dec.get('life', 2)} life: {subject} enters untapped", f"{subject} enters tapped"),
         "CommanderToCommandZone": (f"Move {subject} to the command zone", f"Leave {subject} there"),
+        "AssignAsThoughUnblocked": (
+            f"{subject} assigns its combat damage as though it weren't blocked",
+            f"{subject} deals its combat damage to its blockers",
+        ),
         "ChoosePile": ("Choose pile A", "Choose pile B"),
+        "CreaturePiles": (f"Put {subject} in pile A", f"Put {subject} in pile B"),
+        "SacrificePile": ("They sacrifice pile A", "They sacrifice pile B"),
+        "ParadigmCast": (f"Cast a copy of {subject} (paradigm, free)", "Don't cast it"),
         "PayToStop": (f"Pay {dec.get('cost', '')}", "Don't pay"),
         "MayDrawGainOne": ("Draw a card and gain 1 life", "Don't draw"),
         "SylvanDraw": ("Draw two additional cards", "Don't draw"),
@@ -420,6 +431,7 @@ def actions(obs: dict, me: int) -> list[dict]:
                     "PayWardDiscard",
                     "ShockLand",
                     "CommanderToCommandZone",
+                    "AssignAsThoughUnblocked",
                     "PayOrCountered",
                     "SplitPiles",
                 ):

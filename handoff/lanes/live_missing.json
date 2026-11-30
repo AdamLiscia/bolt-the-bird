@@ -1,5 +1,5 @@
 {
- "engine": "02d8f10",
+ "engine": "7bdf038",
  "note": "pending_on = lane branches on origin that already script the card (not merged yet)",
  "decks": [
   {
@@ -54,16 +54,7 @@
    "owner": "Adam",
    "commander": "Raggadragga, Goreguts Boss",
    "list": "31",
-   "missing": [
-    {
-     "card": "Invasion of Ikoria // Zilortha, Apex of Ikoria",
-     "pending_on": []
-    },
-    {
-     "card": "Panglacial Wurm",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Grande",
@@ -81,56 +72,7 @@
    "owner": "Spr3adsh33t",
    "commander": "Malik, Grim Manipulator",
    "list": "31",
-   "missing": [
-    {
-     "card": "Agent of the Iron Throne",
-     "pending_on": []
-    },
-    {
-     "card": "Evin, Waterdeep Opportunist",
-     "pending_on": []
-    },
-    {
-     "card": "Gisa's Favorite Shovel",
-     "pending_on": []
-    },
-    {
-     "card": "Ingenious Artillerist",
-     "pending_on": []
-    },
-    {
-     "card": "Kaya's Guile",
-     "pending_on": []
-    },
-    {
-     "card": "Make an Example",
-     "pending_on": []
-    },
-    {
-     "card": "Malik, Grim Manipulator",
-     "pending_on": []
-    },
-    {
-     "card": "Mythos of Snapdax",
-     "pending_on": []
-    },
-    {
-     "card": "Sheoldred's Edict",
-     "pending_on": []
-    },
-    {
-     "card": "Soul Shatter",
-     "pending_on": []
-    },
-    {
-     "card": "Thalisse, Reverent Medium",
-     "pending_on": []
-    },
-    {
-     "card": "Vona's Hunger",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Grande",
@@ -350,10 +292,6 @@
      "pending_on": []
     },
     {
-     "card": "Wastes (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
      "card": "Zhulodok, Void Gorger",
      "pending_on": []
     }
@@ -448,10 +386,6 @@
     },
     {
      "card": "Sazacap's Brew",
-     "pending_on": []
-    },
-    {
-     "card": "Summon: Bahamut",
      "pending_on": []
     },
     {
@@ -950,10 +884,6 @@
      "pending_on": []
     },
     {
-     "card": "Spark Double",
-     "pending_on": []
-    },
-    {
      "card": "The Destined Black Mage",
      "pending_on": []
     },
@@ -1214,10 +1144,6 @@
      "pending_on": []
     },
     {
-     "card": "Bonehoard Dracosaur",
-     "pending_on": []
-    },
-    {
      "card": "Commune with Lava",
      "pending_on": []
     },
@@ -1251,14 +1177,6 @@
     },
     {
      "card": "Ignite the Future",
-     "pending_on": []
-    },
-    {
-     "card": "Improvisation Capstone",
-     "pending_on": []
-    },
-    {
-     "card": "Ingenious Artillerist",
      "pending_on": []
     },
     {
@@ -1495,10 +1413,6 @@
      "pending_on": []
     },
     {
-     "card": "Quantum Misalignment (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
      "card": "Reality Shift",
      "pending_on": []
     },
@@ -1512,10 +1426,6 @@
     },
     {
      "card": "Solve the Equation (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Spark Double",
      "pending_on": []
     },
     {
@@ -1559,10 +1469,6 @@
     },
     {
      "card": "Apex Altisaur (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Bonehoard Dracosaur",
      "pending_on": []
     },
     {
@@ -1920,7 +1826,7 @@
      "pending_on": []
     },
     {
-     "card": "Ragavan, Nimble Pilferer (not in the CMD pool)",
+     "card": "Ragavan, Nimble Pilferer",
      "pending_on": []
     },
     {
@@ -2219,10 +2125,6 @@
     },
     {
      "card": "Infectious Inquiry",
-     "pending_on": []
-    },
-    {
-     "card": "Ixhel, Scion of Atraxa",
      "pending_on": []
     },
     {
@@ -2671,10 +2573,6 @@
    "list": "idea",
    "missing": [
     {
-     "card": "Aftermath Analyst",
-     "pending_on": []
-    },
-    {
      "card": "Augur of Autumn (not in the CMD pool)",
      "pending_on": []
     },
@@ -2783,7 +2681,7 @@
      "pending_on": []
     },
     {
-     "card": "Scouring Swarm (not in the CMD pool)",
+     "card": "Scouring Swarm",
      "pending_on": []
     },
     {
@@ -2804,10 +2702,6 @@
     },
     {
      "card": "Uurg, Spawn of Turg (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Wastes (not in the CMD pool)",
      "pending_on": []
     },
     {
@@ -2891,10 +2785,6 @@
     },
     {
      "card": "Grinning Ignus (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Kiki-Jiki, Mirror Breaker (not in the CMD pool)",
      "pending_on": []
     },
     {
@@ -3280,10 +3170,6 @@
      "pending_on": []
     },
     {
-     "card": "Phyrexian Reclamation",
-     "pending_on": []
-    },
-    {
      "card": "River Kelpie (not in the CMD pool)",
      "pending_on": []
     },
@@ -3456,10 +3342,6 @@
     },
     {
      "card": "Nyx Weaver (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Phyrexian Reclamation",
      "pending_on": []
     },
     {
@@ -4008,7 +3890,7 @@
      "pending_on": []
     },
     {
-     "card": "Sarkhan, Soul Aflame (not in the CMD pool)",
+     "card": "Sarkhan, Soul Aflame",
      "pending_on": []
     },
     {
@@ -4641,7 +4523,7 @@
      "pending_on": []
     },
     {
-     "card": "Ripples of Potential (not in the CMD pool)",
+     "card": "Ripples of Potential",
      "pending_on": []
     },
     {
@@ -4797,10 +4679,6 @@
     },
     {
      "card": "Infectious Inquiry",
-     "pending_on": []
-    },
-    {
-     "card": "Ixhel, Scion of Atraxa",
      "pending_on": []
     },
     {
@@ -5863,7 +5741,7 @@
      "pending_on": []
     },
     {
-     "card": "Chameleon, Master of Disguise (not in the CMD pool)",
+     "card": "Chameleon, Master of Disguise",
      "pending_on": []
     },
     {
@@ -5871,7 +5749,7 @@
      "pending_on": []
     },
     {
-     "card": "Containment Construct (not in the CMD pool)",
+     "card": "Containment Construct",
      "pending_on": []
     },
     {
@@ -5999,10 +5877,6 @@
      "pending_on": []
     },
     {
-     "card": "Spark Double",
-     "pending_on": []
-    },
-    {
      "card": "Stilt-Man, Towering Terror (not in the CMD pool)",
      "pending_on": []
     },
@@ -6092,6 +5966,7 @@
       "lane-d2",
       "lane-d3",
       "tarkir-b",
+      "tarkir-c",
       "tarkir-s",
       "tarkir-t"
      ]
@@ -6289,18 +6164,6 @@
      "pending_on": []
     },
     {
-     "card": "Unearth",
-     "pending_on": [
-      "lane-d1",
-      "lane-d2",
-      "lane-d3",
-      "tarkir-b",
-      "tarkir-c",
-      "tarkir-s",
-      "tarkir-t"
-     ]
-    },
-    {
      "card": "Wall of Blood (not in the CMD pool)",
      "pending_on": []
     },
@@ -6440,7 +6303,7 @@
      "pending_on": []
     },
     {
-     "card": "Ondu Spiritdancer (not in the CMD pool)",
+     "card": "Ondu Spiritdancer",
      "pending_on": []
     },
     {
@@ -6632,10 +6495,6 @@
     },
     {
      "card": "Final Judgment (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Flickerwisp (not in the CMD pool)",
      "pending_on": []
     },
     {
@@ -7274,10 +7133,6 @@
     },
     {
      "card": "Phantatog (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Phyrexian Delver",
      "pending_on": []
     },
     {

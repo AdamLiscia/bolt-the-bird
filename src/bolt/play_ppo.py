@@ -59,7 +59,7 @@ def gae(arr: dict, lam: float = 0.95, gamma: float = 1.0):
 
 
 def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coef=0.5, max_grad=1.0,
-             ret=None, on_bad=None) -> dict:  # fmt: skip
+             ret=None, on_bad=None, ent_coef=0.0) -> dict:  # fmt: skip
     """One gradient step on the decisions at idx (advantages `adv`, aligned with idx). The value head
     regresses to `ret` (aligned with idx) when given, otherwise to the game result.
 
@@ -96,6 +96,13 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
                 on_bad(g, x, {"policy_loss": float(pl), "value_loss": float(vl), "adv": a, "old_logp": old,
                               "logits": logits.detach(), "value": value.detach(), "target": z})  # fmt: skip
             continue
+        if ent_coef:
+            # an entropy bonus, the logged `entropy`: each decision's entropy over its legal moves, averaged. The
+            # padded moves are -inf: their probability is exactly 0 and their log-prob is masked to 0, so they add
+            # nothing, not a NaN gradient (2026-11-29: entropy_norm falling toward 0.06 at cmd_play_1 iteration 512)
+            lsm = torch.log_softmax(logits, -1)
+            ent_bonus = -(lsm.exp() * torch.where(lsm.isfinite(), lsm, torch.zeros_like(lsm))).sum(-1).mean()
+            pl = pl - ent_coef * ent_bonus
         total = total + w * (pl + value_coef * vl)
         stats["clipped"] += w * st["clipped"]
         stats["kl"] += w * st["kl"]

@@ -526,3 +526,42 @@ def test_sanars_vivid_exile_and_color():
     assert sv._decision_label(dec, "Pick", 0, "Opt") == "Exile (you may cast it this turn): Opt"
     assert label(dec, "No", 0) == "Exile nothing more (shuffle)"
     assert label({"kind": "VividColor"}, "Mode", 3) == "It counts as Red (Sanar)"
+
+
+def test_zilorthas_unblocked_damage_choice_names_the_attacker():
+    dec = {"kind": "AssignAsThoughUnblocked", "card": [5, 1], "first_strike": False}
+    assert label(dec, "Yes", 0) == "Thriving Heath assigns its combat damage as though it weren't blocked"
+    assert label(dec, "No", 0) == "Thriving Heath deals its combat damage to its blockers"
+
+
+def test_panglacial_wurm_is_cast_from_inside_the_search():
+    dec = {"kind": "Search", "what": "Any", "left": 1}
+    assert sv._decision_label(dec, "Cast", 0, "Panglacial Wurm") == "Cast Panglacial Wurm"
+    assert sv._decision_label(dec, "Pick", 0, "Sol Ring") == "Take Sol Ring"
+
+
+def test_mythos_of_snapdax_and_sheoldreds_edict_name_the_permanent():
+    keep = {"kind": "KeepNonlandOfTypeFor", "owner": 1, "ty": 1, "kept": [], "last": False}
+    assert sv._decision_label(keep, "Pick", 0, "Llanowar Elves") == "Keep Llanowar Elves"
+    edict = {"kind": "OpponentSacrificesOfKind"}
+    assert sv._decision_label(edict, "Pick", 0, "Llanowar Elves") == "Sacrifice Llanowar Elves"
+
+
+def test_make_an_example_splits_then_picks_the_pile_to_sacrifice():
+    split = {"kind": "CreaturePiles", "card": [7, 2], "a": [], "b": []}
+    assert label(split, "Yes", 0) == "Put Secluded Courtyard in pile A"
+    assert label(split, "No", 0) == "Put Secluded Courtyard in pile B"
+    pick = {"kind": "SacrificePile", "a": [], "b": []}
+    assert label(pick, "Yes", 0) == "They sacrifice pile A"
+    assert label(pick, "No", 0) == "They sacrifice pile B"
+
+
+def test_malik_secretly_chooses_a_creature_to_be_sacrificed():
+    dec = {"kind": "SecretlyChooseCreature"}
+    assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Secretly choose (to be sacrificed): Llanowar Elves"
+
+
+def test_paradigm_offers_a_free_copy_each_first_main_phase():
+    dec = {"kind": "ParadigmCast", "card": [7, 2]}
+    assert label(dec, "Yes", 0) == "Cast a copy of Secluded Courtyard (paradigm, free)"
+    assert label(dec, "No", 0) == "Don't cast it"
