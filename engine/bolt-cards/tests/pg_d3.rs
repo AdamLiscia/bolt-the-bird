@@ -5055,6 +5055,48 @@ fn ashaya_makes_your_nontoken_creatures_forest_lands_and_counts_them() {
     assert_eq!(colors(&g, elves), [false, false, false, false, true]);
 }
 
+/// The mana `id` makes when tapped: one entry per mana (each entry the colors it may be).
+fn entries(g: &Game, id: ObjId) -> Vec<[bool; 5]> {
+    g.mana_sources(0)
+        .into_iter()
+        .filter(|&(x, _)| x == id)
+        .map(|(_, m)| m.colors)
+        .collect()
+}
+
+const B_OR_G: [bool; 5] = [false, false, true, false, true];
+
+#[test]
+fn ashaya_gives_a_separate_forest_ability_not_green_on_each_mana() {
+    let mut g = table();
+    put(&mut g, 0, "Ashaya, Soul of the Wild");
+    // "{T}: Add {B}" and the Forest's "{T}: Add {G}": two abilities of one mana each, so one mana
+    // that may be B or G, never two.
+    let elves = put(&mut g, 0, "Elves of Deep Shadow");
+    // "{T}: Add {C}{C}" and "{T}: Add {G}": never {G}{G} (or {C}{G}).
+    let myr = put(&mut g, 0, "Palladium Myr");
+    to_main1(&mut g, 5, 0);
+    assert!(g.has_subtype(elves, "Forest") && g.has_subtype(myr, "Forest"));
+    assert_eq!(entries(&g, elves), vec![B_OR_G]);
+    let two = entries(&g, myr);
+    assert_eq!(two.len(), 2, "its own {{C}}{{C}}");
+    assert!(two.iter().all(|c| !c[4]), "no green on each mana: {two:?}");
+}
+
+#[test]
+fn yavimaya_gives_lands_a_separate_forest_ability_not_green_on_each_mana() {
+    let mut g = table();
+    put(&mut g, 0, "Yavimaya, Cradle of Growth");
+    let swamp = g.permanents(0).find(|&x| g.def_of(x).name == "Swamp").unwrap();
+    let tomb = put(&mut g, 0, "Ancient Tomb");
+    to_main1(&mut g, 5, 0);
+    assert!(g.has_subtype(swamp, "Forest") && g.has_subtype(tomb, "Forest"));
+    assert_eq!(entries(&g, swamp), vec![B_OR_G], "one mana, B or G");
+    let two = entries(&g, tomb);
+    assert_eq!(two.len(), 2, "its own {{C}}{{C}}");
+    assert!(two.iter().all(|c| !c[4]), "no green on each mana: {two:?}");
+}
+
 #[test]
 fn lorans_escape_gives_hexproof_and_indestructible_then_scries() {
     let mut g = table();

@@ -815,6 +815,24 @@ impl Game {
         }
     }
 
+    /// Whether `id` (controlled by `p`) has a granted Forest's "{T}: Add {G}": a land under
+    /// Yavimaya, or a permanent of a subtype that `p`'s Ashaya makes tap for green.
+    pub(super) fn forest_granted(&self, p: PlayerId, id: ObjId) -> bool {
+        (self.types_of(id).land
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lands_are_forests && !self.lost_abilities(x)))
+            || self.permanents(p).any(|x| {
+                !self.lost_abilities(x)
+                    && self
+                        .def_of(x)
+                        .your_subtypes_tap_for_green
+                        .iter()
+                        .any(|s| self.has_subtype(id, s))
+            })
+    }
+
     /// Tapped lands `p` controls.
     pub(super) fn tapped_lands(&self, p: PlayerId) -> Vec<ObjId> {
         self.permanents(p)

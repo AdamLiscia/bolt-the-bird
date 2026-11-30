@@ -12276,6 +12276,22 @@ impl Game {
             } else {
                 n
             };
+            // A granted Forest's "{T}: Add {G}" is a second ability (CR 305.6), not {G} on each mana
+            // of the first: one entry per mana can't hold "{C}{C} or {G}", so an ability making more
+            // than one mana keeps only its own colors.
+            let m = if n > 1
+                && self.forest_granted(p, id)
+                && !self
+                    .def_of(id)
+                    .mana
+                    .is_some_and(|o| o.colors[crate::Color::Green as usize])
+            {
+                let mut m = m;
+                m.colors[crate::Color::Green as usize] = false;
+                m
+            } else {
+                m
+            };
             // Vorinclex: "Whenever you tap a land for mana, add one mana of any type that land produced."
             let n = if self.types_of(id).land && self.permanents(p).any(|x| self.def_of(x).vorinclex) {
                 n * 2
@@ -12602,21 +12618,9 @@ impl Game {
                     m.colors = [true; 5]; // Chromatic Lantern: "{T}: Add one mana of any color."
                     return Some((id, m));
                 }
-                let forests = (self.types_of(id).land
-                    && self
-                        .battlefield
-                        .iter()
-                        .any(|&x| self.def_of(x).lands_are_forests && !self.lost_abilities(x)))
-                    // Ashaya: a creature made a Forest keeps its own mana ability and also has
-                    // "{T}: Add {G}" (one source making either).
-                    || self.permanents(p).any(|x| {
-                        !self.lost_abilities(x)
-                            && self
-                                .def_of(x)
-                                .your_subtypes_tap_for_green
-                                .iter()
-                                .any(|s| self.has_subtype(id, s))
-                    });
+                // Yavimaya, Ashaya: it keeps its own mana ability and also has "{T}: Add {G}" (one
+                // mana either way; `untapped_sources` drops the {G} from a many-mana ability).
+                let forests = self.forest_granted(p, id);
                 let swamp = self.urborged(id); // Urborg: "{T}: Add {B}"
                 let mana = if swamp && d.mana.is_none() {
                     Some(ManaSource::default())
