@@ -3166,8 +3166,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // The two modes chosen, as one mode for each pair (CR 700.2). The "one or two" cards
-                // come last, so the second one is optional. "Target Elf": an Elf creature.
-                let elf = Filter { subtype: Some("Elf"), ..YOUR_CREATURE };
+                // come last, so the second one is optional. "Target Elf": any Elf permanent.
+                let elf = Filter { subtypes_any: &["Elf"], controller: Controller::You, ..PERMANENT };
                 let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
                 let ench = Filter { enchantments: true, ..Filter::CREATURE };
                 let part = |m: usize, at: u8| -> (Vec<Filter>, Vec<Effect>) {

@@ -8574,6 +8574,15 @@
    "theme": "effects",
    "owner": "d3",
    "status": "done: d3 batch 59, fixed in batch 60 per the merger's ruling: one -3, Effect::PumpOrShrinkPerYourSubtype asks Decision::PumpOrShrink on resolution (X counted then); the emblem (EmblemKind::SwampsAddFourBlack) grants Swamps a separate '{T}: Add {B}{B}{B}{B}' (manual mana: TapForMana code 6; the plain {B} stays)."
+  },
+  {
+   "card": "Venser, the Sojourner",
+   "deck": "",
+   "missing": "",
+   "lane": "d3",
+   "theme": "effects",
+   "owner": "d3",
+   "status": "done: d3 batch 63 (Effect::CreaturesUnblockableThisTurn; emblem = EmblemKind::Triggered { YouCast }). OPEN: the +2 must target permanents you OWN (it offers permanents you control); switch to d2's Filter::owned_by_you after the d2 merge, with a test (a stolen creature isn't a legal target; your own creature under an opponent's control is, and returns under your control)."
   }
  ]
 }
