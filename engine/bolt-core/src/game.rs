@@ -34136,7 +34136,7 @@ impl Game {
                     }
                 }
                 self.semesters_end_returns(); // game/d3.rs
-                // Golden Argosy: its crewers come back tapped.
+                                              // Golden Argosy: its crewers come back tapped.
                 for (c, zcc) in std::mem::take(&mut self.delayed_returns_tapped) {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Exile {
                         self.move_to(c, Zone::Battlefield);
