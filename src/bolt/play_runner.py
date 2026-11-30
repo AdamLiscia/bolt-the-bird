@@ -294,7 +294,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
 
     def play(gi, i, obs=None, enc=None):
         _beat(gi)
-        try:  # (kind, card name or None): cheap, and what a panic's replay needs to find its spot
+        try:  # (pending kind, action kind, card name or None): cheap, and what a panic's replay needs to find its spot
             if obs is not None:
                 kind, cards = obs["legal_actions"][i][0], obs["legal_cards"][i]
             elif enc is not None:  # the network's move: its encoding has the kind and the cards (+1)
@@ -303,7 +303,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
             else:
                 kind, cards = games[gi].legal_actions()[i][0], ()
             c = next((x for x in cards if x >= 0), None)
-            last[gi].append((kind, names[c] if c is not None and c < len(names) else None))
+            pk = getattr(games[gi], "pending", lambda: None)()  # the decision asked, e.g. "ChooseTarget"
+            last[gi].append((pk, kind, names[c] if c is not None and c < len(names) else None))
             if kind in CAST_KINDS or kind == "PlayLand":
                 g, t = games[gi], track[gi]
                 who = g.to_act()

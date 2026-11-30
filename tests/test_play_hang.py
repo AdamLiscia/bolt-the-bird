@@ -144,7 +144,7 @@ def test_a_panicking_game_records_its_last_moves_and_message(monkeypatch):
     assert r["result"] == "error"
     p = r["panic"]
     # 5 moves made; the 6th, the one that panicked, is the last in the list
-    assert p["message"] == "payable" and p["moves"] == 5 and [k for k, _ in p["last"]] == ["Cast"] * 6
+    assert p["message"] == "payable" and p["moves"] == 5 and [k for _, k, _ in p["last"]] == ["Cast"] * 6
 
 
 def test_panicked_games_reach_the_hang_log(tmp_path):
@@ -281,6 +281,9 @@ class LoopingGame(CrawlingGame):
     def is_over(self):
         return False
 
+    def pending(self):
+        return "Priority"
+
     def legal_actions(self):
         return [("Activate", 4, -1, -1), ("PassPriority", -1, -1, -1)]
 
@@ -300,6 +303,10 @@ def test_too_many_moves_in_one_turn_is_a_loop_draw_with_its_last_moves(monkeypat
     r = out["results"][0]
     assert r["result"] == "timeout" and r["loop"] and r["moves"] == 50
     s = r["summary"]
-    assert s["end_reason"] == "loop" and len(s["last_actions"]) == 30 and s["last_actions"][-1][0] == "Activate"
+    assert (
+        s["end_reason"] == "loop"
+        and len(s["last_actions"]) == 30
+        and s["last_actions"][-1][:2] == ["Priority", "Activate"]
+    )
     assert {st["game"] for st in out["steps"]} == {1}, "the loop game's samples are dropped"
     assert "last_actions" not in out["results"][1]["summary"]
