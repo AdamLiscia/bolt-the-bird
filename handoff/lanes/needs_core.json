@@ -6219,7 +6219,7 @@
   {
    "card": "Summon: Bahamut",
    "deck": "Olivia, Crimson Bride (DonSpider)",
-   "missing": "lane C's routing (2026-11-26) [d4: SubsystemEffect::DamageEachOpponentTotalManaValueOfOthers (Mega Flare) is in; Saga creatures already get lore counters; lane C scripts it]",
+   "missing": "lane C's routing (2026-11-26) [d4: SubsystemEffect::DamageEachOpponentTotalManaValueOfOthers (Mega Flare) is in; Saga creatures already get lore counters; lane C scripts it] [lane C 2026-11-29: scripted in pg_c, batch 29 (unbuilt)]",
    "lane": "mac-c",
    "theme": "subsystems",
    "owner": "d4"

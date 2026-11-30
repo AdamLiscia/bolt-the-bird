@@ -50,6 +50,20 @@ pub const MAX_OBJECTS: usize = 10_000;
 /// slower than the last; a real Commander board stays well under it.
 pub const MAX_PERMANENTS: usize = 300;
 
+/// The most copies one chain spell (Chain of Smog) makes in a turn. Players who always accept would
+/// otherwise copy it forever; a real chain ends long before.
+pub const MAX_CHAIN_COPIES: u8 = 10;
+
+/// The most times a turn one free ability (no mana, no {T}, no life, sacrifice, discard, exile or
+/// counters: equip {0}, "{0}: Regenerate") is offered. Repeating it more changes nothing a player
+/// could want (CR 732: a shortcut names how many times); an ability with a real cost isn't capped.
+pub const MAX_FREE_ACTIVATIONS: u8 = 20;
+
+/// The most times one declare blockers step offers to reset the blocks while the blocks as declared
+/// are legal. Declaring, resetting and declaring again looped forever in self-play; a reset is still
+/// offered past this whenever the blocks as they stand couldn't be finished (menace).
+pub const MAX_BLOCK_RESETS: u8 = 3;
+
 /// The most passes `settle` makes for players with nothing else to do before the game is a draw:
 /// turns that go by forever with no one able to act or lose.
 pub const SETTLE_PASSES: u32 = 10_000;
@@ -678,6 +692,9 @@ pub struct Combat {
     pub first_strike_step: bool,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
+    /// Blocked attackers assigning their combat damage this step as though they weren't blocked
+    /// (Zilortha, Apex of Ikoria; `Decision::AssignAsThoughUnblocked`).
+    pub unblocked_damage: Vec<ObjId>,
 }
 
 impl Combat {
@@ -1673,6 +1690,47 @@ pub enum Decision {
         colors: [bool; 5],
         card: ObjId,
     },
+    /// Zilortha, Apex of Ikoria: `Yes` to have the blocked non-Human attacker `card` assign its
+    /// combat damage this step as though it weren't blocked, `No` to deal it to its blockers; then
+    /// the next of `rest`. `first_strike`: the first-strike damage step.
+    AssignAsThoughUnblocked {
+        card: ObjId,
+        rest: Vec<ObjId>,
+        first_strike: bool,
+    },
+    /// Mythos of Snapdax with {B}{R} spent: the caster `Pick`s `owner`'s permanent of type `ty` to
+    /// keep (0 artifact, 1 creature, 2 enchantment, 3 planeswalker), as `KeepNonlandOfType`.
+    KeepNonlandOfTypeFor {
+        owner: PlayerId,
+        ty: u8,
+        kept: Vec<ObjId>,
+        last: bool,
+    },
+    /// `Pick` one of your permanents of `kind` to sacrifice (`Effect::OpponentSacrificesOfKind`).
+    OpponentSacrificesOfKind { kind: u8 },
+    /// Make an Example, asked of the opponent: `Yes` puts the first of `rest` (their creatures) in
+    /// pile `a`, `No` in pile `b`; then `Decision::SacrificePile`.
+    CreaturePiles {
+        rest: Vec<ObjId>,
+        a: Vec<ObjId>,
+        b: Vec<ObjId>,
+    },
+    /// Make an Example, asked of the caster: `Yes` has `owner` sacrifice pile `a`, `No` pile `b`.
+    SacrificePile {
+        a: Vec<ObjId>,
+        b: Vec<ObjId>,
+        owner: PlayerId,
+    },
+    /// Malik: `Pick` a creature `victim` controls. Asked of `victim` first (`theirs` is `None`),
+    /// then of `caster` (`theirs` holds the victim's pick); then `victim` sacrifices both.
+    SecretlyChooseCreature {
+        victim: PlayerId,
+        caster: PlayerId,
+        theirs: Option<ObjId>,
+    },
+    /// Paradigm, as your first main phase begins: `Yes` casts a copy of the exiled `card` without
+    /// paying its mana cost, `No` doesn't; `asked` are this phase's paradigms already offered.
+    ParadigmCast { card: ObjId, asked: Vec<ObjId> },
     /// Chain of Vapor: `Pick` a land you control to sacrifice and copy `source` (you choose the
     /// copy's new target), or `No`.
     SacrificeLandToCopy { source: ObjId },
@@ -2369,6 +2427,28 @@ pub struct Game {
     /// For tests: the next guarded payment fails as if its mana couldn't be paid.
     #[doc(hidden)]
     pub fail_next_payment: bool,
+    /// Copies made of each chain spell this turn (Chain of Smog): (card, turn, copies). A chain is
+    /// bounded at [`MAX_CHAIN_COPIES`] (CR 732: a loop named by its repetitions).
+    pub chain_copies: Vec<(ObjId, u32, u8)>,
+    /// Free activations this turn, per (source, ability, turn): see [`MAX_FREE_ACTIVATIONS`].
+    pub free_activations: Vec<(ObjId, usize, u32, u8)>,
+    /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
+    /// decision to ask again once it's cast, instead of giving priority.
+    cast_return: Option<(PlayerId, Decision)>,
+    /// Blocks reset in this declare blockers step: (turn, combat number this turn, resets). See
+    /// [`MAX_BLOCK_RESETS`].
+    pub block_resets: (u32, u8, u8),
+    /// The mana sources that paid for the spell being cast (`finish_cast`), then kept per spell.
+    paid_now: Vec<ManaSource>,
+    /// Each spell's paying sources and its cost's colored pips, for "if {B}{R} was spent to cast
+    /// this spell" (`Game::spent_could_include`).
+    spent_sources: Vec<(ObjId, Vec<ManaSource>, [u8; 5])>,
+    /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
+    /// from the first time that player resolved a spell with the name.
+    pub paradigms: Vec<(PlayerId, ObjId, u32)>,
+    /// Loyalty abilities activated this turn: (planeswalker, its zone change count, the turn, how
+    /// many), for Oath of Teferi's second activation.
+    pub loyalty_uses: Vec<(ObjId, u32, u32, u8)>,
     /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
     /// none).
     pub creature_walker_spells_locked_until: u32,
@@ -2681,6 +2761,11 @@ impl Game {
             pregame_asked: Vec::new(),
             sacrifice_enter_counters: Vec::new(),
             in_extra_turn: false,
+            cast_return: None,
+            paid_now: Vec::new(),
+            spent_sources: Vec::new(),
+            paradigms: Vec::new(),
+            loyalty_uses: Vec::new(),
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -2729,6 +2814,9 @@ impl Game {
             pay_failed: None,
             failed_casts: Vec::new(),
             fail_next_payment: false,
+            chain_copies: Vec::new(),
+            free_activations: Vec::new(),
+            block_resets: (0, 0, 0),
             creature_walker_spells_locked_until: 0,
         }
     }
@@ -5549,6 +5637,9 @@ impl Game {
     /// Zurgo, Thunder's Decree: during its controller's end step, their Warrior tokens can't be
     /// sacrificed.
     fn cant_be_sacrificed(&self, id: ObjId) -> bool {
+        if self.phased_out_now(id) {
+            return true; // CR 702.26b: as though it doesn't exist
+        }
         let p = self.obj(id).controller;
         if self.forced_sacrifice_blocked(p) {
             return true; // Sigarda, Host of Herons
@@ -5860,6 +5951,21 @@ impl Game {
             self.fire(opponent(p), When::OpponentSacrificesNontoken, None);
             self.fill_triggering(before, id);
         }
+        if self.types_of(id).creature {
+            self.fire(opponent(p), When::OpponentSacrificesCreature, None); // Malik
+                                                                            // Evin, Waterdeep Opportunist: once each turn, for any player's.
+            let before = self.triggered.len();
+            for q in 0..2 {
+                self.fire(q, When::PlayersSacrificeCreaturesOnceEachTurn, None);
+            }
+            for t in self.triggered.split_off(before) {
+                if let StackKind::Trigger(n) = t.kind {
+                    if self.first_trigger_this_turn(t.source, n) {
+                        self.triggered.push(t);
+                    }
+                }
+            }
+        }
         let subs: Vec<String> = self.def_of(id).subtypes.clone();
         if self.types_of(id).creature {
             let colors = self.colors_of(id);
@@ -6037,6 +6143,28 @@ impl Game {
         }
     }
 
+    /// Whether `id` is listed in the zone it says it's in. A phased-out permanent isn't: it's still
+    /// zone Battlefield but out of the battlefield list (CR 702.26).
+    fn listed_in_its_zone(&self, id: ObjId) -> bool {
+        let (owner, zone) = (self.obj(id).owner, self.obj(id).zone);
+        let list = match zone {
+            Zone::Library => &self.players[owner].library,
+            Zone::Hand => &self.players[owner].hand,
+            Zone::Graveyard => &self.players[owner].graveyard,
+            Zone::Battlefield => &self.battlefield,
+            Zone::Stack => &self.stack,
+            Zone::Exile => &self.exile,
+            Zone::Gone => &self.gone,
+            Zone::Command => &self.command,
+        };
+        list.contains(&id)
+    }
+
+    /// A phased-out permanent (CR 702.26): treated as though it doesn't exist.
+    pub fn phased_out_now(&self, id: ObjId) -> bool {
+        self.obj(id).zone == Zone::Battlefield && !self.battlefield.contains(&id)
+    }
+
     /// Moves a card between zones. Leaving the battlefield clears its per-permanent state (CR 400.7).
     /// Counts one unit of work toward [`WORK_BUDGET`].
     fn work(&mut self) {
@@ -6063,6 +6191,19 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        // A phased-out permanent is treated as though it doesn't exist (CR 702.26b): nothing moves
+        // it (Reveillark's evoke sacrifice after Teferi, Master of Time phased it out). Anything else
+        // not where it says it is would be an engine bug: logged, and left alone.
+        if !self.listed_in_its_zone(id) {
+            if !self.phased_out_now(id) {
+                eprintln!(
+                    "bolt engine: move_to {id:?} ({}) to {to:?}: not in its zone {:?}; left alone",
+                    self.def_of(id).name,
+                    self.obj(id).zone
+                );
+            }
+            return;
+        }
         // Animate Dead and friends: the creature it brought back, sacrificed when it leaves.
         let reanimated = (self.obj(id).zone == Zone::Battlefield && self.def_of(id).reanimating_aura)
             .then(|| self.obj(id).attached_to)
@@ -7593,6 +7734,9 @@ impl Game {
     /// Every action the deciding player may take now. Empty only when the game is over.
     pub fn legal_actions(&self) -> Vec<Action> {
         let mut v = self.legal_actions_unfiltered();
+        if !self.free_activations.is_empty() {
+            v.retain(|&a| !self.free_activation_spent(a));
+        }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
                 !self
@@ -9989,6 +10133,7 @@ impl Game {
                     self.become_tapped(f);
                 }
                 for i in paid {
+                    self.paid_now.push(all[i].1);
                     if Game::only_colorless(&all[i].1) {
                         self.colorless_paid += 1;
                     }
@@ -10102,6 +10247,7 @@ impl Game {
             }
         }
         for i in paid {
+            self.paid_now.push(all[i]);
             if Game::only_colorless(&all[i]) {
                 self.colorless_paid += 1;
             }
@@ -10754,7 +10900,9 @@ impl Game {
         }
         for id in self.permanents(p) {
             let o = self.obj(id);
-            if (o.loyalty_turn == self.turn && self.turn > 0) || self.activation_stopped(id) {
+            if (o.loyalty_turn == self.turn && self.turn > 0 && !self.loyalty_use_left(id))
+                || self.activation_stopped(id)
+            {
                 continue;
             }
             let any_time = self.def_of(id).loyalty_at_instant_speed && !self.lost_abilities(id);
@@ -10774,6 +10922,22 @@ impl Game {
             }
         }
         v
+    }
+
+    /// Oath of Teferi: whether `id`, already activated this turn, may activate again (twice each
+    /// turn while its controller controls an Oath).
+    fn loyalty_use_left(&self, id: ObjId) -> bool {
+        let p = self.obj(id).controller;
+        let twice = self
+            .permanents(p)
+            .any(|x| self.def_of(x).loyalty_twice_each_turn && !self.lost_abilities(x));
+        let (zcc, turn) = (self.obj(id).zcc, self.turn);
+        let used = self
+            .loyalty_uses
+            .iter()
+            .find(|e| e.0 == id && e.1 == zcc && e.2 == turn)
+            .map_or(1, |e| e.3);
+        twice && used < 2
     }
 
     /// A planeswalker's loyalty abilities: its own, then those granted by permanents its controller
@@ -10799,6 +10963,12 @@ impl Game {
             cost
         };
         let turn = self.turn;
+        let zcc = self.obj(id).zcc;
+        self.loyalty_uses.retain(|e| e.2 == turn);
+        match self.loyalty_uses.iter_mut().find(|e| e.0 == id && e.1 == zcc) {
+            Some(e) => e.3 = e.3.saturating_add(1),
+            None => self.loyalty_uses.push((id, zcc, turn, 1)),
+        }
         let o = self.obj_mut(id);
         o.loyalty += cost;
         o.loyalty_turn = turn;
@@ -11425,6 +11595,9 @@ impl Game {
     /// CR 602.2: pay the costs, then the ability goes on the stack (targets chosen as a decision).
     /// CR 602.2: announce, choose targets, then pay the costs.
     fn activate(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>) {
+        if !self.obj(id).face_down {
+            self.count_free_activation(id, n);
+        }
         if self.obj(id).face_down {
             // CR 701.40b: turning a manifested creature card face up for its mana cost is a special
             // action; it doesn't use the stack.
@@ -11500,6 +11673,7 @@ impl Game {
 
     /// Activates an ability with {X} in its cost.
     fn activate_x(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
+        self.count_free_activation(id, n);
         self.snapshot_activated(id, n);
         let item = StackItem {
             kind: StackKind::Activated(n),
@@ -12908,10 +13082,11 @@ impl Game {
                 attacker: a,
             }));
         }
-        if !combat.blocks.is_empty() {
+        let legal_now = self.blocks_are_legal(combat);
+        if !combat.blocks.is_empty() && (self.block_resets_this_step() < MAX_BLOCK_RESETS || !legal_now) {
             v.push(Action::ResetBlocks);
         }
-        if self.blocks_are_legal(combat) {
+        if legal_now {
             v.push(Action::FinishBlocks);
         }
         v
@@ -13516,6 +13691,8 @@ impl Game {
             }
             (Pending::DeclareBlockers(_), Action::ResetBlocks) => {
                 self.combat.as_mut().expect("in combat").blocks.clear();
+                let n = self.block_resets_this_step();
+                self.block_resets = (self.turn, self.combats_this_turn, n.saturating_add(1));
             }
             (Pending::DeclareBlockers(_), Action::FinishBlocks) => {
                 let blockers: Vec<ObjId> = self
@@ -13571,6 +13748,100 @@ impl Game {
         }
         self.settle();
         Ok(self.take_events())
+    }
+
+    /// How many times the blocks have been reset in this declare blockers step.
+    fn block_resets_this_step(&self) -> u8 {
+        let (turn, combat, n) = self.block_resets;
+        if (turn, combat) == (self.turn, self.combats_this_turn) {
+            n
+        } else {
+            0
+        }
+    }
+
+    /// Whether activated ability `n` of `id` costs nothing: no mana, no {T}, no life, and no
+    /// sacrifice, discard, exile, counters or other permanents (equip {0}, "{0}: Regenerate").
+    fn free_ability(&self, id: ObjId, n: usize) -> bool {
+        let a = self.activated_of(id, n);
+        a.mana.mana_value() == 0
+            && a.mana.x == 0
+            && !a.tap
+            && a.life == 0
+            && !a.life_x
+            && !a.life_per_commander_color
+            && a.phyrexian == [0; 5]
+            && !(a.sacrifice_self
+                || a.sacrifice_other_creature
+                || a.sacrifice_token
+                || a.sacrifice_mv_x
+                || a.sacrifice_subtype.is_some()
+                || a.sacrifice_creature
+                || a.sacrifice_another
+                || a.sacrifice_two_others
+                || a.sacrifice_two_artifacts_or_creatures
+                || a.sacrifice_subtype_count > 0
+                || a.sacrifice_land
+                || a.sacrifice_x_of_subtype.is_some()
+                || a.sacrifice_nonland_n > 0
+                || a.sacrifice_artifact
+                || a.sacrifice_two_subtypes.is_some()
+                || a.sacrifice_artifact_or_creature
+                || a.sacrifice_n_creatures > 0)
+            && !(a.discard_hand
+                || a.from_hand_discard
+                || a.discard_creature_card
+                || a.discard_cost
+                || a.discard_any_card
+                || a.discard_land_card)
+            && !(a.exile_self
+                || a.exile_creature_card
+                || a.exile_creature_you_control
+                || a.from_hand_exile
+                || a.from_graveyard
+                || a.from_command_zone)
+            && a.remove_incubation == 0
+            && a.remove_kind_counters == 0
+            && !a.minus_counter_cost
+            && a.remove_plus_counters == 0
+            && a.remove_counters_from_others == 0
+            && a.remove_counters_self == 0
+            && a.tap_untapped.is_none()
+            && !a.tap_attached
+            && !a.tap_x_untapped_tokens
+            && !a.tap_untapped_legendary
+            && a.crew == 0
+            && a.saddle == 0
+            && !a.return_land
+            && a.return_own_subtype.is_none()
+            && !a.forage
+    }
+
+    /// Whether `action` activates a free ability already activated [`MAX_FREE_ACTIVATIONS`] times
+    /// this turn.
+    fn free_activation_spent(&self, action: Action) -> bool {
+        let (id, n) = match action {
+            Action::Activate(id, n) | Action::ActivateWith(id, n, _) => (id, n),
+            Action::ActivateX { id, n, .. } => (id, n),
+            _ => return false,
+        };
+        self.free_activations
+            .iter()
+            .any(|e| (e.0, e.1, e.2) == (id, n, self.turn) && e.3 >= MAX_FREE_ACTIVATIONS)
+            && self.free_ability(id, n)
+    }
+
+    /// Counts an activation of a free ability toward [`MAX_FREE_ACTIVATIONS`].
+    fn count_free_activation(&mut self, id: ObjId, n: usize) {
+        if !self.free_ability(id, n) {
+            return;
+        }
+        let turn = self.turn;
+        self.free_activations.retain(|e| e.2 == turn);
+        match self.free_activations.iter_mut().find(|e| e.0 == id && e.1 == n) {
+            Some(e) => e.3 = e.3.saturating_add(1),
+            None => self.free_activations.push((id, n, turn, 1)),
+        }
     }
 
     /// Whether `action` begins casting a spell or activating an ability (which pay mana).
@@ -13684,6 +13955,17 @@ impl Game {
         // Mirrormade: an artifact or an enchantment (not an Aura, which would need something to enchant).
         if d.zones.copy_artifact_or_enchantment {
             return (t.artifact || t.enchantment) && !self.def_of(x).aura;
+        }
+        // Sculpting Steel: an artifact; Masterwork of Ingenuity: an Equipment.
+        if d.zones.copy_equipment_only {
+            return self.has_subtype(x, "Equipment");
+        }
+        if d.zones.copy_artifact_only {
+            return t.artifact;
+        }
+        // Spark Double: a creature or planeswalker you control (game/zones.rs adds its exceptions).
+        if d.zones.copy_spark_double {
+            return (t.creature || t.planeswalker) && self.obj(x).controller == self.obj(clone).controller;
         }
         // Mockingbird: mana value at most the mana spent to cast it.
         if d.zones.copy_mv_at_most_spent && self.def_of(x).cost.mana_value() > self.obj(clone).mana_spent {
@@ -13857,7 +14139,9 @@ impl Game {
     /// Ygra (`ManaExt::ward_sacrifice_subtype`: Food).
     fn ward_sacrifice_candidate(&self, source: ObjId, x: ObjId) -> bool {
         let d = self.def_of(source);
-        !(self.cant_be_sacrificed(x) || (d.ward_sacrifice_nonland && self.types_of(x).land))
+        !(self.cant_be_sacrificed(x)
+            || (d.ward_sacrifice_nonland && self.types_of(x).land)
+            || (d.ward_sacrifice_creature && !self.types_of(x).creature))
             && d.mana_ext
                 .ward_sacrifice_subtype
                 .is_none_or(|s| self.has_subtype(x, s))
@@ -14064,6 +14348,7 @@ impl Game {
             .filter(|_| item.flashback && (self.def_of(card).harmonize || self.obj(card).harmonize_eot));
         self.snow_paid = 0;
         self.colorless_paid = 0;
+        self.paid_now.clear();
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
                                                     // Darksteel Monolith: its {0} is used up for the turn as the cost is paid.
         let monolith = (mode.alt && self.monolith_alt(p, card))
@@ -14162,6 +14447,9 @@ impl Game {
                                                // Adamant's colorless count (CR 207.2c), for this cast of the card.
         self.colorless_spent.retain(|e| e.0 != card);
         self.colorless_spent.push((card, self.colorless_paid));
+        let paid = std::mem::take(&mut self.paid_now);
+        self.spent_sources.retain(|e| e.0 != card);
+        self.spent_sources.push((card, paid, cost.colored));
         if let Some(m) = monolith {
             let turn = self.turn;
             self.monolith_used.retain(|e| e.0 != m);
@@ -14697,11 +14985,35 @@ impl Game {
             self.ask(p, Decision::FlashbackSacrifice { left: sacrifice });
             return;
         }
+        if let Some((q, d)) = self.cast_return.take() {
+            // Cast in the middle of a decision: back to it (its triggers wait for priority).
+            return self.ask(q, d);
+        }
         if self.free_casts.is_empty() {
             self.give_priority(p);
         } else {
             self.open_free_casts();
         }
+    }
+
+    /// Panglacial Wurm: the cards in `p`'s library they may cast while searching it, those they
+    /// can cast now and pay for (priced as on the stack; no targets to choose).
+    fn castable_while_searching(&self, p: PlayerId) -> Vec<ObjId> {
+        if self.cant_cast_now(p) || self.cast_zone_blocked(p, Zone::Library) {
+            return Vec::new();
+        }
+        self.players[p]
+            .library
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let d = self.def_of(c);
+                d.castable_while_searching
+                    && d.spell.as_ref().is_none_or(|s| s.targets.is_empty())
+                    && !self.legendary_sorcery_blocked(p, c)
+                    && self.mode_affordable(p, c, CastMode::default())
+            })
+            .collect()
     }
 
     /// Whether `p` has a land play left this turn (CR 305.2: one, plus any extra land drops).
@@ -15345,7 +15657,21 @@ impl Game {
             let omen = r.item.mode == Some(OMEN_MODE) && !self.def_of(source).subsystems.split_card;
             let shuffles = self.def_of(source).shuffle_on_resolve;
             let aftermath = r.item.mode == Some(OMEN_MODE) && self.def_of(source).aftermath;
-            if aftermath && self.obj(source).zone == Zone::Stack {
+            if r.acts && self.def_of(source).paradigm && self.obj(source).zone == Zone::Stack {
+                // Paradigm: "Then exile this spell." The first one of this name its controller
+                // resolves is the card later copies are cast from.
+                self.move_to(source, Zone::Exile);
+                let p = r.item.controller;
+                let name = self.def_of(source).name.clone();
+                let known = self
+                    .paradigms
+                    .iter()
+                    .any(|&(q, c, _)| q == p && self.def_of(c).name == name);
+                if !self.obj(source).copy_token && !known {
+                    let zcc = self.obj(source).zcc;
+                    self.paradigms.push((p, source, zcc));
+                }
+            } else if aftermath && self.obj(source).zone == Zone::Stack {
                 self.move_to(source, Zone::Exile); // Aftermath: "Then exile it."
             } else if omen && self.def_of(source).adventure && self.obj(source).zone == Zone::Stack {
                 // An Adventure: exiled, and its owner may cast the card from exile later (CR 715.4).
@@ -15685,6 +16011,12 @@ impl Game {
             Pick::CreatureManaValueAtMost(n) => d.types.creature && d.cost.mana_value() <= n,
             Pick::CreatureOrPlaneswalker => d.types.creature || d.types.planeswalker,
             Pick::NoncreatureNonland => !d.types.creature && !d.types.land,
+            Pick::NonHumanCreatureManaValueAtMost(n) => {
+                d.types.creature
+                    && d.cost.mana_value() <= n
+                    && !d.changeling
+                    && !d.subtypes.iter().any(|s| s == "Human")
+            }
         }
     }
 
@@ -15920,6 +16252,33 @@ impl Game {
     }
 
     fn decision_actions(&self, p: PlayerId) -> Vec<Action> {
+        let mut v = self.decision_answers(p);
+        // Panglacial Wurm: "While you're searching your library, you may cast this card from your
+        // library."
+        if self.decision.as_ref().is_some_and(Game::is_library_search) {
+            v.extend(self.castable_while_searching(p).into_iter().map(Action::Cast));
+        }
+        v
+    }
+
+    /// Whether answering `d` is its player searching their own library (CR 701.19), which
+    /// Panglacial Wurm can be cast during. Looking at the top cards isn't a search.
+    fn is_library_search(d: &Decision) -> bool {
+        matches!(
+            d,
+            Decision::Search { .. }
+                | Decision::SearchMonoNames { .. }
+                | Decision::HulkSearch { .. }
+                | Decision::SearchToGraveyardCounter { .. }
+                | Decision::BasicsTappedUpTo { .. }
+                | Decision::SignalTheClans { .. }
+                | Decision::SearchLibraryOrGraveyardInstantOrSorcery
+                | Decision::AttachAura { library: true, .. }
+        )
+    }
+
+    /// The answers to the pending decision, before any cast offered during a search.
+    fn decision_answers(&self, p: PlayerId) -> Vec<Action> {
         let hand = &self.players[p].hand;
         match self.decision.as_ref().expect("a decision") {
             Decision::ScryOrder { kept, .. } => kept.iter().copied().map(Action::Pick).collect(),
@@ -16109,6 +16468,7 @@ impl Game {
             }
             Decision::CommanderToCommandZone { .. } => vec![Action::Yes, Action::No],
             Decision::ShockLand { .. } => vec![Action::Yes, Action::No],
+            Decision::AssignAsThoughUnblocked { .. } => vec![Action::Yes, Action::No],
             Decision::SacrificeLandOrThis { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -16287,7 +16647,22 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::ChainCopy { .. } => vec![Action::Mode(0), Action::Mode(1), Action::No],
+            // A copy is offered only while the chain has copies left, at a player with a card to
+            // discard (with an empty hand, a copy changes nothing).
+            Decision::ChainCopy { source } => {
+                let turn = self.turn;
+                let made = self
+                    .chain_copies
+                    .iter()
+                    .find(|e| e.0 == *source && e.1 == turn)
+                    .map_or(0, |e| e.2);
+                let mut v: Vec<Action> = (0..2)
+                    .filter(|&q| made < MAX_CHAIN_COPIES && !self.players[q].hand.is_empty())
+                    .map(|q| Action::Mode(q as u8))
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::Populate => self
                 .creatures(p)
                 .filter(|&c| self.is_token(c))
@@ -16962,6 +17337,21 @@ impl Game {
                 .into_iter()
                 .map(Action::Mode)
                 .collect(),
+            Decision::KeepNonlandOfTypeFor { owner, ty, .. } => self
+                .nonland_of_type(*owner, *ty)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
+            Decision::CreaturePiles { .. } | Decision::SacrificePile { .. } => vec![Action::Yes, Action::No],
+            Decision::ParadigmCast { .. } => vec![Action::Yes, Action::No],
+            Decision::SecretlyChooseCreature { victim, .. } => {
+                self.creatures(*victim).map(Action::Pick).collect()
+            }
+            Decision::OpponentSacrificesOfKind { kind } => self
+                .sacrifice_kind_options(p, *kind)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
             Decision::KeepNonlandOfType { ty, .. } => self
                 .nonland_of_type(p, *ty)
                 .into_iter()
@@ -17219,6 +17609,42 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if let Decision::AssignAsThoughUnblocked {
+            card,
+            rest,
+            first_strike,
+        } = &d
+        {
+            let (card, rest, first_strike) = (*card, rest.clone(), *first_strike);
+            if a == Action::Yes {
+                if let Some(c) = self.combat.as_mut() {
+                    c.unblocked_damage.push(card);
+                }
+            }
+            self.ask_unblocked_damage(rest, first_strike);
+            return;
+        }
+        if let Decision::ParadigmCast { card, mut asked } = d {
+            asked.push(card);
+            let next = self.paradigm_offer(p, asked);
+            if a == Action::Yes {
+                // A copy of the card, cast from exile for free (CR 707.12); then the next paradigm.
+                let copy = self.add_card(p, self.obj(card).def, Zone::Exile);
+                self.obj_mut(copy).copy_token = true;
+                self.obj_mut(copy).cast_free = true;
+                self.cast_return = next.map(|d| (p, d));
+                return self.cast_now(p, copy, CastMode::default());
+            }
+            return match next {
+                Some(d) => self.ask(p, d),
+                None => self.give_priority(p),
+            };
+        }
+        if let (true, Action::Cast(c)) = (Game::is_library_search(&d), a) {
+            // Panglacial Wurm: cast from the library mid-search, then the same search goes on.
+            self.cast_return = Some((p, d));
+            return self.cast_now(p, c, CastMode::default());
+        }
         if let Decision::EnterAsCopy { card } = d {
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
@@ -17253,7 +17679,8 @@ impl Game {
                 if let Some(l) = self.defs[def].loyalty {
                     self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
                 }
-                // It entered as the copy: the copied creature's "when this enters" triggers apply.
+                self.spark_double_exceptions(card, printed); // game/zones.rs
+                                                             // It entered as the copy: the copied creature's "when this enters" triggers apply.
                 let enters: Vec<usize> = self
                     .def_of(card)
                     .triggers
@@ -18602,6 +19029,12 @@ impl Game {
                 self.card_of_each_color(p, color + 1);
             }
             (Decision::ChainCopy { source }, Action::Mode(t)) => {
+                let turn = self.turn;
+                self.chain_copies.retain(|e| e.1 == turn);
+                match self.chain_copies.iter_mut().find(|e| e.0 == source) {
+                    Some(e) => e.2 = e.2.saturating_add(1),
+                    None => self.chain_copies.push((source, turn, 1)),
+                }
                 let copy = StackItem {
                     kind: StackKind::SpellCopy,
                     targets: vec![Chosen::Player(t as PlayerId)],
@@ -19097,6 +19530,73 @@ impl Game {
             (Decision::TargetToSource { item, source }, Action::Mode(slot)) => {
                 let zcc = self.obj(source).zcc;
                 self.items[item].targets[slot as usize] = Chosen::Object(source, zcc);
+            }
+            (
+                Decision::KeepNonlandOfTypeFor {
+                    owner,
+                    ty,
+                    mut kept,
+                    last,
+                },
+                Action::Pick(c),
+            ) => {
+                if !kept.contains(&c) {
+                    kept.push(c);
+                }
+                self.next_keep_nonland_for(p, owner, ty + 1, kept, last);
+            }
+            (
+                Decision::CreaturePiles {
+                    mut rest,
+                    mut a,
+                    mut b,
+                },
+                answer,
+            ) => {
+                let c = rest.remove(0);
+                if answer == Action::Yes {
+                    a.push(c);
+                } else {
+                    b.push(c);
+                }
+                if rest.is_empty() {
+                    self.ask(opponent(p), Decision::SacrificePile { a, b, owner: p });
+                } else {
+                    self.ask(p, Decision::CreaturePiles { rest, a, b });
+                }
+            }
+            (
+                Decision::SecretlyChooseCreature {
+                    victim,
+                    caster,
+                    theirs,
+                },
+                Action::Pick(c),
+            ) => match theirs {
+                None => self.ask(
+                    caster,
+                    Decision::SecretlyChooseCreature {
+                        victim,
+                        caster,
+                        theirs: Some(c),
+                    },
+                ),
+                // Revealed: the victim sacrifices both (one, if the same creature).
+                Some(t) => self.sacrifice_chosen(victim, &[t, c]),
+            },
+            (Decision::SacrificePile { a, b, owner }, answer) => {
+                let pile = if answer == Action::Yes { a } else { b };
+                for c in pile {
+                    let o = self.obj(c);
+                    if o.zone == Zone::Battlefield && o.controller == owner && !self.cant_be_sacrificed(c) {
+                        self.move_to(c, Zone::Graveyard);
+                        self.sacrificed(c, owner);
+                    }
+                }
+            }
+            (Decision::OpponentSacrificesOfKind { .. }, Action::Pick(c)) => {
+                self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, p);
             }
             (Decision::KeepNonlandOfType { ty, mut kept, last }, Action::Pick(c)) => {
                 if !kept.contains(&c) {
@@ -19651,6 +20151,125 @@ impl Game {
 
     /// Cataclysmic Gearhulk: `p` chooses one of each type from `ty` on (a lone choice is made for
     /// them); after the second player, each player sacrifices the other nonland permanents.
+    /// Mythos of Snapdax with {B}{R} spent: `chooser` picks `p`'s permanent of each type to keep,
+    /// then the other player's; then each player sacrifices the rest (as `next_keep_nonland`).
+    fn next_keep_nonland_for(
+        &mut self,
+        chooser: PlayerId,
+        p: PlayerId,
+        mut ty: u8,
+        mut kept: Vec<ObjId>,
+        last: bool,
+    ) {
+        while ty < 4 {
+            let options = self.nonland_of_type(p, ty);
+            if options.len() > 1 {
+                return self.ask(
+                    chooser,
+                    Decision::KeepNonlandOfTypeFor {
+                        owner: p,
+                        ty,
+                        kept,
+                        last,
+                    },
+                );
+            }
+            if options.len() == 1 && !kept.contains(&options[0]) {
+                kept.push(options[0]);
+            }
+            ty += 1;
+        }
+        if !last {
+            return self.next_keep_nonland_for(chooser, opponent(p), 0, kept, true);
+        }
+        let doomed: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.types_of(x).land && !kept.contains(&x) && !self.cant_be_sacrificed(x))
+            .collect();
+        for x in doomed {
+            self.move_to(x, Zone::Graveyard);
+        }
+    }
+
+    /// Paradigm: the next of `a`'s paradigm cards still in exile, not in `asked`, whose copy could
+    /// be cast now: it has legal targets for its spell ability, if it has any.
+    fn paradigm_offer(&self, a: PlayerId, asked: Vec<ObjId>) -> Option<Decision> {
+        let card = self.paradigms.iter().find_map(|&(q, c, zcc)| {
+            let o = self.obj(c);
+            let ready = q == a && o.zone == Zone::Exile && o.zcc == zcc && !asked.contains(&c);
+            let targets = self
+                .def_of(c)
+                .spell
+                .as_ref()
+                .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
+            (ready && targets && !self.cant_cast_now(a)).then_some(c)
+        })?;
+        Some(Decision::ParadigmCast { card, asked })
+    }
+
+    /// `owner` sacrifices each of `chosen` still on the battlefield under their control (once each).
+    fn sacrifice_chosen(&mut self, owner: PlayerId, chosen: &[ObjId]) {
+        let mut done: Vec<ObjId> = Vec::new();
+        for &c in chosen {
+            let o = self.obj(c);
+            if !done.contains(&c)
+                && o.zone == Zone::Battlefield
+                && o.controller == owner
+                && !self.cant_be_sacrificed(c)
+            {
+                done.push(c);
+                self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, owner);
+            }
+        }
+    }
+
+    /// Sheoldred's Edict: `q`'s permanents of `kind` that can be sacrificed (0 nontoken creature,
+    /// 1 creature token, 2 planeswalker).
+    fn sacrifice_kind_options(&self, q: PlayerId, kind: u8) -> Vec<ObjId> {
+        self.permanents(q)
+            .filter(|&x| !self.cant_be_sacrificed(x))
+            .filter(|&x| {
+                let t = self.types_of(x);
+                match kind {
+                    0 => t.creature && !self.is_token(x),
+                    1 => t.creature && self.is_token(x),
+                    _ => t.planeswalker,
+                }
+            })
+            .collect()
+    }
+
+    /// "If [mana] was spent to cast this spell": whether the sources that paid for `card` could
+    /// have made its cost's colored pips plus `extra` (by color, WUBRG), each from a different
+    /// source (a dual land pays as either of its colors, as its controller would choose).
+    fn spent_could_include(&self, card: ObjId, extra: [u8; 5]) -> bool {
+        let Some((_, sources, pips)) = self.spent_sources.iter().find(|e| e.0 == card) else {
+            return false;
+        };
+        let need: Vec<usize> = (0..5)
+            .flat_map(|c| std::iter::repeat_n(c, (pips[c] + extra[c]) as usize))
+            .collect();
+        fn assign(need: &[usize], sources: &[ManaSource], used: &mut Vec<bool>) -> bool {
+            let Some((&c, rest)) = need.split_first() else {
+                return true;
+            };
+            for i in 0..sources.len() {
+                if !used[i] && sources[i].colors[c] {
+                    used[i] = true;
+                    if assign(rest, sources, used) {
+                        return true;
+                    }
+                    used[i] = false;
+                }
+            }
+            false
+        }
+        need.len() <= sources.len() && assign(&need, sources, &mut vec![false; sources.len()])
+    }
+
     fn next_keep_nonland(&mut self, p: PlayerId, mut ty: u8, mut kept: Vec<ObjId>, last: bool) {
         while ty < 4 {
             let options = self.nonland_of_type(p, ty);
@@ -27253,6 +27872,125 @@ impl Game {
                     }
                 }
             }
+            Effect::EachKeepsOneNonlandOfEachTypeYouChooseIfSpent(extra) => {
+                let first = self.active;
+                if self.spent_could_include(src, extra) {
+                    self.next_keep_nonland_for(item.controller, first, 0, Vec::new(), false);
+                } else {
+                    self.next_keep_nonland(first, 0, Vec::new(), false);
+                }
+            }
+            Effect::EachChoosesCreatureTargetPlayerSacrifices(slot) => {
+                if let Some(Chosen::Player(q)) = item.targets.get(slot as usize).copied() {
+                    if legal.get(slot as usize).copied().unwrap_or(false) {
+                        match self.creatures(q).collect::<Vec<_>>().as_slice() {
+                            [] => {}
+                            &[only] => self.sacrifice_chosen(q, &[only]),
+                            _ => self.ask(
+                                q,
+                                Decision::SecretlyChooseCreature {
+                                    victim: q,
+                                    caster: item.controller,
+                                    theirs: None,
+                                },
+                            ),
+                        }
+                    }
+                }
+            }
+            Effect::ExileTopUntilTotalMvCastAnyFree(n) => {
+                let p = item.controller;
+                let mut total = 0u32;
+                while total < n as u32 {
+                    let Some(&c) = self.players[p].library.last() else {
+                        break;
+                    };
+                    self.move_to(c, Zone::Exile);
+                    total += self.def_of(c).cost.mana_value();
+                    if !self.def_of(c).types.land {
+                        self.obj_mut(c).cast_free = true;
+                        self.free_casts.push(c);
+                        self.free_caster = p;
+                    }
+                }
+            }
+            Effect::TargetPlayerCreatesTokenCopyOf { player, slot } => {
+                let ok = legal.get(player as usize).copied().unwrap_or(false);
+                let who = match (item.targets.get(player as usize), ok) {
+                    (Some(&Chosen::Player(q)), true) => Some(q),
+                    _ => None,
+                };
+                if let (Some(q), Some(o)) = (who, Game::slot_object(item, legal, slot)) {
+                    let def = self.obj(o).def;
+                    self.last_created.clear();
+                    for _ in 0..self.token_doubling(q) {
+                        let id = self.add_card(q, def, Zone::Hand);
+                        self.obj_mut(id).copy_token = true;
+                        self.move_to(id, Zone::Battlefield);
+                        self.last_created.push(id);
+                    }
+                }
+            }
+            Effect::OpponentSacrificesCreatureThenToken { def } => {
+                let q = opponent(item.controller);
+                if self.creatures(q).any(|c| !self.cant_be_sacrificed(c)) {
+                    self.create_token(item.controller, def);
+                    self.run_effect(
+                        item,
+                        legal,
+                        Effect::SacrificeCreatures {
+                            who: Who::EachOpponent,
+                            n: 1,
+                        },
+                    );
+                }
+            }
+            Effect::OpponentSeparatesCreaturesYouChoosePile => {
+                let q = opponent(item.controller);
+                let rest: Vec<ObjId> = self.creatures(q).collect();
+                if !rest.is_empty() {
+                    self.ask(
+                        q,
+                        Decision::CreaturePiles {
+                            rest,
+                            a: Vec::new(),
+                            b: Vec::new(),
+                        },
+                    );
+                }
+            }
+            Effect::OpponentSacrificesOfKind(kind) => {
+                let q = opponent(item.controller);
+                match self.sacrifice_kind_options(q, kind).as_slice() {
+                    [] => {}
+                    &[only] => {
+                        self.move_to(only, Zone::Graveyard);
+                        self.sacrificed(only, q);
+                    }
+                    _ => self.ask(q, Decision::OpponentSacrificesOfKind { kind }),
+                }
+            }
+            Effect::AscendThenOpponentSacrificesCreatureOrHalf => {
+                let p = item.controller;
+                if self.permanents(p).count() >= 10 {
+                    self.city_blessing[p] = true; // CR 702.131a: an ascend spell, as it resolves
+                }
+                let q = opponent(p);
+                let n = if self.city_blessing[p] {
+                    self.creatures(q).count().div_ceil(2)
+                } else {
+                    1
+                };
+                let n = n.min(u8::MAX as usize) as u8;
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::SacrificeCreatures {
+                        who: Who::EachOpponent,
+                        n,
+                    },
+                );
+            }
             Effect::EachKeepsOneNonlandOfEachType => {
                 let first = self.active;
                 self.next_keep_nonland(first, 0, Vec::new(), false);
@@ -27572,6 +28310,29 @@ impl Game {
                         ..TypeChange::default()
                     };
                     self.add_type_change(c, change);
+                }
+            }
+            Effect::NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX => {
+                let p = item.controller;
+                let pick = Pick::NonHumanCreatureManaValueAtMost(self.obj(item.source).x as u32);
+                self.shuffle_library(p);
+                let cards: Vec<ObjId> = self.players[p]
+                    .library
+                    .iter()
+                    .chain(&self.players[p].graveyard)
+                    .copied()
+                    .filter(|&c| self.picks(c, pick))
+                    .collect();
+                if !cards.is_empty() {
+                    self.ask(
+                        p,
+                        Decision::LookPick {
+                            cards,
+                            pick,
+                            to: LookTo::Battlefield,
+                            rest: None,
+                        },
+                    );
                 }
             }
             Effect::CreatureFromLibraryOrGraveyardMvAtMostX => {
@@ -29381,6 +30142,32 @@ impl Game {
             Effect::BecomeMonarch => self.monarch = Some((item.controller, src)),
             Effect::VividRevealExileByColor => self.vivid_reveal(item.controller),
             Effect::RevealTopCastFreeIfSharesCreatureType => self.descendants_path(item.controller),
+            Effect::TokenCopyOfSlotNonlegendaryIfSubtype { slot, subtype } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.token_copy_nonlegendary_if_subtype(item.controller, c, subtype);
+                }
+            }
+            Effect::BlinkSlotCounterIfSubtype { slot, subtype } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.blink_counter_if_subtype(c, subtype);
+                }
+            }
+            Effect::CopyEachCreatureTokenYouControl => self.copy_each_creature_token(item.controller),
+            Effect::TokenCopyOfSlot {
+                slot,
+                subtype,
+                nonlegendary,
+            } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.token_copy_of_slot(item.controller, c, subtype, nonlegendary);
+                }
+            }
+            Effect::ExileTopPlayableThisTurnTokensByType { n, land, nonland } => {
+                self.exile_top_playable_tokens_by_type(item.controller, n, land, nonland)
+            }
+            Effect::CorruptedOpponentExilesTopFaceDownPlayable => {
+                self.corrupted_face_down_playable(item.controller)
+            }
             Effect::CopyTokensEnteredThisTurnIfBlessing => {
                 self.copy_tokens_entered_this_turn(item.controller)
             }
@@ -30523,12 +31310,13 @@ impl Game {
                 }
             }
             Step::FirstStrikeDamage => {
-                self.combat_damage(true);
-                self.give_priority(a);
+                // Zilortha: each choice first, then the damage and priority.
+                let left = self.unblocked_damage_candidates(true);
+                self.ask_unblocked_damage(left, true);
             }
             Step::CombatDamage => {
-                self.combat_damage(false);
-                self.give_priority(a);
+                let left = self.unblocked_damage_candidates(false);
+                self.ask_unblocked_damage(left, false);
             }
             Step::EndCombat => {
                 self.return_hand_at_end_combat(); // Arthur, Marigold Knight
@@ -30869,7 +31657,10 @@ impl Game {
                     }
                 }
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
-                self.give_priority(a);
+                match self.paradigm_offer(a, Vec::new()) {
+                    Some(d) => self.ask(a, d),
+                    None => self.give_priority(a),
+                }
             }
             Step::Main2 => {
                 self.next_main_mana(a);
@@ -30985,6 +31776,57 @@ impl Game {
     }
 
     /// CR 510.1-510.2: every creature assigns its combat damage, then all of it is dealt at once.
+    /// Zilortha, Apex of Ikoria: the attackers whose controller may have them assign this step's
+    /// combat damage as though they weren't blocked: blocked, non-Human, with damage to deal now,
+    /// while the active player controls a Zilortha. Clears last step's choices.
+    fn unblocked_damage_candidates(&mut self, first_strike: bool) -> Vec<ObjId> {
+        let Some(combat) = self.combat.as_mut() else {
+            return Vec::new();
+        };
+        combat.unblocked_damage.clear();
+        let combat = combat.clone();
+        let p = self.active;
+        let zilortha = self
+            .permanents(p)
+            .any(|x| self.def_of(x).zones.nonhuman_assign_as_unblocked && !self.lost_abilities(x));
+        if !zilortha {
+            return Vec::new();
+        }
+        combat
+            .attackers
+            .iter()
+            .copied()
+            .filter(|&a| {
+                combat.is_blocked(a)
+                    && self.obj(a).controller == p
+                    && self.types_of(a).creature
+                    && !self.has_subtype(a, "Human")
+                    && self.power(a) > 0
+                    && self.deals_damage_now(a, first_strike)
+            })
+            .collect()
+    }
+
+    /// Asks the active player about the next attacker in `left` (`Decision::AssignAsThoughUnblocked`);
+    /// with none left, deals this step's combat damage and gives the active player priority.
+    fn ask_unblocked_damage(&mut self, mut left: Vec<ObjId>, first_strike: bool) {
+        if left.is_empty() {
+            self.combat_damage(first_strike);
+            self.give_priority(self.active);
+        } else {
+            let card = left.remove(0);
+            let p = self.active;
+            self.ask(
+                p,
+                Decision::AssignAsThoughUnblocked {
+                    card,
+                    rest: left,
+                    first_strike,
+                },
+            );
+        }
+    }
+
     fn combat_damage(&mut self, first_strike_step: bool) {
         let combat = self.combat.clone().expect("in combat");
         let defender = opponent(self.active);
@@ -31003,7 +31845,7 @@ impl Game {
                 .blockers_of(a)
                 .filter(|&b| self.obj(b).zone == Zone::Battlefield)
                 .collect();
-            if !combat.is_blocked(a) {
+            if !combat.is_blocked(a) || combat.unblocked_damage.contains(&a) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
                     // CR 506.4c: if the planeswalker left combat, the attacker deals no damage.
                     Some(&(_, w)) if self.obj(w).zone == Zone::Battlefield => {
