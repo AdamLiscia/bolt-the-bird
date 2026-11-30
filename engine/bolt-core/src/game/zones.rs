@@ -568,6 +568,36 @@ impl Game {
         self.copied_or_cast_instant_sorcery(item.controller, card);
     }
 
+    /// See Double: copy the spell in `slot`, whoever controls it; you control the copy (CR 707.10)
+    /// and may choose new targets for it (CR 707.10c, as every spell copy does here).
+    pub(super) fn copy_any_target_spell(&mut self, item: &StackItem, legal: &[bool], slot: u8) {
+        let Some(card) = Game::slot_object(item, legal, slot) else {
+            return;
+        };
+        let spell = self
+            .items
+            .iter()
+            .rev()
+            .find(|i| i.kind == StackKind::Spell && i.source == card)
+            .cloned();
+        let Some(spell) = spell else {
+            return;
+        };
+        self.pending_copies.push(StackItem {
+            kind: StackKind::SpellCopy,
+            controller: item.controller,
+            ..spell
+        });
+        self.copied_or_cast_instant_sorcery(item.controller, card);
+    }
+
+    /// See Double: whether its last mode (both) may be chosen, i.e. the card has no opponent
+    /// graveyard condition or an opponent of `p` has that many cards in their graveyard.
+    pub(super) fn opponent_graveyard_allows_both(&self, p: PlayerId, def: &CardDef) -> bool {
+        let n = def.zones.last_mode_needs_opponent_graveyard as usize;
+        n == 0 || self.players[opponent(p)].graveyard.len() >= n
+    }
+
     /// The source becomes a copy of the permanent in `slot` for good (CR 707.2). With `keep_own`
     /// it keeps its own card's `copy_only` abilities (Thespian's Stage), as a clone with copy
     /// exceptions does.

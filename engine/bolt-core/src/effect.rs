@@ -3513,6 +3513,10 @@ pub enum Effect {
         picks: u8,
         picked_to_hand: bool,
     },
+    /// "Copy target spell. You may choose new targets for the copy." (See Double): the spell in
+    /// `slot`, whoever controls it; you control the copy (CR 707.10), and a copy of a permanent
+    /// spell becomes a token (CR 707.10f).
+    CopyTargetSpell(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

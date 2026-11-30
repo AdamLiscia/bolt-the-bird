@@ -2768,6 +2768,27 @@ pub fn script(name: &str) -> Option<Script> {
             let any = Filter { players: false, planeswalkers: false, artifacts: true, creatures: true, enchantments: true, lands: true, controller: Controller::Any, ..Filter::ANY };
             activated(d, "{2}", false, vec![any], vec![Effect::BecomeCopyOfSlotUntilEot(0)]);
         }),
+        "See Double" => s(
+            &[
+                "This spell can't be copied.",
+                "Choose one. If an opponent has eight or more cards in their graveyard, you may choose both instead.",
+                "• Copy target spell. You may choose new targets for the copy.",
+                "• Create a token that's a copy of target creature.",
+            ],
+            |d, _| {
+                // The third mode is both, offered only while an opponent has eight or more cards
+                // in their graveyard as it's cast (Will of the Abzan's shape).
+                let copy = Effect::CopyTargetSpell(0);
+                let token = |slot| Effect::TokenCopyOfSlot { slot, subtype: None, nonlegendary: false };
+                d.modes = vec![
+                    Ability::new(vec![SPELL], vec![copy]),
+                    Ability::new(vec![CREATURE], vec![token(0)]),
+                    Ability::new(vec![SPELL, CREATURE], vec![copy, token(1)]),
+                ];
+                d.zones.cant_be_copied = true;
+                d.zones.last_mode_needs_opponent_graveyard = 8;
+            },
+        ),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3162,5 +3183,6 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Quantum Misalignment",
     "Kiki-Jiki, Mirror Breaker",
     "Mirage Mirror",
+    "See Double",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

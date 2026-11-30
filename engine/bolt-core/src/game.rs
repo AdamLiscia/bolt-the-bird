@@ -9340,6 +9340,7 @@ impl Game {
             let blight_both = def.mana_ext.blight_chooses_last_mode;
             let mut v: Vec<(Action, CastMode)> = (0..def.modes.len())
                 .filter(|&m| !(def.last_mode_needs_commander && m == last && !commander))
+                .filter(|&m| m != last || self.opponent_graveyard_allows_both(p, def))
                 .filter(|&m| !(blight_both && m == last))
                 .filter(|&m| {
                     // An X spell's mode may need X for its targets (Kozilek's Command): check with
@@ -16357,6 +16358,10 @@ impl Game {
         // Spell copies: onto the stack, choosing new targets if it has any (CR 707.10c).
         while !self.pending_copies.is_empty() {
             let copy = self.pending_copies.remove(0);
+            // CR 707.10: "This spell can't be copied." (See Double)
+            if copy.kind == StackKind::SpellCopy && self.def_of(copy.source).zones.cant_be_copied {
+                continue;
+            }
             let d = self.def_of(copy.source);
             // An ability's copy (Lithoform Engine) chooses new targets too, unless a slot is the
             // object that caused the trigger (not a target).
@@ -30959,6 +30964,7 @@ impl Game {
             Effect::CopyTargetSpellYouControl { slot, permanent } => {
                 self.copy_target_spell(item, legal, slot, permanent)
             }
+            Effect::CopyTargetSpell(slot) => self.copy_any_target_spell(item, legal, slot),
             Effect::SourceBecomesCopyOfSlot { slot, keep_own } => {
                 self.source_becomes_copy_of_slot(item, legal, slot, keep_own)
             }
