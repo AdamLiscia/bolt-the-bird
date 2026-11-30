@@ -6667,3 +6667,89 @@ fn yawgmoths_will_plays_lands_and_casts_spells_from_your_graveyard_then_exiles()
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(elf).zone, Zone::Exile);
 }
+
+// ---- Chulane, Teller of Tales (Adam) ----
+
+/// Resolves everything, answering each decision with its first legal action.
+fn resolve_first(g: &mut Game) {
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn farhaven_elf_fetches_a_basic_tapped_and_sylvan_ranger_to_hand() {
+    let mut g = table();
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let c = hand(&mut g, 0, "Farhaven Elf");
+    play(&mut g, c, false, &[], &[Action::Pick(forest)]);
+    assert!(g.obj(forest).zone == Zone::Battlefield && g.obj(forest).tapped);
+    let island = g.add_card(0, cid("Island"), Zone::Library);
+    let c = hand(&mut g, 0, "Sylvan Ranger");
+    play(&mut g, c, false, &[], &[Action::Pick(island)]);
+    assert_eq!(g.obj(island).zone, Zone::Hand);
+}
+
+#[test]
+fn uro_is_sacrificed_unless_it_escaped_and_gains_draws_and_puts_a_land() {
+    let mut g = table();
+    let uro = hand(&mut g, 0, "Uro, Titan of Nature's Wrath");
+    let life = g.players[0].life;
+    act(&mut g, Action::Cast(uro));
+    resolve_first(&mut g);
+    assert_eq!(g.obj(uro).zone, Zone::Graveyard, "cast: sacrificed");
+    assert_eq!(g.players[0].life, life + 3);
+    for _ in 0..4 {
+        g.add_card(0, cid("Forest"), Zone::Graveyard);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::CastAlternative(uro)),
+        "four others"
+    );
+    g.add_card(0, cid("Forest"), Zone::Graveyard);
+    assert!(g.legal_actions().contains(&Action::CastAlternative(uro)));
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::CastAlternative(uro));
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::Decide(_) if g.legal_actions().contains(&Action::Pick(land)) => Action::Pick(land),
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(uro).zone, Zone::Battlefield, "escaped: kept");
+    assert_eq!(g.players[0].life, life + 6);
+    assert_eq!(g.obj(land).zone, Zone::Battlefield, "a land from your hand");
+}
+
+#[test]
+fn illusionists_bracers_copies_the_equipped_creatures_abilities_only() {
+    let mut g = table();
+    let bracers = put(&mut g, 0, "Illusionist's Bracers");
+    let kr = put(&mut g, 0, "Krosan Restorer");
+    let satyr = put(&mut g, 0, "Voyaging Satyr");
+    activate(&mut g, bracers, 0, &[obj(kr)]);
+    assert_eq!(g.obj(bracers).attached_to.map(|a| a.0), Some(kr));
+    let lands: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .take(3)
+        .collect();
+    for &l in &lands {
+        tap(&mut g, l);
+    }
+    act(&mut g, Action::Activate(kr, 0));
+    act(&mut g, Action::Target(obj(lands[0])));
+    resolve_all(&mut g, &[Action::Target(obj(lands[1]))]);
+    assert!(
+        !g.obj(lands[0]).tapped && !g.obj(lands[1]).tapped,
+        "the copy untapped another"
+    );
+    activate(&mut g, satyr, 0, &[obj(lands[2])]);
+    assert!(g.items.is_empty() && !g.obj(lands[2]).tapped);
+}

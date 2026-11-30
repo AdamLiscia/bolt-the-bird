@@ -2441,6 +2441,9 @@ pub struct Game {
     /// The turn each player may play lands and cast spells from their graveyard in, and has cards
     /// headed for their graveyard exiled instead (Yawgmoth's Will).
     pub yawgmoth_turn: [u32; 2],
+    /// Permanents that entered the battlefield escaped, as (object, its zcc there) (Uro: "sacrifice
+    /// it unless it escaped").
+    pub entered_escaped: Vec<(ObjId, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2804,6 +2807,7 @@ impl Game {
             free_casts_from_hand: false,
             basic_land_type_then: 0,
             yawgmoth_turn: [0; 2],
+            entered_escaped: Vec::new(),
 
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
@@ -7292,6 +7296,8 @@ impl Game {
             let zcc = self.obj(id).zcc;
             if let Some(pos) = self.escaped.iter().position(|&e| e == (id, zcc)) {
                 self.escaped.remove(pos);
+                self.entered_escaped.retain(|e| e.0 != id);
+                self.entered_escaped.push((id, zcc));
                 let n = def.mana_ext.escape.map_or(0, |e| e.2);
                 self.add_counters(id, n);
             }
@@ -11147,6 +11153,18 @@ impl Game {
         self.fire(p, When::YouActivateNonManaAbility, None);
         for t in &mut self.triggered[before..] {
             t.extra = Some(id);
+        }
+        // Illusionist's Bracers: only the equipped creature's abilities.
+        let mut i = before;
+        while i < self.triggered.len() {
+            let s = self.triggered[i].source;
+            if self.def_of(s).mana_ext.copies_equipped_abilities
+                && self.obj(s).attached_to.map(|a| a.0) != Some(id)
+            {
+                self.triggered.remove(i);
+            } else {
+                i += 1;
+            }
         }
     }
 
@@ -27710,6 +27728,15 @@ impl Game {
                 self.players[p]
                     .pool
                     .extend(std::iter::repeat_n(ManaSource::of(&[color]), n));
+            }
+            Effect::SacrificeSourceUnlessEscaped => {
+                let zcc = self.obj(src).zcc;
+                if self.obj(src).zone == Zone::Battlefield
+                    && !self.entered_escaped.contains(&(src, zcc))
+                    && !self.cant_be_sacrificed(src)
+                {
+                    self.move_to(src, Zone::Graveyard);
+                }
             }
             Effect::PlayFromYourGraveyardThisTurn => {
                 self.yawgmoth_turn[item.controller] = self.turn;

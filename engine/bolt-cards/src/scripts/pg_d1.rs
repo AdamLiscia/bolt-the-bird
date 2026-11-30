@@ -3152,6 +3152,40 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| spell(d, vec![], vec![Effect::PlayFromYourGraveyardThisTurn]),
         ),
+        // ---- Chulane, Teller of Tales (Adam) ----
+        "Farhaven Elf" => s(
+            &["When this creature enters, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| on(d, When::Enters, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]),
+        ),
+        "Sylvan Ranger" => s(
+            &["When this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle."],
+            |d, _| on(d, When::Enters, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]),
+        ),
+        "Uro, Titan of Nature's Wrath" => s(
+            &[
+                "When Uro enters, sacrifice it unless it escaped.",
+                "Whenever Uro enters or attacks, you gain 3 life and draw a card, then you may put a land card from your hand onto the battlefield.",
+                "Escape—{G}{G}{U}{U}, Exile five other cards from your graveyard.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::SacrificeSourceUnlessEscaped]);
+                let gain = vec![Effect::GainLife { who: Who::You, n: 3 }, draw(1), Effect::MayPutLandFromHand];
+                on(d, When::Enters, vec![], gain.clone());
+                on(d, When::Attacks, vec![], gain);
+                d.mana_ext.escape = Some((ManaCost::parse("{G}{G}{U}{U}").expect("cost"), 5, 0));
+            },
+        ),
+        "Illusionist's Bracers" => s(
+            &[
+                "Whenever an ability of equipped creature is activated, if it isn't a mana ability, copy that ability. You may choose new targets for the copy.",
+                "Equip {3}",
+            ],
+            |d, _| {
+                on(d, When::YouActivateNonManaAbility, vec![], vec![Effect::CopyExtraAbility]);
+                d.mana_ext.copies_equipped_abilities = true;
+                equip(d, "{3}");
+            },
+        ),
         _ => None,
     }
 }
@@ -3517,4 +3551,9 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Gauntlet of Power",
     "Extraplanar Lens",
     "Yawgmoth's Will",
+    // Chulane, Teller of Tales (Adam)
+    "Farhaven Elf",
+    "Sylvan Ranger",
+    "Uro, Titan of Nature's Wrath",
+    "Illusionist's Bracers",
 ];

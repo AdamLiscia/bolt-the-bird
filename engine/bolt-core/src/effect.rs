@@ -3427,6 +3427,9 @@ pub enum Effect {
     /// If a card would be put into your graveyard from anywhere this turn, exile that card
     /// instead." Sets `Game::yawgmoth_turn`.
     PlayFromYourGraveyardThisTurn,
+    /// "When [this] enters, sacrifice it unless it escaped." (Uro, Titan of Nature's Wrath; see
+    /// `Game::entered_escaped`)
+    SacrificeSourceUnlessEscaped,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

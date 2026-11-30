@@ -1600,6 +1600,9 @@ pub struct ManaExt {
     /// "Whenever a land with the same name as the exiled card is tapped for mana, its controller
     /// adds one mana of any type that land produced." (Extraplanar Lens: the source's `hideaway`)
     pub imprinted_name_lands_add_same: bool,
+    /// Its `When::YouActivateNonManaAbility` triggers fire only for abilities of the creature it's
+    /// attached to (Illusionist's Bracers: "Whenever an ability of equipped creature is activated").
+    pub copies_equipped_abilities: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
