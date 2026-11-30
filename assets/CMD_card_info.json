@@ -30289,5 +30289,13 @@
    "Artifact",
    "Creature"
   ]
+ },
+ {
+  "name": "Deep Space 9",
+  "color": "",
+  "rarity": "mythic",
+  "types": [
+   "Artifact"
+  ]
  }
 ]

@@ -3761,5 +3761,6 @@
  "Writ of Return": "https://api.scryfall.com/cards/named?exact=Writ+of+Return&format=image&version=normal",
  "Yotian Medic": "https://api.scryfall.com/cards/named?exact=Yotian+Medic&format=image&version=normal",
  "Zhur-Taa Druid": "https://api.scryfall.com/cards/named?exact=Zhur-Taa+Druid&format=image&version=normal",
- "Zookeeper Mechan": "https://api.scryfall.com/cards/named?exact=Zookeeper+Mechan&format=image&version=normal"
+ "Zookeeper Mechan": "https://api.scryfall.com/cards/named?exact=Zookeeper+Mechan&format=image&version=normal",
+ "Deep Space 9": "https://api.scryfall.com/cards/named?exact=Deep+Space+9&format=image&version=normal"
 }

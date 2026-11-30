@@ -1924,6 +1924,16 @@ pub enum Decision {
         def: usize,
         picked: Vec<ObjId>,
     },
+    /// Deep Space 9 (`Effect::ExileTopPutAllPermanents`): `Pick` the object the exiled Aura card
+    /// `aura` enters attached to (CR 303.4f), chosen among what's already on the battlefield; then
+    /// the rest of `auras`. Once all are chosen, `others` and the Auras (`chosen`: aura, host, host
+    /// zcc) enter together.
+    ExiledAuraEntersAttachedTo {
+        aura: ObjId,
+        auras: Vec<ObjId>,
+        others: Vec<ObjId>,
+        chosen: Vec<(ObjId, ObjId, u32)>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -4269,6 +4279,7 @@ impl Game {
                             Some(StaticCondition::OutsideCommanderIdentity(c)) => {
                                 self.outside_commander_identity(so.controller, c)
                             }
+                            Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -9622,10 +9633,14 @@ impl Game {
                             mode: Some(m as u8),
                             ..CastMode::default()
                         };
-                        if self.trigger_can_target(&Game::casting(c, p), ability)
-                            && self.mode_affordable(p, c, mode)
-                            && !v.contains(&Action::CastModal(c, m as u8))
-                        {
+                        let castable = if def.cost.x > 0 {
+                            // Cast through `ChooseCastX`: some X must be affordable and targetable.
+                            self.some_x_castable(p, c, mode)
+                        } else {
+                            self.trigger_can_target(&Game::casting(c, p), ability)
+                                && self.mode_affordable(p, c, mode)
+                        };
+                        if castable && !v.contains(&Action::CastModal(c, m as u8)) {
                             v.push(Action::CastModal(c, m as u8));
                         }
                     }
@@ -9927,13 +9942,16 @@ impl Game {
                 .filter(|&m| m != last || self.opponent_graveyard_allows_both(p, def))
                 .filter(|&m| !(blight_both && m == last))
                 .filter(|&m| {
-                    // An X spell's mode may need X for its targets (Kozilek's Command): check with
-                    // the largest X the mana could reach.
-                    let mut it = Game::casting(c, p);
+                    // An X spell's mode may need X for its targets (Kozilek's Command): offered only
+                    // if some X its `ChooseCastX` would accept is both affordable and targetable.
                     if def.cost.x > 0 {
-                        it.x = (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8;
+                        let mode = CastMode {
+                            mode: Some(m as u8),
+                            ..CastMode::default()
+                        };
+                        return self.some_x_castable(p, c, mode);
                     }
-                    self.trigger_can_target(&it, &def.modes[m])
+                    self.trigger_can_target(&Game::casting(c, p), &def.modes[m])
                 })
                 .map(|m| {
                     (
@@ -10802,6 +10820,37 @@ impl Game {
             n += self.life_gained_this_turn[p].max(0) as usize;
         }
         n.min(255) as u8
+    }
+
+    /// The largest X a `Decision::ChooseCastX` offers `p`: one per untapped mana source and mana in
+    /// the pool (at most 30).
+    fn cast_x_max(&self, p: PlayerId) -> u8 {
+        (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8
+    }
+
+    /// Whether `card` can be cast in `mode` with this X: affordable, and a mode whose targets depend
+    /// on X (Kozilek's Command) has a legal choice at it. `Decision::ChooseCastX`'s answers, and
+    /// what a modal X spell's offer checks (`some_x_castable`), so the two can't drift.
+    fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
+        if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
+            return false;
+        }
+        let Some(m) = mode.mode.filter(|&m| m != OMEN_MODE) else {
+            return true;
+        };
+        let Some(ability) = self.def_of(card).modes.get(m as usize) else {
+            return true;
+        };
+        let mut it = Game::casting(card, p);
+        it.x = x;
+        it.mode = Some(m);
+        self.trigger_can_target(&it, ability)
+    }
+
+    /// Whether `Decision::ChooseCastX` for `card` in `mode` would have an answer: some X from 0 to
+    /// `cast_x_max` passes `x_castable`.
+    fn some_x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode) -> bool {
+        (0..=self.cast_x_max(p)).any(|x| self.x_castable(p, card, mode, x))
     }
 
     /// Whether some legal choice of targets makes the spell affordable in `mode`.
@@ -12311,7 +12360,7 @@ impl Game {
                         }
                     }
                 } else if a.mana.x > 0 {
-                    let max = (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8;
+                    let max = self.cast_x_max(p);
                     let victims: Vec<Option<ObjId>> = if a.sacrifice_other_creature {
                         self.creatures(p).filter(|&c| c != id).map(Some).collect()
                     } else {
@@ -14680,7 +14729,7 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastModal(c, m)) if self.def_of(c).cost.x > 0 => {
                 // A modal X spell (Kozilek's Command): X is chosen first, then its targets.
-                let max = (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8;
+                let max = self.cast_x_max(p);
                 let mode = CastMode {
                     mode: Some(m),
                     ..CastMode::default()
@@ -15327,7 +15376,7 @@ impl Game {
         if !has_x {
             return self.cast(p, card, mode);
         }
-        let max = (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8;
+        let max = self.cast_x_max(p);
         self.ask(p, Decision::ChooseCastX { card, mode, max });
     }
 
@@ -18051,20 +18100,7 @@ impl Game {
                 .map(Action::Amount)
                 .collect(),
             Decision::ChooseCastX { card, mode, max } => (0..=*max)
-                .filter(|&x| self.mode_affordable(p, *card, CastMode { x, ..*mode }))
-                .filter(|&x| {
-                    // A mode whose targets depend on X needs a legal choice at that X.
-                    let Some(m) = mode.mode.filter(|&m| m != OMEN_MODE) else {
-                        return true;
-                    };
-                    let Some(ability) = self.def_of(*card).modes.get(m as usize) else {
-                        return true;
-                    };
-                    let mut it = Game::casting(*card, p);
-                    it.x = x;
-                    it.mode = Some(m);
-                    self.trigger_can_target(&it, ability)
-                })
+                .filter(|&x| self.x_castable(p, *card, *mode, x))
                 .map(Action::Amount)
                 .collect(),
             Decision::PayWardLife { life, .. } => {
@@ -19272,6 +19308,9 @@ impl Game {
             Decision::AuraEntersAttachedTo { aura, .. } => {
                 self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
             }
+            Decision::ExiledAuraEntersAttachedTo { aura, .. } => {
+                self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
+            }
         }
     }
 
@@ -19600,8 +19639,7 @@ impl Game {
                         }
                         if self.def_of(card).cost.x > 0 {
                             // The player's X, as for a modal X spell (CR 601.2b).
-                            let max =
-                                (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8;
+                            let max = self.cast_x_max(p);
                             self.ask(p, Decision::ChooseCastX { card, mode, max });
                         } else {
                             self.cast(p, card, mode);
@@ -21916,6 +21954,18 @@ impl Game {
                     self.put_aura_attached(aura, x, zcc, p);
                 }
                 self.glimpse_next_aura(p, auras, rest);
+            }
+            (
+                Decision::ExiledAuraEntersAttachedTo {
+                    aura,
+                    auras,
+                    others,
+                    mut chosen,
+                },
+                Action::Pick(x),
+            ) => {
+                chosen.push((aura, x, self.obj(x).zcc));
+                self.exiled_permanents_enter(p, auras, others, chosen);
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
@@ -24712,6 +24762,30 @@ impl Game {
                 if !cards.is_empty() {
                     self.ask(p, Decision::ExiledToBattlefield { cards });
                 }
+            }
+            Effect::ExileTopPutAllPermanents(n) => {
+                let p = item.controller;
+                let mut auras = Vec::new();
+                let mut others = Vec::new();
+                for _ in 0..n {
+                    let Some(&c) = self.players[p].library.last() else {
+                        break;
+                    };
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone != Zone::Exile {
+                        continue; // a replacement sent it elsewhere (a commander to the command zone)
+                    }
+                    let d = self.def_of(c);
+                    if !d.types.is_permanent() {
+                        continue; // instants and sorceries stay exiled
+                    }
+                    if d.aura || d.reanimating_aura {
+                        auras.push(c);
+                    } else {
+                        others.push(c);
+                    }
+                }
+                self.exiled_permanents_enter(p, auras, others, Vec::new());
             }
             Effect::CreaturesFromHand => {
                 let p = item.controller;
