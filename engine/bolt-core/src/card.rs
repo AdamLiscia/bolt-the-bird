@@ -1257,6 +1257,11 @@ pub struct CardDef {
     /// "Each other creature you control has hexproof from each of its colors." (Tam, Mindful
     /// First-Year), in `Game::hexproof_from_colors_blocks`.
     pub others_hexproof_from_own_colors: bool,
+    /// With `enter_as_copy`: "except it has changeling" (Omni-Changeling), as
+    /// `Object::copy_changeling`.
+    pub copy_adds_changeling: bool,
+    /// With `choose_creature_type`: the only types it may name (Dawn-Blessed Pennant); empty: any.
+    pub creature_type_choices: &'static [&'static str],
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1965,6 +1970,8 @@ impl CardDef {
             controls_enchanted: false,
             attached_all_creature_types: false,
             others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 
@@ -2293,6 +2300,8 @@ impl CardDef {
             controls_enchanted: false,
             attached_all_creature_types: false,
             others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 
@@ -2621,6 +2630,8 @@ impl CardDef {
             controls_enchanted: false,
             attached_all_creature_types: false,
             others_hexproof_from_own_colors: false,
+            copy_adds_changeling: false,
+            creature_type_choices: &[],
         }
     }
 }

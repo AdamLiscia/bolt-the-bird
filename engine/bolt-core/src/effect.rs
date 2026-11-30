@@ -162,6 +162,9 @@ pub struct Filter {
     pub enchantment_cards: bool,
     /// Graveyard cards put there from the battlefield this turn (Brought Back).
     pub from_battlefield_this_turn: bool,
+    /// Cards or permanents of the source's chosen creature type (`Object::chosen_type`, else as it
+    /// last left: Dawn-Blessed Pennant).
+    pub of_source_chosen_type: bool,
 }
 
 impl Filter {
@@ -237,6 +240,7 @@ impl Filter {
         with_another_aura: false,
         enchantment_cards: false,
         from_battlefield_this_turn: false,
+        of_source_chosen_type: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3525,6 +3529,10 @@ pub enum Effect {
     ExileReturnNextEndStepWithCounter(u8),
     /// Creatures can't be blocked this turn (Venser, the Sojourner's -1).
     CreaturesUnblockableThisTurn,
+    /// Abdel Adrian: exile any number of other nonland permanents you control until the source
+    /// leaves the battlefield (`Decision::ExileYoursUntilLeaves`), then create a `def` token for
+    /// each one exiled.
+    ExileYoursUntilLeavesTokenEach(usize),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4747,6 +4755,9 @@ pub enum When {
     PlayersSacrificeCreaturesOnceEachTurn,
     /// "Whenever you sacrifice a land" (Hearthhull, the Worldseed), fired in `Game::sacrificed`.
     YouSacrificeLand,
+    /// "Whenever a permanent you control of the chosen type enters" (the source's
+    /// `Object::chosen_type`; Dawn-Blessed Pennant), from `Game::chosen_type_permanent_entered`.
+    PermanentYouControlOfChosenTypeEnters,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -591,6 +591,8 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         controls_enchanted: false,
         attached_all_creature_types: false,
         others_hexproof_from_own_colors: false,
+        copy_adds_changeling: false,
+        creature_type_choices: &[],
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;

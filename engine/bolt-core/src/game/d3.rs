@@ -883,4 +883,63 @@ impl Game {
             }
         }
     }
+
+    /// Dawn-Blessed Pennant: `id` entered; each permanent its controller controls whose chosen type
+    /// `id` has triggers its "whenever a permanent you control of the chosen type enters".
+    pub(super) fn chosen_type_permanent_entered(&mut self, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield {
+            return;
+        }
+        let controller = self.obj(id).controller;
+        for any in self.permanents(controller).collect::<Vec<_>>() {
+            let Some(t) = self.obj(any).chosen_type.clone() else {
+                continue;
+            };
+            if self.lost_abilities(any) || !self.has_subtype(id, &t) {
+                continue;
+            }
+            let ns: Vec<usize> = (0..self.def_of(any).triggers.len())
+                .filter(|&n| self.def_of(any).triggers[n].when == When::PermanentYouControlOfChosenTypeEnters)
+                .collect();
+            for n in ns {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(any, controller)
+                });
+            }
+        }
+    }
+
+    /// The answers a decision would offer `p` (used to skip an empty one).
+    pub(super) fn decision_answers_of(&mut self, p: PlayerId, d: &Decision) -> Vec<Action> {
+        let saved = self.decision.replace(d.clone());
+        let v = self.decision_answers(p);
+        self.decision = saved;
+        v.into_iter().filter(|a| *a != Action::No).collect()
+    }
+
+    /// Abdel Adrian's choice made: exile the picked permanents until `source` leaves, then a token
+    /// for each one exiled.
+    pub(super) fn exile_until_leaves_tokens(
+        &mut self,
+        p: PlayerId,
+        source: ObjId,
+        def: usize,
+        picked: Vec<ObjId>,
+    ) {
+        let mut n = 0;
+        for x in picked {
+            if self.obj(source).zone != Zone::Battlefield || self.obj(x).zone != Zone::Battlefield {
+                continue;
+            }
+            self.move_to(x, Zone::Exile);
+            if self.obj(x).zone == Zone::Exile {
+                self.links.push((source, self.obj(source).zcc, x));
+            }
+            n += 1; // a token exiled this way counts too (it ceases to exist afterwards)
+        }
+        for _ in 0..n {
+            self.create_token(p, def);
+        }
+    }
 }

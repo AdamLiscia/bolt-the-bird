@@ -7107,3 +7107,142 @@ fn venser_minus_one_makes_creatures_unblockable() {
     assert_eq!(g.all_unblockable_turn, g.turn);
     let _ = (elves, blocker);
 }
+
+// Night round 2, batch 64
+
+#[test]
+fn trystans_command_copies_only_an_elf_you_control() {
+    let mut g = table();
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let mine = put(&mut g, 0, "Eclipsed Elf");
+    g.add_card(0, cid("Sol Ring"), Zone::Graveyard); // the other mode's card
+    let tc = hand(&mut g, 0, "Trystan's Command");
+    act(&mut g, Action::CastModal(tc, 0));
+    let moves = g.legal_actions();
+    assert!(!moves.contains(&Action::Target(obj(theirs))), "an opponent's Elf");
+    assert!(moves.contains(&Action::Target(obj(mine))));
+}
+
+#[test]
+fn abdel_adrian_exiles_until_he_leaves_and_makes_soldiers() {
+    let mut g = table();
+    let ring = put(&mut g, 0, "Sol Ring");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let kept = put(&mut g, 0, "Eclipsed Elf");
+    let abdel = hand(&mut g, 0, "Abdel Adrian, Gorion's Ward");
+    act(&mut g, Action::Cast(abdel));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let lands = g.permanents(0).find(|&x| g.types_of(x).land).unwrap();
+    assert!(!g.legal_actions().contains(&Action::Pick(lands)), "nonland only");
+    assert!(!g.legal_actions().contains(&Action::Pick(abdel)), "other");
+    act(&mut g, Action::Pick(ring));
+    assert!(!g.legal_actions().contains(&Action::Pick(ring)), "once each");
+    resolve_all(&mut g, &[Action::Pick(elves), Action::No]);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert_eq!(g.obj(elves).zone, Zone::Exile);
+    assert_eq!(g.obj(kept).zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 2);
+    let bw = hand(&mut g, 0, "Beast Within");
+    play(&mut g, bw, false, &[obj(abdel)], &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield, "back when he leaves");
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+}
+
+#[test]
+fn omni_changeling_copies_with_changeling() {
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let oc = hand(&mut g, 0, "Omni-Changeling");
+    act(&mut g, Action::Cast(oc));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    resolve_all(&mut g, &[Action::Pick(elves)]);
+    assert_eq!(g.def_of(oc).name, "Llanowar Elves");
+    assert!(g.has_subtype(oc, "Dragon"), "changeling");
+    assert!(!g.has_subtype(elves, "Dragon"));
+}
+
+#[test]
+fn dawn_blessed_pennant_chooses_a_listed_type_gains_life_and_returns_a_card() {
+    let mut g = table();
+    let pen = hand(&mut g, 0, "Dawn-Blessed Pennant");
+    act(&mut g, Action::Cast(pen));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let options = g.creature_type_options();
+    assert_eq!(options.len(), 8);
+    let elf = options.iter().position(|t| t == "Elf").unwrap() as u8;
+    resolve_all(&mut g, &[Action::Mode(elf)]);
+    assert_eq!(g.obj(pen).chosen_type.as_deref(), Some("Elf"));
+    let life = g.players[0].life;
+    let e = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, e, false, &[], &[]);
+    assert_eq!(g.players[0].life, life + 1, "an Elf entered");
+    let bw = hand(&mut g, 0, "Woodland Bellower");
+    play(&mut g, bw, false, &[], &[Action::No]);
+    assert_eq!(g.players[0].life, life + 1, "a Beast didn't");
+    let elf_card = g.add_card(0, cid("Eclipsed Elf"), Zone::Graveyard);
+    let beast_card = g.add_card(0, cid("Terastodon"), Zone::Graveyard);
+    act(&mut g, Action::Activate(pen, 0));
+    let moves = g.legal_actions();
+    assert!(moves.contains(&Action::Target(obj(elf_card))));
+    assert!(
+        !moves.contains(&Action::Target(obj(beast_card))),
+        "not the chosen type"
+    );
+    act(&mut g, Action::Target(obj(elf_card)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        g.obj(elf_card).zone,
+        Zone::Hand,
+        "still legal after the sacrifice"
+    );
+    assert_eq!(g.obj(pen).zone, Zone::Graveyard);
+}
+
+#[test]
+fn iroas_prevents_damage_to_your_attacking_creatures() {
+    let mut g = table();
+    put(&mut g, 0, "Iroas, God of Victory");
+    let attacker = put(&mut g, 0, "Woodland Bellower");
+    let b1 = put(&mut g, 1, "Woodland Bellower");
+    let b2 = put(&mut g, 1, "Terastodon");
+    g.start_turn(5, 0);
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(attacker));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: b1,
+            attacker,
+        },
+    );
+    act(
+        &mut g,
+        Action::Block {
+            blocker: b2,
+            attacker,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::Decide(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(attacker).zone, Zone::Battlefield, "15 damage prevented");
+    assert_eq!(g.obj(attacker).damage, 0);
+    assert_eq!(g.obj(b1).zone, Zone::Graveyard, "its own damage isn't prevented");
+}

@@ -3220,6 +3220,44 @@ pub fn script(name: &str) -> Option<Script> {
                 loyalty(d, -8, Ability::new(vec![], vec![emblem]));
             },
         ),
+        "Abdel Adrian, Gorion's Ward" => s(
+            &[
+                "When Abdel Adrian enters, exile any number of other nonland permanents you control until Abdel Adrian leaves the battlefield. Create a 1/1 white Soldier creature token for each permanent exiled this way.",
+                "Choose a Background",
+            ],
+            |d, t| {
+                // Choose a Background is a deck-building rule (`commander_deck_problems_for`).
+                on(d, When::Enters, vec![], vec![Effect::ExileYoursUntilLeavesTokenEach(t.soldier)]);
+            },
+        ),
+        "Omni-Changeling" => s(
+            &[
+                "Changeling",
+                "Convoke",
+                "You may have this creature enter as a copy of any creature on the battlefield, except it has changeling.",
+            ],
+            |d, _| {
+                d.changeling = true;
+                d.mana_ext.convoke = true;
+                d.enter_as_copy = true;
+                d.copy_adds_changeling = true;
+            },
+        ),
+        "Dawn-Blessed Pennant" => s(
+            &[
+                "As this artifact enters, choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or Treefolk.",
+                "Whenever a permanent you control of the chosen type enters, you gain 1 life.",
+                "{2}, {T}, Sacrifice this artifact: Return target card of the chosen type from your graveyard to your hand.",
+            ],
+            |d, _| {
+                d.choose_creature_type = true;
+                d.creature_type_choices = &["Elemental", "Elf", "Faerie", "Giant", "Goblin", "Kithkin", "Merfolk", "Treefolk"];
+                on(d, When::PermanentYouControlOfChosenTypeEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+                let card = Filter { of_source_chosen_type: true, ..graveyard_cards(false, Controller::You) };
+                let n = activated(d, "{2}", true, vec![card], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -3629,4 +3667,8 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Trystan's Command",
     "Semester's End",
     "Venser, the Sojourner",
+    // Night round 2, batch 64
+    "Abdel Adrian, Gorion's Ward",
+    "Omni-Changeling",
+    "Dawn-Blessed Pennant",
 ];

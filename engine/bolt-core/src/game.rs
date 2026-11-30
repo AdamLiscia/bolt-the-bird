@@ -386,6 +386,10 @@ pub struct Object {
     /// Its last move into a graveyard was from the battlefield (with `graveyard_turn`: Brought
     /// Back's "put there from the battlefield this turn").
     pub graveyard_from_battlefield: bool,
+    /// Entered as a copy "except it has changeling" (Omni-Changeling), in `has_subtype`.
+    pub copy_changeling: bool,
+    /// Its `chosen_type` as it last left the battlefield (Dawn-Blessed Pennant's sacrifice ability).
+    pub last_chosen_type: Option<String>,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1792,6 +1796,13 @@ pub enum Decision {
     /// Spry and Mighty: `Pick` a creature you control (`first` once one is chosen; the second must
     /// be another).
     ChooseTwoCreatures { first: Option<ObjId> },
+    /// Abdel Adrian: `Pick` another nonland permanent you control to exile until `source` leaves
+    /// (`picked` so far), or `No` to finish: they're exiled, and a `def` token is created for each.
+    ExileYoursUntilLeaves {
+        source: ObjId,
+        def: usize,
+        picked: Vec<ObjId>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3132,6 +3143,8 @@ impl Game {
             from_exile: false,
             also_artifact: false,
             graveyard_from_battlefield: false,
+            copy_changeling: false,
+            last_chosen_type: None,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -3758,7 +3771,10 @@ impl Game {
                 return true; // Maskwood Nexus
             }
         }
-        if self.def_of(id).changeling && !NOT_CREATURE_TYPES.contains(&s) && !self.lost_abilities(id) {
+        if (self.def_of(id).changeling || self.obj(id).copy_changeling)
+            && !NOT_CREATURE_TYPES.contains(&s)
+            && !self.lost_abilities(id)
+        {
             return true; // changeling: every creature type
         }
         if LAND_TYPES.contains(&s) && self.obj(id).zone == Zone::Battlefield && self.types_of(id).land {
@@ -6496,7 +6512,8 @@ impl Game {
             o.revival = 0;
             o.chosen_color = None;
             o.chosen_number = None;
-            o.chosen_type = None;
+            o.last_chosen_type = o.chosen_type.take();
+            o.copy_changeling = false;
             o.animated = None;
             o.stage = 0;
             o.fellowship = 0;
@@ -7574,6 +7591,7 @@ impl Game {
                     }
                 }
             }
+            self.chosen_type_permanent_entered(id); // Dawn-Blessed Pennant (game/d3.rs)
         }
         if from == Zone::Battlefield {
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
@@ -8578,6 +8596,13 @@ impl Game {
                 return false;
             };
             if self.obj(x).attached_to != Some((c, zcc)) {
+                return false;
+            }
+        }
+        if f.of_source_chosen_type {
+            let s = self.obj(item.source);
+            let t = s.chosen_type.as_ref().or(s.last_chosen_type.as_ref());
+            if !t.is_some_and(|t| self.has_subtype(x, t)) {
                 return false;
             }
         }
@@ -15895,7 +15920,12 @@ impl Game {
                 && self.obj(source).zone == Zone::Battlefield
             {
                 // With no creature cards to name, any choice does nothing; skip it.
-                let options = self.creature_types_known_to(r.item.controller);
+                let listed = self.def_of(source).creature_type_choices;
+                let options = if listed.is_empty() {
+                    self.creature_types_known_to(r.item.controller)
+                } else {
+                    listed.iter().map(|s| s.to_string()).collect() // Dawn-Blessed Pennant
+                };
                 if !options.is_empty() {
                     self.ask(
                         r.item.controller,
@@ -17589,6 +17619,12 @@ impl Game {
             Decision::ChooseCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
             Decision::PumpOrShrink { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::ReanimateAllOfType { options } => (0..options.len() as u8).map(Action::Mode).collect(),
+            Decision::ExileYoursUntilLeaves { source, picked, .. } => self
+                .permanents(p)
+                .filter(|&x| x != *source && !picked.contains(&x) && !self.types_of(x).land)
+                .map(Action::Pick)
+                .chain([Action::No])
+                .collect(),
             Decision::ChooseTwoCreatures { first } => self
                 .creatures(p)
                 .filter(|&c| Some(c) != *first)
@@ -17748,8 +17784,10 @@ impl Game {
                 // Exceptions from the clone's own card: extra creature types and keywords, and
                 // Phantasmal Image's sacrifice trigger.
                 let own = self.defs[printed].zones.clone();
+                let changeling = self.defs[printed].copy_adds_changeling; // Omni-Changeling
                 let zcc = self.obj(card).zcc;
                 let o = self.obj_mut(card);
+                o.copy_changeling = changeling;
                 o.tapped |= own.enters_as_land_copy_tapped; // Vesuva enters tapped as the copy
                 o.extra_subtypes.extend(own.copy_adds_subtypes.iter().copied());
                 o.granted = o.granted.with(own.copy_adds_keywords);
@@ -20058,6 +20096,20 @@ impl Game {
                 if self.obj(from).zone == Zone::Battlefield && self.obj(to).zone == Zone::Battlefield {
                     self.move_counter_kind(p, from, to, k);
                 }
+            }
+            (
+                Decision::ExileYoursUntilLeaves {
+                    source,
+                    def,
+                    mut picked,
+                },
+                Action::Pick(x),
+            ) => {
+                picked.push(x);
+                self.ask(p, Decision::ExileYoursUntilLeaves { source, def, picked });
+            }
+            (Decision::ExileYoursUntilLeaves { source, def, picked }, _) => {
+                self.exile_until_leaves_tokens(p, source, def, picked)
             }
             (Decision::ReanimateAllOfType { options }, Action::Mode(i)) => {
                 if let Some(t) = options.get(i as usize).cloned() {
@@ -25801,6 +25853,19 @@ impl Game {
                 }
             }
             Effect::CreaturesUnblockableThisTurn => self.all_unblockable_turn = self.turn,
+            Effect::ExileYoursUntilLeavesTokenEach(def) => {
+                // CR 610.3c: if the source already left, nothing is exiled.
+                if self.obj(src).zone == Zone::Battlefield {
+                    let d = Decision::ExileYoursUntilLeaves {
+                        source: src,
+                        def,
+                        picked: Vec::new(),
+                    };
+                    if !self.decision_answers_of(item.controller, &d).is_empty() {
+                        self.ask(item.controller, d);
+                    }
+                }
+            }
             Effect::PlayersCreaturesLoseAbilitiesBaseEot {
                 slot,
                 power,

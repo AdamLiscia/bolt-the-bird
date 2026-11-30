@@ -8583,6 +8583,42 @@
    "theme": "effects",
    "owner": "d3",
    "status": "done: d3 batch 63 (Effect::CreaturesUnblockableThisTurn; emblem = EmblemKind::Triggered { YouCast }). OPEN: the +2 must target permanents you OWN (it offers permanents you control); switch to d2's Filter::owned_by_you after the d2 merge, with a test (a stolen creature isn't a legal target; your own creature under an opponent's control is, and returns under your control)."
+  },
+  {
+   "card": "Approach of the Second Sun",
+   "deck": "Kynaios and Tiro",
+   "missing": "a game-long record of spells cast by name (cast from hand, and 'another spell named X this game'), plus putting the card seventh from the top; a win-the-game condition",
+   "lane": "d3",
+   "theme": "core: win conditions / cast history",
+   "owner": "core",
+   "status": "needs core (d3 night round 2): skipped"
+  },
+  {
+   "card": "Bribery",
+   "deck": "Kynaios and Tiro",
+   "missing": "searching an opponent's library (the searcher sees and picks from another player's library; that player shuffles) and putting the card onto the battlefield under your control",
+   "lane": "d3",
+   "theme": "core: library search of another player",
+   "owner": "core",
+   "status": "needs core (d3 night round 2): skipped"
+  },
+  {
+   "card": "Selvala's Stampede",
+   "deck": "Kynaios and Tiro",
+   "missing": "council's dilemma voting (each player votes wild or free, starting with you); then reveal-until per wild vote and put permanents from hand per free vote",
+   "lane": "d3",
+   "theme": "core: voting subsystem",
+   "owner": "core",
+   "status": "needs core (d3 night round 2): skipped"
+  },
+  {
+   "card": "Progenitor Mimic",
+   "deck": "Chulane",
+   "missing": "a copy exception that grants a triggered ability not on the copied card ('At the beginning of your upkeep, if this creature isn't a token, create a token that's a copy of this creature'), kept by token copies of it",
+   "lane": "d3",
+   "theme": "copy (Mac C's copy core)",
+   "owner": "core",
+   "status": "needs core (d3 night round 2): skipped"
   }
  ]
 }

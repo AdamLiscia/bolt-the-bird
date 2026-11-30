@@ -624,3 +624,9 @@ def test_bloodline_bidding_names_the_type():
 def test_spry_and_mighty_chooses_two_creatures():
     dec = {"kind": "ChooseTwoCreatures", "first": None}
     assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Choose (Spry and Mighty): Llanowar Elves"
+
+
+def test_abdel_adrian_exiles_permanents_the_player_picks():
+    dec = {"kind": "ExileYoursUntilLeaves", "picked": []}
+    assert sv._decision_label(dec, "Pick", 0, "Sol Ring") == "Exile (until it leaves the battlefield): Sol Ring"
+    assert sv._decision_label(dec, "No", 0, "") == "Exile no more permanents"

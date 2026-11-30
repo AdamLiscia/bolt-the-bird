@@ -217,6 +217,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"Sacrifice {card_name} (gain life and draw equal to its power)"
     if kind == "Pick" and d == "ReturnLandOrSacrifice":
         return f"Return {card_name} to your hand"
+    if kind == "No" and d == "ExileYoursUntilLeaves":
+        return "Exile no more permanents"
     if kind == "No" and d == "UntapLandsUpTo":
         return "Untap no more lands"
     if kind == "No" and d == "ReturnLandOrSacrifice":
@@ -238,6 +240,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ReturnSharingType": "Return to its owner's hand:", "ExileOwnPermanent": "Exile"}.get(d)
         verb = verb or {"UntapOwnCreature": "Untap", "UntapLandsUpTo": "Untap"}.get(d)
         verb = verb or {"ChooseTwoCreatures": "Choose (Spry and Mighty):"}.get(d)
+        verb = verb or {"ExileYoursUntilLeaves": "Exile (until it leaves the battlefield):"}.get(d)
         verb = verb or {"PutFromOpponentsTop": "Put onto the battlefield under your control:"}.get(d)
         verb = verb or {"ExileUntilYourNextUpkeep": "Exile until your next upkeep:"}.get(d)
         verb = verb or {"CastFromGraveyardThisTurn": "You may cast this turn (then exile it):"}.get(d)
