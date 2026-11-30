@@ -1417,9 +1417,6 @@ pub enum Effect {
     /// Soulbond, as another creature enters: pair the source with the creature in `slot`, if both
     /// are unpaired.
     SoulbondPairWith(u8),
-    /// Untap up to `n` lands you control (Frantic Search): tapped ones, those making the most colors
-    /// first.
-    UntapLandsUpTo(u8),
     /// "You may put a land card from your hand onto the battlefield tapped." (Zimone, Quandrix
     /// Prodigy)
     MayPutLandFromHandTapped,
@@ -3506,7 +3503,7 @@ pub enum Effect {
     /// The permanent in `slot` becomes all colors until end of turn (Tam, Mindful First-Year).
     BecomeAllColorsEot(u8),
     /// Untap up to `n` lands you control, the player picking each (`Decision::UntapLandsUpTo`;
-    /// Treachery: 5).
+    /// Treachery: 5; Frantic Search: 3).
     UntapLandsUpToChosen(u8),
     /// Enter the Infinite: draw cards equal to the number in your library, then put a card from
     /// your hand on top (`Decision::HandToTop`); no maximum hand size this turn

@@ -23643,23 +23643,6 @@ impl Game {
                     self.ask(p, Decision::TurnFaceUp);
                 }
             }
-            Effect::UntapLandsUpTo(n) => {
-                let mut lands: Vec<ObjId> = self
-                    .permanents(item.controller)
-                    .filter(|&l| self.types_of(l).land && self.obj(l).tapped)
-                    .collect();
-                // The lands that make the most colors first.
-                lands.sort_by_key(|&l| {
-                    std::cmp::Reverse(
-                        self.def_of(l)
-                            .mana
-                            .map_or(0, |m| m.colors.iter().filter(|&&b| b).count()),
-                    )
-                });
-                for l in lands.into_iter().take(n as usize) {
-                    self.untap_by_effect(l);
-                }
-            }
             Effect::MayPutLandFromHandTapped => {
                 let p = item.controller;
                 if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {

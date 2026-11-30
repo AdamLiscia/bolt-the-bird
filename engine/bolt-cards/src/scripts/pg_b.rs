@@ -566,7 +566,7 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![Filter { spell_artifact_or_creature: true, ..SPELL }], vec![Effect::CounterUnlessPays(0, 4, 4)])
         }),
         "Frantic Search" => s(&["Draw two cards, then discard two cards. Untap up to three lands."], |d, _| {
-            spell(d, vec![], vec![draw(2), discard(2), Effect::UntapLandsUpTo(3)])
+            spell(d, vec![], vec![draw(2), discard(2), Effect::UntapLandsUpToChosen(3)])
         }),
         "Courser of Kruphix" => s(
             &[
