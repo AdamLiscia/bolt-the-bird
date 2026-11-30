@@ -7003,3 +7003,52 @@ fn madness_ignores_timing_and_the_exile_still_counts_as_a_discard() {
         "\"whenever you discard\" still triggered"
     );
 }
+
+/// Casts Electrodominance for X = 2 at player 1 and plays on until its free-cast window opens.
+fn electrodominance_window(g: &mut Game) {
+    let c = hand(g, 0, "Electrodominance");
+    act(g, Action::CastX(c, 2));
+    act(g, Action::Target(Target::Player(1)));
+    while !g.items.is_empty() && !matches!(g.pending, Pending::FreeCast(_)) {
+        act(g, Action::PassPriority);
+    }
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+}
+
+#[test]
+fn electrodominance_can_be_declined_and_never_casts_on_its_own() {
+    let mut g = table();
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    electrodominance_window(&mut g);
+    assert!(
+        g.legal_actions().contains(&Action::PassPriority),
+        "the player may decline"
+    );
+    act(&mut g, Action::PassPriority);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(whisper).zone, Zone::Hand, "nothing cast");
+    assert!(g.items.is_empty());
+}
+
+#[test]
+fn electrodominance_casts_a_sorcery_free_during_the_opponents_turn() {
+    let mut g = table();
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    g.start_turn(4, 1);
+    while !(g.step == Step::Main1 && g.pending == Pending::Priority(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    electrodominance_window(&mut g);
+    assert_eq!(g.active, 1, "the opponent's turn");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(whisper)),
+        "a sorcery, offered anyway"
+    );
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Cast(whisper));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(whisper).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2);
+}
