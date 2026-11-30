@@ -6304,3 +6304,92 @@ fn ragavan_cast_normally_has_no_haste_and_a_stolen_land_cant_be_played() {
         "cast only: a land can't be played"
     );
 }
+
+// ---- Selvala, Heart of the Wilds (RuricMo) ----
+
+#[test]
+fn blighted_woodland_fetches_two_basics_tapped() {
+    let mut g = table();
+    let bw = put(&mut g, 0, "Blighted Woodland");
+    assert_eq!(makes(&g, bw), ([false; 5], true));
+    let f1 = g.add_card(0, cid("Forest"), Zone::Library);
+    let i1 = g.add_card(0, cid("Island"), Zone::Library);
+    act(&mut g, Action::Activate(bw, 0));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(f1));
+    act(&mut g, Action::Pick(i1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bw).zone, Zone::Graveyard);
+    assert!(g.obj(f1).zone == Zone::Battlefield && g.obj(f1).tapped);
+    assert!(g.obj(i1).zone == Zone::Battlefield && g.obj(i1).tapped);
+}
+
+#[test]
+fn ghost_quarter_destroys_a_land_and_its_controller_may_fetch_a_basic_untapped() {
+    let mut g = table();
+    let gq = put(&mut g, 0, "Ghost Quarter");
+    assert_eq!(makes(&g, gq), ([false; 5], true));
+    let theirs = named(&g, 1, "Forest");
+    let lands = g.permanents(1).filter(|&x| g.types_of(x).land).count();
+    act(&mut g, Action::Activate(gq, 0));
+    act(&mut g, Action::Target(obj(theirs)));
+    while !matches!(g.pending, Pending::Decide(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(gq).zone, Zone::Graveyard);
+    let pick = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Pick(_)))
+        .expect("a basic");
+    act(&mut g, pick);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.permanents(1).filter(|&x| g.types_of(x).land).count(), lands);
+    assert!(g
+        .permanents(1)
+        .filter(|&x| g.types_of(x).land)
+        .all(|x| !g.obj(x).tapped));
+}
+
+#[test]
+fn voyaging_satyr_untaps_target_land() {
+    let mut g = table();
+    let satyr = put(&mut g, 0, "Voyaging Satyr");
+    let forest = named(&g, 0, "Forest");
+    tap(&mut g, forest);
+    activate(&mut g, satyr, 0, &[obj(forest)]);
+    assert!(!g.obj(forest).tapped && g.obj(satyr).tapped);
+}
+
+#[test]
+fn krosan_restorer_untaps_one_land_or_three_with_threshold() {
+    let mut g = table();
+    let kr = put(&mut g, 0, "Krosan Restorer");
+    let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).take(3).collect();
+    for &l in &lands {
+        tap(&mut g, l);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(kr, 1)),
+        "no threshold yet"
+    );
+    for _ in 0..7 {
+        g.add_card(0, cid("Plains"), Zone::Graveyard);
+    }
+    assert!(g.legal_actions().contains(&Action::Activate(kr, 1)));
+    let targets: Vec<Target> = lands.iter().map(|&l| obj(l)).collect();
+    activate(&mut g, kr, 1, &targets);
+    assert!(lands.iter().all(|&l| !g.obj(l).tapped));
+    assert!(g.obj(kr).tapped);
+
+    // The plain ability: one land.
+    let mut g = table();
+    let kr = put(&mut g, 0, "Krosan Restorer");
+    let forest = named(&g, 0, "Forest");
+    tap(&mut g, forest);
+    activate(&mut g, kr, 0, &[obj(forest)]);
+    assert!(!g.obj(forest).tapped);
+}

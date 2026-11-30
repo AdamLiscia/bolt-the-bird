@@ -2980,6 +2980,54 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.dash = true;
             },
         ),
+        // ---- Selvala, Heart of the Wilds (RuricMo) ----
+        "Blighted Woodland" => s(
+            &[
+                "{T}: Add {C}.",
+                "{3}{G}, {T}, Sacrifice this land: Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let two = Effect::Search { what: SearchFor::BasicLand, to: SearchTo::Battlefield { tapped: true }, n: 2, kicked_n: None };
+                let n = activated(d, "{3}{G}", true, vec![], vec![two]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Ghost Quarter" => s(
+            &[
+                "{T}: Add {C}.",
+                "{T}, Sacrifice this land: Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                let n = activated(d, "", true, vec![land], vec![Effect::DestroyControllerMayFetchBasic(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Voyaging Satyr" => s(&["{T}: Untap target land."], |d, _| {
+            let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+            activated(d, "", true, vec![land], vec![Effect::UntapTarget(0)]);
+        }),
+        "Krosan Restorer" => s(
+            &[
+                "{T}: Untap target land.",
+                "Threshold — {T}: Untap up to three target lands. Activate only if there are seven or more cards in your graveyard.",
+            ],
+            |d, _| {
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                activated(d, "", true, vec![land], vec![Effect::UntapTarget(0)]);
+                d.activated.push(Activated {
+                    tap: true,
+                    ability: up_to(
+                        vec![land, land, land],
+                        vec![Effect::UntapTarget(0), Effect::UntapTarget(1), Effect::UntapTarget(2)],
+                    ),
+                    needs_threshold: true,
+                    ..Activated::default()
+                });
+            },
+        ),
         _ => None,
     }
 }
@@ -3327,4 +3375,9 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Thran Portal",
     // New pool
     "Ragavan, Nimble Pilferer",
+    // Selvala, Heart of the Wilds (RuricMo)
+    "Blighted Woodland",
+    "Ghost Quarter",
+    "Voyaging Satyr",
+    "Krosan Restorer",
 ];
