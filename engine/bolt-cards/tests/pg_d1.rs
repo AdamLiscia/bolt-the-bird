@@ -6753,3 +6753,82 @@ fn illusionists_bracers_copies_the_equipped_creatures_abilities_only() {
     activate(&mut g, satyr, 0, &[obj(lands[2])]);
     assert!(g.items.is_empty() && !g.obj(lands[2]).tapped);
 }
+
+// ---- Zhulodok, Void Gorger (Adam) ----
+
+/// Player 0 discards `emrakul` to a Bitter Triumph aimed at `target`; stops at the madness window
+/// (or when the stack is empty).
+fn discard_to_bitter_triumph(g: &mut Game, emrakul: ObjId, target: ObjId) {
+    let bt = hand(g, 0, "Bitter Triumph");
+    act(g, Action::CastWith(bt, emrakul));
+    act(g, Action::Target(obj(target)));
+    while !g.items.is_empty() && !matches!(g.pending, Pending::FreeCast(_)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn emrakul_the_world_anew_madness_casts_it_for_six_colorless_and_steals_creatures() {
+    let mut g = table();
+    for _ in 0..3 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let witness = put(&mut g, 1, "Eternal Witness");
+    let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    discard_to_bitter_triumph(&mut g, emrakul, elf);
+    assert_eq!(g.obj(emrakul).zone, Zone::Exile, "exiled instead");
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastAlternative(emrakul)));
+    assert!(!legal.contains(&Action::Cast(emrakul)), "only its madness cost");
+    act(&mut g, Action::CastAlternative(emrakul));
+    resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.obj(emrakul).zone, Zone::Battlefield);
+    assert_eq!(g.obj(witness).controller, 0, "gained control");
+    assert!(g.keywords(emrakul).has(Keywords::FLYING));
+    // Protection from spells: a Bitter Triumph can't target it.
+    let bt = hand(&mut g, 1, "Bitter Triumph");
+    g.start_turn(4, 1);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(bt));
+    assert!(!g.legal_actions().contains(&Action::Target(obj(emrakul))));
+}
+
+#[test]
+fn emrakul_goes_to_the_graveyard_if_its_madness_cast_is_declined() {
+    let mut g = table();
+    for _ in 0..3 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    discard_to_bitter_triumph(&mut g, emrakul, elf);
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    act(&mut g, Action::PassPriority);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(emrakul).zone, Zone::Graveyard);
+    // No colorless mana: no window, straight to the graveyard.
+    let mut g = table();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    discard_to_bitter_triumph(&mut g, emrakul, elf);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(emrakul).zone, Zone::Graveyard);
+}
+
+#[test]
+fn emrakul_leaving_sacrifices_all_your_creatures() {
+    let mut g = table();
+    let emrakul = put(&mut g, 0, "Emrakul, the World Anew");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let rites = put(&mut g, 0, "Vampiric Rites");
+    act(&mut g, Action::ActivateWith(rites, 0, emrakul));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(emrakul).zone, Zone::Graveyard);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard, "sacrificed");
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+}

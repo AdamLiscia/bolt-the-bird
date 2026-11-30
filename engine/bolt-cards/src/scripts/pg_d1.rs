@@ -106,6 +106,12 @@ fn chosen_color_anthem(d: &mut CardDef, scope: Scope) {
     });
 }
 
+/// Madness (CR 702.35): discarded, it's exiled and may be cast for `cost` (`Effect::MadnessCastWindow`).
+fn madness(d: &mut CardDef, cost: &str) {
+    d.mana_ext.madness = Some(ManaCost::parse(cost).expect("cost"));
+    on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -3186,6 +3192,22 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{3}");
             },
         ),
+        // ---- Zhulodok, Void Gorger (Adam) ----
+        "Emrakul, the World Anew" => s(
+            &[
+                "When you cast this spell, gain control of all creatures target player controls.",
+                "Flying, protection from spells and from permanents that were cast this turn",
+                "When Emrakul leaves the battlefield, sacrifice all creatures you control.",
+                "Madness—Pay six {C}.",
+            ],
+            |d, _| {
+                on(d, When::YouCastThis, vec![Filter::PLAYER], vec![Effect::GainControlAllCreaturesOfTarget(0)]);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.mana_ext.protection_from_spells_and_cast_this_turn = true;
+                on(d, When::LeavesBattlefield, vec![], vec![Effect::SacrificeAllCreaturesYouControl]);
+                madness(d, "{C}{C}{C}{C}{C}{C}");
+            },
+        ),
         _ => None,
     }
 }
@@ -3556,4 +3578,6 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Sylvan Ranger",
     "Uro, Titan of Nature's Wrath",
     "Illusionist's Bracers",
+    // Zhulodok, Void Gorger (Adam)
+    "Emrakul, the World Anew",
 ];

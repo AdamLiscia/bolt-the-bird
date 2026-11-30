@@ -3430,6 +3430,14 @@ pub enum Effect {
     /// "When [this] enters, sacrifice it unless it escaped." (Uro, Titan of Nature's Wrath; see
     /// `Game::entered_escaped`)
     SacrificeSourceUnlessEscaped,
+    /// Madness's trigger (CR 702.35a): the source, exiled as it was discarded, may be cast for its
+    /// madness cost (`ManaExt::madness`) in a one-card cast window; if it isn't, it's put into its
+    /// owner's graveyard (the window's `free_casts_rest_to_graveyard`).
+    MadnessCastWindow,
+    /// "Gain control of all creatures target player controls." (Emrakul, the World Anew)
+    GainControlAllCreaturesOfTarget(u8),
+    /// "Sacrifice all creatures you control." (Emrakul, the World Anew)
+    SacrificeAllCreaturesYouControl,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4640,6 +4648,8 @@ pub enum When {
     /// fired as its costs are paid (loyalty abilities too), with the ability's source in the
     /// trigger's `StackItem::extra`.
     YouActivateNonManaAbility,
+    /// Madness (CR 702.35a): this card was discarded and exiled instead (fired from exile).
+    MadnessExiled,
 }
 
 #[derive(Clone, Debug, PartialEq)]

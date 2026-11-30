@@ -1603,6 +1603,12 @@ pub struct ManaExt {
     /// Its `When::YouActivateNonManaAbility` triggers fire only for abilities of the creature it's
     /// attached to (Illusionist's Bracers: "Whenever an ability of equipped creature is activated").
     pub copies_equipped_abilities: bool,
+    /// Madness (CR 702.35): discarded, it's exiled instead and its `When::MadnessExiled` trigger
+    /// lets its owner cast it for this cost (`Effect::MadnessCastWindow`).
+    pub madness: Option<ManaCost>,
+    /// "Protection from spells and from permanents that were cast this turn" (Emrakul, the World
+    /// Anew), in `Game::protected_from`.
+    pub protection_from_spells_and_cast_this_turn: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

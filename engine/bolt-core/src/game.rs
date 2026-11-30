@@ -2444,6 +2444,12 @@ pub struct Game {
     /// Permanents that entered the battlefield escaped, as (object, its zcc there) (Uro: "sacrifice
     /// it unless it escaped").
     pub entered_escaped: Vec<(ObjId, u32)>,
+    /// The card being exiled by madness as it's discarded (set in `move_to`, read in
+    /// `zone_triggers_once`).
+    madness_exiling: Option<ObjId>,
+    /// Cards open for a madness cast in the current cast window (`Effect::MadnessCastWindow`): only
+    /// their madness cost is offered.
+    pub madness_casts: Vec<ObjId>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2808,6 +2814,8 @@ impl Game {
             basic_land_type_then: 0,
             yawgmoth_turn: [0; 2],
             entered_escaped: Vec::new(),
+            madness_exiling: None,
+            madness_casts: Vec::new(),
 
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
@@ -4108,6 +4116,18 @@ impl Game {
 
     /// Whether `id` has protection from any of `source`'s colors.
     fn protected_from(&self, id: ObjId, source: ObjId) -> bool {
+        // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
+        if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
+            && self.obj(id).zone == Zone::Battlefield
+            && !self.lost_abilities(id)
+        {
+            let s = self.obj(source);
+            if s.zone == Zone::Stack
+                || (s.zone == Zone::Battlefield && s.was_cast && s.since_turn == self.turn && self.turn > 0)
+            {
+                return true;
+            }
+        }
         if self.def_of(id).protection_from_everything
             && self.obj(id).zone == Zone::Battlefield
             && !self.lost_abilities(id)
@@ -6259,6 +6279,15 @@ impl Game {
         if void {
             to = Zone::Exile;
         }
+        // Madness (CR 702.35a): a discarded card with madness is exiled instead.
+        if from == Zone::Hand
+            && to == Zone::Graveyard
+            && self.def_of(id).mana_ext.madness.is_some()
+            && !self.lost_abilities(id)
+        {
+            to = Zone::Exile;
+            self.madness_exiling = Some(id);
+        }
         // Yawgmoth's Will: "If a card would be put into your graveyard from anywhere this turn,
         // exile that card instead."
         if to == Zone::Graveyard && !self.is_token(id) && self.yawgmoth_now(owner) {
@@ -6677,7 +6706,12 @@ impl Game {
             self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
         }
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
-        if from == Zone::Hand && to == Zone::Graveyard {
+        let madness = to == Zone::Exile && self.madness_exiling == Some(id);
+        if madness {
+            self.madness_exiling = None;
+            self.fire_source(id, When::MadnessExiled);
+        }
+        if from == Zone::Hand && (to == Zone::Graveyard || madness) {
             // A card going from hand to graveyard was discarded (CR 701.9).
             let owner = self.obj(id).owner;
             let now = self.obj(id).zcc;
@@ -9118,6 +9152,16 @@ impl Game {
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
         let def = self.def_of(c);
+        // Madness: in its cast window, only for its madness cost.
+        if self.madness_casts.contains(&c) && self.obj(c).zone == Zone::Exile {
+            return vec![(
+                Action::CastAlternative(c),
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            )];
+        }
         // CR 202.1b: no mana cost, so it's cast only without paying it (suspend).
         if def.zones.no_mana_cost && !self.obj(c).cast_free {
             return Vec::new();
@@ -9624,6 +9668,7 @@ impl Game {
                 None if def.mana_ext.escape.is_some() => {
                     def.mana_ext.escape.expect("escape").0.with_x(mode.x)
                 }
+                None if def.mana_ext.madness.is_some() => def.mana_ext.madness.expect("madness"),
                 None if def.phyrexian.iter().any(|&n| n > 0) => {
                     let mut c = def.cost.with_x(mode.x);
                     for (k, &n) in def.phyrexian.iter().enumerate() {
@@ -15542,6 +15587,7 @@ impl Game {
         self.free_casts_from_hand = false;
         self.free_casts_lands = false;
         self.free_casts_max = 0;
+        self.madness_casts.clear();
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         for c in std::mem::take(&mut self.free_casts_rest_to_graveyard) {
             if self.obj(c).zone == Zone::Exile {
@@ -27728,6 +27774,42 @@ impl Game {
                 self.players[p]
                     .pool
                     .extend(std::iter::repeat_n(ManaSource::of(&[color]), n));
+            }
+            Effect::MadnessCastWindow => {
+                if self.obj(src).zone == Zone::Exile {
+                    let p = self.obj(src).owner;
+                    self.madness_casts.push(src);
+                    self.free_casts.push(src);
+                    self.free_caster = p;
+                    self.free_casts_one = true;
+                    self.free_casts_rest_to_graveyard.push(src);
+                }
+            }
+            Effect::GainControlAllCreaturesOfTarget(slot) => {
+                let me = item.controller;
+                let turn = self.turn;
+                if let (Some(&Chosen::Player(q)), true) = (
+                    item.targets.get(slot as usize),
+                    legal.get(slot as usize).copied().unwrap_or(false),
+                ) {
+                    let all: Vec<ObjId> = self.creatures(q).collect();
+                    for x in all {
+                        if self.obj(x).controller != me {
+                            let o = self.obj_mut(x);
+                            o.controller = me;
+                            o.since_turn = turn; // CR 302.6
+                        }
+                    }
+                }
+            }
+            Effect::SacrificeAllCreaturesYouControl => {
+                let all: Vec<ObjId> = self
+                    .creatures(item.controller)
+                    .filter(|&c| !self.cant_be_sacrificed(c))
+                    .collect();
+                for c in all {
+                    self.move_to(c, Zone::Graveyard);
+                }
             }
             Effect::SacrificeSourceUnlessEscaped => {
                 let zcc = self.obj(src).zcc;
