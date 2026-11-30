@@ -428,10 +428,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "GenesisPick": "Done choosing", "EnterAsCopy": "Don't copy anything",
                 "MaySacrificeLand": "Don't sacrifice", "MaySacrificeArtifactOrCreature": "Don't sacrifice",
                 "NameCardInLibrary": "Name a card that isn't in your library",
-                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it"}.get(d)  # fmt: skip
-
-
-                "VividExile": "Exile nothing more (shuffle)",
+                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it",
                 "ExploreVastlands": "Take nothing more (the rest go to the bottom)"}.get(d)  # fmt: skip
     return None
 
