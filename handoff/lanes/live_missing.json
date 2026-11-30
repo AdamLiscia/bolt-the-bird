@@ -1,5 +1,5 @@
 {
- "engine": "4164a8d",
+ "engine": "739591c",
  "note": "pending_on = lane branches on origin that already script the card (not merged yet)",
  "decks": [
   {
@@ -209,12 +209,6 @@
   {
    "owner": "Grande",
    "commander": "Hearthhull, the Worldseed",
-   "list": "idea",
-   "missing": []
-  },
-  {
-   "owner": "Grande",
-   "commander": "Zurgo, Thunder's Decree",
    "list": "idea",
    "missing": []
   },

@@ -31,10 +31,11 @@ EXTRA = {"playgroup_all.json": (91,)}
 
 def chosen(d: dict, fname: str, cap: int | None) -> list[dict]:
     """The decks of source `fname` (loaded as `d`) to use: the first `cap` in deck_order, then any EXTRA past it,
-    side-format decks left out."""
+    side-format decks and the source's excluded_decks (Adam's picks, e.g. Zurgo 1062) left out."""
     extra = EXTRA.get(fname, ())
     picked = d["deck_order"][:cap] + [x for x in d["deck_order"][cap:] if cap is not None and x.get("deck_id") in extra]
-    return [x for x in picked if not side_format(x)]
+    excluded = {e["deck_id"] for e in d.get("excluded_decks", [])}
+    return [x for x in picked if not side_format(x) and x.get("deck_id") not in excluded]
 
 
 def side_format(x: dict) -> bool:
