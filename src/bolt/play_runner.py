@@ -88,6 +88,45 @@ def _commander_cards(g) -> list:
         return [set(), set()]
 
 
+def _hand(g, p: int) -> list:
+    """Player p's hand as card numbers, from their own observation."""
+    return [c for _i, c in g.observation(p)["players"][p].get("hand") or []]
+
+
+def opening_hands(g, track: dict) -> None:
+    """Once the mulligans are over (turn 1 has begun): each player's kept hand, and where the event log stands then,
+    so cards_drawn counts only what came into hand afterwards. Two observations a game; nothing else changes."""
+    if g is None or g.turn < 1:
+        return
+    try:
+        track["opening"] = ([_hand(g, 0), _hand(g, 1)], len(g.events(0)), g.turn)
+    except BaseException as e:  # a Rust panic too: the game's draw record is then left out
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        track["opening"] = False
+
+
+def cards_drawn(g, track: dict) -> list | None:
+    """[[turn, card], ...] per player: the kept opening hand at turn 0, then every card that moved from its owner's
+    library to a hand (draws, and tutors or "put it into your hand" from the library), at the turn it happened.
+    Returns to hand from the battlefield, graveyard, exile or stack don't count. From the engine's event log
+    (Moved Library -> Hand), so a card drawn, put back and drawn again is listed twice. None without an opening hand
+    (the game ended or failed before turn 1). Limits: the log stops at the engine's MAX_LOG (200k) events, and a card
+    face down on the battlefield or in exile when the game ends is named -2 by the log and left out."""
+    opening = track.get("opening")
+    if not opening or g is None:
+        return None
+    hands, since, turn = opening
+    out = [[[0, c] for c in hands[p]] for p in (0, 1)]
+    for e in g.events(since):
+        kind = e["kind"]
+        if kind == "TurnBegan":
+            turn = e["turn"]
+        elif kind == "Moved" and e["from"] == "Library" and e["to"] == "Hand" and e["card"] >= 0:
+            out[e["owner"]].append([turn, e["card"]])
+    return out
+
+
 def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict:
     """How a game ended and what it looked like, for the trainer's game log: end_reason, final life and
     commander damage taken per player, and the loop/board flags (cheap: one observation at the end)."""
@@ -133,6 +172,16 @@ def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict
     out["end_reason"] = why
     if engine:
         out["engine_reason"] = engine
+    if g is not None and track.get("opening"):  # the draw record: new keys, logging only
+        try:
+            drawn = cards_drawn(g, track)
+            hands = [_hand(g, p) for p in (0, 1)]
+        except BaseException as e:  # a Rust panic too: the record goes without them
+            if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                raise
+            drawn = None
+        if drawn is not None:
+            out.update(cards_drawn=drawn, hand_at_end=hands, commander_cards=[sorted(x) for x in track["cmd"]])
     out.update(cards_played=track["cards"], lands_played=[sum(1 for _t, _c, land in x if land) for x in
                track["kinds"]], commander_cast_turn=track["cmd_turn"], commander_casts=track["cmd_casts"],
                max_permanents=track["max_permanents"])  # fmt: skip
@@ -277,6 +326,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                 raise
         games[gi].step(i)
         moves[gi] += 1
+        if track[gi].get("opening") is None and games[gi].turn >= 1:
+            opening_hands(games[gi], track[gi])
         tm = turn_moves[gi]
         if tm[0] != games[gi].turn:
             tm[0], tm[1] = games[gi].turn, 0
@@ -457,6 +508,13 @@ def _worker(args):
     return out
 
 
+def _versioned(worker, version, args):
+    """run_parallel(net_source=...): the chunk's result, with the version of the weights it was played with."""
+    out = worker(args)
+    out["version"] = version
+    return out
+
+
 def _proc(slot, beats, out_q, worker, key, args, parent):
     """One worker process: plays its chunk, heartbeat in beats[slot], and sends (key, result) back."""
     global _BEAT
@@ -480,7 +538,7 @@ class Stopped(Exception):
 
 
 def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=False, hang_s=None, hang_log=None,
-                 worker=None, stop=None, **kw):  # fmt: skip
+                 worker=None, stop=None, net_source=None, **kw):  # fmt: skip
     """run_games split across spawn worker processes; results in job order. With compact=True the
     workers return recorded steps as bolt.play_data arrays ("arrays") instead of "steps".
 
@@ -488,15 +546,22 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
     never returns, is killed, and its chunk rerun without that game: a timeout with no steps, written to
     hang_log (default BOLT_HANG_LOG) as one JSON line with its decks, seed, seats and pilot settings. A worker
     that dies (the engine's rare memory corruption) has its chunk rerun, up to `retries` times. `stop`, a
-    callable checked about once a second, ends the run early: workers killed, Stopped raised."""
+    callable checked about once a second, ends the run early: workers killed, Stopped raised.
+
+    `net_source` (train_ppo_play --overlap-update; `net` is then unused): a callable returning (version,
+    (config, state dict)), e.g. bolt.play_ppo.WeightBoard.latest, read each time a chunk starts (a rerun
+    too), so chunks started later play with newer weights. The state it returns must never be changed
+    afterwards (WeightBoard publishes copies). Every recorded step then carries the version that played it:
+    "version" in the arrays (compact) or in each step."""
     import collections
+    import functools
     import json
     import queue
 
     worker = worker or _worker
     hang_s = HANG_S if hang_s is None else hang_s
     hang_log = hang_log or HANG_LOG
-    net_state = _state(net)
+    net_state = _state(net) if net_source is None else None
     if kw.get("opp_net") is not None:
         kw["opp_net"] = _state(kw["opp_net"])
     chunk = chunk or max(1, -(-len(jobs) // workers))
@@ -556,7 +621,12 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
                 parts[k],
                 {**kw, "seed": seed + k, "game_offset": k, "compact": compact, "skip": skip[k]},
             )
-            p = ctx.Process(target=_proc, args=(slot, beats, out_q, worker, k, args, os.getpid()), daemon=True)
+            run = worker
+            if net_source is not None:  # the newest published weights, and their version with the result
+                version, state = net_source()
+                args = (state, *args[1:])
+                run = functools.partial(_versioned, worker, version)
+            p = ctx.Process(target=_proc, args=(slot, beats, out_q, run, k, args, os.getpid()), daemon=True)
             p.start()
             running[k] = (p, slot)
         drain(1.0)
@@ -604,6 +674,16 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
                       flush=True)  # fmt: skip
                 log(rec)
     results = [r for k in keys for r in done[k]["results"]]
+    if net_source is not None:
+        import numpy as np
+
+        for k in keys:
+            v = done[k]["version"]
+            if compact:
+                done[k]["arrays"]["version"] = np.full(len(done[k]["arrays"]["action"]), v, dtype=np.int32)
+            else:
+                for st in done[k]["steps"]:
+                    st["version"] = v
     if compact:
         from bolt.play_data import concat
 

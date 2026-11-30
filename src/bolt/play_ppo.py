@@ -58,10 +58,27 @@ def gae(arr: dict, lam: float = 0.95, gamma: float = 1.0):
     return adv.astype(np.float32), (adv + v).astype(np.float32)
 
 
+def behaviour_stats(lp_now: torch.Tensor, lp_behaviour: torch.Tensor) -> dict:
+    """Per decision, how far the current policy is from the one that played it, from the chosen move's
+    log-probability now and the one stored when it was played (bolt.rl.ppo_loss's `old_lp`): the PPO ratio,
+    |ratio - 1| (the logged ratio_dev) and k3 = (ratio - 1) - log(ratio), an unbiased, never negative estimate of
+    KL(behaviour || current) from the moves the behaviour policy sampled (Schulman's "Approximating KL")."""
+    log_ratio = lp_now - lp_behaviour
+    ratio = log_ratio.exp()
+    return {"ratio": ratio, "dev": (ratio - 1).abs(), "kl_behav": (ratio - 1) - log_ratio}
+
+
 def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coef=0.5, max_grad=1.0,
-             ret=None, on_bad=None, ent_coef=0.0) -> dict:  # fmt: skip
+             ret=None, on_bad=None, ent_coef=0.0, version=None) -> dict:  # fmt: skip
     """One gradient step on the decisions at idx (advantages `adv`, aligned with idx). The value head
     regresses to `ret` (aligned with idx) when given, otherwise to the game result.
+
+    The ratio and its clipping always use arr["logp"], the log-probability stored when the move was played, by
+    the network that played it; nothing recomputes it here. With `version` (the update's network version,
+    --overlap-update) and arr["version"] (each decision's behaviour network version, run_parallel's
+    net_source), the stats also carry the staleness (versions behind: mean, max, decisions per value),
+    "kl_behav" (k3 KL from the behaviour policy, behaviour_stats) and |ratio - 1| per staleness
+    ("by_stale": staleness -> [decisions, |ratio - 1| sum]). Without them, nothing changes.
 
     A group whose loss isn't finite is left out of the step (on_bad(rows, x, parts) is called with it, to dump
     it) and counted in stats["bad_groups"]; a non-finite gradient skips the whole step (stats["bad_grad"]).
@@ -73,6 +90,11 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
     stats = {"clipped": 0.0, "kl": 0.0, "value_mse": 0.0, "entropy": 0.0, "ratio_dev": 0.0, "value_mse_z": 0.0,
              "entropy_norm": 0.0, "log_legal": 0.0}  # fmt: skip
     by_kind: dict = {}  # pending kind -> [decisions, entropy sum, normalized entropy sum, |ratio - 1| sum]
+    stale = version is not None and "version" in arr
+    if stale:
+        behind = version - arr["version"][idx].astype(np.int64)
+        stats["staleness"], stats["staleness_max"], stats["kl_behav"] = float(behind.mean()), int(behind.max()), 0.0
+        by_stale: dict = {}
     for g in groups(arr, idx):
         x, action, z = batch(arr, g)
         logits, value = net(x)
@@ -128,9 +150,19 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
                 b[1] += float(ent[r])
                 b[2] += float(norm[r])
                 b[3] += float(dev[r])
+            if stale:
+                bs = behaviour_stats(lp.gather(1, action[:, None]).squeeze(1), old)
+                stats["kl_behav"] += w * float(bs["kl_behav"].mean())
+                for b_, d_ in zip((version - arr["version"][g].astype(np.int64)).tolist(), bs["dev"].tolist(),
+                                  strict=True):  # fmt: skip
+                    e = by_stale.setdefault(int(b_), [0, 0.0])
+                    e[0] += 1
+                    e[1] += d_
         stats["value_mse"] += w * vl.item()
     stats["bad_groups"], stats["bad_grad"] = bad_groups, 0
     stats["by_kind"] = by_kind
+    if stale:
+        stats["by_stale"] = by_stale
     if not isinstance(total, torch.Tensor):  # every group was bad: nothing to step on
         stats["loss"] = 0.0
         return stats
@@ -145,3 +177,35 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
     opt.step()
     stats["loss"] = float(total.detach())
     return stats
+
+
+class WeightBoard:
+    """The weights the play workers use while an update runs (--overlap-update): (version, (config, state)),
+    version = the number of updates the weights have had (the run's iteration). publish() copies the state dict
+    (clones, off the live network the optimizer keeps changing) before swapping it in under a lock, so a reader
+    gets either the old copy or the new one, never a half-updated one; a published copy is never written to
+    again. run_parallel(net_source=board.latest) reads it once per chunk it starts."""
+
+    def __init__(self):
+        import threading
+
+        self._lock = threading.Lock()
+        self._latest = None
+
+    def publish(self, version: int, net) -> None:
+        with torch.no_grad():
+            state = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+        entry = (int(version), (dict(net.config), state))
+        with self._lock:
+            self._latest = entry
+
+    def latest(self):
+        with self._lock:
+            if self._latest is None:
+                raise RuntimeError("WeightBoard: nothing published yet")
+            return self._latest
+
+    @property
+    def version(self):
+        with self._lock:
+            return None if self._latest is None else self._latest[0]
