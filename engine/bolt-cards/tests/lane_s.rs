@@ -1147,3 +1147,92 @@ fn a_lured_menace_attacker_under_silent_arbiter_can_go_unblocked() {
     }
     assert!(g.players[1].life < 40, "unblocked, it hit");
 }
+
+// ---- The game ends at the first state-based check after a loss (farm: Oloro vs Kenrith) ----
+
+/// Plays on, answering with the first legal action except that "may pay" is declined, until the
+/// game ends or a Pact's upkeep payment is asked. Returns how many player targets were chosen.
+fn drain_loop(g: &mut Game, steps: usize) -> usize {
+    let mut player_targets = 0;
+    for _ in 0..steps {
+        if g.is_over() || matches!(g.decision, Some(bolt_core::Decision::PayOrLoseGame { .. })) {
+            break;
+        }
+        let legal = g.legal_actions();
+        assert!(!legal.is_empty(), "softlock at {:?} {:?}", g.step, g.pending);
+        let a = if matches!(g.decision, Some(bolt_core::Decision::MayPay { .. })) {
+            Action::No
+        } else {
+            legal[0]
+        };
+        if matches!(a, Action::Target(Target::Player(_))) {
+            player_targets += 1;
+        }
+        act(g, a);
+    }
+    player_targets
+}
+
+/// Player 0 has Oloro, Sanguine Bond and Exquisite Blood: each life gain targets player 1 for a
+/// loss, and each loss gains life again.
+fn oloro_bond_blood(g: &mut Game) {
+    put(g, 0, "Oloro, Ageless Ascetic");
+    put(g, 0, "Sanguine Bond");
+    put(g, 0, "Exquisite Blood");
+}
+
+#[test]
+fn a_player_who_declined_a_pact_payment_has_lost_before_any_drain_targets_them() {
+    // Oloro's side (player 1) drains on its own upkeep (turn 4); player 0 (Kenrith's side in the
+    // farm game) declines the Pact on turn 5, and no drain targets them after that.
+    let mut g = table();
+    put(&mut g, 1, "Oloro, Ageless Ascetic");
+    put(&mut g, 1, "Sanguine Bond");
+    let pact = hand(&mut g, 0, "Summoner's Pact");
+    act(&mut g, Action::Cast(pact));
+    assert_eq!(
+        drain_loop(&mut g, 2000),
+        1,
+        "Sanguine Bond targeted player 0 on turn 4"
+    );
+    assert!(matches!(
+        g.decision,
+        Some(bolt_core::Decision::PayOrLoseGame { .. })
+    ));
+    assert_eq!((g.turn, g.step), (5, Step::Upkeep));
+    act(&mut g, Action::No);
+    assert!(g.players[0].lost);
+    assert_eq!(g.result, Some(bolt_core::Outcome::Winner(1)));
+    assert!(
+        g.is_over() && g.legal_actions().is_empty(),
+        "nothing else is asked"
+    );
+    assert_eq!(drain_loop(&mut g, 100), 0, "no drain targets anyone");
+    assert_eq!(g.turn, 5, "no Oloro upkeep comes");
+    assert_eq!(
+        g.apply(Action::Target(Target::Player(1))),
+        Err(bolt_core::RulesError::GameOver)
+    );
+}
+
+#[test]
+fn a_drain_to_zero_ends_the_game_before_the_next_trigger_targets() {
+    let mut g = table();
+    oloro_bond_blood(&mut g);
+    g.players[1].life = 2;
+    // Turn 5 upkeep: Oloro gains 2, Sanguine Bond targets player 1 for 2. Exquisite Blood would
+    // trigger on that loss and Sanguine Bond would target again, forever, if the game went on.
+    g.start_turn(5, 0);
+    let targets = drain_loop(&mut g, 2000);
+    assert!(
+        g.is_over(),
+        "{:?} {:?} life {}",
+        g.step,
+        g.pending,
+        g.players[1].life
+    );
+    assert_eq!(g.result, Some(bolt_core::Outcome::Winner(0)));
+    assert!(g.players[1].life <= 0);
+    assert_eq!(targets, 1, "one Sanguine Bond target, then the game is over");
+    assert!(g.legal_actions().is_empty());
+}
