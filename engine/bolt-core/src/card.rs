@@ -2795,6 +2795,13 @@ pub struct ZonesExt {
     /// As a clone that entered as a copy: "When this creature becomes the target of a spell or
     /// ability, sacrifice it." (Phantasmal Image)
     pub copy_sacrifice_when_targeted: bool,
+    /// As a clone that entered as a copy: "At the beginning of your upkeep, if this creature isn't
+    /// a token, create a token that's a copy of this creature." (Progenitor Mimic,
+    /// `Object::upkeep_copy_token`)
+    pub copy_adds_upkeep_token_copy: bool,
+    /// "This creature enters with X +1/+1 counters on it, where X is the greatest power among other
+    /// creatures you control." (Prime Speaker Zegana)
+    pub enters_with_greatest_other_power_counters: bool,
     /// It may copy only a creature with mana value at most the mana spent to cast it (Mockingbird).
     pub copy_mv_at_most_spent: bool,
     /// With `shock_land`: the life it asks for instead of 2 (Volcanic Fissure: 3).
