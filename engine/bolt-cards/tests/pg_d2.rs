@@ -6662,3 +6662,37 @@ fn twilight_diviner_doesnt_trigger_for_itself() {
     assert_eq!(g.obj(d).zone, Zone::Battlefield);
     assert!(tokens(&g, 0, "Twilight Diviner").is_empty());
 }
+
+#[test]
+fn twilight_diviner_returned_with_others_sees_them_all() {
+    // CR 603.6a: a mass reanimation returning the Diviner and two others at once gives one
+    // trigger offering both others, whichever order the engine moves them in.
+    let mut g = table();
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let d = g.add_card(0, cid("Twilight Diviner"), Zone::Graveyard);
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let rise = hand(&mut g, 0, "Rise of the Dark Realms");
+    act(&mut g, Action::Cast(rise));
+    let mut picks = Vec::new();
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        if matches!(g.pending, Pending::Decide(_)) {
+            let legal = g.legal_actions();
+            if legal.contains(&Action::Pick(lions)) || legal.contains(&Action::Pick(elves)) {
+                picks.push(legal);
+                act(&mut g, Action::Pick(lions));
+            } else {
+                act(&mut g, Action::No); // the surveil 2
+            }
+        } else {
+            act(&mut g, Action::PassPriority);
+        }
+    }
+    for c in [lions, d, elves] {
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    }
+    assert_eq!(picks.len(), 1, "one trigger");
+    let offered = &picks[0];
+    assert_eq!(offered.len(), 2, "both others, not the Diviner: {offered:?}");
+    assert!(offered.contains(&Action::Pick(lions)) && offered.contains(&Action::Pick(elves)));
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1);
+}

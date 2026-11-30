@@ -5905,6 +5905,33 @@ impl Game {
         }
     }
 
+    /// `cards` were put onto the battlefield in one simultaneous move, one at a time (CR 603.6a:
+    /// they all see each other enter): each one's "one or more other creatures you control enter
+    /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
+    /// batched as they entered; Twilight Diviner returned with others).
+    fn entered_together(&mut self, cards: &[ObjId]) {
+        for (i, &d) in cards.iter().enumerate() {
+            if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
+                continue;
+            }
+            let p = self.obj(d).controller;
+            let whens: Vec<When> = self.def_of(d).triggers.iter().map(|tr| tr.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if w != When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn {
+                    continue;
+                }
+                for &x in &cards[..i] {
+                    let o = self.obj(x);
+                    let entered = o.zone == Zone::Battlefield && o.controller == p && o.graveyard_origin;
+                    if entered && self.types_of(x).creature {
+                        let zcc = o.zcc;
+                        self.enter_batch(d, n, p, (x, zcc), true);
+                    }
+                }
+            }
+        }
+    }
+
     /// Creature `c` entered from a graveyard or cast from one (`Object::graveyard_origin`): its
     /// controller's "whenever one or more other creatures you control enter, if they entered or
     /// were cast from a graveyard" triggers, batched once each turn, with `c` in the batch (a
@@ -25305,10 +25332,11 @@ impl Game {
                         d.types.creature && max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                     })
                     .collect();
-                for c in cards {
+                for &c in &cards {
                     self.move_to(c, Zone::Battlefield);
                     self.obj_mut(c).controller = item.controller;
                 }
+                self.entered_together(&cards);
             }
             Effect::DoubleCountersSelf => {
                 if self.obj(src).zone == Zone::Battlefield {
@@ -28762,7 +28790,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.def_of(c).types.creature)
                     .collect();
-                for c in cards {
+                for &c in &cards {
                     self.move_to(c, Zone::Battlefield);
                     if self.obj(c).zone == Zone::Battlefield {
                         let o = self.obj_mut(c);
@@ -28770,6 +28798,7 @@ impl Game {
                         o.eot_creature = Some((u32::MAX, power, toughness, subtype, keywords));
                     }
                 }
+                self.entered_together(&cards);
             }
             Effect::EachVowsOneSacrificesRest => {
                 let p = item.controller;
