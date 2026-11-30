@@ -501,8 +501,8 @@ Core: `CardDef::green_spell_discount`; `Activated::opponent_min_lands`;
 must share one of its basic land types) and `SearchFor::ManaValue` (transmute, as a from-hand discard
 activation at sorcery speed); `When::PlayerPlaysLand` (fired for both players' permanents as a land is
 played; Horn of Greed draws for the active player, the only one who plays lands);
-`Effect::UntapLandsUpTo` (Frantic Search untaps your tapped lands, most colors first, rather than
-asking), `MayPutLandFromHandTapped` with `Decision::LandFromHandTapped`, `DrawMoreIfLands`,
+`Effect::UntapLandsUpTo` (Frantic Search; since replaced by `Effect::UntapLandsUpToChosen`, where the
+player picks the lands), `MayPutLandFromHandTapped` with `Decision::LandFromHandTapped`, `DrawMoreIfLands`,
 `SearchBasicsPerAttackersTapped`.
 
 ### Aesi (Time), lane B, batch 2 (2026-11-25)
