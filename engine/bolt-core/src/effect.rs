@@ -3436,6 +3436,11 @@ pub enum Effect {
     /// it's a nonland card, you may cast it without paying its mana cost (Mind's Dilation), as a
     /// free cast (`Game::free_casts`; not cast, it stays exiled).
     ExileTriggeringPlayersTopCastFree,
+    /// "Do this only once each turn" (Deep Gnome Terramancer): the rest of the effects happen only
+    /// the first time this ability gets here each turn (`Game::first_trigger_this_turn`, keyed by
+    /// the source and the trigger); later, the rest is skipped. Put it after the "you may", so a
+    /// declined one doesn't use the turn's once.
+    OnlyOnceEachTurn,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4664,6 +4669,10 @@ pub enum When {
     /// control" (Karmic Justice): fired from `destroy` while an opponent's spell or ability
     /// resolves, once per permanent actually put into the graveyard; the permanent in `extra`.
     OpponentDestroysYourNoncreature,
+    /// "Whenever one or more lands enter under an opponent's control without being played" (Deep
+    /// Gnome Terramancer): fired for each land put onto the battlefield while a spell or ability
+    /// resolves (a land played isn't), for the land controller's opponent.
+    LandEntersUnderOpponentNotPlayed,
 }
 
 #[derive(Clone, Debug, PartialEq)]

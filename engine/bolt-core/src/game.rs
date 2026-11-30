@@ -7409,6 +7409,10 @@ impl Game {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
                 self.fire(opponent(controller), When::LandOpponentControlsEnters, None);
+                if self.resolving.is_some() {
+                    // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
+                    self.fire(opponent(controller), When::LandEntersUnderOpponentNotPlayed, None);
+                }
             }
             if def.types.creature {
                 let controller = self.obj(id).controller;
@@ -26748,6 +26752,17 @@ impl Game {
                 if item.amount > 0 {
                     for q in self.players_for(item, legal, who) {
                         self.deal_damage(a, Target::Player(q), item.amount);
+                    }
+                }
+            }
+            Effect::OnlyOnceEachTurn => {
+                let n = match item.kind {
+                    StackKind::Trigger(n) => n,
+                    _ => usize::MAX,
+                };
+                if !self.first_trigger_this_turn(src, n) {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
                     }
                 }
             }

@@ -434,6 +434,26 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever an opponent casts their first spell each turn, that player exiles the top card of their library. If it's a nonland card, you may cast it without paying its mana cost."],
             |d, _| on(d, When::OpponentCastsFirstSpell, vec![], vec![Effect::ExileTriggeringPlayersTopCastFree]),
         ),
+        // ---- Bruna and Olivia (triggers, left over) ----
+        "Azra Oddsmaker" => s(
+            &["At the beginning of combat on your turn, you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw two cards."],
+            |d, _| {
+                // "Choose a creature" is a target of the reflexive part (a creature with shroud
+                // or protection from black or red can't be chosen); the granted trigger is
+                // controlled by that creature's controller (you, for your own creature).
+                on(d, When::BeginCombatYourTurn, vec![], vec![Effect::MayDiscardThen, Effect::Reflexive(1)]);
+                on(d, When::Never, vec![CREATURE], vec![Effect::GrantCombatDamageTrigger { slot: 0, trigger: 2 }]);
+                on(d, When::Never, vec![], vec![draw(2)]);
+            },
+        ),
+        "Deep Gnome Terramancer" => s(
+            &["Mold Earth — Whenever one or more lands enter under an opponent's control without being played, you may search your library for a Plains card, put it onto the battlefield tapped, then shuffle. Do this only once each turn."],
+            |d, _| {
+                // Each land fires (a batch asks again), but only the first search each turn happens.
+                let plains = search(SearchFor::Subtype("Plains"), SearchTo::Battlefield { tapped: true });
+                may(d, When::LandEntersUnderOpponentNotPlayed, vec![], vec![Effect::OnlyOnceEachTurn, plains]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -3156,4 +3176,7 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Sword of Hearth and Home",
     "Karmic Justice",
     "Mind's Dilation",
+    // Bruna and Olivia
+    "Azra Oddsmaker",
+    "Deep Gnome Terramancer",
 ];

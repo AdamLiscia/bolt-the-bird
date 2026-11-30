@@ -6225,3 +6225,77 @@ fn minds_dilation_exiles_their_top_card_on_their_first_spell_and_lets_you_cast_i
     play(&mut g, more, false, &[], &[]);
     assert_eq!(g.obj(top).zone, Zone::Library);
 }
+
+// ---- Bruna and Olivia (triggers, left over) ----
+
+#[test]
+fn azra_oddsmaker_discards_to_have_the_chosen_creature_draw_two_on_a_hit() {
+    let mut g = table();
+    put(&mut g, 0, "Azra Oddsmaker");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let junk = hand(&mut g, 0, "Plains");
+    let n = g.players[0].hand.len();
+    while g.pending != Pending::DeclareAttackers(0) {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(lions)),
+            Pending::Decide(0) if has(&g, Action::Discard(junk)) => Action::Discard(junk),
+            Pending::Decide(0) => Action::Yes,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(in_graveyard(&g, 0, junk));
+    act(&mut g, Action::Attack(lions));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 38);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2, "discarded one, drew two");
+}
+
+#[test]
+fn deep_gnome_terramancer_fetches_a_plains_once_each_turn_when_their_lands_enter_unplayed() {
+    let mut g = table();
+    put(&mut g, 0, "Deep Gnome Terramancer");
+    let plains = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Plains").count();
+    let before = plains(&g);
+    their_main(&mut g);
+    let forest = hand(&mut g, 1, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    assert!(
+        g.items.is_empty() && !matches!(g.pending, Pending::Decide(_)),
+        "a land played doesn't count"
+    );
+    for _ in 0..2 {
+        let growth = hand(&mut g, 1, "Rampant Growth");
+        act(&mut g, Action::Cast(growth));
+        while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+            let legal = g.legal_actions();
+            let a = match g.pending {
+                Pending::Decide(1) | Pending::ChooseTarget(_) => legal[0],
+                Pending::Decide(0) if legal.contains(&Action::Yes) => Action::Yes,
+                Pending::Decide(0) => *legal
+                    .iter()
+                    .find(|a| matches!(a, Action::Pick(_)))
+                    .expect("a Plains"),
+                _ => Action::PassPriority,
+            };
+            act(&mut g, a);
+        }
+    }
+    assert_eq!(plains(&g), before + 1, "only once this turn");
+    assert!(g
+        .permanents(0)
+        .any(|x| g.def_of(x).name == "Plains" && g.obj(x).tapped));
+}
