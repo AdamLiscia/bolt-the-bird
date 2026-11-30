@@ -154,6 +154,17 @@ pub enum ExtraCost {
     /// 1, {3}; Wild Unraveling: 2, {1}): `Action::Cast` pays the mana, `Action::CastWith` names a
     /// creature you control to put N -1/-1 counters on (to blight N).
     BlightOrPay(u8, ManaCost),
+    /// "As an additional cost to cast this spell, discard a card or pay N life." (Bitter Triumph:
+    /// 3): `Action::Cast` pays the life (with at least that much), `Action::CastWith` names the card
+    /// to discard.
+    DiscardOrPayLife(i32),
+    /// "As an additional cost to cast this spell, sacrifice an artifact or discard a card." (Demand
+    /// Answers): `Action::CastWith` names an artifact you control or a card in your hand.
+    SacrificeArtifactOrDiscard,
+    /// "As an additional cost to cast this spell, discard N cards." (Cathartic Reunion: 2; Sazacap's
+    /// Brew: 1, with its gift): `Action::Cast` (or `CastKicked`, a gift promised), then the player
+    /// picks the cards with `Decision::DiscardCardsForCost` before it's cast.
+    DiscardCards(u8),
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -435,8 +446,20 @@ pub struct Activated {
     pub sacrifice_other_color: Option<u8>,
     /// With `tap_named_permanent`: how many to tap (The Cabbage Merchant: "Tap two untapped Foods you
     /// control"). The first is named with `Action::ActivateWith`, the rest one at a time with
-    /// `Decision::TapNamedForCost`; 0 or 1: just the one.
+    /// `Decision::TapNamedForCost`; 0 or 1: just the one. With `tap_named_includes_source`, the
+    /// source itself may be one of them.
     pub tap_named_count: u8,
+    /// With `tap_named_permanent`: the source itself may be one of the permanents tapped, when the
+    /// card's text allows it (Heritage Druid: "Tap three untapped Elves you control"; Captivating
+    /// Vampire). Default false: the source is excluded.
+    pub tap_named_includes_source: bool,
+    /// "Activate only if you have N or more cards in hand." (Jin-Gitaxias: 7)
+    pub min_cards_in_hand: u8,
+    /// "Activate only if you have exactly N cards in hand." (Magus of the Library: 7; 0: no limit)
+    pub exact_cards_in_hand: u8,
+    /// "Activate only if an opponent has N or more poison counters." (Glistening Sphere's
+    /// corrupted: 3; 1v1, the opponent)
+    pub opponent_min_poison: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1517,6 +1540,50 @@ pub struct ManaExt {
     pub prototype: Option<(crate::mana::ManaCost, i32, i32, [bool; 5])>,
     /// "Noncreature spells you cast cost {N} less to cast." (Valeria Richards, Precocious: 1)
     pub noncreature_spell_discount: u8,
+    /// "As long as you've cast N or more noncreature spells this turn, [this] has double strike."
+    /// (Lyse Hext: 2), from `Game::noncreature_casts`.
+    pub double_strike_after_noncreature_casts: u8,
+    /// With `evoke` and `pitch_with_life`: the evoke cost is the pitch ("Evoke—Exile a green card
+    /// from your hand.", Endurance: `pitch_with_life` (green, 0 life)); a cast pitching a card is
+    /// evoked.
+    pub evoke_by_pitch: bool,
+    /// "Artifacts your opponents control enter tapped." (Manglehorn)
+    pub opponents_artifacts_enter_tapped: bool,
+    /// "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana
+    /// cost plus exile N other cards from your graveyard." (Underworld Breach: 3): cast with
+    /// `Action::CastFromGraveyard` (a modal spell: `Action::CastModal`), the cards picked first with
+    /// `Decision::EscapeExile`, then X (if any) with `Decision::ChooseCastX`.
+    pub graveyard_nonland_escape: u8,
+    /// Level up (CR 702.87): level counters are its `Object::kind_counters` (the level-up ability
+    /// is an activated `Effect::KindCounterSelf(1)` at sorcery speed). Its level tiers' base P/T as
+    /// (level needed, power, toughness); a 0 level is no tier (Joraga Treespeaker: 1: 1/2, 5: 1/4).
+    pub level_pt: [(u8, i32, i32); 2],
+    /// Its own `mana` ability works only with at least this many kind counters on it (Joraga
+    /// Treespeaker's "LEVEL 1-4 ... {T}: Add {G}{G}": 1).
+    pub mana_min_kind_counters: u8,
+    /// "[Subtype]s you control have '{T}: Add {G}{G}.'" while this has at least N kind counters
+    /// (Joraga Treespeaker, LEVEL 5+: ("Elf", 5)). One with no mana ability gains it; one whose own
+    /// ability makes only {G} makes {G}{G} instead (a simplification: an Elf with another mana
+    /// ability keeps just its own).
+    pub your_subtype_taps_for_two_green_at: Option<(&'static str, u8)>,
+    /// Spectacle (CR 702.137): `alt_cost` is offered only if an opponent lost life this turn
+    /// (Light Up the Stage: {R}).
+    pub spectacle: bool,
+    /// "If you would lose unspent mana, that mana becomes red instead." (Ozai, the Phoenix King)
+    pub unspent_mana_becomes_red: bool,
+    /// "[This] has flying and indestructible as long as you have N or more unspent mana." (Ozai: 6)
+    pub flying_indestructible_with_unspent_mana: u8,
+    /// "Whenever you tap a permanent for {C}, add an additional {C}." (Forsaken Monument): for a
+    /// permanent whose mana is colorless only.
+    pub colorless_adds_c: bool,
+    /// "This land enters tapped unless you control a legendary green creature." (Argoth, Sanctum of
+    /// Nature)
+    pub enters_tapped_unless_legendary_green_creature: bool,
+    /// "As this land enters, choose a basic land type. This land is the chosen type in addition to
+    /// its other types." (Thran Portal): asked as `Decision::ChooseBasicLandType` however it enters
+    /// (`Game::give_priority`), kept in `Object::chosen_type`; it taps for that type's mana (CR
+    /// 305.6).
+    pub choose_basic_land_type: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

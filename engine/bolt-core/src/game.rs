@@ -1728,6 +1728,30 @@ pub enum Decision {
     /// Paradigm, as your first main phase begins: `Yes` casts a copy of the exiled `card` without
     /// paying its mana cost, `No` doesn't; `asked` are this phase's paradigms already offered.
     ParadigmCast { card: ObjId, asked: Vec<ObjId> },
+    /// Underworld Breach's escape cost: `Pick` another card from your graveyard to exile (`need` in
+    /// all, then `card` is cast for its mana cost, in `mode`; an X spell asks `ChooseCastX` next),
+    /// or `No` to cancel (nothing is exiled).
+    EscapeExile {
+        card: ObjId,
+        chosen: Vec<ObjId>,
+        need: u8,
+        mode: CastMode,
+    },
+    /// Ashling, Rimebound's restricted mana: `Mode(i)` adds `n` mana of color `i` (WUBRG) that only
+    /// spells with mana value `min_mv` or greater can spend (`Game::big_spell_color_mana`).
+    ManaOfOneColorForBigSpells { source: ObjId, n: u8, min_mv: u8 },
+    /// An additional cost of discarding `need` cards (Cathartic Reunion: 2): `Pick` a card in your
+    /// hand other than `card` (one at a time), then `card` is cast (`kicked`: a gift promised); `No`
+    /// cancels (nothing is discarded).
+    DiscardCardsForCost {
+        card: ObjId,
+        chosen: Vec<ObjId>,
+        need: u8,
+        kicked: bool,
+    },
+    /// "As this land enters, choose a basic land type" (Thran Portal), however it entered: `Mode(n)`,
+    /// n in Plains, Island, Swamp, Mountain, Forest order; kept in `card`'s `Object::chosen_type`.
+    ChooseBasicLandType { card: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2403,6 +2427,14 @@ pub struct Game {
     /// Loyalty abilities activated this turn: (planeswalker, its zone change count, the turn, how
     /// many), for Oath of Teferi's second activation.
     pub loyalty_uses: Vec<(ObjId, u32, u32, u8)>,
+    /// Ashling, Rimebound's mana, per player: per color (WUBRG), the turn and step it was made in
+    /// (it empties as the step ends), and the least mana value a spell needs to spend it.
+    pub big_spell_color_mana: [([u32; 5], u32, Step, u32); 2],
+    /// The open free-cast window also offers the cards in its caster's hand, any number of them
+    /// (The Great Synthesis III; see `Effect::MayCastAnyFromHandFree`).
+    pub free_casts_from_hand: bool,
+    /// Who gets priority once a Thran Portal's basic land type is chosen (see `give_priority`).
+    basic_land_type_then: PlayerId,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2758,6 +2790,10 @@ impl Game {
             devour_then: 0,
             lands_enter_tapped_turn: [0; 2],
             free_casts_lands: false,
+            big_spell_color_mana: [([0; 5], 0, Step::PreGame, 0); 2],
+            free_casts_from_hand: false,
+            basic_land_type_then: 0,
+
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
             cast_guard: true,
@@ -3691,6 +3727,12 @@ impl Game {
         if s == "Forest" && self.nontoken_forest_land(id) && self.types_of(id).creature {
             return true; // Ashaya, Soul of the Wild
         }
+        if LAND_TYPES.contains(&s)
+            && self.def_of(id).mana_ext.choose_basic_land_type
+            && self.obj(id).chosen_type.as_deref() == Some(s)
+        {
+            return true; // Thran Portal: the chosen basic land type
+        }
         self.has_base_subtype(id, s)
             || self.statics_on(id).any(|st| st.subtype == Some(s))
             || (matches!(s, "Plains" | "Island" | "Swamp" | "Mountain" | "Forest")
@@ -4177,6 +4219,21 @@ impl Game {
         if self.has_emblem(id, EmblemKind::GarrukAnthem) {
             k = k.with(Keywords::TRAMPLE);
         }
+        let need = self.def_of(id).mana_ext.double_strike_after_noncreature_casts;
+        if need > 0 && o.zone == Zone::Battlefield && !self.lost_abilities(id) {
+            let (t, n) = self.noncreature_casts[o.controller];
+            if t == self.turn && n >= need {
+                k = k.with(Keywords::DOUBLE_STRIKE); // Lyse Hext
+            }
+        }
+        let unspent = self.def_of(id).mana_ext.flying_indestructible_with_unspent_mana;
+        if unspent > 0
+            && o.zone == Zone::Battlefield
+            && !self.lost_abilities(id)
+            && self.players[o.controller].pool.len() >= unspent as usize
+        {
+            k = k.with(Keywords::FLYING).with(Keywords::INDESTRUCTIBLE); // Ozai
+        }
         if self.has_emblem(id, EmblemKind::VivienAnthem) {
             k = k
                 .with(Keywords::VIGILANCE)
@@ -4559,6 +4616,17 @@ impl Game {
             .and_then(|s| s.base_pt)
         {
             return pt;
+        }
+        // Level up (CR 711.2): the highest level tier it has reached.
+        if let Some(&(_, p, t)) = d
+            .mana_ext
+            .level_pt
+            .iter()
+            .rev()
+            .find(|e| e.0 > 0 && o.kind_counters >= e.0 as i32)
+            .filter(|_| o.zone == Zone::Battlefield && !self.lost_abilities(id))
+        {
+            return (p, t);
         }
         (1..=o.stage as usize)
             .rev()
@@ -4949,11 +5017,16 @@ impl Game {
 
     /// The untapped permanents `p` could tap for `id`'s ability `n`'s `tap_named_permanent` cost.
     fn tap_named_options(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<ObjId> {
-        let Some(f) = self.activated_of(id, n).tap_named_permanent else {
+        let a = self.activated_of(id, n);
+        let Some(f) = a.tap_named_permanent else {
             return Vec::new();
         };
+        // Heritage Druid, Captivating Vampire: the source may be one of them.
+        let self_ok = a.tap_named_includes_source;
         self.permanents(p)
-            .filter(|&c| c != id && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c)))
+            .filter(|&c| {
+                (c != id || self_ok) && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c))
+            })
             .collect()
     }
 
@@ -7064,10 +7137,14 @@ impl Game {
             // Replacement effects on entering (CR 614.1c-d).
             let def = self.def_of(id).clone();
             let controller_now = self.obj(id).controller;
-            let opponent_forces_tapped = def.types.creature
+            let opponent_forces_tapped = (def.types.creature
                 && self
                     .permanents(opponent(controller_now))
-                    .any(|c| self.def_of(c).opponents_creatures_enter_tapped);
+                    .any(|c| self.def_of(c).opponents_creatures_enter_tapped))
+                || (def.types.artifact
+                    && self.permanents(opponent(controller_now)).any(|c| {
+                        self.def_of(c).mana_ext.opponents_artifacts_enter_tapped && !self.lost_abilities(c)
+                    }));
             let unless_ok = def.enters_tapped_unless.is_some_and(|subs| {
                 self.permanents(controller_now)
                     .any(|x| x != id && subs.iter().any(|&sub| self.has_subtype(x, sub)))
@@ -8881,6 +8958,45 @@ impl Game {
                 v.push(Action::CastFromGraveyard(c));
             }
         }
+        // Underworld Breach: each nonland card has escape (its mana cost, plus exiling others).
+        let breach = self.breach_exile_count(p);
+        if breach > 0 && self.players[p].graveyard.len() > breach as usize {
+            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            for &c in &self.players[p].graveyard {
+                let def = self.def_of(c);
+                let timing =
+                    sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                if def.types.land || def.zones.no_mana_cost || !timing || !self.breach_only(p, c) {
+                    continue;
+                }
+                if !def.modes.is_empty() {
+                    // A modal spell: one action per mode it can target and afford (at X 0).
+                    for (m, ability) in def.modes.iter().enumerate() {
+                        let mode = CastMode {
+                            mode: Some(m as u8),
+                            ..CastMode::default()
+                        };
+                        if self.trigger_can_target(&Game::casting(c, p), ability)
+                            && self.mode_affordable(p, c, mode)
+                            && !v.contains(&Action::CastModal(c, m as u8))
+                        {
+                            v.push(Action::CastModal(c, m as u8));
+                        }
+                    }
+                    continue;
+                }
+                if let Some(ability) = &def.spell {
+                    if !self.trigger_can_target(&Game::casting(c, p), ability) {
+                        continue;
+                    }
+                }
+                if self.mode_affordable(p, c, CastMode::default())
+                    && !v.contains(&Action::CastFromGraveyard(c))
+                {
+                    v.push(Action::CastFromGraveyard(c));
+                }
+            }
+        }
         // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
             Action::Cast(c)
@@ -9135,6 +9251,48 @@ impl Game {
                 })
                 .map(|&x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect(),
+            Some(ExtraCost::DiscardOrPayLife(life)) => {
+                // Bitter Triumph: pay the life, or name the card to discard.
+                let mut v = Vec::new();
+                if self.players[p].life >= *life {
+                    v.push((Action::Cast(c), CastMode::default()));
+                }
+                for &x in &self.players[p].hand {
+                    if x != c {
+                        v.push((Action::CastWith(c, x), CastMode::with(x)));
+                    }
+                }
+                v
+            }
+            Some(ExtraCost::SacrificeArtifactOrDiscard) => {
+                // Demand Answers: an artifact to sacrifice or a card to discard, named.
+                let artifacts = self
+                    .permanents(p)
+                    .filter(|&x| self.types_of(x).artifact && !self.cant_be_sacrificed(x));
+                let cards = self.players[p].hand.iter().copied().filter(|&x| x != c);
+                artifacts
+                    .chain(cards)
+                    .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
+                    .collect()
+            }
+            Some(ExtraCost::DiscardCards(n)) => {
+                // Cathartic Reunion: the cards are picked once it's cast (Decision::DiscardCardsForCost).
+                let others = self.players[p].hand.iter().filter(|&&x| x != c).count();
+                if others < *n as usize {
+                    return Vec::new();
+                }
+                let mut v = vec![(Action::Cast(c), CastMode::default())];
+                if def.kicker.is_some() {
+                    v.push((
+                        Action::CastKicked(c),
+                        CastMode {
+                            kicked: true,
+                            ..CastMode::default()
+                        },
+                    ));
+                }
+                v
+            }
             Some(ExtraCost::ForageOrPay(_)) => {
                 // Pay the mana, sacrifice a Food, or exile three graveyard cards (named by the
                 // first one the engine would exile).
@@ -9300,8 +9458,9 @@ impl Game {
                         }
                     }
                 }
-                let commander_ok =
-                    !def.alt_cost_needs_commander || self.permanents(p).any(|x| self.is_commander(x));
+                let commander_ok = (!def.alt_cost_needs_commander
+                    || self.permanents(p).any(|x| self.is_commander(x)))
+                    && (!def.mana_ext.spectacle || self.life_lost_this_turn[opponent(p)]);
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
                     let creatures = self
                         .battlefield
@@ -9921,6 +10080,15 @@ impl Game {
         if let Some(h) = self.lifted_for_pricing(c) {
             return h.mode_affordable_now(p, c, mode);
         }
+        // Ashling, Rimebound's mana reads the spell's mana value, X included: price it at this X.
+        if self.def_of(c).cost.x > 0
+            && self.obj(c).x != mode.x
+            && self.big_spell_color_mana_now(p).iter().any(|&n| n > 0)
+        {
+            let mut h = self.clone();
+            h.obj_mut(c).x = mode.x;
+            return h.mode_affordable_now(p, c, mode);
+        }
         let mut cost = self.spell_cost(p, c, mode, &[]);
         cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
         let exclude = self.harmonize_creature(c, mode);
@@ -9997,14 +10165,26 @@ impl Game {
         }
         // Somberwald Sage's mana first (a creature spell only), then Castle Garenbrig's.
         let creature_spell = matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature);
+        let creature_ability = matches!(spell, PayFor::Ability(s) if self.types_of(s).creature);
         let sage = self.creature_color_mana_now(p);
         for (k, n) in used_colors.into_iter().enumerate() {
             let from_sage = if creature_spell { n.min(sage[k]) } else { 0 };
             if from_sage > 0 {
                 self.creature_color_mana[p].0[k] -= from_sage; // Somberwald Sage
             }
-            if n > from_sage {
-                self.creature_ability_color_mana[p].0[k] -= n - from_sage;
+            // Castle Garenbrig's next, then Ashling, Rimebound's.
+            let castle = if creature_spell || creature_ability {
+                self.creature_ability_color_mana_now(p)[k]
+            } else {
+                0
+            };
+            let from_castle = (n - from_sage).min(castle);
+            if from_castle > 0 {
+                self.creature_ability_color_mana[p].0[k] -= from_castle;
+            }
+            let from_big = n - from_sage - from_castle;
+            if from_big > 0 {
+                self.big_spell_color_mana[p].0[k] -= from_big;
             }
         }
         let cost = &after_chain;
@@ -10328,6 +10508,12 @@ impl Game {
             .filter(|s| s.0 == id)
             .map(|s| s.1)
             .collect();
+        // Forsaken Monument: a source that can make {C} or colors, tapped for {C}, adds the
+        // additional {C} here (a colorless-only source has it among its sources already).
+        let mixed_c = c == 5
+            && made
+                .first()
+                .is_some_and(|m| m.colorless && m.colors.iter().any(|&b| b));
         let vivid = self.def_of(id).vivid_mana;
         let counter_mana = self.def_of(id).mana_ext.counter_mana_no_tap;
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
@@ -10342,6 +10528,19 @@ impl Game {
                 ManaSource::of(&[crate::Color::ALL[c as usize]])
             };
             self.players[p].pool.push(one);
+        }
+        if mixed_c {
+            let monuments = self
+                .permanents(p)
+                .filter(|&x| self.def_of(x).mana_ext.colorless_adds_c && !self.lost_abilities(x))
+                .count();
+            let colorless = ManaSource {
+                colorless: true,
+                ..ManaSource::default()
+            };
+            self.players[p]
+                .pool
+                .extend(std::iter::repeat_n(colorless, monuments));
         }
         if (self.def_of(id).pain_colored && c != 5)
             || (c < 5 && self.def_of(id).mana_ext.pain_colors[c as usize])
@@ -10855,8 +11054,20 @@ impl Game {
         v
     }
 
+    /// "Whenever you activate an ability, if it isn't a mana ability" (Rings of Brighthearth): the
+    /// triggers learn the ability's source (`StackItem::extra`).
+    fn fire_you_activate(&mut self, p: PlayerId, id: ObjId) {
+        let before = self.triggered.len();
+        self.fire(p, When::YouActivateNonManaAbility, None);
+        for t in &mut self.triggered[before..] {
+            t.extra = Some(id);
+        }
+    }
+
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
-        // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
+        let controller = self.obj(id).controller;
+        self.fire_you_activate(controller, id); // a loyalty ability is activated too
+                                                // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
             cost * self.doubling(self.obj(id).controller)
         } else {
@@ -11116,6 +11327,10 @@ impl Game {
                     || (self.instants_sorceries_cast[p] < a.min_instants_sorceries_this_turn as u32)
                     || (a.opponent_min_graveyard > 0
                         && self.players[opponent(p)].graveyard.len() < a.opponent_min_graveyard as usize)
+                    || (self.players[p].hand.len() < a.min_cards_in_hand as usize)
+                    || (a.exact_cards_in_hand > 0
+                        && self.players[p].hand.len() != a.exact_cards_in_hand as usize)
+                    || (self.players[opponent(p)].poison < a.opponent_min_poison as i32)
                     || (a.min_attackers_this_turn > 0
                         && !(p == self.active
                             && self.attacked_creatures_this_turn.len() >= a.min_attackers_this_turn as usize))
@@ -11321,7 +11536,9 @@ impl Game {
                         self.permanents(p)
                             .filter(|_| enough)
                             .filter(|&c| {
-                                c != id && !self.obj(c).tapped && self.target_ok(&f, p, Target::Object(c))
+                                (c != id || a.tap_named_includes_source)
+                                    && !self.obj(c).tapped
+                                    && self.target_ok(&f, p, Target::Object(c))
                             })
                             .filter(|&c| {
                                 cost == ManaCost::default() || {
@@ -11644,6 +11861,9 @@ impl Game {
     }
 
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
+        if !self.is_mana_ability(id, n) {
+            self.fire_you_activate(p, id);
+        }
         let a = self.activated_of(id, n).clone();
         if n >= self.def_of(id).activated.len() {
             self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
@@ -12102,6 +12322,12 @@ impl Game {
             } else {
                 n
             };
+            // Joraga Treespeaker: an Elf's {G} ability is "{T}: Add {G}{G}." instead.
+            let n = if m == ManaSource::of(&[crate::Color::Green]) && self.taps_for_two_green_granted(p, id) {
+                n.max(2)
+            } else {
+                n
+            };
             // Alchemist's Talent: "Treasures you control have '... Add two mana of any one color.'"
             let n = if treasures_two && self.has_subtype(id, "Treasure") {
                 n.max(2)
@@ -12143,6 +12369,18 @@ impl Game {
                     (id, ManaSource::of(&[crate::Color::Green])),
                     nissas,
                 ));
+            }
+            // Forsaken Monument: a permanent tapped for {C} adds an additional {C}.
+            if m.colorless && !m.colors.iter().any(|&c| c) {
+                let monuments = self
+                    .permanents(p)
+                    .filter(|&x| self.def_of(x).mana_ext.colorless_adds_c && !self.lost_abilities(x))
+                    .count();
+                let c = ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                };
+                out.extend(std::iter::repeat_n((id, c), monuments));
             }
         }
         out
@@ -12322,6 +12560,9 @@ impl Game {
                 if d.mana_ext.mana_per_kind_counter && self.obj(id).kind_counters <= 0 {
                     return None; // Everflowing Chalice with no charge counters makes no mana
                 }
+                if d.mana.is_some() && self.obj(id).kind_counters < d.mana_ext.mana_min_kind_counters as i32 {
+                    return None; // Joraga Treespeaker below level 1
+                }
                 if d.mana_ext.colors_if_you_control.iter().any(Option::is_some) {
                     // Nimbus Maze: "{T}: Add {W}. Activate only if you control an Island."
                     let mut m = d.mana.unwrap_or_default();
@@ -12360,6 +12601,12 @@ impl Game {
                         )
                     });
                 }
+                if d.mana_ext.choose_basic_land_type {
+                    // Thran Portal: the chosen basic land type's mana ability (CR 305.6).
+                    let t = self.obj(id).chosen_type.as_deref();
+                    let i = LAND_TYPES.iter().position(|&b| Some(b) == t)?;
+                    return Some((id, ManaSource::of(&[crate::Color::ALL[i]])));
+                }
                 if self.every_basic_type(id) {
                     // Every basic land type: each one's mana ability (CR 305.6).
                     let mut m = d.mana.unwrap_or_default();
@@ -12393,6 +12640,9 @@ impl Game {
                     })
                 {
                     return Some((id, ManaSource::of(&[crate::Color::Green]))); // Brightcap Badger
+                }
+                if d.mana.is_none() && self.taps_for_two_green_granted(p, id) {
+                    return Some((id, ManaSource::of(&[crate::Color::Green]))); // Joraga Treespeaker
                 }
                 if d.mana.is_none()
                     && self.types_of(id).creature
@@ -12742,6 +12992,10 @@ impl Game {
                 *have += more;
             }
         }
+        // Ashling, Rimebound: for a spell with mana value 4 or more.
+        for (have, more) in col.iter_mut().zip(self.big_spell_mana_for(p, spell)) {
+            *have += more;
+        }
         let col_have = col;
         for (pips, have) in cost.colored.iter_mut().zip(col.iter_mut()) {
             let n = (*pips as u32).min(*have);
@@ -12956,6 +13210,10 @@ impl Game {
             })
             || (e.enters_tapped_unless_legendary_creature
                 && !self.creatures(p).any(|x| x != id && self.types_of(x).legendary))
+            || (e.enters_tapped_unless_legendary_green_creature
+                && !self
+                    .creatures(p)
+                    .any(|x| x != id && self.types_of(x).legendary && self.colors_of(x)[4]))
     }
 
     fn block_actions(&self, p: PlayerId) -> Vec<Action> {
@@ -13139,6 +13397,8 @@ impl Game {
                 } else if self.def_of(c).choose_color {
                     // "As it enters, choose a color" (the Thriving lands).
                     self.ask(p, Decision::ChooseColor { card: c });
+                } else if self.def_of(c).mana_ext.choose_basic_land_type {
+                    self.ask(p, Decision::ChooseBasicLandType { card: c }); // Thran Portal
                 } else if options.is_empty() {
                     if !from_window {
                         self.give_priority(p);
@@ -13146,6 +13406,26 @@ impl Game {
                 } else {
                     self.ask(p, Decision::ChooseCreatureType { card: c, options });
                 }
+            }
+            (Pending::Priority(p), Action::Cast(c)) if self.discard_cards_cost(c) > 0 => {
+                let need = self.discard_cards_cost(c);
+                let d = Decision::DiscardCardsForCost {
+                    card: c,
+                    chosen: Vec::new(),
+                    need,
+                    kicked: false,
+                };
+                self.ask(p, d);
+            }
+            (Pending::Priority(p), Action::CastKicked(c)) if self.discard_cards_cost(c) > 0 => {
+                let need = self.discard_cards_cost(c);
+                let d = Decision::DiscardCardsForCost {
+                    card: c,
+                    chosen: Vec::new(),
+                    need,
+                    kicked: true,
+                };
+                self.ask(p, d);
             }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
@@ -13155,6 +13435,45 @@ impl Game {
                     self.graveyard_types_used[p][t as usize] = true;
                 }
                 self.cast(p, c, CastMode::default());
+            }
+            (Pending::Priority(p), Action::CastFromGraveyard(c))
+                if self.breach_exile_count(p) > 0
+                    && self.def_of(c).graveyard_cast_remove_counters == 0
+                    && !self.def_of(c).cast_from_graveyard_finality =>
+            {
+                // Underworld Breach: the player picks the cards to exile, then it's cast.
+                let need = self.breach_exile_count(p);
+                self.ask(
+                    p,
+                    Decision::EscapeExile {
+                        card: c,
+                        chosen: Vec::new(),
+                        need,
+                        mode: CastMode::default(),
+                    },
+                );
+            }
+            (Pending::Priority(p), Action::CastModal(c, m))
+                if self.obj(c).zone == Zone::Graveyard
+                    && self.breach_exile_count(p) > 0
+                    && self.breach_only(p, c)
+                    && !self.def_of(c).modes.is_empty() =>
+            {
+                // Underworld Breach, a modal spell: the mode is the action's; the cards next.
+                let need = self.breach_exile_count(p);
+                let mode = CastMode {
+                    mode: Some(m),
+                    ..CastMode::default()
+                };
+                self.ask(
+                    p,
+                    Decision::EscapeExile {
+                        card: c,
+                        chosen: Vec::new(),
+                        need,
+                        mode,
+                    },
+                );
             }
             (Pending::Priority(p), Action::CastFromGraveyard(c)) => {
                 self.removal_to_cast = self.def_of(c).graveyard_cast_remove_counters;
@@ -14138,7 +14457,9 @@ impl Game {
             self.any_graveyard_casts.push((card, self.obj(card).zcc));
         }
         self.obj_mut(card).citadel_cast = citadel;
-        if mode.alt && self.def_of(card).mana_ext.evoke {
+        let pitch_evoked =
+            self.def_of(card).mana_ext.evoke_by_pitch && mode.extra.is_some() && !mode.flashback;
+        if (mode.alt || pitch_evoked) && self.def_of(card).mana_ext.evoke {
             // Evoked: remembered for the object it becomes on the battlefield.
             let zcc = self.obj(card).zcc + 1;
             self.evoked.retain(|e| e.0 != card);
@@ -14406,6 +14727,14 @@ impl Game {
             Some(ExtraCost::BlightOrPay(n, _)) if !item.flashback => Some(n),
             _ => None,
         };
+        // Bitter Triumph: cast without naming a card, it pays the life.
+        let triumph = match &self.def_of(card).extra_cost {
+            Some(ExtraCost::DiscardOrPayLife(n)) if item.extra.is_none() && !item.flashback => *n,
+            _ => 0,
+        };
+        if triumph > 0 {
+            self.lose_life(p, triumph);
+        }
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
                 self.obj_mut(x).counters -= n as i32;
@@ -14930,6 +15259,75 @@ impl Game {
         self.players[p].lands_played < drops
     }
 
+    /// How many other cards Underworld Breach's escape exiles for `p` (0: no Breach).
+    fn breach_exile_count(&self, p: PlayerId) -> u8 {
+        self.permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .map(|x| self.def_of(x).mana_ext.graveyard_nonland_escape)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Ashling, Rimebound's restricted mana `p` has now, per color (it empties as the step ends).
+    fn big_spell_color_mana_now(&self, p: PlayerId) -> [u32; 5] {
+        let (n, turn, step, _) = self.big_spell_color_mana[p];
+        if turn == self.turn && step == self.step {
+            n
+        } else {
+            [0; 5]
+        }
+    }
+
+    /// Ashling, Rimebound's mana that can pay for `spell`: a spell with that mana value or more.
+    fn big_spell_mana_for(&self, p: PlayerId, spell: PayFor) -> [u32; 5] {
+        let PayFor::Spell(c) = spell else {
+            return [0; 5];
+        };
+        let cost = &self.def_of(c).cost;
+        let mv = cost.mana_value() + cost.x as u32 * self.obj(c).x as u32;
+        if mv >= self.big_spell_color_mana[p].3 {
+            self.big_spell_color_mana_now(p)
+        } else {
+            [0; 5]
+        }
+    }
+
+    /// How many cards `c`'s "discard N cards" additional cost asks for, from the hand (0: none).
+    fn discard_cards_cost(&self, c: ObjId) -> u8 {
+        match self.def_of(c).extra_cost {
+            Some(ExtraCost::DiscardCards(n)) if self.obj(c).zone == Zone::Hand => n,
+            _ => 0,
+        }
+    }
+
+    /// Whether Breach's escape is the way `c` is cast from `p`'s graveyard: it has no graveyard cast
+    /// of its own (flashback, escape, retrace, a permission), which keeps its own action.
+    fn breach_only(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let o = self.obj(c);
+        d.flashback.is_none()
+            && d.mana_ext.escape.is_none()
+            && !d.mana_ext.retrace
+            && !o.flashback_eot
+            && !o.harmonize_eot
+            && !self.casts_from_any_graveyard(p, c)
+            && !self.graveyard_cast_permitted(p, c, false)
+    }
+
+    /// Joraga Treespeaker at level 5+: `id` has "{T}: Add {G}{G}." from a permanent `p` controls.
+    fn taps_for_two_green_granted(&self, p: PlayerId, id: ObjId) -> bool {
+        self.permanents(p).any(|x| {
+            !self.lost_abilities(x)
+                && self
+                    .def_of(x)
+                    .mana_ext
+                    .your_subtype_taps_for_two_green_at
+                    .is_some_and(|(s, lvl)| {
+                        self.obj(x).kind_counters >= lvl as i32 && self.has_subtype(id, s)
+                    })
+        })
+    }
+
     /// The casts open in a free-cast window: spells only, any timing (CR 608.2g); with
     /// `free_casts_lands`, an exiled land too, as a land play on `p`'s turn (CR 305.2, 305.3).
     fn free_cast_actions(&self, p: PlayerId) -> Vec<Action> {
@@ -14940,10 +15338,12 @@ impl Game {
         // A one-spell window may also offer cards in hand or a graveyard (see `free_casts_one`).
         let one = self.free_casts_one;
         let lib = self.free_casts_from_library; // Descendants' Path
+        let hand = self.free_casts_from_hand; // The Great Synthesis
         let free_zone = |z: Zone| {
             z == Zone::Exile
                 || (one && matches!(z, Zone::Hand | Zone::Graveyard))
                 || (lib && z == Zone::Library)
+                || (hand && z == Zone::Hand)
         };
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
@@ -15001,6 +15401,7 @@ impl Game {
         let to_hand = std::mem::take(&mut self.free_casts_to_hand);
         let to_bottom = std::mem::take(&mut self.free_casts_to_bottom);
         self.free_casts_one = false;
+        self.free_casts_from_hand = false;
         self.free_casts_lands = false;
         self.free_casts_max = 0;
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
@@ -16139,6 +16540,11 @@ impl Game {
                     }
                     SearchFor::ColorlessCreature => d.types.creature && !d.colors.iter().any(|&c| c),
                     SearchFor::EnchantmentMvAtMost(mv) => d.types.enchantment && d.cost.mana_value() <= mv,
+                    SearchFor::BasicLandOrGate => {
+                        (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Gate")
+                    }
+                    SearchFor::ManaValueAtMost(mv) => d.cost.mana_value() <= mv,
+                    SearchFor::ManaValueAtMostLands => false, // resolved first
                 }
             })
             .collect()
@@ -16196,6 +16602,28 @@ impl Game {
             Decision::ChooseEnterMode { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::Riot { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::PayAnyAmountForTokens { max, .. } => (0..=*max).map(Action::Amount).collect(),
+            Decision::DiscardCardsForCost { card, chosen, .. } => {
+                let mut v: Vec<Action> = self.players[p]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|x| x != card && !chosen.contains(x))
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
+            Decision::EscapeExile { card, chosen, .. } => {
+                let mut v: Vec<Action> = self.players[p]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|x| x != card && !chosen.contains(x))
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::TapNamedForCost {
                 source, n, chosen, ..
             } => {
@@ -16263,6 +16691,7 @@ impl Game {
                 v
             }
             Decision::ChooseLandFace { .. } => vec![Action::Mode(0), Action::Mode(1)],
+            Decision::ChooseBasicLandType { .. } => (0..5).map(Action::Mode).collect(),
             Decision::ChooseCreatureType { options, .. } => {
                 (0..options.len() as u8).map(Action::Mode).collect()
             }
@@ -16604,6 +17033,7 @@ impl Game {
                 v
             }
             Decision::ManaOfOneColor { .. } => (0..5).map(Action::Mode).collect(),
+            Decision::ManaOfOneColorForBigSpells { .. } => (0..5).map(Action::Mode).collect(),
             Decision::UpkeepAddManaOrSacrifice { .. } => vec![Action::Yes, Action::No],
             Decision::UpkeepGainLandsOrSacrifice { chosen, need, .. } => {
                 let lands: Vec<ObjId> = self
@@ -17703,6 +18133,80 @@ impl Game {
             }
             return;
         }
+        if let Decision::DiscardCardsForCost {
+            card,
+            mut chosen,
+            need,
+            kicked,
+        } = d.clone()
+        {
+            match a {
+                Action::Pick(x) => {
+                    chosen.push(x);
+                    if chosen.len() < need as usize {
+                        let d = Decision::DiscardCardsForCost {
+                            card,
+                            chosen,
+                            need,
+                            kicked,
+                        };
+                        self.ask(p, d);
+                    } else {
+                        for c in chosen {
+                            self.move_to(c, Zone::Graveyard); // discarded (CR 701.9)
+                        }
+                        self.cast(
+                            p,
+                            card,
+                            CastMode {
+                                kicked,
+                                ..CastMode::default()
+                            },
+                        );
+                    }
+                }
+                _ => self.give_priority(p), // cancelled: nothing was discarded
+            }
+            return;
+        }
+        if let Decision::EscapeExile {
+            card,
+            mut chosen,
+            need,
+            mode,
+        } = d.clone()
+        {
+            match a {
+                Action::Pick(x) => {
+                    chosen.push(x);
+                    if chosen.len() < need as usize {
+                        self.ask(
+                            p,
+                            Decision::EscapeExile {
+                                card,
+                                chosen,
+                                need,
+                                mode,
+                            },
+                        );
+                    } else {
+                        for c in chosen {
+                            self.move_to(c, Zone::Exile);
+                        }
+                        if self.def_of(card).cost.x > 0 {
+                            // The player's X, as for a modal X spell (CR 601.2b).
+                            let max =
+                                (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8;
+                            self.ask(p, Decision::ChooseCastX { card, mode, max });
+                        } else {
+                            self.cast(p, card, mode);
+                        }
+                    }
+                }
+                _ => self.give_priority(p), // cancelled: nothing was exiled
+            }
+            return;
+        }
         if let Decision::TapNamedForCost {
             source,
             n,
@@ -17957,6 +18461,12 @@ impl Game {
             } else {
                 self.give_priority(self.active);
             }
+            return;
+        }
+        if let (Decision::ChooseBasicLandType { card }, Action::Mode(c)) = (&d, a) {
+            self.obj_mut(*card).chosen_type = LAND_TYPES.get(c as usize).map(|t| t.to_string());
+            let then = self.basic_land_type_then;
+            self.give_priority(then);
             return;
         }
         if let (Decision::ChooseColor { card }, Action::Mode(c)) = (&d, a) {
@@ -18824,6 +19334,11 @@ impl Game {
                     self.move_to(source, Zone::Graveyard);
                     self.sacrificed(source, p);
                 }
+            }
+            (Decision::ManaOfOneColorForBigSpells { n, min_mv, .. }, Action::Mode(i)) => {
+                let mut now = self.big_spell_color_mana_now(p);
+                now[i as usize % 5] += n as u32;
+                self.big_spell_color_mana[p] = (now, self.turn, self.step, min_mv as u32);
             }
             (Decision::ManaOfOneColor { n, .. }, Action::Mode(i)) => {
                 for _ in 0..n {
@@ -21018,6 +21533,12 @@ impl Game {
                 let what = match what {
                     SearchFor::CreatureMvAtMostX => SearchFor::CreatureMvAtMost(item.x as u32),
                     SearchFor::GreenCreatureMvAtMostX => SearchFor::ColoredCreatureMvAtMost(4, item.x as u32),
+                    SearchFor::ManaValueAtMostLands => {
+                        let p = item.controller;
+                        SearchFor::ManaValueAtMost(
+                            self.permanents(p).filter(|&x| self.types_of(x).land).count() as u32,
+                        )
+                    }
                     w => w,
                 };
                 let to = match to {
@@ -22246,6 +22767,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {
                     let o = self.obj_mut(src);
                     o.transformed = !o.transformed;
+                    self.fire_source(src, When::TransformsIntoThisFace); // Ashling
                 }
             }
             Effect::ReturnSelfTappedTransformed => {
@@ -27045,6 +27567,7 @@ impl Game {
                         .iter()
                         .filter(|&&x| self.def_of(x).types.creature && self.def_of(x).colors[k as usize])
                         .count(),
+                    crate::effect::ManaCount::PlusCountersOnSource => self.obj(src).counters.max(0) as usize,
                 };
                 self.players[p]
                     .pool
@@ -28806,6 +29329,7 @@ impl Game {
                         let o = self.obj_mut(src);
                         o.kind_counters -= 3;
                         o.transformed = true;
+                        self.fire_source(src, When::TransformsIntoThisFace);
                         for _ in 0..3 {
                             self.create_token(item.controller, def);
                         }
@@ -29356,6 +29880,124 @@ impl Game {
             }
             Effect::AddManaOneColor(n) => {
                 self.ask(item.controller, Decision::ManaOfOneColor { source: src, n });
+            }
+            Effect::GiftTappedToken(def) => {
+                let opp = opponent(item.controller);
+                let before: Vec<ObjId> = self.permanents(opp).collect();
+                self.create_token(opp, def);
+                let made: Vec<ObjId> = self.permanents(opp).filter(|x| !before.contains(x)).collect();
+                for t in made {
+                    self.obj_mut(t).tapped = true;
+                }
+                self.fire(item.controller, When::YouGiveGift, None);
+            }
+            Effect::SacrificeCreatureElseSource => {
+                let p = item.controller;
+                let mine: Vec<ObjId> = self
+                    .creatures(p)
+                    .filter(|&c| !self.cant_be_sacrificed(c))
+                    .collect();
+                if mine.len() > 1 {
+                    self.ask(p, Decision::SacrificeCreatures { left: 1 });
+                } else if let Some(&c) = mine.first() {
+                    self.move_to(c, Zone::Graveyard);
+                    self.sacrificed(c, p);
+                } else if self.obj(src).zone == Zone::Battlefield && !self.cant_be_sacrificed(src) {
+                    self.move_to(src, Zone::Graveyard);
+                    self.sacrificed(src, p);
+                }
+            }
+            Effect::CopyExtraAbility => {
+                if let Some(n) = item.extra.and_then(|src| self.ability_on_stack(src)) {
+                    if self.items[n].controller == item.controller {
+                        let copy = self.items[n].clone();
+                        self.pending_copies.push(copy);
+                    }
+                }
+            }
+            Effect::DrawPerCardInHand => {
+                let p = item.controller;
+                let n = self.players[p].hand.len();
+                for _ in 0..n {
+                    self.draw(p);
+                }
+            }
+            Effect::BounceAllCreaturesExceptSubtype(sub) => {
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.types_of(c).creature && !self.has_subtype(c, sub))
+                    .collect();
+                for c in all {
+                    self.move_to(c, Zone::Hand);
+                }
+            }
+            Effect::MayCastAnyFromHandFree => {
+                let p = item.controller;
+                let cards: Vec<ObjId> = self.players[p]
+                    .hand
+                    .iter()
+                    .copied()
+                    .filter(|&c| !self.types_of(c).land)
+                    .collect();
+                if !cards.is_empty() {
+                    for &c in &cards {
+                        self.obj_mut(c).cast_free = true;
+                    }
+                    self.free_casts.extend(cards);
+                    self.free_caster = p;
+                    self.free_casts_from_hand = true;
+                }
+            }
+            Effect::AddRedPerOpponentLifeLostThisTurn => {
+                let p = item.controller;
+                let n = self.life_lost_now(opponent(p)).max(0);
+                for _ in 0..n {
+                    self.players[p].pool.push(ManaSource::of(&[crate::Color::Red]));
+                }
+            }
+            Effect::AddManaOneColorForBigSpells { n, min_mv } => {
+                self.ask(
+                    item.controller,
+                    Decision::ManaOfOneColorForBigSpells {
+                        source: src,
+                        n,
+                        min_mv,
+                    },
+                );
+            }
+            Effect::PlayerGraveyardToBottomRandom(slot) => {
+                if let (Some(&Chosen::Player(q)), true) = (
+                    item.targets.get(slot as usize),
+                    legal.get(slot as usize).copied().unwrap_or(false),
+                ) {
+                    let mut cards = self.players[q].graveyard.clone();
+                    self.rng.shuffle(&mut cards);
+                    for c in cards {
+                        self.put_on_bottom(c);
+                    }
+                }
+            }
+            Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn(subtype) => {
+                let p = item.controller;
+                let turn = self.turn;
+                if self.obj(src).resolved_this_turn.0 != turn {
+                    let n = self
+                        .permanents(opponent(p))
+                        .filter(|&x| self.has_subtype(x, subtype))
+                        .count();
+                    if n > 0 {
+                        self.obj_mut(src).resolved_this_turn = (turn, 1);
+                        self.ask(
+                            p,
+                            Decision::ManaOfOneColor {
+                                source: src,
+                                n: n.min(255) as u8,
+                            },
+                        );
+                    }
+                }
             }
             Effect::ConniveDiedThisTurn(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -30747,6 +31389,18 @@ impl Game {
                     return;
                 }
             }
+            // Thran Portal: "As this land enters, choose a basic land type", however it entered
+            // (played, or put onto the battlefield by an effect); asked of its controller before
+            // anyone can act again.
+            let portal = self.battlefield.iter().copied().find(|&x| {
+                self.def_of(x).mana_ext.choose_basic_land_type && self.obj(x).chosen_type.is_none()
+            });
+            if let Some(c) = portal {
+                self.basic_land_type_then = p;
+                let owner = self.obj(c).controller;
+                self.ask(owner, Decision::ChooseBasicLandType { card: c });
+                return;
+            }
             // Devour: the sacrifices, before anyone can act again.
             while !self.devour_pending.is_empty() {
                 let (c, z) = self.devour_pending.remove(0);
@@ -30952,8 +31606,19 @@ impl Game {
                     .any(|x| self.def_of(x).unspent_mana_becomes_colorless && !self.lost_abilities(x))
             })
             .collect();
+        // Ozai, the Phoenix King: it becomes red instead (after Kruphix's, which would make it {C}).
+        let ozai: Vec<bool> = (0..2)
+            .map(|q| {
+                self.permanents(q)
+                    .any(|x| self.def_of(x).mana_ext.unspent_mana_becomes_red && !self.lost_abilities(x))
+            })
+            .collect();
         for (q, pl) in self.players.iter_mut().enumerate() {
-            if kruphix[q] {
+            if ozai[q] {
+                for m in pl.pool.iter_mut() {
+                    *m = ManaSource::of(&[crate::Color::Red]);
+                }
+            } else if kruphix[q] {
                 for m in pl.pool.iter_mut() {
                     if !(omnath[q] && Game::is_green_mana(m)) {
                         *m = ManaSource {

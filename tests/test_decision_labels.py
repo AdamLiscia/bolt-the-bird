@@ -5,7 +5,7 @@ import pytest
 
 import bolt.service_view as sv
 
-CARDS = {0: "Darkbore Pathway // Slitherbore Pathway", 1: "Thriving Heath", 2: "Secluded Courtyard"}
+CARDS = {0: "Darkbore Pathway // Slitherbore Pathway", 1: "Thriving Heath", 2: "Secluded Courtyard", 3: "Thran Portal"}
 
 
 @pytest.fixture(autouse=True)
@@ -565,3 +565,25 @@ def test_paradigm_offers_a_free_copy_each_first_main_phase():
     dec = {"kind": "ParadigmCast", "card": [7, 2]}
     assert label(dec, "Yes", 0) == "Cast a copy of Secluded Courtyard (paradigm, free)"
     assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_underworld_breach_picks_the_cards_to_exile_for_escape():
+    dec = {"kind": "EscapeExile", "card": [3, 1], "chosen": [], "need": 3}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Exile (for its escape cost): Opt"
+    assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_ashling_rimebound_adds_mana_only_big_spells_can_spend():
+    dec = {"kind": "ManaOfOneColorForBigSpells", "source": [3, 1], "n": 2, "min_mv": 4}
+    assert label(dec, "Mode", 1) == "Add 2 blue mana (only for spells with mana value 4+)"
+
+
+def test_cathartic_reunion_picks_the_cards_to_discard():
+    dec = {"kind": "DiscardCardsForCost", "card": [3, 1], "chosen": [], "need": 2, "kicked": False}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Discard (for its cost): Opt"
+    assert label(dec, "No", 0) == "Don't cast it"
+
+
+def test_a_basic_land_type_choice_names_the_type():
+    dec = {"kind": "ChooseBasicLandType", "card": [7, 3]}
+    assert label(dec, "Mode", 1) == "Thran Portal: choose Island"

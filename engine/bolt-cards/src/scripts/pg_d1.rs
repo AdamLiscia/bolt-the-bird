@@ -2375,6 +2375,179 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![], vec![Effect::AddManaSourcePower(Color::Green)]);
             },
         ),
+        // ---- d1 core, batch 50: the source among its tapped-for-cost permanents; double strike after N noncreature spells ----
+        "Heritage Druid" => s(&["Tap three untapped Elves you control: Add {G}{G}{G}."], |d, _| {
+            // A mana ability; the Druid may be one of the three, summoning sick or not (no {T}).
+            let n = activated(d, "", false, vec![], vec![Effect::AddMana { color: Color::Green, n: 3 }]);
+            d.activated[n].tap_named_permanent = Some(Filter { subtype: Some("Elf"), ..YOUR_CREATURE });
+            d.activated[n].tap_named_count = 3;
+            d.activated[n].tap_named_includes_source = true;
+        }),
+        "Lyse Hext" => s(
+            &[
+                "Prowess",
+                "Noncreature spells you cast cost {1} less to cast.",
+                "As long as you've cast two or more noncreature spells this turn, Lyse Hext has double strike.",
+            ],
+            |d, _| {
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+                d.mana_ext.noncreature_spell_discount = 1;
+                d.mana_ext.double_strike_after_noncreature_casts = 2;
+            },
+        ),
+        // ---- d1 core, batch 50: evoke by pitching; opponents' artifacts enter tapped; mana once each turn ----
+        "Endurance" => s(
+            &[
+                "When this creature enters, up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.",
+                "Evoke—Exile a green card from your hand.",
+            ],
+            |d, _| {
+                d.triggers.push(Trigger {
+                    when: When::Enters,
+                    ability: up_to(vec![Filter::PLAYER], vec![Effect::PlayerGraveyardToBottomRandom(0)]),
+                });
+                d.mana_ext.pitch_with_life = Some((4, 0)); // a green card, no life
+                d.mana_ext.evoke = true;
+                d.mana_ext.evoke_by_pitch = true;
+                on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
+            },
+        ),
+        "Manglehorn" => s(
+            &["When this creature enters, you may destroy target artifact.", "Artifacts your opponents control enter tapped."],
+            |d, _| {
+                may(d, When::Enters, vec![ARTIFACT], vec![Effect::Destroy(0)]);
+                d.mana_ext.opponents_artifacts_enter_tapped = true;
+            },
+        ),
+        "Carpet of Flowers" => s(
+            &["At the beginning of each of your main phases, if you haven't added mana with this ability this turn, you may add X mana of any one color, where X is the number of Islands target opponent controls."],
+            // 1v1: "target opponent" is the opponent.
+            |d, _| {
+                for when in [When::FirstMainPhaseYourTurn, When::PostcombatMainYourTurn] {
+                    may(d, when, vec![], vec![Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn("Island")]);
+                }
+            },
+        ),
+        // ---- d1 core, batch 51: escape for every nonland card in your graveyard; level up ----
+        "Underworld Breach" => s(
+            &[
+                "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard.",
+                "At the beginning of the end step, sacrifice this enchantment.",
+            ],
+            |d, _| {
+                d.mana_ext.graveyard_nonland_escape = 3;
+                on(d, When::EndStep { your_turn_only: false }, vec![], vec![Effect::SacrificeSource]);
+            },
+        ),
+        "Joraga Treespeaker" => s(
+            &["Level up {1}{G}", "LEVEL 1-4", "1/2", "{T}: Add {G}{G}.", "LEVEL 5+", "1/4", "Elves you control have \"{T}: Add {G}{G}.\""],
+            |d, _| {
+                let n = activated(d, "{1}{G}", false, vec![], vec![Effect::KindCounterSelf(1)]);
+                d.activated[n].sorcery = true; // "Level up only as a sorcery."
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                d.mana_amount = 2;
+                d.mana_ext.mana_min_kind_counters = 1;
+                d.mana_ext.level_pt = [(1, 1, 2), (5, 1, 4)];
+                d.mana_ext.your_subtype_taps_for_two_green_at = Some(("Elf", 5));
+            },
+        ),
+        "Light Up the Stage" => s(
+            &["Spectacle {R}", "Exile the top two cards of your library. Until the end of your next turn, you may play those cards."],
+            |d, _| {
+                spell(d, vec![], vec![Effect::ExileTopToPlayAll(2)]);
+                d.alt_cost = Some((ManaCost::parse("{R}").expect("cost"), 0));
+                d.mana_ext.spectacle = true;
+            },
+        ),
+        // ---- d1 core, batch 53: restricted mana for big spells; "transforms into" triggers ----
+        "Ashling, Rekindled // Ashling, Rimebound" => s(
+            &[
+                "Whenever this creature enters or transforms into Ashling, Rekindled, you may discard a card. If you do, draw a card.",
+                "At the beginning of your first main phase, you may pay {U}. If you do, transform Ashling.",
+                "Back: Whenever this creature transforms into Ashling, Rimebound and at the beginning of your first main phase, add two mana of any one color. Spend this mana only to cast spells with mana value 4 or greater.",
+                "Back: At the beginning of your first main phase, you may pay {R}. If you do, transform Ashling.",
+            ],
+            |d, _| {
+                for when in [When::Enters, When::TransformsIntoThisFace] {
+                    on(d, when, vec![], vec![Effect::MayDiscardToDraw]);
+                }
+                let pay_u = Effect::MayPay(ManaCost::parse("{U}").expect("cost"));
+                on(d, When::FirstMainPhaseYourTurn, vec![], vec![pay_u, Effect::TransformSelf]);
+                let b = d.back.as_mut().expect("Ashling, Rimebound");
+                for when in [When::TransformsIntoThisFace, When::FirstMainPhaseYourTurn] {
+                    on(b, when, vec![], vec![Effect::AddManaOneColorForBigSpells { n: 2, min_mv: 4 }]);
+                }
+                let pay_r = Effect::MayPay(ManaCost::parse("{R}").expect("cost"));
+                on(b, When::FirstMainPhaseYourTurn, vec![], vec![pay_r, Effect::TransformSelf]);
+            },
+        ),
+        // ---- d1 core, batch 54 (Bruna, Olivia): discard-or-life, sacrifice-or-discard and discard-N costs ----
+        "Bitter Triumph" => s(
+            &["As an additional cost to cast this spell, discard a card or pay 3 life.", "Destroy target creature or planeswalker."],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::DiscardOrPayLife(3));
+                spell(d, vec![Filter { players: false, ..Filter::ANY }], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Cathartic Reunion" => s(
+            &["As an additional cost to cast this spell, discard two cards.", "Draw three cards."],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::DiscardCards(2));
+                spell(d, vec![], vec![draw(3)]);
+            },
+        ),
+        "Demand Answers" => s(
+            &["As an additional cost to cast this spell, sacrifice an artifact or discard a card.", "Draw two cards."],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::SacrificeArtifactOrDiscard);
+                spell(d, vec![], vec![draw(2)]);
+            },
+        ),
+        "Neheb, the Eternal" => s(
+            &[
+                "Afflict 3",
+                "At the beginning of each of your postcombat main phases, add {R} for each 1 life your opponents have lost this turn.",
+            ],
+            |d, _| {
+                // Afflict 3 (CR 702.130): "Whenever this creature becomes blocked, defending player loses 3 life."
+                on(d, When::BecomesBlocked, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 3 }]);
+                on(d, When::PostcombatMainYourTurn, vec![], vec![Effect::AddRedPerOpponentLifeLostThisTurn]);
+            },
+        ),
+        "Ozai, the Phoenix King" => s(
+            &[
+                "Trample, firebending 4, haste",
+                "If you would lose unspent mana, that mana becomes red instead.",
+                "Ozai has flying and indestructible as long as you have six or more unspent mana.",
+            ],
+            |d, _| {
+                // Firebending 4: "Whenever this creature attacks, add {R}{R}{R}{R}. This mana lasts
+                // until end of combat." Ozai's own replacement keeps it (as red) past combat anyway.
+                on(d, When::Attacks, vec![], vec![Effect::AddMana { color: Color::Red, n: 4 }]);
+                d.mana_ext.unspent_mana_becomes_red = true;
+                d.mana_ext.flying_indestructible_with_unspent_mana = 6;
+            },
+        ),
+        "Sazacap's Brew" => s(
+            &[
+                "Gift a tapped Fish",
+                "As an additional cost to cast this spell, discard a card.",
+                "Target player draws two cards. If the gift was promised, target creature you control gets +2/+0 until end of turn.",
+            ],
+            |d, t| {
+                d.kicker = Some(ManaCost::default()); // the gift is promised: cast kicked
+                d.extra_cost = Some(ExtraCost::DiscardCards(1));
+                spell(d, vec![Filter::PLAYER], vec![Effect::Draw { who: Who::TargetPlayer(0), n: 2 }]);
+                d.kicked_spell = Some(Ability::new(
+                    vec![Filter::PLAYER, YOUR_CREATURE],
+                    vec![
+                        Effect::GiftTappedToken(t.fish),
+                        Effect::Draw { who: Who::TargetPlayer(0), n: 2 },
+                        Effect::Pump { slot: 1, power: 2, toughness: 0 },
+                    ],
+                ));
+            },
+        ),
         "Valeria Richards, Precocious" => s(
             &["Noncreature spells you cast cost {1} less to cast.", "Whenever you cast your first noncreature spell each turn, draw a card."],
             |d, _| {
@@ -2450,6 +2623,348 @@ pub fn script(name: &str) -> Option<Script> {
                 let n = activated(d, "{0}", false, vec![], vec![Effect::UntapAttached]);
                 d.activated[n].your_turn_only = true;
                 d.activated[n].once_each_turn = true;
+            },
+        ),
+        // ---- Ral (Time's deck): a Praetor's Saga, a splitting Horror ----
+        "Jin-Gitaxias // The Great Synthesis" => s(
+            &[
+                "Ward {2}",
+                "Whenever you cast a noncreature spell with mana value 3 or greater, draw a card.",
+                "{3}{U}: Exile Jin-Gitaxias, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery and only if you have seven or more cards in hand.",
+                "Back: I — Draw cards equal to the number of cards in your hand. You have no maximum hand size for as long as you control this Saga.",
+                "Back: II — Return all non-Phyrexian creatures to their owners' hands.",
+                "Back: III — You may cast any number of spells from your hand without paying their mana costs. Exile this Saga, then return it to the battlefield .",
+            ],
+            |d, _| {
+                d.ward = ManaCost::parse("{2}");
+                on(d, When::YouCastNoncreatureMvAtLeast(3), vec![], vec![draw(1)]);
+                let n = activated(d, "{3}{U}", false, vec![], vec![Effect::ExileSelfReturn { transformed: true }]);
+                d.activated[n].sorcery = true;
+                d.activated[n].min_cards_in_hand = 7;
+                let b = d.back.as_mut().expect("The Great Synthesis");
+                b.no_max_hand_size = true;
+                chapter(b, 1, Ability::new(vec![], vec![Effect::DrawPerCardInHand]));
+                chapter(b, 2, Ability::new(vec![], vec![Effect::BounceAllCreaturesExceptSubtype("Phyrexian")]));
+                let free = Effect::MayCastAnyFromHandFree;
+                chapter(b, 3, Ability::new(vec![], vec![free, Effect::ExileSelfReturn { transformed: false }]));
+            },
+        ),
+        "Rings of Brighthearth" => s(
+            &["Whenever you activate an ability, if it isn't a mana ability, you may pay {2}. If you do, copy that ability. You may choose new targets for the copy."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{2}").expect("cost"));
+                on(d, When::YouActivateNonManaAbility, vec![], vec![pay, Effect::CopyExtraAbility]);
+            },
+        ),
+        "Pink Horror" => s(
+            &[
+                "Coruscating Flames — Whenever you cast an instant or sorcery spell, this creature deals 2 damage to any target.",
+                "Split — When this creature dies, create two 2/2 blue and red Demon Horror creature tokens named Blue Horror with \"Whenever you cast an instant or sorcery spell, this token deals 1 damage to any target.\"",
+            ],
+            |d, t| {
+                let two = Effect::Damage { amount: 2, kicked: None, to: Recipient::Target(0) };
+                on(d, When::YouCastInstantOrSorcery, vec![Filter::ANY], vec![two]);
+                on(d, When::Dies, vec![], vec![Effect::CreateToken { who: Who::You, def: t.blue_horror, n: 2 }]);
+            },
+        ),
+        // ---- Wave A lands and rocks (coverage plan) ----
+        "Boros Garrison" => s(
+            &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {R}{W}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl]);
+                d.paid_mana = Some((ManaCost::default(), [ManaSource::of(&[Color::Red]), ManaSource::of(&[Color::White])]));
+            },
+        ),
+        "Dimir Aqueduct" => s(
+            &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {U}{B}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl]);
+                d.paid_mana = Some((ManaCost::default(), [ManaSource::of(&[Color::Blue]), ManaSource::of(&[Color::Black])]));
+            },
+        ),
+        "Izzet Boilerworks" => s(
+            &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {U}{R}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl]);
+                d.paid_mana = Some((ManaCost::default(), [ManaSource::of(&[Color::Blue]), ManaSource::of(&[Color::Red])]));
+            },
+        ),
+        "Orzhov Basilica" => s(
+            &["This land enters tapped.", "When this land enters, return a land you control to its owner's hand.", "{T}: Add {W}{B}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::ReturnLandYouControl]);
+                d.paid_mana = Some((ManaCost::default(), [ManaSource::of(&[Color::White]), ManaSource::of(&[Color::Black])]));
+            },
+        ),
+        "Fortified Village" => s(
+            &[
+                "As this land enters, you may reveal a Forest or Plains card from your hand. If you don't, this land enters tapped.",
+                "{T}: Add {G} or {W}.",
+            ],
+            |d, _| {
+                d.enters_tapped_unless_reveal = Some(["Forest", "Plains"]);
+                d.mana = Some(ManaSource::of(&[Color::Green, Color::White]));
+            },
+        ),
+        "Shineshadow Snarl" => s(
+            &[
+                "As this land enters, you may reveal a Plains or Swamp card from your hand. If you don't, this land enters tapped.",
+                "{T}: Add {W} or {B}.",
+            ],
+            |d, _| {
+                d.enters_tapped_unless_reveal = Some(["Plains", "Swamp"]);
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
+            },
+        ),
+        "Talisman of Conviction" => s(
+            &["{T}: Add {C}.", "{T}: Add {R} or {W}. This artifact deals 1 damage to you."],
+            |d, _| {
+                d.mana = Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::of(&[Color::Red, Color::White])
+                });
+                d.pain_colored = true;
+            },
+        ),
+        "Talisman of Unity" => s(
+            &["{T}: Add {C}.", "{T}: Add {G} or {W}. This artifact deals 1 damage to you."],
+            |d, _| {
+                d.mana = Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::of(&[Color::Green, Color::White])
+                });
+                d.pain_colored = true;
+            },
+        ),
+        "Temple of Silence" => s(
+            &["This land enters tapped.", "When this land enters, scry 1.", "{T}: Add {W} or {B}."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::Scry { n: 1 }]);
+                d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
+            },
+        ),
+        // ---- Wave A: slow, fast and cycling lands, Grand Coliseum ----
+        "Dreamroot Cascade" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {G} or {U}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Green, Color::Blue]));
+            },
+        ),
+        "Stormcarved Coast" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {U} or {R}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red]));
+            },
+        ),
+        "Deathcap Glade" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {B} or {G}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Black, Color::Green]));
+            },
+        ),
+        "Shipwreck Marsh" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {U} or {B}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black]));
+            },
+        ),
+        "Rockfall Vale" => s(
+            &["This land enters tapped unless you control two or more other lands.", "{T}: Add {R} or {G}."],
+            |d, _| {
+                d.mana_ext.enters_tapped_unless_other_lands = 2;
+                d.mana = Some(ManaSource::of(&[Color::Red, Color::Green]));
+            },
+        ),
+        "Spirebluff Canal" => s(
+            &["This land enters tapped unless you control two or fewer other lands.", "{T}: Add {U} or {R}."],
+            |d, _| {
+                d.enters_tapped_unless_at_most_lands = Some(2);
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red]));
+            },
+        ),
+        "Grand Coliseum" => s(
+            &["This land enters tapped.", "{T}: Add {C}.", "{T}: Add one mana of any color. This land deals 1 damage to you."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::of(&Color::ALL)
+                });
+                d.pain_colored = true;
+            },
+        ),
+        "Scattered Groves" => s(&["This land enters tapped.", "Cycling {2}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Green, Color::White]));
+            let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Raugrin Triome" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red, Color::White]));
+            let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Indatha Triome" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::White, Color::Black, Color::Green]));
+            let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        // ---- Wave A: Triomes, mana creatures, removal ----
+        "Spara's Headquarters" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Green, Color::White, Color::Blue]));
+            let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Xander's Lounge" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black, Color::Red]));
+            let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Leaden Myr" => s(&["{T}: Add {B}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Black]))),
+        "Copper Myr" => s(&["{T}: Add {G}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Green]))),
+        "Great Forest Druid" => s(&["{T}: Add one mana of any color."], |d, _| {
+            d.mana = Some(ManaSource::of(&Color::ALL));
+        }),
+        "Magus of the Coffers" => s(&["{2}, {T}: Add {B} for each Swamp you control."], |d, _| {
+            let count = ManaCount::YouControlSubtype("Swamp");
+            activated(d, "{2}", true, vec![], vec![Effect::AddManaPerCount { color: Color::Black, count }]);
+        }),
+        "Magus of the Library" => s(
+            &["{T}: Add {C}.", "{T}: Draw a card. Activate only if you have exactly seven cards in hand."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "", true, vec![], vec![draw(1)]);
+                d.activated[n].exact_cards_in_hand = 7;
+            },
+        ),
+        "Bedevil" => s(&["Destroy target artifact, creature, or planeswalker."], |d, _| {
+            spell(d, vec![Filter { artifacts: true, ..CREATURE_OR_PLANESWALKER }], vec![Effect::Destroy(0)]);
+        }),
+        "Vindicate" => s(&["Destroy target permanent."], |d, _| {
+            let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+            spell(d, vec![any], vec![Effect::Destroy(0)]);
+        }),
+        // ---- Wave A: tutors and ramp ----
+        "Fabricate" => s(&["Search your library for an artifact card, reveal it, put it into your hand, then shuffle."], |d, _| {
+            spell(d, vec![], vec![search(SearchFor::Artifact, SearchTo::Hand)]);
+        }),
+        "Beseech the Queen" => s(
+            &["Search your library for a card with mana value less than or equal to the number of lands you control, reveal it, put it into your hand, then shuffle."],
+            |d, _| spell(d, vec![], vec![search(SearchFor::ManaValueAtMostLands, SearchTo::Hand)]),
+        ),
+        "Sylvan Scrying" => s(&["Search your library for a land card, reveal it, put it into your hand, then shuffle."], |d, _| {
+            spell(d, vec![], vec![search(SearchFor::Land, SearchTo::Hand)]);
+        }),
+        "Circuitous Route" => s(
+            &["Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let what = SearchFor::BasicLandOrGate;
+                spell(d, vec![], vec![Effect::Search { what, to: SearchTo::Battlefield { tapped: true }, n: 2, kicked_n: None }]);
+            },
+        ),
+        "Open the Gates" => s(
+            &["Search your library for a basic land card or Gate card, reveal it, put it into your hand, then shuffle."],
+            |d, _| spell(d, vec![], vec![search(SearchFor::BasicLandOrGate, SearchTo::Hand)]),
+        ),
+        // ---- Wave A: evolve and offspring dorks, Monuments, Sphere, Argoth ----
+        "Gyre Sage" => s(
+            &["Evolve", "{T}: Add {G} for each +1/+1 counter on this creature."],
+            |d, _| {
+                let that = Filter { triggering: true, ..CREATURE };
+                on(d, When::AnotherCreatureYouControlEnters, vec![that], vec![Effect::Evolve(0)]);
+                let count = ManaCount::PlusCountersOnSource;
+                activated(d, "", true, vec![], vec![Effect::AddManaPerCount { color: Color::Green, count }]);
+            },
+        ),
+        "Tender Wildguide" => s(
+            &["Offspring {2}", "{T}: Add one mana of any color.", "{T}: Put a +1/+1 counter on this creature."],
+            |d, _| {
+                d.offspring = ManaCost::parse("{2}");
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                activated(d, "", true, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Eldrazi Monument" => s(
+            &[
+                "Creatures you control get +1/+1 and have flying and indestructible.",
+                "At the beginning of your upkeep, sacrifice a creature. If you can't, sacrifice this artifact.",
+            ],
+            |d, _| {
+                static_on(d, Scope::YourCreatures, false, Keywords::FLYING.with(Keywords::INDESTRUCTIBLE));
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::SacrificeCreatureElseSource]);
+            },
+        ),
+        "Forsaken Monument" => s(
+            &[
+                "Colorless creatures you control get +2/+2.",
+                "Whenever you tap a permanent for {C}, add an additional {C}.",
+                "Whenever you cast a colorless spell, you gain 2 life.",
+            ],
+            |d, _| {
+                static_on(d, Scope::OtherYourColorlessCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 2;
+                st.toughness = 2;
+                d.mana_ext.colorless_adds_c = true;
+                on(d, When::YouCastColorless, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+            },
+        ),
+        "Glistening Sphere" => s(
+            &[
+                "This artifact enters tapped.",
+                "When this artifact enters, proliferate.",
+                "{T}: Add one mana of any color.",
+                "Corrupted — {T}: Add three mana of any one color. Activate only if an opponent has three or more poison counters.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::Proliferate]);
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaOneColor(3)]);
+                d.activated[n].opponent_min_poison = 3;
+            },
+        ),
+        "Argoth, Sanctum of Nature" => s(
+            &[
+                "This land enters tapped unless you control a legendary green creature.",
+                "{T}: Add {G}.",
+                "{2}{G}{G}, {T}: Create a 2/2 green Bear creature token, then mill three cards. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                d.mana_ext.enters_tapped_unless_legendary_green_creature = true;
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                let bear = Effect::CreateToken { who: Who::You, def: t.bear, n: 1 };
+                let n = activated(d, "{2}{G}{G}", true, vec![], vec![bear, Effect::Mill { who: Who::You, n: 3 }]);
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Thran Portal" => s(
+            &[
+                "This land enters tapped unless you control two or fewer other lands.",
+                "As this land enters, choose a basic land type.",
+                "This land is the chosen type in addition to its other types.",
+                "Mana abilities of this land cost an additional 1 life to activate.",
+            ],
+            |d, _| {
+                d.enters_tapped_unless_at_most_lands = Some(2);
+                d.mana_ext.choose_basic_land_type = true;
+                d.mana_ext.mana_life_cost = 1;
             },
         ),
         _ => None,
@@ -2733,4 +3248,68 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Weftstalker Ardent",
     "Liege of the Hollows",
     "Nahiri's Lithoforming",
+    "Heritage Druid",
+    "Lyse Hext",
+    "Endurance",
+    "Manglehorn",
+    "Carpet of Flowers",
+    "Underworld Breach",
+    "Joraga Treespeaker",
+    "Light Up the Stage",
+    "Ashling, Rekindled // Ashling, Rimebound",
+    "Bitter Triumph",
+    "Cathartic Reunion",
+    "Demand Answers",
+    "Neheb, the Eternal",
+    "Ozai, the Phoenix King",
+    "Sazacap's Brew",
+    // Wave A lands and rocks
+    "Boros Garrison",
+    "Dimir Aqueduct",
+    "Izzet Boilerworks",
+    "Orzhov Basilica",
+    "Fortified Village",
+    "Shineshadow Snarl",
+    "Talisman of Conviction",
+    "Talisman of Unity",
+    "Temple of Silence",
+    // Ral
+    "Jin-Gitaxias // The Great Synthesis",
+    "Pink Horror",
+    "Rings of Brighthearth",
+    // Wave A lands, batch 57
+    "Dreamroot Cascade",
+    "Stormcarved Coast",
+    "Deathcap Glade",
+    "Shipwreck Marsh",
+    "Rockfall Vale",
+    "Spirebluff Canal",
+    "Grand Coliseum",
+    "Scattered Groves",
+    "Raugrin Triome",
+    "Indatha Triome",
+    // Wave A, batch 58
+    "Spara's Headquarters",
+    "Xander's Lounge",
+    "Leaden Myr",
+    "Copper Myr",
+    "Great Forest Druid",
+    "Magus of the Coffers",
+    "Magus of the Library",
+    "Bedevil",
+    "Vindicate",
+    // Wave A, batch 59
+    "Fabricate",
+    "Beseech the Queen",
+    "Sylvan Scrying",
+    "Circuitous Route",
+    "Open the Gates",
+    // Wave A, batch 60
+    "Gyre Sage",
+    "Tender Wildguide",
+    "Eldrazi Monument",
+    "Forsaken Monument",
+    "Glistening Sphere",
+    "Argoth, Sanctum of Nature",
+    "Thran Portal",
 ];

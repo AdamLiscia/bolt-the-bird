@@ -3373,6 +3373,44 @@ pub enum Effect {
         subtype: Option<&'static str>,
         nonlegendary: bool,
     },
+    /// The player in `slot` puts all the cards from their graveyard on the bottom of their library in
+    /// a random order (Endurance).
+    PlayerGraveyardToBottomRandom(u8),
+    /// "If you haven't added mana with this ability this turn, ... add X mana of any one color, where
+    /// X is the number of [subtype] target opponent controls." (Carpet of Flowers: Island; 1v1, the
+    /// opponent). Asked as `Decision::ManaOfOneColor`; adding mana counts the source's
+    /// `Object::resolved_this_turn`, and a counted source adds none.
+    AddManaOneColorPerOpponentSubtypeOnceEachTurn(&'static str),
+    /// "Add N mana of any one color. Spend this mana only to cast spells with mana value M or
+    /// greater." (Ashling, Rimebound: 2, 4), as `Decision::ManaOfOneColorForBigSpells`; held in
+    /// `Game::big_spell_color_mana` (it empties with the pool as the step ends).
+    AddManaOneColorForBigSpells {
+        n: u8,
+        min_mv: u8,
+    },
+    /// "Gift a tapped [token]": the opponent creates `def` tapped (the gift was promised: the spell
+    /// was cast kicked), and "whenever you give a gift" triggers (Sazacap's Brew: a Fish).
+    GiftTappedToken(usize),
+    /// "Add {R} for each 1 life your opponents have lost this turn." (Neheb, the Eternal; 1v1: the
+    /// opponent's `Game::life_lost_now`)
+    AddRedPerOpponentLifeLostThisTurn,
+    /// "Draw cards equal to the number of cards in your hand." (The Great Synthesis I), counted as
+    /// it resolves.
+    DrawPerCardInHand,
+    /// "Return all non-[subtype] creatures to their owners' hands." (The Great Synthesis II:
+    /// Phyrexian)
+    BounceAllCreaturesExceptSubtype(&'static str),
+    /// "You may cast any number of spells from your hand without paying their mana costs." (The
+    /// Great Synthesis III): a free-cast window over the nonland cards in your hand
+    /// (`Game::free_casts_from_hand`), open as the ability finishes resolving (CR 608.2g).
+    MayCastAnyFromHandFree,
+    /// "Copy that ability." (Rings of Brighthearth): the topmost ability on the stack from the
+    /// source in `StackItem::extra`, if you control it; the copy goes on the stack after this
+    /// ability finishes resolving, choosing new targets (`Game::pending_copies`).
+    CopyExtraAbility,
+    /// "Sacrifice a creature. If you can't, sacrifice this [permanent]." (Eldrazi Monument): the
+    /// creature is the controller's choice (`Decision::SacrificeCreatures`).
+    SacrificeCreatureElseSource,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3386,6 +3424,8 @@ pub enum ManaCount {
     OnBattlefieldSubtype(&'static str),
     /// Creature cards of this color (WUBRG index) in your graveyard (Crypt of Agadeem: black).
     CreatureCardsOfColorInYourGraveyard(u8),
+    /// The +1/+1 counters on the source (Gyre Sage).
+    PlusCountersOnSource,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3452,6 +3492,13 @@ pub enum SearchFor {
     CreatureOrLand,
     /// An enchantment card with mana value at most this (Zur the Enchanter: 3).
     EnchantmentMvAtMost(u32),
+    /// "a basic land card or Gate card" (Open the Gates, Circuitous Route).
+    BasicLandOrGate,
+    /// A card with mana value N or less (Beseech the Queen, resolved from `ManaValueAtMostLands`).
+    ManaValueAtMost(u32),
+    /// "a card with mana value less than or equal to the number of lands you control" (Beseech the
+    /// Queen): counted as the search resolves, into `ManaValueAtMost`.
+    ManaValueAtMostLands,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4564,6 +4611,14 @@ pub enum When {
     /// "Whenever one or more players sacrifice one or more creatures, ... This ability triggers only
     /// once each turn." (Evin, Waterdeep Opportunist), with `Game::first_trigger_this_turn`.
     PlayersSacrificeCreaturesOnceEachTurn,
+    /// "Whenever this creature transforms into [this face]" (Ashling, Rekindled // Ashling,
+    /// Rimebound): fired on the permanent after it transforms on the battlefield, for the face it is
+    /// now (its triggers are that face's). A d2-theme piece added by d1.
+    TransformsIntoThisFace,
+    /// "Whenever you activate an ability, if it isn't a mana ability" (Rings of Brighthearth):
+    /// fired as its costs are paid (loyalty abilities too), with the ability's source in the
+    /// trigger's `StackItem::extra`.
+    YouActivateNonManaAbility,
 }
 
 #[derive(Clone, Debug, PartialEq)]

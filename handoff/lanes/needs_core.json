@@ -8427,6 +8427,63 @@
    "lane": "mac-c",
    "theme": "triggers",
    "owner": "mac-c"
+  },
+  {
+   "card": "Underworld Breach",
+   "deck": "Kenrith, the Returned King",
+   "missing": "[d1 batch 51: scripted. Escape-casts nonland cards (Decision::EscapeExile picks the 3), X spells via ChooseCastX, modal spells per mode via CastModal. Known limits: no kicker or other additional-cost choices through Breach's escape; a card with its own graveyard cast (flashback, escape, retrace, a permission) uses only that]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Joraga Treespeaker",
+   "deck": "Toski, Bearer of Secrets",
+   "missing": "[d1 batch 51: scripted (level up). Known limit: at level 5+, the granted '{T}: Add {G}{G}' replaces only an Elf's own {G}-only mana ability; an Elf with any other mana ability keeps just its own]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Neheb, the Eternal",
+   "deck": "Bruna, the Fading Light",
+   "missing": "[d1 batch 54: scripted. 1v1 simplification, revisit for 4-player: afflict 3 makes each opponent lose 3 (not just the defending player)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Carpet of Flowers",
+   "deck": "Toski, Bearer of Secrets",
+   "missing": "[d1 batch 50: scripted. 1v1 simplification, revisit for 4-player: 'target opponent' is the opponent (no target chosen)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Ozai, the Phoenix King",
+   "deck": "Olivia, Crimson Bride",
+   "missing": "[d1 batch 54: scripted. Simplification: firebending 4 adds {R}{R}{R}{R} on attack without 'this mana lasts until end of combat' (moot while Ozai's unspent mana becomes red)]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Rings of Brighthearth",
+   "deck": "Ral, Monsoon Mage // Ral, Leyline Prodigy",
+   "missing": "[d1 batch 56: scripted. Simplification: 'that ability' is the topmost ability on the stack from that source (two abilities from one source: the later one is copied); the copy always chooses new targets]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+  },
+  {
+   "card": "Forsaken Monument",
+   "deck": "Zhulodok, Void Gorger (Adam)",
+   "missing": "[d1 batch 61: scripted. Known limit: 'whenever you tap a permanent for {C}' adds the extra {C} for colorless-only sources, and for a source that can also make colors (a Talisman, a pain land) only when tapped for {C} by hand (manual mana); the automatic payer doesn't give the extra {C} to such a source]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
+
   }
  ]
 }

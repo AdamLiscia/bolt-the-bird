@@ -12,6 +12,7 @@ import bolt_engine as be
 SET = os.environ.get("BOLT_SET", "FDN").upper()
 _NAMES = be.card_names() if SET == "FDN" else be.card_names(SET)
 COLORS = ("White", "Blue", "Black", "Red", "Green")  # the engine's Mode index for ChooseColor (WUBRG)
+LAND_TYPES = ("Plains", "Island", "Swamp", "Mountain", "Forest")  # the Mode index for ChooseBasicLandType
 SACRIFICE_FOR_MANA = {"Treasure"}  # tokens whose mana ability sacrifices them
 
 
@@ -173,6 +174,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"It counts as {COLORS[value]} (Sanar)"
         if d == "ChooseColor" and 0 <= value < 5:
             return f"{src}: choose {COLORS[value]}"
+        if d == "ChooseBasicLandType" and 0 <= value < 5:
+            return f"{src}: choose {LAND_TYPES[value]}"
         if d == "ChooseCreatureType" and 0 <= value < len(dec.get("options", [])):
             return f"{src}: choose {dec['options'][value]}"
         if d == "KindredSummonsType" and 0 <= value < len(dec.get("options", [])):
@@ -186,6 +189,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"Play it as {face}"
         if d == "ManaOfOneColor" and 0 <= value < 5:
             return f"Add {dec.get('n', 1)} {COLORS[value].lower()} mana"
+        if d == "ManaOfOneColorForBigSpells" and 0 <= value < 5:
+            return f"Add {dec.get('n', 1)} {COLORS[value].lower()} mana (only for spells with mana value {dec.get('min_mv', 4)}+)"
         if d == "ProtectionColor" and 0 <= value < 5:
             return f"Protection from {COLORS[value].lower()}"
         if d == "ChooseCardType" and 0 <= value < 7:
@@ -236,6 +241,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SacrificeNontokenCreatureEach": "Sacrifice"}.get(d)
         verb = verb or {"SacrificeNontokenCreatureOrPlaneswalker": "Sacrifice"}.get(d)
         verb = verb or {"VividExile": "Exile (you may cast it this turn):"}.get(d)
+        verb = verb or {"EscapeExile": "Exile (for its escape cost):"}.get(d)
+        verb = verb or {"DiscardCardsForCost": "Discard (for its cost):"}.get(d)
         verb = verb or {"SacrificeNontokenArtifact": "Sacrifice", "ExileThreeForFood": "Exile (three for a Food):"}.get(d)  # fmt: skip
         verb = verb or {"SylvanPick": "Choose (pay 4 life or put it back):"}.get(d)
         verb = verb or {"CrewTap": "Also tap (to crew or saddle):"}.get(d)
@@ -395,7 +402,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "GenesisPick": "Done choosing", "EnterAsCopy": "Don't copy anything",
                 "MaySacrificeLand": "Don't sacrifice", "MaySacrificeArtifactOrCreature": "Don't sacrifice",
                 "NameCardInLibrary": "Name a card that isn't in your library",
-                "VividExile": "Exile nothing more (shuffle)"}.get(d)  # fmt: skip
+                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it"}.get(d)  # fmt: skip
     return None
 
 

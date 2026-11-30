@@ -657,8 +657,25 @@ pub fn token_defs() -> Vec<CardDef> {
         },
         // 138: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
         token("Placeholder 138", "Placeholder", 0, 0, Keywords::NONE),
-        // 139: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
-        token("Placeholder 139", "Placeholder", 0, 0, Keywords::NONE),
+        {
+            // 139, lane d1: Pink Horror's "2/2 blue and red Demon Horror creature tokens named Blue
+            // Horror with 'Whenever you cast an instant or sorcery spell, this token deals 1 damage
+            // to any target.'"
+            let mut t = token("Blue Horror", "Demon Horror", 2, 2, Keywords::NONE);
+            t.colors = [false, true, false, true, false];
+            let ping = Effect::Damage {
+                amount: 1,
+                kicked: None,
+                to: Recipient::Target(0),
+            };
+            on(
+                &mut t,
+                When::YouCastInstantOrSorcery,
+                vec![Filter::ANY],
+                vec![ping],
+            );
+            t
+        },
         // 140: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
         token("Placeholder 140", "Placeholder", 0, 0, Keywords::NONE),
         // 141: the desktop lanes' block (138-147), a placeholder until it lands on tarkir.
@@ -968,8 +985,9 @@ pub struct Tokens {
     pub spawn_artifact_2: usize,
     /// 138: the desktop lanes' block, a placeholder until it lands on tarkir.
     pub placeholder_138: usize,
-    /// 139: the desktop lanes' block, a placeholder until it lands on tarkir.
-    pub placeholder_139: usize,
+    /// 139, lane d1: Pink Horror's Blue Horror, a 2/2 blue and red Demon Horror that pings any
+    /// target whenever you cast an instant or sorcery spell.
+    pub blue_horror: usize,
     /// 140: the desktop lanes' block, a placeholder until it lands on tarkir.
     pub placeholder_140: usize,
     /// 141: the desktop lanes' block, a placeholder until it lands on tarkir.
@@ -1134,7 +1152,7 @@ impl Tokens {
             rat_cant_block: base + 136,
             spawn_artifact_2: base + 137,
             placeholder_138: base + 138,
-            placeholder_139: base + 139,
+            blue_horror: base + 139,
             placeholder_140: base + 140,
             placeholder_141: base + 141,
             placeholder_142: base + 142,
