@@ -3243,6 +3243,57 @@ pub fn script(name: &str) -> Option<Script> {
                 d.extra_land_drops = 1;
             },
         ),
+        "Lys Alana Dignitary" => s(
+            &[
+                "As an additional cost to cast this spell, behold an Elf or pay {2}.",
+                "{T}: Add {G}{G}. Activate only if there is an Elf card in your graveyard.",
+            ],
+            |d, _| {
+                d.behold = Behold::OrPay(ManaCost { generic: 2, ..ManaCost::default() });
+                d.mana_ext.behold_subtype = Some("Elf");
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                d.mana_amount = 2;
+                d.mana_ext.mana_only_if_graveyard_subtype = Some("Elf");
+            },
+        ),
+        "Wistfulness" => s(
+            &[
+                "When this creature enters, if {G}{G} was spent to cast it, exile target artifact or enchantment an opponent controls.",
+                "When this creature enters, if {U}{U} was spent to cast it, draw two cards, then discard a card.",
+                "Evoke {G/U}{G/U}",
+            ],
+            |d, _| {
+                let (gg, uu) = ([0, 0, 0, 0, 2], [0, 2, 0, 0, 0]);
+                let theirs = Filter { controller: Controller::Opponent, ..ARTIFACT_OR_ENCHANTMENT };
+                on_if(
+                    d,
+                    Condition::ManaSpentToCastIncludes(gg),
+                    vec![theirs],
+                    vec![Effect::WhichManaSpentIfBoth { this: gg, other: uu }, Effect::Exile(0)],
+                );
+                on_if(
+                    d,
+                    Condition::ManaSpentToCastIncludes(uu),
+                    vec![],
+                    vec![Effect::WhichManaSpentIfBoth { this: uu, other: gg }, draw(2), discard(1)],
+                );
+                evoke(d, "{G/U}{G/U}");
+            },
+        ),
+        "Dawnhand Dissident" => s(
+            &[
+                "{T}, Blight 1: Surveil 1.",
+                "{T}, Blight 2: Exile target card from a graveyard.",
+                "During your turn, you may cast creature spells from among cards you own exiled with this creature by removing three counters from among creatures you control in addition to paying their other costs.",
+            ],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![Effect::Surveil { n: 1 }]);
+                d.activated[n].blight = 1;
+                let n = activated(d, "", true, vec![graveyard_cards(false, Controller::Any)], vec![Effect::ExileCardWithSource(0)]);
+                d.activated[n].blight = 2;
+                d.mana_ext.cast_exiled_creatures_removing_counters = 3;
+            },
+        ),
         _ => None,
     }
 }
@@ -3623,4 +3674,7 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Springleaf Drum",
     "Lofty Dreams",
     "Prismatic Undercurrents",
+    "Lys Alana Dignitary",
+    "Wistfulness",
+    "Dawnhand Dissident",
 ];

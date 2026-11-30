@@ -59,6 +59,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c} from your graveyard (Karador)"
     if kind == "CastFromGraveyardAs" and n == 6:  # YAWGMOTH_CAST: Yawgmoth's Will's permission
         return f"Cast {c} from your graveyard (Yawgmoth's Will)"
+    if kind == "CastFromGraveyardAs" and n == 7:  # DISSIDENT_CAST: from exile, removing counters
+        return f"Cast {c} from exile (Dawnhand Dissident, removing three counters)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",
@@ -301,6 +303,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         ),
         "Tuck": (f"Put {subject} on top of your library", f"Put {subject} on the bottom"),
         "May": (f"{src}: yes", f"{src}: no"),
+        "WhichManaSpent": (
+            f"{dec.get('yes', '')} was spent to cast {subject}",
+            f"{dec.get('no', '')} was spent to cast {subject}",
+        ),
         "MayPay": (f"Pay {dec.get('cost', '')} ({src})", "Don't pay"),
         "PayOrLoseGame": (
             f"Pay {dec.get('cost', '')} ({src})" if src else f"Pay {dec.get('cost', '')}",

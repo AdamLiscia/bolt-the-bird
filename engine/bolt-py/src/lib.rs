@@ -649,6 +649,16 @@ impl Game {
                         e.set_item("life", if life > 0 { life } else { 2 })?;
                     }
                     D::DiscardLandOrGraveyard { card } => e.set_item("card", one(*card))?,
+                    D::WhichManaSpent { card, yes, no } => {
+                        let pips = |m: &[u8; 5]| -> String {
+                            (0..5)
+                                .map(|c| format!("{{{}}}", &"WUBRG"[c..=c]).repeat(m[c] as usize))
+                                .collect()
+                        };
+                        e.set_item("card", one(*card))?;
+                        e.set_item("yes", pips(yes))?;
+                        e.set_item("no", pips(no))?;
+                    }
                     D::ManaOfOneColor { n, .. } => e.set_item("n", *n)?,
                     D::UpkeepAddManaOrSacrifice { source, n, .. } => {
                         e.set_item("card", one(*source))?;

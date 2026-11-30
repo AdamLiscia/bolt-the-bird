@@ -270,6 +270,8 @@ def test_karadors_graveyard_cast_is_named():
     assert muldrotha == "Cast Llanowar Elves from your graveyard (option 2)"
     yawgmoth = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (6,), 0, (0, 6, -1))
     assert yawgmoth == "Cast Llanowar Elves from your graveyard (Yawgmoth's Will)"
+    dissident = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (7,), 0, (0, 7, -1))
+    assert dissident == "Cast Llanowar Elves from exile (Dawnhand Dissident, removing three counters)"
 
 
 def test_currency_converter_returns_an_exiled_card():
@@ -426,6 +428,12 @@ def test_braid_of_fire_adds_mana_or_is_sacrificed():
     dec = {"kind": "UpkeepAddManaOrSacrifice", "card": [3, 1], "n": 2}
     assert label(dec, "Yes", 0) == "Add 2 mana (keep Thriving Heath)"
     assert label(dec, "No", 0) == "Sacrifice Thriving Heath"
+
+
+def test_wistfulness_says_which_mana_was_spent():
+    dec = {"kind": "WhichManaSpent", "card": [3, 1], "yes": "{G}{G}", "no": "{U}{U}"}
+    assert label(dec, "Yes", 0) == "{G}{G} was spent to cast Thriving Heath"
+    assert label(dec, "No", 0) == "{U}{U} was spent to cast Thriving Heath"
 
 
 def test_scuzzback_scrounger_blights_a_creature_or_declines():

@@ -463,6 +463,9 @@ pub struct Activated {
     /// With `sacrifice_creature`: only a creature of this color (WUBRG index) or an artifact
     /// creature (Soldevi Adnate: "Sacrifice a black or artifact creature").
     pub sacrifice_creature_color_or_artifact: Option<u8>,
+    /// "Blight N" in the cost (Dawnhand Dissident: 1, 2): N -1/-1 counters on a creature you control
+    /// (the source too), the player naming it with `Action::ActivateWith`.
+    pub blight: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1609,6 +1612,18 @@ pub struct ManaExt {
     /// "Protection from spells and from permanents that were cast this turn" (Emrakul, the World
     /// Anew), in `Game::protected_from`.
     pub protection_from_spells_and_cast_this_turn: bool,
+    /// With `CardDef::behold`: the subtype beheld when it isn't a Dragon (Lys Alana Dignitary:
+    /// "behold an Elf"). `None`: a Dragon.
+    pub behold_subtype: Option<&'static str>,
+    /// Its `mana` ability: "Activate only if there is a [subtype] card in your graveyard." (Lys
+    /// Alana Dignitary: an Elf)
+    pub mana_only_if_graveyard_subtype: Option<&'static str>,
+    /// "During your turn, you may cast creature spells from among cards you own exiled with this
+    /// creature by removing N counters from among creatures you control in addition to paying their
+    /// other costs." (Dawnhand Dissident: 3; `Game::exiled_with`, as `Effect::ExileCardWithSource`
+    /// records it): `Action::CastFromGraveyardAs(card, DISSIDENT_CAST)`, the counters picked as
+    /// Quilled Greatwurm's (`Pending::RemoveCounters`).
+    pub cast_exiled_creatures_removing_counters: u8,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
