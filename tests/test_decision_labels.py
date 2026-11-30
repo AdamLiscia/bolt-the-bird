@@ -69,6 +69,11 @@ def test_lane_d3_batch_5_decisions_read_as_their_moves():
     assert label({"kind": "TaintedPact"}, "Yes", 0) == "Put it into your hand"
     assert label({"kind": "TaintedPact"}, "No", 0) == "Exile the next card"
     assert label({"kind": "ProtectionColor"}, "Mode", 3) == "Protection from red"
+    assert label({"kind": "ProtectionColorOrColorless"}, "Mode", 0) == "Protection from white"
+    assert label({"kind": "ProtectionColorOrColorless"}, "Mode", 5) == "Protection from colorless"
+    assert label({"kind": "MayPayCopyAttachedElseToken", "cost": "{1}{G}"}, "No", 0) == (
+        "Don't pay (create a 1/1 Insect)"
+    )
     assert label({"kind": "ChooseCardType"}, "Mode", 3) == "It: protection from instants"
     assert pick({"kind": "ConniveDiscard", "left": 2}, "Plains") == "Discard (connive): Plains"
     vow = pick({"kind": "VowCreature", "caster": 0, "kept": [], "last": False}, "Llanowar Elves")

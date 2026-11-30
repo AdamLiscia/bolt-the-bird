@@ -160,6 +160,9 @@ pub struct Filter {
     pub with_another_aura: bool,
     /// Enchantment cards or permanents only (Heliod, the Radiant Dawn: "target enchantment card").
     pub enchantment_cards: bool,
+    /// Spells or abilities that target a permanent the filter's controller controls (Not of This
+    /// World).
+    pub targets_your_permanent: bool,
 }
 
 impl Filter {
@@ -234,6 +237,7 @@ impl Filter {
         basic_only: false,
         with_another_aura: false,
         enchantment_cards: false,
+        targets_your_permanent: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3622,6 +3626,32 @@ pub enum Effect {
     /// Forgotten Cellar: "you may cast spells from your graveyard this turn, and if a card would be
     /// put into your graveyard from anywhere this turn, exile it instead." (`Game::cellar_turn`)
     CastFromGraveyardAndExileInsteadThisTurn,
+    /// The creature in `slot` gains protection from colorless or from the color of your choice
+    /// until end of turn, as `Decision::ProtectionColorOrColorless` (Giver of Runes).
+    ProtectionChosenColorOrColorlessEot(u8),
+    /// "You may pay {cost} if this permanent is attached to a creature you control. If you do,
+    /// create a token that's a copy of that creature. If you didn't create a token this way, create
+    /// a `def` token." (Springheart Nantuko's landfall), as `Decision::MayPayCopyAttachedElseToken`.
+    MayPayCopyAttachedElseToken {
+        cost: crate::mana::ManaCost,
+        def: usize,
+    },
+    /// "Until end of turn, this creature gains `keywords` and gets +X/+X, where X is that spell's
+    /// mana value" (Skittering Cicada), the spell in the trigger's `extra`.
+    PumpSelfByExtraMv(Keywords),
+    /// The creature in `slot` has base power and toughness `power`/`toughness` until end of turn
+    /// (layer 7b) (Flayer of Loyalties: 10/10).
+    BasePtEot {
+        slot: u8,
+        power: i32,
+        toughness: i32,
+    },
+    /// Until end of turn, the creature in `slot` has the source's trigger number `trigger`, a
+    /// "Whenever this creature attacks" trigger, fired for it (Flayer of Loyalties: annihilator 2).
+    GrantAttackTrigger {
+        slot: u8,
+        trigger: usize,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3697,6 +3727,8 @@ pub enum SearchFor {
     ArtifactManaCostZeroOrOne,
     /// A colorless creature card (Sanctum of Ugin).
     ColorlessCreature,
+    /// A colorless creature card with mana value at least this (Conduit of Ruin: 7).
+    ColorlessCreatureMvAtLeast(u32),
     /// An artifact card (Inventors' Fair, Goblin Engineer, Reckless Handling).
     Artifact,
     /// A creature or land card (Archdruid's Charm).
@@ -4891,6 +4923,9 @@ pub enum When {
     /// "When you unlock this door" (a Room, CR 709.5): door 0 is the left half, 1 the right. It
     /// triggers when the Room enters with that door unlocked (that half was cast) too.
     UnlockThisDoor(u8),
+    /// "Colorless spells you cast from your hand with mana value N or greater have cascade" (Zhulodok,
+    /// Void Gorger: 7, two triggers for "cascade, cascade"); the spell in `extra`.
+    YouCastColorlessFromHandMvAtLeast(u32),
 }
 
 #[derive(Clone, Debug, PartialEq)]

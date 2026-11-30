@@ -394,6 +394,10 @@ pub struct Object {
     /// "Except it's an artifact in addition to its other types" on a token copy (Feldon of the
     /// Third Path), in `types_of`.
     pub also_artifact: bool,
+    /// Cast with bestow (CR 702.103b): an Aura enchantment spell, then an Aura attached to a
+    /// creature, and not a creature. Cleared when it's unattached (CR 702.103f) or changes zones
+    /// other than from the stack to the battlefield.
+    pub bestowed: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1856,6 +1860,16 @@ pub enum Decision {
     /// Kynaios and Tiro: `Pick` a land card in your hand to put onto the battlefield, or `No` to
     /// draw a card instead.
     LandFromHandElseDraw,
+    /// `Mode(c)`: `target` gains protection from color `c` (WUBRG), or from colorless with
+    /// `Mode(5)`, until end of turn (Giver of Runes).
+    ProtectionColorOrColorless { target: ObjId },
+    /// `Yes` pays `cost` and creates a token copy of `creature`; `No` creates a `def` token
+    /// (Springheart Nantuko).
+    MayPayCopyAttachedElseToken {
+        cost: ManaCost,
+        creature: ObjId,
+        def: usize,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2578,6 +2592,12 @@ pub struct Game {
     /// Creatures that entered the battlefield this turn and last turn: (controller, the creature,
     /// the turn) (Ephara: "another creature ... last turn"); older entries are dropped.
     pub creature_entries: Vec<(PlayerId, ObjId, u32)>,
+    /// Protection from colorless until end of turn: (permanent, its zone change count, the turn)
+    /// (Giver of Runes).
+    pub colorless_protection_grants: Vec<(ObjId, u32, u32)>,
+    /// "Whenever this creature attacks" granted until end of turn: (creature, zcc, card with the
+    /// trigger, its index, turn) (Flayer of Loyalties' annihilator 2).
+    pub granted_attack: Vec<(ObjId, u32, ObjId, usize, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2896,6 +2916,8 @@ impl Game {
             spent_sources: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
+            colorless_protection_grants: Vec::new(),
+            granted_attack: Vec::new(),
             hand_links: Vec::new(),
             hand_at_end_combat: Vec::new(),
             dream_marked: Vec::new(),
@@ -3291,6 +3313,7 @@ impl Game {
             from_exile: false,
             playable_cast_only: false,
             also_artifact: false,
+            bestowed: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -3379,6 +3402,11 @@ impl Game {
             t.legendary = false;
         }
         t.artifact |= o.also_artifact; // Feldon of the Third Path's copies
+        if o.bestowed {
+            // CR 702.103b: an Aura enchantment, not a creature.
+            t.creature = false;
+            t.enchantment = true;
+        }
         if let Some((colors, n)) = self.def_of(id).creature_unless_devotion {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
                 t.creature = false; // the Theros gods
@@ -3909,6 +3937,15 @@ impl Game {
             "Aura",
         ];
         let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
+        if self.obj(id).bestowed {
+            // CR 702.103b: the Aura subtype, and no creature types.
+            if s == "Aura" {
+                return true;
+            }
+            if creature_type {
+                return false;
+            }
+        }
         if creature_type {
             if let Some(only) = self.attached_creature_type(id) {
                 return s == only; // Noggle the Mind: "loses all other creature types"
@@ -4372,8 +4409,19 @@ impl Game {
         if self.attached_type_protected(id, source) {
             return true; // Unquestioned Authority: protection from creatures
         }
+        if self.colors_of(source).iter().all(|c| !c) && self.colorless_protected(id) {
+            return true; // Giver of Runes: protection from colorless (CR 105.2c)
+        }
         let p = self.protection(id);
         self.colors_of(source).iter().zip(p).any(|(c, pr)| *c && pr)
+    }
+
+    /// Whether `id` has protection from colorless this turn (`Game::colorless_protection_grants`).
+    pub fn colorless_protected(&self, id: ObjId) -> bool {
+        let zcc = self.obj(id).zcc;
+        self.colorless_protection_grants
+            .iter()
+            .any(|g| g.0 == id && g.1 == zcc && g.2 == self.turn)
     }
 
     /// Whether a card-type protection grant on `id` this turn (`Game::type_protection_grants`)
@@ -6799,6 +6847,11 @@ impl Game {
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
         self.zone_triggers(id, from, to, last_controller);
+        // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
+        // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
+        if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
+            self.obj_mut(id).bestowed = false;
+        }
     }
 
     /// CR 603.6a, 603.6c, 603.10a: enters and dies triggers.
@@ -8234,7 +8287,11 @@ impl Game {
                 // a Dragon too.)
                 let reduces = matches!(
                     self.def_of(c.item.source).reduction,
-                    Some(Reduction::IfTargetsTapped(_) | Reduction::MoreIfTargetsSubtype(..))
+                    Some(
+                        Reduction::IfTargetsTapped(_)
+                            | Reduction::MoreIfTargetsSubtype(..)
+                            | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
+                    )
                 );
                 if c.cast && reduces && c.item.targets.is_empty() {
                     let it = &c.item;
@@ -8620,6 +8677,18 @@ impl Game {
                     return false;
                 }
             }
+        }
+        if f.targets_your_permanent {
+            let Some(n) = self.targeted_item(id) else {
+                return false;
+            };
+            return self.items[n].targets.iter().any(|t| match *t {
+                Chosen::Player(_) => false,
+                Chosen::Object(x, z) => {
+                    let o = self.obj(x);
+                    o.zone == Zone::Battlefield && o.zcc == z && o.controller == controller
+                }
+            });
         }
         if f.targets_you_or_your_creature {
             let Some(n) = self.targeted_item(id) else {
@@ -9154,8 +9223,14 @@ impl Game {
             let flash_sd = self
                 .permanents(p)
                 .any(|x| self.def_of(x).flash_sorceries_and_dragons);
+            // Skittering Cicada: colorless spells as though they had flash.
+            let colorless_flash = !def.colors.iter().any(|&k| k)
+                && self
+                    .permanents(p)
+                    .any(|x| self.def_of(x).mana_ext.colorless_spells_flash && !self.lost_abilities(x));
             let normal_timing = sorcery_timing
                 || flash_all
+                || colorless_flash
                 || def.types.instant
                 || def.keywords.has(Keywords::FLASH)
                 || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
@@ -10153,6 +10228,29 @@ impl Game {
                 .filter(|&x| self.types_of(x).artifact)
                 .count()
                 .min(255) as u8,
+            Some(Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(power, n)) => {
+                let big = match targets.first() {
+                    Some(&Chosen::Object(x, _)) => self.targeted_item(x).is_some_and(|i| {
+                        self.items[i].targets.iter().any(|t| match *t {
+                            Chosen::Object(y, z) => {
+                                let o = self.obj(y);
+                                o.zone == Zone::Battlefield
+                                    && o.zcc == z
+                                    && o.controller == p
+                                    && self.types_of(y).creature
+                                    && self.power(y) >= *power
+                            }
+                            Chosen::Player(_) => false,
+                        })
+                    }),
+                    _ => false,
+                };
+                if big {
+                    *n
+                } else {
+                    0
+                }
+            }
             Some(Reduction::IfTargetsTapped(n)) => match targets.first() {
                 Some(&Chosen::Object(x, _)) if self.obj(x).tapped && self.types_of(x).creature => *n,
                 _ => 0,
@@ -10507,8 +10605,11 @@ impl Game {
         if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced {
             return true;
         }
-        if let Some(Reduction::IfTargetsTapped(_) | Reduction::MoreIfTargetsSubtype(..)) =
-            self.def_of(c).reduction
+        if let Some(
+            Reduction::IfTargetsTapped(_)
+            | Reduction::MoreIfTargetsSubtype(..)
+            | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
+        ) = self.def_of(c).reduction
         {
             let f = self
                 .def_of(c)
@@ -11836,6 +11937,7 @@ impl Game {
                         PayFor::Ability(id),
                     )
                     || (!a.sacrifice_mv_x
+                        && !a.x_from_victim_mana_value // Kozilek: checked per discard below
                         && (a.mana.x == 0 || a.tap_x_untapped_tokens || a.ability.targets_exactly_x)
                         && !self.trigger_can_target(
                             &StackItem {
@@ -11974,6 +12076,17 @@ impl Game {
                             .hand
                             .iter()
                             .copied()
+                            .filter(|&c| {
+                                // Kozilek: only a discard whose mana value has a target.
+                                !a.x_from_victim_mana_value || {
+                                    let item = StackItem {
+                                        kind: StackKind::Activated(n),
+                                        x: self.def_of(c).cost.mana_value().min(255) as u8,
+                                        ..Game::casting(id, p)
+                                    };
+                                    self.trigger_can_target(&item, &a.ability)
+                                }
+                            })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if a.sacrifice_two_others {
@@ -12240,6 +12353,9 @@ impl Game {
         }
         if self.activated_of(id, n).victim_in_extra {
             item.extra = victim; // Birthing Pod: the sacrificed creature's mana value
+        }
+        if let (true, Some(v)) = (self.activated_of(id, n).x_from_victim_mana_value, victim) {
+            item.x = self.def_of(v).cost.mana_value().min(255) as u8; // Kozilek: "with mana value X"
         }
         if self.is_mana_ability(id, n) {
             self.pay_activation(p, id, n, victim, 0);
@@ -13761,8 +13877,10 @@ impl Game {
             let able: Vec<ObjId> = free.iter().copied().filter(|&b| self.can_block(b, a)).collect();
             // CR 702.111b: menace needs two or more blockers. Only offer the first block if a second
             // blocker is available.
-            let menace_first = self.keywords(a).has(Keywords::MENACE) && !combat.is_blocked(a);
-            if menace_first && (able.len() < 2 || arbiter) {
+            // Pathrazer of Ulamog: N or more.
+            let min = self.min_blockers(a);
+            let menace_first = min > 1 && !combat.is_blocked(a);
+            if menace_first && (able.len() < min || arbiter) {
                 continue;
             }
             v.extend(able.into_iter().map(|b| Action::Block {
@@ -13801,14 +13919,14 @@ impl Game {
                     return false;
                 }
                 // CR 702.111b: a first block on a menace attacker needs a second blocker available.
-                let menace_first =
-                    self.keywords(attacker).has(Keywords::MENACE) && !combat.is_blocked(attacker);
+                let min = self.min_blockers(attacker);
+                let menace_first = min > 1 && !combat.is_blocked(attacker);
                 !menace_first
                     || self
                         .creatures(p)
                         .filter(|&b| b != blocker && free(b) && self.can_block(b, attacker))
                         .count()
-                        >= 1
+                        >= min - 1
             }
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
@@ -13818,11 +13936,27 @@ impl Game {
         }
     }
 
+    /// The fewest creatures that can block `a`: 2 with menace (CR 702.111b), N for "can't be
+    /// blocked except by N or more creatures" (`ManaExt::min_blockers`), else 1.
+    fn min_blockers(&self, a: ObjId) -> usize {
+        let menace = if self.keywords(a).has(Keywords::MENACE) {
+            2
+        } else {
+            1
+        };
+        let own = if self.lost_abilities(a) {
+            0
+        } else {
+            self.def_of(a).mana_ext.min_blockers as usize
+        };
+        menace.max(own)
+    }
+
     fn blocks_are_legal(&self, combat: &Combat) -> bool {
-        let menace_ok = combat
-            .attackers
-            .iter()
-            .all(|&a| !self.keywords(a).has(Keywords::MENACE) || combat.blockers_of(a).count() != 1);
+        let menace_ok = combat.attackers.iter().all(|&a| {
+            let n = combat.blockers_of(a).count();
+            n == 0 || n >= self.min_blockers(a)
+        });
         // "Must be blocked if able" (Anzrag): some untapped creature that could block it does.
         let turn = self.turn;
         let lure_ok = combat.attackers.iter().all(|&a| {
@@ -14319,6 +14453,16 @@ impl Game {
                             x: 0,
                             division: Vec::new(),
                             source_zcc: None,
+                        });
+                    }
+                }
+                let zcc_now = self.obj(c).zcc;
+                for (g, z, src, n, t) in self.granted_attack.clone() {
+                    if g == c && z == zcc_now && t == turn {
+                        self.triggered.push(StackItem {
+                            kind: StackKind::Trigger(n),
+                            extra: Some(c),
+                            ..Game::casting(src, self.active)
                         });
                     }
                 }
@@ -15075,6 +15219,9 @@ impl Game {
         }
         let any_graveyard = !mode.flashback && self.casts_from_any_graveyard(p, card); // The Great Work
         self.move_to(card, Zone::Stack);
+        if mode.alt && self.def_of(card).mana_ext.bestow {
+            self.obj_mut(card).bestowed = true; // CR 702.103b
+        }
         if any_graveyard {
             self.any_graveyard_casts.push((card, self.obj(card).zcc));
         }
@@ -15598,6 +15745,9 @@ impl Game {
                     When::YouCastNoncreatureMvAtLeast(k) => noncreature && spell_mv >= k,
                     When::YouCastColor(k) => colors.get(k).copied().unwrap_or(false),
                     When::YouCastColorlessMvAtLeast(k) => !colors.iter().any(|&c| c) && spell_mv >= k,
+                    When::YouCastColorlessFromHandMvAtLeast(k) => {
+                        !colors.iter().any(|&c| c) && spell_mv >= k && self.obj(card).from_hand
+                    }
                     _ => false,
                 };
                 if hit {
@@ -16515,9 +16665,21 @@ impl Game {
             self.continue_resolving();
             return;
         }
-        let legal: Vec<bool> = (0..item.targets.len())
+        let mut item = item;
+        let mut legal: Vec<bool> = (0..item.targets.len())
             .map(|i| self.still_legal(&item, i))
             .collect();
+        if item.kind == StackKind::Spell
+            && self.obj(source).bestowed
+            && !legal.is_empty()
+            && !legal.iter().any(|&b| b)
+        {
+            // CR 702.103e: a bestowed Aura spell with an illegal target isn't countered; it
+            // resolves as an enchantment creature spell.
+            self.obj_mut(source).bestowed = false;
+            item.targets.clear();
+            legal.clear();
+        }
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed =
@@ -16631,6 +16793,12 @@ impl Game {
                 }
                 if r.item.alt && self.defs[self.obj(source).def].warp.is_some() {
                     self.obj_mut(source).warped = true;
+                }
+                // Bestow (CR 702.103b): it enters attached to its target.
+                if self.obj(source).bestowed {
+                    if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
+                        self.obj_mut(source).attached_to = Some((t, z));
+                    }
                 }
                 self.obj_mut(source).was_cast = true;
                 // Dash: haste, and back to its owner's hand at the beginning of the next end step.
@@ -17192,6 +17360,9 @@ impl Game {
                             && c.generic <= 1
                     }
                     SearchFor::ColorlessCreature => d.types.creature && !d.colors.iter().any(|&c| c),
+                    SearchFor::ColorlessCreatureMvAtLeast(mv) => {
+                        d.types.creature && !d.colors.iter().any(|&c| c) && d.cost.mana_value() >= mv
+                    }
                     SearchFor::EnchantmentMvAtMost(mv) => d.types.enchantment && d.cost.mana_value() <= mv,
                     SearchFor::BasicLandOrGate => {
                         (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Gate")
@@ -17372,6 +17543,14 @@ impl Game {
                 v
             }
             Decision::SplitPiles { .. } | Decision::ChoosePile { .. } => vec![Action::Yes, Action::No],
+            Decision::MayPayCopyAttachedElseToken { cost, .. } => {
+                let mut v = Vec::new();
+                if self.can_pay(p, cost, None) {
+                    v.push(Action::Yes);
+                }
+                v.push(Action::No);
+                v
+            }
             Decision::MayPay { cost } | Decision::PayOrLoseGame { cost } => {
                 let mut v = Vec::new();
                 if self.can_pay(p, cost, None) {
@@ -18421,6 +18600,7 @@ impl Game {
             }
             Decision::TaintedPact { .. } => vec![Action::Yes, Action::No],
             Decision::ProtectionColor { .. } => (0..5).map(Action::Mode).collect(),
+            Decision::ProtectionColorOrColorless { .. } => (0..6).map(Action::Mode).collect(),
             Decision::ProtectionCardType { .. } => (0..7).map(Action::Mode).collect(),
             Decision::ChooseCardType { .. } => (0..7).map(Action::Mode).collect(),
             Decision::ConniveDiscard { .. } => hand.iter().copied().map(Action::Pick).collect(),
@@ -19300,6 +19480,15 @@ impl Game {
                 self.demonic_consultation(p, name);
             }
             (Decision::MayPay { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
+            (Decision::MayPayCopyAttachedElseToken { cost, creature, def }, Action::Yes) => {
+                self.pay_mana(p, &cost, None);
+                // "If you didn't create a token this way": the creature may be gone by now.
+                self.token_copy_of_slot(p, creature, None, false);
+                if self.last_created.is_empty() {
+                    self.create_token(p, def);
+                }
+            }
+            (Decision::MayPayCopyAttachedElseToken { def, .. }, Action::No) => self.create_token(p, def),
             (Decision::PayXDamage { source, target, .. }, Action::Amount(x)) => {
                 if x > 0 {
                     let cost = ManaCost {
@@ -20826,7 +21015,15 @@ impl Game {
                     self.grant_type_protection(target, 1 << (t % 7));
                 }
             }
-            (Decision::ProtectionColor { target }, Action::Mode(c)) => {
+            (Decision::ProtectionColorOrColorless { target }, Action::Mode(5)) => {
+                let (zcc, turn) = (self.obj(target).zcc, self.turn);
+                self.colorless_protection_grants.retain(|g| g.2 == turn);
+                self.colorless_protection_grants.push((target, zcc, turn));
+            }
+            (
+                Decision::ProtectionColor { target } | Decision::ProtectionColorOrColorless { target },
+                Action::Mode(c),
+            ) => {
                 let mut colors = [false; 5];
                 colors[c as usize % 5] = true;
                 let (zcc, turn) = (self.obj(target).zcc, self.turn);
@@ -29563,6 +29760,79 @@ impl Game {
                     self.ask(item.controller, Decision::ProtectionColor { target: t });
                 }
             }
+            Effect::BasePtEot {
+                slot,
+                power,
+                toughness,
+            } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let change = TypeChange {
+                            turn: self.turn,
+                            base_pt: Some((power, toughness)),
+                            ..TypeChange::default()
+                        };
+                        self.add_type_change(id, change);
+                    }
+                }
+            }
+            Effect::GrantAttackTrigger { slot, trigger } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    let entry = (id, self.obj(id).zcc, src, trigger, self.turn);
+                    self.granted_attack.push(entry);
+                }
+            }
+            Effect::PumpSelfByExtraMv(keywords) => {
+                if let (Some(spell), true) = (item.extra, self.obj(src).zone == Zone::Battlefield) {
+                    let x = self
+                        .items
+                        .iter()
+                        .rfind(|i| i.source == spell && i.kind == StackKind::Spell)
+                        .map_or(0, |i| i.x as u32);
+                    let cost = self.stack_mana_cost(spell);
+                    let mv = (cost.mana_value() + cost.x as u32 * x) as i32;
+                    let zcc = self.obj(src).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: src,
+                        zcc,
+                        power: mv,
+                        toughness: mv,
+                        keywords,
+                        dies: None,
+                    });
+                }
+            }
+            Effect::MayPayCopyAttachedElseToken { cost, def } => {
+                let p = item.controller;
+                let o = self.obj(src);
+                let creature = o
+                    .attached_to
+                    .filter(|_| o.zone == Zone::Battlefield)
+                    .filter(|&(c, z)| {
+                        let t = self.obj(c);
+                        t.zone == Zone::Battlefield
+                            && t.zcc == z
+                            && t.controller == p
+                            && self.types_of(c).creature
+                    })
+                    .map(|(c, _)| c);
+                match creature {
+                    Some(creature) => {
+                        self.ask(p, Decision::MayPayCopyAttachedElseToken { cost, creature, def })
+                    }
+                    None => self.create_token(p, def),
+                }
+            }
+            Effect::ProtectionChosenColorOrColorlessEot(n) => {
+                if let Some(t) =
+                    Game::slot_object(item, legal, n).filter(|&t| self.obj(t).zone == Zone::Battlefield)
+                {
+                    self.ask(
+                        item.controller,
+                        Decision::ProtectionColorOrColorless { target: t },
+                    );
+                }
+            }
             Effect::ProtectionFromCardTypeEot { slot, kind } => {
                 let target = match slot {
                     Some(n) => Game::slot_object(item, legal, n),
@@ -32483,6 +32753,10 @@ impl Game {
                             TriggerDoubler::EquippedCreature => {
                                 self.obj(d).attached_to.is_some_and(|(a, _)| a == s || s == d)
                             }
+                            TriggerDoubler::ColorlessSpellOrOtherColorlessPermanent => {
+                                let zone = self.obj(s).zone;
+                                !self.colors_of(s).iter().any(|&c| c) && (zone == Zone::Stack || s != d)
+                            }
                         }
                 })
                 .count();
@@ -32761,6 +33035,7 @@ impl Game {
         self.dies_under_control.clear();
         self.granted_combat_damage.clear();
         self.granted_tapped.clear();
+        self.granted_attack.clear();
         self.delayed_on_next_attack.clear();
         self.extra_combats.clear();
         self.extra_combat_resume = None;
@@ -34553,7 +34828,9 @@ impl Game {
                         if self.def_of(id).aura || self.def_of(id).reanimating_aura {
                             dies.push(id);
                         } else {
+                            // CR 702.103f: an unattached bestowed Aura becomes a creature again.
                             self.obj_mut(id).attached_to = None;
+                            self.obj_mut(id).bestowed = false;
                         }
                     }
                 }

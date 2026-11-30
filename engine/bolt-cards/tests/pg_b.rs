@@ -5294,3 +5294,552 @@ fn oath_of_teferi_lets_a_planeswalker_activate_twice_a_turn() {
         }
     }
 }
+
+// ---- Giver of Runes (Bruna) ----
+
+#[test]
+fn giver_of_runes_gives_another_creature_protection_from_colorless() {
+    let mut g = table();
+    let giver = put(&mut g, 0, "Giver of Runes");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let myr = put(&mut g, 1, "Palladium Myr");
+    let elf = put(&mut g, 1, "Elvish Mystic");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Activate(giver, 0));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(obj(ghoul))));
+    assert!(
+        !legal.contains(&Action::Target(obj(giver))),
+        "another target creature"
+    );
+    act(&mut g, Action::Target(obj(ghoul)));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    // The player chooses: the five colors or colorless (Mode 5).
+    let legal = g.legal_actions();
+    assert!((0..6).all(|m| legal.contains(&Action::Mode(m))));
+    act(&mut g, Action::Mode(5));
+    assert!(g.colorless_protected(ghoul));
+    assert_eq!(g.protection(ghoul), [false; 5], "no color");
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(ghoul));
+    act(&mut g, Action::FinishAttacks);
+    while g.pending != Pending::DeclareBlockers(1) {
+        act(&mut g, Action::PassPriority);
+    }
+    // CR 702.16: a creature with protection from colorless can't be blocked by colorless creatures.
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::Block {
+        blocker: myr,
+        attacker: ghoul
+    }));
+    assert!(legal.contains(&Action::Block {
+        blocker: elf,
+        attacker: ghoul
+    }));
+}
+
+#[test]
+fn giver_of_runes_can_choose_a_color() {
+    let mut g = table();
+    let giver = put(&mut g, 0, "Giver of Runes");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Activate(giver, 0));
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[Action::Mode(2)]);
+    assert!(g.protection(ghoul)[2], "protection from black");
+    assert!(!g.colorless_protected(ghoul));
+}
+
+// ---- Springheart Nantuko: bestow (CR 702.103) ----
+
+#[test]
+fn springheart_nantuko_bestowed_is_an_aura_that_copies_its_creature_on_landfall() {
+    let mut g = table();
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let sn = hand(&mut g, 0, "Springheart Nantuko");
+    let before = g.power(ghoul);
+    // Bestow is the player's choice: a separate cast action next to the creature cast.
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(sn)));
+    assert!(legal.contains(&Action::CastAlternative(sn)));
+    act(&mut g, Action::CastAlternative(sn));
+    assert_eq!(g.pending, Pending::ChooseTarget(0));
+    act(&mut g, Action::Target(obj(ghoul)));
+    // CR 702.103b: on the stack it's an Aura enchantment spell, not a creature spell.
+    assert!(!g.types_of(sn).creature && g.types_of(sn).enchantment);
+    assert!(g.has_subtype(sn, "Aura") && !g.has_subtype(sn, "Insect"));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(sn).zone, Zone::Battlefield);
+    assert_eq!(g.obj(sn).attached_to.map(|a| a.0), Some(ghoul));
+    assert!(!g.types_of(sn).creature, "an Aura while attached");
+    assert_eq!(g.power(ghoul), before + 1, "enchanted creature gets +1/+1");
+    let forest = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Yes) && legal.contains(&Action::No));
+    act(&mut g, Action::Yes);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        tokens(&g, 0, "Hungry Ghoul").len(),
+        1,
+        "a token copy of the enchanted creature"
+    );
+    assert!(
+        tokens(&g, 0, "Insect").is_empty(),
+        "a token was created, so no Insect"
+    );
+}
+
+#[test]
+fn springheart_nantuko_declined_makes_an_insect_and_becomes_a_creature_when_unattached() {
+    let mut g = table();
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let sn = hand(&mut g, 0, "Springheart Nantuko");
+    act(&mut g, Action::CastAlternative(sn));
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[]);
+    let forest = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!(tokens(&g, 0, "Insect").len(), 1);
+    assert!(tokens(&g, 0, "Hungry Ghoul").is_empty());
+    // CR 702.103f: the enchanted creature leaves; the Aura stays as an enchantment creature.
+    g.move_card(ghoul, Zone::Graveyard);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.obj(sn).zone, Zone::Battlefield);
+    assert!(g.obj(sn).attached_to.is_none());
+    assert!(g.types_of(sn).creature && g.types_of(sn).enchantment);
+    assert!(g.has_subtype(sn, "Insect"));
+    assert_eq!(g.power(sn), 1);
+}
+
+#[test]
+fn springheart_nantuko_with_an_illegal_bestow_target_resolves_as_a_creature() {
+    let mut g = table();
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let sn = hand(&mut g, 0, "Springheart Nantuko");
+    act(&mut g, Action::CastAlternative(sn));
+    act(&mut g, Action::Target(obj(ghoul)));
+    g.move_card(ghoul, Zone::Graveyard);
+    resolve_all(&mut g, &[]);
+    // CR 702.103e: not countered; it enters as an enchantment creature.
+    assert_eq!(g.obj(sn).zone, Zone::Battlefield);
+    assert!(g.types_of(sn).creature);
+    assert!(g.obj(sn).attached_to.is_none());
+}
+
+#[test]
+fn springheart_nantuko_cast_as_a_creature_makes_an_insect_without_asking() {
+    let mut g = table();
+    let sn = hand(&mut g, 0, "Springheart Nantuko");
+    act(&mut g, Action::Cast(sn));
+    resolve_all(&mut g, &[]);
+    assert!(g.types_of(sn).creature);
+    let forest = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Insect").len(), 1);
+}
+
+// ---- Zhulodok, Void Gorger (Adam) ----
+
+/// A card on top of player `p`'s library.
+fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+/// Resolves the stack: free casts are cast (`cast_free`) or passed; decisions take their first
+/// answer, except `Yes` when offered.
+fn drive(g: &mut Game, cast_free: bool) {
+    for _ in 0..400 {
+        if g.items.is_empty()
+            && !matches!(
+                g.pending,
+                Pending::Decide(_) | Pending::ChooseTarget(_) | Pending::FreeCast(_)
+            )
+        {
+            return;
+        }
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::FreeCast(_) if cast_free => *legal
+                .iter()
+                .find(|a| matches!(a, Action::Cast(_)))
+                .unwrap_or(&Action::PassPriority),
+            Pending::FreeCast(_) => Action::PassPriority,
+            Pending::Decide(_) if legal.contains(&Action::Yes) => Action::Yes,
+            Pending::Decide(_) | Pending::ChooseTarget(_) => legal[0],
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+    panic!("the stack didn't settle");
+}
+
+fn on_field(g: &Game, p: usize, name: &str) -> usize {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).count()
+}
+
+#[test]
+fn zhulodok_gives_a_big_colorless_spell_from_hand_cascade_twice() {
+    let mut g = table();
+    put(&mut g, 0, "Zhulodok, Void Gorger");
+    on_top(&mut g, 0, "Hungry Ghoul");
+    on_top(&mut g, 0, "Elvish Mystic");
+    let pr = hand(&mut g, 0, "Pathrazer of Ulamog");
+    act(&mut g, Action::Cast(pr));
+    // CR 702.85a: each cascade's cast is the player's choice, offered in a free-cast window.
+    let mut windows = 0;
+    for _ in 0..200 {
+        if g.items.is_empty() && !matches!(g.pending, Pending::FreeCast(_) | Pending::Decide(_)) {
+            break;
+        }
+        if let Pending::FreeCast(0) = g.pending {
+            windows += 1;
+            let legal = g.legal_actions();
+            assert!(legal.contains(&Action::PassPriority), "the player may decline");
+            let c = *legal
+                .iter()
+                .find(|a| matches!(a, Action::Cast(_)))
+                .expect("a free cast");
+            act(&mut g, c);
+            continue;
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(windows, 2, "cascade, cascade");
+    assert_eq!(on_field(&g, 0, "Hungry Ghoul"), 1);
+    assert_eq!(on_field(&g, 0, "Elvish Mystic"), 1);
+    assert_eq!(g.obj(pr).zone, Zone::Battlefield);
+}
+
+#[test]
+fn zhulodok_does_not_cascade_small_or_colored_spells() {
+    let mut g = table();
+    put(&mut g, 0, "Zhulodok, Void Gorger");
+    on_top(&mut g, 0, "Elvish Mystic");
+    let myr = hand(&mut g, 0, "Palladium Myr");
+    act(&mut g, Action::Cast(myr));
+    drive(&mut g, true);
+    assert_eq!(on_field(&g, 0, "Elvish Mystic"), 0, "mana value 3: no cascade");
+}
+
+#[test]
+fn echoes_of_eternity_copies_colorless_spells_and_doubles_colorless_triggers() {
+    let mut g = table();
+    put(&mut g, 0, "Echoes of Eternity");
+    let cicada = put(&mut g, 0, "Skittering Cicada");
+    let myr = hand(&mut g, 0, "Palladium Myr");
+    act(&mut g, Action::Cast(myr));
+    drive(&mut g, true);
+    assert_eq!(tokens(&g, 0, "Palladium Myr").len(), 1, "the copy became a token");
+    // Cicada's trigger (a colorless permanent's) triggered twice: +3/+3 each.
+    assert_eq!(g.power(cicada), 2 + 6);
+    assert!(g.keywords(cicada).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn skittering_cicada_lets_colorless_spells_be_cast_at_instant_speed() {
+    let mut g = table();
+    let myr = hand(&mut g, 0, "Palladium Myr");
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul");
+    put(&mut g, 0, "Skittering Cicada");
+    g.start_turn(4, 1); // the opponent's turn
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::Cast(myr)),
+        "colorless: as though it had flash"
+    );
+    assert!(
+        !legal.contains(&Action::Cast(ghoul)),
+        "a black creature still waits"
+    );
+}
+
+#[test]
+fn conduit_of_ruin_puts_a_big_colorless_creature_on_top_and_discounts_the_first_creature() {
+    let mut g = table();
+    let pr = g.add_card(0, cid("Pathrazer of Ulamog"), Zone::Library);
+    g.players[0].library.rotate_right(1); // the bottom
+    let conduit = hand(&mut g, 0, "Conduit of Ruin");
+    act(&mut g, Action::Cast(conduit));
+    // "You may search": the player answers May, then picks the card.
+    let mut picked = false;
+    for _ in 0..50 {
+        if g.items.is_empty() && !matches!(g.pending, Pending::Decide(_)) {
+            break;
+        }
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::Pick(pr)) {
+            picked = true;
+            Action::Pick(pr)
+        } else if legal.contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert!(picked, "Pathrazer was offered");
+    assert_eq!(g.players[0].library.last(), Some(&pr), "on top");
+    // The first creature spell each turn costs {2} less.
+    let mut g = game(&["Plains"]);
+    put(&mut g, 0, "Conduit of Ruin");
+    let myr = hand(&mut g, 0, "Palladium Myr");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(myr)),
+        "{{3}} - {{2}} = {{1}}"
+    );
+}
+
+#[test]
+fn kozilek_draws_to_seven_and_counters_with_a_discard_of_equal_mana_value() {
+    let mut g = table();
+    for _ in 0..2 {
+        put(&mut g, 0, "Wastes"); // {C}{C}
+    }
+    for c in g.players[0].hand.clone() {
+        g.move_card(c, Zone::Graveyard);
+    }
+    let koz = hand(&mut g, 0, "Kozilek, the Great Distortion");
+    act(&mut g, Action::Cast(koz));
+    drive(&mut g, false);
+    assert_eq!(g.obj(koz).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].hand.len(), 7, "drew the difference");
+    let mystic = hand(&mut g, 0, "Elvish Mystic");
+    let one = hand(&mut g, 0, "Elvish Mystic");
+    let two = hand(&mut g, 0, "Hungry Ghoul");
+    act(&mut g, Action::Cast(mystic));
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::ActivateWith(koz, 0, one)),
+        "mana value 1 discards"
+    );
+    assert!(
+        !legal.contains(&Action::ActivateWith(koz, 0, two)),
+        "no spell with mana value 2"
+    );
+    act(&mut g, Action::ActivateWith(koz, 0, one));
+    act(&mut g, Action::Target(obj(mystic)));
+    assert_eq!(g.obj(one).zone, Zone::Graveyard, "discarded as the cost");
+    drive(&mut g, false);
+    assert_eq!(g.obj(mystic).zone, Zone::Graveyard, "countered");
+}
+
+#[test]
+fn it_that_heralds_the_end_discounts_big_colorless_spells_and_pumps_other_colorless_creatures() {
+    let mut g = game(&["Plains"; 10]);
+    let it = put(&mut g, 0, "It That Heralds the End");
+    let myr = put(&mut g, 0, "Palladium Myr");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    assert_eq!(g.power(myr), 3);
+    assert_eq!(g.power(it), 2, "other");
+    assert_eq!(g.power(ghoul), 2, "colorless only");
+    // {11} - {1} = {10}, with ten Plains.
+    let mut g = game(&["Plains"; 10]);
+    put(&mut g, 0, "It That Heralds the End");
+    let pr = hand(&mut g, 0, "Pathrazer of Ulamog");
+    assert!(g.legal_actions().contains(&Action::Cast(pr)));
+}
+
+#[test]
+fn not_of_this_world_counters_what_targets_your_permanent_free_for_a_big_creature() {
+    let mut g = game(&[]);
+    let giver = put(&mut g, 0, "Giver of Runes");
+    let giver2 = put(&mut g, 0, "Giver of Runes");
+    let pr = put(&mut g, 0, "Pathrazer of Ulamog");
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let notw = hand(&mut g, 0, "Not of This World");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Activate(giver, 0));
+    act(&mut g, Action::Target(obj(ghoul)));
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(notw)),
+        "{{7}} with no lands: power 2"
+    );
+    drive(&mut g, false);
+    act(&mut g, Action::Activate(giver2, 0));
+    act(&mut g, Action::Target(obj(pr)));
+    assert!(
+        g.legal_actions().contains(&Action::Cast(notw)),
+        "{{7}} less: power 9"
+    );
+    act(&mut g, Action::Cast(notw));
+    act(&mut g, Action::Target(obj(giver2)));
+    drive(&mut g, false);
+    assert_eq!(g.obj(notw).zone, Zone::Graveyard);
+    assert!(
+        !g.colorless_protected(pr) && g.protection(pr) == [false; 5],
+        "the ability was countered"
+    );
+}
+
+#[test]
+fn flayer_of_loyalties_steals_a_creature_as_a_hasty_10_10_with_annihilator() {
+    let mut g = table();
+    let theirs = put(&mut g, 1, "Hungry Ghoul");
+    for _ in 0..3 {
+        put(&mut g, 1, "Elvish Mystic");
+    }
+    for _ in 0..2 {
+        put(&mut g, 0, "Wastes"); // {C}{C}
+    }
+    let flayer = hand(&mut g, 0, "Flayer of Loyalties");
+    act(&mut g, Action::Cast(flayer));
+    assert!(matches!(g.pending, Pending::ChooseTarget(0)) || !g.items.is_empty());
+    for _ in 0..50 {
+        if g.items.is_empty() && !matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+            break;
+        }
+        let a = if g.pending == Pending::ChooseTarget(0) {
+            Action::Target(obj(theirs))
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(theirs).controller, 0);
+    assert!(!g.obj(theirs).tapped);
+    assert_eq!((g.power(theirs), g.toughness(theirs)), (10, 10));
+    let k = g.keywords(theirs);
+    assert!(k.has(Keywords::TRAMPLE) && k.has(Keywords::HASTE));
+    let before = g.permanents(1).count();
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(theirs));
+    act(&mut g, Action::FinishAttacks);
+    for _ in 0..50 {
+        if g.items.is_empty() && !matches!(g.pending, Pending::Decide(_)) && g.permanents(1).count() < before
+        {
+            break;
+        }
+        let legal = g.legal_actions();
+        let a = if matches!(g.pending, Pending::Decide(_)) {
+            legal[0]
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.permanents(1).count(), before - 2, "annihilator 2");
+}
+
+#[test]
+fn pathrazer_of_ulamog_needs_three_blockers() {
+    let mut g = table();
+    let pr = put(&mut g, 0, "Pathrazer of Ulamog");
+    let a = put(&mut g, 1, "Hungry Ghoul");
+    let b = put(&mut g, 1, "Hungry Ghoul");
+    attack(&mut g, &[pr]);
+    for _ in 0..50 {
+        if g.pending == Pending::DeclareBlockers(1) {
+            break;
+        }
+        let legal = g.legal_actions();
+        let x = if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            legal[0]
+        };
+        act(&mut g, x);
+    }
+    // Annihilator 3 may have taken them; check with the blockers that are left.
+    let left: Vec<ObjId> = [a, b]
+        .into_iter()
+        .filter(|&c| g.obj(c).zone == Zone::Battlefield)
+        .collect();
+    let legal = g.legal_actions();
+    for c in left {
+        assert!(
+            !legal.contains(&Action::Block {
+                blocker: c,
+                attacker: pr
+            }),
+            "two can't block it"
+        );
+    }
+    // Three can.
+    let mut g = table();
+    let pr = put(&mut g, 0, "Pathrazer of Ulamog");
+    let three: Vec<ObjId> = (0..3).map(|_| put(&mut g, 1, "Hungry Ghoul")).collect();
+    g.start_turn(5, 0);
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    // Annihilator is tested on Flayer; here the opponent has spare lands to sacrifice.
+    act(&mut g, Action::Attack(pr));
+    act(&mut g, Action::FinishAttacks);
+    for _ in 0..80 {
+        if g.pending == Pending::DeclareBlockers(1) {
+            break;
+        }
+        let legal = g.legal_actions();
+        // The opponent sacrifices lands, not the Ghouls.
+        let x = if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            *legal
+                .iter()
+                .find(|a| !matches!(a, Action::Pick(c) if three.contains(c)))
+                .unwrap_or(&legal[0])
+        };
+        act(&mut g, x);
+    }
+    assert!(three.iter().all(|&c| g.obj(c).zone == Zone::Battlefield));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Block {
+        blocker: three[0],
+        attacker: pr
+    }));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: three[0],
+            attacker: pr,
+        },
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::FinishBlocks),
+        "one blocker isn't enough"
+    );
+    act(
+        &mut g,
+        Action::Block {
+            blocker: three[1],
+            attacker: pr,
+        },
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::FinishBlocks),
+        "two aren't either"
+    );
+    act(
+        &mut g,
+        Action::Block {
+            blocker: three[2],
+            attacker: pr,
+        },
+    );
+    assert!(g.legal_actions().contains(&Action::FinishBlocks));
+}
