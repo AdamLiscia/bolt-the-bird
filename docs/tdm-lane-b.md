@@ -1336,3 +1336,57 @@ One Ring's check in `deal_damage`). Claims recorded in needs_core.json.
   creature dies and the Aura becomes a creature; an illegal bestow target resolves as a creature;
   a creature cast makes an Insect without asking; Giver's colorless protection stops a colorless
   blocker but not a green one, and a color choice works.
+
+### Zhulodok, Void Gorger (Adam), batch 2 (2026-11-29, tarkir-b2)
+
+The merger's list, minus the lands and artifacts (lane C) and Forsaken Monument (the desktop's).
+Nine scripted in pg_b; both Emrakuls are parked (below).
+- Zhulodok: two `When::YouCastColorlessFromHandMvAtLeast(7)` triggers, each `Effect::Cascade`
+  ("cascade, cascade"), with the spell in `extra`. Simplification: the triggers come from Zhulodok,
+  not the spell (the same count, and Echoes doubles them either way, since Zhulodok is colorless).
+  Each cascade's cast is the player's choice in the existing free-cast window (`Pending::FreeCast`:
+  cast it, or pass).
+- Echoes of Eternity: `TriggerDoubler::ColorlessSpellOrOtherColorlessPermanent`, covering a
+  colorless source on the stack, or any colorless source other than Echoes itself.
+  `When::YouCastColorlessMvAtLeast(0)` with `CopyExtraSpell`; the copy's new targets are the
+  existing copy decision.
+- Conduit of Ruin: an optional cast trigger with `SearchFor::ColorlessCreatureMvAtLeast(7)` to
+  `SearchTo::Top`, plus d1's `first_creature_spell_discount = 2`.
+- Kozilek, the Great Distortion: `DrawUpToHandSize(7)` on cast. For "Discard a card with mana value
+  X", the discard is the `ActivateWith` victim with `Activated::x_from_victim_mana_value`, so its
+  mana value becomes the item's X for a `mana_value_is_x` spell target. Only discards whose mana
+  value has a legal target are offered, and the up-front X = 0 target check is skipped for it.
+- It That Heralds the End: d1's `colorless_big_spell_discount = (7, 1)` and d3's
+  `Scope::OtherYourColorlessCreatures` +1/+1.
+- Not of This World: `Filter::targets_your_permanent` (a spell or ability with a target that's a
+  permanent you control), `CounterSpellOrAbility`, and
+  `Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(7, 7)`, priced by target like
+  `IfTargetsTapped`, so it's offered with no lands when a target makes it free.
+- Flayer of Loyalties: a cast trigger targeting a creature: `GainControlUntilEot`, `UntapTarget`,
+  the new `BasePtEot` (a layer 7b `TypeChange`), `Grant` trample and haste, and the new
+  `GrantAttackTrigger { slot, trigger: 1 }` (`Game::granted_attack`, fired as the creature attacks,
+  cleared each turn) for annihilator 2. Its own annihilator 2 is an attack trigger, as Artisan's is.
+- Pathrazer of Ulamog: annihilator 3, and `ManaExt::min_blockers = 3`. `Game::min_blockers`
+  generalizes menace across `block_actions`, `is_legal` and `blocks_are_legal`.
+- Skittering Cicada: `ManaExt::colorless_spells_flash` (in the cast-timing check), and
+  `Effect::PumpSelfByExtraMv(TRAMPLE)` on any colorless cast.
+- Tests (pg_b): two cascade windows, each a choice the player may pass; no cascade for mana value
+  3; Echoes copies a Myr and doubles Cicada's trigger (+6/+6); Cicada lets the Myr be cast on the
+  opponent's turn but not a black creature; Conduit tops Pathrazer, and the Myr costs {1};
+  Kozilek draws to seven and counters a mana value 1 spell with a mana value 1 discard (a mana
+  value 2 discard isn't offered); It That Heralds' discount and anthem; Not of This World is free
+  against Giver targeting Pathrazer but not Giver targeting a Ghoul; Flayer steals a 10/10 with
+  haste and annihilates 2; Pathrazer can't be blocked by two creatures, needs three, and one or
+  two blockers aren't enough to finish.
+
+Parked (left unoffered and logged in needs_core.json):
+- Emrakul, the Promised End: "you gain control of target opponent during that player's next turn"
+  (CR 722) means one player making every choice for the other, including seeing their hand. The
+  engine's `Pending(p)` has the acting player and the player be the same seat. That's core work for
+  the merger. The rest is small: `Reduction` per card type in your graveyard, protection from
+  instants (a `type_protection` static), and the extra turn after.
+- Emrakul, the World Anew: madness (CR 702.35) doesn't exist yet. It needs a discard replacement
+  into exile, then a cast from exile for {C}{C}{C}{C}{C}{C}, which the player may decline. It also
+  needs "protection from spells and from permanents that were cast this turn" and "gain control of
+  all creatures target player controls". Without madness the card would be missing an option, so
+  it stays unoffered until madness is built.

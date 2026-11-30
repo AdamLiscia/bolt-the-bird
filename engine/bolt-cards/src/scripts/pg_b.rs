@@ -2653,6 +2653,121 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LandYouControlEnters, vec![], vec![Effect::MayPayCopyAttachedElseToken { cost, def: t.insect_green }]);
             },
         ),
+        // ---- Zhulodok, Void Gorger (Adam), 2026-11-29 ----
+        "Zhulodok, Void Gorger" => s(
+            &["Colorless spells you cast from your hand with mana value 7 or greater have \"Cascade, cascade.\""],
+            |d, _| {
+                // The spell's two cascade triggers, put on the stack from Zhulodok (CR 702.85a).
+                // Each cast is the player's: cascade opens a free-cast window they may pass.
+                for _ in 0..2 {
+                    on(d, When::YouCastColorlessFromHandMvAtLeast(7), vec![], vec![Effect::Cascade]);
+                }
+            },
+        ),
+        "Echoes of Eternity" => s(
+            &[
+                "If a triggered ability of a colorless spell you control or another colorless permanent you control triggers, that ability triggers an additional time.",
+                "Whenever you cast a colorless spell, copy it. You may choose new targets for the copy.",
+            ],
+            |d, _| {
+                d.doubles_triggers_of = Some(bolt_core::TriggerDoubler::ColorlessSpellOrOtherColorlessPermanent);
+                on(d, When::YouCastColorlessMvAtLeast(0), vec![], vec![Effect::CopyExtraSpell]);
+            },
+        ),
+        "Conduit of Ruin" => s(
+            &[
+                "When you cast this spell, you may search your library for a colorless creature card with mana value 7 or greater, reveal it, then shuffle and put that card on top.",
+                "The first creature spell you cast each turn costs {2} less to cast.",
+            ],
+            |d, _| {
+                may(d, When::CastThisSpell, vec![], vec![search(SearchFor::ColorlessCreatureMvAtLeast(7), SearchTo::Top)]);
+                d.mana_ext.first_creature_spell_discount = 2;
+            },
+        ),
+        "Kozilek, the Great Distortion" => s(
+            &[
+                "When you cast this spell, if you have fewer than seven cards in hand, draw cards equal to the difference.",
+                "Discard a card with mana value X: Counter target spell with mana value X.",
+            ],
+            |d, _| {
+                on(d, When::CastThisSpell, vec![], vec![Effect::DrawUpToHandSize(7)]);
+                let spell_x = Filter { mana_value_is_x: true, ..SPELL };
+                let n = activated(d, "", false, vec![spell_x], vec![Effect::Counter(0)]);
+                d.activated[n].discard_any_card = true;
+                d.activated[n].x_from_victim_mana_value = true;
+            },
+        ),
+        "It That Heralds the End" => s(
+            &["Colorless spells you cast with mana value 7 or greater cost {1} less to cast.", "Other colorless creatures you control get +1/+1."],
+            |d, _| {
+                d.mana_ext.colorless_big_spell_discount = Some((7, 1));
+                d.statics.push(Static {
+                    subtype: None,
+                    lose_abilities: false,
+                    base_pt: None,
+                    protection: [false; 5],
+                    scale: None,
+                    scope: Scope::OtherYourColorlessCreatures,
+                    your_turn_only: false,
+                    condition: None,
+                    power: 1,
+                    toughness: 1,
+                    keywords: Keywords::NONE,
+                    set_colors: None,
+                    becomes_land: false,
+                });
+            },
+        ),
+        "Not of This World" => s(
+            &[
+                "Counter target spell or ability that targets a permanent you control.",
+                "This spell costs {7} less to cast if it targets a spell or ability that targets a creature you control with power 7 or greater.",
+            ],
+            |d, _| {
+                let aimed = Filter { abilities: true, targets_your_permanent: true, ..SPELL };
+                spell(d, vec![aimed], vec![Effect::CounterSpellOrAbility(0)]);
+                d.reduction = Some(Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(7, 7));
+            },
+        ),
+        "Flayer of Loyalties" => s(
+            &[
+                "When you cast this spell, gain control of target creature until end of turn. Untap that creature. Until end of turn, it has base power and toughness 10/10 and gains trample, annihilator 2, and haste.",
+                "Annihilator 2",
+            ],
+            |d, _| {
+                on(
+                    d,
+                    When::CastThisSpell,
+                    vec![Filter::CREATURE],
+                    vec![
+                        Effect::GainControlUntilEot(0),
+                        Effect::UntapTarget(0),
+                        Effect::BasePtEot { slot: 0, power: 10, toughness: 10 },
+                        Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE.with(Keywords::HASTE) },
+                        // Trigger 1, below: annihilator 2 for the stolen creature this turn.
+                        Effect::GrantAttackTrigger { slot: 0, trigger: 1 },
+                    ],
+                );
+                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 2 }]);
+            },
+        ),
+        "Pathrazer of Ulamog" => s(
+            &["Annihilator 3", "This creature can't be blocked except by three or more creatures."],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 3 }]);
+                d.mana_ext.min_blockers = 3;
+            },
+        ),
+        "Skittering Cicada" => s(
+            &[
+                "You may cast colorless spells as though they had flash.",
+                "Whenever you cast a colorless spell, until end of turn, this creature gains trample and gets +X/+X, where X is that spell's mana value.",
+            ],
+            |d, _| {
+                d.mana_ext.colorless_spells_flash = true;
+                on(d, When::YouCastColorlessMvAtLeast(0), vec![], vec![Effect::PumpSelfByExtraMv(Keywords::TRAMPLE)]);
+            },
+        ),
         "Panglacial Wurm" => s(&["While you're searching your library, you may cast this card from your library."], |d, _| {
             d.castable_while_searching = true;
         }),
@@ -2956,6 +3071,16 @@ pub const PG_B_SCRIPTED: &[&str] = &[
     "Oath of Teferi",
     "Giver of Runes",
     "Springheart Nantuko",
+    // Zhulodok, Void Gorger (Adam)
+    "Zhulodok, Void Gorger",
+    "Echoes of Eternity",
+    "Conduit of Ruin",
+    "Kozilek, the Great Distortion",
+    "It That Heralds the End",
+    "Not of This World",
+    "Flayer of Loyalties",
+    "Pathrazer of Ulamog",
+    "Skittering Cicada",
     // Ghyrson Starn (Spr3adsh33t)
     "Basilisk Collar",
     "Gorgon's Head",

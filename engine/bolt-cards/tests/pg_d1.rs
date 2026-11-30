@@ -2649,7 +2649,7 @@ fn eye_of_ugin_discounts_colorless_eldrazi_spells() {
     let mut g = game(&["Eye of Ugin", "Plains", "Plains", "Plains", "Plains"]);
     let k = hand(&mut g, 0, "Conduit of Ruin"); // {6} colorless Eldrazi
     act(&mut g, Action::Cast(k));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::No]); // its "you may search" cast trigger (lane B, 2026-11-29)
     assert_eq!(
         g.obj(k).zone,
         Zone::Battlefield,

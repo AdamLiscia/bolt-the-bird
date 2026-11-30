@@ -154,6 +154,9 @@ pub struct Filter {
     pub land_cards: bool,
     /// Basic permanents only (Earthcraft: "target basic land").
     pub basic_only: bool,
+    /// Spells or abilities that target a permanent the filter's controller controls (Not of This
+    /// World).
+    pub targets_your_permanent: bool,
 }
 
 impl Filter {
@@ -226,6 +229,7 @@ impl Filter {
         spell_not_from_hand_unless_alt: false,
         land_cards: false,
         basic_only: false,
+        targets_your_permanent: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3383,6 +3387,22 @@ pub enum Effect {
         cost: crate::mana::ManaCost,
         def: usize,
     },
+    /// "Until end of turn, this creature gains `keywords` and gets +X/+X, where X is that spell's
+    /// mana value" (Skittering Cicada), the spell in the trigger's `extra`.
+    PumpSelfByExtraMv(Keywords),
+    /// The creature in `slot` has base power and toughness `power`/`toughness` until end of turn
+    /// (layer 7b) (Flayer of Loyalties: 10/10).
+    BasePtEot {
+        slot: u8,
+        power: i32,
+        toughness: i32,
+    },
+    /// Until end of turn, the creature in `slot` has the source's trigger number `trigger`, a
+    /// "Whenever this creature attacks" trigger, fired for it (Flayer of Loyalties: annihilator 2).
+    GrantAttackTrigger {
+        slot: u8,
+        trigger: usize,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3456,6 +3476,8 @@ pub enum SearchFor {
     ArtifactManaCostZeroOrOne,
     /// A colorless creature card (Sanctum of Ugin).
     ColorlessCreature,
+    /// A colorless creature card with mana value at least this (Conduit of Ruin: 7).
+    ColorlessCreatureMvAtLeast(u32),
     /// An artifact card (Inventors' Fair, Goblin Engineer, Reckless Handling).
     Artifact,
     /// A creature or land card (Archdruid's Charm).
@@ -4574,6 +4596,9 @@ pub enum When {
     /// "Whenever one or more players sacrifice one or more creatures, ... This ability triggers only
     /// once each turn." (Evin, Waterdeep Opportunist), with `Game::first_trigger_this_turn`.
     PlayersSacrificeCreaturesOnceEachTurn,
+    /// "Colorless spells you cast from your hand with mana value N or greater have cascade" (Zhulodok,
+    /// Void Gorger: 7, two triggers for "cascade, cascade"); the spell in `extra`.
+    YouCastColorlessFromHandMvAtLeast(u32),
 }
 
 #[derive(Clone, Debug, PartialEq)]

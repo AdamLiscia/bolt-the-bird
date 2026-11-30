@@ -203,6 +203,9 @@ pub enum Reduction {
     /// Affinity for artifacts (CR 702.41): {1} less for each artifact you control (Emry, Lurker of
     /// the Loch).
     PerArtifactYouControl,
+    /// {n} less if it targets a spell or ability that targets a creature you control with power
+    /// `power` or greater (Not of This World: 7, {7}).
+    IfTargetsItemTargetingYourCreaturePowerAtLeast(i32, u8),
     /// "This spell costs {N} less to cast if an opponent controls a [color] permanent." (Oakhame
     /// Adversary: green (WUBRG 4), 2)
     IfOpponentControlsColor(u8, u8),
@@ -437,6 +440,10 @@ pub struct Activated {
     /// control"). The first is named with `Action::ActivateWith`, the rest one at a time with
     /// `Decision::TapNamedForCost`; 0 or 1: just the one.
     pub tap_named_count: u8,
+    /// The discarded card's mana value is the ability's X, for a `mana_value_is_x` target
+    /// (Kozilek, the Great Distortion: "Discard a card with mana value X: Counter target spell
+    /// with mana value X."). Only discards with a legal target are offered.
+    pub x_from_victim_mana_value: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1523,6 +1530,11 @@ pub struct ManaExt {
     /// and the permanent are then an Aura enchantment, not a creature (`Object::bestowed`), until
     /// it's unattached (Springheart Nantuko).
     pub bestow: bool,
+    /// "This creature can't be blocked except by N or more creatures." (Pathrazer of Ulamog: 3);
+    /// menace is 2 (CR 702.111b).
+    pub min_blockers: u8,
+    /// "You may cast colorless spells as though they had flash." (Skittering Cicada)
+    pub colorless_spells_flash: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -1576,6 +1588,9 @@ pub enum TriggerDoubler {
     /// time." (Wizard's Staff): the creature it's attached to, and its own granted prowess trigger
     /// while attached (standing in for the creature's).
     EquippedCreature,
+    /// "a colorless spell you control or another colorless permanent you control" (Echoes of
+    /// Eternity).
+    ColorlessSpellOrOtherColorlessPermanent,
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).

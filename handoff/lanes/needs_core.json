@@ -4419,17 +4419,17 @@
   {
    "card": "Emrakul, the Promised End",
    "deck": "Zhulodok, Void Gorger (Adam)",
-   "missing": "cost reduction or alternative cost",
+   "missing": "control of another player during their turn (CR 722): one seat answering the other's decisions and seeing their hand, then their extra turn. The rest is small (a cost reduction per card type, protection from instants). Mac lane B, 2026-11-29",
    "lane": "mac-b",
-   "theme": "mana",
-   "owner": "d1"
+   "theme": "existing_code",
+   "owner": "merger"
   },
   {
    "card": "Emrakul, the World Anew",
    "deck": "Zhulodok, Void Gorger (Adam)",
-   "missing": "cost reduction or alternative cost",
+   "missing": "madness (CR 702.35: a discard replaced by exile, then a may-cast for six {C}); protection from spells and from permanents cast this turn; gain control of all creatures target player controls. Mac lane B, 2026-11-29",
    "lane": "mac-b",
-   "theme": "mana",
+   "theme": "keywords",
    "owner": "d1"
   },
   {
