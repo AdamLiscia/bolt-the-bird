@@ -2438,11 +2438,18 @@ pub struct Game {
     pub free_casts_from_hand: bool,
     /// Who gets priority once a Thran Portal's basic land type is chosen (see `give_priority`).
     basic_land_type_then: PlayerId,
+    /// The turn each player may play lands and cast spells from their graveyard in, and has cards
+    /// headed for their graveyard exiled instead (Yawgmoth's Will).
+    pub yawgmoth_turn: [u32; 2],
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
 /// creature spell (0 through 4 are Muldrotha's permanent types).
 pub const KARADOR_CAST: u8 = 5;
+
+/// `Action::CastFromGraveyardAs`'s second number for a spell cast with Yawgmoth's Will's
+/// permission (`Game::yawgmoth_turn`).
+pub const YAWGMOTH_CAST: u8 = 6;
 
 pub fn opponent(p: PlayerId) -> PlayerId {
     1 - p
@@ -2796,6 +2803,7 @@ impl Game {
             big_spell_color_mana: [([0; 5], 0, Step::PreGame, 0); 2],
             free_casts_from_hand: false,
             basic_land_type_then: 0,
+            yawgmoth_turn: [0; 2],
 
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
@@ -5702,7 +5710,12 @@ impl Game {
                 .graveyard_lands_in_mode
                 .is_some_and(|m| self.obj(x).chosen_mode == Some(m))
                 || (self.def_of(x).lands_from_graveyard && !self.lost_abilities(x))
-        })
+        }) || self.yawgmoth_now(p)
+    }
+
+    /// Yawgmoth's Will's turn for `p` (`Game::yawgmoth_turn`).
+    fn yawgmoth_now(&self, p: PlayerId) -> bool {
+        self.turn > 0 && self.yawgmoth_turn[p] == self.turn
     }
 
     /// A counter of any kind was put on `id` (CR 122.6 includes entering with counters):
@@ -6219,6 +6232,11 @@ impl Game {
                 .permanents(opponent(owner))
                 .any(|x| self.def_of(x).opponents_cards_exiled_with_void && !self.lost_abilities(x));
         if void {
+            to = Zone::Exile;
+        }
+        // Yawgmoth's Will: "If a card would be put into your graveyard from anywhere this turn,
+        // exile that card instead."
+        if to == Zone::Graveyard && !self.is_token(id) && self.yawgmoth_now(owner) {
             to = Zone::Exile;
         }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
@@ -8944,6 +8962,23 @@ impl Game {
                     && self.mode_affordable(p, c, CastMode::default())
                 {
                     v.push(Action::CastFromGraveyardAs(c, KARADOR_CAST));
+                }
+            }
+        }
+        // Yawgmoth's Will: spells from your graveyard this turn, at their normal timing.
+        if self.yawgmoth_now(p) {
+            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            for &c in &self.players[p].graveyard {
+                let def = self.def_of(c);
+                let timing =
+                    sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                if !def.types.land
+                    && !def.zones.no_mana_cost
+                    && def.modes.is_empty()
+                    && timing
+                    && self.mode_affordable(p, c, CastMode::default())
+                {
+                    v.push(Action::CastFromGraveyardAs(c, YAWGMOTH_CAST));
                 }
             }
         }
@@ -13489,6 +13524,8 @@ impl Game {
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
                     self.karador_turn[p] = self.turn;
+                } else if t == YAWGMOTH_CAST {
+                    // Yawgmoth's Will: nothing to track.
                 } else {
                     self.graveyard_types_used[p][t as usize] = true;
                 }
@@ -27648,6 +27685,9 @@ impl Game {
                 self.players[p]
                     .pool
                     .extend(std::iter::repeat_n(ManaSource::of(&[color]), n));
+            }
+            Effect::PlayFromYourGraveyardThisTurn => {
+                self.yawgmoth_turn[item.controller] = self.turn;
             }
             Effect::ExileTargetImprint(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {

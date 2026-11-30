@@ -3145,6 +3145,13 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.imprinted_name_lands_add_same = true;
             },
         ),
+        "Yawgmoth's Will" => s(
+            &[
+                "Until end of turn, you may play lands and cast spells from your graveyard.",
+                "If a card would be put into your graveyard from anywhere this turn, exile that card instead.",
+            ],
+            |d, _| spell(d, vec![], vec![Effect::PlayFromYourGraveyardThisTurn]),
+        ),
         _ => None,
     }
 }
@@ -3509,4 +3516,5 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Caged Sun",
     "Gauntlet of Power",
     "Extraplanar Lens",
+    "Yawgmoth's Will",
 ];

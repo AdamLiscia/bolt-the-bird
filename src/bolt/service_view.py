@@ -57,6 +57,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c.split(' // ', 1)[1]}"
     if kind == "CastFromGraveyardAs" and n == 5:  # KARADOR_CAST: Karador's once-each-turn creature
         return f"Cast {c} from your graveyard (Karador)"
+    if kind == "CastFromGraveyardAs" and n == 6:  # YAWGMOTH_CAST: Yawgmoth's Will's permission
+        return f"Cast {c} from your graveyard (Yawgmoth's Will)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",

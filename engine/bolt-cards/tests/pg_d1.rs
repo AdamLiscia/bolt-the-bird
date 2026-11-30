@@ -6607,3 +6607,41 @@ fn extraplanar_lens_imprints_a_land_and_same_named_lands_add_one_more() {
     assert_eq!(mana_entries(&g, 0, plains), 1);
     assert_eq!(mana_entries(&g, 1, their_swamp), 2, "anyone's");
 }
+
+#[test]
+fn yawgmoths_will_plays_lands_and_casts_spells_from_your_graveyard_then_exiles() {
+    let yawg = Action::CastFromGraveyardAs;
+    let cast = bolt_core::game::YAWGMOTH_CAST;
+    let mut g = table();
+    let whisper = g.add_card(0, cid("Night's Whisper"), Zone::Graveyard);
+    let forest = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    let elf = g.add_card(0, cid("Fyndhorn Elves"), Zone::Graveyard);
+    let theirs = g.add_card(1, cid("Blood Artist"), Zone::Graveyard);
+    assert!(!g.legal_actions().contains(&yawg(whisper, cast)), "not yet");
+    let c = hand(&mut g, 0, "Yawgmoth's Will");
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(g.obj(c).zone, Zone::Exile, "it's exiled too");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&yawg(whisper, cast)) && legal.contains(&yawg(elf, cast)));
+    assert!(!legal.contains(&yawg(theirs, cast)), "your graveyard only");
+    assert!(legal.contains(&Action::PlayLand(forest)));
+    act(&mut g, Action::PlayLand(forest));
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, yawg(whisper, cast));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), hand_before + 2);
+    assert_eq!(
+        g.obj(whisper).zone,
+        Zone::Exile,
+        "exiled instead of your graveyard"
+    );
+    act(&mut g, yawg(elf, cast));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    // A creature of yours dying this turn is exiled.
+    let rites = put(&mut g, 0, "Vampiric Rites");
+    act(&mut g, Action::ActivateWith(rites, 0, elf));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elf).zone, Zone::Exile);
+}

@@ -3423,6 +3423,10 @@ pub enum Effect {
     /// Imprint (Extraplanar Lens): exile the permanent in `slot`; it's the source's linked card
     /// (`Object::hideaway`).
     ExileTargetImprint(u8),
+    /// Yawgmoth's Will: "Until end of turn, you may play lands and cast spells from your graveyard.
+    /// If a card would be put into your graveyard from anywhere this turn, exile that card
+    /// instead." Sets `Game::yawgmoth_turn`.
+    PlayFromYourGraveyardThisTurn,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
