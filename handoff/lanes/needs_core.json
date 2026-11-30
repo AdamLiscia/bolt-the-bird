@@ -8500,6 +8500,14 @@
    "lane": "d1",
    "theme": "mana",
    "owner": "d1"
+  },
+  {
+   "card": "Yawgmoth's Will",
+   "deck": "Kokusho, the Evening Star (Grande)",
+   "missing": "[d1 batch 66: scripted. Known limit: modal spells (CastModal) in your graveyard aren't offered under Yawgmoth's Will; lands and non-modal spells are]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
   }
  ]
 }
