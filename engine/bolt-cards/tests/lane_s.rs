@@ -973,3 +973,177 @@ fn declining_summoners_pacts_upkeep_payment_ends_the_game() {
     assert_eq!(g.result, Some(bolt_core::Outcome::Winner(1)));
     assert!(g.is_over() && g.legal_actions().is_empty());
 }
+
+// ---- A lured attacker that can't be blocked by what's untapped (CR 509.1c) ----
+
+/// Plays on until player 1 declares blockers (true) or combat is over (false), never finding the
+/// game without a legal action. Sacrifices player 1 is asked for take a noncreature where there is
+/// one; anything else takes the first legal action, passing priority where it can.
+fn on_to_blocks(g: &mut Game) -> bool {
+    for _ in 0..100 {
+        if g.pending == Pending::DeclareBlockers(1) {
+            return true;
+        }
+        if g.step == Step::Main2 {
+            return false;
+        }
+        let legal = g.legal_actions();
+        assert!(!legal.is_empty(), "softlock at {:?} {:?}", g.step, g.pending);
+        let a = if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            *legal
+                .iter()
+                .find(|a| matches!(a, Action::Pick(x) if !g.types_of(*x).creature))
+                .unwrap_or(&legal[0])
+        };
+        act(g, a);
+    }
+    panic!(
+        "combat never ended: {:?} {:?} {:?}",
+        g.step,
+        g.pending,
+        g.legal_actions()
+    );
+}
+
+/// Player 0 attacks with `attackers` on turn 5; play goes on as in `on_to_blocks`.
+fn attack_to_blocks(g: &mut Game, attackers: &[ObjId]) -> bool {
+    g.start_turn(5, 0);
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+    on_to_blocks(g)
+}
+
+/// Vinebred Brawler ("must be blocked if able") wearing Gisa's Favorite Shovel (menace) attacks.
+/// Player 1 starts with `lions` Savannah Lions; the Shovel's trigger has them sacrifice one.
+/// Returns whether player 1 was asked to declare blockers.
+fn lured_menace(lions: usize) -> (Game, ObjId, bool) {
+    let mut g = table();
+    let shovel = put(&mut g, 0, "Gisa's Favorite Shovel");
+    let brawler = put(&mut g, 0, "Vinebred Brawler");
+    for _ in 0..lions {
+        put(&mut g, 1, "Savannah Lions");
+    }
+    act(&mut g, Action::Activate(shovel, 0));
+    act(&mut g, Action::Target(obj(brawler)));
+    resolve_all(&mut g, &[]);
+    let asked = attack_to_blocks(&mut g, &[brawler]);
+    assert!(g.keywords(brawler).has(bolt_core::Keywords::MENACE));
+    assert!(g.must_be_blocked.iter().any(|e| e.0 == brawler));
+    (g, brawler, asked)
+}
+
+#[test]
+fn a_lured_menace_attacker_with_one_possible_blocker_can_go_unblocked() {
+    let (mut g, _, asked) = lured_menace(2);
+    if asked {
+        assert_eq!(g.creatures(1).count(), 1, "the Shovel's sacrifice");
+        let legal = g.legal_actions();
+        assert!(
+            legal.contains(&Action::FinishBlocks),
+            "one creature can't block menace alone"
+        );
+        act(&mut g, Action::FinishBlocks);
+        assert!(!on_to_blocks(&mut g));
+    }
+    assert_eq!(g.step, Step::Main2);
+    assert!(g.players[1].life < 40, "unblocked, it hit");
+}
+
+#[test]
+fn a_lured_menace_attacker_with_two_possible_blockers_must_be_blocked_by_both() {
+    let (mut g, brawler, asked) = lured_menace(3);
+    assert!(asked);
+    let lions: Vec<ObjId> = g.creatures(1).collect();
+    assert_eq!(lions.len(), 2, "the Shovel's sacrifice");
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::FinishBlocks), "the requirement applies");
+    for &l in &lions {
+        assert!(legal.contains(&Action::Block {
+            blocker: l,
+            attacker: brawler
+        }));
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: lions[0],
+            attacker: brawler,
+        },
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::FinishBlocks),
+        "menace: one blocker isn't enough"
+    );
+    act(
+        &mut g,
+        Action::Block {
+            blocker: lions[1],
+            attacker: brawler,
+        },
+    );
+    assert!(g.legal_actions().contains(&Action::FinishBlocks));
+}
+
+#[test]
+fn a_lured_attacker_needing_three_blockers_with_two_possible_can_go_unblocked() {
+    // Pathrazer of Ulamog: "can't be blocked except by three or more creatures", lured this turn.
+    let mut g = table();
+    let pathrazer = put(&mut g, 0, "Pathrazer of Ulamog");
+    for _ in 0..2 {
+        put(&mut g, 1, "Savannah Lions");
+    }
+    g.start_turn(5, 0);
+    g.must_be_blocked.push((pathrazer, g.obj(pathrazer).zcc, 5));
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(pathrazer));
+    act(&mut g, Action::FinishAttacks);
+    if on_to_blocks(&mut g) {
+        assert!(
+            g.legal_actions().contains(&Action::FinishBlocks),
+            "two can't block it"
+        );
+        act(&mut g, Action::FinishBlocks);
+        assert!(!on_to_blocks(&mut g));
+    }
+    assert_eq!(g.creatures(1).count(), 2, "annihilator took noncreatures");
+    assert!(g.players[1].life < 40, "unblocked, it hit");
+}
+
+#[test]
+fn a_lured_menace_attacker_under_silent_arbiter_can_go_unblocked() {
+    // Silent Arbiter allows one blocker each combat, so menace can't be blocked at all.
+    let mut g = table();
+    put(&mut g, 0, "Silent Arbiter"); // the attacker's, so the Shovel's sacrifice can't take it
+    let (mut g, _, asked) = {
+        let shovel = put(&mut g, 0, "Gisa's Favorite Shovel");
+        let brawler = put(&mut g, 0, "Vinebred Brawler");
+        for _ in 0..3 {
+            put(&mut g, 1, "Savannah Lions");
+        }
+        act(&mut g, Action::Activate(shovel, 0));
+        act(&mut g, Action::Target(obj(brawler)));
+        resolve_all(&mut g, &[]);
+        let asked = attack_to_blocks(&mut g, &[brawler]);
+        assert!(g.must_be_blocked.iter().any(|e| e.0 == brawler));
+        (g, brawler, asked)
+    };
+    if asked {
+        assert!(
+            g.legal_actions().contains(&Action::FinishBlocks),
+            "{:?}",
+            g.legal_actions()
+        );
+        act(&mut g, Action::FinishBlocks);
+        assert!(!on_to_blocks(&mut g));
+    }
+    assert!(g.players[1].life < 40, "unblocked, it hit");
+}

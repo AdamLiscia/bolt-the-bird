@@ -14464,19 +14464,24 @@ impl Game {
         menace_ok && lure_ok
     }
 
-    /// "Must be blocked if able" (Anzrag): attacker `a` is lured, unblocked in `combat`, and some
-    /// untapped creature could block it.
+    /// "Must be blocked if able" (Anzrag): attacker `a` is lured, unblocked in `combat`, and enough
+    /// untapped creatures could block it to block it legally (menace, "N or more": CR 509.1c, a
+    /// requirement that can't be met doesn't apply; nor does Silent Arbiter's one blocker).
     fn lure_unmet(&self, combat: &Combat, a: ObjId) -> bool {
         let turn = self.turn;
         let lured = self
             .must_be_blocked
             .iter()
             .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn);
+        let min = self.min_blockers(a);
         lured
             && combat.blockers_of(a).count() == 0
+            && (min == 1 || !self.silent_arbiter())
             && self
                 .creatures(opponent(self.obj(a).controller))
-                .any(|b| !self.obj(b).tapped && self.can_block(b, a))
+                .filter(|&b| !self.obj(b).tapped && self.can_block(b, a))
+                .count()
+                >= min
     }
 
     /// Whether `p`'s blocks so far plus `blocker` blocking `attacker` can still be finished legally
