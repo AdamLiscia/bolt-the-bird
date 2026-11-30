@@ -163,6 +163,9 @@ pub struct Filter {
     /// Spells or abilities that target a permanent the filter's controller controls (Not of This
     /// World).
     pub targets_your_permanent: bool,
+    /// Permanents the ability's controller owns, whoever controls them (Sword of Hearth and Home:
+    /// "target creature you own").
+    pub owned_by_you: bool,
 }
 
 impl Filter {
@@ -238,6 +241,7 @@ impl Filter {
         with_another_aura: false,
         enchantment_cards: false,
         targets_your_permanent: false,
+        owned_by_you: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3652,6 +3656,33 @@ pub enum Effect {
         slot: u8,
         trigger: usize,
     },
+    /// The opponent (the triggering spell's caster, 1v1) exiles the top card of their library; if
+    /// it's a nonland card, you may cast it without paying its mana cost (Mind's Dilation), as a
+    /// free cast (`Game::free_casts`; not cast, it stays exiled).
+    ExileTriggeringPlayersTopCastFree,
+    /// "Do this only once each turn" (Deep Gnome Terramancer): the rest of the effects happen only
+    /// the first time this ability gets here each turn (`Game::first_trigger_this_turn`, keyed by
+    /// the source and the trigger); later, the rest is skipped. Put it after the "you may", so a
+    /// declined one doesn't use the turn's once.
+    OnlyOnceEachTurn,
+    /// "Choose a creature. Whenever that creature deals combat damage to a player this turn, ..."
+    /// (Azra Oddsmaker): not a target, so any creature on the battlefield (hexproof, shroud and
+    /// protection don't stop it), asked as `Decision::ChooseCreatureForTrigger`. The source's
+    /// trigger number `trigger` fires, controlled by this ability's controller
+    /// (`Game::chosen_combat_damage`).
+    ChooseCreatureCombatDamageTrigger {
+        trigger: usize,
+    },
+    /// At the beginning of the next end step, return the source (a nontoken card that died) from
+    /// your graveyard to the battlefield under your control (Avacyn, Angel of Horror:
+    /// `Game::delayed_returns_yours`).
+    ReturnSelfAtNextEndStepUnderYourControl,
+    /// Exile the graveyard card in `slot`; you may play it this turn (Containment Construct).
+    ExileGraveyardCardPlayableThisTurn(u8),
+    /// Twilight Diviner: "create a token that's a copy of one of them", the player's pick
+    /// (`Decision::CopyOneFromGraveyardBatch`) among the batch's creatures that entered or were
+    /// cast from a graveyard and are still on the battlefield (`Game::token_batch`).
+    TokenCopyOfOneFromGraveyardBatch,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4930,6 +4961,24 @@ pub enum When {
     /// "Colorless spells you cast from your hand with mana value N or greater have cascade" (Zhulodok,
     /// Void Gorger: 7, two triggers for "cascade, cascade"); the spell in `extra`.
     YouCastColorlessFromHandMvAtLeast(u32),
+    /// "Whenever an opponent casts their first spell each turn" (Mind's Dilation).
+    OpponentCastsFirstSpell,
+    /// "Whenever a spell or ability an opponent controls destroys a noncreature permanent you
+    /// control" (Karmic Justice): fired from `destroy` while an opponent's spell or ability
+    /// resolves, once per permanent actually put into the graveyard; the permanent in `extra`.
+    OpponentDestroysYourNoncreature,
+    /// "Whenever one or more lands enter under an opponent's control without being played" (Deep
+    /// Gnome Terramancer): fired for each land put onto the battlefield while a spell or ability
+    /// resolves (a land played isn't), for the land controller's opponent.
+    LandEntersUnderOpponentNotPlayed,
+    /// "Whenever a [subtype or subtype] you control deals combat damage to a player" (Moria
+    /// Marauder: a Goblin or Orc), once for each such creature.
+    YourCreatureOfSubtypesDealsCombatDamageToPlayer(&'static [&'static str]),
+    /// "Whenever one or more other creatures you control enter, if they entered or were cast from
+    /// a graveyard, ... This ability triggers only once each turn." (Twilight Diviner): batched
+    /// like the token batches, with only the creatures from a graveyard (`Object::graveyard_origin`)
+    /// in the batch (`Game::token_batch`); a batch with none doesn't trigger.
+    OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn,
 }
 
 #[derive(Clone, Debug, PartialEq)]

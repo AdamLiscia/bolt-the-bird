@@ -8646,6 +8646,22 @@
    "lane": "d1",
    "theme": "mana",
    "owner": "d1"
+  },
+  {
+   "card": "Prime Speaker Zegana",
+   "deck": "Chulane, Teller of Tales",
+   "missing": "Mac B: 'enters with X +1/+1 counters on it, where X is the greatest power among other creatures you control' (an enters-with replacement, beside enters_with_x_counters). The rest is ordinary: 'When it enters, draw cards equal to its power' needs a draw-equal-to-source-power effect. Handed back by d2.",
+   "lane": "d2",
+   "theme": "replace_filter",
+   "owner": "mac-b"
+  },
+  {
+   "card": "Dawn-Blessed Pennant",
+   "deck": "Muldrotha, the Gravetide",
+   "missing": "d3: a 'card of the chosen type' target filter (Object::chosen_type of the source) for '{2}, {T}, Sacrifice: return target card of the chosen type from your graveyard to your hand'; and a creature-type choice limited to eight listed types (ChooseCreatureType offers every known type). d2 can add 'whenever a permanent you control of the chosen type enters' once those exist. Handed back by d2.",
+   "lane": "d2",
+   "theme": "effects",
+   "owner": "d3"
   }
  ]
 }

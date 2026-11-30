@@ -3661,3 +3661,77 @@ fn opponent_may_put_land_else_draws_asks_the_opponent() {
     assert_eq!(g.obj(forest).zone, Zone::Battlefield);
     assert_eq!(g.players[1].hand.len(), n - 1, "put a land: no draw");
 }
+
+#[test]
+fn opponent_casts_first_spell_fires_once_per_turn() {
+    let mut g = game_with(ring_with(trigger(
+        When::OpponentCastsFirstSpell,
+        None,
+        gain_one(),
+    )));
+    g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+    g.start_turn(4, 1);
+    to_main(&mut g);
+    for _ in 0..2 {
+        let lions = g.add_card(1, cid("Savannah Lions"), Zone::Hand);
+        play(&mut g, lions, false, &[], &[]);
+    }
+    assert_eq!(g.players[0].life, 41, "the first one only");
+}
+
+#[test]
+fn opponent_destroys_your_noncreature_fires_for_an_opponents_spell_only() {
+    let edit = ring_with(trigger(When::OpponentDestroysYourNoncreature, None, gain_one()));
+    let mut g = game_with(edit);
+    g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+    g.start_turn(4, 1);
+    to_main(&mut g);
+    let claim = g.add_card(1, cid("Nature's Claim"), Zone::Hand);
+    play(&mut g, claim, false, &[obj(ring)], &[]);
+    assert_eq!(
+        g.players[0].life,
+        40 + 4 + 1,
+        "Nature's Claim's 4, and the other Ring's trigger"
+    );
+    let d = g.add_card(1, cid("Hero's Downfall"), Zone::Hand);
+    play(&mut g, d, false, &[obj(lions)], &[]);
+    assert_eq!(g.players[0].life, 45, "a creature doesn't count");
+}
+
+#[test]
+fn only_once_each_turn_skips_the_rest_after_the_first_time() {
+    let edit = |d: &mut Vec<CardDef>| {
+        let t = trigger(
+            When::LandEntersUnderOpponentNotPlayed,
+            None,
+            vec![Effect::OnlyOnceEachTurn, Effect::GainLife { who: Who::You, n: 1 }],
+        );
+        d[cid("Sol Ring")].triggers.push(t);
+    };
+    let mut g = game_with(edit);
+    g.add_card(0, cid("Sol Ring"), Zone::Battlefield);
+    g.start_turn(4, 1);
+    to_main(&mut g);
+    let forest = g.add_card(1, cid("Forest"), Zone::Hand);
+    act(&mut g, Action::PlayLand(forest));
+    assert_eq!(g.players[0].life, 40, "played: not this event");
+    for _ in 0..2 {
+        let growth = g.add_card(1, cid("Rampant Growth"), Zone::Hand);
+        act(&mut g, Action::Cast(growth));
+        while !g.items.is_empty()
+            || matches!(
+                g.pending,
+                bolt_core::Pending::ChooseTarget(_) | bolt_core::Pending::Decide(_)
+            )
+        {
+            let a = match g.pending {
+                bolt_core::Pending::Decide(_) | bolt_core::Pending::ChooseTarget(_) => g.legal_actions()[0],
+                _ => Action::PassPriority,
+            };
+            act(&mut g, a);
+        }
+    }
+    assert_eq!(g.players[0].life, 41, "two unplayed lands, the rest once");
+}

@@ -398,6 +398,9 @@ pub struct Object {
     /// creature, and not a creature. Cleared when it's unattached (CR 702.103f) or changes zones
     /// other than from the stack to the battlefield.
     pub bestowed: bool,
+    /// On the stack: cast from a graveyard. On the battlefield: it entered from a graveyard or was
+    /// cast from one (Twilight Diviner). Cleared as it goes anywhere else.
+    pub graveyard_origin: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1881,6 +1884,13 @@ pub enum Decision {
         chosen: Vec<(ObjId, u8)>,
         need: u8,
     },
+    /// "Choose a creature" (not a target): `Pick` any creature on the battlefield; whenever it deals
+    /// combat damage to a player this turn, `source`'s trigger number `trigger` fires for you
+    /// (Azra Oddsmaker).
+    ChooseCreatureForTrigger { source: ObjId, trigger: usize },
+    /// Twilight Diviner: `Pick` one of `cards` (the creatures of the batch that entered or were
+    /// cast from a graveyard) to create a token that's a copy of it.
+    CopyOneFromGraveyardBatch { cards: Vec<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2609,6 +2619,9 @@ pub struct Game {
     /// "Whenever this creature attacks" granted until end of turn: (creature, zcc, card with the
     /// trigger, its index, turn) (Flayer of Loyalties' annihilator 2).
     pub granted_attack: Vec<(ObjId, u32, ObjId, usize, u32)>,
+    /// A chosen creature's "whenever that creature deals combat damage to a player this turn"
+    /// (Azra Oddsmaker): (creature, its zcc, source, trigger, the trigger's controller, turn).
+    pub chosen_combat_damage: Vec<(ObjId, u32, ObjId, usize, PlayerId, u32)>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3003,6 +3016,7 @@ impl Game {
             discarded_turn: [(0, 0); 2],
             creature_walker_spells_locked_until: 0,
             creature_entries: Vec::new(),
+            chosen_combat_damage: Vec::new(),
         }
     }
 
@@ -3330,6 +3344,7 @@ impl Game {
             playable_cast_only: false,
             also_artifact: false,
             bestowed: false,
+            graveyard_origin: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -6209,23 +6224,77 @@ impl Game {
                     }
                     _ => continue,
                 };
-                let waiting = self
-                    .triggered
-                    .iter()
-                    .any(|t| t.source == id && t.kind == StackKind::Trigger(n) && t.controller == p);
-                if waiting {
-                    self.batch_trigger(id, n, p);
-                    if let Some(b) = self
-                        .token_enter_batches
-                        .iter_mut()
-                        .rev()
-                        .find(|b| b.0 == id && b.1 == n && b.2 == p)
-                    {
-                        b.3.push((token, zcc));
+                self.enter_batch(id, n, p, (token, zcc), once);
+            }
+        }
+    }
+
+    /// Adds `entered` to the batch of trigger `n` of `id` for `p` (`Game::token_enter_batches`):
+    /// the trigger already waiting to go on the stack gets it, or a new trigger starts a batch
+    /// (with `once`, only if it hasn't triggered yet this turn).
+    fn enter_batch(&mut self, id: ObjId, n: usize, p: PlayerId, entered: (ObjId, u32), once: bool) {
+        let waiting = self
+            .triggered
+            .iter()
+            .any(|t| t.source == id && t.kind == StackKind::Trigger(n) && t.controller == p);
+        if waiting {
+            self.batch_trigger(id, n, p);
+            if let Some(b) = self
+                .token_enter_batches
+                .iter_mut()
+                .rev()
+                .find(|b| b.0 == id && b.1 == n && b.2 == p)
+            {
+                b.3.push(entered);
+            }
+        } else if !once || self.first_trigger_this_turn(id, n) {
+            self.batch_trigger(id, n, p);
+            self.token_enter_batches.push((id, n, p, vec![entered]));
+        }
+    }
+
+    /// `cards` were put onto the battlefield in one simultaneous move, one at a time (CR 603.6a:
+    /// they all see each other enter): each one's "one or more other creatures you control enter
+    /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
+    /// batched as they entered; Twilight Diviner returned with others).
+    fn entered_together(&mut self, cards: &[ObjId]) {
+        for (i, &d) in cards.iter().enumerate() {
+            if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
+                continue;
+            }
+            let p = self.obj(d).controller;
+            let whens: Vec<When> = self.def_of(d).triggers.iter().map(|tr| tr.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if w != When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn {
+                    continue;
+                }
+                for &x in &cards[..i] {
+                    let o = self.obj(x);
+                    let entered = o.zone == Zone::Battlefield && o.controller == p && o.graveyard_origin;
+                    if entered && self.types_of(x).creature {
+                        let zcc = o.zcc;
+                        self.enter_batch(d, n, p, (x, zcc), true);
                     }
-                } else if !once || self.first_trigger_this_turn(id, n) {
-                    self.batch_trigger(id, n, p);
-                    self.token_enter_batches.push((id, n, p, vec![(token, zcc)]));
+                }
+            }
+        }
+    }
+
+    /// Creature `c` entered from a graveyard or cast from one (`Object::graveyard_origin`): its
+    /// controller's "whenever one or more other creatures you control enter, if they entered or
+    /// were cast from a graveyard" triggers, batched once each turn, with `c` in the batch (a
+    /// creature from elsewhere isn't added, so it can't be the one copied, and a batch without one
+    /// from a graveyard doesn't trigger; Twilight Diviner).
+    fn fire_graveyard_creature_batch(&mut self, c: ObjId) {
+        let (p, zcc) = (self.obj(c).controller, self.obj(c).zcc);
+        for id in self.permanents(p).filter(|&x| x != c).collect::<Vec<_>>() {
+            if self.lost_abilities(id) {
+                continue;
+            }
+            let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if w == When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn {
+                    self.enter_batch(id, n, p, (c, zcc), true);
                 }
             }
         }
@@ -6836,6 +6905,10 @@ impl Game {
             o.since_turn = turn;
             o.was_cast = false;
             o.dealt_damage = false;
+            // Twilight Diviner: "entered or were cast from a graveyard" (`cast_now` marks the spell).
+            o.graveyard_origin = from == Zone::Graveyard || (from == Zone::Stack && o.graveyard_origin);
+        } else if to != Zone::Stack {
+            o.graveyard_origin = false;
         }
         if from == Zone::Stack {
             o.cast_uncounterable = false;
@@ -7083,6 +7156,13 @@ impl Game {
             self.fire(c, When::TokenYouControlEnters, Some(id));
             self.fire_token_batch(c, id, false);
             self.fire_token_batch(opponent(c), id, true);
+        }
+        if to == Zone::Battlefield
+            && from != Zone::Battlefield
+            && self.obj(id).graveyard_origin
+            && self.types_of(id).creature
+        {
+            self.fire_graveyard_creature_batch(id); // Twilight Diviner
         }
         if to == Zone::Battlefield && from != Zone::Battlefield && self.types_of(id).artifact {
             // "Whenever one or more artifacts you control enter" (Ingenious Artillerist).
@@ -7807,6 +7887,10 @@ impl Game {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
                 self.fire(opponent(controller), When::LandOpponentControlsEnters, None);
+                if self.resolving.is_some() {
+                    // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
+                    self.fire(opponent(controller), When::LandEntersUnderOpponentNotPlayed, None);
+                }
             }
             if def.types.creature {
                 let controller = self.obj(id).controller;
@@ -8615,6 +8699,7 @@ impl Game {
                     && (!f.noncreature || !ty.creature)
                     && (!f.nonbasic || !ty.basic)
                     && (!f.basic_only || ty.basic)
+                    && (!f.owned_by_you || o.owner == controller)
                     && (!f.nonlegendary || !ty.legendary)
                     && (!f.legendary_only || ty.legendary)
                     && (!f.tokens_only || self.is_token(id))
@@ -15347,6 +15432,7 @@ impl Game {
         self.obj_mut(card).offspring_paid = offspring;
         self.obj_mut(card).from_hand = self.obj(card).zone == Zone::Hand;
         self.obj_mut(card).from_exile = self.obj(card).zone == Zone::Exile;
+        self.obj_mut(card).graveyard_origin = self.obj(card).zone == Zone::Graveyard;
         let citadel = self.citadel_top(p, card);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
@@ -15757,6 +15843,9 @@ impl Game {
             }
         }
         self.spells_cast[p] += 1;
+        if self.spells_cast[p] == 1 {
+            self.fire(opponent(p), When::OpponentCastsFirstSpell, None); // Mind's Dilation
+        }
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
         let flier =
@@ -17916,6 +18005,16 @@ impl Game {
                 cards.iter().copied().map(Action::Pick).collect()
             }
             Decision::ExiledWithToBattlefieldFinality { cards } => {
+                cards.iter().copied().map(Action::Pick).collect()
+            }
+            Decision::ChooseCreatureForTrigger { .. } => self
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&c| self.types_of(c).creature)
+                .map(Action::Pick)
+                .collect(),
+            Decision::CopyOneFromGraveyardBatch { cards } => {
                 cards.iter().copied().map(Action::Pick).collect()
             }
             Decision::LandFromHandElseDraw => {
@@ -20563,6 +20662,13 @@ impl Game {
             }
             (Decision::ExiledWithToBattlefieldFinality { .. }, _) => {}
             (Decision::LandFromHandElseDraw, Action::Pick(c)) => self.move_to(c, Zone::Battlefield),
+            (Decision::ChooseCreatureForTrigger { source, trigger }, Action::Pick(c)) => {
+                let entry = (c, self.obj(c).zcc, source, trigger, p, self.turn);
+                self.chosen_combat_damage.push(entry);
+            }
+            (Decision::CopyOneFromGraveyardBatch { .. }, Action::Pick(c)) => {
+                self.token_copy_of_slot(p, c, None, false);
+            }
             (Decision::LandFromHandElseDraw, _) => self.draw(p),
             (Decision::LetDrawOrMill { player, .. }, Action::Yes) => {
                 self.draw(player);
@@ -26776,10 +26882,11 @@ impl Game {
                         d.types.creature && max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                     })
                     .collect();
-                for c in cards {
+                for &c in &cards {
                     self.move_to(c, Zone::Battlefield);
                     self.obj_mut(c).controller = item.controller;
                 }
+                self.entered_together(&cards);
             }
             Effect::DoubleCountersSelf => {
                 if self.obj(src).zone == Zone::Battlefield {
@@ -28441,6 +28548,65 @@ impl Game {
                 if item.amount > 0 {
                     for q in self.players_for(item, legal, who) {
                         self.deal_damage(a, Target::Player(q), item.amount);
+                    }
+                }
+            }
+            Effect::ReturnSelfAtNextEndStepUnderYourControl => {
+                let o = self.obj(src);
+                if o.zone == Zone::Graveyard && !self.is_token(src) {
+                    self.delayed_returns_yours.push((src, o.zcc, item.controller));
+                }
+            }
+            Effect::ExileGraveyardCardPlayableThisTurn(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Graveyard {
+                        self.move_to(c, Zone::Exile);
+                        let turn = self.turn;
+                        self.obj_mut(c).playable = Some((item.controller, turn));
+                    }
+                }
+            }
+            Effect::ChooseCreatureCombatDamageTrigger { trigger } => {
+                if self.battlefield.iter().any(|&c| self.types_of(c).creature) {
+                    let d = Decision::ChooseCreatureForTrigger { source: src, trigger };
+                    self.ask(item.controller, d);
+                }
+            }
+            Effect::TokenCopyOfOneFromGraveyardBatch => {
+                // The intervening "if" again on resolution (CR 603.4): the batch's creatures from a
+                // graveyard, still on the battlefield as they entered.
+                let cards: Vec<ObjId> = self
+                    .token_batch(item)
+                    .into_iter()
+                    .filter(|&(c, z)| {
+                        let o = self.obj(c);
+                        o.zone == Zone::Battlefield && o.zcc == z && o.graveyard_origin
+                    })
+                    .map(|(c, _)| c)
+                    .collect();
+                if !cards.is_empty() {
+                    self.ask(item.controller, Decision::CopyOneFromGraveyardBatch { cards });
+                }
+            }
+            Effect::OnlyOnceEachTurn => {
+                let n = match item.kind {
+                    StackKind::Trigger(n) => n,
+                    _ => usize::MAX,
+                };
+                if !self.first_trigger_this_turn(src, n) {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
+                }
+            }
+            Effect::ExileTriggeringPlayersTopCastFree => {
+                let p = item.controller;
+                if let Some(&c) = self.players[opponent(p)].library.last() {
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone == Zone::Exile && !self.def_of(c).types.land {
+                        self.obj_mut(c).cast_free = true;
+                        self.free_casts.push(c);
+                        self.free_caster = p;
                     }
                 }
             }
@@ -30456,7 +30622,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.def_of(c).types.creature)
                     .collect();
-                for c in cards {
+                for &c in &cards {
                     self.move_to(c, Zone::Battlefield);
                     if self.obj(c).zone == Zone::Battlefield {
                         let o = self.obj_mut(c);
@@ -30464,6 +30630,7 @@ impl Game {
                         o.eot_creature = Some((u32::MAX, power, toughness, subtype, keywords));
                     }
                 }
+                self.entered_together(&cards);
             }
             Effect::EachVowsOneSacrificesRest => {
                 let p = item.controller;
@@ -32800,8 +32967,26 @@ impl Game {
         if self.use_shield_counter(id) {
             return;
         }
+        let before = (self.obj(id).controller, self.types_of(id).creature);
         if !self.use_regen_shield(id) && !self.use_umbra_armor(id) {
             self.move_to(id, Zone::Graveyard);
+        }
+        self.fire_destroyed_by_opponent(id, before);
+    }
+
+    /// Karmic Justice: `id` (controller and whether it was a creature in `before`) was destroyed;
+    /// if it was a noncreature permanent and it's in the graveyard now, and an opponent's spell or
+    /// ability is resolving, its controller's `OpponentDestroysYourNoncreature` triggers.
+    fn fire_destroyed_by_opponent(&mut self, id: ObjId, before: (PlayerId, bool)) {
+        let (c, creature) = before;
+        let by_opponent = self.resolving.as_ref().is_some_and(|r| r.item.controller != c);
+        if creature || !by_opponent || self.obj(id).zone != Zone::Graveyard {
+            return;
+        }
+        let first = self.triggered.len();
+        self.fire(c, When::OpponentDestroysYourNoncreature, None);
+        for t in &mut self.triggered[first..] {
+            t.extra = Some(id);
         }
     }
 
@@ -32821,9 +33006,11 @@ impl Game {
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && self.use_shield_counter(id) {
             return;
         }
+        let before = (self.obj(id).controller, self.types_of(id).creature);
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && !self.use_umbra_armor(id) {
             self.move_to(id, Zone::Graveyard);
         }
+        self.fire_destroyed_by_opponent(id, before);
     }
 
     /// Regeneration (CR 701.15): if `id` has a shield this turn, use it: tap it, remove all damage
@@ -33223,6 +33410,7 @@ impl Game {
         self.delayed_on_attack.clear();
         self.dies_under_control.clear();
         self.granted_combat_damage.clear();
+        self.chosen_combat_damage.clear();
         self.granted_tapped.clear();
         self.granted_attack.clear();
         self.delayed_on_next_attack.clear();
@@ -34232,6 +34420,7 @@ impl Game {
             }
             // The Ring's "whenever your Ring-bearer deals combat damage to a player" (d4's).
             self.ring_bearer_dealt_combat_damage(a);
+            self.subtypes_creature_dealt_combat_damage_to_player(a);
         }
         for p in 0..2 {
             let tramplers: i32 = hit_player
@@ -34295,6 +34484,15 @@ impl Game {
                     });
                 }
             }
+            for (c, z, src, n, who, t) in self.chosen_combat_damage.clone() {
+                if c == a && z == zcc && t == turn {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        amount,
+                        ..Game::casting(src, who)
+                    });
+                }
+            }
             let gear: Vec<ObjId> = self
                 .battlefield
                 .iter()
@@ -34310,6 +34508,28 @@ impl Game {
             }
         }
         self.state_based_actions();
+    }
+
+    /// "Whenever a [subtype or subtype] you control deals combat damage to a player": once for
+    /// creature `a` that did (Moria Marauder).
+    fn subtypes_creature_dealt_combat_damage_to_player(&mut self, a: ObjId) {
+        let p = self.obj(a).controller;
+        for any in self.permanents(p).collect::<Vec<_>>() {
+            if self.lost_abilities(any) {
+                continue;
+            }
+            let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if let When::YourCreatureOfSubtypesDealsCombatDamageToPlayer(subs) = w {
+                    if subs.iter().any(|s| self.has_subtype(a, s)) {
+                        self.triggered.push(StackItem {
+                            kind: StackKind::Trigger(n),
+                            ..Game::casting(any, p)
+                        });
+                    }
+                }
+            }
+        }
     }
 
     /// "Whenever one or more [subtype]s you control deal combat damage to a player": once for a

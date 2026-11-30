@@ -404,6 +404,89 @@ pub fn script(name: &str) -> Option<Script> {
         "Virulent Emissary" => s(&["Whenever another creature you control enters, you gain 1 life."], |d, _| {
             on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }])
         }),
+        "Sword of Hearth and Home" => s(
+            &[
+                "Equipped creature gets +2/+2 and has protection from green and from white.",
+                "Whenever equipped creature deals combat damage to a player, exile up to one target creature you own, then search your library for a basic land card. Put both cards onto the battlefield under your control, then shuffle.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                attached(d, false, 2, 2, Keywords::NONE);
+                d.statics.last_mut().expect("just added").protection = [true, false, false, false, true];
+                // "Target creature you own", whoever controls it; it returns under your control.
+                let land = search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: false });
+                let yours = Filter { owned_by_you: true, ..CREATURE };
+                d.triggers.push(Trigger {
+                    when: When::EquippedDealsCombatDamageToPlayer,
+                    ability: up_to(vec![yours], vec![Effect::BlinkSlot(0), land]),
+                });
+                equip(d, "{2}");
+            },
+        ),
+        "Karmic Justice" => s(
+            &["Whenever a spell or ability an opponent controls destroys a noncreature permanent you control, you may destroy target permanent that opponent controls."],
+            |d, _| {
+                let theirs = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, controller: Controller::Opponent, ..Filter::ANY };
+                may(d, When::OpponentDestroysYourNoncreature, vec![theirs], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Mind's Dilation" => s(
+            &["Whenever an opponent casts their first spell each turn, that player exiles the top card of their library. If it's a nonland card, you may cast it without paying its mana cost."],
+            |d, _| on(d, When::OpponentCastsFirstSpell, vec![], vec![Effect::ExileTriggeringPlayersTopCastFree]),
+        ),
+        // ---- Bruna and Olivia (triggers, left over) ----
+        "Azra Oddsmaker" => s(
+            &["At the beginning of combat on your turn, you may discard a card. If you do, choose a creature. Whenever that creature deals combat damage to a player this turn, you draw two cards."],
+            |d, _| {
+                // "Choose a creature" isn't a target: any creature, either side; you draw.
+                let choose = Effect::ChooseCreatureCombatDamageTrigger { trigger: 1 };
+                on(d, When::BeginCombatYourTurn, vec![], vec![Effect::MayDiscardThen, choose]);
+                on(d, When::Never, vec![], vec![draw(2)]);
+            },
+        ),
+        "Deep Gnome Terramancer" => s(
+            &["Mold Earth — Whenever one or more lands enter under an opponent's control without being played, you may search your library for a Plains card, put it onto the battlefield tapped, then shuffle. Do this only once each turn."],
+            |d, _| {
+                // Each land fires (a batch asks again), but only the first search each turn happens.
+                let plains = search(SearchFor::Subtype("Plains"), SearchTo::Battlefield { tapped: true });
+                may(d, When::LandEntersUnderOpponentNotPlayed, vec![], vec![Effect::OnlyOnceEachTurn, plains]);
+            },
+        ),
+        // ---- New pool (triggers) ----
+        "Avacyn, Angel of Horror" => s(
+            &["Whenever Avacyn or another nontoken creature you control dies, return that card to the battlefield under your control at the beginning of the next end step."],
+            |d, _| {
+                on(d, When::Dies, vec![], vec![Effect::ReturnSelfAtNextEndStepUnderYourControl]);
+                let that = Filter { triggering: true, ..graveyard_cards(true, Controller::You) };
+                let back = vec![Effect::ReturnSlotAtNextEndStepUnderYourControl(0)];
+                on(d, When::AnotherNontokenCreatureYouControlDies, vec![that], back);
+            },
+        ),
+        "Containment Construct" => s(
+            &["Whenever you discard a card, you may exile that card from your graveyard. If you do, you may play that card this turn."],
+            |d, _| {
+                let that = Filter { triggering: true, ..graveyard_cards(false, Controller::You) };
+                may(d, When::YouDiscard, vec![that], vec![Effect::ExileGraveyardCardPlayableThisTurn(0)]);
+            },
+        ),
+        "Moria Marauder" => s(
+            &["Whenever a Goblin or Orc you control deals combat damage to a player, exile the top card of your library. You may play that card this turn."],
+            |d, _| {
+                let when = When::YourCreatureOfSubtypesDealsCombatDamageToPlayer(&["Goblin", "Orc"]);
+                on(d, when, vec![], vec![Effect::ExileTopToPlayThisTurn(1)]);
+            },
+        ),
+        "Twilight Diviner" => s(
+            &[
+                "When this creature enters, surveil 2.",
+                "Whenever one or more other creatures you control enter, if they entered or were cast from a graveyard, create a token that's a copy of one of them. This ability triggers only once each turn.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+                let when = When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn;
+                on(d, when, vec![], vec![Effect::TokenCopyOfOneFromGraveyardBatch]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -3123,4 +3206,15 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Pattern of Rebirth",
     "Vinebred Brawler",
     "Virulent Emissary",
+    "Sword of Hearth and Home",
+    "Karmic Justice",
+    "Mind's Dilation",
+    // Bruna and Olivia
+    "Azra Oddsmaker",
+    "Deep Gnome Terramancer",
+    // New pool
+    "Avacyn, Angel of Horror",
+    "Containment Construct",
+    "Moria Marauder",
+    "Twilight Diviner",
 ];

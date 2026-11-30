@@ -6131,3 +6131,568 @@ fn virulent_emissary_gains_one_for_each_other_creature_entering() {
     play(&mut g, lions, false, &[], &[]);
     assert_eq!(g.players[0].life, 41);
 }
+
+#[test]
+fn sword_of_hearth_and_home_blinks_your_creature_and_fetches_a_basic_on_a_hit() {
+    let mut g = table();
+    let sword = put(&mut g, 0, "Sword of Hearth and Home");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::Activate(sword, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    assert_eq!((g.power(lions), g.toughness(lions)), (4, 3));
+    assert_eq!(g.protection(lions), [true, false, false, false, true]);
+    let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    let zcc = g.obj(elf).zcc;
+    attack(&mut g, &[lions]);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(elf)),
+            Pending::Decide(0) => *legal
+                .iter()
+                .find(|a| matches!(a, Action::Pick(_)))
+                .expect("a basic"),
+            _ if legal.contains(&Action::FinishBlocks) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 36);
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    assert_ne!(g.obj(elf).zcc, zcc, "exiled and returned");
+    assert_eq!(g.permanents(0).filter(|&x| g.types_of(x).land).count(), lands + 1);
+}
+
+/// Player 1's first main phase on turn 4.
+fn their_main(g: &mut Game) {
+    g.start_turn(4, 1);
+    while g.step != Step::Main1 {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn karmic_justice_destroys_back_when_an_opponent_destroys_your_noncreature_permanent() {
+    let mut g = table();
+    put(&mut g, 0, "Karmic Justice");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Sol Ring");
+    their_main(&mut g);
+    let claim = hand(&mut g, 1, "Nature's Claim");
+    play(
+        &mut g,
+        claim,
+        false,
+        &[obj(ring)],
+        &[Action::Target(obj(theirs)), Action::Yes],
+    );
+    assert!(in_graveyard(&g, 0, ring));
+    assert!(in_graveyard(&g, 1, theirs), "destroyed back");
+
+    // Your own spell destroying your permanent doesn't count.
+    let mut g = table();
+    put(&mut g, 0, "Karmic Justice");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Sol Ring");
+    let claim = hand(&mut g, 0, "Nature's Claim");
+    play(&mut g, claim, false, &[obj(ring)], &[]);
+    assert!(in_graveyard(&g, 0, ring));
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+}
+
+#[test]
+fn minds_dilation_exiles_their_top_card_on_their_first_spell_and_lets_you_cast_it() {
+    let mut g = table();
+    put(&mut g, 0, "Mind's Dilation");
+    their_main(&mut g);
+    let bolt = g.add_card(1, cid("Lightning Bolt"), Zone::Library);
+    let lions = hand(&mut g, 1, "Savannah Lions");
+    act(&mut g, Action::Cast(lions));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, 37, "cast free");
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    // Their second spell this turn: no trigger.
+    let top = g.add_card(1, cid("Lightning Bolt"), Zone::Library);
+    let more = hand(&mut g, 1, "Savannah Lions");
+    play(&mut g, more, false, &[], &[]);
+    assert_eq!(g.obj(top).zone, Zone::Library);
+}
+
+// ---- Bruna and Olivia (triggers, left over) ----
+
+#[test]
+fn azra_oddsmaker_discards_to_have_the_chosen_creature_draw_two_on_a_hit() {
+    let mut g = table();
+    put(&mut g, 0, "Azra Oddsmaker");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let junk = hand(&mut g, 0, "Plains");
+    let n = g.players[0].hand.len();
+    while g.pending != Pending::DeclareAttackers(0) {
+        let a = match g.pending {
+            Pending::Decide(0) if has(&g, Action::Discard(junk)) => Action::Discard(junk),
+            Pending::Decide(0) if has(&g, Action::Pick(lions)) => Action::Pick(lions),
+            Pending::Decide(0) => Action::Yes,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(in_graveyard(&g, 0, junk));
+    act(&mut g, Action::Attack(lions));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 38);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 2, "discarded one, drew two");
+}
+
+#[test]
+fn deep_gnome_terramancer_fetches_a_plains_once_each_turn_when_their_lands_enter_unplayed() {
+    let mut g = table();
+    put(&mut g, 0, "Deep Gnome Terramancer");
+    let plains = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Plains").count();
+    let before = plains(&g);
+    their_main(&mut g);
+    let forest = hand(&mut g, 1, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    assert!(
+        g.items.is_empty() && !matches!(g.pending, Pending::Decide(_)),
+        "a land played doesn't count"
+    );
+    for _ in 0..2 {
+        let growth = hand(&mut g, 1, "Rampant Growth");
+        act(&mut g, Action::Cast(growth));
+        while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+            let legal = g.legal_actions();
+            let a = match g.pending {
+                Pending::Decide(1) | Pending::ChooseTarget(_) => legal[0],
+                Pending::Decide(0) if legal.contains(&Action::Yes) => Action::Yes,
+                Pending::Decide(0) => *legal
+                    .iter()
+                    .find(|a| matches!(a, Action::Pick(_)))
+                    .expect("a Plains"),
+                _ => Action::PassPriority,
+            };
+            act(&mut g, a);
+        }
+    }
+    assert_eq!(plains(&g), before + 1, "only once this turn");
+    assert!(g
+        .permanents(0)
+        .any(|x| g.def_of(x).name == "Plains" && g.obj(x).tapped));
+}
+
+#[test]
+fn azra_oddsmaker_chooses_any_creature_even_an_opponents_hexproof_one() {
+    let mut g = table();
+    put(&mut g, 0, "Azra Oddsmaker");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let caryatid = put(&mut g, 1, "Sylvan Caryatid");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let junk = hand(&mut g, 0, "Plains");
+    let mut offered = false;
+    while g.pending != Pending::DeclareAttackers(0) {
+        assert!(
+            !matches!(g.pending, Pending::ChooseTarget(_)),
+            "choosing isn't targeting"
+        );
+        let a = match g.pending {
+            Pending::Decide(0) if has(&g, Action::Discard(junk)) => Action::Discard(junk),
+            Pending::Decide(0) if has(&g, Action::Pick(caryatid)) => {
+                assert!(has(&g, Action::Pick(lions)), "either side");
+                offered = true;
+                Action::Pick(caryatid)
+            }
+            Pending::Decide(0) => Action::Yes,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(offered, "an opponent's hexproof creature can be chosen");
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Attack(lions));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 38);
+    assert_eq!(g.players[0].hand.len(), n, "the Lions weren't chosen: no draw");
+}
+
+#[test]
+fn sword_of_hearth_and_home_targets_a_creature_you_own_and_returns_it_to_you() {
+    let mut g = table();
+    let sword = put(&mut g, 0, "Sword of Hearth and Home");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    g.objects[mine.0 as usize].controller = 1; // yours, under their control
+    let stolen = put(&mut g, 1, "Savannah Lions");
+    g.objects[stolen.0 as usize].controller = 0; // theirs, under your control
+    act(&mut g, Action::Activate(sword, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[]);
+    attack(&mut g, &[lions]);
+    let mut asked = false;
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::ChooseTarget(_) => {
+                assert!(legal.contains(&Action::Target(obj(mine))), "you own it");
+                assert!(
+                    !legal.contains(&Action::Target(obj(stolen))),
+                    "you only control it"
+                );
+                asked = true;
+                Action::Target(obj(mine))
+            }
+            Pending::Decide(0) => *legal
+                .iter()
+                .find(|a| matches!(a, Action::Pick(_)))
+                .expect("a basic"),
+            _ if legal.contains(&Action::FinishBlocks) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(asked);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    assert_eq!(g.obj(mine).controller, 0, "it returns under its owner's control");
+    assert_eq!(g.obj(stolen).controller, 0, "untouched");
+}
+
+/// Player 1 casts Rampant Growth; player 0 answers its "may" with `yes`. Whether player 0 was
+/// offered a Plains.
+fn their_growth_offers_a_plains(g: &mut Game, yes: bool) -> bool {
+    let growth = hand(g, 1, "Rampant Growth");
+    act(g, Action::Cast(growth));
+    let mut offered = false;
+    while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        let legal = g.legal_actions();
+        let a = match g.pending {
+            Pending::Decide(1) | Pending::ChooseTarget(_) => legal[0],
+            Pending::Decide(0) if legal.contains(&Action::Yes) => {
+                if yes {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            Pending::Decide(0) => {
+                offered = true;
+                *legal
+                    .iter()
+                    .find(|a| matches!(a, Action::Pick(_)))
+                    .expect("a Plains")
+            }
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+    offered
+}
+
+#[test]
+fn deep_gnome_terramancer_declined_still_offers_on_a_later_batch() {
+    let mut g = table();
+    put(&mut g, 0, "Deep Gnome Terramancer");
+    let plains = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Plains").count();
+    let before = plains(&g);
+    their_main(&mut g);
+    assert!(!their_growth_offers_a_plains(&mut g, false), "declined");
+    assert_eq!(plains(&g), before);
+    assert!(
+        their_growth_offers_a_plains(&mut g, true),
+        "a declined may doesn't use the once"
+    );
+    assert_eq!(plains(&g), before + 1);
+}
+
+#[test]
+fn deep_gnome_terramancer_searches_no_more_after_one_search() {
+    let mut g = table();
+    put(&mut g, 0, "Deep Gnome Terramancer");
+    let plains = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Plains").count();
+    let before = plains(&g);
+    their_main(&mut g);
+    assert!(their_growth_offers_a_plains(&mut g, true));
+    assert!(!their_growth_offers_a_plains(&mut g, true), "once each turn");
+    assert!(!their_growth_offers_a_plains(&mut g, true), "still once");
+    assert_eq!(plains(&g), before + 1);
+}
+
+// ---- New pool (triggers) ----
+
+#[test]
+fn avacyn_angel_of_horror_returns_your_dead_nontoken_creature_at_the_next_end_step() {
+    let mut g = table();
+    let avacyn = put(&mut g, 0, "Avacyn, Angel of Horror");
+    assert!(g.keywords(avacyn).has(Keywords::FLYING) && g.keywords(avacyn).has(Keywords::DEATHTOUCH));
+    let lions = put(&mut g, 0, "Savannah Lions");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(lions)], &[]);
+    assert!(in_graveyard(&g, 0, lions));
+    assert_eq!(g.delayed_returns_yours.len(), 1, "queued");
+    into_end_step(&mut g);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield, "back at the end step");
+    assert_eq!(g.obj(lions).controller, 0);
+}
+
+#[test]
+fn avacyn_angel_of_horror_returns_herself_too() {
+    let mut g = table();
+    let avacyn = put(&mut g, 0, "Avacyn, Angel of Horror");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let edict = hand(&mut g, 0, "Diabolic Edict");
+    play(&mut g, edict, false, &[Target::Player(0)], &[]);
+    assert!(in_graveyard(&g, 0, avacyn));
+    into_end_step(&mut g);
+    assert_eq!(g.obj(avacyn).zone, Zone::Battlefield);
+}
+
+#[test]
+fn containment_construct_exiles_a_discarded_card_to_play_this_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Containment Construct");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    loot_away(&mut g, bolt); // the may is taken
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    assert_eq!(g.obj(bolt).playable, Some((0, g.turn)), "this turn only");
+    assert!(has(&g, Action::Cast(bolt)), "playable from exile");
+    play(&mut g, bolt, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, 37);
+}
+
+#[test]
+fn containment_construct_may_leave_the_card_in_the_graveyard() {
+    let mut g = table();
+    put(&mut g, 0, "Containment Construct");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let map = put(&mut g, 0, "Thrór's Map");
+    act(&mut g, Action::Activate(map, 0));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Discard(bolt));
+    resolve_all(&mut g, &[Action::No]);
+    assert!(in_graveyard(&g, 0, bolt));
+}
+
+#[test]
+fn moria_marauder_exiles_a_card_per_goblin_hit_with_double_strike() {
+    let mut g = table();
+    let moria = put(&mut g, 0, "Moria Marauder");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let top: Vec<ObjId> = g.players[0].library.iter().rev().take(4).copied().collect();
+    attack(&mut g, &[moria, lions]);
+    assert_eq!(g.obj(top[0]).zone, Zone::Hand, "the draw step");
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 40 - 2 - 2, "double strike, and the Lions");
+    for &c in &top[1..3] {
+        assert_eq!(
+            g.obj(c).zone,
+            Zone::Exile,
+            "one per Goblin hit (first strike and regular)"
+        );
+        assert_eq!(g.obj(c).playable, Some((0, g.turn)));
+    }
+    assert_eq!(
+        g.obj(top[3]).zone,
+        Zone::Library,
+        "the Lions aren't a Goblin or Orc"
+    );
+}
+
+/// Passes until a decision comes up, then returns its legal actions.
+fn decision_options(g: &mut Game) -> Vec<Action> {
+    while !matches!(g.pending, Pending::Decide(_)) {
+        assert!(!g.items.is_empty(), "no decision came up");
+        act(g, Action::PassPriority);
+    }
+    g.legal_actions()
+}
+
+#[test]
+fn twilight_diviner_surveils_two_as_it_enters() {
+    let mut g = table();
+    let a = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let b = g.add_card(0, cid("Savannah Lions"), Zone::Library); // on top
+    let d = hand(&mut g, 0, "Twilight Diviner");
+    play(&mut g, d, false, &[], &[Action::Yes, Action::No]);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield);
+    assert!(in_graveyard(&g, 0, b), "surveiled away");
+    assert_eq!(g.obj(a).zone, Zone::Library, "kept on top");
+}
+
+#[test]
+fn twilight_diviner_copies_a_reanimated_creature() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let zombify = hand(&mut g, 0, "Zombify");
+    act(&mut g, Action::Cast(zombify));
+    act(&mut g, Action::Target(obj(lions)));
+    assert_eq!(decision_options(&mut g), vec![Action::Pick(lions)]);
+    resolve_all(&mut g, &[Action::Pick(lions)]);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1, "a token copy");
+}
+
+#[test]
+fn twilight_diviner_ignores_a_creature_cast_from_hand() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    play(&mut g, lions, false, &[], &[]); // no trigger, no decision
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert!(tokens(&g, 0, "Savannah Lions").is_empty());
+    // Not triggering didn't use the turn's once: a reanimation still triggers.
+    let gy = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let zombify = hand(&mut g, 0, "Zombify");
+    play(&mut g, zombify, false, &[obj(gy)], &[Action::Pick(gy)]);
+    assert_eq!(tokens(&g, 0, "Llanowar Elves").len(), 1);
+}
+
+#[test]
+fn twilight_diviner_offers_only_the_creature_from_a_graveyard_in_a_mixed_batch() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let gy = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let from_hand = hand(&mut g, 0, "Llanowar Elves");
+    g.move_card(gy, Zone::Battlefield);
+    g.move_card(from_hand, Zone::Battlefield); // the same batch
+    act(&mut g, Action::PassPriority); // the trigger goes on the stack
+    assert_eq!(g.items.len(), 1, "one trigger for the batch");
+    assert_eq!(decision_options(&mut g), vec![Action::Pick(gy)]);
+    resolve_all(&mut g, &[Action::Pick(gy)]);
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1);
+    assert!(tokens(&g, 0, "Llanowar Elves").is_empty());
+}
+
+#[test]
+fn twilight_diviner_copies_a_creature_cast_from_a_graveyard() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let squee = g.add_card(0, cid("Squee, the Immortal"), Zone::Graveyard);
+    assert!(has(&g, Action::Cast(squee)));
+    act(&mut g, Action::Cast(squee));
+    assert_eq!(decision_options(&mut g), vec![Action::Pick(squee)], "it entered");
+    resolve_all(&mut g, &[Action::Pick(squee)]);
+    assert_eq!(tokens(&g, 0, "Squee, the Immortal").len(), 1, "a token copy");
+    // Squee is legendary: the legend rule keeps one of the two.
+    let squees = g
+        .permanents(0)
+        .filter(|&x| g.def_of(x).name == "Squee, the Immortal")
+        .count();
+    assert_eq!(squees, 1);
+}
+
+#[test]
+fn twilight_diviner_triggers_only_once_each_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let bears = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let z1 = hand(&mut g, 0, "Zombify");
+    play(&mut g, z1, false, &[obj(lions)], &[Action::Pick(lions)]);
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1);
+    let z2 = hand(&mut g, 0, "Zombify");
+    play(&mut g, z2, false, &[obj(bears)], &[]); // a second batch: no trigger
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert!(tokens(&g, 0, "Llanowar Elves").is_empty(), "once each turn");
+    // A new turn, a new once.
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let elk = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let z3 = hand(&mut g, 0, "Zombify");
+    play(&mut g, z3, false, &[obj(elk)], &[Action::Pick(elk)]);
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 2);
+}
+
+#[test]
+fn twilight_diviner_doesnt_trigger_for_itself() {
+    let mut g = table();
+    let d = g.add_card(0, cid("Twilight Diviner"), Zone::Graveyard);
+    let zombify = hand(&mut g, 0, "Zombify");
+    // Only its own surveil 2 asks (two cards).
+    play(&mut g, zombify, false, &[obj(d)], &[Action::No, Action::No]);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield);
+    assert!(tokens(&g, 0, "Twilight Diviner").is_empty());
+}
+
+#[test]
+fn twilight_diviner_returned_with_others_sees_them_all() {
+    // CR 603.6a: a mass reanimation returning the Diviner and two others at once gives one
+    // trigger offering both others, whichever order the engine moves them in.
+    let mut g = table();
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let d = g.add_card(0, cid("Twilight Diviner"), Zone::Graveyard);
+    let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let rise = hand(&mut g, 0, "Rise of the Dark Realms");
+    act(&mut g, Action::Cast(rise));
+    let mut picks = Vec::new();
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        if matches!(g.pending, Pending::Decide(_)) {
+            let legal = g.legal_actions();
+            if legal.contains(&Action::Pick(lions)) || legal.contains(&Action::Pick(elves)) {
+                picks.push(legal);
+                act(&mut g, Action::Pick(lions));
+            } else {
+                act(&mut g, Action::No); // the surveil 2
+            }
+        } else {
+            act(&mut g, Action::PassPriority);
+        }
+    }
+    for c in [lions, d, elves] {
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    }
+    assert_eq!(picks.len(), 1, "one trigger");
+    let offered = &picks[0];
+    assert_eq!(offered.len(), 2, "both others, not the Diviner: {offered:?}");
+    assert!(offered.contains(&Action::Pick(lions)) && offered.contains(&Action::Pick(elves)));
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1);
+}
