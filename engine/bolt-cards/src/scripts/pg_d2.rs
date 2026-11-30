@@ -476,6 +476,17 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![Effect::ExileTopToPlayThisTurn(1)]);
             },
         ),
+        "Twilight Diviner" => s(
+            &[
+                "When this creature enters, surveil 2.",
+                "Whenever one or more other creatures you control enter, if they entered or were cast from a graveyard, create a token that's a copy of one of them. This ability triggers only once each turn.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
+                let when = When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn;
+                on(d, when, vec![], vec![Effect::TokenCopyOfOneFromGraveyardBatch]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -3205,4 +3216,5 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     "Avacyn, Angel of Horror",
     "Containment Construct",
     "Moria Marauder",
+    "Twilight Diviner",
 ];

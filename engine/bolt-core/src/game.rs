@@ -377,6 +377,9 @@ pub struct Object {
     pub prototyped: bool,
     /// Defense counters on a battle (CR 310).
     pub defense: i32,
+    /// On the stack: cast from a graveyard. On the battlefield: it entered from a graveyard or was
+    /// cast from one (Twilight Diviner). Cleared as it goes anywhere else.
+    pub graveyard_origin: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1739,6 +1742,9 @@ pub enum Decision {
     /// combat damage to a player this turn, `source`'s trigger number `trigger` fires for you
     /// (Azra Oddsmaker).
     ChooseCreatureForTrigger { source: ObjId, trigger: usize },
+    /// Twilight Diviner: `Pick` one of `cards` (the creatures of the batch that entered or were
+    /// cast from a graveyard) to create a token that's a copy of it.
+    CopyOneFromGraveyardBatch { cards: Vec<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3127,6 +3133,7 @@ impl Game {
             chosen_number: None,
             prototyped: false,
             defense: 0,
+            graveyard_origin: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -5869,23 +5876,50 @@ impl Game {
                     }
                     _ => continue,
                 };
-                let waiting = self
-                    .triggered
-                    .iter()
-                    .any(|t| t.source == id && t.kind == StackKind::Trigger(n) && t.controller == p);
-                if waiting {
-                    self.batch_trigger(id, n, p);
-                    if let Some(b) = self
-                        .token_enter_batches
-                        .iter_mut()
-                        .rev()
-                        .find(|b| b.0 == id && b.1 == n && b.2 == p)
-                    {
-                        b.3.push((token, zcc));
-                    }
-                } else if !once || self.first_trigger_this_turn(id, n) {
-                    self.batch_trigger(id, n, p);
-                    self.token_enter_batches.push((id, n, p, vec![(token, zcc)]));
+                self.enter_batch(id, n, p, (token, zcc), once);
+            }
+        }
+    }
+
+    /// Adds `entered` to the batch of trigger `n` of `id` for `p` (`Game::token_enter_batches`):
+    /// the trigger already waiting to go on the stack gets it, or a new trigger starts a batch
+    /// (with `once`, only if it hasn't triggered yet this turn).
+    fn enter_batch(&mut self, id: ObjId, n: usize, p: PlayerId, entered: (ObjId, u32), once: bool) {
+        let waiting = self
+            .triggered
+            .iter()
+            .any(|t| t.source == id && t.kind == StackKind::Trigger(n) && t.controller == p);
+        if waiting {
+            self.batch_trigger(id, n, p);
+            if let Some(b) = self
+                .token_enter_batches
+                .iter_mut()
+                .rev()
+                .find(|b| b.0 == id && b.1 == n && b.2 == p)
+            {
+                b.3.push(entered);
+            }
+        } else if !once || self.first_trigger_this_turn(id, n) {
+            self.batch_trigger(id, n, p);
+            self.token_enter_batches.push((id, n, p, vec![entered]));
+        }
+    }
+
+    /// Creature `c` entered from a graveyard or cast from one (`Object::graveyard_origin`): its
+    /// controller's "whenever one or more other creatures you control enter, if they entered or
+    /// were cast from a graveyard" triggers, batched once each turn, with `c` in the batch (a
+    /// creature from elsewhere isn't added, so it can't be the one copied, and a batch without one
+    /// from a graveyard doesn't trigger; Twilight Diviner).
+    fn fire_graveyard_creature_batch(&mut self, c: ObjId) {
+        let (p, zcc) = (self.obj(c).controller, self.obj(c).zcc);
+        for id in self.permanents(p).filter(|&x| x != c).collect::<Vec<_>>() {
+            if self.lost_abilities(id) {
+                continue;
+            }
+            let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if w == When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn {
+                    self.enter_batch(id, n, p, (c, zcc), true);
                 }
             }
         }
@@ -6475,6 +6509,10 @@ impl Game {
             o.since_turn = turn;
             o.was_cast = false;
             o.dealt_damage = false;
+            // Twilight Diviner: "entered or were cast from a graveyard" (`cast_now` marks the spell).
+            o.graveyard_origin = from == Zone::Graveyard || (from == Zone::Stack && o.graveyard_origin);
+        } else if to != Zone::Stack {
+            o.graveyard_origin = false;
         }
         if from == Zone::Stack {
             o.cast_uncounterable = false;
@@ -6712,6 +6750,13 @@ impl Game {
             self.fire(c, When::TokenYouControlEnters, Some(id));
             self.fire_token_batch(c, id, false);
             self.fire_token_batch(opponent(c), id, true);
+        }
+        if to == Zone::Battlefield
+            && from != Zone::Battlefield
+            && self.obj(id).graveyard_origin
+            && self.types_of(id).creature
+        {
+            self.fire_graveyard_creature_batch(id); // Twilight Diviner
         }
         if to == Zone::Battlefield && from != Zone::Battlefield && self.types_of(id).artifact {
             // "Whenever one or more artifacts you control enter" (Ingenious Artillerist).
@@ -14244,6 +14289,7 @@ impl Game {
         let offspring = mode.kicked && self.offspring_cost(p, card).is_some();
         self.obj_mut(card).offspring_paid = offspring;
         self.obj_mut(card).from_hand = self.obj(card).zone == Zone::Hand;
+        self.obj_mut(card).graveyard_origin = self.obj(card).zone == Zone::Graveyard;
         let citadel = self.citadel_top(p, card);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
@@ -16649,6 +16695,9 @@ impl Game {
                 .filter(|&c| self.types_of(c).creature)
                 .map(Action::Pick)
                 .collect(),
+            Decision::CopyOneFromGraveyardBatch { cards } => {
+                cards.iter().copied().map(Action::Pick).collect()
+            }
             Decision::LandFromHandElseDraw => {
                 let mut v: Vec<Action> = hand
                     .iter()
@@ -19087,6 +19136,9 @@ impl Game {
             (Decision::ChooseCreatureForTrigger { source, trigger }, Action::Pick(c)) => {
                 let entry = (c, self.obj(c).zcc, source, trigger, p, self.turn);
                 self.chosen_combat_damage.push(entry);
+            }
+            (Decision::CopyOneFromGraveyardBatch { .. }, Action::Pick(c)) => {
+                self.token_copy_of_slot(p, c, None, false);
             }
             (Decision::LandFromHandElseDraw, _) => self.draw(p),
             (Decision::LetDrawOrMill { player, .. }, Action::Yes) => {
@@ -26794,6 +26846,22 @@ impl Game {
                 if self.battlefield.iter().any(|&c| self.types_of(c).creature) {
                     let d = Decision::ChooseCreatureForTrigger { source: src, trigger };
                     self.ask(item.controller, d);
+                }
+            }
+            Effect::TokenCopyOfOneFromGraveyardBatch => {
+                // The intervening "if" again on resolution (CR 603.4): the batch's creatures from a
+                // graveyard, still on the battlefield as they entered.
+                let cards: Vec<ObjId> = self
+                    .token_batch(item)
+                    .into_iter()
+                    .filter(|&(c, z)| {
+                        let o = self.obj(c);
+                        o.zone == Zone::Battlefield && o.zcc == z && o.graveyard_origin
+                    })
+                    .map(|(c, _)| c)
+                    .collect();
+                if !cards.is_empty() {
+                    self.ask(item.controller, Decision::CopyOneFromGraveyardBatch { cards });
                 }
             }
             Effect::OnlyOnceEachTurn => {

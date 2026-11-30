@@ -6543,3 +6543,122 @@ fn moria_marauder_exiles_a_card_per_goblin_hit_with_double_strike() {
         "the Lions aren't a Goblin or Orc"
     );
 }
+
+/// Passes until a decision comes up, then returns its legal actions.
+fn decision_options(g: &mut Game) -> Vec<Action> {
+    while !matches!(g.pending, Pending::Decide(_)) {
+        assert!(!g.items.is_empty(), "no decision came up");
+        act(g, Action::PassPriority);
+    }
+    g.legal_actions()
+}
+
+#[test]
+fn twilight_diviner_surveils_two_as_it_enters() {
+    let mut g = table();
+    let a = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let b = g.add_card(0, cid("Savannah Lions"), Zone::Library); // on top
+    let d = hand(&mut g, 0, "Twilight Diviner");
+    play(&mut g, d, false, &[], &[Action::Yes, Action::No]);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield);
+    assert!(in_graveyard(&g, 0, b), "surveiled away");
+    assert_eq!(g.obj(a).zone, Zone::Library, "kept on top");
+}
+
+#[test]
+fn twilight_diviner_copies_a_reanimated_creature() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let zombify = hand(&mut g, 0, "Zombify");
+    act(&mut g, Action::Cast(zombify));
+    act(&mut g, Action::Target(obj(lions)));
+    assert_eq!(decision_options(&mut g), vec![Action::Pick(lions)]);
+    resolve_all(&mut g, &[Action::Pick(lions)]);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1, "a token copy");
+}
+
+#[test]
+fn twilight_diviner_ignores_a_creature_cast_from_hand() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    play(&mut g, lions, false, &[], &[]); // no trigger, no decision
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert!(tokens(&g, 0, "Savannah Lions").is_empty());
+    // Not triggering didn't use the turn's once: a reanimation still triggers.
+    let gy = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let zombify = hand(&mut g, 0, "Zombify");
+    play(&mut g, zombify, false, &[obj(gy)], &[Action::Pick(gy)]);
+    assert_eq!(tokens(&g, 0, "Llanowar Elves").len(), 1);
+}
+
+#[test]
+fn twilight_diviner_offers_only_the_creature_from_a_graveyard_in_a_mixed_batch() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let gy = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let from_hand = hand(&mut g, 0, "Llanowar Elves");
+    g.move_card(gy, Zone::Battlefield);
+    g.move_card(from_hand, Zone::Battlefield); // the same batch
+    act(&mut g, Action::PassPriority); // the trigger goes on the stack
+    assert_eq!(g.items.len(), 1, "one trigger for the batch");
+    assert_eq!(decision_options(&mut g), vec![Action::Pick(gy)]);
+    resolve_all(&mut g, &[Action::Pick(gy)]);
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1);
+    assert!(tokens(&g, 0, "Llanowar Elves").is_empty());
+}
+
+#[test]
+fn twilight_diviner_copies_a_creature_cast_from_a_graveyard() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let squee = g.add_card(0, cid("Squee, the Immortal"), Zone::Graveyard);
+    assert!(has(&g, Action::Cast(squee)));
+    act(&mut g, Action::Cast(squee));
+    assert_eq!(decision_options(&mut g), vec![Action::Pick(squee)], "it entered");
+    resolve_all(&mut g, &[Action::Pick(squee)]);
+    assert_eq!(tokens(&g, 0, "Squee, the Immortal").len(), 1, "a token copy");
+    // Squee is legendary: the legend rule keeps one of the two.
+    let squees = g
+        .permanents(0)
+        .filter(|&x| g.def_of(x).name == "Squee, the Immortal")
+        .count();
+    assert_eq!(squees, 1);
+}
+
+#[test]
+fn twilight_diviner_triggers_only_once_each_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Twilight Diviner");
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let bears = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    let z1 = hand(&mut g, 0, "Zombify");
+    play(&mut g, z1, false, &[obj(lions)], &[Action::Pick(lions)]);
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 1);
+    let z2 = hand(&mut g, 0, "Zombify");
+    play(&mut g, z2, false, &[obj(bears)], &[]); // a second batch: no trigger
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert!(tokens(&g, 0, "Llanowar Elves").is_empty(), "once each turn");
+    // A new turn, a new once.
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let elk = g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    let z3 = hand(&mut g, 0, "Zombify");
+    play(&mut g, z3, false, &[obj(elk)], &[Action::Pick(elk)]);
+    assert_eq!(tokens(&g, 0, "Savannah Lions").len(), 2);
+}
+
+#[test]
+fn twilight_diviner_doesnt_trigger_for_itself() {
+    let mut g = table();
+    let d = g.add_card(0, cid("Twilight Diviner"), Zone::Graveyard);
+    let zombify = hand(&mut g, 0, "Zombify");
+    // Only its own surveil 2 asks (two cards).
+    play(&mut g, zombify, false, &[obj(d)], &[Action::No, Action::No]);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield);
+    assert!(tokens(&g, 0, "Twilight Diviner").is_empty());
+}

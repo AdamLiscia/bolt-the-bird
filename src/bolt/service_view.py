@@ -249,6 +249,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"GemstoneCaverns": "Exile from your hand:"}.get(d)
         verb = verb or {"SacrificeSaddler": "Sacrifice (it saddled the Mount):"}.get(d)
         verb = verb or {"ChooseCreatureForTrigger": f"{src or 'It'}: choose"}.get(d)
+        verb = verb or {"CopyOneFromGraveyardBatch": "Create a token copy of"}.get(d)
         verb = verb or {"GitrogLandPick": "Put onto the battlefield tapped:"}.get(d)
         verb = verb or {"RemoveCountersFromOthers": "Remove a counter from"}.get(d)
         verb = verb or {"ImprintNonartifactNonland": "Exile (imprint):", "DiscardLandOrGraveyard": "Discard (it stays):"}.get(d)  # fmt: skip

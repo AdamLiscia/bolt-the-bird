@@ -3459,6 +3459,10 @@ pub enum Effect {
     ReturnSelfAtNextEndStepUnderYourControl,
     /// Exile the graveyard card in `slot`; you may play it this turn (Containment Construct).
     ExileGraveyardCardPlayableThisTurn(u8),
+    /// Twilight Diviner: "create a token that's a copy of one of them", the player's pick
+    /// (`Decision::CopyOneFromGraveyardBatch`) among the batch's creatures that entered or were
+    /// cast from a graveyard and are still on the battlefield (`Game::token_batch`).
+    TokenCopyOfOneFromGraveyardBatch,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4694,6 +4698,11 @@ pub enum When {
     /// "Whenever a [subtype or subtype] you control deals combat damage to a player" (Moria
     /// Marauder: a Goblin or Orc), once for each such creature.
     YourCreatureOfSubtypesDealsCombatDamageToPlayer(&'static [&'static str]),
+    /// "Whenever one or more other creatures you control enter, if they entered or were cast from
+    /// a graveyard, ... This ability triggers only once each turn." (Twilight Diviner): batched
+    /// like the token batches, with only the creatures from a graveyard (`Object::graveyard_origin`)
+    /// in the batch (`Game::token_batch`); a batch with none doesn't trigger.
+    OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -591,3 +591,8 @@ def test_azra_oddsmaker_chooses_a_creature(monkeypatch):
     monkeypatch.setattr(sv, "name", lambda i: "Azra Oddsmaker")
     dec = {"kind": "ChooseCreatureForTrigger", "source": [7, 3], "trigger": 1}
     assert sv._decision_label(dec, "Pick", 0, "Sylvan Caryatid") == "Azra Oddsmaker: choose Sylvan Caryatid"
+
+
+def test_twilight_diviner_copies_one_from_a_graveyard():
+    dec = {"kind": "CopyOneFromGraveyardBatch", "cards": [[4, 1], [5, 1]]}
+    assert sv._decision_label(dec, "Pick", 0, "Savannah Lions") == "Create a token copy of Savannah Lions"
