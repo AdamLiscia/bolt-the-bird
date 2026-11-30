@@ -2783,3 +2783,149 @@ fn see_double_cant_be_copied() {
     resolve_all(&mut g, &[]);
     assert_eq!(tokens(&g, 0, "Hungry Ghoul").len(), 1, "one token, no copy");
 }
+
+// ---- Zhulodok's lands and artifacts (Adam's deck), batch 35 ----
+
+fn def_index(g: &Game, name: &str) -> usize {
+    g.defs.iter().position(|d| d.name == name).expect("a definition")
+}
+
+#[test]
+fn chimil_makes_your_spells_uncounterable_and_discovers_at_your_end_step() {
+    let mut g = table();
+    put(&mut g, 0, "Chimil, the Inner Sun");
+    let ghoul = hand(&mut g, 0, "Hungry Ghoul");
+    let counter = hand(&mut g, 1, "Counterspell");
+    act(&mut g, Action::Cast(ghoul));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(counter));
+    act(&mut g, Action::Target(obj(ghoul)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield, "it can't be countered");
+    let elves = top(&mut g, "Llanowar Elves");
+    pass_to(&mut g, Step::End);
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(elves).zone, Zone::Exile, "discover 5 found it");
+    act(&mut g, Action::Cast(elves));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+}
+
+#[test]
+fn bonders_enclave_draws_only_with_a_power_four_creature() {
+    let mut g = table();
+    let enclave = put(&mut g, 0, "Bonders' Enclave");
+    assert!(!g.legal_actions().contains(&Action::Activate(enclave, 0)));
+    put(&mut g, 0, "Craterhoof Behemoth");
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(enclave, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), hand_before + 1);
+}
+
+#[test]
+fn urzas_workshop_counts_planar_nexus_with_metalcraft() {
+    // Workshop: one {C} per Urza's land with three artifacts; Planar Nexus is every nonbasic land
+    // type (CR 205.3i), so it's an Urza's land. With two artifacts, the Workshop makes one.
+    let mut g = game(&["Urza's Workshop", "Planar Nexus", "Ornithopter", "Ornithopter"]);
+    let relic = hand(&mut g, 0, "Coalition Relic");
+    assert!(!g.legal_actions().contains(&Action::Cast(relic)), "two mana");
+    let nexus = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Planar Nexus")
+        .unwrap();
+    assert!(g.has_subtype(nexus, "Urza's") && g.has_subtype(nexus, "Desert"));
+    put(&mut g, 0, "Ornithopter");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(relic)),
+        "metalcraft: three mana"
+    );
+}
+
+#[test]
+fn planar_nexus_pays_one_for_a_color() {
+    let mut g = game(&["Planar Nexus", "Plains"]);
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elves, false, &[], &[]);
+    assert_eq!(
+        g.obj(elves).zone,
+        Zone::Battlefield,
+        "{{1}}, {{T}}: one mana of any color"
+    );
+}
+
+#[test]
+fn kaldra_compleat_makes_a_germ_and_exiles_what_it_damages() {
+    let mut g = table();
+    let kaldra = hand(&mut g, 0, "Kaldra Compleat");
+    play(&mut g, kaldra, false, &[], &[]);
+    let germ = tokens(&g, 0, "Phyrexian Germ")[0];
+    assert_eq!(
+        g.obj(kaldra).attached_to.map(|(c, _)| c),
+        Some(germ),
+        "living weapon"
+    );
+    assert_eq!((g.power(germ), g.toughness(germ)), (5, 5));
+    let k = g.keywords(germ);
+    assert!(k.has(Keywords::FIRST_STRIKE) && k.has(Keywords::TRAMPLE) && k.has(Keywords::HASTE));
+    let wurm = put(&mut g, 1, "Wurmcoil Engine"); // 6/6: survives the 5
+    while g.step != Step::DeclareAttackers {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(germ));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: wurm,
+            attacker: germ,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    pass_to(&mut g, Step::EndCombat);
+    assert_eq!(g.obj(wurm).zone, Zone::Exile, "exiled by the granted trigger");
+    assert_eq!(g.obj(germ).zone, Zone::Battlefield, "indestructible");
+}
+
+#[test]
+fn cityscape_leveler_destroys_on_cast_and_leaves_a_tapped_powerstone() {
+    let mut g = table();
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    let leveler = hand(&mut g, 0, "Cityscape Leveler");
+    act(&mut g, Action::Cast(leveler));
+    resolve_all(&mut g, &[Action::Target(obj(ghoul))]);
+    assert_eq!(g.obj(ghoul).zone, Zone::Graveyard);
+    let stones = tokens(&g, 1, "Powerstone");
+    assert_eq!(stones.len(), 1, "its controller's Powerstone");
+    assert!(g.obj(stones[0]).tapped);
+    assert_eq!(g.obj(leveler).zone, Zone::Battlefield);
+}
+
+#[test]
+fn powerstone_mana_pays_only_for_artifact_spells() {
+    let mut g = game(&["Forest"]);
+    let stone = def_index(&g, "Powerstone");
+    g.add_card(0, stone, Zone::Battlefield);
+    let growth = hand(&mut g, 0, "Rampant Growth");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::Cast(growth)),
+        "not for a nonartifact spell"
+    );
+    assert!(legal.contains(&Action::Cast(ring)));
+}
+
+#[test]
+fn cityscape_leveler_unearths_for_eight() {
+    let mut g = table();
+    let leveler = g.add_card(0, cid("Cityscape Leveler"), Zone::Graveyard);
+    act(&mut g, Action::Activate(leveler, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(leveler).zone, Zone::Battlefield);
+}

@@ -591,6 +591,66 @@ impl Game {
         self.copied_or_cast_instant_sorcery(item.controller, card);
     }
 
+    /// Cityscape Leveler: destroy the permanent in `slot`; its controller (read first) creates a
+    /// tapped `def` token whether or not it was destroyed.
+    pub(super) fn destroy_controller_creates_tapped(
+        &mut self,
+        item: &StackItem,
+        legal: &[bool],
+        slot: u8,
+        def: usize,
+    ) {
+        let Some(x) = Game::slot_object(item, legal, slot) else {
+            return;
+        };
+        if self.obj(x).zone != Zone::Battlefield {
+            return;
+        }
+        let controller = self.obj(x).controller;
+        self.run_effect(item, legal, Effect::Destroy(slot));
+        self.create_token(controller, def);
+        for t in self.last_created.clone() {
+            self.obj_mut(t).tapped = true;
+        }
+    }
+
+    /// Kaldra Compleat: "Whenever this creature deals combat damage to a creature, exile that
+    /// creature." Each creature dealt combat damage since `events_before` fires
+    /// `When::EquippedDealsCombatDamageToCreature` on the Equipment attached to its source, once per
+    /// (source, creature) pair, with that creature as the triggering object.
+    pub(super) fn equipped_hit_creatures(&mut self, events_before: usize) {
+        let mut pairs: Vec<(ObjId, ObjId)> = Vec::new();
+        for e in &self.events[events_before..] {
+            if let Event::Damage {
+                source,
+                target: Target::Object(id),
+                amount,
+            } = *e
+            {
+                if amount > 0 && self.types_of(id).creature && !pairs.contains(&(source, id)) {
+                    pairs.push((source, id));
+                }
+            }
+        }
+        for (source, hit) in pairs {
+            if self.obj(source).zone != Zone::Battlefield {
+                continue;
+            }
+            let zcc = self.obj(source).zcc;
+            let gear: Vec<ObjId> = self
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&e| self.obj(e).attached_to == Some((source, zcc)))
+                .collect();
+            for e in gear {
+                let before = self.triggered.len();
+                self.fire_source(e, When::EquippedDealsCombatDamageToCreature);
+                self.fill_triggering(before, hit);
+            }
+        }
+    }
+
     /// See Double: whether its last mode (both) may be chosen, i.e. the card has no opponent
     /// graveyard condition or an opponent of `p` has that many cards in their graveyard.
     pub(super) fn opponent_graveyard_allows_both(&self, p: PlayerId, def: &CardDef) -> bool {

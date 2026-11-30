@@ -2789,6 +2789,75 @@ pub fn script(name: &str) -> Option<Script> {
                 d.zones.last_mode_needs_opponent_graveyard = 8;
             },
         ),
+        "Bonders' Enclave" => s(
+            &["{T}: Add {C}.", "{3}, {T}: Draw a card. Activate only if you control a creature with power 4 or greater."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "{3}", true, vec![], vec![draw(1)]);
+                d.activated[n].min_power_creature = 4;
+            },
+        ),
+        "Chimil, the Inner Sun" => s(
+            &["Spells you control can't be countered.", "At the beginning of your end step, discover 5."],
+            |d, _| {
+                d.zones.your_spells_uncounterable = true;
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::Discover(5)]);
+            },
+        ),
+        "Cityscape Leveler" => s(
+            &[
+                "When you cast this spell and whenever this creature attacks, destroy up to one target nonland permanent. Its controller creates a tapped Powerstone token.",
+                "Unearth {8}",
+            ],
+            |d, t| {
+                let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, controller: Controller::Any, ..Filter::ANY };
+                let level = Effect::DestroyTargetControllerCreatesTappedToken { slot: 0, def: t.powerstone };
+                for when in [When::CastThisSpell, When::Attacks] {
+                    on(d, when, vec![nonland], vec![level]);
+                    d.triggers.last_mut().expect("a trigger").ability.min_targets = Some(0);
+                }
+                let n = activated(d, "{8}", false, vec![], vec![Effect::Unearth]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Kaldra Compleat" => s(
+            &[
+                "Living weapon",
+                "Equipped creature gets +5/+5 and has first strike, trample, indestructible, haste, and \"Whenever this creature deals combat damage to a creature, exile that creature.\"",
+                "Equip {7}",
+            ],
+            |d, t| {
+                // Living weapon (CR 702.92): a 0/0 black Phyrexian Germ, then attach to it.
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.germ, n: 1 }, Effect::AttachToCreated]);
+                let k = Keywords::FIRST_STRIKE.with(Keywords::TRAMPLE).with(Keywords::INDESTRUCTIBLE).with(Keywords::HASTE);
+                attached(d, false, 5, 5, k);
+                // The granted trigger, carried by the Equipment for the creature it's attached to.
+                let that = Filter { triggering: true, ..CREATURE };
+                on(d, When::EquippedDealsCombatDamageToCreature, vec![that], vec![Effect::Exile(0)]);
+                equip(d, "{7}");
+            },
+        ),
+        "Planar Nexus" => s(
+            &["This land is every nonbasic land type.", "{T}: Add {C}.", "{1}, {T}: Add one mana of any color."],
+            |d, _| {
+                d.zones.every_nonbasic_land_type = true;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                // A paid mana ability making one mana, as The Mycosynth Gardens' (empty second output).
+                let any = ManaSource::of(&Color::ALL);
+                d.paid_mana = Some((ManaCost::parse("{1}").expect("a mana cost"), [any, ManaSource::default()]));
+            },
+        ),
+        "Urza's Workshop" => s(
+            &[
+                "{T}: Add {C}.",
+                "Metalcraft — {T}: Add {C} for each Urza's land you control. Activate only if you control three or more artifacts.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.zones.mana_per_subtype_with_artifacts = Some(("Urza's", 3));
+            },
+        ),
         "Fortune Teller's Talent" => s(
             &[
                 "You may look at the top card of your library any time.",
@@ -3184,5 +3253,11 @@ pub const PG_C_SCRIPTED: &[&str] = &[
     "Kiki-Jiki, Mirror Breaker",
     "Mirage Mirror",
     "See Double",
+    "Bonders' Enclave",
+    "Chimil, the Inner Sun",
+    "Cityscape Leveler",
+    "Kaldra Compleat",
+    "Planar Nexus",
+    "Urza's Workshop",
     // Not "Evercoat Ursine" (unclaimed: a hidden land must be playable as a land play).
 ];

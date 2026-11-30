@@ -683,6 +683,19 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [true, false, true, false, false];
             t
         },
+        // 150, lane C: living weapon's "0/0 black Phyrexian Germ creature token" (Kaldra Compleat).
+        black(token("Phyrexian Germ", "Phyrexian Germ", 0, 0, Keywords::NONE)),
+        // 151, lane C: a Powerstone, "{T}: Add {C}. This mana can't be spent to cast a nonartifact
+        // spell." (Cityscape Leveler)
+        {
+            let mut d = artifact_token("Powerstone");
+            d.mana = Some(ManaSource {
+                colorless: true,
+                ..ManaSource::default()
+            });
+            d.zones.mana_not_for_nonartifact_spells = true;
+            d
+        },
     ]
 }
 
@@ -990,6 +1003,10 @@ pub struct Tokens {
     pub dinosaur_3_1_red: usize,
     /// 149, lane B: Kaya's Guile's 1/1 white and black Spirit with flying.
     pub spirit_wb: usize,
+    /// 150, lane C: living weapon's 0/0 black Phyrexian Germ.
+    pub germ: usize,
+    /// 151, lane C: a Powerstone ({C}, not for nonartifact spells).
+    pub powerstone: usize,
 }
 
 impl Tokens {
@@ -1145,6 +1162,8 @@ impl Tokens {
             placeholder_147: base + 147,
             dinosaur_3_1_red: base + 148,
             spirit_wb: base + 149,
+            germ: base + 150,
+            powerstone: base + 151,
         }
     }
 }

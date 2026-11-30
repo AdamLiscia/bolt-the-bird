@@ -1423,3 +1423,30 @@ Echocasting Symposium (Lesson paradigm), Moria Marauder (Goblin/Orc damage trigg
   Will of the Abzan's commander check).
 - Script in pg_c.rs (reminder text is not a script line). Tests in core_objects (121): an opponent's Bolt
   copied and aimed back, both modes gated on eight cards, and Lithoform Engine's copy of it dropped.
+
+## Batch 35 (2026-11-29): Zhulodok's lands and artifacts, part 1 (Adam's deck)
+
+Core (appended):
+- `ZonesExt::your_spells_uncounterable` (Chimil; one clause in `statically_uncounterable`).
+- `ZonesExt::every_nonbasic_land_type` (Planar Nexus, CR 205.3i, a characteristic-defining ability, so
+  it works without regard to lost abilities; not under Blood Moon): one check in `has_subtype` against
+  the new `NONBASIC_LAND_TYPES`. `NONCREATURE_SUBTYPES` gains Cloud, Mine, Power-Plant, Tower, Urza's
+  (they're land types, not creature types).
+- `ZonesExt::mana_per_subtype_with_artifacts` (Urza's Workshop: ("Urza's", 3)), in `untapped_sources`:
+  with metalcraft one tap makes one {C} per Urza's *land* you control.
+- `ZonesExt::mana_not_for_nonartifact_spells` (the Powerstone token): one filter in `payment_sources`
+  (artifact spells, abilities and other costs only).
+- `Activated::min_power_creature` (Bonders' Enclave: 4), at the `min_artifacts` gate.
+- `When::EquippedDealsCombatDamageToCreature` (zones.rs `equipped_hit_creatures`, one call after the
+  "deals damage to one or more creatures" loop in combat damage): fires on each Equipment attached to a
+  source that dealt combat damage to a creature, with that creature as the triggering object. Kaldra's
+  granted trigger is carried by the Equipment for the creature (same controller in practice).
+- `Effect::DestroyTargetControllerCreatesTappedToken { slot, def }` (zones.rs): the controller is read
+  first and gets the tapped token even if the permanent is indestructible.
+- **Tokens 150 `germ`** (0/0 black Phyrexian Germ) **and 151 `powerstone`** (lane C's slots 150-154).
+Cards (6): Bonders' Enclave, Chimil, the Inner Sun (Discover 5 at your end step), Cityscape Leveler (cast
+and attack triggers with `min_targets: Some(0)`, Unearth {8} as Perennial Behemoth's), Kaldra Compleat
+(living weapon = Enters: Germ, then `AttachToCreated`), Planar Nexus ({1},{T} any color as The Mycosynth
+Gardens' `paid_mana`), Urza's Workshop. Tests in core_objects (129).
+Left from the Zhulodok half: Liberator, Ugin's Labyrinth, Wandering Archaic // Explore the Vastlands,
+Scorched Ruins (batch 36).

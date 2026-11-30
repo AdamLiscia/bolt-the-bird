@@ -437,6 +437,8 @@ pub struct Activated {
     /// control"). The first is named with `Action::ActivateWith`, the rest one at a time with
     /// `Decision::TapNamedForCost`; 0 or 1: just the one.
     pub tap_named_count: u8,
+    /// "Activate only if you control a creature with power N or greater." (Bonders' Enclave: 4)
+    pub min_power_creature: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2628,6 +2630,17 @@ pub struct ZonesExt {
     /// "Choose one. If an opponent has `n` or more cards in their graveyard, you may choose both
     /// instead." (See Double: 8): the last mode (both) is offered only then, checked as it's cast.
     pub last_mode_needs_opponent_graveyard: u8,
+    /// "Spells you control can't be countered." (Chimil, the Inner Sun)
+    pub your_spells_uncounterable: bool,
+    /// "This land is every nonbasic land type." (Planar Nexus, CR 205.3i), a characteristic-defining
+    /// ability (CR 604.3): `has_subtype` is true for each nonbasic land type.
+    pub every_nonbasic_land_type: bool,
+    /// "Metalcraft — {T}: Add {C} for each [subtype] you control. Activate only if you control N or
+    /// more artifacts." (Urza's Workshop: ("Urza's", 3)): while you control N artifacts, one tap makes
+    /// one mana per permanent with the subtype; otherwise its plain `mana`.
+    pub mana_per_subtype_with_artifacts: Option<(&'static str, u8)>,
+    /// "This mana can't be spent to cast a nonartifact spell." (the Powerstone token)
+    pub mana_not_for_nonartifact_spells: bool,
 }
 
 impl Keywords {

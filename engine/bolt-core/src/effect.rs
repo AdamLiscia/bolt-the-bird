@@ -3377,6 +3377,13 @@ pub enum Effect {
     /// `slot`, whoever controls it; you control the copy (CR 707.10), and a copy of a permanent
     /// spell becomes a token (CR 707.10f).
     CopyTargetSpell(u8),
+    /// "Destroy [the nonland permanent in `slot`]. Its controller creates a tapped [`def`] token."
+    /// (Cityscape Leveler: a Powerstone). The token is made even if the permanent isn't destroyed
+    /// (indestructible); nothing happens if the target is gone or no target was chosen.
+    DestroyTargetControllerCreatesTappedToken {
+        slot: u8,
+        def: usize,
+    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4568,6 +4575,9 @@ pub enum When {
     /// "Whenever one or more players sacrifice one or more creatures, ... This ability triggers only
     /// once each turn." (Evin, Waterdeep Opportunist), with `Game::first_trigger_this_turn`.
     PlayersSacrificeCreaturesOnceEachTurn,
+    /// "Whenever equipped creature deals combat damage to a creature" (Kaldra Compleat's granted
+    /// "exile that creature"): fires on the Equipment, with that creature as the triggering object.
+    EquippedDealsCombatDamageToCreature,
 }
 
 #[derive(Clone, Debug, PartialEq)]

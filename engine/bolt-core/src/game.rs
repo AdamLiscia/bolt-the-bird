@@ -409,7 +409,7 @@ pub struct TypeChange {
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 22] = [
+const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Plains",
     "Island",
     "Swamp",
@@ -432,6 +432,27 @@ const NONCREATURE_SUBTYPES: [&str; 22] = [
     "Shrine",
     "Curse",
     "Class",
+    "Cloud",
+    "Mine",
+    "Power-Plant",
+    "Tower",
+    "Urza's",
+];
+
+/// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
+const NONBASIC_LAND_TYPES: [&str; 12] = [
+    "Cave",
+    "Cloud",
+    "Desert",
+    "Gate",
+    "Lair",
+    "Locus",
+    "Mine",
+    "Power-Plant",
+    "Sphere",
+    "Tower",
+    "Town",
+    "Urza's",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -3674,6 +3695,12 @@ impl Game {
         if self.def_of(id).changeling && !NOT_CREATURE_TYPES.contains(&s) && !self.lost_abilities(id) {
             return true; // changeling: every creature type
         }
+        if self.def_of(id).zones.every_nonbasic_land_type
+            && NONBASIC_LAND_TYPES.contains(&s)
+            && !self.blood_mooned(id)
+        {
+            return true; // Planar Nexus (CR 205.3i)
+        }
         if LAND_TYPES.contains(&s) && self.obj(id).zone == Zone::Battlefield && self.types_of(id).land {
             if s == "Swamp" && self.urborged(id) {
                 return true;
@@ -5144,7 +5171,8 @@ impl Game {
             .filter(|&x| !self.lost_abilities(x))
             .any(|x| {
                 let d = self.def_of(x);
-                (d.your_creature_spells_uncounterable && creature)
+                d.zones.your_spells_uncounterable
+                    || (d.your_creature_spells_uncounterable && creature)
                     || d.your_color_spells_uncounterable
                         .is_some_and(|k| colors[k as usize])
             })
@@ -10417,6 +10445,15 @@ impl Game {
                 !self.def_of(s.0).mana_only_for_creatures
                     || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
             })
+            .filter(|s| {
+                // Powerstone: "This mana can't be spent to cast a nonartifact spell."
+                !self.def_of(s.0).zones.mana_not_for_nonartifact_spells
+                    || match spell {
+                        PayFor::Spell(c) => self.def_of(c).types.artifact,
+                        PayFor::OmenSpell(_) => false,
+                        PayFor::Ability(_) | PayFor::Other => true,
+                    }
+            })
             .filter(|s| match self.def_of(s.0).mana_only_for_subtype {
                 None => true,
                 // Giada: "Spend this mana only to cast an Angel spell."
@@ -11044,6 +11081,13 @@ impl Game {
                         < a.min_artifacts as usize
                 {
                     continue; // "Activate only if you control six or more artifacts."
+                }
+                if a.min_power_creature > 0
+                    && !self
+                        .creatures(p)
+                        .any(|c| self.power(c) >= a.min_power_creature as i32)
+                {
+                    continue; // Bonders' Enclave: "a creature with power 4 or greater"
                 }
                 if self.lacks_chapter_activated(id, n) {
                     continue; // Urza's Saga: not until its chapter grants it
@@ -12096,6 +12140,18 @@ impl Game {
                     .count()
             } else {
                 n
+            };
+            // Urza's Workshop: metalcraft, one {C} per Urza's land you control.
+            let n = match self.def_of(id).zones.mana_per_subtype_with_artifacts {
+                Some((sub, need))
+                    if self.permanents(p).filter(|&x| self.types_of(x).artifact).count() >= need as usize =>
+                {
+                    let lands = self
+                        .permanents(p)
+                        .filter(|&x| self.types_of(x).land && self.has_subtype(x, sub));
+                    n.max(lands.count())
+                }
+                _ => n,
             };
             let fero = self.def_of(id).ferocious_mana_amount as usize;
             let n = if fero > 0 && self.creatures(p).any(|c| self.power(c) >= 4) {
@@ -29831,6 +29887,9 @@ impl Game {
                 self.copy_target_spell(item, legal, slot, permanent)
             }
             Effect::CopyTargetSpell(slot) => self.copy_any_target_spell(item, legal, slot),
+            Effect::DestroyTargetControllerCreatesTappedToken { slot, def } => {
+                self.destroy_controller_creates_tapped(item, legal, slot, def)
+            }
             Effect::SourceBecomesCopyOfSlot { slot, keep_own } => {
                 self.source_becomes_copy_of_slot(item, legal, slot, keep_own)
             }
@@ -31739,6 +31798,7 @@ impl Game {
                 self.fire_source(source, When::DealsDamageToOneOrMoreCreatures);
             }
         }
+        self.equipped_hit_creatures(events_before);
         // "Whenever a creature you control deals combat damage during your turn": once per creature
         // per step, with the total it dealt (CR 510.3a).
         let active = self.active;
