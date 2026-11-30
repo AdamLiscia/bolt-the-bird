@@ -59,6 +59,14 @@ pub const MAX_CHAIN_COPIES: u8 = 10;
 /// could want (CR 732: a shortcut names how many times); an ability with a real cost isn't capped.
 pub const MAX_FREE_ACTIVATIONS: u8 = 20;
 
+/// The most times a turn one "untap this" ability of a mana source (Basalt Monolith's "{3}: Untap
+/// this artifact.", Devoted Druid's) is offered while it isn't netting mana: an activation counts
+/// unless the player's mana pool holds more than at the last one. Tapping Monolith for {C}{C}{C} to
+/// pay its own untap changes nothing, and self-play repeated it until the loop cap ended the game; a
+/// combo that makes mana each time (a doubler, Vizier of Remedies) grows the pool and isn't capped.
+/// A shortcut names the number of repetitions (CR 732), and no player needs more than this.
+pub const MAX_MANA_NEUTRAL_UNTAPS: u8 = 20;
+
 /// The most times one declare blockers step offers to reset the blocks while the blocks as declared
 /// are legal. Declaring, resetting and declaring again looped forever in self-play; a reset is still
 /// offered past this whenever the blocks as they stand couldn't be finished (menace).
@@ -418,7 +426,7 @@ pub struct TypeChange {
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 22] = [
+const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Plains",
     "Island",
     "Swamp",
@@ -441,6 +449,27 @@ const NONCREATURE_SUBTYPES: [&str; 22] = [
     "Shrine",
     "Curse",
     "Class",
+    "Cloud",
+    "Mine",
+    "Power-Plant",
+    "Tower",
+    "Urza's",
+];
+
+/// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
+const NONBASIC_LAND_TYPES: [&str; 12] = [
+    "Cave",
+    "Cloud",
+    "Desert",
+    "Gate",
+    "Lair",
+    "Locus",
+    "Mine",
+    "Power-Plant",
+    "Sphere",
+    "Tower",
+    "Town",
+    "Urza's",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -908,6 +937,10 @@ pub struct StackItem {
 
 /// `CastMode::mode` (and `StackItem::mode`) for a spell cast as its Omen half.
 pub const OMEN_MODE: u8 = 255;
+
+/// `Action::Activate(room, ROOM_UNLOCK + door)`: unlock that door of a Room (a special action,
+/// CR 116.2m); door 0 is the left half, 1 the right.
+pub const ROOM_UNLOCK: usize = 200;
 
 /// How a spell is being cast.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1603,6 +1636,18 @@ pub enum Decision {
     /// Mox Diamond entering: `Pick` a land card in your hand to discard (it stays), or `No` (it
     /// goes to its owner's graveyard instead).
     DiscardLandOrGraveyard { card: ObjId },
+    /// Scorched Ruins, as it's played: `Pick` an untapped land you control to sacrifice (two in
+    /// all; `first` is the one already picked). It enters once both are sacrificed.
+    SacrificeTwoUntappedLands { card: ObjId, first: Option<ObjId> },
+    /// Explore the Vastlands: `Pick` a land card and/or an instant or sorcery card among `cards`
+    /// (your top five) to put into your hand, or `No` to stop; `land`/`spell` say which are taken.
+    /// The rest go on the bottom in a random order, then `next` is asked.
+    ExploreVastlands {
+        cards: Vec<ObjId>,
+        land: bool,
+        spell: bool,
+        next: Option<PlayerId>,
+    },
     /// Lion's Eye Diamond: `Mode` 0-4 (WUBRG), the color of the `n` mana it adds.
     ManaOfOneColor { source: ObjId, n: u8 },
     /// Westvale Abbey's cost: `Pick` another creature to sacrifice (`chosen` so far, `need` in
@@ -2334,6 +2379,12 @@ pub struct Game {
     /// The turn each player may cast instant and sorcery spells from any graveyard in (The Great
     /// Work's chapter III; see `Game::casts_from_any_graveyard`).
     pub any_graveyard_spells_turn: [u32; 2],
+    /// Rooms (CR 709.5): each Room permanent's unlocked doors (bit 0 the left door, bit 1 the right),
+    /// with its zone-change count; one that left the battlefield is a new object with none.
+    pub room_doors: Vec<(ObjId, u32, u8)>,
+    /// Forgotten Cellar: the turn on which each player may cast spells from their graveyard, and
+    /// cards that would go to their graveyard are exiled instead.
+    pub cellar_turn: [u32; 2],
     /// Spells cast for their mana cost from a graveyard under The Great Work's chapter III (cards
     /// with their own flashback, which also have the `CastFlashback` route): (spell, its zcc on the
     /// stack). `leave_stack` exiles them.
@@ -2469,6 +2520,9 @@ pub struct Game {
     pub chain_copies: Vec<(ObjId, u32, u8)>,
     /// Free activations this turn, per (source, ability, turn): see [`MAX_FREE_ACTIVATIONS`].
     pub free_activations: Vec<(ObjId, usize, u32, u8)>,
+    /// "Untap this" activations of mana sources this turn, per (source, ability, turn, count, pool
+    /// size at the last one): see [`MAX_MANA_NEUTRAL_UNTAPS`].
+    pub neutral_untaps: Vec<(ObjId, usize, u32, u8, usize)>,
     /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
     /// decision to ask again once it's cast, instead of giving priority.
     cast_return: Option<(PlayerId, Decision)>,
@@ -2855,6 +2909,8 @@ impl Game {
             saddled: Vec::new(),
             karador_turn: [0; 2],
             any_graveyard_spells_turn: [0; 2],
+            room_doors: Vec::new(),
+            cellar_turn: [0; 2],
             any_graveyard_casts: Vec::new(),
             type_protection_grants: Vec::new(),
             next_main_colorless: Vec::new(),
@@ -2900,6 +2956,7 @@ impl Game {
             fail_next_payment: false,
             chain_copies: Vec::new(),
             free_activations: Vec::new(),
+            neutral_untaps: Vec::new(),
             block_resets: (0, 0, 0),
             spells_cast_last_turn: [0; 2],
             modes_chosen_ever: Vec::new(),
@@ -3862,6 +3919,12 @@ impl Game {
         }
         if self.def_of(id).changeling && !NOT_CREATURE_TYPES.contains(&s) && !self.lost_abilities(id) {
             return true; // changeling: every creature type
+        }
+        if self.def_of(id).zones.every_nonbasic_land_type
+            && NONBASIC_LAND_TYPES.contains(&s)
+            && !self.blood_mooned(id)
+        {
+            return true; // Planar Nexus (CR 205.3i)
         }
         if LAND_TYPES.contains(&s) && self.obj(id).zone == Zone::Battlefield && self.types_of(id).land {
             if s == "Swamp" && self.urborged(id) {
@@ -5409,7 +5472,8 @@ impl Game {
             .filter(|&x| !self.lost_abilities(x))
             .any(|x| {
                 let d = self.def_of(x);
-                (d.your_creature_spells_uncounterable && creature)
+                d.zones.your_spells_uncounterable
+                    || (d.your_creature_spells_uncounterable && creature)
                     || d.your_color_spells_uncounterable
                         .is_some_and(|k| colors[k as usize])
             })
@@ -5886,7 +5950,7 @@ impl Game {
             self.def_of(x)
                 .graveyard_lands_in_mode
                 .is_some_and(|m| self.obj(x).chosen_mode == Some(m))
-                || (self.def_of(x).lands_from_graveyard && !self.lost_abilities(x))
+                || (self.def_of(x).lands_from_graveyard && !self.lost_abilities(x) && self.door_applies(x, 0))
         }) || self.yawgmoth_now(p)
     }
 
@@ -6493,6 +6557,11 @@ impl Game {
         {
             to = Zone::Command;
         }
+        // Forgotten Cellar: "if a card would be put into your graveyard from anywhere this turn,
+        // exile it instead."
+        if to == Zone::Graveyard && self.turn > 0 && self.cellar_turn[self.obj(id).owner] == self.turn {
+            to = Zone::Exile;
+        }
         if to == Zone::Graveyard {
             let o = self.obj(id);
             if self.def_of(id).shuffle_instead_of_graveyard {
@@ -6505,21 +6574,19 @@ impl Game {
                 to = Zone::Exile;
             }
         }
-        if !self.def_of(id).statics.is_empty() {
-            if from == Zone::Battlefield {
-                self.static_sources.retain(|&x| x != id);
-            }
-            if to == Zone::Battlefield {
-                self.static_sources.push(id);
-            }
+        // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
+        // become a copy since it was listed); entering: listed by the face it enters with.
+        if from == Zone::Battlefield {
+            self.static_sources.retain(|&x| x != id);
         }
-        if self.def_of(id).statics.iter().any(|s| s.lose_abilities) {
-            if from == Zone::Battlefield {
-                self.ability_loss_sources -= 1;
-            }
-            if to == Zone::Battlefield {
-                self.ability_loss_sources += 1;
-            }
+        if to == Zone::Battlefield
+            && !self.def_of(id).statics.is_empty()
+            && !self.static_sources.contains(&id)
+        {
+            self.static_sources.push(id);
+        }
+        if from == Zone::Battlefield || to == Zone::Battlefield {
+            self.recount_ability_loss();
         }
         if from == Zone::Battlefield {
             let p = self.power(id);
@@ -8008,6 +8075,9 @@ impl Game {
         if !self.free_activations.is_empty() {
             v.retain(|&a| !self.free_activation_spent(a));
         }
+        if !self.neutral_untaps.is_empty() {
+            v.retain(|&a| !self.neutral_untap_spent(a));
+        }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
                 !self
@@ -9088,7 +9158,8 @@ impl Game {
                 || flash_all
                 || def.types.instant
                 || def.keywords.has(Keywords::FLASH)
-                || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")));
+                || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
+                || self.colorless_or_artifact_flash(p, c);
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
@@ -9338,6 +9409,8 @@ impl Game {
             .playable
             .is_some_and(|(q, until)| q == p && turn <= until)
             || (conduit_ok && turn > 0 && self.obj(c).conduit_turn == turn)
+            // Forgotten Cellar: spells, not lands (CR 305.9: a land isn't cast)
+            || (turn > 0 && self.cellar_turn[p] == turn && self.obj(c).owner == p && !self.def_of(c).types.land)
             || self.def_of(c).zones.cast_from_graveyard_or_exile // Squee, the Immortal
             || self
                 .def_of(c)
@@ -10246,6 +10319,7 @@ impl Game {
         let def = self.def_of(c);
         let t = def.types;
         let creature = t.creature && mode.mode != Some(OMEN_MODE);
+        let room = def.zones.room; // a Room's right door is an enchantment spell, not an Omen half
         let mut n = 0usize;
         for x in self.permanents(p) {
             if self.lost_abilities(x) {
@@ -10253,7 +10327,7 @@ impl Game {
             }
             let e = &self.def_of(x).mana_ext;
             n += e.spell_discount_all as usize;
-            if t.instant || t.sorcery || mode.mode == Some(OMEN_MODE) {
+            if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
             }
             if !creature {
@@ -10314,7 +10388,7 @@ impl Game {
                     n += k as usize;
                 }
             }
-            if (t.instant || t.sorcery || mode.mode == Some(OMEN_MODE))
+            if (t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room))
                 && e.instant_sorcery_discount_per_creature_token
             {
                 n += self.creatures(p).filter(|&k| self.is_token(k)).count();
@@ -10330,7 +10404,7 @@ impl Game {
             }
         }
         // Ral, Leyline Prodigy's +1: until your next turn.
-        if t.instant || t.sorcery || mode.mode == Some(OMEN_MODE) {
+        if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
             for &(q, until, k) in &self.instant_sorcery_discount_until {
                 if q == p && self.turn < until {
                     n += k as usize;
@@ -10970,6 +11044,15 @@ impl Game {
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
                     || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
+            })
+            .filter(|s| {
+                // Powerstone: "This mana can't be spent to cast a nonartifact spell."
+                !self.def_of(s.0).zones.mana_not_for_nonartifact_spells
+                    || match spell {
+                        PayFor::Spell(c) => self.def_of(c).types.artifact,
+                        PayFor::OmenSpell(_) => false,
+                        PayFor::Ability(_) | PayFor::Other => true,
+                    }
             })
             .filter(|s| match self.def_of(s.0).mana_only_for_subtype {
                 None => true,
@@ -11639,6 +11722,13 @@ impl Game {
                 {
                     continue; // "Activate only if you control six or more artifacts."
                 }
+                if a.min_power_creature > 0
+                    && !self
+                        .creatures(p)
+                        .any(|c| self.power(c) >= a.min_power_creature as i32)
+                {
+                    continue; // Bonders' Enclave: "a creature with power 4 or greater"
+                }
                 if self.lacks_chapter_activated(id, n) {
                     continue; // Urza's Saga: not until its chapter grants it
                 }
@@ -12085,6 +12175,7 @@ impl Game {
                 }
             }
         }
+        v.extend(self.room_unlock_actions(p));
         // A face-down creature card may be turned face up for its mana cost (CR 701.40b).
         for id in self.permanents(p).collect::<Vec<_>>() {
             let o = self.obj(id);
@@ -12103,6 +12194,7 @@ impl Game {
     fn activate(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>) {
         if !self.obj(id).face_down {
             self.count_free_activation(id, n);
+            self.count_neutral_untap(p, id, n);
         }
         if self.obj(id).face_down {
             // CR 701.40b: turning a manifested creature card face up for its mana cost is a special
@@ -12111,6 +12203,7 @@ impl Game {
             let cost = d.morph.unwrap_or(d.cost);
             self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
             self.obj_mut(id).face_down = false;
+            self.resync_static_source(id);
             self.turned_face_up(id);
             self.passes = 0;
             self.give_priority(p);
@@ -12728,6 +12821,29 @@ impl Game {
                 self.permanents(p)
                     .filter(|&x| self.types_of(x).enchantment)
                     .count()
+            } else {
+                n
+            };
+            // Urza's Workshop: metalcraft, one {C} per Urza's land you control.
+            let n = match self.def_of(id).zones.mana_per_subtype_with_artifacts {
+                Some((sub, need))
+                    if self.permanents(p).filter(|&x| self.types_of(x).artifact).count() >= need as usize =>
+                {
+                    let lands = self
+                        .permanents(p)
+                        .filter(|&x| self.types_of(x).land && self.has_subtype(x, sub));
+                    n.max(lands.count())
+                }
+                _ => n,
+            };
+            // Ugin's Labyrinth: {C}{C} while a card is exiled with it.
+            let n = if self.def_of(id).zones.mana_two_if_imprinted
+                && self
+                    .obj(id)
+                    .hideaway
+                    .is_some_and(|c| self.obj(c).zone == Zone::Exile)
+            {
+                n.max(2)
             } else {
                 n
             };
@@ -13779,6 +13895,17 @@ impl Game {
             }
             (Pending::Priority(p), Action::PassPriority) => self.pass(p),
             (Pending::Priority(p), Action::TapForMana(id, c)) => self.tap_for_mana(p, id, c),
+            (Pending::Priority(p), Action::PlayLand(c))
+                if self.def_of(c).zones.enters_sacrificing_two_untapped_lands =>
+            {
+                // Scorched Ruins (game/zones.rs): the replacement is chosen before it would enter.
+                let from_window = matches!(self.pending, Pending::FreeCast(_));
+                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
+                    self.graveyard_types_used[p][3] = true; // Muldrotha's land
+                }
+                self.played_from_exile(p, c); // Prosper's Pact Boon
+                self.play_scorched_ruins(p, c, from_window);
+            }
             (Pending::Priority(p), Action::PlayLand(c)) => {
                 // Evercoat Ursine's window: the land play is the one card it allows.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
@@ -14029,6 +14156,11 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::Activate(id, n))
+                if n >= ROOM_UNLOCK && self.def_of(id).zones.room =>
+            {
+                self.unlock_door_paid(p, id, (n - ROOM_UNLOCK) as u8);
+            }
             (Pending::Priority(p), Action::Activate(id, n)) => {
                 let left = self.activated_of(id, n).remove_counters_from_others;
                 let need = self.activated_of(id, n).sacrifice_n_creatures;
@@ -14466,6 +14598,54 @@ impl Game {
             && self.free_ability(id, n)
     }
 
+    /// Whether ability `n` of `id` is a mana source's "untap this" (its only effect `UntapSelf`).
+    fn untap_self_of_mana_source(&self, id: ObjId, n: usize) -> bool {
+        self.def_of(id).mana.is_some()
+            && self
+                .def_of(id)
+                .activated
+                .get(n)
+                .is_some_and(|a| a.ability.effects == [Effect::UntapSelf])
+    }
+
+    /// Counts an activation toward [`MAX_MANA_NEUTRAL_UNTAPS`], before its costs are paid: it
+    /// starts over from one whenever `p`'s pool holds more than at the last activation (it's making
+    /// mana), and otherwise counts up.
+    fn count_neutral_untap(&mut self, p: PlayerId, id: ObjId, n: usize) {
+        if !self.untap_self_of_mana_source(id, n) {
+            return;
+        }
+        let (turn, pool) = (self.turn, self.players[p].pool.len());
+        self.neutral_untaps.retain(|e| e.2 == turn);
+        match self.neutral_untaps.iter_mut().find(|e| e.0 == id && e.1 == n) {
+            Some(e) if pool > e.4 => {
+                e.3 = 1;
+                e.4 = pool;
+            }
+            Some(e) => {
+                e.3 = e.3.saturating_add(1);
+                e.4 = pool;
+            }
+            None => self.neutral_untaps.push((id, n, turn, 1, pool)),
+        }
+    }
+
+    /// Whether `action` is a mana source's "untap this" already activated
+    /// [`MAX_MANA_NEUTRAL_UNTAPS`] times this turn without the pool growing (it isn't offered then).
+    fn neutral_untap_spent(&self, action: Action) -> bool {
+        let (id, n) = match action {
+            Action::Activate(id, n) => (id, n),
+            _ => return false,
+        };
+        let Pending::Priority(p) = self.pending else {
+            return false;
+        };
+        let pool = self.players[p].pool.len();
+        self.neutral_untaps
+            .iter()
+            .any(|e| (e.0, e.1, e.2) == (id, n, self.turn) && e.3 >= MAX_MANA_NEUTRAL_UNTAPS && pool <= e.4)
+    }
+
     /// Counts an activation of a free ability toward [`MAX_FREE_ACTIVATIONS`].
     fn count_free_activation(&mut self, id: ObjId, n: usize) {
         if !self.free_ability(id, n) {
@@ -14625,6 +14805,30 @@ impl Game {
             o.printed_def = Some(o.def);
         }
         o.def = of;
+        self.resync_static_source(id); // the copied statics (CR 707.2)
+    }
+
+    /// `id` changed face in place (transformed, turned face up, became or stopped being a copy):
+    /// list it in `static_sources` exactly when it's on the battlefield with statics, and recount
+    /// the ability-loss sources (`check_invariants` checks both).
+    pub(crate) fn resync_static_source(&mut self, id: ObjId) {
+        let listed = self.static_sources.contains(&id);
+        let wanted = self.obj(id).zone == Zone::Battlefield && !self.def_of(id).statics.is_empty();
+        if listed && !wanted {
+            self.static_sources.retain(|&x| x != id);
+        } else if wanted && !listed {
+            self.static_sources.push(id);
+        }
+        self.recount_ability_loss();
+    }
+
+    /// `ability_loss_sources`: the listed static sources with a "loses all abilities" static.
+    fn recount_ability_loss(&mut self) {
+        self.ability_loss_sources = self
+            .static_sources
+            .iter()
+            .filter(|&&x| self.def_of(x).statics.iter().any(|s| s.lose_abilities))
+            .count() as u32;
     }
 
     /// Graveyard cards delve could exile for `card` (Teval: "Spells you cast have delve").
@@ -15189,6 +15393,7 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Lavinia)
         }
+        self.fire_spent_more_than_power(p, card);
         if noncreature {
             // Uncover the Moon-Letters: X is the mana spent to cast it.
             let before = self.triggered.len();
@@ -16420,6 +16625,7 @@ impl Game {
             } else if r.acts && self.types_of(source).is_permanent() {
                 self.move_to(source, Zone::Battlefield);
                 self.obj_mut(source).controller = r.item.controller;
+                self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
                 }
@@ -17474,14 +17680,28 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::ImprintNonartifactNonland { .. } => {
+            Decision::ImprintNonartifactNonland { source } => {
                 let mut v: Vec<Action> = hand
                     .iter()
                     .copied()
-                    .filter(|&x| {
-                        let t = self.def_of(x).types;
-                        !t.artifact && !t.land
-                    })
+                    .filter(|&x| self.imprintable(*source, x))
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
+            Decision::SacrificeTwoUntappedLands { card, first } => self
+                .scorched_ruins_options(p, *card, *first)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
+            Decision::ExploreVastlands {
+                cards, land, spell, ..
+            } => {
+                let mut v: Vec<Action> = cards
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.vastlands_takes(c, *land, *spell))
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -18798,6 +19018,10 @@ impl Game {
             }
             return;
         }
+        if let Decision::SacrificeTwoUntappedLands { card, first } = d {
+            self.scorched_ruins_answer(p, card, first, a);
+            return;
+        }
         if let Decision::DiscardLandOrGraveyard { card } = d {
             if self.obj(card).zone == Zone::Stack {
                 match a {
@@ -18856,6 +19080,7 @@ impl Game {
         }
         if let (Decision::ChooseLandFace { card }, Action::Mode(m)) = (&d, a) {
             self.obj_mut(*card).transformed = m == 1;
+            self.resync_static_source(*card);
             self.give_priority(p);
             return;
         }
@@ -20313,6 +20538,15 @@ impl Game {
                 }
                 self.expropriate_next_pick(p, money);
             }
+            (
+                Decision::ExploreVastlands {
+                    cards,
+                    land,
+                    spell,
+                    next,
+                },
+                a,
+            ) => self.vastlands_answer(p, cards, land, spell, next, a),
             (Decision::MayDrawGainOne { next }, a) => {
                 if a == Action::Yes {
                     self.draw(p);
@@ -20362,6 +20596,7 @@ impl Game {
             }
             (Decision::TurnFaceUp, Action::Pick(c)) => {
                 self.obj_mut(c).face_down = false;
+                self.resync_static_source(c);
                 self.turned_face_up(c);
             }
             (Decision::TurnFaceUp, _) => {}
@@ -23314,6 +23549,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {
                     let o = self.obj_mut(src);
                     o.transformed = !o.transformed;
+                    self.resync_static_source(src); // the other face's statics (CR 712.9)
                     self.fire_source(src, When::TransformsIntoThisFace); // Ashling
                 }
             }
@@ -30267,6 +30503,7 @@ impl Game {
                         let o = self.obj_mut(src);
                         o.kind_counters -= 3;
                         o.transformed = true;
+                        self.resync_static_source(src);
                         self.fire_source(src, When::TransformsIntoThisFace);
                         for _ in 0..3 {
                             self.create_token(item.controller, def);
@@ -30748,10 +30985,7 @@ impl Game {
             Effect::ImprintNonartifactNonlandFromHand => {
                 let p = item.controller;
                 self.obj_mut(src).hideaway = None; // a new object: nothing imprinted yet
-                let any = self.players[p].hand.iter().any(|&x| {
-                    let t = self.def_of(x).types;
-                    !t.artifact && !t.land
-                });
+                let any = self.players[p].hand.iter().any(|&x| self.imprintable(src, x));
                 if any && self.obj(src).zone == Zone::Battlefield {
                     self.ask(p, Decision::ImprintNonartifactNonland { source: src });
                 }
@@ -31416,6 +31650,31 @@ impl Game {
                 self.copy_target_spell(item, legal, slot, permanent)
             }
             Effect::CopyTargetSpell(slot) => self.copy_any_target_spell(item, legal, slot),
+            Effect::CounterSelfIfAmountAbovePower => {
+                if self.obj(src).zone == Zone::Battlefield && item.amount > self.power(src) {
+                    self.add_counters(src, 1);
+                }
+            }
+            Effect::ReturnImprintedToHand => {
+                if let Some(c) = self
+                    .obj(src)
+                    .hideaway
+                    .filter(|&c| self.obj(c).zone == Zone::Exile)
+                {
+                    self.move_to(c, Zone::Hand);
+                    self.obj_mut(src).hideaway = None;
+                }
+            }
+            Effect::CastFromGraveyardAndExileInsteadThisTurn => {
+                self.cellar_turn[item.controller] = self.turn;
+            }
+            Effect::EachPlayerTakesLandAndSpellFromTopFive => {
+                let p = item.controller;
+                self.vastlands_ask(p, Some(opponent(p)));
+            }
+            Effect::DestroyTargetControllerCreatesTappedToken { slot, def } => {
+                self.destroy_controller_creates_tapped(item, legal, slot, def)
+            }
             Effect::SourceBecomesCopyOfSlot { slot, keep_own } => {
                 self.source_becomes_copy_of_slot(item, legal, slot, keep_own)
             }
@@ -33116,6 +33375,7 @@ impl Game {
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 self.obj_mut(id).def = before;
+                self.resync_static_source(id);
                 if self.obj(id).printed_def == Some(before) {
                     self.obj_mut(id).printed_def = None;
                 }
@@ -33399,6 +33659,7 @@ impl Game {
         for (source, amount) in dealt {
             self.fire_deals_damage_amount(source, amount);
         }
+        self.equipped_hit_creatures(events_before);
         // "Whenever a creature you control deals combat damage during your turn": once per creature
         // per step, with the total it dealt (CR 510.3a).
         let active = self.active;

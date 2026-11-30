@@ -641,3 +641,11 @@ def test_kynaios_and_tiro_put_a_land_or_draw():
     dec = {"kind": "LandFromHandElseDraw"}
     assert sv._decision_label(dec, "Pick", 0, "Forest") == "Put onto the battlefield (or draw): Forest"
     assert label(dec, "No", 0) == "Don't put a land: draw a card"
+
+
+def test_scorched_ruins_and_explore_the_vastlands_name_their_picks():
+    ruins = {"kind": "SacrificeTwoUntappedLands", "card": [3, 1], "first": None}
+    assert sv._decision_label(ruins, "Pick", 0, "Forest") == "Sacrifice (for Scorched Ruins): Forest"
+    explore = {"kind": "ExploreVastlands", "cards": [], "land": False, "spell": False, "next": None}
+    assert sv._decision_label(explore, "Pick", 0, "Opt") == "Reveal and put into your hand: Opt"
+    assert label(explore, "No", 0) == "Take nothing more (the rest go to the bottom)"

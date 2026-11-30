@@ -1423,3 +1423,119 @@ Echocasting Symposium (Lesson paradigm), Moria Marauder (Goblin/Orc damage trigg
   Will of the Abzan's commander check).
 - Script in pg_c.rs (reminder text is not a script line). Tests in core_objects (121): an opponent's Bolt
   copied and aimed back, both modes gated on eight cards, and Lithoform Engine's copy of it dropped.
+
+## Batch 35 (2026-11-29): Zhulodok's lands and artifacts, part 1 (Adam's deck)
+
+Core (appended):
+- `ZonesExt::your_spells_uncounterable` (Chimil; one clause in `statically_uncounterable`).
+- `ZonesExt::every_nonbasic_land_type` (Planar Nexus, CR 205.3i, a characteristic-defining ability, so
+  it works without regard to lost abilities; not under Blood Moon): one check in `has_subtype` against
+  the new `NONBASIC_LAND_TYPES`. `NONCREATURE_SUBTYPES` gains Cloud, Mine, Power-Plant, Tower, Urza's
+  (they're land types, not creature types).
+- `ZonesExt::mana_per_subtype_with_artifacts` (Urza's Workshop: ("Urza's", 3)), in `untapped_sources`:
+  with metalcraft one tap makes one {C} per Urza's *land* you control.
+- `ZonesExt::mana_not_for_nonartifact_spells` (the Powerstone token): one filter in `payment_sources`
+  (artifact spells, abilities and other costs only).
+- `Activated::min_power_creature` (Bonders' Enclave: 4), at the `min_artifacts` gate.
+- `When::EquippedDealsCombatDamageToCreature` (zones.rs `equipped_hit_creatures`, one call after the
+  "deals damage to one or more creatures" loop in combat damage): fires on each Equipment attached to a
+  source that dealt combat damage to a creature, with that creature as the triggering object. Kaldra's
+  granted trigger is carried by the Equipment for the creature (same controller in practice).
+- `Effect::DestroyTargetControllerCreatesTappedToken { slot, def }` (zones.rs): the controller is read
+  first and gets the tapped token even if the permanent is indestructible.
+- **Tokens 150 `germ`** (0/0 black Phyrexian Germ) **and 151 `powerstone`** (lane C's slots 150-154).
+Cards (6): Bonders' Enclave, Chimil, the Inner Sun (Discover 5 at your end step), Cityscape Leveler (cast
+and attack triggers with `min_targets: Some(0)`, Unearth {8} as Perennial Behemoth's), Kaldra Compleat
+(living weapon = Enters: Germ, then `AttachToCreated`), Planar Nexus ({1},{T} any color as The Mycosynth
+Gardens' `paid_mana`), Urza's Workshop. Tests in core_objects (129).
+Left from the Zhulodok half: Liberator, Ugin's Labyrinth, Wandering Archaic // Explore the Vastlands,
+Scorched Ruins (batch 36).
+
+## Batch 36 (2026-11-29): modal DFC back costs; Zhulodok's half, part 2
+
+**Fix first (affects every lane's MDFCs):** `bolt-cards/src/lib.rs` set every back face's cost to
+`ManaCost::default()`, so a modal DFC's permanent back (Tergrid's Lantern {3}{B}, Egon's Throne of Death
+{B}, Birgi's Harnfel {4}{R}) was castable for free through `CastModal(c, 1)`. `Oracle` now reads
+Scryfall's `layout`; a `modal_dfc` back gets its printed mana cost (CR 712.11b), and a `transform` back
+keeps none (it's never cast; `modal_back` stays false). The only reader of a back's cost is
+`back_face_castable` (zones.rs). Known gap left as it was: a transformed permanent's mana value should be
+its front face's (CR 712.8e), and here it's 0.
+`back_face_castable` also allows a nonpermanent back with a spell ability (Explore the Vastlands), at
+sorcery timing unless it's an instant.
+
+Core (appended; zones.rs unless noted):
+- `ZonesExt::colorless_and_artifact_flash` (Liberator; one clause in the cast timing check), and
+  `When::YouCastSpentMoreThanPower` (`fire_spent_more_than_power`, before the Moon-Letters block: the
+  trigger is kept only while the mana spent is more than the source's power, CR 603.4; amount and extra
+  set) with `Effect::CounterSelfIfAmountAbovePower` (checked again on resolution).
+- `ZonesExt::{imprint_colorless_mv_at_least, mana_two_if_imprinted}` and `Effect::ReturnImprintedToHand`
+  (Ugin's Labyrinth). The imprint reuses Chrome Mox's `Decision::ImprintNonartifactNonland` and its label,
+  with the card filter in `imprintable`.
+- `ZonesExt::enters_sacrificing_two_untapped_lands` with `Decision::SacrificeTwoUntappedLands { card,
+  first }` (Scorched Ruins). A guarded `PlayLand` arm comes first in `apply`, and the land play is used
+  either way. **Only the play-land path** is covered (merger-approved, the Mox Diamond precedent); entering
+  by other effects is logged in needs_core.json.
+- `Effect::EachPlayerTakesLandAndSpellFromTopFive` with `Decision::ExploreVastlands { cards, land, spell,
+  next }`: you, then the opponent. A pick goes to the hand, and No (or nothing left to take) puts the rest
+  on the bottom at random.
+- Labels in service_view (`SacrificeTwoUntappedLands`, `ExploreVastlands`), tested in test_decision_labels.
+Cards (4): Liberator, Urza's Battlethopter; Ugin's Labyrinth; Scorched Ruins; Wandering Archaic // Explore
+the Vastlands. The front is `UnlessOpponentPays(2)` (the caster decides), then `MayContinue` (you), then
+`CopySpellNewTargets` on that spell. Tests in core_objects (135).
+This finishes the Zhulodok half the merger gave lane C (Forsaken Monument is the desktop's).
+
+## Batch 37 (2026-11-29): the TransformSelf / `static_sources` refresh
+
+`Game::static_sources` (and the `ability_loss_sources` count) were kept only by `add_card` and `move_to`,
+by the face a permanent showed at that moment. A face changed in place left them stale. Cases: a
+transform (`TransformSelf`, `LandmarkTransformTreasures`, `ChooseLandFace`), turning face up (both
+paths), becoming a copy (`become_copy`, so Mirage Mirror, Mycosynth Gardens, Thespian's Stage) and a copy
+ending at cleanup. A permanent whose new face has statics didn't apply them. One whose old face had them
+stayed listed, and could be listed twice if it later came back. `check_invariants` flagged both.
+- `Game::resync_static_source(id)` lists `id` exactly when it's on the battlefield with statics and
+  recounts `ability_loss_sources` from the list (`recount_ability_loss`). It's called at each in-place
+  face change above, and at the end of `become_copy`.
+- `move_to` drops a permanent leaving the battlefield whatever face it shows now, lists one entering by
+  the face it enters with (never twice), and recounts.
+Test in core_objects (136): Mirage Mirror as a copy of Morcant's Loyalist pumps your Elves, and the
+pump ends with the copy. No scripted transforming card today has statics on only one face, so this guards
+future scripts. Bloodline Keeper // Lord of Lineage would be the end-to-end case. It needs an "only if you
+control five or more Vampires" activation gate and a 2/2 flying Vampire token. It's not claimed, pending
+the merger.
+
+## Batch 38 (2026-11-29): Rooms; Walk-In Closet // Forgotten Cellar
+
+The oracle data now carries the second door (the `split` field), so the card is no longer held.
+- `ZonesExt::room`, `Game::room_doors` ((card, zcc, unlocked bits)), `When::UnlockThisDoor(door)`, and
+  `ROOM_UNLOCK` (200). A Room is a split card. The left half is cast normally and the right half through
+  the Omen path; resolving, it enters with that door unlocked and fires that door's "when you unlock" trigger
+  (`room_entered`). A locked door is unlocked as a special action (no stack, CR 116.2m) at sorcery timing
+  for its own cost (`left_cost` / the Omen cost): `Action::Activate(room, ROOM_UNLOCK + door)`, offered
+  by `room_unlock_actions`, applied by a guarded arm before the normal `Activate` arm.
+- The left door's static (Walk-In Closet's `lands_from_graveyard`) applies only while that door is
+  unlocked (`door_applies`, at the one read site). A Room's right half is no longer counted as an
+  instant or sorcery by the three Omen-half discounts in `mana_ext_discount`.
+- `Effect::CastFromGraveyardAndExileInsteadThisTurn` (Forgotten Cellar): `Game::cellar_turn`. That
+  player's graveyard spells (not lands) are castable this turn (`graveyard_cast_permitted`), and in
+  `move_to` their cards that would go to the graveyard are exiled.
+Tests in core_objects (138). Gaps (in needs_core.json): a Room's name and mana value on the battlefield
+should count only its unlocked doors (CR 709.5); here they're both halves'.
+
+## Batch 39 (2026-11-29): a transformed permanent's mana value; mana-neutral untap loops
+
+- **CR 712.8e:** a transforming card's back face now carries the front face's cost (`lib.rs`: `transform`
+  layout; a `modal_dfc` back keeps its own printed cost, and a costless land back stays costless). Every
+  mana-value check reads `def_of(x).cost`, so a transformed Etali, Primal Sickness is mana value 7, and
+  Abrupt Decay ("mana value 3 or less") can't target it. The back is never cast (`modal_back` is false),
+  so the cost is never paid. A defeated Siege's back is cast free. Not handled: a *copy* of a transformed
+  permanent should have mana value 0 (CR 707.8), and here it has the front's.
+- **Loop cap, Basalt Monolith (lane S's queued item):** `MAX_MANA_NEUTRAL_UNTAPS` (20) with
+  `Game::neutral_untaps` ((source, ability, turn, count, pool size at the last one)). It counts every
+  activation of a mana source's ability whose only effect is `UntapSelf` (Basalt Monolith, Devoted Druid),
+  before its cost is paid, in `activate` next to `count_free_activation`. The count starts over whenever
+  the player's mana pool holds more than at the last activation (the loop is making mana). Past the cap
+  `legal_actions` stops offering it this turn (`neutral_untap_spent`, next to `free_activation_spent`).
+  It's per turn, not per priority window, because the farm's loop alternated activations with passes
+  (each one resolving). Tests in core_objects (142): Monolith paying its own untap (the no-op loop the farm
+  hit), Monolith spun with {C}{C}{C} floating (manual mana), and Monolith with Nyxbloom Ancient (netting
+  mana) still offered after 25 spins.

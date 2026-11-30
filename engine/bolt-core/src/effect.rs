@@ -3603,6 +3603,25 @@ pub enum Effect {
     /// Destroy all artifacts and enchantments; you gain `n` life for each permanent destroyed this
     /// way (Fracturing Gust: 2).
     DestroyAllArtifactsAndEnchantmentsGainPer(i32),
+    /// "Destroy [the nonland permanent in `slot`]. Its controller creates a tapped [`def`] token."
+    /// (Cityscape Leveler: a Powerstone). The token is made even if the permanent isn't destroyed
+    /// (indestructible); nothing happens if the target is gone or no target was chosen.
+    DestroyTargetControllerCreatesTappedToken {
+        slot: u8,
+        def: usize,
+    },
+    /// "put a +1/+1 counter on [the source]" if the trigger's amount (the mana spent on that spell)
+    /// is still greater than the source's power (Liberator's intervening "if", CR 603.4).
+    CounterSelfIfAmountAbovePower,
+    /// "{T}: Return the exiled card to its owner's hand." (Ugin's Labyrinth): its imprinted card.
+    ReturnImprintedToHand,
+    /// Explore the Vastlands: each player, you first, looks at the top five cards of their library
+    /// and may take a land card and/or an instant or sorcery card from among them into their hand
+    /// (`Decision::ExploreVastlands`); the rest go on the bottom in a random order.
+    EachPlayerTakesLandAndSpellFromTopFive,
+    /// Forgotten Cellar: "you may cast spells from your graveyard this turn, and if a card would be
+    /// put into your graveyard from anywhere this turn, exile it instead." (`Game::cellar_turn`)
+    CastFromGraveyardAndExileInsteadThisTurn,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4862,6 +4881,16 @@ pub enum When {
     /// it died; slot 0 (a `triggering` filter) is that creature's controller as it died (last
     /// known information, `Chosen::Player`), and `extra` is the creature.
     EnchantedCreatureDies,
+    /// "Whenever equipped creature deals combat damage to a creature" (Kaldra Compleat's granted
+    /// "exile that creature"): fires on the Equipment, with that creature as the triggering object.
+    EquippedDealsCombatDamageToCreature,
+    /// "Whenever you cast a spell, if the amount of mana spent to cast that spell is greater than
+    /// [this creature's] power" (Liberator): the amount spent is the trigger's `amount`, that spell
+    /// its `extra`. Only triggers while the condition holds (CR 603.4).
+    YouCastSpentMoreThanPower,
+    /// "When you unlock this door" (a Room, CR 709.5): door 0 is the left half, 1 the right. It
+    /// triggers when the Room enters with that door unlocked (that half was cast) too.
+    UnlockThisDoor(u8),
 }
 
 #[derive(Clone, Debug, PartialEq)]

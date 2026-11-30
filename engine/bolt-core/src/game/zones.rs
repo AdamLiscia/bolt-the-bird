@@ -454,10 +454,10 @@ impl Game {
             && self.obj(c).zone == Zone::Hand
             && !self.obj(c).transformed
             && !b.types.land
-            && b.types.is_permanent()
+            && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
             && !b.aura
             && b.cost.x == 0
-            && (timing_ok || b.keywords.has(Keywords::FLASH))
+            && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
             && self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
     }
@@ -589,6 +589,332 @@ impl Game {
             ..spell
         });
         self.copied_or_cast_instant_sorcery(item.controller, card);
+    }
+
+    /// Cityscape Leveler: destroy the permanent in `slot`; its controller (read first) creates a
+    /// tapped `def` token whether or not it was destroyed.
+    pub(super) fn destroy_controller_creates_tapped(
+        &mut self,
+        item: &StackItem,
+        legal: &[bool],
+        slot: u8,
+        def: usize,
+    ) {
+        let Some(x) = Game::slot_object(item, legal, slot) else {
+            return;
+        };
+        if self.obj(x).zone != Zone::Battlefield {
+            return;
+        }
+        let controller = self.obj(x).controller;
+        self.run_effect(item, legal, Effect::Destroy(slot));
+        self.create_token(controller, def);
+        for t in self.last_created.clone() {
+            self.obj_mut(t).tapped = true;
+        }
+    }
+
+    /// Kaldra Compleat: "Whenever this creature deals combat damage to a creature, exile that
+    /// creature." Each creature dealt combat damage since `events_before` fires
+    /// `When::EquippedDealsCombatDamageToCreature` on the Equipment attached to its source, once per
+    /// (source, creature) pair, with that creature as the triggering object.
+    pub(super) fn equipped_hit_creatures(&mut self, events_before: usize) {
+        let mut pairs: Vec<(ObjId, ObjId)> = Vec::new();
+        for e in &self.events[events_before..] {
+            if let Event::Damage {
+                source,
+                target: Target::Object(id),
+                amount,
+            } = *e
+            {
+                if amount > 0 && self.types_of(id).creature && !pairs.contains(&(source, id)) {
+                    pairs.push((source, id));
+                }
+            }
+        }
+        for (source, hit) in pairs {
+            if self.obj(source).zone != Zone::Battlefield {
+                continue;
+            }
+            let zcc = self.obj(source).zcc;
+            let gear: Vec<ObjId> = self
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&e| self.obj(e).attached_to == Some((source, zcc)))
+                .collect();
+            for e in gear {
+                let before = self.triggered.len();
+                self.fire_source(e, When::EquippedDealsCombatDamageToCreature);
+                self.fill_triggering(before, hit);
+            }
+        }
+    }
+
+    /// Liberator: "You may cast colorless spells and artifact spells as though they had flash."
+    pub(super) fn colorless_or_artifact_flash(&self, p: PlayerId, c: ObjId) -> bool {
+        let colorless_or_artifact = self.def_of(c).types.artifact || !self.colors_of(c).iter().any(|&b| b);
+        colorless_or_artifact
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).zones.colorless_and_artifact_flash && !self.lost_abilities(x))
+    }
+
+    /// Liberator: `When::YouCastSpentMoreThanPower` for `p`'s spell `card`, kept only for sources
+    /// whose power is less than the mana spent on it (the intervening "if", CR 603.4).
+    pub(super) fn fire_spent_more_than_power(&mut self, p: PlayerId, card: ObjId) {
+        let spent = self.obj(card).mana_spent as i32;
+        let before = self.triggered.len();
+        self.fire(p, When::YouCastSpentMoreThanPower, None);
+        let mut i = before;
+        while i < self.triggered.len() {
+            if spent > self.power(self.triggered[i].source) {
+                self.triggered[i].amount = spent;
+                self.triggered[i].extra = Some(card);
+                i += 1;
+            } else {
+                self.triggered.remove(i);
+            }
+        }
+    }
+
+    /// The card `x` in hand that `source`'s imprint may exile: a colorless card with mana value at
+    /// least N (Ugin's Labyrinth), else a nonartifact, nonland card (Chrome Mox).
+    pub(super) fn imprintable(&self, source: ObjId, x: ObjId) -> bool {
+        let d = self.def_of(x);
+        match self.def_of(source).zones.imprint_colorless_mv_at_least {
+            0 => !d.types.artifact && !d.types.land,
+            n => !self.colors_of(x).iter().any(|&b| b) && d.cost.mana_value() >= n as u32,
+        }
+    }
+
+    /// The untapped lands `p` could sacrifice for Scorched Ruins `card` (not the one already picked).
+    pub(super) fn scorched_ruins_options(
+        &self,
+        p: PlayerId,
+        card: ObjId,
+        first: Option<ObjId>,
+    ) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| x != card && Some(x) != first && self.types_of(x).land && !self.obj(x).tapped)
+            .collect()
+    }
+
+    /// Scorched Ruins is played (CR 305.1, the land play is used): "If this land would enter,
+    /// sacrifice two untapped lands instead." Without two untapped lands it goes to the graveyard
+    /// (CR 614.12: the replacement can't be done); otherwise the player picks the two.
+    pub(super) fn play_scorched_ruins(&mut self, p: PlayerId, c: ObjId, from_window: bool) {
+        self.players[p].lands_played += 1;
+        self.passes = 0;
+        if from_window {
+            self.close_free_casts();
+        }
+        if self.scorched_ruins_options(p, c, None).len() < 2 {
+            self.move_to(c, Zone::Graveyard);
+            for q in 0..2 {
+                self.fire(q, When::PlayerPlaysLand, None);
+            }
+            self.give_priority(p);
+            return;
+        }
+        self.ask(p, Decision::SacrificeTwoUntappedLands { card: c, first: None });
+    }
+
+    /// The answer to `Decision::SacrificeTwoUntappedLands`: the first pick is remembered, the
+    /// second sacrifices both and puts Scorched Ruins onto the battlefield.
+    pub(super) fn scorched_ruins_answer(
+        &mut self,
+        p: PlayerId,
+        card: ObjId,
+        first: Option<ObjId>,
+        a: Action,
+    ) {
+        let Action::Pick(land) = a else {
+            unreachable!("only Pick is offered");
+        };
+        let Some(other) = first else {
+            self.ask(
+                p,
+                Decision::SacrificeTwoUntappedLands {
+                    card,
+                    first: Some(land),
+                },
+            );
+            return;
+        };
+        for x in [other, land] {
+            if self.obj(x).zone == Zone::Battlefield && !self.cant_be_sacrificed(x) {
+                self.move_to(x, Zone::Graveyard);
+                self.sacrificed(x, p);
+            }
+        }
+        if matches!(
+            self.obj(card).zone,
+            Zone::Hand | Zone::Graveyard | Zone::Exile | Zone::Library
+        ) {
+            self.move_to(card, Zone::Battlefield);
+        }
+        for q in 0..2 {
+            self.fire(q, When::PlayerPlaysLand, None);
+        }
+        self.give_priority(p);
+    }
+
+    /// Explore the Vastlands: whether `c` can still be taken (a land card if none was, an instant
+    /// or sorcery card if none was).
+    pub(super) fn vastlands_takes(&self, c: ObjId, land: bool, spell: bool) -> bool {
+        let t = self.def_of(c).types;
+        (t.land && !land) || ((t.instant || t.sorcery) && !spell)
+    }
+
+    /// Explore the Vastlands: ask `p` about their top five, then `next`.
+    pub(super) fn vastlands_ask(&mut self, p: PlayerId, next: Option<PlayerId>) {
+        let lib = &self.players[p].library;
+        let cards: Vec<ObjId> = lib.iter().rev().take(5).copied().collect();
+        if cards.is_empty() {
+            if let Some(q) = next {
+                self.vastlands_ask(q, None);
+            }
+            return;
+        }
+        self.ask(
+            p,
+            Decision::ExploreVastlands {
+                cards,
+                land: false,
+                spell: false,
+                next,
+            },
+        );
+    }
+
+    /// The answer to `Decision::ExploreVastlands`: a pick goes to the hand (asked again while the
+    /// other kind can still be taken); `No`, or nothing left, puts the rest on the bottom in a random
+    /// order and asks `next`.
+    pub(super) fn vastlands_answer(
+        &mut self,
+        p: PlayerId,
+        mut cards: Vec<ObjId>,
+        mut land: bool,
+        mut spell: bool,
+        next: Option<PlayerId>,
+        a: Action,
+    ) {
+        if let Action::Pick(c) = a {
+            if self.def_of(c).types.land && !land {
+                land = true;
+            } else {
+                spell = true;
+            }
+            self.move_to(c, Zone::Hand);
+            cards.retain(|&x| x != c);
+            if cards.iter().any(|&x| self.vastlands_takes(x, land, spell)) {
+                self.ask(
+                    p,
+                    Decision::ExploreVastlands {
+                        cards,
+                        land,
+                        spell,
+                        next,
+                    },
+                );
+                return;
+            }
+        }
+        self.put_among_rest(p, cards, false);
+        if let Some(q) = next {
+            self.vastlands_ask(q, None);
+        }
+    }
+
+    /// A Room's unlocked doors now (bit 0 left, bit 1 right); none off the battlefield.
+    pub(super) fn room_doors_of(&self, id: ObjId) -> u8 {
+        let zcc = self.obj(id).zcc;
+        self.room_doors
+            .iter()
+            .find(|&&(c, z, _)| c == id && z == zcc)
+            .map_or(0, |e| e.2)
+    }
+
+    /// Whether door `k`'s abilities apply to `id`: always for a card that isn't a Room; for a Room
+    /// on the battlefield, only while that door is unlocked (CR 709.5).
+    pub(super) fn door_applies(&self, id: ObjId, k: u8) -> bool {
+        !self.def_of(id).zones.room
+            || self.obj(id).zone != Zone::Battlefield
+            || self.room_doors_of(id) & (1 << k) != 0
+    }
+
+    /// A Room resolved onto the battlefield: the half that was cast (the right one through the
+    /// Omen path) is its unlocked door, and "when you unlock this door" triggers.
+    pub(super) fn room_entered(&mut self, id: ObjId, right: bool) {
+        if !self.def_of(id).zones.room || self.obj(id).zone != Zone::Battlefield {
+            return;
+        }
+        self.unlock_door(id, if right { 1 } else { 0 });
+    }
+
+    fn unlock_door(&mut self, id: ObjId, k: u8) {
+        let zcc = self.obj(id).zcc;
+        let doors = self.room_doors_of(id) | (1 << k);
+        // Forget this one's old entry, and any Room that has since left the battlefield.
+        let live: Vec<bool> = self
+            .room_doors
+            .iter()
+            .map(|&(c, z, _)| self.obj(c).zcc == z)
+            .collect();
+        let mut i = 0;
+        self.room_doors.retain(|&(c, z, _)| {
+            i += 1;
+            live[i - 1] && !(c == id && z == zcc)
+        });
+        self.room_doors.push((id, zcc, doors));
+        self.fire_source(id, When::UnlockThisDoor(k));
+    }
+
+    /// The locked doors of `p`'s Rooms they could unlock now: as a sorcery, paying that door's mana
+    /// cost (the left half's `subsystems.left_cost`, the right half's Omen cost).
+    pub(super) fn room_unlock_actions(&self, p: PlayerId) -> Vec<Action> {
+        let sorcery =
+            p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
+        if !sorcery {
+            return Vec::new();
+        }
+        let mut v = Vec::new();
+        for id in self.permanents(p) {
+            if !self.def_of(id).zones.room {
+                continue;
+            }
+            let doors = self.room_doors_of(id);
+            for k in 0..2u8 {
+                if doors & (1 << k) != 0 {
+                    continue;
+                }
+                if let Some(cost) = self.door_cost(id, k) {
+                    if self.can_pay_for(p, &cost, None, PayFor::Ability(id)) {
+                        v.push(Action::Activate(id, ROOM_UNLOCK + k as usize));
+                    }
+                }
+            }
+        }
+        v
+    }
+
+    fn door_cost(&self, id: ObjId, k: u8) -> Option<ManaCost> {
+        let d = self.def_of(id);
+        match k {
+            0 => d.subsystems.left_cost,
+            _ => d.omen.as_ref().map(|o| o.cost),
+        }
+    }
+
+    /// Unlocking a door (a special action: no stack, CR 116.2m): pay its cost, then it's unlocked.
+    pub(super) fn unlock_door_paid(&mut self, p: PlayerId, id: ObjId, k: u8) {
+        if let Some(cost) = self.door_cost(id, k) {
+            self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
+            self.unlock_door(id, k);
+        }
+        self.passes = 0;
+        self.give_priority(p);
     }
 
     /// See Double: whether its last mode (both) may be chosen, i.e. the card has no opponent

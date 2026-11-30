@@ -468,6 +468,8 @@ pub struct Activated {
     /// With `sacrifice_creature`: only a creature of this color (WUBRG index) or an artifact
     /// creature (Soldevi Adnate: "Sacrifice a black or artifact creature").
     pub sacrifice_creature_color_or_artifact: Option<u8>,
+    /// "Activate only if you control a creature with power N or greater." (Bonders' Enclave: 4)
+    pub min_power_creature: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2762,6 +2764,37 @@ pub struct ZonesExt {
     /// "Choose one. If an opponent has `n` or more cards in their graveyard, you may choose both
     /// instead." (See Double: 8): the last mode (both) is offered only then, checked as it's cast.
     pub last_mode_needs_opponent_graveyard: u8,
+    /// "Spells you control can't be countered." (Chimil, the Inner Sun)
+    pub your_spells_uncounterable: bool,
+    /// "This land is every nonbasic land type." (Planar Nexus, CR 205.3i), a characteristic-defining
+    /// ability (CR 604.3): `has_subtype` is true for each nonbasic land type.
+    pub every_nonbasic_land_type: bool,
+    /// "Metalcraft — {T}: Add {C} for each [subtype] you control. Activate only if you control N or
+    /// more artifacts." (Urza's Workshop: ("Urza's", 3)): while you control N artifacts, one tap makes
+    /// one mana per permanent with the subtype; otherwise its plain `mana`.
+    pub mana_per_subtype_with_artifacts: Option<(&'static str, u8)>,
+    /// "This mana can't be spent to cast a nonartifact spell." (the Powerstone token)
+    pub mana_not_for_nonartifact_spells: bool,
+    /// "You may cast colorless spells and artifact spells as though they had flash." (Liberator,
+    /// Urza's Battlethopter)
+    pub colorless_and_artifact_flash: bool,
+    /// With `ImprintNonartifactNonlandFromHand`: it imprints a colorless card with mana value at
+    /// least this instead (Ugin's Labyrinth: 7).
+    pub imprint_colorless_mv_at_least: u8,
+    /// "{T}: Add {C}. If a card is exiled with this land, add {C}{C} instead." (Ugin's Labyrinth):
+    /// two mana while its imprinted card (`Object::hideaway`) is still in exile.
+    pub mana_two_if_imprinted: bool,
+    /// "If this land would enter, sacrifice two untapped lands instead. If you do, put this land
+    /// onto the battlefield. If you don't, put it into its owner's graveyard." (Scorched Ruins): as it
+    /// is played, `Decision::SacrificeTwoUntappedLands`; without two other untapped lands it goes to
+    /// the graveyard.
+    pub enters_sacrificing_two_untapped_lands: bool,
+    /// A Room (CR 709.5): a split enchantment whose halves are doors. Casting a half puts it onto
+    /// the battlefield with that door unlocked (`Game::room_doors`); a locked door is unlocked as a
+    /// sorcery-speed special action for its mana cost (`Action::Activate(room, ROOM_UNLOCK + door)`).
+    /// The left door's abilities (`CardDef`'s own) apply only while it's unlocked; the right door's
+    /// are "when you unlock this door" triggers (`When::UnlockThisDoor(1)`).
+    pub room: bool,
 }
 
 impl Keywords {

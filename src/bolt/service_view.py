@@ -281,6 +281,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"PermanentFromHandMvAtMost": "Put onto the battlefield:"}.get(d)
         verb = verb or {"ExileCardFromHand": "Exile from your hand:"}.get(d)
         verb = verb or {"SacrificeLands": "Sacrifice"}.get(d)
+        verb = verb or {"SacrificeTwoUntappedLands": "Sacrifice (for Scorched Ruins):"}.get(d)
+        verb = verb or {"ExploreVastlands": "Reveal and put into your hand:"}.get(d)
         verb = verb or {"SacrificeLandsDraw": "Sacrifice (draw a card)"}.get(d)
         verb = verb or {"SacrificeGreatestMv": "Sacrifice"}.get(d)
         verb = verb or {"EachSacrificesCreatureOrPlaneswalker": "Sacrifice"}.get(d)
@@ -421,6 +423,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "MaySacrificeLand": "Don't sacrifice", "MaySacrificeArtifactOrCreature": "Don't sacrifice",
                 "NameCardInLibrary": "Name a card that isn't in your library",
                 "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it"}.get(d)  # fmt: skip
+
+
+                "VividExile": "Exile nothing more (shuffle)",
+                "ExploreVastlands": "Take nothing more (the rest go to the bottom)"}.get(d)  # fmt: skip
     return None
 
 
