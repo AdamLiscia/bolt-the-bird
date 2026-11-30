@@ -1591,6 +1591,15 @@ pub struct ManaExt {
     /// from the battlefield to its owner's hand at the beginning of the next end step
     /// (`Game::return_to_hand_at_end`).
     pub dash: bool,
+    /// With `choose_color`: "Whenever a land's ability causes you to add one or more mana of the
+    /// chosen color, add an additional one mana of that color." (Caged Sun: your lands)
+    pub chosen_color_lands_add: bool,
+    /// With `choose_color`: "Whenever a basic land is tapped for mana of the chosen color, its
+    /// controller adds an additional one mana of that color." (Gauntlet of Power: anyone's)
+    pub chosen_color_basics_add: bool,
+    /// "Whenever a land with the same name as the exiled card is tapped for mana, its controller
+    /// adds one mana of any type that land produced." (Extraplanar Lens: the source's `hideaway`)
+    pub imprinted_name_lands_add_same: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

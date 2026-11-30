@@ -3420,6 +3420,9 @@ pub enum Effect {
     /// activation's victim, with `Activated::victim_in_extra`) (Soldevi Adnate, Illuminor Szeras:
     /// "Add an amount of {B} equal to the sacrificed creature's mana value").
     AddManaExtraMv(crate::Color),
+    /// Imprint (Extraplanar Lens): exile the permanent in `slot`; it's the source's linked card
+    /// (`Object::hideaway`).
+    ExileTargetImprint(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3598,6 +3601,8 @@ pub enum Scope {
     OtherYourTappedCreatures,
     /// Creatures you control with a mana ability, as printed (Raggadragga, Goreguts Boss).
     YourCreaturesWithManaAbility,
+    /// All creatures of the source's chosen color, anyone's (Gauntlet of Power).
+    CreaturesOfChosenColor,
 }
 
 /// What a scaled static ability counts.

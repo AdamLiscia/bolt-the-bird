@@ -3805,6 +3805,9 @@ impl Game {
                                 mine && creature
                                     && so.chosen_color.is_some_and(|c| self.colors_of(id)[c as usize])
                             }
+                            Scope::CreaturesOfChosenColor => {
+                                creature && so.chosen_color.is_some_and(|c| self.colors_of(id)[c as usize])
+                            }
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.has_base_subtype(id, sub)
                             }
@@ -12237,6 +12240,34 @@ impl Game {
             .iter()
             .filter(|&&x| self.def_of(x).mana_ext.basic_lands_add_extra && !self.lost_abilities(x))
             .count();
+        // Caged Sun (your lands) and Gauntlet of Power (basic lands only, anyone's): the chosen
+        // color, and whether only basic lands count.
+        let chosen_adders: Vec<(usize, bool)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| {
+                let e = &self.def_of(x).mana_ext;
+                let c = self.obj(x).chosen_color? as usize;
+                if e.chosen_color_basics_add {
+                    Some((c, true))
+                } else if e.chosen_color_lands_add && self.obj(x).controller == p {
+                    Some((c, false))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        // Extraplanar Lens: its exiled land card.
+        let lens_cards: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).mana_ext.imprinted_name_lands_add_same && !self.lost_abilities(x))
+            .filter_map(|x| self.obj(x).hideaway)
+            .filter(|&c| self.obj(c).zone == Zone::Exile)
+            .collect();
         for (id, m) in base {
             let life_cost = self.def_of(id).mana_ext.mana_life_cost;
             if life_cost > 0 && self.players[p].life < life_cost {
@@ -12252,6 +12283,19 @@ impl Game {
             }
             if leapers > 0 && self.types_of(id).land && self.types_of(id).basic {
                 out.extend(std::iter::repeat_n((id, m), leapers)); // Lavaleaper
+            }
+            if self.types_of(id).land {
+                for &(c, basic_only) in &chosen_adders {
+                    if m.colors[c] && (!basic_only || self.types_of(id).basic) {
+                        out.push((id, ManaSource::of(&[crate::Color::ALL[c]])));
+                        // Caged Sun
+                    }
+                }
+                for &c in &lens_cards {
+                    if self.def_of(c).name == self.def_of(id).name {
+                        out.push((id, m)); // Extraplanar Lens
+                    }
+                }
             }
             if tide > 0 && self.types_of(id).land && self.has_subtype(id, "Island") {
                 // High Tide: an additional {U} for each one this turn.
@@ -27604,6 +27648,14 @@ impl Game {
                 self.players[p]
                     .pool
                     .extend(std::iter::repeat_n(ManaSource::of(&[color]), n));
+            }
+            Effect::ExileTargetImprint(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    self.move_to(id, Zone::Exile);
+                    if self.obj(src).zone == Zone::Battlefield {
+                        self.obj_mut(src).hideaway = Some(id); // the linked exiled card
+                    }
+                }
             }
             Effect::AddManaExtraMv(color) => {
                 let n = item.extra.map_or(0, |x| self.def_of(x).cost.mana_value());

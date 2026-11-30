@@ -87,6 +87,25 @@ fn cycling(d: &mut CardDef, cost: &str) {
     d.activated[n].from_hand_discard = true;
 }
 
+/// "Creatures [you control] of the chosen color get +1/+1." (Caged Sun, Gauntlet of Power)
+fn chosen_color_anthem(d: &mut CardDef, scope: Scope) {
+    d.statics.push(Static {
+        subtype: None,
+        lose_abilities: false,
+        base_pt: None,
+        protection: [false; 5],
+        scale: None,
+        scope,
+        your_turn_only: false,
+        condition: None,
+        power: 1,
+        toughness: 1,
+        keywords: Keywords::NONE,
+        set_colors: None,
+        becomes_land: false,
+    });
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -3084,6 +3103,48 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].victim_in_extra = true;
             },
         ),
+        "Nirkana Revenant" => s(
+            &["Whenever you tap a Swamp for mana, add an additional {B}.", "{B}: This creature gets +1/+1 until end of turn."],
+            |d, _| {
+                d.mana_ext.your_subtype_lands_add = Some(("Swamp", Color::Black));
+                activated(d, "{B}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+            },
+        ),
+        "Caged Sun" => s(
+            &[
+                "As this artifact enters, choose a color.",
+                "Creatures you control of the chosen color get +1/+1.",
+                "Whenever a land's ability causes you to add one or more mana of the chosen color, add an additional one mana of that color.",
+            ],
+            |d, _| {
+                d.choose_color = true;
+                d.mana_ext.chosen_color_lands_add = true;
+                chosen_color_anthem(d, Scope::YourCreaturesOfChosenColor);
+            },
+        ),
+        "Gauntlet of Power" => s(
+            &[
+                "As this artifact enters, choose a color.",
+                "Creatures of the chosen color get +1/+1.",
+                "Whenever a basic land is tapped for mana of the chosen color, its controller adds an additional one mana of that color.",
+            ],
+            |d, _| {
+                d.choose_color = true;
+                d.mana_ext.chosen_color_basics_add = true;
+                chosen_color_anthem(d, Scope::CreaturesOfChosenColor);
+            },
+        ),
+        "Extraplanar Lens" => s(
+            &[
+                "Imprint — When this artifact enters, you may exile target land you control.",
+                "Whenever a land with the same name as the exiled card is tapped for mana, its controller adds one mana of any type that land produced.",
+            ],
+            |d, _| {
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, controller: Controller::You, ..Filter::ANY };
+                may(d, When::Enters, vec![land], vec![Effect::ExileTargetImprint(0)]);
+                d.mana_ext.imprinted_name_lands_add_same = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -3444,4 +3505,8 @@ pub const PG_D1_SCRIPTED: &[&str] = &[
     "Strands of Night",
     "Soldevi Adnate",
     "Illuminor Szeras",
+    "Nirkana Revenant",
+    "Caged Sun",
+    "Gauntlet of Power",
+    "Extraplanar Lens",
 ];

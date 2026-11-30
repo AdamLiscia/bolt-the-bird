@@ -6511,3 +6511,99 @@ fn illuminor_szeras_sacrifices_another_creature_for_its_mana_value_in_black() {
     assert_eq!(g.obj(artist).zone, Zone::Graveyard);
     assert_eq!(black_in_pool(&g), 2);
 }
+
+fn untap_lands(g: &mut Game, p: usize) {
+    let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.types_of(x).land).collect();
+    for l in lands {
+        g.objects[l.0 as usize].tapped = false;
+    }
+}
+
+/// How many mana entries player `p`'s untapped source `id` offers (one per mana it makes).
+fn mana_entries(g: &Game, p: usize, id: ObjId) -> usize {
+    g.mana_sources(p).into_iter().filter(|&(x, _)| x == id).count()
+}
+
+#[test]
+fn nirkana_revenant_adds_black_for_each_swamp_and_pumps() {
+    let mut g = table();
+    let swamp = named(&g, 0, "Swamp");
+    let plains = named(&g, 0, "Plains");
+    assert_eq!(mana_entries(&g, 0, swamp), 1);
+    let nr = put(&mut g, 0, "Nirkana Revenant");
+    assert_eq!((mana_entries(&g, 0, swamp), mana_entries(&g, 0, plains)), (2, 1));
+    activate(&mut g, nr, 0, &[]);
+    assert_eq!((g.power(nr), g.toughness(nr)), (5, 5));
+}
+
+#[test]
+fn caged_sun_pumps_your_chosen_color_and_your_lands_add_one_more() {
+    let mut g = table();
+    let mine = put(&mut g, 0, "Blood Artist");
+    let theirs = put(&mut g, 1, "Blood Artist");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let c = hand(&mut g, 0, "Caged Sun");
+    play(&mut g, c, false, &[], &[Action::Mode(2)]);
+    untap_lands(&mut g, 0);
+    assert_eq!(g.obj(c).chosen_color, Some(2));
+    assert_eq!((g.power(mine), g.toughness(mine)), (1, 2));
+    assert_eq!(
+        (g.power(theirs), g.power(elf)),
+        (0, 1),
+        "yours, of the chosen color"
+    );
+    let swamp = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Swamp" && !g.obj(x).tapped)
+        .unwrap();
+    let plains = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Plains" && !g.obj(x).tapped)
+        .unwrap();
+    assert_eq!((mana_entries(&g, 0, swamp), mana_entries(&g, 0, plains)), (2, 1));
+    assert_eq!(mana_entries(&g, 0, elf), 1, "a creature, not a land");
+    let their_swamp = named(&g, 1, "Swamp");
+    assert_eq!(mana_entries(&g, 1, their_swamp), 1);
+}
+
+#[test]
+fn gauntlet_of_power_pumps_and_doubles_the_chosen_color_for_everyone() {
+    let mut g = table();
+    let mine = put(&mut g, 0, "Blood Artist");
+    let theirs = put(&mut g, 1, "Blood Artist");
+    let c = hand(&mut g, 0, "Gauntlet of Power");
+    play(&mut g, c, false, &[], &[Action::Mode(2)]);
+    assert_eq!((g.power(mine), g.power(theirs)), (1, 1));
+    let their_swamp = named(&g, 1, "Swamp");
+    let their_plains = named(&g, 1, "Plains");
+    assert_eq!(
+        (
+            mana_entries(&g, 1, their_swamp),
+            mana_entries(&g, 1, their_plains)
+        ),
+        (2, 1)
+    );
+}
+
+#[test]
+fn extraplanar_lens_imprints_a_land_and_same_named_lands_add_one_more() {
+    let mut g = table();
+    let swamps: Vec<ObjId> = g.permanents(0).filter(|&x| g.def_of(x).name == "Swamp").collect();
+    let plains = named(&g, 0, "Plains");
+    let their_swamp = named(&g, 1, "Swamp");
+    let c = hand(&mut g, 0, "Extraplanar Lens");
+    play(
+        &mut g,
+        c,
+        false,
+        &[],
+        &[Action::Target(obj(swamps[0])), Action::Yes],
+    );
+    untap_lands(&mut g, 0);
+    assert_eq!(g.obj(swamps[0]).zone, Zone::Exile);
+    assert_eq!(g.obj(c).hideaway, Some(swamps[0]));
+    let untapped = swamps[1..].iter().copied().find(|&x| !g.obj(x).tapped).unwrap();
+    assert_eq!(mana_entries(&g, 0, untapped), 2);
+    assert_eq!(mana_entries(&g, 0, plains), 1);
+    assert_eq!(mana_entries(&g, 1, their_swamp), 2, "anyone's");
+}
