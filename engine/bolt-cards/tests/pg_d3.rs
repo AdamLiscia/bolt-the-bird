@@ -6816,6 +6816,62 @@ fn intruder_alarm_stops_untapping_and_untaps_all_on_a_creature_entering() {
     );
 }
 
+/// Plays everything out (answering decisions and targets with `answers`, in order), counting the
+/// triggers from `source` that go on the stack.
+fn triggers_from(g: &mut Game, source: ObjId, answers: &[Action]) -> usize {
+    let on_stack = |g: &Game| g.items.iter().filter(|i| i.source == source).count();
+    let mut answers = answers.iter();
+    let (mut prev, mut total) = (on_stack(g), on_stack(g));
+    while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) => *answers
+                .next()
+                .unwrap_or_else(|| panic!("no answer for {:?}", g.legal_actions())),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+        let now = on_stack(g);
+        total += now.saturating_sub(prev);
+        prev = now;
+    }
+    assert!(answers.next().is_none(), "unused answers");
+    total
+}
+
+#[test]
+fn intruder_alarm_fires_once_per_creature_entering_whoever_controls_it() {
+    let mut g = table();
+    let alarm = put(&mut g, 0, "Intruder Alarm");
+    // One creature of mine: exactly one of the two triggers, never both.
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::Cast(elves));
+    assert_eq!(triggers_from(&mut g, alarm, &[]), 1, "my creature");
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    // One creature token of theirs: exactly one.
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bw = hand(&mut g, 0, "Beast Within");
+    act(&mut g, Action::Cast(bw));
+    assert_eq!(
+        triggers_from(&mut g, alarm, &[Action::Target(obj(ring))]),
+        1,
+        "their token"
+    );
+    assert_eq!(tokens(&g, 1, "Beast").len(), 1);
+    // A token entering under each player at once: two (plus one for Terastodon itself).
+    let mine = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Sol Ring");
+    let tera = hand(&mut g, 0, "Terastodon");
+    act(&mut g, Action::Cast(tera));
+    let n = triggers_from(
+        &mut g,
+        alarm,
+        &[Action::Target(obj(mine)), Action::Target(obj(theirs)), Action::No],
+    );
+    assert_eq!(tokens(&g, 0, "Elephant").len(), 1);
+    assert_eq!(tokens(&g, 1, "Elephant").len(), 1);
+    assert_eq!(n, 3, "Terastodon, then one per Elephant");
+}
+
 #[test]
 fn blatant_thievery_steals_a_permanent() {
     let mut g = table();
