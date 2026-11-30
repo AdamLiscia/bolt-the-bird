@@ -1,5 +1,5 @@
 {
- "engine": "7bdf038",
+ "engine": "490eb8a",
  "note": "pending_on = lane branches on origin that already script the card (not merged yet)",
  "decks": [
   {
@@ -90,32 +90,7 @@
    "owner": "Time",
    "commander": "Henrika Domnathi // Henrika, Infernal Seer",
    "list": "31",
-   "missing": [
-    {
-     "card": "Emperor of Bones",
-     "pending_on": []
-    },
-    {
-     "card": "Grim Hireling",
-     "pending_on": []
-    },
-    {
-     "card": "Henrika Domnathi // Henrika, Infernal Seer",
-     "pending_on": []
-    },
-    {
-     "card": "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
-     "pending_on": []
-    },
-    {
-     "card": "Rise of the Dread Marn",
-     "pending_on": []
-    },
-    {
-     "card": "Warlock Class",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Spr3adsh33t",
@@ -129,75 +104,11 @@
    "list": "31",
    "missing": [
     {
-     "card": "All That Glitters",
-     "pending_on": []
-    },
-    {
-     "card": "Archaeomancer's Map",
-     "pending_on": []
-    },
-    {
-     "card": "Auramancer's Guise",
-     "pending_on": []
-    },
-    {
-     "card": "Celestial Mantle",
-     "pending_on": []
-    },
-    {
-     "card": "Consuming Tide",
-     "pending_on": []
-    },
-    {
-     "card": "Daybreak Coronet",
-     "pending_on": []
-    },
-    {
      "card": "Deep Gnome Terramancer",
      "pending_on": []
     },
     {
-     "card": "Ethereal Armor",
-     "pending_on": []
-    },
-    {
-     "card": "Gifts Ungiven",
-     "pending_on": []
-    },
-    {
      "card": "Giver of Runes",
-     "pending_on": []
-    },
-    {
-     "card": "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse",
-     "pending_on": []
-    },
-    {
-     "card": "Invasion of Theros // Ephara, Ever-Sheltering",
-     "pending_on": []
-    },
-    {
-     "card": "Lavinia, Azorius Renegade",
-     "pending_on": []
-    },
-    {
-     "card": "Open the Armory",
-     "pending_on": []
-    },
-    {
-     "card": "Sage's Reverie",
-     "pending_on": []
-    },
-    {
-     "card": "Single Combat",
-     "pending_on": []
-    },
-    {
-     "card": "Super State",
-     "pending_on": []
-    },
-    {
-     "card": "Unquestioned Authority",
      "pending_on": []
     }
    ]
@@ -237,10 +148,6 @@
     },
     {
      "card": "Flayer of Loyalties",
-     "pending_on": []
-    },
-    {
-     "card": "Forsaken Monument",
      "pending_on": []
     },
     {
@@ -325,79 +232,7 @@
      "pending_on": []
     },
     {
-     "card": "Bitter Triumph",
-     "pending_on": []
-    },
-    {
-     "card": "Burning Inquiry",
-     "pending_on": []
-    },
-    {
-     "card": "Burning-Rune Demon",
-     "pending_on": []
-    },
-    {
-     "card": "Cathartic Reunion",
-     "pending_on": []
-    },
-    {
-     "card": "Change of Fortune",
-     "pending_on": []
-    },
-    {
-     "card": "Demand Answers",
-     "pending_on": []
-    },
-    {
-     "card": "Dragon Mage",
-     "pending_on": []
-    },
-    {
-     "card": "Exhume",
-     "pending_on": []
-    },
-    {
-     "card": "Hoarding Broodlord",
-     "pending_on": []
-    },
-    {
-     "card": "Living Death",
-     "pending_on": []
-    },
-    {
-     "card": "Necropolis Regent",
-     "pending_on": []
-    },
-    {
-     "card": "Neheb, the Eternal",
-     "pending_on": []
-    },
-    {
-     "card": "Olivia's Attendants",
-     "pending_on": []
-    },
-    {
-     "card": "Ozai, the Phoenix King",
-     "pending_on": []
-    },
-    {
-     "card": "Rakdos Charm",
-     "pending_on": []
-    },
-    {
-     "card": "Sazacap's Brew",
-     "pending_on": []
-    },
-    {
      "card": "Twilight Diviner",
-     "pending_on": []
-    },
-    {
-     "card": "Twilight Prophet",
-     "pending_on": []
-    },
-    {
-     "card": "Vile Mutilator",
      "pending_on": []
     }
    ]
@@ -412,36 +247,7 @@
    "owner": "Time",
    "commander": "Ral, Monsoon Mage // Ral, Leyline Prodigy",
    "list": "31",
-   "missing": [
-    {
-     "card": "Jin-Gitaxias // The Great Synthesis",
-     "pending_on": [
-      "lane-d1",
-      "lane-d2",
-      "lane-d3",
-      "tarkir-b",
-      "tarkir-c",
-      "tarkir-s",
-      "tarkir-t"
-     ]
-    },
-    {
-     "card": "Pink Horror",
-     "pending_on": []
-    },
-    {
-     "card": "Rings of Brighthearth",
-     "pending_on": []
-    },
-    {
-     "card": "See Double",
-     "pending_on": []
-    },
-    {
-     "card": "Whirlwind Denial",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Grande",
@@ -509,10 +315,6 @@
    "list": "idea",
    "missing": [
     {
-     "card": "Hearthhull, the Worldseed",
-     "pending_on": []
-    },
-    {
      "card": "Walk-In Closet // Forgotten Cellar",
      "pending_on": []
     }
@@ -528,27 +330,13 @@
    "owner": "Adam",
    "commander": "Niv-Mizzet, Visionary",
    "list": "idea",
-   "missing": [
-    {
-     "card": "Ashling, Rekindled // Ashling, Rimebound",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Adam",
    "commander": "Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel",
    "list": "idea",
-   "missing": [
-    {
-     "card": "Hoarding Broodlord",
-     "pending_on": []
-    },
-    {
-     "card": "Saw in Half",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "Adam",
@@ -560,26 +348,13 @@
    "owner": "Adam",
    "commander": "Kenrith, the Returned King",
    "list": "idea",
-   "missing": [
-    {
-     "card": "Chain of Vapor",
-     "pending_on": []
-    },
-    {
-     "card": "Underworld Breach",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "DonSpider",
    "commander": "Sythis, Harvest's Hand",
    "list": "idea",
    "missing": [
-    {
-     "card": "All That Glitters",
-     "pending_on": []
-    },
     {
      "card": "Bilbo's Gambit",
      "pending_on": []
@@ -727,10 +502,6 @@
      "pending_on": []
     },
     {
-     "card": "Tender Wildguide",
-     "pending_on": []
-    },
-    {
      "card": "The Cabbage Merchant",
      "pending_on": []
     },
@@ -807,32 +578,7 @@
    "owner": "Time",
    "commander": "Toski, Bearer of Secrets",
    "list": "idea",
-   "missing": [
-    {
-     "card": "Carpet of Flowers",
-     "pending_on": []
-    },
-    {
-     "card": "Duskwatch Recruiter // Krallenhorde Howler",
-     "pending_on": []
-    },
-    {
-     "card": "Endurance",
-     "pending_on": []
-    },
-    {
-     "card": "Heritage Druid",
-     "pending_on": []
-    },
-    {
-     "card": "Joraga Treespeaker",
-     "pending_on": []
-    },
-    {
-     "card": "Manglehorn",
-     "pending_on": []
-    }
-   ]
+   "missing": []
   },
   {
    "owner": "DonSpider",
@@ -861,22 +607,6 @@
     },
     {
      "card": "Irenicus's Vile Duplication",
-     "pending_on": []
-    },
-    {
-     "card": "Jin-Gitaxias // The Great Synthesis",
-     "pending_on": [
-      "lane-d1",
-      "lane-d2",
-      "lane-d3",
-      "tarkir-b",
-      "tarkir-c",
-      "tarkir-s",
-      "tarkir-t"
-     ]
-    },
-    {
-     "card": "Lyse Hext",
      "pending_on": []
     },
     {
@@ -1026,10 +756,6 @@
      "pending_on": []
     },
     {
-     "card": "Vindicate",
-     "pending_on": []
-    },
-    {
      "card": "Wear // Tear",
      "pending_on": [
       "lane-d1",
@@ -1123,10 +849,6 @@
     {
      "card": "Steel Hellkite",
      "pending_on": []
-    },
-    {
-     "card": "Vindicate",
-     "pending_on": []
     }
    ]
   },
@@ -1135,10 +857,6 @@
    "commander": "Prosper, Tome-Bound",
    "list": "idea",
    "missing": [
-    {
-     "card": "Bedevil",
-     "pending_on": []
-    },
     {
      "card": "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
      "pending_on": []
@@ -1164,10 +882,6 @@
      "pending_on": []
     },
     {
-     "card": "Grim Hireling",
-     "pending_on": []
-    },
-    {
      "card": "Hex Magic",
      "pending_on": []
     },
@@ -1177,14 +891,6 @@
     },
     {
      "card": "Ignite the Future",
-     "pending_on": []
-    },
-    {
-     "card": "Light Up the Stage",
-     "pending_on": []
-    },
-    {
-     "card": "Rakdos Charm",
      "pending_on": []
     },
     {
@@ -1224,10 +930,6 @@
     },
     {
      "card": "Baleful Strix",
-     "pending_on": []
-    },
-    {
-     "card": "Chain of Vapor",
      "pending_on": []
     },
     {
@@ -1433,14 +1135,6 @@
      "pending_on": []
     },
     {
-     "card": "Spirebluff Canal",
-     "pending_on": []
-    },
-    {
-     "card": "Stormcarved Coast",
-     "pending_on": []
-    },
-    {
      "card": "Talisman of Creativity (not in the CMD pool)",
      "pending_on": []
     },
@@ -1450,10 +1144,6 @@
     },
     {
      "card": "Time Warp",
-     "pending_on": []
-    },
-    {
-     "card": "Underworld Breach",
      "pending_on": []
     }
    ]
@@ -1663,10 +1353,6 @@
      "pending_on": []
     },
     {
-     "card": "Izzet Boilerworks",
-     "pending_on": []
-    },
-    {
      "card": "Kaza, Roil Chaser (not in the CMD pool)",
      "pending_on": []
     },
@@ -1774,18 +1460,6 @@
      "pending_on": []
     },
     {
-     "card": "Fabricate",
-     "pending_on": [
-      "lane-d1",
-      "lane-d2",
-      "lane-d3",
-      "tarkir-b",
-      "tarkir-c",
-      "tarkir-s",
-      "tarkir-t"
-     ]
-    },
-    {
      "card": "Fiery Islet (not in the CMD pool)",
      "pending_on": []
     },
@@ -1850,10 +1524,6 @@
      "pending_on": []
     },
     {
-     "card": "Spirebluff Canal",
-     "pending_on": []
-    },
-    {
      "card": "Springleaf Drum",
      "pending_on": []
     },
@@ -1867,10 +1537,6 @@
     },
     {
      "card": "Transmute Artifact (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Underworld Breach",
      "pending_on": []
     },
     {
@@ -2108,15 +1774,7 @@
      "pending_on": []
     },
     {
-     "card": "Glistening Sphere",
-     "pending_on": []
-    },
-    {
      "card": "Ichor Rats",
-     "pending_on": []
-    },
-    {
-     "card": "Indatha Triome",
      "pending_on": []
     },
     {
@@ -2165,10 +1823,6 @@
     },
     {
      "card": "Skrelv, Defector Mite",
-     "pending_on": []
-    },
-    {
-     "card": "Spara's Headquarters",
      "pending_on": []
     },
     {
@@ -2236,10 +1890,6 @@
     },
     {
      "card": "Brazen Borrower // Petty Theft (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Dimir Aqueduct",
      "pending_on": []
     },
     {
@@ -2462,10 +2112,6 @@
      "pending_on": []
     },
     {
-     "card": "Light Up the Stage",
-     "pending_on": []
-    },
-    {
      "card": "Mana Geyser (not in the CMD pool)",
      "pending_on": []
     },
@@ -2479,10 +2125,6 @@
     },
     {
      "card": "Needle Drop (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Neheb, the Eternal",
      "pending_on": []
     },
     {
@@ -2633,10 +2275,6 @@
      "pending_on": []
     },
     {
-     "card": "Hearthhull, the Worldseed",
-     "pending_on": []
-    },
-    {
      "card": "Juri, Master of the Revue (not in the CMD pool)",
      "pending_on": []
     },
@@ -2666,10 +2304,6 @@
     },
     {
      "card": "Planetary Annihilation (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Rakdos Charm",
      "pending_on": []
     },
     {
@@ -2733,10 +2367,6 @@
     },
     {
      "card": "Castle Embereth (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Cathartic Reunion",
      "pending_on": []
     },
     {
@@ -2857,10 +2487,6 @@
     },
     {
      "card": "Tyrite Sanctum (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Underworld Breach",
      "pending_on": []
     },
     {
@@ -3078,10 +2704,6 @@
      "pending_on": []
     },
     {
-     "card": "Dreamroot Cascade",
-     "pending_on": []
-    },
-    {
      "card": "Drownyard Temple (not in the CMD pool)",
      "pending_on": []
     },
@@ -3127,10 +2749,6 @@
     },
     {
      "card": "Life from the Loam",
-     "pending_on": []
-    },
-    {
-     "card": "Living Death",
      "pending_on": []
     },
     {
@@ -3253,10 +2871,6 @@
      "pending_on": []
     },
     {
-     "card": "Dreamroot Cascade",
-     "pending_on": []
-    },
-    {
      "card": "Drownyard Temple (not in the CMD pool)",
      "pending_on": []
     },
@@ -3302,10 +2916,6 @@
     },
     {
      "card": "Life from the Loam",
-     "pending_on": []
-    },
-    {
-     "card": "Living Death",
      "pending_on": []
     },
     {
@@ -3500,10 +3110,6 @@
      "pending_on": []
     },
     {
-     "card": "Living Death",
-     "pending_on": []
-    },
-    {
      "card": "Lord of the Nazgûl (not in the CMD pool)",
      "pending_on": []
     },
@@ -3572,10 +3178,6 @@
      "pending_on": []
     },
     {
-     "card": "Treasure Nabber",
-     "pending_on": []
-    },
-    {
      "card": "Troll of Khazad-dûm (not in the CMD pool)",
      "pending_on": []
     },
@@ -3624,10 +3226,6 @@
     },
     {
      "card": "Fleecemane Lion (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Fortified Village",
      "pending_on": []
     },
     {
@@ -3712,10 +3310,6 @@
     },
     {
      "card": "Royal Talon Fighter Jet (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Scattered Groves",
      "pending_on": []
     },
     {
@@ -3886,10 +3480,6 @@
      "pending_on": []
     },
     {
-     "card": "Rockfall Vale",
-     "pending_on": []
-    },
-    {
      "card": "Sarkhan, Soul Aflame",
      "pending_on": []
     },
@@ -3982,10 +3572,6 @@
     },
     {
      "card": "Banon, the Returners' Leader (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Bedevil",
      "pending_on": []
     },
     {
@@ -4121,10 +3707,6 @@
      "pending_on": []
     },
     {
-     "card": "Shineshadow Snarl",
-     "pending_on": []
-    },
-    {
      "card": "Siegfried, Famed Swordsman (not in the CMD pool)",
      "pending_on": []
     },
@@ -4150,10 +3732,6 @@
     },
     {
      "card": "Sunlit Marsh (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Talisman of Conviction",
      "pending_on": []
     },
     {
@@ -4320,10 +3898,6 @@
      "pending_on": []
     },
     {
-     "card": "Shineshadow Snarl",
-     "pending_on": []
-    },
-    {
      "card": "Sidar Jabari of Zhalfir (not in the CMD pool)",
      "pending_on": []
     },
@@ -4345,10 +3919,6 @@
     },
     {
      "card": "Temple of Deceit (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Temple of Silence",
      "pending_on": []
     },
     {
@@ -4646,19 +4216,11 @@
      "pending_on": []
     },
     {
-     "card": "Fortified Village",
-     "pending_on": []
-    },
-    {
      "card": "Fumigate (not in the CMD pool)",
      "pending_on": []
     },
     {
      "card": "Geth's Summons (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Glistening Sphere",
      "pending_on": []
     },
     {
@@ -4738,10 +4300,6 @@
      "pending_on": []
     },
     {
-     "card": "Shineshadow Snarl",
-     "pending_on": []
-    },
-    {
      "card": "Skrelv's Hive",
      "pending_on": []
     },
@@ -4755,10 +4313,6 @@
     },
     {
      "card": "Sword of Forge and Frontier (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Temple of Silence",
      "pending_on": []
     },
     {
@@ -4822,10 +4376,6 @@
     },
     {
      "card": "Bloodthirsty Blade (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Boros Garrison",
      "pending_on": []
     },
     {
@@ -5570,10 +5120,6 @@
      "pending_on": []
     },
     {
-     "card": "Fortified Village",
-     "pending_on": []
-    },
-    {
      "card": "Gavel of the Righteous (not in the CMD pool)",
      "pending_on": []
     },
@@ -5730,10 +5276,6 @@
     },
     {
      "card": "Batroc the Leaper (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Bedevil",
      "pending_on": []
     },
     {
@@ -5952,10 +5494,6 @@
      "pending_on": []
     },
     {
-     "card": "Beseech the Queen",
-     "pending_on": []
-    },
-    {
      "card": "Boggart Trawler // Boggart Bog (not in the CMD pool)",
      "pending_on": []
     },
@@ -6156,10 +5694,6 @@
      "pending_on": []
     },
     {
-     "card": "Thran Portal",
-     "pending_on": []
-    },
-    {
      "card": "Tomb of Urami (not in the CMD pool)",
      "pending_on": []
     },
@@ -6178,10 +5712,6 @@
    "commander": "Eriette of the Charmed Apple",
    "list": "idea",
    "missing": [
-    {
-     "card": "All That Glitters",
-     "pending_on": []
-    },
     {
      "card": "Angelic Gift (not in the CMD pool)",
      "pending_on": []
@@ -6247,10 +5777,6 @@
      "pending_on": []
     },
     {
-     "card": "Ethereal Armor",
-     "pending_on": []
-    },
-    {
      "card": "Ghoulish Impetus (not in the CMD pool)",
      "pending_on": []
     },
@@ -6307,10 +5833,6 @@
      "pending_on": []
     },
     {
-     "card": "Open the Armory",
-     "pending_on": []
-    },
-    {
      "card": "Parasitic Impetus",
      "pending_on": []
     },
@@ -6340,10 +5862,6 @@
     },
     {
      "card": "Rune of Mortality (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Sage's Reverie",
      "pending_on": []
     },
     {
@@ -6400,10 +5918,6 @@
     },
     {
      "card": "Unholy Indenture (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Unquestioned Authority",
      "pending_on": []
     },
     {
@@ -6877,10 +6391,6 @@
      "pending_on": []
     },
     {
-     "card": "Talisman of Conviction",
-     "pending_on": []
-    },
-    {
      "card": "Talisman of Creativity (not in the CMD pool)",
      "pending_on": []
     },
@@ -6945,10 +6455,6 @@
     },
     {
      "card": "Astral Dragon (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Bitter Triumph",
      "pending_on": []
     },
     {
@@ -7020,10 +6526,6 @@
      "pending_on": []
     },
     {
-     "card": "Gifts Ungiven",
-     "pending_on": []
-    },
-    {
      "card": "Gleaming Overseer (not in the CMD pool)",
      "pending_on": []
     },
@@ -7053,10 +6555,6 @@
     },
     {
      "card": "Highcliff Felidar (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Hoarding Broodlord",
      "pending_on": []
     },
     {
@@ -7229,10 +6727,6 @@
     },
     {
      "card": "Trickster Mage (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Vile Mutilator",
      "pending_on": []
     },
     {
