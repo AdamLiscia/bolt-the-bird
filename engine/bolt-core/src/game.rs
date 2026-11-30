@@ -5713,6 +5713,27 @@ impl Game {
         }) || self.yawgmoth_now(p)
     }
 
+    /// Caged Sun (your lands) and Gauntlet of Power (basic lands only, anyone's) affecting `p`'s
+    /// lands: each one's chosen color (WUBRG index), and whether only basic lands count.
+    fn chosen_color_adders(&self, p: PlayerId) -> Vec<(usize, bool)> {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| {
+                let e = &self.def_of(x).mana_ext;
+                let c = self.obj(x).chosen_color? as usize;
+                if e.chosen_color_basics_add {
+                    Some((c, true))
+                } else if e.chosen_color_lands_add && self.obj(x).controller == p {
+                    Some((c, false))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
     /// Yawgmoth's Will's turn for `p` (`Game::yawgmoth_turn`).
     fn yawgmoth_now(&self, p: PlayerId) -> bool {
         self.turn > 0 && self.yawgmoth_turn[p] == self.turn
@@ -10559,6 +10580,22 @@ impl Game {
             && made
                 .first()
                 .is_some_and(|m| m.colorless && m.colors.iter().any(|&b| b));
+        // Caged Sun, Gauntlet of Power: a land that can make the chosen color and others, tapped
+        // for the chosen color (a source making only that color has it among its sources already).
+        let mixed_chosen = if c < 5 && self.types_of(id).land {
+            let mixed = self
+                .single_sources(p)
+                .into_iter()
+                .find(|s| s.0 == id)
+                .is_some_and(|(_, m)| m.colorless || m.colors.iter().filter(|&&b| b).count() > 1);
+            let basic = self.types_of(id).basic;
+            self.chosen_color_adders(p)
+                .into_iter()
+                .filter(|&(k, basic_only)| mixed && k == c as usize && (!basic_only || basic))
+                .count()
+        } else {
+            0
+        };
         let vivid = self.def_of(id).vivid_mana;
         let counter_mana = self.def_of(id).mana_ext.counter_mana_no_tap;
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
@@ -10574,6 +10611,10 @@ impl Game {
             };
             self.players[p].pool.push(one);
         }
+        self.players[p].pool.extend(std::iter::repeat_n(
+            ManaSource::of(&[crate::Color::ALL[(c as usize).min(4)]]),
+            mixed_chosen,
+        ));
         if mixed_c {
             let monuments = self
                 .permanents(p)
@@ -12275,25 +12316,7 @@ impl Game {
             .iter()
             .filter(|&&x| self.def_of(x).mana_ext.basic_lands_add_extra && !self.lost_abilities(x))
             .count();
-        // Caged Sun (your lands) and Gauntlet of Power (basic lands only, anyone's): the chosen
-        // color, and whether only basic lands count.
-        let chosen_adders: Vec<(usize, bool)> = self
-            .battlefield
-            .iter()
-            .copied()
-            .filter(|&x| !self.lost_abilities(x))
-            .filter_map(|x| {
-                let e = &self.def_of(x).mana_ext;
-                let c = self.obj(x).chosen_color? as usize;
-                if e.chosen_color_basics_add {
-                    Some((c, true))
-                } else if e.chosen_color_lands_add && self.obj(x).controller == p {
-                    Some((c, false))
-                } else {
-                    None
-                }
-            })
-            .collect();
+        let chosen_adders = self.chosen_color_adders(p);
         // Extraplanar Lens: its exiled land card.
         let lens_cards: Vec<ObjId> = self
             .battlefield
@@ -12320,10 +12343,12 @@ impl Game {
                 out.extend(std::iter::repeat_n((id, m), leapers)); // Lavaleaper
             }
             if self.types_of(id).land {
+                // Caged Sun, Gauntlet of Power: here only for a source that makes just the chosen
+                // color; one that can make others gets it in `tap_for_mana`, when tapped for it.
+                let only = m.colors.iter().filter(|&&b| b).count() == 1 && !m.colorless;
                 for &(c, basic_only) in &chosen_adders {
-                    if m.colors[c] && (!basic_only || self.types_of(id).basic) {
+                    if only && m.colors[c] && (!basic_only || self.types_of(id).basic) {
                         out.push((id, ManaSource::of(&[crate::Color::ALL[c]])));
-                        // Caged Sun
                     }
                 }
                 for &c in &lens_cards {

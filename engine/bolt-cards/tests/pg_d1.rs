@@ -6536,52 +6536,74 @@ fn nirkana_revenant_adds_black_for_each_swamp_and_pumps() {
     assert_eq!((g.power(nr), g.toughness(nr)), (5, 5));
 }
 
-#[test]
-fn caged_sun_pumps_your_chosen_color_and_your_lands_add_one_more() {
-    let mut g = table();
-    let mine = put(&mut g, 0, "Blood Artist");
-    let theirs = put(&mut g, 1, "Blood Artist");
-    let elf = put(&mut g, 0, "Fyndhorn Elves");
-    let c = hand(&mut g, 0, "Caged Sun");
-    play(&mut g, c, false, &[], &[Action::Mode(2)]);
-    untap_lands(&mut g, 0);
-    assert_eq!(g.obj(c).chosen_color, Some(2));
-    assert_eq!((g.power(mine), g.toughness(mine)), (1, 2));
-    assert_eq!(
-        (g.power(theirs), g.power(elf)),
-        (0, 1),
-        "yours, of the chosen color"
-    );
-    let swamp = g
-        .permanents(0)
-        .find(|&x| g.def_of(x).name == "Swamp" && !g.obj(x).tapped)
-        .unwrap();
-    let plains = g
-        .permanents(0)
-        .find(|&x| g.def_of(x).name == "Plains" && !g.obj(x).tapped)
-        .unwrap();
-    assert_eq!((mana_entries(&g, 0, swamp), mana_entries(&g, 0, plains)), (2, 1));
-    assert_eq!(mana_entries(&g, 0, elf), 1, "a creature, not a land");
-    let their_swamp = named(&g, 1, "Swamp");
-    assert_eq!(mana_entries(&g, 1, their_swamp), 1);
+fn red_in_pool(g: &Game, p: usize) -> usize {
+    g.players[p].pool.iter().filter(|m| m.colors[3]).count()
+}
+
+/// Taps `id` (player `p`'s) for color `c` (WUBRG index) and returns the mana it added.
+fn tap_count(g: &mut Game, p: usize, id: ObjId, c: u8) -> usize {
+    g.manual_mana[p] = true;
+    let before = g.players[p].pool.len();
+    act(g, Action::TapForMana(id, c));
+    g.players[p].pool.len() - before
 }
 
 #[test]
-fn gauntlet_of_power_pumps_and_doubles_the_chosen_color_for_everyone() {
+fn caged_sun_pumps_your_chosen_color_and_your_lands_add_one_more_of_it() {
     let mut g = table();
-    let mine = put(&mut g, 0, "Blood Artist");
-    let theirs = put(&mut g, 1, "Blood Artist");
+    let mine = put(&mut g, 0, "Ragavan, Nimble Pilferer");
+    let theirs = put(&mut g, 1, "Ragavan, Nimble Pilferer");
+    let elf = put(&mut g, 0, "Fyndhorn Elves");
+    let badlands = put(&mut g, 0, "Badlands");
+    let badlands2 = put(&mut g, 0, "Badlands");
+    let c = hand(&mut g, 0, "Caged Sun");
+    play(&mut g, c, false, &[], &[Action::Mode(3)]);
+    untap_lands(&mut g, 0);
+    assert_eq!(g.obj(c).chosen_color, Some(3));
+    assert_eq!((g.power(mine), g.toughness(mine)), (3, 2));
+    assert_eq!(
+        (g.power(theirs), g.power(elf)),
+        (2, 1),
+        "yours, of the chosen color"
+    );
+    let mountain = named(&g, 0, "Mountain");
+    let swamp = named(&g, 0, "Swamp");
+    assert_eq!(
+        (mana_entries(&g, 0, mountain), mana_entries(&g, 0, swamp)),
+        (2, 1)
+    );
+    assert_eq!(mana_entries(&g, 0, elf), 1, "a creature, not a land");
+    // Badlands: the extra follows the color it actually makes.
+    assert_eq!(tap_count(&mut g, 0, badlands, 2), 1, "tapped for B: nothing more");
+    assert_eq!(tap_count(&mut g, 0, badlands2, 3), 2, "tapped for R: one more R");
+    assert_eq!(tap_count(&mut g, 0, mountain, 3), 2);
+    assert_eq!(red_in_pool(&g, 0), 4);
+    let their_mountain = named(&g, 1, "Mountain");
+    assert_eq!(mana_entries(&g, 1, their_mountain), 1, "your lands only");
+}
+
+#[test]
+fn gauntlet_of_power_pumps_and_doubles_the_chosen_color_on_basics_for_everyone() {
+    let mut g = table();
+    let mine = put(&mut g, 0, "Ragavan, Nimble Pilferer");
+    let theirs = put(&mut g, 1, "Ragavan, Nimble Pilferer");
+    let badlands = put(&mut g, 0, "Badlands");
     let c = hand(&mut g, 0, "Gauntlet of Power");
-    play(&mut g, c, false, &[], &[Action::Mode(2)]);
-    assert_eq!((g.power(mine), g.power(theirs)), (1, 1));
+    play(&mut g, c, false, &[], &[Action::Mode(3)]);
+    untap_lands(&mut g, 0);
+    assert_eq!((g.power(mine), g.power(theirs)), (3, 3), "both sides");
+    let mountain = named(&g, 0, "Mountain");
+    assert_eq!(tap_count(&mut g, 0, mountain, 3), 2);
+    assert_eq!(tap_count(&mut g, 0, badlands, 3), 1, "not a basic land");
+    let their_mountain = named(&g, 1, "Mountain");
     let their_swamp = named(&g, 1, "Swamp");
-    let their_plains = named(&g, 1, "Plains");
     assert_eq!(
         (
-            mana_entries(&g, 1, their_swamp),
-            mana_entries(&g, 1, their_plains)
+            mana_entries(&g, 1, their_mountain),
+            mana_entries(&g, 1, their_swamp)
         ),
-        (2, 1)
+        (2, 1),
+        "an opponent's Mountain too"
     );
 }
 
