@@ -439,3 +439,62 @@ fn kozileks_command_is_offered_when_some_affordable_x_can_target() {
     act(&mut g, Action::Amount(1));
     assert!(g.legal_actions().contains(&Action::Target(Target::Object(lions))));
 }
+
+// Liliana, Defiant Necromancer's −X ("return target nonlegendary creature card with mana value X"):
+// offered only if some X up to her loyalty has a target, and `ChooseLoyaltyX` offers exactly those
+// X (the farm's softlock: an X with no target left no legal action).
+
+/// Liliana, Defiant Necromancer for player 0 with 3 loyalty.
+fn liliana_with_3(g: &mut Game) -> ObjId {
+    let l = put(g, 0, "Liliana, Heretical Healer // Liliana, Defiant Necromancer");
+    g.objects[l.0 as usize].transformed = true;
+    g.objects[l.0 as usize].loyalty = 3;
+    l
+}
+
+const LILIANA_MINUS_X: usize = 1;
+
+#[test]
+fn liliana_minus_x_offers_only_an_x_with_a_target_she_can_pay() {
+    let mut g = table();
+    let l = liliana_with_3(&mut g);
+    let elder = g.add_card(0, cid("Sakura-Tribe Elder"), Zone::Graveyard); // mana value 2
+    g.add_card(0, cid("Serra Angel"), Zone::Graveyard); // 5: more than her loyalty
+    let giada = g.add_card(0, cid("Giada, Font of Hope"), Zone::Graveyard); // 2, but legendary
+    assert!(g.legal_actions().contains(&Action::Loyalty(l, LILIANA_MINUS_X)));
+    act(&mut g, Action::Loyalty(l, LILIANA_MINUS_X));
+    let answers = g.legal_actions();
+    assert_eq!(answers, vec![Action::Amount(2)]);
+    for &a in &answers {
+        let mut h = g.clone();
+        act(&mut h, a);
+        assert!(!h.legal_actions().is_empty(), "a legal action after {a:?}");
+    }
+    act(&mut g, Action::Amount(2));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(Target::Object(elder))));
+    assert!(
+        !legal.contains(&Action::Target(Target::Object(giada))),
+        "legendary"
+    );
+    act(&mut g, Action::Target(Target::Object(elder)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elder).zone, Zone::Battlefield);
+    assert_eq!(g.obj(l).loyalty, 1);
+}
+
+#[test]
+fn liliana_minus_x_isnt_offered_with_no_usable_x() {
+    let mut g = table();
+    let l = liliana_with_3(&mut g);
+    g.add_card(0, cid("Serra Angel"), Zone::Graveyard); // mana value 5 > 3 loyalty
+    assert!(!g.legal_actions().contains(&Action::Loyalty(l, LILIANA_MINUS_X)));
+}
+
+#[test]
+fn liliana_minus_x_doesnt_target_a_legendary_creature_card() {
+    let mut g = table();
+    let l = liliana_with_3(&mut g);
+    g.add_card(0, cid("Giada, Font of Hope"), Zone::Graveyard); // mana value 2, legendary
+    assert!(!g.legal_actions().contains(&Action::Loyalty(l, LILIANA_MINUS_X)));
+}
