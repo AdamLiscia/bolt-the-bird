@@ -12087,11 +12087,18 @@ impl Game {
             .copied()
             .filter(|&a| self.def_of(a).mana_ext.enchanted_land_extra_any && !self.lost_abilities(a))
             .collect();
-        let adders: Vec<(&'static str, crate::Color)> = self
+        let mut adders: Vec<(&'static str, crate::Color)> = self
             .permanents(p)
             .filter(|&x| !self.lost_abilities(x))
             .filter_map(|x| self.def_of(x).mana_ext.your_subtype_lands_add)
             .collect();
+        // Liliana of the Dark Realms' emblem: {B}{B}{B} more from each Swamp.
+        let liliana = self
+            .emblems
+            .iter()
+            .filter(|e| e.0 == p && e.1 == EmblemKind::SwampsAddFourBlack)
+            .count();
+        adders.extend(std::iter::repeat_n(("Swamp", crate::Color::Black), 3 * liliana));
         let dictates = self
             .battlefield
             .iter()
@@ -25598,6 +25605,69 @@ impl Game {
                 }
                 if destroyed > 0 {
                     self.gain_life(item.controller, n * destroyed);
+                }
+            }
+            Effect::ShrinkPerYourSubtype { slot, sub } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let n = self
+                        .permanents(item.controller)
+                        .filter(|&x| self.has_subtype(x, sub))
+                        .count() as i32;
+                    let zcc = self.obj(c).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: c,
+                        zcc,
+                        power: -n,
+                        toughness: -n,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
+            Effect::PlayersCreaturesLoseAbilitiesBaseEot {
+                slot,
+                power,
+                toughness,
+            } => {
+                if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
+                    self.creatures_lose_abilities_base_eot(q, power, toughness);
+                }
+            }
+            Effect::DeathCloud => {
+                let x = item.x;
+                let n = x as i32;
+                let queued = [
+                    Effect::LoseLife { who: Who::You, n },
+                    Effect::LoseLife {
+                        who: Who::EachOpponent,
+                        n,
+                    },
+                    Effect::Discard { who: Who::You, n: x },
+                    Effect::Discard {
+                        who: Who::EachOpponent,
+                        n: x,
+                    },
+                    Effect::SacrificeCreatures { who: Who::You, n: x },
+                    Effect::SacrificeCreatures {
+                        who: Who::EachOpponent,
+                        n: x,
+                    },
+                    Effect::SacrificeLandsBy(Who::You, x),
+                    Effect::SacrificeLandsBy(Who::EachOpponent, x),
+                ];
+                if x > 0 {
+                    let r = self.resolving.as_mut().expect("resolving");
+                    for e in queued.into_iter().rev() {
+                        r.remaining.push_front(e);
+                    }
+                }
+            }
+            Effect::SacrificeLandsBy(who, n) => {
+                for p in self.players_for(item, legal, who) {
+                    self.ask_sacrifice_lands(p, n);
+                    if self.decision.is_some() {
+                        return;
+                    }
                 }
             }
             Effect::BlinkSlotToOwner(slot) => {

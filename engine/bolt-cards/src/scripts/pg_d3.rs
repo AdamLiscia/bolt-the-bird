@@ -2956,6 +2956,34 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::BeginCombatEachTurn, theirs_turn, vec![theirs], vec![Effect::Tap(0)]);
             },
         ),
+        "Death Cloud" => s(
+            &["Each player loses X life, discards X cards, sacrifices X creatures of their choice, then sacrifices X lands of their choice."],
+            |d, _| spell(d, vec![], vec![Effect::DeathCloud]),
+        ),
+        "Liliana of the Dark Realms" => s(
+            &[
+                "+1: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.",
+                "−3: Target creature gets +X/+X or -X/-X until end of turn, where X is the number of Swamps you control.",
+                "−6: You get an emblem with \"Swamps you control have '{T}: Add {B}{B}{B}{B}.'\"",
+            ],
+            |d, _| {
+                loyalty(d, 1, Ability::new(vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]));
+                // The player picks +X/+X or -X/-X by which of the two -3 abilities they activate.
+                loyalty(d, -3, Ability::new(vec![CREATURE], vec![Effect::PumpPerYourSubtype { slot: 0, sub: "Swamp" }]));
+                loyalty(d, -3, Ability::new(vec![CREATURE], vec![Effect::ShrinkPerYourSubtype { slot: 0, sub: "Swamp" }]));
+                loyalty(d, -6, Ability::new(vec![], vec![Effect::Emblem(EmblemKind::SwampsAddFourBlack)]));
+            },
+        ),
+        "Sudden Spoiling" => s(
+            &[
+                "Split second",
+                "Until end of turn, creatures target player controls lose all abilities and have base power and toughness 0/2.",
+            ],
+            |d, _| {
+                d.split_second = true;
+                spell(d, vec![Filter::PLAYER], vec![Effect::PlayersCreaturesLoseAbilitiesBaseEot { slot: 0, power: 0, toughness: 2 }]);
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3366,4 +3394,8 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Fracturing Gust",
     "Iroas, God of Victory",
     "Citadel Siege",
+    // Core theme d3, batch 59
+    "Death Cloud",
+    "Liliana of the Dark Realms",
+    "Sudden Spoiling",
 ];

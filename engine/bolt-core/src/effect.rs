@@ -3468,6 +3468,24 @@ pub enum Effect {
     /// Destroy all artifacts and enchantments; you gain `n` life for each permanent destroyed this
     /// way (Fracturing Gust: 2).
     DestroyAllArtifactsAndEnchantmentsGainPer(i32),
+    /// The creature in `slot` gets -1/-1 until end of turn for each permanent you control with this
+    /// subtype (Liliana of the Dark Realms: Swamps).
+    ShrinkPerYourSubtype {
+        slot: u8,
+        sub: &'static str,
+    },
+    /// Until end of turn, creatures the player in `slot` controls lose all abilities and have base
+    /// power and toughness `power`/`toughness` (Sudden Spoiling: 0/2), in the type-changing store.
+    PlayersCreaturesLoseAbilitiesBaseEot {
+        slot: u8,
+        power: i32,
+        toughness: i32,
+    },
+    /// Death Cloud: each player loses X life, discards X cards, sacrifices X creatures, then X
+    /// lands (X the spell's), queued as those effects, you first in each.
+    DeathCloud,
+    /// `who` sacrifices `n` lands of their choice, as `Decision::SacrificeLands`.
+    SacrificeLandsBy(Who, u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3793,6 +3811,9 @@ pub enum EmblemKind {
     /// (written with `When::Never`), for its owner's spells of `color` (a `Color` index; Chandra,
     /// Dressed to Kill: red). The trigger's `extra` is that spell.
     OnYourColorSpellCast { color: usize, trigger: usize },
+    /// "Swamps you control have '{T}: Add {B}{B}{B}{B}.'" (Liliana of the Dark Realms): each Swamp
+    /// you control adds {B}{B}{B} more as it taps for mana.
+    SwampsAddFourBlack,
 }
 
 /// Which looked-at card may be picked.

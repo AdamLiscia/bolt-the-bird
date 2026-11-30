@@ -721,4 +721,19 @@ impl Game {
                 .permanents(p)
                 .any(|x| self.def_of(x).prevents_damage_to_your_attackers && !self.lost_abilities(x))
     }
+
+    /// Sudden Spoiling: the creatures `q` controls now lose all abilities and have base power and
+    /// toughness `p`/`t` until end of turn (CR 611.2c: the set is fixed as it resolves).
+    pub(super) fn creatures_lose_abilities_base_eot(&mut self, q: PlayerId, p: i32, t: i32) {
+        let turn = self.turn;
+        for id in self.creatures(q).collect::<Vec<_>>() {
+            let change = TypeChange {
+                turn,
+                base_pt: Some((p, t)),
+                lose_abilities: true,
+                ..TypeChange::default()
+            };
+            self.add_type_change(id, change);
+        }
+    }
 }

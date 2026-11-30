@@ -6503,3 +6503,71 @@ fn citadel_siege_khans_puts_two_counters_at_your_combat() {
     resolve_all(&mut g, &[Action::Target(obj(lions))]);
     assert_eq!(g.obj(lions).counters, 2);
 }
+
+#[test]
+fn death_cloud_each_player_loses_discards_and_sacrifices_x() {
+    let mut g = table();
+    let mine = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let dc = hand(&mut g, 0, "Death Cloud");
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    let (h0, h1) = (g.players[0].hand.len(), g.players[1].hand.len());
+    let lands1 = g.permanents(1).filter(|&x| g.types_of(x).land).count();
+    act(&mut g, Action::CastX(dc, 1));
+    let mut guard = 0;
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_)) {
+        let a = match g.pending {
+            Pending::Decide(_) | Pending::ChooseTarget(_) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+        guard += 1;
+        assert!(guard < 200);
+    }
+    assert_eq!((g.players[0].life, g.players[1].life), (l0 - 1, l1 - 1));
+    assert_eq!(g.players[0].hand.len(), h0 - 2, "cast it, discarded one");
+    assert_eq!(g.players[1].hand.len(), h1 - 1);
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(
+        g.permanents(1).filter(|&x| g.types_of(x).land).count(),
+        lands1 - 1
+    );
+}
+
+#[test]
+fn liliana_of_the_dark_realms_shrinks_by_swamps_and_her_emblem_quadruples_swamps() {
+    let mut g = table();
+    let lili = put(&mut g, 0, "Liliana of the Dark Realms");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    g.objects[lili.0 as usize].loyalty = 7;
+    act(&mut g, Action::Loyalty(lili, 2));
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Graveyard, "-5/-5 from five Swamps");
+    let swamps_mana = |g: &Game| {
+        g.mana_sources(0)
+            .iter()
+            .filter(|s| g.has_subtype(s.0, "Swamp"))
+            .count()
+    };
+    let before = swamps_mana(&g);
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g.objects[lili.0 as usize].loyalty = 6;
+    act(&mut g, Action::Loyalty(lili, 3));
+    resolve_all(&mut g, &[]);
+    assert_eq!(swamps_mana(&g), before * 4, "each Swamp: {{B}}{{B}}{{B}}{{B}}");
+}
+
+#[test]
+fn sudden_spoiling_makes_their_creatures_vanilla_0_2() {
+    let mut g = table();
+    let nighthawk = put(&mut g, 1, "Vampire Nighthawk");
+    let spoil = hand(&mut g, 0, "Sudden Spoiling");
+    play(&mut g, spoil, false, &[Target::Player(1)], &[]);
+    assert_eq!((g.power(nighthawk), g.toughness(nighthawk)), (0, 2));
+    assert!(!g.keywords(nighthawk).has(Keywords::FLYING));
+}
