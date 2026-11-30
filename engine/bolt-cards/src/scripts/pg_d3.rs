@@ -2875,6 +2875,87 @@ pub fn script(name: &str) -> Option<Script> {
                 b.mana_ext.discount_per_card_opponents_drew = true;
             },
         ),
+        "The Scarab God" => s(
+            &[
+                "At the beginning of your upkeep, each opponent loses X life and you scry X, where X is the number of Zombies you control.",
+                "{2}{U}{B}: Exile target creature card from a graveyard. Create a token that's a copy of it, except it's a 4/4 black Zombie.",
+                "When The Scarab God dies, return it to its owner's hand at the beginning of the next end step.",
+            ],
+            |d, _| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::OpponentsLoseAndScryPerYourSubtype("Zombie")]);
+                activated(d, "{2}{U}{B}", false, vec![graveyard_cards(true, Controller::Any)], vec![Effect::ExileSlotTokenCopyBlackZombie4(0)]);
+                on(d, When::Dies, vec![], vec![Effect::ReturnSelfFromGraveyardToHandAtNextEnd]);
+            },
+        ),
+        "Emiel the Blessed" => s(
+            &[
+                "{3}: Exile another target creature you control, then return it to the battlefield under its owner's control.",
+                "Whenever another creature you control enters, you may pay {G/W}. If you do, put a +1/+1 counter on it. If it's a Unicorn, put two +1/+1 counters on it instead.",
+            ],
+            |d, _| {
+                let other = Filter { other: true, ..YOUR_CREATURE };
+                activated(d, "{3}", false, vec![other], vec![Effect::BlinkSlotToOwner(0)]);
+                let that = Filter { triggering: true, ..CREATURE };
+                let pay = Effect::MayPay(ManaCost::parse("{G/W}").expect("cost"));
+                let counters = Effect::CountersSlotMoreIfSubtype { slot: 0, n: 1, subtype: "Unicorn", subtype_n: 2 };
+                on(d, When::AnotherCreatureYouControlEnters, vec![that], vec![pay, counters]);
+            },
+        ),
+        "Feldon of the Third Path" => s(
+            &["{2}{R}, {T}: Create a token that's a copy of target creature card in your graveyard, except it's an artifact in addition to its other types. It gains haste. Sacrifice it at the beginning of the next end step."],
+            |d, _| {
+                let effects = vec![
+                    Effect::TokenCopyOfGraveyardCardArtifact(0),
+                    Effect::GrantCreated(Keywords::HASTE),
+                    Effect::SacrificeCreatedAtEnd,
+                ];
+                activated(d, "{2}{R}", true, vec![graveyard_cards(true, Controller::You)], effects);
+            },
+        ),
+        "Ondu Spiritdancer" => s(
+            &["Whenever an enchantment you control enters, you may create a token that's a copy of it. Do this only once each turn."],
+            |d, _| {
+                let that = Filter { triggering: true, ..PERMANENT };
+                may(d, When::EnchantmentYouControlEnters, vec![that], vec![Effect::TokenCopyOfSlotOnceEachTurn(0)]);
+            },
+        ),
+        "City on Fire" => s(
+            &["Convoke", "If a source you control would deal damage to a permanent or player, it deals triple that damage instead."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                d.triples_your_damage = true;
+            },
+        ),
+        "Fracturing Gust" => s(
+            &["Destroy all artifacts and enchantments. You gain 2 life for each permanent destroyed this way."],
+            |d, _| spell(d, vec![], vec![Effect::DestroyAllArtifactsAndEnchantmentsGainPer(2)]),
+        ),
+        "Iroas, God of Victory" => s(
+            &[
+                "As long as your devotion to red and white is less than seven, Iroas isn't a creature.",
+                "Creatures you control have menace.",
+                "Prevent all damage that would be dealt to attacking creatures you control.",
+            ],
+            |d, _| {
+                d.creature_unless_devotion = Some(([true, false, false, true, false], 7));
+                d.statics.push(Static { scope: Scope::YourCreatures, keywords: Keywords::MENACE, ..neutral_static() });
+                d.prevents_damage_to_your_attackers = true;
+            },
+        ),
+        "Citadel Siege" => s(
+            &[
+                "As this enchantment enters, choose Khans or Dragons.",
+                "• Khans — At the beginning of combat on your turn, put two +1/+1 counters on target creature you control.",
+                "• Dragons — At the beginning of combat on each opponent's turn, tap target creature that player controls.",
+            ],
+            |d, _| {
+                d.enter_modes = true;
+                conditional(d, When::BeginCombatYourTurn, Condition::ChosenMode(0), vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 2 }]);
+                let theirs_turn = Condition::Both(Box::new(Condition::ChosenMode(1)), Box::new(Condition::NotYourTurn));
+                let theirs = Filter::CREATURE.controlled_by(Controller::Opponent);
+                conditional(d, When::BeginCombatEachTurn, theirs_turn, vec![theirs], vec![Effect::Tap(0)]);
+            },
+        ),
         "Lathliss, Dragon Queen" => s(
             &[
                 "Whenever another nontoken Dragon you control enters, create a 5/5 red Dragon creature token with flying.",
@@ -3275,4 +3356,14 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Burning-Rune Demon",
     // Core theme d3, batch 56
     "Heliod, the Radiant Dawn // Heliod, the Warped Eclipse",
+    // Core theme d3, batch 57
+    "The Scarab God",
+    "Emiel the Blessed",
+    "Feldon of the Third Path",
+    "Ondu Spiritdancer",
+    // Core theme d3, batch 58
+    "City on Fire",
+    "Fracturing Gust",
+    "Iroas, God of Victory",
+    "Citadel Siege",
 ];

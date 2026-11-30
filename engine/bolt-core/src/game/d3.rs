@@ -652,4 +652,73 @@ impl Game {
             .filter(|e| e.2 == turn && self.obj(e.0).owner == q)
             .count()
     }
+
+    /// Scry `n` (as `Effect::Scry`).
+    pub(super) fn scry_now(&mut self, p: PlayerId, n: u8) {
+        self.fire(p, When::YouScryOrSurveil, None);
+        let cards: Vec<ObjId> = self.players[p]
+            .library
+            .iter()
+            .rev()
+            .take(n as usize)
+            .copied()
+            .collect();
+        if !cards.is_empty() {
+            self.ask(
+                p,
+                Decision::Scry {
+                    cards,
+                    kept: Vec::new(),
+                },
+            );
+        }
+    }
+
+    /// The Scarab God: exile the graveyard card `c`; then token copies of it (doubled like any
+    /// token) that are 4/4 black Zombies (eternalized: black, no mana cost).
+    pub(super) fn exile_token_copy_black_zombie(&mut self, p: PlayerId, c: ObjId) {
+        if self.obj(c).zone != Zone::Graveyard {
+            return;
+        }
+        let def = self.obj(c).def;
+        self.move_to(c, Zone::Exile);
+        self.last_created.clear();
+        for _ in 0..self.token_doubling(p) {
+            let id = self.add_card(p, def, Zone::Hand);
+            self.obj_mut(id).copy_token = true;
+            self.move_to(id, Zone::Battlefield);
+            let o = self.obj_mut(id);
+            o.copy_base_pt = Some((4, 4));
+            o.eternalized = true;
+            o.subtype_override = Some("Zombie");
+            self.last_created.push(id);
+        }
+    }
+
+    /// Feldon of the Third Path: token copies (doubled like any token) of the graveyard card `c`,
+    /// artifacts in addition to their other types; they're the `last_created`.
+    pub(super) fn token_copy_of_graveyard_card_artifact(&mut self, p: PlayerId, c: ObjId) {
+        self.last_created.clear();
+        if self.obj(c).zone != Zone::Graveyard {
+            return;
+        }
+        let def = self.obj(c).def;
+        for _ in 0..self.token_doubling(p) {
+            let id = self.add_card(p, def, Zone::Hand);
+            self.obj_mut(id).copy_token = true;
+            self.obj_mut(id).also_artifact = true;
+            self.move_to(id, Zone::Battlefield);
+            self.obj_mut(id).also_artifact = true;
+            self.last_created.push(id);
+        }
+    }
+
+    /// Iroas, God of Victory: `id` is an attacking creature whose controller has such a permanent.
+    pub(super) fn attacker_damage_prevented(&self, id: ObjId) -> bool {
+        let p = self.obj(id).controller;
+        self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id))
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).prevents_damage_to_your_attackers && !self.lost_abilities(x))
+    }
 }

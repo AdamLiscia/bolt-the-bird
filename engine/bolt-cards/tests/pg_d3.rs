@@ -6366,3 +6366,140 @@ fn heliod_returns_an_enchantment_transforms_and_discounts_per_opponent_draw() {
     g.drawn_this_turn.push((drawn, zcc, turn));
     assert!(g.legal_actions().contains(&Action::Cast(ring)));
 }
+
+#[test]
+fn the_scarab_god_reanimates_as_a_4_4_zombie_and_drains_per_zombie() {
+    let mut g = table();
+    let god = put(&mut g, 0, "The Scarab God");
+    let dead = g.add_card(1, cid("Vampire Nighthawk"), Zone::Graveyard);
+    act(&mut g, Action::Activate(god, 0));
+    act(&mut g, Action::Target(obj(dead)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(dead).zone, Zone::Exile);
+    let copy = g
+        .permanents(0)
+        .find(|&x| g.obj(x).copy_token)
+        .expect("a token copy");
+    assert_eq!((g.power(copy), g.toughness(copy)), (4, 4));
+    assert!(g.has_subtype(copy, "Zombie") && !g.has_subtype(copy, "Vampire"));
+    assert!(g.keywords(copy).has(Keywords::FLYING), "keeps its abilities");
+    assert_eq!(g.colors_of(copy), [false, false, true, false, false], "black");
+}
+
+#[test]
+fn the_scarab_god_returns_to_hand_at_the_next_end_step_after_dying() {
+    let mut g = table();
+    let god = put(&mut g, 0, "The Scarab God");
+    let bolt = hand(&mut g, 0, "Go for the Throat");
+    play(&mut g, bolt, false, &[obj(god)], &[]);
+    assert_eq!(g.obj(god).zone, Zone::Graveyard);
+    while g.step != Step::Cleanup && g.obj(god).zone == Zone::Graveyard {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(god).zone, Zone::Hand);
+}
+
+#[test]
+fn emiel_blinks_and_pays_for_counters_on_entering_creatures() {
+    let mut g = table();
+    let emiel = put(&mut g, 0, "Emiel the Blessed");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    play(&mut g, lions, false, &[], &[Action::Yes]);
+    assert_eq!(g.obj(lions).counters, 1, "paid {{G/W}}: a +1/+1 counter");
+    act(&mut g, Action::Activate(emiel, 0));
+    act(&mut g, Action::Target(obj(lions)));
+    resolve_all(&mut g, &[Action::No]);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lions).counters, 0, "a new object; declined to pay");
+}
+
+#[test]
+fn feldon_copies_a_graveyard_creature_as_a_hasty_artifact_until_end_step() {
+    let mut g = table();
+    let feldon = put(&mut g, 0, "Feldon of the Third Path");
+    let dead = g.add_card(0, cid("Vampire Nighthawk"), Zone::Graveyard);
+    act(&mut g, Action::Activate(feldon, 0));
+    act(&mut g, Action::Target(obj(dead)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(dead).zone, Zone::Graveyard, "the card stays");
+    let copy = g
+        .permanents(0)
+        .find(|&x| g.obj(x).copy_token)
+        .expect("a token copy");
+    assert!(g.types_of(copy).artifact && g.types_of(copy).creature);
+    assert!(g.keywords(copy).has(Keywords::HASTE));
+    assert!(g.obj(copy).sacrifice_at_end);
+}
+
+#[test]
+fn ondu_spiritdancer_copies_an_entering_enchantment_once_each_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Ondu Spiritdancer");
+    let consuls = hand(&mut g, 0, "Authority of the Consuls");
+    play(&mut g, consuls, false, &[], &[Action::Yes, Action::Yes]);
+    let copies = |g: &Game| {
+        g.permanents(0)
+            .filter(|&x| g.obj(x).copy_token && g.def_of(x).name == "Authority of the Consuls")
+            .count()
+    };
+    assert_eq!(copies(&g), 1);
+    let more = hand(&mut g, 0, "Authority of the Consuls");
+    play(&mut g, more, false, &[], &[Action::Yes]);
+    assert_eq!(copies(&g), 1, "only once each turn");
+}
+
+#[test]
+fn fracturing_gust_destroys_artifacts_and_enchantments_and_gains_two_each() {
+    let mut g = table();
+    put(&mut g, 1, "Authority of the Consuls");
+    put(&mut g, 1, "Sol Ring");
+    put(&mut g, 0, "Blind Obedience");
+    let life = g.players[0].life;
+    let gust = hand(&mut g, 0, "Fracturing Gust");
+    play(&mut g, gust, false, &[], &[]);
+    assert_eq!(g.players[0].life, life + 6);
+    let left = |p| {
+        g.permanents(p)
+            .filter(|&x| g.types_of(x).enchantment || g.types_of(x).artifact)
+            .count()
+    };
+    assert_eq!((left(0), left(1)), (0, 0));
+}
+
+#[test]
+fn iroas_grants_menace_and_isnt_a_creature_without_devotion() {
+    let mut g = table();
+    let iroas = put(&mut g, 0, "Iroas, God of Victory");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    assert!(!g.types_of(iroas).creature, "devotion 2 (and the Lions' 1)");
+    assert!(g.keywords(lions).has(Keywords::MENACE));
+}
+
+#[test]
+fn city_on_fire_triples_your_damage() {
+    let mut g = table();
+    put(&mut g, 0, "City on Fire");
+    let life = g.players[1].life;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, life - 9);
+}
+
+#[test]
+fn citadel_siege_khans_puts_two_counters_at_your_combat() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let siege = hand(&mut g, 0, "Citadel Siege");
+    act(&mut g, Action::Cast(siege));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Mode(0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(siege).zone, Zone::Battlefield);
+    while g.step != Step::BeginCombat {
+        act(&mut g, Action::PassPriority);
+    }
+    resolve_all(&mut g, &[Action::Target(obj(lions))]);
+    assert_eq!(g.obj(lions).counters, 2);
+}

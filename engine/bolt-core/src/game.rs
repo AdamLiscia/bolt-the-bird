@@ -383,6 +383,9 @@ pub struct Object {
     /// With `playable`: "you may cast that card" (Ragavan), so a land card can't be played this
     /// way. Cleared as it leaves exile.
     pub playable_cast_only: bool,
+    /// "Except it's an artifact in addition to its other types" on a token copy (Feldon of the
+    /// Third Path), in `types_of`.
+    pub also_artifact: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -3230,6 +3233,7 @@ impl Game {
             defense: 0,
             from_exile: false,
             playable_cast_only: false,
+            also_artifact: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -3317,6 +3321,7 @@ impl Game {
         if o.not_legendary {
             t.legendary = false;
         }
+        t.artifact |= o.also_artifact; // Feldon of the Third Path's copies
         if let Some((colors, n)) = self.def_of(id).creature_unless_devotion {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
                 t.creature = false; // the Theros gods
@@ -6960,7 +6965,20 @@ impl Game {
         }
         if to == Zone::Battlefield && from != Zone::Battlefield && self.types_of(id).enchantment {
             let c = self.obj(id).controller;
-            self.fire(c, When::EnchantmentYouControlEnters, None); // constellation
+            let before = self.triggered.len();
+            // Constellation; "a copy of it" (Ondu Spiritdancer): fill in the entering enchantment.
+            self.fire(c, When::EnchantmentYouControlEnters, None);
+            let zcc = self.obj(id).zcc;
+            for i in before..self.triggered.len() {
+                let refers = self
+                    .ability_of(&self.triggered[i])
+                    .targets
+                    .first()
+                    .is_some_and(|f| f.triggering);
+                if refers {
+                    self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
+                }
+            }
             self.fire(c, When::AnotherEnchantmentYouControlEnters, Some(id));
         }
         if to == Zone::Battlefield
@@ -16891,6 +16909,9 @@ impl Game {
             amount /= 2; // half prevented, rounded up: the rest rounds down
         }
         if let Target::Object(id) = target {
+            if self.attacker_damage_prevented(id) {
+                return 0; // Iroas, God of Victory
+            }
             let (zcc, turn) = (self.obj(id).zcc, self.turn);
             for e in self.damage_shields_on.iter_mut() {
                 if amount > 0 && e.0 == id && e.1 == zcc && e.3 == turn && e.2 > 0 {
@@ -26448,6 +26469,85 @@ impl Game {
                     }
                 }
             }
+            Effect::OpponentsLoseAndScryPerYourSubtype(sub) => {
+                let p = item.controller;
+                let x = self.permanents(p).filter(|&c| self.has_subtype(c, sub)).count();
+                if x > 0 {
+                    self.lose_life(opponent(p), x as i32);
+                    self.scry_now(p, x.min(255) as u8);
+                }
+            }
+            Effect::ExileSlotTokenCopyBlackZombie4(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.exile_token_copy_black_zombie(item.controller, c);
+                }
+            }
+            Effect::ReturnSelfFromGraveyardToHandAtNextEnd => {
+                if self.obj(src).zone == Zone::Graveyard {
+                    let zcc = self.obj(src).zcc;
+                    self.return_to_hand_at_end.push((src, zcc));
+                }
+            }
+            Effect::DestroyAllArtifactsAndEnchantmentsGainPer(n) => {
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| {
+                        let t = self.types_of(x);
+                        t.artifact || t.enchantment
+                    })
+                    .collect();
+                let mut destroyed = 0;
+                for x in all {
+                    self.destroy(x);
+                    if self.obj(x).zone != Zone::Battlefield {
+                        destroyed += 1;
+                    }
+                }
+                if destroyed > 0 {
+                    self.gain_life(item.controller, n * destroyed);
+                }
+            }
+            Effect::BlinkSlotToOwner(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        self.move_to(id, Zone::Exile);
+                        self.move_to(id, Zone::Battlefield);
+                        let owner = self.obj(id).owner;
+                        self.obj_mut(id).controller = owner;
+                    }
+                }
+            }
+            Effect::CountersSlotMoreIfSubtype {
+                slot,
+                n,
+                subtype,
+                subtype_n,
+            } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    let k = if self.has_subtype(id, subtype) {
+                        subtype_n
+                    } else {
+                        n
+                    };
+                    self.add_counters(id, k);
+                }
+            }
+            Effect::TokenCopyOfGraveyardCardArtifact(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.token_copy_of_graveyard_card_artifact(item.controller, c);
+                }
+            }
+            Effect::TokenCopyOfSlotOnceEachTurn(slot) => {
+                let turn = self.turn;
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(src).once_each_turn != turn && self.obj(c).zone == Zone::Battlefield {
+                        self.obj_mut(src).once_each_turn = turn;
+                        self.token_copy_of_slot(item.controller, c, None, false);
+                    }
+                }
+            }
             Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest => {
                 let p = item.controller;
                 self.keep_one_choose(p, p, Vec::new(), false, false);
@@ -32725,7 +32825,10 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 for (c, zcc) in std::mem::take(&mut self.return_to_hand_at_end) {
-                    if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Battlefield {
+                    // From the battlefield, or from a graveyard (The Scarab God's dies trigger).
+                    if self.obj(c).zcc == zcc
+                        && matches!(self.obj(c).zone, Zone::Battlefield | Zone::Graveyard)
+                    {
                         self.move_to(c, Zone::Hand);
                     }
                 }
