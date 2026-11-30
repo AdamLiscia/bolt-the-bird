@@ -371,3 +371,71 @@ fn deep_space_9_leaves_an_aura_with_nothing_to_enchant_in_exile() {
     );
     assert_eq!(g.obj(top[1]).zone, Zone::Battlefield);
 }
+
+// A modal X spell is offered in a mode only if some X its `ChooseCastX` accepts is both affordable
+// and targetable (seed 275's softlock: Kozilek's Command's "exile a creature with mana value X or
+// less" mode offered with two {C} sources, where only X 0 was affordable and no creature had mana
+// value 0, so `ChooseCastX` had no legal answer).
+
+/// A Commander game on the CMD pool at player 0's first main phase on turn 3, where player 0
+/// controls exactly `lands` and player 1 controls nothing.
+fn bare_table(lands: &[&str]) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let mut g = Game::new_commander(
+        set("CMD").unwrap().defs.clone(),
+        [&plains, &plains],
+        [cid("Bello, Bard of the Brambles"), cid("Ms. Bumbleflower")],
+        7,
+        0,
+    );
+    g.auto_pass = false;
+    for land in lands {
+        put(&mut g, 0, land);
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+/// Kozilek's Command's modes: 0 is spawn + scry (players), 5 is exile a creature with mana value
+/// X or less + up to X graveyard cards.
+const KC_SPAWN_SCRY: u8 = 0;
+const KC_EXILE_CREATURE_AND_CARDS: u8 = 5;
+
+#[test]
+fn kozileks_command_isnt_offered_in_a_mode_no_affordable_x_can_target() {
+    let mut g = bare_table(&["Wastes", "Wastes"]); // {C}{C}: only X 0 is affordable
+    put(&mut g, 1, "Savannah Lions"); // mana value 1
+    let kc = hand(&mut g, 0, "Kozilek's Command");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::CastModal(kc, KC_EXILE_CREATURE_AND_CARDS)),
+        "no creature has mana value 0: {legal:?}"
+    );
+    assert!(
+        legal.contains(&Action::CastModal(kc, KC_SPAWN_SCRY)),
+        "no X target needed"
+    );
+    act(&mut g, Action::CastModal(kc, KC_SPAWN_SCRY));
+    assert_eq!(g.legal_actions(), vec![Action::Amount(0)]);
+}
+
+#[test]
+fn kozileks_command_is_offered_when_some_affordable_x_can_target() {
+    let mut g = bare_table(&["Wastes", "Wastes", "Wastes"]); // X 1 is affordable
+    let lions = put(&mut g, 1, "Savannah Lions"); // mana value 1
+    let kc = hand(&mut g, 0, "Kozilek's Command");
+    assert!(g
+        .legal_actions()
+        .contains(&Action::CastModal(kc, KC_EXILE_CREATURE_AND_CARDS)));
+    act(&mut g, Action::CastModal(kc, KC_EXILE_CREATURE_AND_CARDS));
+    assert_eq!(
+        g.legal_actions(),
+        vec![Action::Amount(1)],
+        "X 0 targets nothing; X 2+ isn't affordable"
+    );
+    act(&mut g, Action::Amount(1));
+    assert!(g.legal_actions().contains(&Action::Target(Target::Object(lions))));
+}
