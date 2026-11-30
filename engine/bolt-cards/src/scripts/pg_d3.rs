@@ -3067,6 +3067,80 @@ pub fn script(name: &str) -> Option<Script> {
                 st.scale = Some(Scale::PerCreatureYouControl);
             },
         ),
+        "Terastodon" => s(
+            &["When this creature enters, you may destroy up to three target noncreature permanents. For each permanent put into a graveyard this way, its controller creates a 3/3 green Elephant creature token."],
+            |d, t| {
+                let f = Filter { noncreature: true, ..PERMANENT };
+                let fx = (0..3).map(|slot| Effect::DestroyControllerCreatesToken { slot, def: t.elephant_3 }).collect();
+                // "You may ... up to three": zero targets is the decline.
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![f, f, f], fx) });
+            },
+        ),
+        "Intruder Alarm" => s(
+            &["Creatures don't untap during their controllers' untap steps.", "Whenever a creature enters, untap all creatures."],
+            |d, _| {
+                d.creatures_dont_untap = true;
+                // "A creature" (either player's; Intruder Alarm isn't one, so "another" leaves none out).
+                on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::UntapAllCreatures]);
+                on(d, When::CreatureOpponentControlsEnters, vec![], vec![Effect::UntapAllCreatures]);
+            },
+        ),
+        "Blatant Thievery" => s(
+            &["For each opponent, gain control of target permanent that player controls."],
+            |d, _| {
+                // One opponent: one target. Control for as long as it stays (no subtypes added).
+                let f = Filter { controller: Controller::Opponent, ..PERMANENT };
+                spell(d, vec![f], vec![Effect::GainControlBecomesSubtypes(0, &[])]);
+            },
+        ),
+        "Treachery" => s(
+            &["Enchant creature", "When this Aura enters, untap up to five lands.", "You control enchanted creature."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.controls_enchanted = true;
+                on(d, When::Enters, vec![], vec![Effect::UntapLandsUpToChosen(5)]);
+            },
+        ),
+        "Brought Back" => s(
+            &["Choose up to two target permanent cards in your graveyard that were put there from the battlefield this turn. Return them to the battlefield tapped."],
+            |d, _| {
+                let f = Filter { permanent_cards: true, from_battlefield_this_turn: true, ..graveyard_cards(false, Controller::You) };
+                d.spell = Some(up_to(vec![f, f], vec![Effect::ReanimateTapped(0), Effect::ReanimateTapped(1)]));
+            },
+        ),
+        "Eclipsed Elf" => s(
+            &["When this creature enters, look at the top four cards of your library. You may reveal an Elf, Swamp, or Forest card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let look = Effect::LookAtTop {
+                    n: 4,
+                    pick: Pick::SubtypesAny(&["Elf", "Swamp", "Forest"]),
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::BottomRandom,
+                };
+                on(d, When::Enters, vec![], vec![look]);
+            },
+        ),
+        "Stalactite Dagger" => s(
+            &[
+                "When this Equipment enters, create a 1/1 colorless Shapeshifter creature token with changeling.",
+                "Equipped creature gets +1/+1 and is all creature types.",
+                "Equip {2}",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.shapeshifter_changeling_1, n: 1 }]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.attached_all_creature_types = true;
+                equip(d, "{2}");
+            },
+        ),
+        "Tam, Mindful First-Year" => s(
+            &["Each other creature you control has hexproof from each of its colors.", "{T}: Target creature you control becomes all colors until end of turn."],
+            |d, _| {
+                d.others_hexproof_from_own_colors = true;
+                activated(d, "", true, vec![YOUR_CREATURE], vec![Effect::BecomeAllColorsEot(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -3460,4 +3534,13 @@ pub const PG_D3_SCRIPTED: &[&str] = &[
     "Planar Bridge",
     "Asceticism",
     "Moon-Vigil Adherents",
+    // Night round 2, batch 62
+    "Terastodon",
+    "Intruder Alarm",
+    "Blatant Thievery",
+    "Treachery",
+    "Brought Back",
+    "Eclipsed Elf",
+    "Stalactite Dagger",
+    "Tam, Mindful First-Year",
 ];

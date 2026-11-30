@@ -383,6 +383,9 @@ pub struct Object {
     /// "Except it's an artifact in addition to its other types" on a token copy (Feldon of the
     /// Third Path), in `types_of`.
     pub also_artifact: bool,
+    /// Its last move into a graveyard was from the battlefield (with `graveyard_turn`: Brought
+    /// Back's "put there from the battlefield this turn").
+    pub graveyard_from_battlefield: bool,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -1780,6 +1783,9 @@ pub enum Decision {
     /// Liliana of the Dark Realms' -3 as it resolves: `Mode(0)` gives `card` +`n`/+`n` until end of
     /// turn, `Mode(1)` -`n`/-`n` (`n` counted on resolution).
     PumpOrShrink { card: ObjId, n: i32 },
+    /// `Pick` a tapped land you control to untap (`left` more, this one included), or `No` to stop
+    /// (Treachery: "untap up to five lands").
+    UntapLandsUpTo { left: u8 },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3107,6 +3113,7 @@ impl Game {
             defense: 0,
             from_exile: false,
             also_artifact: false,
+            graveyard_from_battlefield: false,
         });
         self.zone_list(owner, zone).push(id);
         id
@@ -3313,11 +3320,11 @@ impl Game {
             _ => (self.def_of(id).types.creature, o.owner),
         };
         creature
-            && self.battlefield.iter().any(|&x| {
+            && (self.battlefield.iter().any(|&x| {
                 self.def_of(x).your_creatures_every_creature_type
                     && self.obj(x).controller == p
                     && !self.lost_abilities(x)
-            })
+            }) || self.dagger_every_type(id))
     }
 
     /// Whether a resolved effect made `id` a Treasure artifact (`TypeChange::treasure_form`).
@@ -4745,7 +4752,7 @@ impl Game {
     fn enchanted_doesnt_untap(&self, id: ObjId) -> bool {
         self.attached_aura_has(id, |d| {
             d.enchanted_doesnt_untap || d.enchanted_cant_become_untapped
-        })
+        }) || self.intruder_alarmed(id)
     }
 
     /// Whether an Aura attached to `id` with its abilities has `what`.
@@ -5216,6 +5223,7 @@ impl Game {
         self.hexproof_from_colors_eot
             .iter()
             .any(|&(e, z, t, h)| e == x && z == o.zcc && t == self.turn && (0..5).any(|k| h[k] && c[k]))
+            || self.tam_hexproof_blocks(x, c)
     }
 
     /// "[Creature / color] spells you control can't be countered." (Rhythm of the Wild, Surrak
@@ -6421,6 +6429,7 @@ impl Game {
         }
         if to == Zone::Graveyard {
             o.graveyard_turn = turn;
+            o.graveyard_from_battlefield = from == Zone::Battlefield;
             if from == Zone::Library {
                 o.milled_turn = turn;
             }
@@ -8179,6 +8188,8 @@ impl Game {
                         && (!f.noncreature_nonland || (!d.types.creature && !d.types.land))
                         && (!f.creature_or_land || d.types.creature || d.types.land)
                         && (!f.put_there_this_turn || o.graveyard_turn == self.turn)
+                        && (!f.from_battlefield_this_turn
+                            || (o.graveyard_turn == self.turn && o.graveyard_from_battlefield))
                         && f.max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
                         && (!f.nonland_cards || !d.types.land);
@@ -16052,6 +16063,9 @@ impl Game {
                     && !d.changeling
                     && !d.subtypes.iter().any(|s| s == "Human")
             }
+            Pick::SubtypesAny(subs) => subs.iter().any(|&sub| {
+                d.subtypes.iter().any(|s| s == sub) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&sub))
+            }),
         }
     }
 
@@ -17555,6 +17569,12 @@ impl Game {
             Decision::DiscardMayCastFree { .. } => hand.iter().copied().map(Action::Pick).collect(),
             Decision::ChooseCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
             Decision::PumpOrShrink { .. } => vec![Action::Mode(0), Action::Mode(1)],
+            Decision::UntapLandsUpTo { .. } => self
+                .tapped_lands(p)
+                .into_iter()
+                .map(Action::Pick)
+                .chain([Action::No])
+                .collect(),
             Decision::MoveCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
             Decision::CreatureFromHandAttackingMaxMv { max } => {
                 let mut v: Vec<Action> = self
@@ -20014,6 +20034,11 @@ impl Game {
                     self.move_counter_kind(p, from, to, k);
                 }
             }
+            (Decision::UntapLandsUpTo { left }, Action::Pick(l)) => {
+                self.untap_by_effect(l);
+                self.ask_untap_lands(p, left - 1);
+            }
+            (Decision::UntapLandsUpTo { .. }, _) => {}
             (Decision::PumpOrShrink { card, n }, Action::Mode(m)) => {
                 if self.obj(card).zone == Zone::Battlefield {
                     let n = if m == 0 { n } else { -n };
@@ -25653,6 +25678,43 @@ impl Game {
                     }
                 }
             }
+            Effect::DestroyControllerCreatesToken { slot, def } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let controller = self.obj(id).controller;
+                        let token = self.is_token(id);
+                        self.destroy(id);
+                        let z = self.obj(id).zone;
+                        // A destroyed token goes to the graveyard before it ceases to exist.
+                        if z == Zone::Graveyard || (token && z != Zone::Battlefield && z != Zone::Exile) {
+                            self.create_token(controller, def);
+                        }
+                    }
+                }
+            }
+            Effect::ReanimateTapped(n) => {
+                if let Some(id) = Game::slot_object(item, legal, n) {
+                    if self.obj(id).zone == Zone::Graveyard {
+                        self.move_to(id, Zone::Battlefield);
+                        let o = self.obj_mut(id);
+                        o.controller = item.controller;
+                        o.tapped = true;
+                    }
+                }
+            }
+            Effect::BecomeAllColorsEot(n) => {
+                if let Some(id) = Game::slot_object(item, legal, n) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let change = TypeChange {
+                            turn: self.turn,
+                            colors: Some([true; 5]),
+                            ..TypeChange::default()
+                        };
+                        self.add_type_change(id, change);
+                    }
+                }
+            }
+            Effect::UntapLandsUpToChosen(n) => self.ask_untap_lands(item.controller, n),
             Effect::PlayersCreaturesLoseAbilitiesBaseEot {
                 slot,
                 power,
@@ -32906,6 +32968,8 @@ impl Game {
             }
             self.control_while_shielded = keep;
         }
+        // Treachery: "You control enchanted creature."
+        self.aura_control();
         // Roil Elemental: control lasts only as long as you control the source.
         if !self.control_while.is_empty() {
             let mut keep = Vec::new();

@@ -608,3 +608,9 @@ def test_liliana_of_the_dark_realms_minus_three_chooses_on_resolution():
 def test_liliana_emblem_swamp_mana_label():
     assert sv._label("TapForMana", ["Swamp"], (), 0, (3, 6, -1)) == "Tap Swamp for {B}{B}{B}{B}"
     assert sv._label("TapForMana", ["Swamp"], (), 0, (3, 2, -1)) == "Tap Swamp for {B}"
+
+
+def test_treachery_untaps_lands_the_player_picks():
+    dec = {"kind": "UntapLandsUpTo", "left": 5}
+    assert sv._decision_label(dec, "Pick", 0, "Island") == "Untap Island"
+    assert sv._decision_label(dec, "No", 0, "") == "Untap no more lands"

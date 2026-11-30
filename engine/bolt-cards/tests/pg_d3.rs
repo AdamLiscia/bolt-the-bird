@@ -6720,3 +6720,219 @@ fn moon_vigil_adherents_counts_creatures_and_graveyard_creature_cards() {
     g.add_card(0, cid("Woodland Bellower"), Zone::Graveyard);
     assert_eq!((g.power(mva), g.toughness(mva)), (3, 3));
 }
+
+// Night round 2, batch 62
+
+#[test]
+fn terastodon_destroys_noncreature_permanents_and_their_controllers_get_elephants() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let alarm = put(&mut g, 0, "Intruder Alarm");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let tera = hand(&mut g, 0, "Terastodon");
+    act(&mut g, Action::Cast(tera));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(elves))),
+        "noncreature only"
+    );
+    act(&mut g, Action::Target(obj(ring)));
+    act(&mut g, Action::Target(obj(alarm)));
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.obj(alarm).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Elephant").len(), 1);
+    assert_eq!(tokens(&g, 1, "Elephant").len(), 1);
+}
+
+#[test]
+fn intruder_alarm_stops_untapping_and_untaps_all_on_a_creature_entering() {
+    let mut g = table();
+    put(&mut g, 0, "Intruder Alarm");
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    g.objects[mine.0 as usize].tapped = true;
+    g.objects[theirs.0 as usize].tapped = true;
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(g.obj(mine).tapped, "doesn't untap");
+    let lands_untapped = g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land)
+        .all(|x| !g.obj(x).tapped);
+    assert!(lands_untapped, "only creatures stay tapped");
+    let e2 = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, e2, false, &[], &[]);
+    assert!(
+        !g.obj(mine).tapped && !g.obj(theirs).tapped,
+        "untap all creatures"
+    );
+}
+
+#[test]
+fn blatant_thievery_steals_a_permanent() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bt = hand(&mut g, 0, "Blatant Thievery");
+    play(&mut g, bt, false, &[obj(ring)], &[]);
+    assert_eq!(g.obj(ring).controller, 0);
+    g.start_turn(5, 0);
+    assert_eq!(g.obj(ring).controller, 0, "for good");
+}
+
+#[test]
+fn treachery_steals_while_attached_and_untaps_lands_the_player_picks() {
+    let mut g = table();
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let tr = hand(&mut g, 0, "Treachery");
+    act(&mut g, Action::Cast(tr));
+    act(&mut g, Action::Target(obj(elves)));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let tapped: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
+        .collect();
+    assert_eq!(tapped.len(), 5);
+    assert!(g.legal_actions().contains(&Action::No));
+    act(&mut g, Action::Pick(tapped[4]));
+    act(&mut g, Action::Pick(tapped[3]));
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert!(!g.obj(tapped[4]).tapped && !g.obj(tapped[3]).tapped && g.obj(tapped[0]).tapped);
+    assert_eq!(g.obj(elves).controller, 0);
+    // The Aura leaves: control goes back.
+    let aura = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Treachery")
+        .unwrap();
+    let bw = hand(&mut g, 0, "Beast Within");
+    play(&mut g, bw, false, &[obj(aura)], &[]);
+    assert_eq!(g.obj(aura).zone, Zone::Graveyard);
+    assert_eq!(g.obj(elves).controller, 1);
+}
+
+#[test]
+fn brought_back_returns_permanents_that_died_this_turn_tapped() {
+    let mut g = table();
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(elves)], &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Graveyard);
+    let old = g.add_card(0, cid("Woodland Bellower"), Zone::Graveyard);
+    let milled = lib_card(&mut g, 0, "Sol Ring");
+    let entomb = hand(&mut g, 0, "Entomb");
+    play(&mut g, entomb, false, &[], &[Action::Pick(milled)]);
+    assert_eq!(g.obj(milled).zone, Zone::Graveyard);
+    let bb = hand(&mut g, 0, "Brought Back");
+    act(&mut g, Action::Cast(bb));
+    let moves = g.legal_actions();
+    assert!(moves.contains(&Action::Target(obj(elves))));
+    assert!(
+        !moves.contains(&Action::Target(obj(old))),
+        "not put there this turn"
+    );
+    assert!(
+        !moves.contains(&Action::Target(obj(milled))),
+        "not from the battlefield"
+    );
+    act(&mut g, Action::Target(obj(elves)));
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    assert!(g.obj(elves).tapped);
+}
+
+#[test]
+fn eclipsed_elf_may_take_an_elf_swamp_or_forest() {
+    let mut g = table();
+    let ee = hand(&mut g, 0, "Eclipsed Elf");
+    for name in ["Sol Ring", "Swamp", "Llanowar Elves", "Island"] {
+        g.add_card(0, cid(name), Zone::Library);
+    }
+    act(&mut g, Action::Cast(ee));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let picks: Vec<String> = g
+        .legal_actions()
+        .iter()
+        .filter_map(|a| match a {
+            Action::Pick(c) => Some(g.def_of(*c).name.clone()),
+            _ => None,
+        })
+        .collect();
+    let mut picks = picks;
+    picks.sort();
+    assert_eq!(picks, ["Llanowar Elves", "Swamp"]);
+}
+
+#[test]
+fn stalactite_dagger_makes_a_changeling_and_equipped_is_every_type() {
+    let mut g = table();
+    let sd = hand(&mut g, 0, "Stalactite Dagger");
+    play(&mut g, sd, false, &[], &[]);
+    let shifter = tokens(&g, 0, "Shapeshifter");
+    assert_eq!(shifter.len(), 1);
+    let dagger = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Stalactite Dagger")
+        .unwrap();
+    let ring = put(&mut g, 0, "Llanowar Elves");
+    assert!(!g.has_subtype(ring, "Dragon"));
+    act(&mut g, Action::Activate(dagger, 0));
+    act(&mut g, Action::Target(obj(ring)));
+    resolve_all(&mut g, &[]);
+    assert!(g.has_subtype(ring, "Dragon"));
+    assert_eq!(g.power(ring), 2);
+}
+
+#[test]
+fn tam_gives_others_hexproof_from_their_colors_and_makes_one_all_colors() {
+    let mut g = table();
+    let tam = put(&mut g, 0, "Tam, Mindful First-Year");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    g.start_turn(5, 1);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    // Their green Beast Within can't target the green Elves (Tam itself has no such hexproof).
+    let bw = hand(&mut g, 1, "Beast Within");
+    act(&mut g, Action::Cast(bw));
+    let moves = g.legal_actions();
+    assert!(
+        !moves.contains(&Action::Target(obj(elves))),
+        "hexproof from green"
+    );
+    assert!(moves.contains(&Action::Target(obj(tam))), "each other creature");
+    // Their red Lightning Bolt can.
+    let mut g = table();
+    put(&mut g, 0, "Tam, Mindful First-Year");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    g.start_turn(5, 1);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    assert!(g.legal_actions().contains(&Action::Target(obj(elves))));
+}
+
+#[test]
+fn tam_makes_a_creature_all_colors_until_end_of_turn() {
+    let mut g = table();
+    let tam = put(&mut g, 0, "Tam, Mindful First-Year");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::Activate(tam, 0));
+    act(&mut g, Action::Target(obj(elves)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.colors_of(elves), [true; 5]);
+    g.start_turn(5, 1);
+    assert_eq!(g.colors_of(elves), [false, false, false, false, true]);
+}

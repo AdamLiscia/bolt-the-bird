@@ -160,6 +160,8 @@ pub struct Filter {
     pub with_another_aura: bool,
     /// Enchantment cards or permanents only (Heliod, the Radiant Dawn: "target enchantment card").
     pub enchantment_cards: bool,
+    /// Graveyard cards put there from the battlefield this turn (Brought Back).
+    pub from_battlefield_this_turn: bool,
 }
 
 impl Filter {
@@ -234,6 +236,7 @@ impl Filter {
         basic_only: false,
         with_another_aura: false,
         enchantment_cards: false,
+        from_battlefield_this_turn: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3487,6 +3490,20 @@ pub enum Effect {
     DeathCloud,
     /// `who` sacrifices `n` lands of their choice, as `Decision::SacrificeLands`.
     SacrificeLandsBy(Who, u8),
+    /// Destroy the permanent in `slot`; if it's put into a graveyard this way, its controller creates
+    /// a `def` token (Terastodon: a 3/3 green Elephant).
+    DestroyControllerCreatesToken {
+        slot: u8,
+        def: usize,
+    },
+    /// Return the card in `slot` from a graveyard to the battlefield tapped under your control
+    /// (Brought Back).
+    ReanimateTapped(u8),
+    /// The permanent in `slot` becomes all colors until end of turn (Tam, Mindful First-Year).
+    BecomeAllColorsEot(u8),
+    /// Untap up to `n` lands you control, the player picking each (`Decision::UntapLandsUpTo`;
+    /// Treachery: 5).
+    UntapLandsUpToChosen(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3853,6 +3870,9 @@ pub enum Pick {
     NoncreatureNonland,
     /// A non-Human creature card with mana value at most this (Invasion of Ikoria).
     NonHumanCreatureManaValueAtMost(u32),
+    /// A card with any of these subtypes; changeling counts for creature types (Eclipsed Elf: an
+    /// Elf, Swamp, or Forest card).
+    SubtypesAny(&'static [&'static str]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

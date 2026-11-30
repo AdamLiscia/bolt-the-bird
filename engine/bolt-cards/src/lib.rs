@@ -587,6 +587,10 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         station_creature_at: 0,
         attached_type_protection: 0,
         prevents_damage_to_your_attackers: false,
+        creatures_dont_untap: false,
+        controls_enchanted: false,
+        attached_all_creature_types: false,
+        others_hexproof_from_own_colors: false,
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;

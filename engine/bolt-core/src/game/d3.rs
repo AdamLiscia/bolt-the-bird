@@ -752,4 +752,80 @@ impl Game {
             self.add_type_change(id, change);
         }
     }
+
+    /// Intruder Alarm: `id` is a creature and some permanent says "Creatures don't untap during
+    /// their controllers' untap steps."
+    pub(super) fn intruder_alarmed(&self, id: ObjId) -> bool {
+        self.types_of(id).creature
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).creatures_dont_untap && !self.lost_abilities(x))
+    }
+
+    /// Stalactite Dagger: an Equipment attached to `id` makes it all creature types.
+    pub(super) fn dagger_every_type(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield
+            && self.battlefield.iter().any(|&e| {
+                self.obj(e).attached_to == Some((id, o.zcc))
+                    && self.def_of(e).attached_all_creature_types
+                    && !self.lost_abilities(e)
+            })
+    }
+
+    /// Tam, Mindful First-Year: `x` (a creature) has hexproof from each of its colors while its
+    /// controller controls another Tam; `colors` are the opposing source's.
+    pub(super) fn tam_hexproof_blocks(&self, x: ObjId, colors: [bool; 5]) -> bool {
+        let o = self.obj(x);
+        if o.zone != Zone::Battlefield || !self.types_of(x).creature {
+            return false;
+        }
+        let own = self.colors_of(x);
+        (0..5).any(|k| own[k] && colors[k])
+            && self
+                .permanents(o.controller)
+                .any(|t| t != x && self.def_of(t).others_hexproof_from_own_colors && !self.lost_abilities(t))
+    }
+
+    /// Treachery: each Aura with "You control enchanted creature." gives its controller control of
+    /// the creature, kept in `control_while` (which hands it back once the Aura leaves).
+    pub(super) fn aura_control(&mut self) {
+        let auras: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&a| self.def_of(a).controls_enchanted && !self.lost_abilities(a))
+            .collect();
+        for a in auras {
+            let Some((id, zcc)) = self.obj(a).attached_to else {
+                continue;
+            };
+            let p = self.obj(a).controller;
+            let o = self.obj(id);
+            if o.zcc != zcc || o.zone != Zone::Battlefield || o.controller == p {
+                continue;
+            }
+            let entry = (id, zcc, a, self.obj(a).zcc, p, o.controller);
+            self.control_while.push(entry);
+            let turn = self.turn;
+            let o = self.obj_mut(id);
+            o.controller = p;
+            o.since_turn = turn; // CR 302.6
+        }
+    }
+
+    /// Tapped lands `p` controls.
+    pub(super) fn tapped_lands(&self, p: PlayerId) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&l| self.types_of(l).land && self.obj(l).tapped)
+            .collect()
+    }
+
+    /// Asks `p` to untap up to `n` more lands (`Decision::UntapLandsUpTo`), if any is tapped.
+    pub(super) fn ask_untap_lands(&mut self, p: PlayerId, n: u8) {
+        if n > 0 && !self.tapped_lands(p).is_empty() {
+            self.ask(p, Decision::UntapLandsUpTo { left: n });
+        }
+    }
 }
