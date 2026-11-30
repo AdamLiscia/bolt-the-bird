@@ -306,6 +306,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ChooseRingBearer": "Choose as your Ring-bearer:"}.get(d)
         verb = verb or {"AttachAura": "Attach"}.get(d)
         verb = verb or {"AuraEntersAttachedTo": "Attach the Aura to"}.get(d)
+        verb = verb or {"ExiledAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"DiscardThenIfInstantOrSorcery": "Discard"}.get(d)
         verb = verb or {"CreatureFromHandAttackingMaxMv": "Put onto the battlefield attacking:"}.get(d)
         verb = verb or {"PermanentFromHandMaxMv": "Put onto the battlefield:"}.get(d)
