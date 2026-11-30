@@ -452,6 +452,30 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::LandEntersUnderOpponentNotPlayed, vec![], vec![Effect::OnlyOnceEachTurn, plains]);
             },
         ),
+        // ---- New pool (triggers) ----
+        "Avacyn, Angel of Horror" => s(
+            &["Whenever Avacyn or another nontoken creature you control dies, return that card to the battlefield under your control at the beginning of the next end step."],
+            |d, _| {
+                on(d, When::Dies, vec![], vec![Effect::ReturnSelfAtNextEndStepUnderYourControl]);
+                let that = Filter { triggering: true, ..graveyard_cards(true, Controller::You) };
+                let back = vec![Effect::ReturnSlotAtNextEndStepUnderYourControl(0)];
+                on(d, When::AnotherNontokenCreatureYouControlDies, vec![that], back);
+            },
+        ),
+        "Containment Construct" => s(
+            &["Whenever you discard a card, you may exile that card from your graveyard. If you do, you may play that card this turn."],
+            |d, _| {
+                let that = Filter { triggering: true, ..graveyard_cards(false, Controller::You) };
+                may(d, When::YouDiscard, vec![that], vec![Effect::ExileGraveyardCardPlayableThisTurn(0)]);
+            },
+        ),
+        "Moria Marauder" => s(
+            &["Whenever a Goblin or Orc you control deals combat damage to a player, exile the top card of your library. You may play that card this turn."],
+            |d, _| {
+                let when = When::YourCreatureOfSubtypesDealsCombatDamageToPlayer(&["Goblin", "Orc"]);
+                on(d, when, vec![], vec![Effect::ExileTopToPlayThisTurn(1)]);
+            },
+        ),
         "Rise of the Dread Marn" => s(
             &["Create X 2/2 black Zombie Berserker creature tokens, where X is the number of nontoken creatures that died this turn.", "Foretell {B}"],
             |d, t| {
@@ -3177,4 +3201,8 @@ pub const PG_D2_SCRIPTED: &[&str] = &[
     // Bruna and Olivia
     "Azra Oddsmaker",
     "Deep Gnome Terramancer",
+    // New pool
+    "Avacyn, Angel of Horror",
+    "Containment Construct",
+    "Moria Marauder",
 ];

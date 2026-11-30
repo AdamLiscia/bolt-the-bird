@@ -3453,6 +3453,12 @@ pub enum Effect {
     ChooseCreatureCombatDamageTrigger {
         trigger: usize,
     },
+    /// At the beginning of the next end step, return the source (a nontoken card that died) from
+    /// your graveyard to the battlefield under your control (Avacyn, Angel of Horror:
+    /// `Game::delayed_returns_yours`).
+    ReturnSelfAtNextEndStepUnderYourControl,
+    /// Exile the graveyard card in `slot`; you may play it this turn (Containment Construct).
+    ExileGraveyardCardPlayableThisTurn(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4685,6 +4691,9 @@ pub enum When {
     /// Gnome Terramancer): fired for each land put onto the battlefield while a spell or ability
     /// resolves (a land played isn't), for the land controller's opponent.
     LandEntersUnderOpponentNotPlayed,
+    /// "Whenever a [subtype or subtype] you control deals combat damage to a player" (Moria
+    /// Marauder: a Goblin or Orc), once for each such creature.
+    YourCreatureOfSubtypesDealsCombatDamageToPlayer(&'static [&'static str]),
 }
 
 #[derive(Clone, Debug, PartialEq)]

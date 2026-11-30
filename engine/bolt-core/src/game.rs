@@ -26775,6 +26775,21 @@ impl Game {
                     }
                 }
             }
+            Effect::ReturnSelfAtNextEndStepUnderYourControl => {
+                let o = self.obj(src);
+                if o.zone == Zone::Graveyard && !self.is_token(src) {
+                    self.delayed_returns_yours.push((src, o.zcc, item.controller));
+                }
+            }
+            Effect::ExileGraveyardCardPlayableThisTurn(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Graveyard {
+                        self.move_to(c, Zone::Exile);
+                        let turn = self.turn;
+                        self.obj_mut(c).playable = Some((item.controller, turn));
+                    }
+                }
+            }
             Effect::ChooseCreatureCombatDamageTrigger { trigger } => {
                 if self.battlefield.iter().any(|&c| self.types_of(c).creature) {
                     let d = Decision::ChooseCreatureForTrigger { source: src, trigger };
@@ -32287,6 +32302,7 @@ impl Game {
             }
             // The Ring's "whenever your Ring-bearer deals combat damage to a player" (d4's).
             self.ring_bearer_dealt_combat_damage(a);
+            self.subtypes_creature_dealt_combat_damage_to_player(a);
         }
         for p in 0..2 {
             let tramplers: i32 = hit_player
@@ -32374,6 +32390,28 @@ impl Game {
             }
         }
         self.state_based_actions();
+    }
+
+    /// "Whenever a [subtype or subtype] you control deals combat damage to a player": once for
+    /// creature `a` that did (Moria Marauder).
+    fn subtypes_creature_dealt_combat_damage_to_player(&mut self, a: ObjId) {
+        let p = self.obj(a).controller;
+        for any in self.permanents(p).collect::<Vec<_>>() {
+            if self.lost_abilities(any) {
+                continue;
+            }
+            let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if let When::YourCreatureOfSubtypesDealsCombatDamageToPlayer(subs) = w {
+                    if subs.iter().any(|s| self.has_subtype(a, s)) {
+                        self.triggered.push(StackItem {
+                            kind: StackKind::Trigger(n),
+                            ..Game::casting(any, p)
+                        });
+                    }
+                }
+            }
+        }
     }
 
     /// "Whenever one or more [subtype]s you control deal combat damage to a player": once for a

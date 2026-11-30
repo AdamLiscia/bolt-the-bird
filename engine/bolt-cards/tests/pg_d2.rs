@@ -6446,3 +6446,100 @@ fn deep_gnome_terramancer_searches_no_more_after_one_search() {
     assert!(!their_growth_offers_a_plains(&mut g, true), "still once");
     assert_eq!(plains(&g), before + 1);
 }
+
+// ---- New pool (triggers) ----
+
+#[test]
+fn avacyn_angel_of_horror_returns_your_dead_nontoken_creature_at_the_next_end_step() {
+    let mut g = table();
+    let avacyn = put(&mut g, 0, "Avacyn, Angel of Horror");
+    assert!(g.keywords(avacyn).has(Keywords::FLYING) && g.keywords(avacyn).has(Keywords::DEATHTOUCH));
+    let lions = put(&mut g, 0, "Savannah Lions");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(lions)], &[]);
+    assert!(in_graveyard(&g, 0, lions));
+    assert_eq!(g.delayed_returns_yours.len(), 1, "queued");
+    into_end_step(&mut g);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield, "back at the end step");
+    assert_eq!(g.obj(lions).controller, 0);
+}
+
+#[test]
+fn avacyn_angel_of_horror_returns_herself_too() {
+    let mut g = table();
+    let avacyn = put(&mut g, 0, "Avacyn, Angel of Horror");
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let edict = hand(&mut g, 0, "Diabolic Edict");
+    play(&mut g, edict, false, &[Target::Player(0)], &[]);
+    assert!(in_graveyard(&g, 0, avacyn));
+    into_end_step(&mut g);
+    assert_eq!(g.obj(avacyn).zone, Zone::Battlefield);
+}
+
+#[test]
+fn containment_construct_exiles_a_discarded_card_to_play_this_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Containment Construct");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    loot_away(&mut g, bolt); // the may is taken
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+    assert_eq!(g.obj(bolt).playable, Some((0, g.turn)), "this turn only");
+    assert!(has(&g, Action::Cast(bolt)), "playable from exile");
+    play(&mut g, bolt, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, 37);
+}
+
+#[test]
+fn containment_construct_may_leave_the_card_in_the_graveyard() {
+    let mut g = table();
+    put(&mut g, 0, "Containment Construct");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let map = put(&mut g, 0, "Thrór's Map");
+    act(&mut g, Action::Activate(map, 0));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Discard(bolt));
+    resolve_all(&mut g, &[Action::No]);
+    assert!(in_graveyard(&g, 0, bolt));
+}
+
+#[test]
+fn moria_marauder_exiles_a_card_per_goblin_hit_with_double_strike() {
+    let mut g = table();
+    let moria = put(&mut g, 0, "Moria Marauder");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let top: Vec<ObjId> = g.players[0].library.iter().rev().take(4).copied().collect();
+    attack(&mut g, &[moria, lions]);
+    assert_eq!(g.obj(top[0]).zone, Zone::Hand, "the draw step");
+    while g.step != Step::Main2 {
+        let legal = g.legal_actions();
+        let a = if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 40 - 2 - 2, "double strike, and the Lions");
+    for &c in &top[1..3] {
+        assert_eq!(
+            g.obj(c).zone,
+            Zone::Exile,
+            "one per Goblin hit (first strike and regular)"
+        );
+        assert_eq!(g.obj(c).playable, Some((0, g.turn)));
+    }
+    assert_eq!(
+        g.obj(top[3]).zone,
+        Zone::Library,
+        "the Lions aren't a Goblin or Orc"
+    );
+}

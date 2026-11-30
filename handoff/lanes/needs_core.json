@@ -6134,7 +6134,7 @@
   {
    "card": "Twilight Diviner",
    "deck": "Olivia, Crimson Bride (DonSpider)",
-   "missing": "lane C's routing (2026-11-26)",
+   "missing": "lane C's routing (2026-11-26). d2 (2026-11-30): needs a per-object record of 'entered from a graveyard' (move_to Graveyard -> Battlefield) and 'was cast from a graveyard' (the spell's origin zone, kept on the permanent), a batched 'one or more other creatures you control enter' event carrying the batch, the player's Decision of which one to copy, a token copy of it, and 'triggers only once each turn' (first_trigger_this_turn). The enters surveil 2 is ordinary. Logged, not scripted.",
    "lane": "mac-c",
    "theme": "triggers",
    "owner": "d2"
