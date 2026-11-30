@@ -159,11 +159,18 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "PayAnyAmountForTokens":
             return f"Pay {value} mana ({value} Squirrels)" if value else "Pay nothing"
         return None
+    kinds = ("+1/+1", "-1/-1", "stun", "incubation", "soul", "revival", "fellowship", "bait")
+    kinds += ("quest", "its own kind of", "slime", "time", "shield", "loyalty", "lore")
     if d in ("ChooseCounterKind", "MoveCounterKind") and kind == "Mode":
-        kinds = ("+1/+1", "-1/-1", "stun", "incubation", "soul", "revival", "fellowship", "bait")
-        kinds += ("quest", "its own kind of", "slime", "time", "shield", "loyalty", "lore")
         verb = "Another" if d == "ChooseCounterKind" else "Move a"
         return f"{verb} {kinds[value]} counter" if 0 <= value < len(kinds) else None
+    if d == "RemoveCountersForCast" and kind == "Mode":
+        opts = dec.get("options", [])
+        if not 0 <= value < len(opts):
+            return None
+        (_, cid), k = opts[value]
+        what = kinds[k] if 0 <= k < len(kinds) else "a"
+        return f"Remove a {what} counter from {name(cid)} (to cast {card})"
     if d == "AdNauseamAgain" and kind in ("Yes", "No"):
         return "Reveal another card (Ad Nauseam)" if kind == "Yes" else "Stop (Ad Nauseam)"
     if d == "Proliferate":
@@ -303,10 +310,6 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         ),
         "Tuck": (f"Put {subject} on top of your library", f"Put {subject} on the bottom"),
         "May": (f"{src}: yes", f"{src}: no"),
-        "WhichManaSpent": (
-            f"{dec.get('yes', '')} was spent to cast {subject}",
-            f"{dec.get('no', '')} was spent to cast {subject}",
-        ),
         "MayPay": (f"Pay {dec.get('cost', '')} ({src})", "Don't pay"),
         "PayOrLoseGame": (
             f"Pay {dec.get('cost', '')} ({src})" if src else f"Pay {dec.get('cost', '')}",
@@ -410,7 +413,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "GenesisPick": "Done choosing", "EnterAsCopy": "Don't copy anything",
                 "MaySacrificeLand": "Don't sacrifice", "MaySacrificeArtifactOrCreature": "Don't sacrifice",
                 "NameCardInLibrary": "Name a card that isn't in your library",
-                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it"}.get(d)  # fmt: skip
+                "VividExile": "Exile nothing more (shuffle)", "EscapeExile": "Don't cast it", "DiscardCardsForCost": "Don't cast it",
+                "RemoveCountersForCast": "Don't cast it"}.get(d)  # fmt: skip
     return None
 
 

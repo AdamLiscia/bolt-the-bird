@@ -8508,6 +8508,14 @@
    "lane": "d1",
    "theme": "mana",
    "owner": "d1"
+  },
+  {
+   "card": "Wistfulness",
+   "deck": "Muldrotha, the Gravetide (Adam)",
+   "missing": "[d1 batch 72 fix: scripted, castable only when single-color mana already in the pool pays the whole cost (manual mana), so the {G}{G}/{U}{U} spent is exact (CR 601.2g-h). Needs core: the automatic payer should offer each color pattern it can produce as its own cast choice (cast paying {G}{G} / {U}{U}) and record the colors it made; until then Wistfulness isn't offered under the auto-payer]",
+   "lane": "d1",
+   "theme": "mana",
+   "owner": "d1"
   }
  ]
 }

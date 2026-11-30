@@ -1624,6 +1624,11 @@ pub struct ManaExt {
     /// records it): `Action::CastFromGraveyardAs(card, DISSIDENT_CAST)`, the counters picked as
     /// Quilled Greatwurm's (`Pending::RemoveCounters`).
     pub cast_exiled_creatures_removing_counters: u8,
+    /// Its text depends on the colors spent to cast it (Wistfulness): offered only when mana already
+    /// in the pool pays the whole cost and every mana there is one color (or colorless), so what was
+    /// spent is exact (CR 601.2g-h: chosen while paying). The auto-payer doesn't record which color
+    /// a flexible source made, so it isn't offered there (needs_core: cast choices per color pattern).
+    pub cast_only_from_single_color_pool: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

@@ -1755,9 +1755,17 @@ pub enum Decision {
     /// "As this land enters, choose a basic land type" (Thran Portal), however it entered: `Mode(n)`,
     /// n in Plains, Island, Swamp, Mountain, Forest order; kept in `card`'s `Object::chosen_type`.
     ChooseBasicLandType { card: ObjId },
-    /// `Effect::WhichManaSpentIfBoth`: `Yes` if `yes` was spent to cast `card`, `No` if `no` was
-    /// (its paying sources could have made either, not both).
-    WhichManaSpent { card: ObjId, yes: [u8; 5], no: [u8; 5] },
+    /// Removing `need` counters from among creatures you control as a spell's additional cost
+    /// (Quilled Greatwurm from the graveyard; Dawnhand Dissident's exiled creature cards): `Mode(i)`
+    /// picks `options[i]` (a creature and a counter kind, `Game::counter_kinds_on`' codes), one
+    /// counter at a time; when `chosen` has `need`, they're removed and `card` is cast. `No` cancels
+    /// before anything is removed.
+    RemoveCountersForCast {
+        card: ObjId,
+        options: Vec<(ObjId, u8)>,
+        chosen: Vec<(ObjId, u8)>,
+        need: u8,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2453,10 +2461,6 @@ pub struct Game {
     /// Cards open for a madness cast in the current cast window (`Effect::MadnessCastWindow`): only
     /// their madness cost is offered.
     pub madness_casts: Vec<ObjId>,
-    /// "If {G}{G} / {U}{U} was spent to cast it" answered by the player when the paying sources could
-    /// have made either but not both (`Decision::WhichManaSpent`): (card, its zone change count,
-    /// the pips that were spent).
-    pub spent_choice: Vec<(ObjId, u32, [u8; 5])>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2828,7 +2832,6 @@ impl Game {
             entered_escaped: Vec::new(),
             madness_exiling: None,
             madness_casts: Vec::new(),
-            spent_choice: Vec::new(),
 
             tokens_created_count: [(0, 0); 2],
             attacking_battle: false,
@@ -7910,7 +7913,7 @@ impl Game {
             }
             Pending::RemoveCounters(p) => self
                 .creatures(p)
-                .filter(|&c| Game::removable_counters(self.obj(c)) > 0)
+                .filter(|&c| self.removable_counters(c) > 0)
                 .map(Action::Pick)
                 .collect(),
             Pending::Divide(_) => {
@@ -8969,6 +8972,9 @@ impl Game {
                 if behold_flash && !mode.kicked {
                     continue;
                 }
+                if def.mana_ext.cast_only_from_single_color_pool && !self.single_color_pool_pays(p, c, mode) {
+                    continue; // Wistfulness: the colors spent must be exact
+                }
                 if warp_only && !matches!(action, Action::CastAlternative(_)) {
                     continue;
                 }
@@ -9057,10 +9063,7 @@ impl Game {
             }
         }
         // Cast from the graveyard by removing counters from your creatures.
-        let available: i32 = self
-            .creatures(p)
-            .map(|c| Game::removable_counters(self.obj(c)))
-            .sum();
+        let available: i32 = self.creatures(p).map(|c| self.removable_counters(c)).sum();
         for &c in &self.players[p].graveyard {
             let n = self.def_of(c).graveyard_cast_remove_counters;
             if n > 0
@@ -9153,6 +9156,42 @@ impl Game {
     }
 
     /// Counters a cost like "remove six counters from among creatures you control" can use.
+    /// Whether `p`'s mana pool alone pays `c`'s cost in `mode`, with every mana in it one color or
+    /// colorless (`ManaExt::cast_only_from_single_color_pool`).
+    fn single_color_pool_pays(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        let pool = &self.players[p].pool;
+        let single = pool
+            .iter()
+            .all(|m| m.colors.iter().filter(|&&b| b).count() + usize::from(m.colorless) <= 1);
+        single && !pool.is_empty() && mana::pay(&self.spell_cost(p, c, mode, &[]), pool).is_some()
+    }
+
+    /// The (creature, counter kind) pairs `p` could still remove for `Decision::RemoveCountersForCast`
+    /// after the `chosen` ones.
+    fn counter_removal_options(&self, p: PlayerId, chosen: &[(ObjId, u8)]) -> Vec<(ObjId, u8)> {
+        let mut g = self.clone();
+        for &(c, k) in chosen {
+            g.remove_counter_kind(c, k);
+        }
+        self.creatures(p)
+            .flat_map(|c| g.counter_kinds_on(c).into_iter().map(move |k| (c, k)))
+            .collect()
+    }
+
+    /// Asks `p` which counters to remove to cast `card` (`Decision::RemoveCountersForCast`).
+    fn ask_remove_counters_for_cast(&mut self, p: PlayerId, card: ObjId, chosen: Vec<(ObjId, u8)>, need: u8) {
+        let options = self.counter_removal_options(p, &chosen);
+        self.ask(
+            p,
+            Decision::RemoveCountersForCast {
+                card,
+                options,
+                chosen,
+                need,
+            },
+        );
+    }
+
     /// How many counters `p` removes to cast `c` from exile with a Dawnhand Dissident they control
     /// (`ManaExt::cast_exiled_creatures_removing_counters`), or 0 if they can't: a creature card
     /// they own, exiled with it (both still the same objects), during their turn.
@@ -9177,8 +9216,34 @@ impl Game {
             .unwrap_or(0)
     }
 
-    fn removable_counters(o: &Object) -> i32 {
-        o.counters.abs() + o.stun.max(0) + o.revival.max(0)
+    /// Every counter on `id`, of any kind (`counter_kinds_on`' kinds), for "remove N counters from
+    /// among creatures you control".
+    fn removable_counters(&self, id: ObjId) -> i32 {
+        let o = self.obj(id);
+        let loyalty = if self.types_of(id).planeswalker {
+            o.loyalty
+        } else {
+            0
+        };
+        o.counters.abs()
+            + [
+                o.stun,
+                o.incubation,
+                o.soul,
+                o.revival,
+                o.fellowship,
+                o.bait,
+                o.quest,
+                o.kind_counters,
+                o.slime,
+                i32::from(o.time_counters),
+                i32::from(o.shield_counters),
+                loyalty,
+                o.lore as i32,
+            ]
+            .iter()
+            .map(|&n: &i32| n.max(0))
+            .sum::<i32>()
     }
 
     /// The ways to cast `c`: plain, kicked, flashback, or paying an additional cost with each
@@ -13676,13 +13741,16 @@ impl Game {
                 self.ask(p, d);
             }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISSIDENT_CAST)) => {
+                // Dawnhand Dissident: the player picks the counters, then it's cast.
+                let need = self.dissident_cast_counters(p, c);
+                self.ask_remove_counters_for_cast(p, c, Vec::new(), need);
+            }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
                     self.karador_turn[p] = self.turn;
                 } else if t == YAWGMOTH_CAST {
                     // Yawgmoth's Will: nothing to track.
-                } else if t == DISSIDENT_CAST {
-                    self.removal_to_cast = self.dissident_cast_counters(p, c);
                 } else {
                     self.graveyard_types_used[p][t as usize] = true;
                 }
@@ -13727,8 +13795,14 @@ impl Game {
                     },
                 );
             }
+            (Pending::Priority(p), Action::CastFromGraveyard(c))
+                if self.def_of(c).graveyard_cast_remove_counters > 0 =>
+            {
+                // Quilled Greatwurm: the player picks the counters, then it's cast.
+                let need = self.def_of(c).graveyard_cast_remove_counters;
+                self.ask_remove_counters_for_cast(p, c, Vec::new(), need);
+            }
             (Pending::Priority(p), Action::CastFromGraveyard(c)) => {
-                self.removal_to_cast = self.def_of(c).graveyard_cast_remove_counters;
                 let finality = self.def_of(c).cast_from_graveyard_finality;
                 self.cast(p, c, CastMode::default());
                 if finality {
@@ -17306,7 +17380,13 @@ impl Game {
             Decision::ManaOfOneColor { .. } => (0..5).map(Action::Mode).collect(),
             Decision::ManaOfOneColorForBigSpells { .. } => (0..5).map(Action::Mode).collect(),
             Decision::UpkeepAddManaOrSacrifice { .. } => vec![Action::Yes, Action::No],
-            Decision::WhichManaSpent { .. } => vec![Action::Yes, Action::No],
+            Decision::RemoveCountersForCast { options, .. } => {
+                let mut v: Vec<Action> = (0..options.len().min(256) as u16)
+                    .map(|i| Action::Mode(i as u8))
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::UpkeepGainLandsOrSacrifice { chosen, need, .. } => {
                 let lands: Vec<ObjId> = self
                     .battlefield
@@ -18405,6 +18485,29 @@ impl Game {
             }
             return;
         }
+        if let Decision::RemoveCountersForCast {
+            card,
+            options,
+            mut chosen,
+            need,
+        } = d.clone()
+        {
+            match a {
+                Action::Mode(i) if (i as usize) < options.len() => {
+                    chosen.push(options[i as usize]);
+                    if chosen.len() < need as usize {
+                        self.ask_remove_counters_for_cast(p, card, chosen, need);
+                    } else {
+                        for (c, k) in chosen {
+                            self.remove_counter_kind(c, k);
+                        }
+                        self.cast(p, card, CastMode::default());
+                    }
+                }
+                _ => self.give_priority(p), // cancelled: nothing was removed
+            }
+            return;
+        }
         if let Decision::DiscardCardsForCost {
             card,
             mut chosen,
@@ -19066,15 +19169,6 @@ impl Game {
             }
             (Decision::PayWard { against, .. } | Decision::PayOrCountered { against, .. }, Action::No) => {
                 self.counter_from(against)
-            }
-            (Decision::WhichManaSpent { card, yes, no }, a) => {
-                let zcc = self.obj(card).zcc;
-                self.spent_choice.retain(|e| e.0 != card);
-                self.spent_choice
-                    .push((card, zcc, if a == Action::Yes { yes } else { no }));
-                if a != Action::Yes {
-                    self.resolving.as_mut().expect("resolving").remaining.clear();
-                }
             }
             (Decision::May, Action::Yes) => {}
             (Decision::May, Action::No) => {
@@ -24140,27 +24234,6 @@ impl Game {
                 let have = self.permanents(p).filter(|&x| self.types_of(x).land).count();
                 for _ in 0..if have >= lands as usize { more } else { n } {
                     self.draw(p);
-                }
-            }
-            Effect::WhichManaSpentIfBoth { this, other } => {
-                let zcc = self.obj(src).zcc;
-                let both: [u8; 5] = std::array::from_fn(|c| this[c] + other[c]);
-                match self.spent_choice.iter().find(|e| e.0 == src && e.1 == zcc) {
-                    Some(&(_, _, spent)) if spent != this => {
-                        self.resolving.as_mut().expect("resolving").remaining.clear();
-                    }
-                    Some(_) => {}
-                    None if self.spent_could_include(src, other) && !self.spent_could_include(src, both) => {
-                        self.ask(
-                            item.controller,
-                            Decision::WhichManaSpent {
-                                card: src,
-                                yes: this,
-                                no: other,
-                            },
-                        );
-                    }
-                    None => {}
                 }
             }
             Effect::SearchBasicsToHandPerColorsAmongYours => {
@@ -31258,13 +31331,7 @@ impl Game {
                 self.life_lost_now(0) >= *n || self.life_lost_now(1) >= *n
             }
             Some(Condition::ManaSpentToCastIncludes(need)) => {
-                let zcc = self.obj(source).zcc;
-                self.obj(source).was_cast
-                    && self.spent_could_include(source, *need)
-                    && !self
-                        .spent_choice
-                        .iter()
-                        .any(|&(c, z, spent)| c == source && z == zcc && spent != *need)
+                self.obj(source).was_cast && self.spent_could_include(source, *need)
             }
             Some(Condition::ControlNoOtherSubtype(sub)) => !self
                 .permanents(controller)

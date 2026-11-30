@@ -3269,15 +3269,16 @@ pub fn script(name: &str) -> Option<Script> {
                     d,
                     Condition::ManaSpentToCastIncludes(gg),
                     vec![theirs],
-                    vec![Effect::WhichManaSpentIfBoth { this: gg, other: uu }, Effect::Exile(0)],
+                    vec![Effect::Exile(0)],
                 );
                 on_if(
                     d,
                     Condition::ManaSpentToCastIncludes(uu),
                     vec![],
-                    vec![Effect::WhichManaSpentIfBoth { this: uu, other: gg }, draw(2), discard(1)],
+                    vec![draw(2), discard(1)],
                 );
                 evoke(d, "{G/U}{G/U}");
+                d.mana_ext.cast_only_from_single_color_pool = true;
             },
         ),
         "Dawnhand Dissident" => s(

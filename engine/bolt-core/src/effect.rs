@@ -3445,14 +3445,6 @@ pub enum Effect {
     /// permanents you control. Reveal those cards, put them into your hand, then shuffle."
     /// (Prismatic Undercurrents' vivid)
     SearchBasicsToHandPerColorsAmongYours,
-    /// First effect of a `Condition::ManaSpentToCastIncludes(this)` trigger whose card has a second
-    /// such trigger for `other` (Wistfulness): when the paying sources could have made either but
-    /// not both, the player says which was spent (`Decision::WhichManaSpent`, kept in
-    /// `Game::spent_choice`); if it was `other`, the rest of this trigger does nothing.
-    WhichManaSpentIfBoth {
-        this: [u8; 5],
-        other: [u8; 5],
-    },
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3998,9 +3990,8 @@ pub enum Condition {
     /// You control no permanent with this subtype other than the source (Thopter Assembly).
     ControlNoOtherSubtype(&'static str),
     /// "If [mana] was spent to cast it" on an enters trigger (Wistfulness: {G}{G}, {U}{U}; by color,
-    /// WUBRG): the permanent was cast and its paying sources could have made these pips
-    /// (`Game::spent_could_include`), and the player didn't say other mana was spent
-    /// (`Game::spent_choice`, `Effect::WhichManaSpentIfBoth`).
+    /// WUBRG): the permanent was cast and its paying sources made these pips
+    /// (`Game::spent_could_include`; exact with `ManaExt::cast_only_from_single_color_pool`).
     ManaSpentToCastIncludes([u8; 5]),
 }
 

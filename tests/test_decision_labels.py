@@ -430,12 +430,6 @@ def test_braid_of_fire_adds_mana_or_is_sacrificed():
     assert label(dec, "No", 0) == "Sacrifice Thriving Heath"
 
 
-def test_wistfulness_says_which_mana_was_spent():
-    dec = {"kind": "WhichManaSpent", "card": [3, 1], "yes": "{G}{G}", "no": "{U}{U}"}
-    assert label(dec, "Yes", 0) == "{G}{G} was spent to cast Thriving Heath"
-    assert label(dec, "No", 0) == "{U}{U} was spent to cast Thriving Heath"
-
-
 def test_scuzzback_scrounger_blights_a_creature_or_declines():
     dec = {"kind": "BlightCreature", "n": 1}
     assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Blight 1 (-1/-1 counters on): Llanowar Elves"
@@ -586,6 +580,13 @@ def test_underworld_breach_picks_the_cards_to_exile_for_escape():
 def test_ashling_rimebound_adds_mana_only_big_spells_can_spend():
     dec = {"kind": "ManaOfOneColorForBigSpells", "source": [3, 1], "n": 2, "min_mv": 4}
     assert label(dec, "Mode", 1) == "Add 2 blue mana (only for spells with mana value 4+)"
+
+
+def test_counters_removed_for_a_cast_name_the_creature_and_kind():
+    dec = {"kind": "RemoveCountersForCast", "card": [3, 1], "options": [[[5, 1], 0], [[6, 1], 1]], "left": 3}
+    assert label(dec, "Mode", 0) == "Remove a +1/+1 counter from Thriving Heath (to cast Thriving Heath)"
+    assert label(dec, "Mode", 1) == "Remove a -1/-1 counter from Thriving Heath (to cast Thriving Heath)"
+    assert label(dec, "No", 0) == "Don't cast it"
 
 
 def test_cathartic_reunion_picks_the_cards_to_discard():

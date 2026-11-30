@@ -71,16 +71,30 @@ fn cast_from_the_graveyard_by_removing_six_counters() {
     g.objects[b.0 as usize].counters = 2;
     assert!(g.legal_actions().contains(&Action::CastFromGraveyard(wurm)));
     act(&mut g, Action::CastFromGraveyard(wurm));
-    assert!(matches!(g.pending, Pending::RemoveCounters(0)));
+    assert!(
+        matches!(g.pending, Pending::Decide(0)),
+        "the player picks the counters"
+    );
+    let pick = |g: &mut Game, c| {
+        let Some(bolt_core::Decision::RemoveCountersForCast { options, .. }) = &g.decision else {
+            panic!("not removing counters");
+        };
+        let i = options
+            .iter()
+            .position(|&o| o == (c, 0))
+            .expect("a +1/+1 counter");
+        act(g, Action::Mode(i as u8));
+    };
     for _ in 0..4 {
-        act(&mut g, Action::Pick(a));
+        pick(&mut g, a);
     }
     assert!(
-        !g.legal_actions().contains(&Action::Pick(a)),
+        matches!(&g.decision, Some(bolt_core::Decision::RemoveCountersForCast { options, .. })
+            if options.iter().all(|o| o.0 != a)),
         "a is out of counters"
     );
-    act(&mut g, Action::Pick(b));
-    act(&mut g, Action::Pick(b));
+    pick(&mut g, b);
+    pick(&mut g, b);
     assert_eq!((g.obj(a).counters, g.obj(b).counters), (0, 0));
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
