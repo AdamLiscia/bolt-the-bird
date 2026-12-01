@@ -1,5 +1,5 @@
 {
- "engine": "6341e14",
+ "engine": "739591c",
  "note": "pending_on = lane branches on origin that already script the card (not merged yet)",
  "decks": [
   {
@@ -189,6 +189,12 @@
    "missing": []
   },
   {
+   "owner": "Adam",
+   "commander": "Chulane, Teller of Tales",
+   "list": "31",
+   "missing": []
+  },
+  {
    "owner": "DonSpider",
    "commander": "Zinnia, Valley's Voice",
    "list": "idea",
@@ -201,26 +207,8 @@
    "missing": []
   },
   {
-   "owner": "Adam",
-   "commander": "Neriv, Heart of the Storm",
-   "list": "idea",
-   "missing": []
-  },
-  {
    "owner": "Grande",
    "commander": "Hearthhull, the Worldseed",
-   "list": "idea",
-   "missing": []
-  },
-  {
-   "owner": "Grande",
-   "commander": "Zurgo, Thunder's Decree",
-   "list": "idea",
-   "missing": []
-  },
-  {
-   "owner": "Adam",
-   "commander": "Niv-Mizzet, Visionary",
    "list": "idea",
    "missing": []
   },
@@ -3906,10 +3894,6 @@
     },
     {
      "card": "Nicanzil, Current Conductor (not in the CMD pool)",
-     "pending_on": []
-    },
-    {
-     "card": "Prime Speaker Zegana",
      "pending_on": []
     },
     {
