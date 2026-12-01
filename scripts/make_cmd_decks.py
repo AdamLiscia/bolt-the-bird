@@ -30,9 +30,18 @@ EXTRA = {"playgroup_all.json": (91,)}
 
 
 def chosen(d: dict, fname: str, cap: int | None) -> list[dict]:
-    """The decks of source `fname` (loaded as `d`) to use: the first `cap` in deck_order, then any EXTRA past it."""
+    """The decks of source `fname` (loaded as `d`) to use: the first `cap` in deck_order, then any EXTRA past it,
+    side-format decks and the source's excluded_decks (Adam's picks, e.g. Zurgo 1062) left out."""
     extra = EXTRA.get(fname, ())
-    return d["deck_order"][:cap] + [x for x in d["deck_order"][cap:] if cap is not None and x.get("deck_id") in extra]
+    picked = d["deck_order"][:cap] + [x for x in d["deck_order"][cap:] if cap is not None and x.get("deck_id") in extra]
+    excluded = {e["deck_id"] for e in d.get("excluded_decks", [])}
+    return [x for x in picked if not side_format(x) and x.get("deck_id") not in excluded]
+
+
+def side_format(x: dict) -> bool:
+    """A deck for a side format, not Commander: Adam's "Limited EDH" decks are named "Limited - ..." (2026-11-30,
+    Adam: 542 Niv-Mizzet and 545 Neriv out of the training pool, and any later import named that way)."""
+    return str(x.get("deck_name") or "").strip().lower().startswith("limited")
 
 
 def expand(entries) -> list[str]:

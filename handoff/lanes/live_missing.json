@@ -1,5 +1,5 @@
 {
- "engine": "48ea1e1",
+ "engine": "739591c",
  "note": "pending_on = lane branches on origin that already script the card (not merged yet)",
  "decks": [
   {
@@ -207,26 +207,8 @@
    "missing": []
   },
   {
-   "owner": "Adam",
-   "commander": "Neriv, Heart of the Storm",
-   "list": "idea",
-   "missing": []
-  },
-  {
    "owner": "Grande",
    "commander": "Hearthhull, the Worldseed",
-   "list": "idea",
-   "missing": []
-  },
-  {
-   "owner": "Grande",
-   "commander": "Zurgo, Thunder's Decree",
-   "list": "idea",
-   "missing": []
-  },
-  {
-   "owner": "Adam",
-   "commander": "Niv-Mizzet, Visionary",
    "list": "idea",
    "missing": []
   },
