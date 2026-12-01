@@ -6699,6 +6699,25 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
+        // shown) sees which ones they may pick: those keep their identity, and the rest of each such
+        // zone is redealt only within it, so no card there becomes pickable or stops being. Their
+        // legal actions stay exactly as they are.
+        let mut shown: Vec<(PlayerId, Zone)> = Vec::new();
+        if self.pending == Pending::Decide(viewer) {
+            for a in self.legal_actions() {
+                if let Action::Pick(c) = a {
+                    let o = self.obj(c);
+                    if matches!(o.zone, Zone::Library | Zone::Hand) {
+                        pinned.push(c);
+                        if !shown.contains(&(o.owner, o.zone)) {
+                            shown.push((o.owner, o.zone));
+                        }
+                    }
+                }
+            }
+        }
+        let in_shown = |g: &Game, c: ObjId| shown.contains(&(g.obj(c).owner, g.obj(c).zone));
         for (slot, fits) in self.hidden_face_down(viewer) {
             if pinned.contains(&slot) {
                 continue;
@@ -6715,7 +6734,8 @@ impl Game {
                 .chain(if owner == viewer { &[][..] } else { &p.library[..] });
             let mut cands: Vec<ObjId> = pool
                 .copied()
-                .filter(|c| !pinned.contains(c) && fits.admits(&self.defs[self.obj(*c).def]))
+                .filter(|&c| !pinned.contains(&c) && !in_shown(self, c))
+                .filter(|c| fits.admits(&self.defs[self.obj(*c).def]))
                 .collect();
             cands.push(slot); // it may be the card it is
             let other = cands[rng.below(cands.len())];
@@ -6731,13 +6751,13 @@ impl Game {
                 g.obj_mut(c).def = d;
             }
         };
-        let hidden: Vec<ObjId> = self.players[opp]
-            .hand
-            .iter()
-            .chain(&self.players[opp].library)
-            .copied()
-            .collect();
-        redeal(self, hidden);
+        let (hand, library) = (self.players[opp].hand.clone(), self.players[opp].library.clone());
+        if shown.contains(&(opp, Zone::Hand)) || shown.contains(&(opp, Zone::Library)) {
+            redeal(self, hand);
+            redeal(self, library);
+        } else {
+            redeal(self, [hand, library].concat());
+        }
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
         self.rng = Rng::new(rng.next_u64());

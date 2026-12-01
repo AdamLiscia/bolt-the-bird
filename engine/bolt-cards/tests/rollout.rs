@@ -425,3 +425,35 @@ fn determinizing_face_down_cards_is_reproducible_from_its_seed() {
         assert_eq!(defs_in(&a, &a.players[1].hand), defs_in(&b, &b.players[1].hand));
     }
 }
+
+#[test]
+fn a_player_choosing_among_hidden_cards_keeps_every_option_in_every_world() {
+    // Searching a library (a fetch land, a tutor) shows the player which cards they may pick: a
+    // world where another card became pickable, or a pickable one stopped being, is a world they
+    // know they aren't in.
+    use bolt_core::Action;
+    let mut found = 0;
+    for seed in 0..60 {
+        let (a, b) = decks(500 + seed);
+        let mut g = Game::new(fdn(), [&a, &b], seed, 0);
+        while g.result.is_none() && g.turn < 12 && found < 25 {
+            let legal = g.legal_actions();
+            let hidden_pick = legal.iter().any(
+                |&x| matches!(x, Action::Pick(c) if matches!(g.obj(c).zone, Zone::Library | Zone::Hand)),
+            );
+            if let (Pending::Decide(v), true) = (g.pending, hidden_pick) {
+                found += 1;
+                for s in 0..10 {
+                    let mut h = g.clone();
+                    h.determinize(v, s);
+                    assert_eq!(h.legal_actions(), legal, "seed {seed} world {s}");
+                }
+            }
+            g.apply(baseline::choose(&g, &legal)).expect("legal");
+        }
+        if found >= 25 {
+            break;
+        }
+    }
+    assert!(found > 0, "no game reached a choice among hidden cards");
+}
