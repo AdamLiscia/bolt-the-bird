@@ -1989,6 +1989,27 @@ pub struct Modifier {
     pub dies: Option<(ObjId, usize, PlayerId)>,
 }
 
+/// What a face-down card someone can't see could be, for [`Game::determinize`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaceDownSlot {
+    /// Cast or turned face down with morph: a card with morph.
+    Morph,
+    /// Foretold: a card with foretell.
+    Foretell,
+    /// Manifested, or exiled face down: any card.
+    Any,
+}
+
+impl FaceDownSlot {
+    pub fn admits(self, d: &CardDef) -> bool {
+        match self {
+            FaceDownSlot::Morph => d.morph.is_some(),
+            FaceDownSlot::Foretell => d.mana_ext.foretell.is_some(),
+            FaceDownSlot::Any => true,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Game {
     pub defs: Arc<Vec<CardDef>>,
@@ -6663,22 +6684,61 @@ impl Game {
     /// are redealt from the same cards, `viewer`'s own library is reshuffled, and the game's random
     /// numbers are reseeded. Everything `viewer` can see stays as it is (hand sizes, library sizes,
     /// every public zone). Cards that were revealed earlier are redealt too.
+    ///
+    /// A face-down card `viewer` can't look at (the opponent's morph or manifest, a card face down
+    /// in exile, the opponent's foretold card) is redealt as well, from its owner's hidden cards
+    /// that could be in its place: a morph card for a morph, a foretell card for a foretold card,
+    /// any card for a manifest. It doesn't keep its true identity.
     pub fn determinize(&mut self, viewer: PlayerId, seed: u64) {
         let mut rng = Rng::new(seed);
         let opp = opponent(viewer);
         // A hidden card something still refers to (a trigger it put on the stack, a link) keeps its
-        // identity: the rules already know which card it is.
-        let items = self
+        // identity: the rules already know which card it is. A face-down spell isn't pinned by its
+        // own place on the stack: that it's a face-down 2/2 is all the stack says about it.
+        let face_down_spell = |c: ObjId| self.obj(c).face_down && self.obj(c).zone == Zone::Stack;
+        let on_stack = self
             .items
             .iter()
-            .chain(&self.triggered)
+            .map(|i| (Some(i.source).filter(|&c| !face_down_spell(c)), i.extra));
+        let others = self
+            .triggered
+            .iter()
             .chain(&self.cast_snapshots)
             .chain(self.choosing.as_ref().map(|c| &c.item))
-            .chain(self.mode_pending.as_ref().map(|m| &m.0));
-        let mut pinned: Vec<ObjId> = items.flat_map(|i| [Some(i.source), i.extra]).flatten().collect();
+            .chain(self.mode_pending.as_ref().map(|m| &m.0))
+            .map(|i| (Some(i.source), i.extra));
+        let mut pinned: Vec<ObjId> = on_stack
+            .chain(others)
+            .flat_map(|(a, b)| [a, b])
+            .flatten()
+            .collect();
         pinned.extend(&self.free_casts);
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        for (slot, fits) in self.hidden_face_down(viewer) {
+            if pinned.contains(&slot) {
+                continue;
+            }
+            let owner = self.obj(slot).owner;
+            let p = &self.players[owner];
+            let pool = if owner == viewer {
+                &p.library[..]
+            } else {
+                &p.hand[..]
+            };
+            let pool = pool
+                .iter()
+                .chain(if owner == viewer { &[][..] } else { &p.library[..] });
+            let mut cands: Vec<ObjId> = pool
+                .copied()
+                .filter(|c| !pinned.contains(c) && fits.admits(&self.defs[self.obj(*c).def]))
+                .collect();
+            cands.push(slot); // it may be the card it is
+            let other = cands[rng.below(cands.len())];
+            let (a, b) = (self.obj(slot).def, self.obj(other).def);
+            self.obj_mut(slot).def = b;
+            self.obj_mut(other).def = a;
+        }
         let mut redeal = |g: &mut Game, mut ids: Vec<ObjId>| {
             ids.retain(|c| !pinned.contains(c));
             let mut defs: Vec<usize> = ids.iter().map(|&c| g.obj(c).def).collect();
@@ -6697,6 +6757,42 @@ impl Game {
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
         self.rng = Rng::new(rng.next_u64());
+    }
+
+    /// The face-down cards `viewer` can't look at, in id order, each with what could be in its
+    /// place: the opponent's face-down permanents and spells (CR 708.5), cards face down in exile
+    /// that `viewer` may not play and didn't hide away (CR 406.3), and the opponent's foretold
+    /// cards (CR 702.143a).
+    pub fn hidden_face_down(&self, viewer: PlayerId) -> Vec<(ObjId, FaceDownSlot)> {
+        let foretold = |c: ObjId| self.foretold.iter().any(|&(x, z)| x == c && self.obj(c).zcc == z);
+        let hidden_away = |c: ObjId| {
+            self.objects
+                .iter()
+                .any(|o| o.hideaway == Some(c) && o.controller == viewer)
+        };
+        let mut out = Vec::new();
+        for o in &self.objects {
+            let id = o.id;
+            let slot = match o.zone {
+                Zone::Battlefield | Zone::Stack if o.face_down && o.controller != viewer => {
+                    if self.defs[o.def].morph.is_some() {
+                        FaceDownSlot::Morph
+                    } else {
+                        FaceDownSlot::Any
+                    }
+                }
+                Zone::Exile if o.face_down => {
+                    if o.playable.is_some_and(|p| p.0 == viewer) || hidden_away(id) {
+                        continue;
+                    }
+                    FaceDownSlot::Any
+                }
+                Zone::Exile if o.owner != viewer && foretold(id) => FaceDownSlot::Foretell,
+                _ => continue,
+            };
+            out.push((id, slot));
+        }
+        out
     }
 
     /// Permanents on the battlefield controlled by `p`.

@@ -209,3 +209,47 @@ def test_turning_auto_pass_off_changes_no_decision():
     while not off.is_over() and len(off.legal_actions()) == 1 and off.legal_actions()[0][0] == "PassPriority":
         off.step(0)
     assert on.result() == off.result() and on.turn == off.turn
+
+
+def _midgame(seed: int):
+    rng = random.Random(seed)
+    g = be.Game(deck(rng), deck(rng), seed=seed)
+    while not g.is_over() and g.turn < 5:
+        g.step(g.baseline())
+    return g
+
+
+def _hand(g, p):
+    return [c for _, c in g.observation(p)["players"][p]["hand"]]
+
+
+def test_determinized_copies_keep_what_the_viewer_sees_and_no_log():
+    g = _midgame(3)
+    me = g.to_act()
+    opp = 1 - me
+    n = len(g.events())
+    assert n > 0
+    worlds = [g.determinized(me, s) for s in range(20)]
+    for w in worlds:
+        assert w.legal_actions() == g.legal_actions()  # the viewer's options, index for index
+        assert _hand(w, me) == _hand(g, me)
+        assert w.events() == []
+    assert len({tuple(_hand(w, opp)) for w in worlds}) > 1  # the guessed hands differ
+    w = worlds[0]
+    w.step(0)
+    assert w.events() == [] and len(g.events()) == n  # a search copy logs nothing; the game is untouched
+    a, b = g.determinized(me, 7), g.determinized(me, 7)
+    assert _hand(a, opp) == _hand(b, opp)
+    with pytest.raises(ValueError):
+        g.determinized(2, 0)
+
+
+def test_clone_can_leave_the_event_log_behind():
+    g = _midgame(4)
+    n = len(g.events())
+    c = g.clone(keep_log=False)
+    assert c.events() == [] and c.legal_actions() == g.legal_actions()
+    assert len(g.clone().events()) == n
+    if not c.is_over():
+        c.step(0)
+        assert c.events() == [] and len(g.events()) == n
