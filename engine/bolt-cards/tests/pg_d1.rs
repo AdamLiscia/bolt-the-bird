@@ -5668,6 +5668,70 @@ fn sazacaps_brew_promised_gifts_a_tapped_fish_and_pumps() {
     assert_eq!(g.power(elf), 3);
 }
 
+/// Sweep next11b, DonSpider: Olivia vs RuricMo: Etali, seed 202491: a free cast offered Sazacap's Brew
+/// with its gift promised to a player with no creature, and the game stuck on a target with no
+/// choice. CR 601.2c: a way of casting needs a legal choice for every target it has.
+#[test]
+fn sazacaps_brew_free_cast_promises_the_gift_only_with_a_creature_to_pump() {
+    let mut g = table();
+    let brew = g.add_card(1, cid("Sazacap's Brew"), Zone::Exile);
+    hand(&mut g, 0, "Brainstorm"); // the card to discard
+    g.free_casts = vec![brew];
+    g.free_caster = 0;
+    g.pending = Pending::FreeCast(0);
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(brew)), "{legal:?}");
+    assert!(
+        !legal.contains(&Action::CastKicked(brew)),
+        "no creature you control: {legal:?}"
+    );
+    put(&mut g, 0, "Llanowar Elves");
+    assert!(g.legal_actions().contains(&Action::CastKicked(brew)));
+}
+
+/// The engine never leaves a decision with no legal choice: a spell whose next target has none
+/// is rolled back to before it was cast (CR 601.2c, 727.1).
+#[test]
+fn a_spell_left_with_no_legal_target_is_rolled_back() {
+    let mut g = table();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let brew = hand(&mut g, 0, "Sazacap's Brew");
+    let card = hand(&mut g, 0, "Brainstorm");
+    act(&mut g, Action::CastKicked(brew));
+    act(&mut g, Action::Pick(card));
+    act(&mut g, Action::Target(Target::Player(0)));
+    assert_eq!(g.pending, Pending::ChooseTarget(0));
+    g.move_card(elf, Zone::Graveyard); // gone before the creature target is chosen
+    assert!(g.legal_actions().is_empty());
+    g.leave_dead_end();
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert_eq!(g.obj(brew).zone, Zone::Hand, "not cast");
+    assert_eq!(g.obj(card).zone, Zone::Hand, "nothing discarded");
+    assert!(
+        !g.legal_actions().contains(&Action::CastKicked(brew)),
+        "not offered again this step"
+    );
+}
+
+/// CR 603.3d: a triggered ability whose target is gone before it's chosen is removed from the stack.
+#[test]
+fn a_trigger_left_with_no_legal_target_is_removed() {
+    let mut g = table();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let broker = hand(&mut g, 0, "Shield Broker");
+    act(&mut g, Action::Cast(broker));
+    while g.pending != Pending::ChooseTarget(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    g.move_card(elf, Zone::Graveyard);
+    assert!(g.legal_actions().is_empty());
+    g.leave_dead_end();
+    assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+    assert!(g.items.is_empty(), "the trigger is gone");
+    assert_eq!(g.obj(broker).zone, Zone::Battlefield);
+    assert!(!g.is_over());
+}
+
 // ---- Wave A lands and rocks: karoos, snarls, Talismans, a scry land ----
 
 #[test]
