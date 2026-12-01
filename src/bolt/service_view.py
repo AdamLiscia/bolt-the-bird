@@ -209,6 +209,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"Add {dec.get('n', 1)} {COLORS[value].lower()} mana"
         if d == "ManaOfOneColorForBigSpells" and 0 <= value < 5:
             return f"Add {dec.get('n', 1)} {COLORS[value].lower()} mana (only for spells with mana value {dec.get('min_mv', 4)}+)"
+        if d == "ProtectionColor" and 0 <= value < 5 and src == "Skrelv, Defector Mite":
+            return f"Hexproof from {COLORS[value].lower()}, unblockable by {COLORS[value].lower()}"
         if d == "ProtectionColor" and 0 <= value < 5:
             return f"Protection from {COLORS[value].lower()}"
         if d == "ProtectionColorOrColorless" and 0 <= value < 6:

@@ -3756,6 +3756,31 @@ pub enum Effect {
     /// battlefield under your control at the same time (Deep Space 9). No choice, except where an
     /// Aura card enters attached (`Decision::ExiledAuraEntersAttachedTo`, CR 303.4f).
     ExileTopPutAllPermanents(u8),
+    /// Lane T (poison): create `def` tokens for each poison counter your opponents have (Phyrexian
+    /// Swarmlord; 1v1, the opponent's poison counters), through `Effect::CreateToken` (doubled).
+    CreateTokensPerOpponentPoison {
+        def: usize,
+    },
+    /// Lane T (poison): each creature your opponents control gets -1/-1 until end of turn for each
+    /// poison counter its controller has (Phyresis Outbreak).
+    OpponentCreaturesMinusPerPoison,
+    /// Lane T (poison): each opponent sacrifices a creature or planeswalker of their choice (Vraska's
+    /// Fall).
+    EachOpponentSacrificesCreatureOrPlaneswalker,
+    /// Lane T (poison): reveal the top card of your library; a creature or planeswalker card goes to
+    /// your hand, otherwise you may put it on the bottom (`Decision::Tuck`) (Ajani, Sleeper Agent's +1).
+    RevealTopCreatureOrPlaneswalkerToHandElseMayBottom,
+    /// Lane T (poison): the creature in `slot` gains toxic `n` until end of turn (CR 702.164; Skrelv,
+    /// Defector Mite). Instances add up (CR 702.164b).
+    GrantToxicEot {
+        slot: u8,
+        n: u8,
+    },
+    /// Lane T (poison): choose a color (`Decision::ProtectionColor`, with
+    /// `Game::hexproof_color_pending` set); the creature in `slot`
+    /// gains hexproof from that color until end of turn and can't be blocked by creatures of that
+    /// color this turn (Skrelv, Defector Mite).
+    HexproofAndUnblockableByChosenColorEot(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3959,6 +3984,9 @@ pub enum Scope {
     /// Other permanents you control with this subtype, any card type (Scion of Oona: "Other
     /// Faeries you control have shroud").
     OtherYourSubtypePermanents(&'static str),
+    /// Lane T (poison): creatures you control with toxic, printed or granted until end of turn
+    /// (`Game::toxic_of`; Skrelv's Hive).
+    YourCreaturesWithToxic,
 }
 
 /// What a scaled static ability counts.
@@ -4062,6 +4090,9 @@ pub enum StaticCondition {
     /// The source has at least this many kind counters (`Object::kind_counters`: a Spacecraft's
     /// charge counters; Deep Space 9's "9+ | ...").
     KindCountersAtLeast(i32),
+    /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
+    /// opponent; Skrelv's Hive: 3).
+    OpponentPoisonAtLeast(u8),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -4354,6 +4385,13 @@ pub enum Condition {
     /// WUBRG): the permanent was cast and its paying sources made these pips
     /// (`Game::spent_could_include`; exact with `ManaExt::cast_only_from_single_color_pool`).
     ManaSpentToCastIncludes([u8; 5]),
+    /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
+    /// opponent; Contaminant Grafter: 3). An intervening "if" on a trigger (CR 603.4).
+    OpponentPoisonAtLeast(u8),
+    /// Lane T (poison): one or more players being attacked are poisoned (CR 122.1f: one or more
+    /// poison counters). 1v1: the active player's opponent, with an attacker attacking them (not
+    /// only planeswalkers) (Norn's Decree).
+    AttackedPlayerPoisoned,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5079,6 +5117,25 @@ pub enum When {
     /// "Whenever another nontoken [subtype] you control enters": any permanent with the subtype,
     /// creature or not (Lathliss, Dragon Queen), from `Game::nontoken_subtype_entered`.
     AnotherNontokenPermanentYouControlEntersWithSubtype(&'static str),
+    /// Lane T (poison): whenever you proliferate (CR 701.27), once per proliferate, even when nothing
+    /// had counters (Ezuri, Stalker of Spheres).
+    YouProliferate,
+    /// Lane T (poison): `YouProliferate`, for a card in your graveyard (Voidwing Hybrid: "When you
+    /// proliferate, return this card from your graveyard to your hand.").
+    YouProliferateFromGraveyard,
+    /// Lane T (poison): whenever a creature you control becomes the target of a spell (any player's),
+    /// once per creature per spell (Venerated Rotpriest).
+    YourCreatureBecomesTargetOfSpell,
+    /// Lane T (poison): whenever you cast a creature or planeswalker spell (Ajani, Sleeper Agent's
+    /// emblem).
+    YouCastCreatureOrPlaneswalker,
+    /// Lane T (poison): whenever one or more creatures an opponent controls deal combat damage to
+    /// you, once per combat damage step (Norn's Decree).
+    OpponentCreaturesDealCombatDamageToYou,
+    /// Lane T (poison): whenever a player attacks (CR 508.3: declares one or more attackers),
+    /// either player, for permanents of both players (Norn's Decree). The attacking player is the
+    /// active player (`Who::ActivePlayer`).
+    PlayerAttacks,
 }
 
 #[derive(Clone, Debug, PartialEq)]

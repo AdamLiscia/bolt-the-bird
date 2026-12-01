@@ -1693,6 +1693,10 @@ pub struct ManaExt {
     /// spent is exact (CR 601.2g-h: chosen while paying). The auto-payer doesn't record which color
     /// a flexible source made, so it isn't offered there (needs_core: cast choices per color pattern).
     pub cast_only_from_single_color_pool: bool,
+    /// Lane T: hybrid Phyrexian pips ({G/W/P}, CR 107.4g) by color pair (`mana::pair_index`), parsed
+    /// as hybrid pips in `CardDef::cost`; cast for the Phyrexian alternative, each is paid with 2
+    /// life (Ajani, Sleeper Agent).
+    pub phyrexian_hybrid: [u8; 10],
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

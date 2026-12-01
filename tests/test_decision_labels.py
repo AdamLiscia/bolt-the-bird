@@ -709,3 +709,11 @@ def test_abdel_adrian_exiles_permanents_the_player_picks():
     dec = {"kind": "ExileYoursUntilLeaves", "picked": []}
     assert sv._decision_label(dec, "Pick", 0, "Sol Ring") == "Exile (until it leaves the battlefield): Sol Ring"
     assert sv._decision_label(dec, "No", 0, "") == "Exile no more permanents"
+
+
+def test_skrelvs_color_choice_reads_as_hexproof_and_evasion(monkeypatch):
+    # Skrelv, Defector Mite reuses ProtectionColor (no new decision kind); its source names what it's for.
+    monkeypatch.setattr(sv, "name", lambda i: {9: "Skrelv, Defector Mite"}.get(i, CARDS.get(i, "")))
+    dec = {"kind": "ProtectionColor", "source": [5, 9]}
+    assert label(dec, "Mode", 2) == "Hexproof from black, unblockable by black"
+    assert label({"kind": "ProtectionColor"}, "Mode", 2) == "Protection from black"
