@@ -5760,6 +5760,23 @@ fn a_trigger_left_with_no_legal_target_is_removed() {
     assert!(!g.is_over());
 }
 
+/// Sweep next11b (Spr3adsh33t: Ghyrson Starn vs Grande: Damia, seed 201162): a pain land tapped
+/// for colored mana at 1 life left its controller at 0 with priority for several moves. CR 117.3c,
+/// 117.5: activating a mana ability while holding priority, the player receives priority again,
+/// so state-based actions are checked and the player loses then.
+#[test]
+fn a_pain_land_tapped_at_one_life_with_priority_loses_the_game_at_once() {
+    let mut g = game(&[]);
+    let coast = put(&mut g, 0, "Yavimaya Coast");
+    g.manual_mana[0] = true;
+    g.players[0].life = 1;
+    assert!(g.legal_actions().contains(&Action::TapForMana(coast, 4)));
+    act(&mut g, Action::TapForMana(coast, 4)); // {G}: 1 damage
+    assert_eq!(g.players[0].life, 0);
+    assert!(g.is_over(), "{:?}", g.pending);
+    assert_eq!(g.result, Some(bolt_core::Outcome::Winner(1)));
+}
+
 // ---- Wave A lands and rocks: karoos, snarls, Talismans, a scry land ----
 
 #[test]

@@ -11740,9 +11740,7 @@ impl Game {
         }
         self.land_tapped_for_mana(p, id);
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
-        let before = self.triggered.len();
         self.fire_source(id, When::TappedForMana);
-        let tapped_trigger = self.triggered.len() > before;
         self.fire_opponent_taps_artifact_for_mana(id);
         if self.def_of(id).mana_taps_creature {
             if let Some(partner) = self.relic_partner(p, None) {
@@ -11754,10 +11752,12 @@ impl Game {
             self.move_to(id, Zone::Graveyard);
             self.sacrificed(id, by);
         }
+        // CR 117.3c, 117.5: a player who activates a mana ability while holding priority receives
+        // priority again, so state-based actions are checked first: a pain land tapped at 1 life
+        // loses the game then, not after the next spell. (Forbidden Orchard's trigger goes on the
+        // stack here too.)
         self.pending = Pending::Priority(p);
-        if tapped_trigger {
-            self.give_priority(p);
-        }
+        self.give_priority(p);
     }
 
     fn can_pay(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>) -> bool {
