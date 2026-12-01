@@ -8236,6 +8236,25 @@ impl Game {
                         self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
                     }
                 }
+                // Soulbond (CR 702.95a): "Whenever another unpaired creature enters under your
+                // control, if this creature is unpaired, you may pair ..." is an intervening "if"
+                // (CR 603.4): a paired soulbond creature doesn't trigger at all. (Scute Swarm
+                // doubling beside a paired Deadeye Navigator asked hundreds of empty "may"s.)
+                let mut i = before;
+                while i < self.triggered.len() {
+                    let t = &self.triggered[i];
+                    let pairs = self
+                        .ability_of(t)
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::SoulbondPairWith(_)));
+                    if pairs && (self.paired_partner(t.source).is_some() || self.paired_partner(id).is_some())
+                    {
+                        self.triggered.remove(i);
+                    } else {
+                        i += 1;
+                    }
+                }
                 let subs = def.subtypes.clone();
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
