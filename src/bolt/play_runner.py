@@ -1,8 +1,8 @@
 """Plays many games at once with the play network (Phase 4, P3b; docs/play/P3_DESIGN.md).
 
 `run_games` keeps a batch of games in lockstep. Seats are "net" (the network chooses), "rules" (the
-rules-based player) or "smart" (the smart player, via Game.smart with the seed the engine's own smart
-games use, so its games match the engine's exactly). Whenever games wait on the network, all their
+rules-based player), "search" (the network with lookahead, bolt.search) or "smart" (the smart player, via
+Game.smart with the seed the engine's own smart games use, so its games match the engine's exactly). Whenever games wait on the network, all their
 decisions go through one forward pass. Moves with one legal option are played without asking.
 
 Recorded steps (the network's seats by default, or the seats in `record`, e.g. the smart player as a
@@ -18,6 +18,7 @@ import time
 import bolt_engine as be
 import torch
 
+from bolt import search as _search
 from bolt.play_encoding import KINDS, collate, encode
 
 # The card set games are played in (BOLT_PLAY_SET, default FDN: the engine's original call).
@@ -229,7 +230,7 @@ def _forward(net, encs, chunk=256):
 
 def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 2), record=None,
               max_turns=None, game_offset=0, max_moves=None, label_with=None, opp_net=None, progress=0,
-              skip=(), game_s=None):  # fmt: skip
+              skip=(), game_s=None, search=None):  # fmt: skip
     """jobs: (deck_a, deck_b, seed, first), a Commander deck being (commanders, cards). Returns
     {"results": [{"result", "turn"}], "steps": [...]}. smart=(rollouts, candidates[, ms]): the smart seat's
     search, ms capping its time per move.
@@ -241,7 +242,12 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     skip: games (indices into jobs) not played: an earlier run hung on them. Each is a timeout with no steps.
     game_s: each game's own time budget (default GAME_S, 0 = none), plus its smart moves' allowance (ms each, or
     their time when uncapped); a game past it is a timeout with no steps,
-    its result carrying "slow": {moves, turn, permanents, most_common} for the hang log."""
+    its result carrying "slow": {moves, turn, permanents, most_common} for the hang log.
+
+    Seat "search" (Expert+): `net` with lookahead (bolt.search.choose, configured by `search`, a SearchConfig;
+    default SearchConfig()), seeded per move like the smart seat. It is never recorded unless named in
+    `record`. Each game's result carries "search_ms": the milliseconds of each searched decision; search time
+    is allowed on top of game_s, like smart moves'."""
     game_s = GAME_S if game_s is None else game_s
     record = {i for i, s in enumerate(seats) if s == "net"} if record is None else set(record)
     commander = PLAY_FORMAT == "commander"
@@ -375,6 +381,13 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                         break
                     if seat == "rules":
                         i = g.baseline()
+                    elif seat == "search":
+                        t_s = time.time()
+                        seed_ = (jobs[gi][2] * 1_000_003 + moves[gi]) % 2**64
+                        i, info = _search.choose(net, g, who, search, seed_)
+                        allowance[gi] += time.time() - t_s
+                        if info["searched"]:
+                            track[gi].setdefault("search_ms", []).append(round(info["ms"], 2))
                     else:
                         seed_ = (jobs[gi][2] * 1_000_003 + moves[gi]) % 2**64
                         i = smart_call(
@@ -447,6 +460,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
             print(f"[worker {os.getpid()}] {done}/{len(games)} games done, {time.time() - t0:.0f}s{tail}", flush=True)
     for gi, r in enumerate(results):  # every game's length and ending, for the trainer's game log
         r.setdefault("moves", moves[gi])
+        if "search_ms" in track[gi]:
+            r["search_ms"] = track[gi]["search_ms"]
         r["summary"] = end_summary(games[gi], r, track[gi], max_moves, max_turns)
         if r["summary"]["end_reason"] in ("loop", "move_cap", "turn_cap"):  # loops name themselves
             r["summary"]["last_actions"] = [list(x) for x in last[gi]]
