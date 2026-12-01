@@ -1867,6 +1867,34 @@ fn umbral_mantle_untaps_the_equipped_creature_to_pump_it() {
     assert_eq!(tapped_lands(&g), 3);
 }
 
+/// Sweep next11b (Grande: Tatyova vs Time: Toski, seed 200202, and two more Toski games): the
+/// granted "{3}, {Q}" was offered as payable with Castle Garenbrig's mana (it's the creature's
+/// ability) but paid as the Mantle's, which that mana can't pay, and rolled back.
+#[test]
+fn umbral_mantle_pump_is_a_creature_ability_castle_garenbrig_mana_pays() {
+    let mut g = table();
+    let m = put(&mut g, 0, "Umbral Mantle");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    activate(&mut g, m, 1, &[Target::Object(elf)]);
+    let castle = put(&mut g, 0, "Castle Garenbrig");
+    act(&mut g, Action::Activate(castle, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.creature_ability_color_mana[0].0[4], 6);
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        if g.types_of(l).land {
+            g.objects[l.0 as usize].tapped = true; // only the Castle's six {G} are left
+        }
+    }
+    g.objects[elf.0 as usize].tapped = true;
+    assert!(g.legal_actions().contains(&Action::Activate(m, 0)));
+    act(&mut g, Action::Activate(m, 0));
+    assert_eq!(g.pending, Pending::Priority(0), "not rolled back");
+    resolve_all(&mut g, &[]);
+    assert!(!g.obj(elf).tapped);
+    assert_eq!((g.power(elf), g.toughness(elf)), (3, 3));
+    assert_eq!(g.creature_ability_color_mana[0].0[4], 3);
+}
+
 #[test]
 fn survival_of_the_fittest_discards_a_creature_to_tutor_one() {
     let mut g = table();

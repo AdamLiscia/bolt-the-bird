@@ -13140,7 +13140,13 @@ impl Game {
         {
             self.become_tapped(v);
         }
-        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(id));
+        // An ability an Equipment or Aura grants is the creature's own (Umbral Mantle's "{3}, {Q}"):
+        // mana for creatures' abilities (Castle Garenbrig) pays it, as `granted_activations` offers.
+        let source = match self.obj(id).attached_to {
+            Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
+            _ => id,
+        };
+        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the activation back
         }
