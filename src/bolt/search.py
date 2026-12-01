@@ -15,6 +15,16 @@ sims // worlds simulations, and plays the move with the most visits summed over 
   network's own argmax is played), nor, with skip_prior set, a decision whose top prior is at least that.
 
 Searching never changes the game it was given: every world is a copy.
+
+Budget. A decision runs either a fixed number of simulations or against the clock:
+- `sims` set (eval_search.py, run_expertplus.py, tests): exactly that many, split over the worlds, and no clock
+  at all unless `budget_s` is also set, so an eval is as deterministic as it always was.
+- `sims` None (the default, SearchConfig()): as many as fit in `budget_s` seconds (DEFAULT_BUDGET_S when that
+  is None too), timed from the start of `choose`.
+- both set: at most `sims`, stopping early at `budget_s`.
+The clock is read before every simulation, at every move down the tree and at every forced move played
+through (_advance), so the overshoot is at most one engine step plus one batch's forward pass. A simulation cut
+off mid-path has its virtual loss undone and is not counted. info["timed_out"] says the clock stopped it.
 """
 
 from __future__ import annotations
@@ -30,17 +40,29 @@ from bolt.play_encoding import collate, encode
 
 SKIP_PENDING = frozenset({"Mulligan", "Bottom"})
 FORCED_CAP = 500  # single-legal moves played through after one step, before a node is made anyway
+DEFAULT_BUDGET_S = 1.0  # a decision's wall-clock budget when neither sims nor budget_s is given
 
 
 @dataclass
 class SearchConfig:
-    sims: int = 128
+    sims: int | None = None  # None: as many as fit in the budget
     worlds: int = 4
     c_puct: float = 2.0
     batch: int = 16
     depth: int = 40
     skip_prior: float | None = None
     opp: str = "net"  # "net" or "rules"
+    budget_s: float | None = None  # seconds per decision; None: none with sims set, else DEFAULT_BUDGET_S
+
+    def deadline_s(self) -> float | None:
+        """The decision's time budget in seconds, or None for no clock (a fixed sims count alone)."""
+        if self.budget_s is not None:
+            return self.budget_s
+        return None if self.sims is not None else DEFAULT_BUDGET_S
+
+
+class _OutOfTime(Exception):
+    """The decision's deadline passed in the middle of a simulation."""
 
 
 def _fatal(e: BaseException) -> bool:
@@ -86,11 +108,14 @@ class Node:
         return self.value if p == 0 else -self.value
 
 
-def _advance(g, root: int, opp: str) -> None:
-    """Plays forced moves on `g`: single-legal moves, and with opp="rules" the opponent's moves."""
+def _advance(g, root: int, opp: str, deadline: float | None = None) -> None:
+    """Plays forced moves on `g`: single-legal moves, and with opp="rules" the opponent's moves. Raises
+    _OutOfTime once `deadline` (a perf_counter time) has passed."""
     for _ in range(FORCED_CAP):
         if g.is_over():
             return
+        if deadline is not None and time.perf_counter() >= deadline:
+            raise _OutOfTime
         legal = g.legal_actions()
         if len(legal) == 1:
             g.step(0)
@@ -112,8 +137,20 @@ def _evaluate(net, encs: list[dict]) -> list[tuple[list[float], float]]:
 
 
 class _Search:
-    def __init__(self, net, root_game, me: int, cfg: SearchConfig, seed: int, root_priors: list[float]):
+    def __init__(
+        self,
+        net,
+        root_game,
+        me: int,
+        cfg: SearchConfig,
+        seed: int,
+        root_priors: list[float],
+        deadline: float | None = None,
+    ):
         self.net, self.me, self.cfg = net, me, cfg
+        self.deadline = deadline  # a perf_counter time, or None: no clock
+        self.timed_out = False
+        self._path: list = []  # the simulation in progress's path, for undoing it when time runs out
         self.roots: list[Node] = []
         want = root_game.legal_actions()
         rng = random.Random(seed)
@@ -134,9 +171,9 @@ class _Search:
         try:
             g = node.game.clone(keep_log=False)
             g.step(i)
-            _advance(g, self.me, self.cfg.opp)
+            _advance(g, self.me, self.cfg.opp, self.deadline)
         except BaseException as e:  # a Rust panic is a BaseException
-            if _fatal(e):
+            if _fatal(e) or isinstance(e, _OutOfTime):
                 raise
             node.dead[i] = True
             self.panics += 1
@@ -164,7 +201,9 @@ class _Search:
         """One simulation's path down to a leaf, with virtual loss applied: (path, leaf). path is a list of
         (node, move). The leaf is finished, at the depth cap, or not yet evaluated."""
         path, node = [], root
+        self._path = path
         while True:
+            self._check_clock()
             if node.terminal or node.P is None or len(path) >= self.cfg.depth:
                 return path, node
             i = self._pick(node)
@@ -179,17 +218,32 @@ class _Search:
             path.append((node, i))
             node = kid
 
+    def _check_clock(self) -> None:
+        if self.deadline is not None and time.perf_counter() >= self.deadline:
+            raise _OutOfTime
+
+    @staticmethod
+    def _undo(path) -> None:
+        """Takes back a cut-off simulation's virtual loss."""
+        for node, i in path:
+            node.N[i] -= 1
+            node.W[i] += 1.0
+
     @staticmethod
     def _backup(path, leaf: Node) -> None:
         for node, i in path:
             node.W[i] += 1.0 + leaf.to(node.who)  # the virtual loss undone, the real value added
 
-    def run(self, sims: int) -> None:
+    def run(self, sims: int | None) -> None:
+        """Runs `sims` simulations split over the worlds (None: no count, only the deadline stops it). Past the
+        deadline it stops: the batch so far is still evaluated and backed up, the cut-off simulation dropped."""
         if not self.roots:
             return
-        per = max(1, sims // len(self.roots))
+        if sims is None and self.deadline is None:
+            raise ValueError("a search needs a sims count or a deadline")
+        per = max(1, sims // len(self.roots)) if sims is not None else math.inf
         left = [per] * len(self.roots)
-        while any(left):
+        while any(left) and not self.timed_out:
             pending: list[Node] = []
             done_paths = []
             k = 0
@@ -199,9 +253,15 @@ class _Search:
                 k += 1
                 if not left[w]:
                     continue
+                try:
+                    self._check_clock()
+                    path, leaf = self._descend(self.roots[w])
+                except _OutOfTime:
+                    self._undo(self._path)
+                    self.timed_out = True
+                    break
                 left[w] -= 1
                 taken += 1
-                path, leaf = self._descend(self.roots[w])
                 if leaf.value is not None and (leaf.terminal or leaf.P is not None):
                     done_paths.append((path, leaf))
                 elif leaf.waiting is not None:
@@ -233,6 +293,8 @@ def choose(net, game, me: int, cfg: SearchConfig | None = None, seed: int = 0) -
     (bool), sims (simulations run), ms, visits (per move, summed over worlds), prior, panics."""
     cfg = cfg or SearchConfig()
     t = time.perf_counter()
+    budget = cfg.deadline_s()
+    deadline = None if budget is None else t + budget
     legal = game.legal_actions()
     if len(legal) == 1:
         return 0, {"searched": False, "ms": 0.0}
@@ -242,7 +304,7 @@ def choose(net, game, me: int, cfg: SearchConfig | None = None, seed: int = 0) -
     pending = obs["pending"][0]
     if pending in SKIP_PENDING or (cfg.skip_prior is not None and prior[base] >= cfg.skip_prior):
         return base, {"searched": False, "ms": (time.perf_counter() - t) * 1000, "prior": prior}
-    s = _Search(net, game, me, cfg, seed, prior)
+    s = _Search(net, game, me, cfg, seed, prior, deadline)
     s.run(cfg.sims)
     visits = s.visits(len(legal))
     # no world kept, or nothing ran: the network's own move
@@ -255,4 +317,5 @@ def choose(net, game, me: int, cfg: SearchConfig | None = None, seed: int = 0) -
         "visits": visits,
         "prior": prior,
         "panics": s.panics,
+        "timed_out": s.timed_out,
     }

@@ -165,6 +165,12 @@ def main(argv=None):
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--depth", type=int, default=40)
     ap.add_argument("--opp", choices=["net", "rules"], default="net", help="the opponent inside the search")
+    ap.add_argument(
+        "--budget",
+        type=float,
+        default=None,
+        help="seconds per decision on top of --sims (default: none, so a run is deterministic)",
+    )
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--engine", help="the engine's hash (default: this checkout's HEAD)")
     ap.add_argument("--test", help="the body's test key (default expertplus_<ckpt>_s<sims>k<K>_<date>)")
@@ -229,7 +235,15 @@ def main(argv=None):
     net = load_checkpoint(
         torch.load(a.ckpt, map_location="cpu", weights_only=False), set_name=os.environ["BOLT_PLAY_SET"]
     ).eval()
-    cfg = SearchConfig(sims=a.sims, worlds=a.worlds, c_puct=a.c_puct, batch=a.batch, depth=a.depth, opp=a.opp)
+    cfg = SearchConfig(
+        sims=a.sims,
+        worlds=a.worlds,
+        c_puct=a.c_puct,
+        batch=a.batch,
+        depth=a.depth,
+        opp=a.opp,
+        budget_s=a.budget,
+    )
     exclude = stats.get("exclude_deck_ids", [])
 
     def push(status):

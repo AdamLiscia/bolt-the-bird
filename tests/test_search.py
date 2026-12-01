@@ -3,6 +3,7 @@ stubbed out; the real engine (Game.determinized) where the built bolt_engine has
 
 import math
 import random
+import time
 
 import pytest
 
@@ -169,6 +170,98 @@ def test_the_rules_opponent_is_played_out_not_branched(stub):
         return [n] + [m for k in n.kids for m in nodes(k)]
 
     assert all(n.who in (0, None) for n in nodes(s.roots[0]))
+
+
+class Slow(Nim):
+    """Nim whose every step sleeps `step_s`, and after the root move plays `forced` single-legal moves before
+    the pile is taken: a stand-in for a giant board, where each engine step is slow."""
+
+    def __init__(self, n, step_s=0.0, forced=0, **kw):
+        super().__init__(n, **kw)
+        self.step_s, self.forced, self.left = step_s, forced, None
+
+    def legal_actions(self):
+        if self.left:
+            return [("Pass", 0, 0, 0)]
+        return super().legal_actions()
+
+    def step(self, i):
+        time.sleep(self.step_s)
+        if self.left:
+            self.left -= 1
+            return False
+        over = super().step(i)
+        if self.left is None:
+            self.left = self.forced
+        return over
+
+    def clone(self, keep_log=True):
+        g = Slow(self.n, self.step_s, self.forced, who=self.who, again=self.again)
+        g.winner, g.left = self.winner, self.left
+        return g
+
+
+def test_a_fixed_sims_count_never_reads_the_clock(stub, monkeypatch):
+    # an eval passes sims: no deadline, so a clock that says time is long up changes nothing
+    assert SearchConfig(sims=64).deadline_s() is None
+    ref = search.choose(None, Nim(7), 0, SearchConfig(sims=64, worlds=4), seed=9)
+    ticks = iter(range(0, 10**9, 10**6))
+    monkeypatch.setattr(search.time, "perf_counter", lambda: float(next(ticks)))
+    got = search.choose(None, Nim(7), 0, SearchConfig(sims=64, worlds=4), seed=9)
+    assert got[0] == ref[0] and got[1]["visits"] == ref[1]["visits"] and got[1]["sims"] == 64
+    assert got[1]["timed_out"] is False
+
+
+def test_the_default_is_a_time_budget(stub):
+    assert SearchConfig().deadline_s() == search.DEFAULT_BUDGET_S
+    assert SearchConfig(budget_s=0.3).deadline_s() == 0.3
+    t = time.perf_counter()
+    i, info = search.choose(None, Slow(30, step_s=0.002), 0, SearchConfig(budget_s=0.2, worlds=2, batch=4))
+    took = time.perf_counter() - t
+    assert info["searched"] and info["timed_out"] and info["sims"] > 0
+    assert took < 0.2 + 0.15
+    assert 0 <= i < 2
+
+
+def test_a_budget_caps_a_fixed_sims_count(stub):
+    t = time.perf_counter()
+    _, info = search.choose(None, Slow(30, step_s=0.002), 0, SearchConfig(sims=10**6, budget_s=0.15, worlds=2))
+    assert info["timed_out"] and 0 < info["sims"] < 10**6
+    assert time.perf_counter() - t < 0.15 + 0.15
+
+
+def test_the_budget_is_checked_between_forced_moves(stub):
+    # every child plays 400 slow forced moves (4 s at 10 ms each): the clock must cut in during _advance
+    t = time.perf_counter()
+    _, info = search.choose(None, Slow(5, step_s=0.01, forced=400), 0, SearchConfig(budget_s=0.1, worlds=1))
+    assert info["timed_out"]
+    assert time.perf_counter() - t < 0.1 + 0.1
+
+
+def test_a_cut_off_simulation_leaves_no_virtual_loss(stub):
+    s = search._Search(
+        None, Slow(30, step_s=0.002), 0, SearchConfig(worlds=1, batch=8), 0, [0.5, 0.5],
+        deadline=time.perf_counter() + 0.1,
+    )  # fmt: skip
+    backed = []
+    real = s._backup
+    s._backup = lambda path, leaf: (backed.append(1), real(path, leaf))
+    s.run(None)
+    assert s.timed_out
+    # every visit counted at the root was backed up: a cut-off path's virtual loss was taken back
+    assert sum(s.roots[0].N) == len(backed) > 0
+
+    def check(node):
+        if node is None or node.P is None:
+            return
+        for i, kid in enumerate(node.kids):
+            assert node.N[i] >= 0
+            if node.N[i]:
+                assert -node.N[i] - 1e-9 <= node.W[i] <= node.N[i] + 1e-9
+                assert kid is not None and (kid.P is None or sum(kid.N) <= node.N[i])
+            check(kid)
+
+    check(s.roots[0])
 
 
 # The real engine: a Commander-free 40-card game (FDN), where Game.determinized exists.

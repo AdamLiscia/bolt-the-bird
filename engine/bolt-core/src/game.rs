@@ -18,6 +18,8 @@ use crate::rng::Rng;
 // The d4 subsystems (dungeons and the initiative, emblems' triggers, dice): game/d4.rs.
 mod d3;
 mod d4;
+// The untapped mana sources, memoized for one `legal_actions` call: game/source_memo.rs.
+mod source_memo;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 use crate::effect::Dungeon;
@@ -8538,6 +8540,7 @@ impl Game {
 
     /// Every action the deciding player may take now. Empty only when the game is over.
     pub fn legal_actions(&self) -> Vec<Action> {
+        let _memo = source_memo::Scope::enter(self);
         let mut v = self.legal_actions_unfiltered();
         if !self.free_activations.is_empty() {
             v.retain(|&a| !self.free_activation_spent(a));
@@ -8554,6 +8557,13 @@ impl Game {
             });
         }
         v
+    }
+
+    /// `legal_actions` computing every mana-payability check from scratch, with no memo of the
+    /// untapped sources: the reference the memo is tested against. Not for play (it's slower).
+    #[doc(hidden)]
+    pub fn legal_actions_without_memo(&self) -> Vec<Action> {
+        source_memo::without(|| self.legal_actions())
     }
 
     fn legal_actions_unfiltered(&self) -> Vec<Action> {
@@ -13409,8 +13419,12 @@ impl Game {
         }
     }
 
-    /// Untapped mana sources, one entry per mana each can make.
+    /// Untapped mana sources, one entry per mana each can make. Memoized within `legal_actions`.
     fn untapped_sources(&self, p: PlayerId) -> Vec<(ObjId, ManaSource)> {
+        source_memo::sources(self, p, || self.untapped_sources_uncached(p))
+    }
+
+    fn untapped_sources_uncached(&self, p: PlayerId) -> Vec<(ObjId, ManaSource)> {
         let base = self.single_sources(p);
         let mut out = Vec::with_capacity(base.len());
         // The d1 theme's additional mana (see `ManaExt`): mana Auras on lands, and Crypt Ghast.

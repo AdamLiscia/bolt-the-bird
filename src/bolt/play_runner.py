@@ -245,7 +245,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     its result carrying "slow": {moves, turn, permanents, most_common} for the hang log.
 
     Seat "search" (Expert+): `net` with lookahead (bolt.search.choose, configured by `search`, a SearchConfig;
-    default SearchConfig()), seeded per move like the smart seat. It is never recorded unless named in
+    default SearchConfig(): about a second a decision), seeded per move like the smart seat. It is never recorded unless named in
     `record`. Each game's result carries "search_ms": the milliseconds of each searched decision; search time
     is allowed on top of game_s, like smart moves'."""
     game_s = GAME_S if game_s is None else game_s
