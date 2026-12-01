@@ -1,11 +1,12 @@
 //! Combo audit (lane S, 2026-11-30): the cEDH win lines of Kenrith (lowgame_all deck 426) and
 //! Time's Ral (playgroup_all deck 189), each set up on a hand-built board and played through
-//! `legal_actions` / `apply` as a seat would. A line that wins today asserts the win; a line that
-//! can't asserts where it stops today (`..._currently_...`), and flips to a win assertion once fixed.
+//! `legal_actions` / `apply` as a seat would, with manual mana and with automatic payment (the net's
+//! and the bots' mode: TapForMana is offered once an untap loop can use it, `Game::loop_mana_moves`).
 #![allow(dead_code)]
 
 use bolt_cards::set;
-use bolt_core::{Action, Game, ObjId, Outcome, Pending, Step, Target, Zone};
+use bolt_core::rng::Rng;
+use bolt_core::{baseline, Action, Game, ObjId, Outcome, Pending, Step, Target, Zone};
 
 fn cid(name: &str) -> usize {
     let s = set("CMD").unwrap();
@@ -250,40 +251,42 @@ fn druid_and_vizier_with_manual_mana_make_unbounded_green_and_ballista_wins() {
 }
 
 #[test]
-fn druid_and_vizier_without_manual_mana_currently_float_nothing() {
-    // Flips to a win once an automatic-payment seat (the net, the bots) can float mana or name a
-    // repeat count: with manual mana off, `TapForMana` isn't offered (`legal_actions_unfiltered`),
-    // the Druid taps only inside a payment, and one payment can't untap it midway. So the loop makes
-    // no mana: the biggest Ballista is what the untapped sources pay for, once.
+fn druid_and_vizier_with_auto_pay_make_unbounded_green_and_ballista_wins() {
+    // Automatic payment offers TapForMana on a mana source that can untap itself (the Druid), and on
+    // every source once an effect has untapped one this turn (`Game::loop_mana_moves`).
     let (mut g, druid) = druid_board(false);
-    put(&mut g, 0, "Forest");
-    assert!(!g
-        .legal_actions()
-        .iter()
-        .any(|a| matches!(a, Action::TapForMana(..))));
+    let forest = put(&mut g, 0, "Forest");
+    let taps = |g: &Game| -> Vec<Action> {
+        g.legal_actions()
+            .into_iter()
+            .filter(|a| matches!(a, Action::TapForMana(..)))
+            .collect()
+    };
+    assert_eq!(
+        taps(&g),
+        vec![Action::TapForMana(druid, GREEN)],
+        "the Druid's only, not the Forest's"
+    );
+    druid_loops(&mut g, druid, 1);
+    assert_eq!(g.mana_untapped_turn[0], Some(g.turn));
+    assert!(
+        taps(&g).contains(&Action::TapForMana(forest, GREEN)),
+        "every source now"
+    );
+    druid_loops(&mut g, druid, 99);
+    assert_eq!(g.players[0].pool.len(), 100, "{{G}} x100 floating");
+    assert_eq!(g.obj(druid).counters, 0, "Vizier: no -1/-1 counters");
     let ballista = hand(&mut g, 0, "Walking Ballista");
-    assert_eq!(max_x(&g, ballista), 1, "{{X}}{{X}} from two sources, once");
-    act(&mut g, Action::CastX(ballista, 1));
+    act(&mut g, Action::CastX(ballista, 30));
     settle(&mut g);
-    assert_eq!(g.obj(ballista).counters, 1);
-    assert!(g.obj(druid).tapped, "the Druid paid once");
-    act(&mut g, Action::Activate(druid, DRUID_UNTAP));
-    settle(&mut g);
-    assert!(!g.obj(druid).tapped);
-    assert!(g.players[0].pool.is_empty(), "untapping it floats nothing");
-    // Untapping an untapped Druid nets nothing, so it's offered MAX_MANA_NEUTRAL_UNTAPS (20) times a
-    // turn (counting the one above), then no more.
-    let mut untaps = 1;
-    while g.legal_actions().contains(&Action::Activate(druid, DRUID_UNTAP)) {
-        act(&mut g, Action::Activate(druid, DRUID_UNTAP));
+    for _ in 0..10 {
+        act(&mut g, Action::Activate(ballista, BALLISTA_PUMP));
         settle(&mut g);
-        untaps += 1;
     }
-    assert_eq!(untaps, 20);
-    // {4} for a counter needs four sources at once: one Druid can never pay it.
-    assert!(!g
-        .legal_actions()
-        .contains(&Action::Activate(ballista, BALLISTA_PUMP)));
+    assert_eq!(g.obj(ballista).counters, 40);
+    ping_out(&mut g, ballista);
+    assert!(won(&g, 0), "40 pings at 40 life: {:?}", g.result);
+    within_turn_cap("druid + vizier (auto pay)");
 }
 
 // ---- 3. Isochron Scepter + Dramatic Reversal + Sol Ring + Arcane Signet ----
@@ -387,21 +390,35 @@ fn scepter_reversal_with_manual_mana_nets_one_a_loop_and_ballista_wins() {
 }
 
 #[test]
-fn scepter_reversal_without_manual_mana_currently_nets_nothing() {
-    // Flips to a win once an automatic-payment seat can float mana (or name a repeat count): the
-    // Scepter's {2} is paid from Sol Ring alone, the Signet is never tapped, and the untaps add no
-    // mana anywhere. The loop repeats forever at net zero.
+fn scepter_reversal_with_auto_pay_nets_one_a_loop_and_ballista_wins() {
+    // The first loop pays the Scepter from Sol Ring and nets nothing, but its Reversal untaps a mana
+    // source: from then on this turn the rocks are offered as TapForMana, and each loop nets {1}.
     let (mut g, s) = scepter_board(false);
-    for _ in 0..25 {
-        scepter_loop(&mut g, &s, false);
-        assert!(g.players[0].pool.is_empty());
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::TapForMana(..))));
+    scepter_loop(&mut g, &s, false);
+    assert!(g.players[0].pool.is_empty());
+    for k in 1..=100 {
+        scepter_loop(&mut g, &s, true);
+        assert_eq!(
+            g.players[0].pool.len(),
+            k,
+            "Sol Ring 2 + Signet 1 - Scepter 2 = +1"
+        );
     }
     let ballista = hand(&mut g, 0, "Walking Ballista");
-    assert_eq!(
-        max_x(&g, ballista),
-        1,
-        "Sol Ring + Signet once: {{X}}{{X}} with X 1"
-    );
+    act(&mut g, Action::CastX(ballista, 30));
+    settle(&mut g);
+    for _ in 0..10 {
+        act(&mut g, Action::Activate(ballista, BALLISTA_PUMP));
+        settle(&mut g);
+    }
+    assert_eq!(g.obj(ballista).counters, 40);
+    ping_out(&mut g, ballista);
+    assert!(won(&g, 0), "{:?}", g.result);
+    within_turn_cap("scepter + reversal + rocks (auto pay)");
 }
 
 // ---- 4. Underworld Breach + Lion's Eye Diamond + Brain Freeze ----
@@ -563,14 +580,130 @@ fn ral_deadeye_palinchron_with_manual_mana_nets_five_a_loop() {
 }
 
 #[test]
-fn ral_deadeye_palinchron_without_manual_mana_currently_nets_nothing() {
-    // Flips to "infinite mana" once an automatic-payment seat can float mana: the flicker's {1}{U}
-    // taps two Islands and Palinchron untaps them, so it repeats forever with nothing gained.
+fn ral_deadeye_palinchron_with_auto_pay_nets_five_a_loop() {
+    // Palinchron's enters untapped the Islands, so they're offered as TapForMana for the turn.
     let (mut g, pal, lands) = deadeye_palinchron(false);
-    for _ in 0..40 {
+    assert_eq!(g.mana_untapped_turn[0], Some(g.turn));
+    for k in 1..=40 {
+        for &l in &lands {
+            act(&mut g, Action::TapForMana(l, BLUE));
+        }
         act(&mut g, Action::Activate(pal, PAIRED_FLICKER));
         settle_yes(&mut g);
-        assert!(g.players[0].pool.is_empty());
+        assert_eq!(g.players[0].pool.len(), 5 * k, "7 made, 2 spent, 7 untapped");
         assert!(lands.iter().all(|&l| !g.obj(l).tapped));
     }
+}
+
+// ---- 6. Automatic payment's TapForMana stays off outside untap loops ----
+
+#[test]
+fn an_opponents_untap_of_its_own_mana_source_offers_nothing_to_you() {
+    // Player 1 loops its own Devoted Druid on player 0's turn: that's player 1's loop, not player 0's.
+    let mut opp_druid = None;
+    let mut g = board_with(10, |g| {
+        opp_druid = Some(put(g, 1, "Devoted Druid"));
+        put(g, 0, "Forest");
+        put(g, 0, "Sol Ring");
+    });
+    let druid = opp_druid.unwrap();
+    act(&mut g, Action::PassPriority); // player 1 gets priority in player 0's main phase
+    assert_eq!(g.pending, Pending::Priority(1));
+    act(&mut g, Action::TapForMana(druid, GREEN));
+    act(&mut g, Action::Activate(druid, DRUID_UNTAP));
+    settle(&mut g);
+    assert!(!g.obj(druid).tapped);
+    assert_eq!(g.mana_untapped_turn, [None, Some(g.turn)]);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert_eq!(g.step, Step::Main1);
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::TapForMana(..))));
+}
+
+/// The playable decks: (commanders, the other cards, the line's comment).
+fn playable_decks() -> Vec<(Vec<usize>, Vec<usize>, String)> {
+    include_str!("../../../handoff/cmd/playable_decks.txt")
+        .lines()
+        .filter(|l| l.contains(" | "))
+        .map(|l| {
+            let (body, note) = l.split_once('#').unwrap_or((l, ""));
+            let (cmd, cards) = body.split_once(" | ").expect("commanders | cards");
+            let ids = |s: &str| {
+                s.split_whitespace()
+                    .map(|x| x.parse().expect("a card number"))
+                    .collect()
+            };
+            (ids(cmd), ids(cards), note.trim().to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn auto_pay_seats_get_no_tap_for_mana_in_real_decks_without_untap_loops() {
+    // Before `loop_mana_moves`, an automatic-payment seat was never offered TapForMana, and nothing
+    // else in its legal actions changed. So "no TapForMana offered at any stop" is exactly "every
+    // legal-action list is what it was". Three real playgroup decks with no mana source that untaps
+    // itself and no effect that untaps one, each against the others, seeded, half baseline pilot and
+    // half random moves, played to the end. (Not Korvold's deck: its Deserted Temple, "{1}, {T}:
+    // Untap target land.", untaps mana sources, and does turn TapForMana on for that turn.)
+    let decks = playable_decks();
+    let named = ["DonSpider: Glarb", "Grande: Ygra", "Adam: Xenagos"];
+    let picked: Vec<_> = named
+        .iter()
+        .map(|n| {
+            decks
+                .iter()
+                .find(|d| d.2 == *n)
+                .unwrap_or_else(|| panic!("{n} isn't playable"))
+        })
+        .collect();
+    let defs = set("CMD").unwrap().defs.clone();
+    let (mut stops, mut games) = (0usize, 0usize);
+    for (i, a) in picked.iter().enumerate() {
+        for (j, b) in picked.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            for seed in 0..2u64 {
+                let seed = seed + 10 * (3 * i + j) as u64;
+                let mut g = Game::new_commander_with(
+                    defs.clone(),
+                    [&a.1, &b.1],
+                    [&a.0, &b.0],
+                    bolt_core::CommanderOptions::default(),
+                    seed,
+                    (seed % 2) as usize,
+                );
+                let mut rng = Rng::new(seed);
+                for _ in 0..4000 {
+                    if g.is_over() {
+                        break;
+                    }
+                    let legal = g.legal_actions();
+                    if matches!(g.pending, Pending::Priority(_)) {
+                        stops += 1;
+                        assert!(
+                            !legal.iter().any(|a| matches!(a, Action::TapForMana(..))),
+                            "{} vs {} seed {seed}: TapForMana offered on turn {} ({:?})",
+                            a.2,
+                            b.2,
+                            g.turn,
+                            g.mana_untapped_turn
+                        );
+                    }
+                    let act = if seed % 2 == 1 {
+                        legal[rng.below(legal.len())]
+                    } else {
+                        baseline::choose(&g, &legal)
+                    };
+                    g.apply(act).unwrap_or_else(|e| panic!("{e}"));
+                }
+                games += 1;
+            }
+        }
+    }
+    eprintln!("{games} games, {stops} priority stops, no TapForMana");
+    assert_eq!(games, 12);
 }

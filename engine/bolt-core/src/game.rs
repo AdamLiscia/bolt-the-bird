@@ -2619,6 +2619,11 @@ pub struct Game {
     /// "Untap this" activations of mana sources this turn, per (source, ability, turn, count, pool
     /// size at the last one): see [`MAX_MANA_NEUTRAL_UNTAPS`].
     pub neutral_untaps: Vec<(ObjId, usize, u32, u8, usize)>,
+    /// The last turn an effect untapped a mana source each player controls (Dramatic Reversal,
+    /// Palinchron, Devoted Druid's own ability). For the rest of that turn the player is offered
+    /// TapForMana moves even with automatic payment: an untap loop makes mana only if what it
+    /// untaps can be tapped into the pool first. See [`Game::loop_mana_moves`].
+    pub mana_untapped_turn: [Option<u32>; 2],
     /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
     /// decision to ask again once it's cast, instead of giving priority.
     cast_return: Option<(PlayerId, Decision)>,
@@ -3082,6 +3087,7 @@ impl Game {
             chain_copies: Vec::new(),
             free_activations: Vec::new(),
             neutral_untaps: Vec::new(),
+            mana_untapped_turn: [None; 2],
             block_resets: (0, 0, 0),
             spells_cast_last_turn: [0; 2],
             modes_chosen_ever: Vec::new(),
@@ -5209,8 +5215,18 @@ impl Game {
         } else {
             o.tapped = false;
             if was_tapped {
+                self.mana_source_untapped(id);
                 self.became_untapped(id);
             }
+        }
+    }
+
+    /// Records that an effect untapped `id`, if it's a mana source: its controller may float mana
+    /// for the rest of the turn (see [`Game::mana_untapped_turn`]).
+    fn mana_source_untapped(&mut self, id: ObjId) {
+        let p = self.obj(id).controller;
+        if self.mana_untapped_turn[p] != Some(self.turn) && self.single_sources(p).iter().any(|s| s.0 == id) {
+            self.mana_untapped_turn[p] = Some(self.turn);
         }
     }
 
@@ -8440,6 +8456,8 @@ impl Game {
                 let mut v = self.priority_actions(p);
                 if self.manual_mana[p] {
                     v.extend(self.mana_moves(p));
+                } else {
+                    v.extend(self.loop_mana_moves(p));
                 }
                 v
             }
@@ -11432,6 +11450,30 @@ impl Game {
                 v.push(Action::TapForMana(id, 6)); // the emblem's "{T}: Add {B}{B}{B}{B}"
             }
         }
+        v
+    }
+
+    /// Automatic payment: the TapForMana moves an untap loop needs, and no others. All of `p`'s once
+    /// an effect untapped one of its mana sources this turn ([`Game::mana_untapped_turn`]); before
+    /// that, only those of sources that can untap themselves (Devoted Druid, Basalt Monolith).
+    fn loop_mana_moves(&self, p: PlayerId) -> Vec<Action> {
+        if self.mana_untapped_turn[p] == Some(self.turn) {
+            return self.mana_moves(p);
+        }
+        let self_untappers = self.permanents(p).any(|id| {
+            !self.obj(id).tapped
+                && (0..self.def_of(id).activated.len()).any(|n| self.untap_self_of_mana_source(id, n))
+        });
+        if !self_untappers {
+            return Vec::new();
+        }
+        let mut v = self.mana_moves(p);
+        v.retain(|a| match *a {
+            Action::TapForMana(id, _) => {
+                (0..self.def_of(id).activated.len()).any(|n| self.untap_self_of_mana_source(id, n))
+            }
+            _ => false,
+        });
         v
     }
 
@@ -29883,8 +29925,9 @@ impl Game {
             }
             Effect::UntapLandsYouControl => {
                 for l in self.permanents(item.controller).collect::<Vec<_>>() {
-                    if self.types_of(l).land {
+                    if self.types_of(l).land && self.obj(l).tapped {
                         self.obj_mut(l).tapped = false;
+                        self.mana_source_untapped(l);
                     }
                 }
             }
