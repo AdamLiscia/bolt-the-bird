@@ -16,7 +16,7 @@ import bolt_engine as be
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from make_cmd_decks import HAND, SOURCES, deck_cards  # noqa: E402
+from make_cmd_decks import HAND, SOURCES, chosen, deck_cards  # noqa: E402
 
 SET = "CMD"
 LANES = ["lane-d1", "lane-d2", "lane-d3", "tarkir-b", "tarkir-c", "tarkir-s", "tarkir-t"]
@@ -46,7 +46,7 @@ def main():
     out = []
     for fname, cap in SOURCES:
         d = json.loads((HAND / fname).read_text())
-        for x in d["deck_order"][:cap]:
+        for x in chosen(d, fname, cap):
             cmd, cards = deck_cards(d, x)
             missing = set()
             for n in cmd + cards:

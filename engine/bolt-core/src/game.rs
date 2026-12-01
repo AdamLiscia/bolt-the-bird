@@ -345,6 +345,10 @@ pub struct Object {
     /// Phantasmal Image as a copy: "When this creature becomes the target of a spell or ability,
     /// sacrifice it.", for the object with this zone-change count.
     pub sacrifice_when_targeted: Option<u32>,
+    /// Progenitor Mimic as a copy, and token copies of it (CR 707.9b): "At the beginning of your
+    /// upkeep, if this creature isn't a token, create a token that's a copy of this creature.", for
+    /// the object with this zone-change count.
+    pub upkeep_copy_token: Option<u32>,
     /// Classes: the current level (CR 716): 0 and 1 are both level 1; see `Game::class_level`.
     /// Cases: 2 = solved (`Effect::SolveCase`, `Condition::CaseSolved`), below 2 = unsolved.
     pub class_level: u8,
@@ -823,6 +827,13 @@ pub enum StackKind {
     Undying,
     /// The monarch's "At the beginning of your end step, draw a card." (CR 724.2)
     MonarchDraw,
+    /// Progenitor Mimic's granted upkeep trigger (`Object::upkeep_copy_token`), for the source
+    /// with this zone-change count; `def` is what it was a copy of as it triggered, the copiable
+    /// values used if it has left the battlefield by resolution (CR 608.2h).
+    UpkeepTokenCopy {
+        zcc: u32,
+        def: usize,
+    },
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -856,6 +867,12 @@ fn sacrifice_when_targeted_ability() -> &'static Ability {
 fn monarch_draw_ability() -> &'static Ability {
     static A: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
     A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::Draw { who: Who::You, n: 1 }]))
+}
+
+/// Progenitor Mimic's granted upkeep trigger, for `StackKind::UpkeepTokenCopy`.
+fn upkeep_token_copy_ability() -> &'static Ability {
+    static A: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
+    A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::UpkeepTokenCopyOfSource]))
 }
 
 fn undying_ability() -> &'static Ability {
@@ -1443,7 +1460,8 @@ pub enum Decision {
     /// Forgotten Ancient: `Pick` another creature to move one +1/+1 counter onto from `source`,
     /// or `No` to stop.
     MoveCounterFrom { source: ObjId },
-    /// A −X loyalty ability (`card::LOYALTY_MINUS_X`): `Amount` X, 0 to the loyalty.
+    /// A −X loyalty ability (`card::LOYALTY_MINUS_X`): `Amount` X, 0 to the loyalty, each with a
+    /// legal choice for targets that read X (`Game::loyalty_x_usable`).
     ChooseLoyaltyX { source: ObjId, n: usize },
     /// `Pick` a permanent card in your hand to put onto the battlefield, `left` more, or `No`.
     PermanentsFromHandUpTo { left: u8 },
@@ -3381,6 +3399,7 @@ impl Game {
             kira_targeted_turn: 0,
             mana_spent: 0,
             sacrifice_when_targeted: None,
+            upkeep_copy_token: None,
             class_level: 0,
             plotted: None,
             shield_counters: 0,
@@ -3954,7 +3973,10 @@ impl Game {
 
     /// Whether `id` is a token: a token card, or a copy token (CR 111.1).
     pub fn is_token(&self, id: ObjId) -> bool {
-        self.def_of(id).token || self.obj(id).copy_token
+        // Being a token isn't a copiable value (CR 707.2): a card that became a copy of a token is
+        // still a card, so this reads its own card while it's a copy.
+        let o = self.obj(id);
+        self.defs[o.printed_def.unwrap_or(o.def)].token || o.copy_token
     }
 
     /// Printed or gained creature types, ignoring types from static abilities (used while working
@@ -4710,7 +4732,73 @@ impl Game {
         let id = self.add_card(p, def, Zone::Hand);
         self.obj_mut(id).copy_token = true;
         self.move_to(id, Zone::Battlefield);
+        self.inherit_copy_grants(of, id);
         Some(id)
+    }
+
+    /// Abilities a copy exception granted `from` are part of its copiable values (CR 707.9b): a
+    /// copy of it, `to`, has them too (Progenitor Mimic's upkeep trigger).
+    fn inherit_copy_grants(&mut self, from: ObjId, to: ObjId) {
+        let f = self.obj(from);
+        if f.upkeep_copy_token.is_some_and(|z| z == f.zcc) {
+            let zcc = self.obj(to).zcc;
+            self.obj_mut(to).upkeep_copy_token = Some(zcc);
+        }
+    }
+
+    /// Prime Speaker Zegana: `id` enters with X +1/+1 counters, X the greatest power among other
+    /// creatures its controller controls (none, or none above 0: no counters).
+    fn enter_with_greatest_other_power(&mut self, id: ObjId) {
+        let p = self.obj(id).controller;
+        let x = self
+            .creatures(p)
+            .filter(|&c| c != id)
+            .map(|c| self.power(c))
+            .max()
+            .unwrap_or(0);
+        if x > 0 {
+            self.add_counters(id, x);
+        }
+    }
+
+    /// Progenitor Mimic's granted trigger at the beginning of `p`'s upkeep: each permanent `p`
+    /// controls with it triggers if it isn't a token (an intervening "if", CR 603.4, checked again
+    /// as it resolves).
+    fn fire_upkeep_token_copies(&mut self, p: PlayerId) {
+        let ids: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| self.obj(x).upkeep_copy_token == Some(self.obj(x).zcc))
+            .filter(|&x| !self.is_token(x) && !self.lost_abilities(x))
+            .collect();
+        for id in ids {
+            let (zcc, def) = (self.obj(id).zcc, self.obj(id).def);
+            self.triggered.push(StackItem {
+                kind: StackKind::UpkeepTokenCopy { zcc, def },
+                ..Game::casting(id, p)
+            });
+        }
+    }
+
+    /// Progenitor Mimic's upkeep trigger resolving: if `src` (as the object with `zcc`) isn't a
+    /// token, `p` creates a token that's a copy of it, with the same granted trigger (CR 707.9b).
+    /// If it left the battlefield, the copy uses its last known copiable values, `def` (CR 608.2h).
+    fn upkeep_token_copy(&mut self, p: PlayerId, src: ObjId, zcc: u32, def: usize) {
+        let here = self.obj(src).zone == Zone::Battlefield && self.obj(src).zcc == zcc;
+        if here && self.is_token(src) {
+            return;
+        }
+        let def = if here { self.obj(src).def } else { def };
+        self.last_created.clear();
+        for _ in 0..self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature) {
+            let id = self.add_card(p, def, Zone::Hand);
+            self.obj_mut(id).copy_token = !self.defs[def].token;
+            self.move_to(id, Zone::Battlefield);
+            if self.obj(id).zone == Zone::Battlefield {
+                let z = self.obj(id).zcc;
+                self.obj_mut(id).upkeep_copy_token = Some(z);
+                self.last_created.push(id);
+            }
+        }
     }
 
     /// Delina: roll a d20; a tapped and attacking nonlegendary copy of `target`, exiled at end of
@@ -4787,6 +4875,7 @@ impl Game {
         self.create_token(p, def);
         for id in self.last_created.clone() {
             self.obj_mut(id).copy_token = true;
+            self.inherit_copy_grants(of, id);
         }
     }
 
@@ -7800,6 +7889,9 @@ impl Game {
                 let x = self.obj(id).x as i32;
                 self.add_counters(id, x);
             }
+            if def.zones.enters_with_greatest_other_power_counters {
+                self.enter_with_greatest_other_power(id); // Prime Speaker Zegana
+            }
             // Gluttonous Hellkite: counters for the creatures its cast trigger had sacrificed.
             let zcc = self.obj(id).zcc;
             if let Some(pos) = self
@@ -8670,6 +8762,7 @@ impl Game {
             StackKind::SacrificeWhenTargeted { .. } => sacrifice_when_targeted_ability(),
             StackKind::Undying => undying_ability(),
             StackKind::MonarchDraw => monarch_draw_ability(),
+            StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
         }
     }
 
@@ -11896,26 +11989,18 @@ impl Game {
                 continue;
             }
             for (n, (cost, ability)) in self.loyalty_list(id).into_iter().enumerate() {
-                let (cost, ability) = (&cost, &ability);
-                let item = StackItem {
-                    kind: StackKind::Loyalty(n),
-                    ..Game::casting(id, p)
-                };
-                let affordable = *cost == crate::card::LOYALTY_MINUS_X || o.loyalty + cost >= 0;
-                // A −X ability whose target depends on X (Liliana, Defiant Necromancer: "mana value
-                // X"): legal if some X up to the loyalty has a target.
-                let targetable = if *cost == crate::card::LOYALTY_MINUS_X {
-                    (0..=o.loyalty.clamp(0, 255)).any(|x| {
-                        let with_x = StackItem {
-                            x: x as u8,
-                            ..item.clone()
-                        };
-                        self.trigger_can_target(&with_x, ability)
-                    })
+                // A −X ability (Liliana, Defiant Necromancer: "mana value X"): legal if some X its
+                // `ChooseLoyaltyX` would accept is payable and has a target.
+                let usable = if cost == crate::card::LOYALTY_MINUS_X {
+                    self.some_loyalty_x_usable(p, id, n)
                 } else {
-                    self.trigger_can_target(&item, ability)
+                    let item = StackItem {
+                        kind: StackKind::Loyalty(n),
+                        ..Game::casting(id, p)
+                    };
+                    o.loyalty + cost >= 0 && self.trigger_can_target(&item, &ability)
                 };
-                if affordable && targetable {
+                if usable {
                     v.push(Action::Loyalty(id, n));
                 }
             }
@@ -11997,6 +12082,35 @@ impl Game {
         o.loyalty_turn = turn;
         let controller = self.obj(id).controller;
         self.counters_placed(controller, cost);
+    }
+
+    /// The largest X a `Decision::ChooseLoyaltyX` for `id` can offer: its loyalty (at most 60).
+    fn loyalty_x_max(&self, id: ObjId) -> u8 {
+        self.obj(id).loyalty.clamp(0, 60) as u8
+    }
+
+    /// Whether `p` can activate `id`'s −X loyalty ability `n` with this X: X loyalty counters can
+    /// be removed (CR 606.4), and its targets, which may read X ("mana value X"), have a legal
+    /// choice at it. `Decision::ChooseLoyaltyX`'s answers, and what the loyalty offer checks
+    /// (`some_loyalty_x_usable`), so the two can't drift.
+    fn loyalty_x_usable(&self, p: PlayerId, id: ObjId, n: usize, x: u8) -> bool {
+        if x > self.loyalty_x_max(id) {
+            return false;
+        }
+        let Some((_, ability)) = self.loyalty_list(id).into_iter().nth(n) else {
+            return false;
+        };
+        let item = StackItem {
+            kind: StackKind::Loyalty(n),
+            x,
+            ..Game::casting(id, p)
+        };
+        self.trigger_can_target(&item, &ability)
+    }
+
+    /// Whether `Decision::ChooseLoyaltyX` for `id`'s ability `n` would have an answer.
+    fn some_loyalty_x_usable(&self, p: PlayerId, id: ObjId, n: usize) -> bool {
+        (0..=self.loyalty_x_max(id)).any(|x| self.loyalty_x_usable(p, id, n, x))
     }
 
     fn activate_loyalty(&mut self, p: PlayerId, id: ObjId, n: usize) {
@@ -13550,14 +13664,10 @@ impl Game {
                     return (!colors.is_empty()).then(|| (id, ManaSource::of(&colors)));
                 }
                 if d.mana_opponent_land_colors {
-                    let mut could = [false; 5];
-                    for l in self.permanents(opponent(p)).filter(|&l| self.types_of(l).land) {
-                        if let Some(m) = self.def_of(l).mana {
-                            for (c, has) in could.iter_mut().zip(m.colors) {
-                                *c |= has;
-                            }
-                        }
-                    }
+                    // Exotic Orchard, Fellwar Stone (CR 106.7): every mana ability of every land an
+                    // opponent controls, its costs and its tapped state ignored. Colorless doesn't
+                    // count: it says "any color".
+                    let could = self.lands_could_produce(opponent(p), None).colors;
                     let colors: Vec<crate::Color> = crate::Color::ALL
                         .into_iter()
                         .filter(|&c| could[c as usize])
@@ -13575,15 +13685,8 @@ impl Game {
                 }
                 if d.mana_own_land_colors {
                     // Reflecting Pool: what its controller's other lands could produce.
-                    let mut m = ManaSource::default();
-                    for l in self.permanents(p).filter(|&l| l != id && self.types_of(l).land) {
-                        if let Some(lm) = self.def_of(l).mana {
-                            for (c, has) in m.colors.iter_mut().zip(lm.colors) {
-                                *c |= has;
-                            }
-                            m.colorless |= lm.colorless;
-                        }
-                    }
+                    // CR 106.7: every mana ability of those lands, costs and tapped state ignored.
+                    let m = self.lands_could_produce(p, Some(id));
                     return (m.colorless || m.colors.iter().any(|&c| c)).then_some((id, m));
                 }
                 if d.mana_ext.mana_per_kind_counter && self.obj(id).kind_counters <= 0 {
@@ -18512,10 +18615,10 @@ impl Game {
                 .filter(|&x| self.obj(x).owner == *owner)
                 .map(Action::Pick)
                 .collect(),
-            Decision::ChooseLoyaltyX { source, .. } => {
-                let max = self.obj(*source).loyalty.clamp(0, 60) as u8;
-                (0..=max).map(Action::Amount).collect()
-            }
+            Decision::ChooseLoyaltyX { source, n } => (0..=self.loyalty_x_max(*source))
+                .filter(|&x| self.loyalty_x_usable(p, *source, *n, x))
+                .map(Action::Amount)
+                .collect(),
             Decision::PayXDamage { max, .. } => (0..=*max)
                 .filter(|&x| {
                     let cost = ManaCost {
@@ -19377,6 +19480,16 @@ impl Game {
                 o.granted = o.granted.with(own.copy_adds_keywords);
                 if own.copy_sacrifice_when_targeted {
                     o.sacrifice_when_targeted = Some(zcc);
+                }
+                if own.copy_adds_upkeep_token_copy {
+                    o.upkeep_copy_token = Some(zcc); // Progenitor Mimic
+                }
+                // A copy of a Progenitor Mimic copy has its exception too (CR 707.9b).
+                self.inherit_copy_grants(of, card);
+                // The copied card's own enters-with replacement applies as the clone enters (CR
+                // 707.5, 614.1c): it entered as that card.
+                if self.def_of(card).zones.enters_with_greatest_other_power_counters {
+                    self.enter_with_greatest_other_power(card);
                 }
                 if eot {
                     // Cursed Mirror: until end of turn, with haste.
@@ -22040,6 +22153,229 @@ impl Game {
             let card = lib.remove(pos);
             lib.push(card);
         }
+    }
+
+    /// The types of mana the lands `p` controls (all but `except`) could produce (CR 106.7): every
+    /// mana ability each one has, ignoring whether its costs could be paid and whether the land is
+    /// tapped. A land whose ability itself looks at other lands' mana (Exotic Orchard, Reflecting
+    /// Pool) adds what the lands it looks at could produce without such an ability, so two of them
+    /// never feed each other mana neither could make.
+    fn lands_could_produce(&self, p: PlayerId, except: Option<ObjId>) -> ManaSource {
+        let mut m = ManaSource::default();
+        for l in self
+            .permanents(p)
+            .filter(|&l| Some(l) != except && self.types_of(l).land)
+        {
+            let lm = self.land_could_produce(l);
+            for (c, has) in m.colors.iter_mut().zip(lm.colors) {
+                *c |= has;
+            }
+            m.colorless |= lm.colorless;
+            let d = self.def_of(l);
+            if self.lost_abilities(l) || self.blood_mooned(l) {
+                continue;
+            }
+            let looks_at = if d.mana_opponent_land_colors {
+                Some(opponent(self.obj(l).controller))
+            } else if d.mana_own_land_colors {
+                Some(self.obj(l).controller)
+            } else {
+                None
+            };
+            if let Some(q) = looks_at {
+                for x in self
+                    .permanents(q)
+                    .filter(|&x| x != l && Some(x) != except && self.types_of(x).land)
+                {
+                    let xm = self.land_could_produce(x);
+                    for (c, has) in m.colors.iter_mut().zip(xm.colors) {
+                        *c |= has;
+                    }
+                    // Reflecting Pool makes any type, {C} too; Exotic Orchard only colors.
+                    m.colorless |= d.mana_own_land_colors && xm.colorless;
+                }
+            }
+        }
+        m
+    }
+
+    /// The types of mana land `l` could produce by itself (CR 106.7): every mana ability it has, in
+    /// whichever form its definition carries it (fixed, karoo and other paid, filter, any-color,
+    /// activated), plus those granted by land types, ignoring costs, conditions and whether it's
+    /// tapped. Mana that depends on other lands' mana (Exotic Orchard, Reflecting Pool) is left to
+    /// `lands_could_produce`.
+    fn land_could_produce(&self, l: ObjId) -> ManaSource {
+        let all = ManaSource::of(&crate::Color::ALL);
+        let mut m = ManaSource::default();
+        fn add(m: &mut ManaSource, x: ManaSource) {
+            for (c, has) in m.colors.iter_mut().zip(x.colors) {
+                *c |= has;
+            }
+            m.colorless |= x.colorless;
+        }
+        let p = self.obj(l).controller;
+        // Basic land types, printed or granted, each have their intrinsic ability (CR 305.6).
+        for (i, t) in LAND_TYPES.iter().enumerate() {
+            if self.has_subtype(l, t) {
+                add(&mut m, ManaSource::of(&[crate::Color::ALL[i]]));
+            }
+        }
+        if self.urborged(l) {
+            add(&mut m, ManaSource::of(&[crate::Color::Black]));
+        }
+        if self.blood_mooned(l) {
+            add(&mut m, ManaSource::of(&[crate::Color::Red]));
+            return m; // CR 613.1d, 305.7: Blood Moon removes every other ability.
+        }
+        if self.lost_abilities(l) {
+            if self
+                .attached_static(l)
+                .is_some_and(|s| s.becomes_land && s.subtype.is_none())
+            {
+                add(
+                    &mut m,
+                    ManaSource {
+                        colorless: true,
+                        ..ManaSource::default()
+                    },
+                ); // Imprisoned in the Moon: "{T}: Add {C}"
+            }
+            return m;
+        }
+        if self.every_basic_type(l) {
+            add(&mut m, all);
+        }
+        if self.forest_granted(p, l) {
+            add(&mut m, ManaSource::of(&[crate::Color::Green]));
+        }
+        if self
+            .permanents(p)
+            .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
+        {
+            add(&mut m, all); // Chromatic Lantern
+        }
+        let d = self.def_of(l);
+        if let Some(x) = d.mana {
+            add(&mut m, x);
+        }
+        if let Some((_, outs)) = d.paid_mana {
+            // Karoos ({T}: Add {R}{G}) and the {1}: two-color lands (Shadowblood Ridge).
+            for x in outs {
+                add(&mut m, x);
+            }
+        }
+        if let Some(colors) = d.filter_mana {
+            add(
+                &mut m,
+                ManaSource {
+                    colors,
+                    colorless: false,
+                },
+            );
+        }
+        if d.vivid_mana
+            || d.plaza_mana
+            || d.mana_ext.any_color_with_kind_counter
+            || d.mana_ext.choose_basic_land_type && self.obj(l).chosen_type.is_none()
+        {
+            add(&mut m, all);
+        }
+        if d.mana_ext.choose_basic_land_type {
+            let t = self.obj(l).chosen_type.as_deref();
+            if let Some(i) = LAND_TYPES.iter().position(|&b| Some(b) == t) {
+                add(&mut m, ManaSource::of(&[crate::Color::ALL[i]]));
+            }
+        }
+        if d.mana_of_chosen_color {
+            match self.obj(l).chosen_color {
+                Some(c) => add(&mut m, ManaSource::of(&[crate::Color::ALL[c as usize]])),
+                None => add(&mut m, all),
+            }
+        }
+        if let Some(fixed) = d.thriving_color {
+            add(&mut m, ManaSource::of(&[fixed]));
+            match self.obj(l).chosen_color {
+                Some(c) => add(&mut m, ManaSource::of(&[crate::Color::ALL[c as usize]])),
+                None => add(&mut m, all),
+            }
+        }
+        for (c, sub) in d.mana_ext.colors_if_you_control.iter().enumerate() {
+            if sub.is_some() {
+                add(&mut m, ManaSource::of(&[crate::Color::ALL[c]])); // Nimbus Maze
+            }
+        }
+        if let Some((extra, _)) = d.extra_color_if_you_control {
+            add(&mut m, ManaSource::of(&[extra])); // Thornspire Verge
+        }
+        if d.mana_commander_identity {
+            // Command Tower: its controller's commander's identity (CR 903.4f).
+            if let Some(c) = self.commanders[p] {
+                add(
+                    &mut m,
+                    ManaSource {
+                        colors: self.def_of(c).color_identity,
+                        colorless: false,
+                    },
+                );
+            }
+        }
+        if d.mana_legendary_colors {
+            for x in self.permanents(p).filter(|&x| self.types_of(x).legendary) {
+                add(
+                    &mut m,
+                    ManaSource {
+                        colors: self.colors_of(x),
+                        colorless: false,
+                    },
+                );
+            }
+        }
+        if d.mana_per_subtype.is_some() {
+            add(
+                &mut m,
+                ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                },
+            );
+        }
+        for a in &d.activated {
+            for e in &a.ability.effects {
+                use crate::effect::Effect as E;
+                match *e {
+                    E::AddMana { color, .. }
+                    | E::AddManaEither(color, _)
+                    | E::AddManaDevotion(color)
+                    | E::AddManaPerCount { color, .. }
+                    | E::AddManaSourcePower(color)
+                    | E::AddManaPerHandSize { color, .. }
+                    | E::AddCreatureSpellOrAbilityMana(_, color)
+                    | E::AddManaExtraMv(color) => {
+                        add(&mut m, ManaSource::of(&[color]));
+                        if let E::AddManaEither(_, other) = *e {
+                            add(&mut m, ManaSource::of(&[other]));
+                        }
+                    }
+                    E::AddColorless(_) => add(
+                        &mut m,
+                        ManaSource {
+                            colorless: true,
+                            ..ManaSource::default()
+                        },
+                    ),
+                    E::AddRedOrGreenPerCreature => {
+                        add(&mut m, ManaSource::of(&[crate::Color::Red, crate::Color::Green]))
+                    }
+                    E::AddManaAnyColor
+                    | E::AddManaAnyColorsX
+                    | E::AddAnyColorsGreatestPower
+                    | E::AddManaOneColor(_)
+                    | E::AddManaOneColorPerChosenType => add(&mut m, all),
+                    _ => {}
+                }
+            }
+        }
+        m
     }
 
     /// Whether a card has a mana ability: a mana source (of any kind the definition has), a filter
@@ -29943,6 +30279,21 @@ impl Game {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
+            Effect::DrawSourcePower => {
+                let power = if self.obj(src).zone == Zone::Battlefield {
+                    self.power(src)
+                } else {
+                    self.obj(src).last_power
+                };
+                for _ in 0..power.max(0) {
+                    self.draw(item.controller);
+                }
+            }
+            Effect::UpkeepTokenCopyOfSource => {
+                if let StackKind::UpkeepTokenCopy { zcc, def } = item.kind {
+                    self.upkeep_token_copy(item.controller, src, zcc, def);
+                }
+            }
             Effect::GainLifeAndDrawSourcePower => {
                 let power = if self.obj(src).zone == Zone::Battlefield {
                     self.power(src)
@@ -34359,7 +34710,8 @@ impl Game {
                     });
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
-                // "if [this] is in the command zone" (Oloro): its owner's cards there.
+                self.fire_upkeep_token_copies(a); // Progenitor Mimic
+                                                  // "if [this] is in the command zone" (Oloro): its owner's cards there.
                 for c in self.command.clone() {
                     if self.obj(c).owner != a || self.obj(c).zone != Zone::Command {
                         continue;

@@ -1764,6 +1764,9 @@ pub enum Effect {
     /// You gain life and draw cards equal to the source's power, its last known power if it left
     /// the battlefield (Lifeblood Hydra: "When this creature dies, ...").
     GainLifeAndDrawSourcePower,
+    /// Draw cards equal to the source's power as this resolves, its last known power if it left
+    /// the battlefield (Prime Speaker Zegana).
+    DrawSourcePower,
     /// You gain 1 life for each spell you've cast this turn (Aetherflux Reservoir).
     GainLifePerSpellCastThisTurn,
     /// You gain half X life and draw half X cards, each rounded down, X the source spell's X (Hydroid
@@ -2184,6 +2187,10 @@ pub enum Effect {
     /// "If it's not a token, create a token that's a copy of it, except it's an artifact in
     /// addition to its other types." (Vaultborn Tyrant's dies trigger)
     TokenCopyOfSourceArtifactIfNontoken,
+    /// Progenitor Mimic's granted trigger (`StackKind::UpkeepTokenCopy`): "if this creature isn't
+    /// a token, create a token that's a copy of this creature" (the token keeps the trigger,
+    /// CR 707.9b).
+    UpkeepTokenCopyOfSource,
     /// Each player who controls an artifact or enchantment creates a token of definition `def`
     /// (Fade from History: a 2/2 green Bear), active player first.
     EachPlayerWithArtifactOrEnchantmentCreatesToken {

@@ -10,6 +10,26 @@ result - value estimate (standardised), with a KL leash to --init that decays ov
 Every iteration's weights are kept (checkpoints/play/<name>/iter_N.pt); state.pt holds everything
 needed to resume, written atomically. Every --eval-every iterations: greedy play against the
 rules-based and smart players on unseen decks (lines 512-1023), into results/ppo_play_<name>.json.
+
+--overlap-update (off by default; on the farm, add it to the job file's "cmd"): iteration N + 1's games play, in
+a thread, while iteration N's update runs, so an iteration costs about max(play, update) instead of their sum.
+- Weights: bolt.play_ppo.WeightBoard. The update publishes a cloned state dict as version N (= iterations
+  applied) when it finishes, swapped in under a lock; run_parallel(net_source=board.latest) reads the newest
+  copy each time it starts a chunk and pickles it into that worker, so no worker sees half-updated weights.
+- Samples: each decision keeps the log-probability its own network gave the move when it played (as always)
+  and, in arrays["version"], that network's version. Iteration N + 1's update starts from version N on games
+  played by version N - 1 (chunks started before N was published) or N: staleness 0 or 1, never more.
+- Loss: the ratio and its clipping use the stored log-probabilities (no "old" log-probability is ever
+  recomputed, flag on or off). ratio_dev and the new kl_behav (k3 KL from the behaviour policy) measure
+  against them; each row also gets staleness (mean, max), ratio_dev per staleness, the versions that played,
+  and wait_s / iter_s, appended after the usual keys ("play_s" is then the overlapped games' own time).
+- No overlap before an evaluation (it plays on the same workers) or after the last iteration. A past checkpoint
+  joins the league one iteration later than without the flag (the games ahead started before it existed).
+- Resume: nothing new is saved; state.pt is still written once an update finishes, so it holds exactly the
+  iterations whose update finished. Games playing ahead when the run stops (SIGTERM, crash, an error) are
+  dropped, never saved; their workers are stopped. The resumed run plays that iteration again, from its own
+  seeds and deck draws, on the saved weights (version = the saved iteration, staleness 0), then overlaps
+  again. No iteration is lost or counted twice. Checkpoints load the same with the flag on or off.
 """
 
 import argparse
@@ -32,7 +52,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from bolt.backup import upload_quietly  # noqa: E402
 from bolt.play_data import concat, finite_rows, within  # noqa: E402
 from bolt.play_net import load_into, pad_optimizer  # noqa: E402
-from bolt.play_ppo import gae, league, ppo_step  # noqa: E402
+from bolt.play_ppo import WeightBoard, gae, league, ppo_step  # noqa: E402
 from bolt.play_runner import Stopped, run_parallel  # noqa: E402
 
 # One deck per line (card numbers of BOLT_PLAY_SET): lines 0-511 train, 512-1023 evaluate. In Commander
@@ -169,6 +189,32 @@ def by_kind_row(kinds: dict) -> dict:
             for k, b in sorted(kinds.items(), key=lambda kv: -kv[1][0])}  # fmt: skip
 
 
+class Background:
+    """fn() in a daemon thread (--overlap-update's games playing ahead). result() waits for it and returns its value,
+    or raises what it raised (Stopped too)."""
+
+    def __init__(self, fn):
+        self._out = None
+        self._thread = threading.Thread(target=self._run, args=(fn,), daemon=True)
+        self._thread.start()
+
+    def _run(self, fn):
+        try:
+            self._out = (True, fn())
+        except BaseException as e:  # noqa: BLE001 - handed to result()
+            self._out = (False, e)
+
+    def join(self, timeout=None) -> None:
+        self._thread.join(timeout)
+
+    def result(self):
+        self._thread.join()
+        ok, value = self._out
+        if not ok:
+            raise value
+        return value
+
+
 def snapshot(net, opt, state):
     return {
         "model": net.state_dict(),
@@ -250,6 +296,12 @@ def parser() -> argparse.ArgumentParser:
         help="drop positions with more objects than this from the update, whole (0 keeps all)",
     )
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument(
+        "--overlap-update",
+        action="store_true",
+        help="play the next iteration's games while this one's update runs, on the newest published weights (one "
+        "version stale at most; the ratio uses the stored behaviour log-probabilities). Off: unchanged",
+    )
     ap.add_argument(
         "--self-play",
         action="store_true",
@@ -340,34 +392,31 @@ def main():
         print(json.dumps({"eval": 0, **e}), flush=True)
         write_results()
 
-    while state["iter"] < a.iters:
-        if stopping():  # a SIGTERM between iterations: the finished one is saved before anything else starts
-            return stop_now()
-        it = state["iter"] + 1
-        t0 = time.time()
+    def play(it, past, net_source=None, stop=stopping):
+        """Iteration it's games against the league of `past`: (arrays with advantages, per-label scores, error and
+        timeout counts, decisions dropped with error games, move-capped games, seconds). With `net_source`
+        (--overlap-update) every chunk plays with the newest published weights instead of `net`, and the arrays
+        carry each decision's weight version. Raises Stopped when `stop` says so."""
+        t = time.time()
         rng = random.Random(it)
-        kl_coef = a.kl + (a.kl_final - a.kl) * min(1.0, (it - 1) / max(1, a.kl_iters))
-        net.eval()
         parts, won, ends = [], {}, {"error": 0, "timeout": 0}
         dropped_error = 0  # decisions of games an engine error ended, dropped before GAE (run_games)
         loops = 0  # games ended by the per-turn move cap (run_games' TURN_MOVES), counted in timeouts too
-        for k, (seats, n) in enumerate(league(a.games, state["past"], self_only=a.self_play)):
+        for k, (seats, n) in enumerate(league(a.games, past, self_only=a.self_play)):
             jobs, pairs = [], []
             for i in range(n):
                 d1, d2 = rng.sample(range(len(decks)), 2)
                 jobs.append((decks[d1], decks[d2], 20_000_000 + it * 10_000 + k * 1_000 + i, i % 2))
                 pairs.append((d1, d2))
-            opp = load_net(ck / rng.choice(state["past"])) if "opp" in seats else None
+            opp = load_net(ck / rng.choice(past)) if "opp" in seats else None
             record = tuple(i for i, s in enumerate(seats) if s == "net")
             # Commander games vary a lot in length: small chunks (4 a worker) keep every worker busy to the end
             chunk = max(1, -(-len(jobs) // (4 * a.workers))) if COMMANDER else 20
             smart = (1, 2, a.smart_ms) if a.smart_ms else (1, 2)
-            try:
-                r = run_parallel(net, jobs, workers=a.workers, chunk=chunk, seats=seats, sample=True,
-                                 seed=it * 100 + k, smart=smart, record=record, opp_net=opp, compact=True,
-                                 stop=stopping)  # fmt: skip
-            except Stopped:  # SIGTERM mid-play: this iteration is dropped, the last finished one saved
-                return stop_now()
+            source = {} if net_source is None else {"net_source": net_source}
+            r = run_parallel(net if net_source is None else None, jobs, workers=a.workers, chunk=chunk, seats=seats,
+                             sample=True, seed=it * 100 + k, smart=smart, record=record, opp_net=opp, compact=True,
+                             stop=stop, **source)  # fmt: skip
             game_log.write(it, "opp" if "opp" in seats else "self", pairs, jobs, seats, r["results"])
             part = r["arrays"]
             part["adv"], part["ret"] = gae(part, lam=a.lam)  # per matchup: game numbers restart per call
@@ -385,129 +434,198 @@ def main():
                     dropped_error += x.get("dropped_steps", 0)
                 loops += bool(x.get("loop"))
             beat["t"] = time.time()
-        arr = concat(parts)
-        n_all = len(arr["action"])
-        # Positions over --max-objects are dropped whole, never truncated (2026-11-27: Scute Swarm boards of
-        # 213-559 permanents made the update grow 185 -> 344 s). Advantages were computed per game beforehand.
-        keep = within(arr, a.max_objects)
-        dropped_big = n_all - len(keep)
-        # Rows with anything non-finite are dropped too (2026-11-27: a non-finite loss ended iteration 30)
-        finite = finite_rows(arr)
-        dropped_nan = int((~finite[keep]).sum())
-        if dropped_nan:
-            bad = keep[~finite[keep]]
-            kinds_bad = collections.Counter(pending_kind(arr["globals"][i]) for i in bad)
-            print(f"NAN: {dropped_nan} decisions with non-finite inputs dropped; kinds {dict(kinds_bad)}, results "
-                  f"{dict(collections.Counter(int(arr['z'][i]) for i in bad))}", flush=True)  # fmt: skip
-            keep = keep[finite[keep]]
-        n = len(keep)
-        adv = arr["adv"]
-        if n > 1:
-            adv = (adv - adv[keep].mean()) / (adv[keep].std() + 1e-6)
-        adv = torch.as_tensor(adv)
-        ret = torch.as_tensor(arr["ret"])
-        t1 = time.time()
-        net.train()
-        sums, steps = (
-            {
-                "loss": 0.0,
-                "clipped": 0.0,
-                "kl": 0.0,
-                "value_mse": 0.0,
-                "entropy": 0.0,
-                "ratio_dev": 0.0,
-                "value_mse_z": 0.0,
-                "entropy_norm": 0.0,
-                "log_legal": 0.0,
-            },
-            0,
-        )
-        kinds: dict = {}  # pending kind -> summed [decisions, entropy, normalized entropy, |ratio - 1|]
-        prng = np.random.default_rng(it)
-        skipped = 0
-        nan_dir = ROOT / "results"
+        return concat(parts), won, ends, dropped_error, loops, time.time() - t
 
-        def dump_bad(rows, x, parts, it=it, arr=arr):
-            """A group whose loss wasn't finite: saved for a look, then left out of the step."""
-            path = ROOT / "results" / f"nan_{a.name}_{it}_{int(rows[0])}.pt"
-            torch.save({"rows": np.asarray(rows), "x": x, **parts,
-                        "z": arr["z"][rows], "kinds": [pending_kind(arr["globals"][i]) for i in rows]}, path)  # fmt: skip
-            print(f"NAN: a group of {len(rows)} decisions had a non-finite loss; skipped, saved to {path}", flush=True)
+    # --overlap-update: iteration it + 1's games play (in a thread, its workers on the newest weights `board` has)
+    # while iteration it's update runs. A decision's samples carry the version (= iteration) of the weights that
+    # played it; the update's ratio uses the log-probability stored when it was played, never one recomputed.
+    board = WeightBoard() if a.overlap_update else None
+    abort = threading.Event()  # set when this loop ends, for whatever reason: the play thread stops its workers
+    ahead = None  # (iteration, Background) of the games playing ahead
+    last_line = time.time()
 
-        for _ in range(a.epochs):
-            perm = keep[prng.permutation(n)]
-            for s in range(0, n - a.batch + 1, a.batch):
-                if stopping():
-                    return stop_now()
-                idx = np.sort(perm[s : s + a.batch])
-                st = ppo_step(
-                    net,
-                    ref,
-                    opt,
-                    arr,
-                    idx,
-                    adv[idx],
-                    a.clip,
-                    kl_coef,
-                    a.value_coef,
-                    ret=ret[idx],
-                    on_bad=dump_bad,
-                    ent_coef=a.ent_coef,
-                )
-                skipped += st["bad_groups"] + st["bad_grad"]
-                if skipped > 3:
-                    raise FloatingPointError(f"iteration {it}: {skipped} groups or steps non-finite; see {nan_dir}")
-                for key in sums:
-                    sums[key] += st[key]
-                for kind, b in st["by_kind"].items():
-                    kinds[kind] = [x + y for x, y in zip(kinds.get(kind, [0, 0.0, 0.0, 0.0]), b, strict=True)]
-                steps += 1
-                beat["t"] = time.time()
-        state["iter"] = it
-        torch.save({"config": net.config, "model": net.state_dict()}, ck / f"iter_{it}.pt")
-        upload_quietly(ck / f"iter_{it}.pt")
-        if it % a.past_every == 0:
-            state["past"].append(f"iter_{it}.pt")
-            if job:
-                job._put(f"{job.prefix}/past/iter_{it}.pt", (ck / f"iter_{it}.pt").read_bytes())
-        row = {"iter": it, "games": a.games, "decisions": n, "dropped_big": dropped_big, "dropped_nan": dropped_nan,
-               "dropped_error": dropped_error,
-               "loops": loops,
-               "skipped_nan": skipped, "kl_coef": round(kl_coef, 4), "errors": ends["error"],
-               "timeouts": ends["timeout"],
-               **{f"won_{k}": round(float(np.mean(v)), 3) for k, v in won.items()},
-               **{k: round(v / max(1, steps), 4) for k, v in sums.items()},
-               "by_kind": by_kind_row(kinds),
-               "play_s": round(t1 - t0), "update_s": round(time.time() - t1), "time": time.strftime("%H:%M:%S")}  # fmt: skip
-        state["history"].append(row)
-        # Saved before its line is printed, so a printed iteration is a saved one (2026-11-27: a SIGTERM 4 s
-        # after iteration 8's line resumed the farm at iteration 7).
-        save_atomic(snapshot(net, opt, state), ck / "state.pt")
-        write_results()
-        if job and job.due():
-            job.save(snapshot(net, opt, state), step=it)
-        print(json.dumps(row), flush=True)
-        if stopping():
-            return stop_now()
-        if it % a.eval_every == 0:
-            try:
-                e = evaluate(net, a.eval_pairs, a.workers, a.eval_smart_ms, stop=stopping, log=(game_log, it))
-            except Stopped:
+    def stop_ahead() -> bool:
+        return stopping() or abort.is_set()
+
+    try:
+        while state["iter"] < a.iters:
+            if stopping():  # a SIGTERM between iterations: the finished one is saved before anything else starts
                 return stop_now()
-            state["evals"].append({"iter": it, **e})
-            score = (e["rules"] + e["smart"]) / 2
-            if state["best"] is None or score > state["best"]["score"]:
-                state["best"] = {"iter": it, "score": score}
-                torch.save({"config": net.config, "model": net.state_dict()}, ck / "best.pt")
-                upload_quietly(ck / "best.pt")
-            print(json.dumps({"eval": it, **e, "best_iter": state["best"]["iter"]}), flush=True)
-            beat["t"] = time.time()
-            save_atomic(snapshot(net, opt, state), ck / "state.pt")  # with its eval
+            it = state["iter"] + 1
+            t0 = time.time()
+            kl_coef = a.kl + (a.kl_final - a.kl) * min(1.0, (it - 1) / max(1, a.kl_iters))
+            if board is None:
+                net.eval()
+                try:
+                    arr, won, ends, dropped_error, loops, _ = play(it, state["past"])
+                except Stopped:  # SIGTERM mid-play: this iteration is dropped, the last finished one saved
+                    return stop_now()
+            else:
+                try:
+                    if ahead is not None and ahead[0] == it:
+                        arr, won, ends, dropped_error, loops, play_s = ahead[1].result()
+                    else:  # the first iteration, one after an evaluation, or after a resume: nothing played ahead
+                        if board.version != state["iter"]:
+                            board.publish(state["iter"], net)
+                        arr, won, ends, dropped_error, loops, play_s = play(it, list(state["past"]), board.latest,
+                                                                            stop_ahead)  # fmt: skip
+                except Stopped:  # the games in flight are dropped; the last finished iteration is saved
+                    return stop_now()
+                ahead = None
+                # The next iteration's games start now, on the weights this update is about to change, except before an
+                # evaluation (which plays on the same workers) and after the last iteration
+                if it < a.iters and it % a.eval_every != 0:
+                    past = list(state["past"])
+                    ahead = (it + 1, Background(lambda n=it + 1, p=past: play(n, p, board.latest, stop_ahead)))
+            n_all = len(arr["action"])
+            # Positions over --max-objects are dropped whole, never truncated (2026-11-27: Scute Swarm boards of
+            # 213-559 permanents made the update grow 185 -> 344 s). Advantages were computed per game beforehand.
+            keep = within(arr, a.max_objects)
+            dropped_big = n_all - len(keep)
+            # Rows with anything non-finite are dropped too (2026-11-27: a non-finite loss ended iteration 30)
+            finite = finite_rows(arr)
+            dropped_nan = int((~finite[keep]).sum())
+            if dropped_nan:
+                bad = keep[~finite[keep]]
+                kinds_bad = collections.Counter(pending_kind(arr["globals"][i]) for i in bad)
+                print(f"NAN: {dropped_nan} decisions with non-finite inputs dropped; kinds {dict(kinds_bad)}, results "
+                      f"{dict(collections.Counter(int(arr['z'][i]) for i in bad))}", flush=True)  # fmt: skip
+                keep = keep[finite[keep]]
+            n = len(keep)
+            adv = arr["adv"]
+            if n > 1:
+                adv = (adv - adv[keep].mean()) / (adv[keep].std() + 1e-6)
+            adv = torch.as_tensor(adv)
+            ret = torch.as_tensor(arr["ret"])
+            t1 = time.time()
+            net.train()
+            sums, steps = (
+                {
+                    "loss": 0.0,
+                    "clipped": 0.0,
+                    "kl": 0.0,
+                    "value_mse": 0.0,
+                    "entropy": 0.0,
+                    "ratio_dev": 0.0,
+                    "value_mse_z": 0.0,
+                    "entropy_norm": 0.0,
+                    "log_legal": 0.0,
+                },
+                0,
+            )
+            kinds: dict = {}  # pending kind -> summed [decisions, entropy, normalized entropy, |ratio - 1|]
+            stale = {"staleness": 0.0, "staleness_max": 0, "kl_behav": 0.0, "by_stale": {}}  # --overlap-update
+            prng = np.random.default_rng(it)
+            skipped = 0
+            nan_dir = ROOT / "results"
+
+            def dump_bad(rows, x, parts, it=it, arr=arr):
+                """A group whose loss wasn't finite: saved for a look, then left out of the step."""
+                path = ROOT / "results" / f"nan_{a.name}_{it}_{int(rows[0])}.pt"
+                torch.save({"rows": np.asarray(rows), "x": x, **parts,
+                            "z": arr["z"][rows], "kinds": [pending_kind(arr["globals"][i]) for i in rows]}, path)  # fmt: skip
+                print(
+                    f"NAN: a group of {len(rows)} decisions had a non-finite loss; skipped, saved to {path}", flush=True
+                )
+
+            for _ in range(a.epochs):
+                perm = keep[prng.permutation(n)]
+                for s in range(0, n - a.batch + 1, a.batch):
+                    if stopping():
+                        return stop_now()
+                    idx = np.sort(perm[s : s + a.batch])
+                    st = ppo_step(
+                        net,
+                        ref,
+                        opt,
+                        arr,
+                        idx,
+                        adv[idx],
+                        a.clip,
+                        kl_coef,
+                        a.value_coef,
+                        ret=ret[idx],
+                        on_bad=dump_bad,
+                        ent_coef=a.ent_coef,
+                        **({} if board is None else {"version": it - 1}),
+                    )
+                    skipped += st["bad_groups"] + st["bad_grad"]
+                    if skipped > 3:
+                        raise FloatingPointError(f"iteration {it}: {skipped} groups or steps non-finite; see {nan_dir}")
+                    for key in sums:
+                        sums[key] += st[key]
+                    for kind, b in st["by_kind"].items():
+                        kinds[kind] = [x + y for x, y in zip(kinds.get(kind, [0, 0.0, 0.0, 0.0]), b, strict=True)]
+                    if board is not None:
+                        stale["staleness"] += st["staleness"]
+                        stale["kl_behav"] += st["kl_behav"]
+                        stale["staleness_max"] = max(stale["staleness_max"], st["staleness_max"])
+                        for b_, (c, d) in st["by_stale"].items():
+                            e = stale["by_stale"].setdefault(b_, [0, 0.0])
+                            e[0], e[1] = e[0] + c, e[1] + d
+                    steps += 1
+                    beat["t"] = time.time()
+            if board is not None:  # the games playing ahead pick these up for every chunk they start from now on
+                board.publish(it, net)
+            state["iter"] = it
+            torch.save({"config": net.config, "model": net.state_dict()}, ck / f"iter_{it}.pt")
+            upload_quietly(ck / f"iter_{it}.pt")
+            if it % a.past_every == 0:
+                state["past"].append(f"iter_{it}.pt")
+                if job:
+                    job._put(f"{job.prefix}/past/iter_{it}.pt", (ck / f"iter_{it}.pt").read_bytes())
+            row = {"iter": it, "games": a.games, "decisions": n, "dropped_big": dropped_big, "dropped_nan": dropped_nan,
+                   "dropped_error": dropped_error,
+                   "loops": loops,
+                   "skipped_nan": skipped, "kl_coef": round(kl_coef, 4), "errors": ends["error"],
+                   "timeouts": ends["timeout"],
+                   **{f"won_{k}": round(float(np.mean(v)), 3) for k, v in won.items()},
+                   **{k: round(v / max(1, steps), 4) for k, v in sums.items()},
+                   "by_kind": by_kind_row(kinds),
+                   "play_s": round(t1 - t0), "update_s": round(time.time() - t1), "time": time.strftime("%H:%M:%S")}  # fmt: skip
+            if board is not None:  # its own play time (overlapped), not the wait; the rest appended, keys unchanged
+                versions = collections.Counter(arr["version"][keep].tolist())
+                row["play_s"] = round(play_s)
+                row.update({"overlap": True, "wait_s": round(t1 - t0), "iter_s": round(time.time() - last_line),
+                            "staleness": round(stale["staleness"] / max(1, steps), 4),
+                            "staleness_max": stale["staleness_max"], "kl_behav": round(stale["kl_behav"] / max(1, steps), 5),
+                            "ratio_dev_by_staleness": {str(b_): round(d / c, 4) for b_, (c, d) in
+                                                       sorted(stale["by_stale"].items())},
+                            "versions": {str(v): c for v, c in sorted(versions.items())}})  # fmt: skip
+                last_line = time.time()
+            state["history"].append(row)
+            # Saved before its line is printed, so a printed iteration is a saved one (2026-11-27: a SIGTERM 4 s
+            # after iteration 8's line resumed the farm at iteration 7).
+            save_atomic(snapshot(net, opt, state), ck / "state.pt")
             write_results()
             if job and job.due():
                 job.save(snapshot(net, opt, state), step=it)
-    if job:
-        job.save(snapshot(net, opt, state), step=state["iter"], done=True)
+            print(json.dumps(row), flush=True)
+            if stopping():
+                return stop_now()
+            if it % a.eval_every == 0:
+                try:
+                    e = evaluate(net, a.eval_pairs, a.workers, a.eval_smart_ms, stop=stopping, log=(game_log, it))
+                except Stopped:
+                    return stop_now()
+                state["evals"].append({"iter": it, **e})
+                score = (e["rules"] + e["smart"]) / 2
+                if state["best"] is None or score > state["best"]["score"]:
+                    state["best"] = {"iter": it, "score": score}
+                    torch.save({"config": net.config, "model": net.state_dict()}, ck / "best.pt")
+                    upload_quietly(ck / "best.pt")
+                print(json.dumps({"eval": it, **e, "best_iter": state["best"]["iter"]}), flush=True)
+                beat["t"] = time.time()
+                save_atomic(snapshot(net, opt, state), ck / "state.pt")  # with its eval
+                write_results()
+                if job and job.due():
+                    job.save(snapshot(net, opt, state), step=it)
+        if job:
+            job.save(snapshot(net, opt, state), step=state["iter"], done=True)
+    finally:
+        abort.set()  # games still playing ahead (a stop, an error) stop and their workers are killed
+        if ahead is not None:
+            ahead[1].join(60)
 
 
 if __name__ == "__main__":

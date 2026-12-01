@@ -439,3 +439,425 @@ fn kozileks_command_is_offered_when_some_affordable_x_can_target() {
     act(&mut g, Action::Amount(1));
     assert!(g.legal_actions().contains(&Action::Target(Target::Object(lions))));
 }
+
+// ---- Exotic Orchard, Fellwar Stone, Reflecting Pool: "could produce" (CR 106.7) ----
+//
+// Live game g_1c69e712ff78 (2026-11-30), turn 8: Adam (Xenagos) had Stomping Ground, Mountain and
+// Exotic Orchard untapped against Shadowblood Ridge, Gruul Turf and Deserted Temple, all tapped,
+// and Kodama's Reach in hand wasn't castable. The Orchard only read each land's fixed `mana`, so
+// the karoo and the {1}: B/R land showed it no colors.
+
+/// Player 0's Main 1 in a Commander game with only the lands named, each untapped for player 0
+/// and tapped for player 1 (CR 106.7: tapped lands still count).
+fn lands_table(mine: &[&str], theirs: &[&str]) -> Game {
+    let filler = vec![cid("Plains"); 99];
+    let mut g = Game::new_commander(
+        set("CMD").unwrap().defs.clone(),
+        [&filler, &filler],
+        [cid("Bello, Bard of the Brambles"), cid("Ms. Bumbleflower")],
+        7,
+        0,
+    );
+    g.auto_pass = false;
+    g.start_turn(8, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    for name in mine {
+        put(&mut g, 0, name);
+    }
+    for name in theirs {
+        let l = put(&mut g, 1, name);
+        g.objects[l.0 as usize].tapped = true;
+    }
+    g
+}
+
+/// The colors (and {C}) player 0's `src` can make, from its mana sources.
+fn makes(g: &Game, src: ObjId) -> ([bool; 5], bool) {
+    let mut colors = [false; 5];
+    let mut c = false;
+    for (id, m) in g.mana_sources(0) {
+        if id == src {
+            for (x, has) in colors.iter_mut().zip(m.colors) {
+                *x |= has;
+            }
+            c |= m.colorless;
+        }
+    }
+    (colors, c)
+}
+
+fn find(g: &Game, p: usize, name: &str) -> ObjId {
+    g.permanents(p)
+        .find(|&x| g.def_of(x).name == name)
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+const W: usize = 0;
+const U: usize = 1;
+const B: usize = 2;
+const R: usize = 3;
+const G: usize = 4;
+
+#[test]
+fn orchard_sees_the_karoo_and_the_paid_land_kodamas_reach_is_castable() {
+    let mut g = lands_table(
+        &["Stomping Ground", "Mountain", "Exotic Orchard"],
+        &["Shadowblood Ridge", "Gruul Turf", "Deserted Temple"],
+    );
+    let reach = hand(&mut g, 0, "Kodama's Reach");
+    let empath = hand(&mut g, 0, "Fierce Empath");
+    let orchard = find(&g, 0, "Exotic Orchard");
+    let (colors, c) = makes(&g, orchard);
+    assert!(
+        colors[R] && colors[G] && colors[B],
+        "R/G from Gruul Turf, B/R from Shadowblood Ridge: {colors:?}"
+    );
+    assert!(!colors[W] && !colors[U]);
+    assert!(!c, "Exotic Orchard makes colors only");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(reach)), "Kodama's Reach: {legal:?}");
+    assert!(legal.contains(&Action::Cast(empath)), "Fierce Empath: {legal:?}");
+}
+
+#[test]
+fn orchard_sees_a_karoo_only_opponent() {
+    let g = lands_table(&["Exotic Orchard"], &["Gruul Turf"]);
+    let (colors, _) = makes(&g, find(&g, 0, "Exotic Orchard"));
+    assert_eq!(colors, [false, false, false, true, true]);
+}
+
+#[test]
+fn orchard_sees_a_paid_mana_only_opponent() {
+    let g = lands_table(&["Exotic Orchard"], &["Shadowblood Ridge"]);
+    let (colors, _) = makes(&g, find(&g, 0, "Exotic Orchard"));
+    assert_eq!(colors, [false, false, true, true, false]);
+}
+
+#[test]
+fn fellwar_stone_sees_a_karoo_too() {
+    let g = lands_table(&["Fellwar Stone"], &["Gruul Turf"]);
+    let (colors, _) = makes(&g, find(&g, 0, "Fellwar Stone"));
+    assert_eq!(colors, [false, false, false, true, true]);
+}
+
+#[test]
+fn orchard_makes_nothing_against_colorless_lands() {
+    let mut g = lands_table(&["Exotic Orchard"], &["Deserted Temple"]);
+    let orchard = find(&g, 0, "Exotic Orchard");
+    assert!(
+        !g.mana_sources(0).iter().any(|&(id, _)| id == orchard),
+        "colorless doesn't count for \"any color\""
+    );
+    let reach = hand(&mut g, 0, "Kodama's Reach");
+    assert!(!g.legal_actions().contains(&Action::Cast(reach)));
+}
+
+#[test]
+fn reflecting_pool_sees_your_karoo_and_paid_land() {
+    let g = lands_table(&["Reflecting Pool", "Gruul Turf", "Shadowblood Ridge"], &[]);
+    let (colors, _) = makes(&g, find(&g, 0, "Reflecting Pool"));
+    assert_eq!(colors, [false, false, true, true, true]);
+}
+
+#[test]
+fn reflecting_pool_makes_colorless_from_a_colorless_land() {
+    let g = lands_table(&["Reflecting Pool", "Deserted Temple"], &[]);
+    let (colors, c) = makes(&g, find(&g, 0, "Reflecting Pool"));
+    assert_eq!(colors, [false; 5]);
+    assert!(c, "Reflecting Pool makes any type, {{C}} included");
+}
+
+#[test]
+fn two_orchards_dont_feed_each_other() {
+    // Each looks at the other's lands: with nothing else there, neither makes mana.
+    let g = lands_table(&["Exotic Orchard"], &["Exotic Orchard"]);
+    let orchard = find(&g, 0, "Exotic Orchard");
+    assert!(!g.mana_sources(0).iter().any(|&(id, _)| id == orchard));
+}
+
+#[test]
+fn orchard_sees_through_an_opponents_reflecting_pool() {
+    let g = lands_table(&["Exotic Orchard"], &["Reflecting Pool", "Gruul Turf"]);
+    let (colors, _) = makes(&g, find(&g, 0, "Exotic Orchard"));
+    assert_eq!(colors, [false, false, false, true, true]);
+}
+
+// Liliana, Defiant Necromancer's −X ("return target nonlegendary creature card with mana value X"):
+// offered only if some X up to her loyalty has a target, and `ChooseLoyaltyX` offers exactly those
+// X (the farm's softlock: an X with no target left no legal action).
+
+/// Liliana, Defiant Necromancer for player 0 with 3 loyalty.
+fn liliana_with_3(g: &mut Game) -> ObjId {
+    let l = put(g, 0, "Liliana, Heretical Healer // Liliana, Defiant Necromancer");
+    g.objects[l.0 as usize].transformed = true;
+    g.objects[l.0 as usize].loyalty = 3;
+    l
+}
+
+const LILIANA_MINUS_X: usize = 1;
+
+#[test]
+fn liliana_minus_x_offers_only_an_x_with_a_target_she_can_pay() {
+    let mut g = table();
+    let l = liliana_with_3(&mut g);
+    let elder = g.add_card(0, cid("Sakura-Tribe Elder"), Zone::Graveyard); // mana value 2
+    g.add_card(0, cid("Serra Angel"), Zone::Graveyard); // 5: more than her loyalty
+    let giada = g.add_card(0, cid("Giada, Font of Hope"), Zone::Graveyard); // 2, but legendary
+    assert!(g.legal_actions().contains(&Action::Loyalty(l, LILIANA_MINUS_X)));
+    act(&mut g, Action::Loyalty(l, LILIANA_MINUS_X));
+    let answers = g.legal_actions();
+    assert_eq!(answers, vec![Action::Amount(2)]);
+    for &a in &answers {
+        let mut h = g.clone();
+        act(&mut h, a);
+        assert!(!h.legal_actions().is_empty(), "a legal action after {a:?}");
+    }
+    act(&mut g, Action::Amount(2));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(Target::Object(elder))));
+    assert!(
+        !legal.contains(&Action::Target(Target::Object(giada))),
+        "legendary"
+    );
+    act(&mut g, Action::Target(Target::Object(elder)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(elder).zone, Zone::Battlefield);
+    assert_eq!(g.obj(l).loyalty, 1);
+}
+
+#[test]
+fn liliana_minus_x_isnt_offered_with_no_usable_x() {
+    let mut g = table();
+    let l = liliana_with_3(&mut g);
+    g.add_card(0, cid("Serra Angel"), Zone::Graveyard); // mana value 5 > 3 loyalty
+    assert!(!g.legal_actions().contains(&Action::Loyalty(l, LILIANA_MINUS_X)));
+}
+
+#[test]
+fn liliana_minus_x_doesnt_target_a_legendary_creature_card() {
+    let mut g = table();
+    let l = liliana_with_3(&mut g);
+    g.add_card(0, cid("Giada, Font of Hope"), Zone::Graveyard); // mana value 2, legendary
+    assert!(!g.legal_actions().contains(&Action::Loyalty(l, LILIANA_MINUS_X)));
+}
+
+// Chulane's deck: Prime Speaker Zegana (an enters-with replacement counting the greatest power among
+// your other creatures, `Effect::DrawSourcePower`) and Progenitor Mimic (a copy exception that
+// grants an upkeep trigger, `Object::upkeep_copy_token`, kept by copies of it: CR 707.9b).
+
+#[test]
+fn zegana_and_mimic_are_supported() {
+    let s = set("CMD").unwrap();
+    for name in ["Prime Speaker Zegana", "Progenitor Mimic"] {
+        assert!(s.supported[cid(name)], "{name}");
+    }
+}
+
+/// Casts `card` and passes priority until a decision or target is asked, or the stack is empty.
+fn cast_until_asked(g: &mut Game, card: ObjId) {
+    act(g, Action::Cast(card));
+    while !g.items.is_empty() && !matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Passes priority until the stack holds `source`'s enters trigger.
+fn pass_until_trigger_of(g: &mut Game, source: ObjId) {
+    while !g
+        .items
+        .iter()
+        .any(|i| i.source == source && matches!(i.kind, bolt_core::StackKind::Trigger(_)))
+    {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn zegana_enters_with_the_greatest_power_among_your_other_creatures_and_draws_that_many_plus_one() {
+    let mut g = table();
+    put(&mut g, 0, "Savannah Lions"); // 2
+    put(&mut g, 0, "Shivan Dragon"); // 5: the greatest among yours
+    put(&mut g, 1, "Colossal Dreadmaw"); // 6, but an opponent's
+    let z = hand(&mut g, 0, "Prime Speaker Zegana");
+    let hand0 = g.players[0].hand.len() - 1;
+    play(&mut g, z, false, &[], &[]);
+    assert_eq!(g.obj(z).zone, Zone::Battlefield);
+    assert_eq!(g.obj(z).counters, 5, "X = 5, the Dragon's power");
+    assert_eq!((g.power(z), g.toughness(z)), (6, 6));
+    assert_eq!(
+        g.players[0].hand.len(),
+        hand0 + 6,
+        "drew cards equal to its power"
+    );
+}
+
+#[test]
+fn zegana_with_no_other_creatures_enters_as_a_1_1_and_draws_one() {
+    let mut g = table();
+    put(&mut g, 1, "Shivan Dragon"); // an opponent's doesn't count
+    let z = hand(&mut g, 0, "Prime Speaker Zegana");
+    let hand0 = g.players[0].hand.len() - 1;
+    play(&mut g, z, false, &[], &[]);
+    assert_eq!(g.obj(z).counters, 0);
+    assert_eq!(g.power(z), 1);
+    assert_eq!(g.players[0].hand.len(), hand0 + 1);
+}
+
+#[test]
+fn zegana_draws_its_power_as_the_trigger_resolves() {
+    // Pumped in response: the power counts on resolution, not as it triggered.
+    let mut g = table();
+    put(&mut g, 0, "Savannah Lions"); // Zegana enters 3/3
+    let z = hand(&mut g, 0, "Prime Speaker Zegana");
+    let growth = hand(&mut g, 0, "Giant Growth");
+    let hand0 = g.players[0].hand.len() - 2;
+    act(&mut g, Action::Cast(z));
+    pass_until_trigger_of(&mut g, z);
+    assert_eq!(g.power(z), 3);
+    play(&mut g, growth, false, &[obj(z)], &[]);
+    assert_eq!(g.players[0].hand.len(), hand0 + 6, "3 + 3 from Giant Growth");
+}
+
+#[test]
+fn zegana_gone_before_its_trigger_resolves_draws_its_last_known_power() {
+    let mut g = table();
+    let z = hand(&mut g, 0, "Prime Speaker Zegana"); // a 1/1: nothing else
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let hand0 = g.players[0].hand.len() - 2;
+    act(&mut g, Action::Cast(z));
+    pass_until_trigger_of(&mut g, z);
+    play(&mut g, bolt, false, &[obj(z)], &[]);
+    assert_eq!(g.obj(z).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), hand0 + 1, "its last known power, 1");
+}
+
+#[test]
+fn progenitor_mimic_asks_what_to_copy_and_any_creature_may_be_copied() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Progenitor Mimic");
+    cast_until_asked(&mut g, m);
+    assert!(matches!(
+        g.decision,
+        Some(bolt_core::Decision::EnterAsCopy { card }) if card == m
+    ));
+    let legal = g.legal_actions();
+    for a in [Action::Pick(lions), Action::Pick(bears), Action::No] {
+        assert!(legal.contains(&a), "{a:?} in {legal:?}");
+    }
+    resolve_all(&mut g, &[Action::Pick(bears)]);
+    assert_eq!(g.obj(m).zone, Zone::Battlefield);
+    assert_eq!(g.obj(m).controller, 0);
+    assert_eq!(g.def_of(m).name, "Grizzly Bears");
+    assert_eq!(g.obj(m).upkeep_copy_token, Some(g.obj(m).zcc));
+    assert!(!g.is_token(m));
+}
+
+#[test]
+fn progenitor_mimic_declined_or_with_nothing_to_copy_enters_as_a_0_0() {
+    let mut g = table();
+    put(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Progenitor Mimic");
+    play(&mut g, m, false, &[], &[Action::No]);
+    assert_eq!(g.obj(m).zone, Zone::Graveyard, "a 0/0 dies");
+
+    let mut g = table();
+    let m = hand(&mut g, 0, "Progenitor Mimic");
+    play(&mut g, m, false, &[], &[]); // nothing to copy: not asked
+    assert_eq!(g.obj(m).zone, Zone::Graveyard);
+}
+
+/// Player 0 casts Progenitor Mimic copying a Grizzly Bears of player 1's. Returns the Mimic.
+fn mimic_as_bears(g: &mut Game) -> ObjId {
+    let bears = put(g, 1, "Grizzly Bears");
+    let m = hand(g, 0, "Progenitor Mimic");
+    play(g, m, false, &[], &[Action::Pick(bears)]);
+    m
+}
+
+#[test]
+fn progenitor_mimic_makes_a_token_copy_each_of_your_upkeeps_and_the_tokens_make_none() {
+    let mut g = table();
+    let m = mimic_as_bears(&mut g);
+    assert!(tokens(&g, 0, "Grizzly Bears").is_empty());
+    g.start_turn(4, 0);
+    pass_to_main(&mut g, 0);
+    let first = tokens(&g, 0, "Grizzly Bears");
+    assert_eq!(first.len(), 1, "your upkeep: one token copy");
+    let t = first[0];
+    assert_eq!(g.obj(t).controller, 0);
+    assert_eq!((g.power(t), g.toughness(t)), (2, 2));
+    assert_eq!(
+        g.obj(t).upkeep_copy_token,
+        Some(g.obj(t).zcc),
+        "the token copies the exception too (CR 707.9b)"
+    );
+    g.start_turn(5, 1);
+    pass_to_main(&mut g, 1);
+    assert_eq!(
+        tokens(&g, 0, "Grizzly Bears").len(),
+        1,
+        "not on an opponent's upkeep"
+    );
+    g.start_turn(6, 0);
+    pass_to_main(&mut g, 0);
+    assert_eq!(
+        tokens(&g, 0, "Grizzly Bears").len(),
+        2,
+        "the Mimic made one more; the token isn't a nontoken creature, so it made none"
+    );
+    assert_eq!(g.obj(m).zone, Zone::Battlefield);
+}
+
+#[test]
+fn a_token_copy_of_progenitor_mimic_alone_makes_no_tokens() {
+    let mut g = table();
+    let m = mimic_as_bears(&mut g);
+    g.start_turn(4, 0);
+    pass_to_main(&mut g, 0);
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+    // The Mimic leaves: only the token, with the granted trigger, remains.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[obj(m)], &[]);
+    assert_eq!(g.obj(m).zone, Zone::Graveyard);
+    assert_eq!(g.def_of(m).name, "Progenitor Mimic", "its own card again");
+    g.start_turn(6, 0);
+    pass_to_main(&mut g, 0);
+    assert_eq!(
+        tokens(&g, 0, "Grizzly Bears").len(),
+        1,
+        "the intervening 'if': no trigger"
+    );
+}
+
+#[test]
+fn a_clone_copying_a_progenitor_mimic_copy_gets_its_upkeep_trigger() {
+    // CR 707.9b: the exception is part of the Mimic's copiable values.
+    let mut g = table();
+    let m = mimic_as_bears(&mut g);
+    let image = hand(&mut g, 0, "Phantasmal Image");
+    play(&mut g, image, false, &[], &[Action::Pick(m)]);
+    assert_eq!(g.def_of(image).name, "Grizzly Bears");
+    assert_eq!(g.obj(image).upkeep_copy_token, Some(g.obj(image).zcc));
+    g.start_turn(4, 0);
+    pass_to_main(&mut g, 0);
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 2, "one from each");
+}
+
+#[test]
+fn progenitor_mimic_copying_zegana_enters_with_her_counters_and_draws() {
+    // The copied card's enters-with replacement applies to the clone entering as it (CR 614.1c).
+    let mut g = table();
+    put(&mut g, 0, "Shivan Dragon"); // 5
+    let z = put(&mut g, 1, "Prime Speaker Zegana"); // an opponent's: no legend rule
+    let m = hand(&mut g, 0, "Progenitor Mimic");
+    let hand0 = g.players[0].hand.len() - 1;
+    play(&mut g, m, false, &[], &[Action::Pick(z)]);
+    assert_eq!(g.def_of(m).name, "Prime Speaker Zegana");
+    assert_eq!(g.obj(m).counters, 5);
+    assert_eq!(g.power(m), 6);
+    assert_eq!(g.players[0].hand.len(), hand0 + 6);
+}

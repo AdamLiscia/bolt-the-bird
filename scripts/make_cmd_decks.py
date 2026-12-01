@@ -2,7 +2,7 @@
 
     PYTHONPATH=src python scripts/make_cmd_decks.py [--out handoff/cmd/playable_decks.txt]
 
-Reads ~/bolt-handoff/playgroup_all.json (the playgroup's 31) and lowgame_all.json (the idea decks), the same
+Reads ~/bolt-handoff/playgroup_all.json (the playgroup's 31, plus EXTRA) and lowgame_all.json (the idea decks), the same
 lists (decks_qty with quantities, commanders_by_deck) and support test as scripts/debug/soak_cmd.py, plus the
 engine's Commander deck rules (be.commander_deck_problems) apart from size, and 98-102 cards with the commander. Safe to re-run whenever more cards become
 playable: the file is rewritten whole (write then rename), in the source files' order, so the same engine
@@ -24,6 +24,24 @@ from bolt.cmd_decks import format_line  # noqa: E402
 
 HAND = Path.home() / "bolt-handoff"
 SOURCES = [("playgroup_all.json", 31), ("lowgame_all.json", None)]
+# Decks past a source's cap that are in anyway, by deck_id: Adam's Chulane (2026-11-30, his pick once Prime Speaker
+# Zegana and Progenitor Mimic were done; Kynaios and Tiro, deck 84, stays parked).
+EXTRA = {"playgroup_all.json": (91,)}
+
+
+def chosen(d: dict, fname: str, cap: int | None) -> list[dict]:
+    """The decks of source `fname` (loaded as `d`) to use: the first `cap` in deck_order, then any EXTRA past it,
+    side-format decks and the source's excluded_decks (Adam's picks, e.g. Zurgo 1062) left out."""
+    extra = EXTRA.get(fname, ())
+    picked = d["deck_order"][:cap] + [x for x in d["deck_order"][cap:] if cap is not None and x.get("deck_id") in extra]
+    excluded = {e["deck_id"] for e in d.get("excluded_decks", [])}
+    return [x for x in picked if not side_format(x) and x.get("deck_id") not in excluded]
+
+
+def side_format(x: dict) -> bool:
+    """A deck for a side format, not Commander: Adam's "Limited EDH" decks are named "Limited - ..." (2026-11-30,
+    Adam: 542 Niv-Mizzet and 545 Neriv out of the training pool, and any later import named that way)."""
+    return str(x.get("deck_name") or "").strip().lower().startswith("limited")
 
 
 def expand(entries) -> list[str]:
@@ -94,11 +112,14 @@ def playable(set_name: str = "CMD", hand: Path = HAND) -> tuple[list[tuple[list[
     out, skipped = [], []
     for fname, cap in SOURCES:
         d = json.loads((hand / fname).read_text())
-        for x in d["deck_order"][:cap]:
+        # Recorded exceptions to the size window, by deck_id, at the exact size Adam approved (a changed list
+        # falls back to the window): 2026-11-30 Chulane at 107, "play all 107; use per-card stats to choose cuts".
+        size_ok = {e["deck_id"]: e["cards_with_commander"] for e in d.get("deck_size_exceptions", [])}
+        for x in chosen(d, fname, cap):
             cmd, cards = deck_cards(d, x)
             name = f"{x['owner']}: {cmd[0].split(',')[0]}"
             size = len(cmd) + len(cards)
-            if not SIZES[0] <= size <= SIZES[1]:
+            if not SIZES[0] <= size <= SIZES[1] and size_ok.get(x.get("deck_id")) != size:
                 skipped.append(f"{name}: {size} cards with the commander (outside {SIZES[0]}-{SIZES[1]})")
                 continue
             ids_c = [card_id(c) for c in cmd]

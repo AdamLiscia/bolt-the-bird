@@ -8654,7 +8654,8 @@
    "missing": "Mac B: 'enters with X +1/+1 counters on it, where X is the greatest power among other creatures you control' (an enters-with replacement, beside enters_with_x_counters). The rest is ordinary: 'When it enters, draw cards equal to its power' needs a draw-equal-to-source-power effect. Handed back by d2.",
    "lane": "d2",
    "theme": "replace_filter",
-   "owner": "mac-b"
+   "owner": "mac-b",
+   "status": "done: lane S (tarkir-s6): ZonesExt::enters_with_greatest_other_power_counters (applied on entry, and to a clone entering as a copy of it), Effect::DrawSourcePower (power on resolution, last known if it left)"
   },
   {
    "card": "Dawn-Blessed Pennant",
@@ -8734,7 +8735,7 @@
    "lane": "d3",
    "theme": "copy (Mac C's copy core)",
    "owner": "core",
-   "status": "needs core (d3 night round 2): skipped"
+   "status": "done: lane S (tarkir-s6): ZonesExt::copy_adds_upkeep_token_copy grants Object::upkeep_copy_token (StackKind::UpkeepTokenCopy, Effect::UpkeepTokenCopyOfSource, intervening if checked on trigger and resolution); kept by token copies and clones of it (CR 707.9b); Game::is_token reads the card's own definition while it's a copy"
   }
  ]
 }
