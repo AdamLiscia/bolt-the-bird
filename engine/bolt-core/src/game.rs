@@ -8238,6 +8238,25 @@ impl Game {
                         self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
                     }
                 }
+                // Soulbond (CR 702.95a): "Whenever another unpaired creature enters under your
+                // control, if this creature is unpaired, you may pair ..." is an intervening "if"
+                // (CR 603.4): a paired soulbond creature doesn't trigger at all. (Scute Swarm
+                // doubling beside a paired Deadeye Navigator asked hundreds of empty "may"s.)
+                let mut i = before;
+                while i < self.triggered.len() {
+                    let t = &self.triggered[i];
+                    let pairs = self
+                        .ability_of(t)
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::SoulbondPairWith(_)));
+                    if pairs && (self.paired_partner(t.source).is_some() || self.paired_partner(id).is_some())
+                    {
+                        self.triggered.remove(i);
+                    } else {
+                        i += 1;
+                    }
+                }
                 let subs = def.subtypes.clone();
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
@@ -9451,6 +9470,30 @@ impl Game {
         }
     }
 
+    /// CR 601.2c: whether `c` cast by `p` in `mode` has a legal choice for every required target
+    /// of the spell it would be: kicked (Tear Asunder, a promised gift), overloaded, or with its X.
+    /// Modal modes are checked by `cast_modes` itself.
+    fn mode_can_target(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if mode.mode.is_some() {
+            return true;
+        }
+        let def = self.def_of(c);
+        let ability = if mode.kicked {
+            def.kicked_spell.as_ref().or(def.spell.as_ref())
+        } else if mode.alt && def.overload_spell.is_some() {
+            def.overload_spell.as_ref() // overload: no targets
+        } else {
+            def.spell.as_ref()
+        };
+        let item = StackItem {
+            x: mode.x,
+            kicked: mode.kicked,
+            alt: mode.alt,
+            ..Game::casting(c, p)
+        };
+        ability.is_none_or(|a| self.trigger_can_target(&item, a))
+    }
+
     fn trigger_can_target(&self, item: &StackItem, ability: &Ability) -> bool {
         let required = ability.min_targets.unwrap_or(ability.targets.len());
         // A "target" word with N slots (the same filter repeated) needs N different objects (CR
@@ -9737,23 +9780,8 @@ impl Game {
                 if warp_only && !matches!(action, Action::CastAlternative(_)) {
                     continue;
                 }
-                if per_mode && mode.mode.is_none() {
-                    let ability = if mode.kicked {
-                        def.kicked_spell.as_ref().or(def.spell.as_ref())
-                    } else if mode.alt && def.overload_spell.is_some() {
-                        def.overload_spell.as_ref() // overload: no targets
-                    } else {
-                        def.spell.as_ref()
-                    };
-                    let item = StackItem {
-                        x: mode.x,
-                        kicked: mode.kicked,
-                        alt: mode.alt,
-                        ..Game::casting(c, p)
-                    };
-                    if ability.is_some_and(|a| !self.trigger_can_target(&item, a)) {
-                        continue;
-                    }
+                if per_mode && !self.mode_can_target(p, c, mode) {
+                    continue;
                 }
                 if self.mode_affordable(p, c, mode) {
                     v.push(action);
@@ -11722,9 +11750,7 @@ impl Game {
         }
         self.land_tapped_for_mana(p, id);
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
-        let before = self.triggered.len();
         self.fire_source(id, When::TappedForMana);
-        let tapped_trigger = self.triggered.len() > before;
         self.fire_opponent_taps_artifact_for_mana(id);
         if self.def_of(id).mana_taps_creature {
             if let Some(partner) = self.relic_partner(p, None) {
@@ -11736,10 +11762,12 @@ impl Game {
             self.move_to(id, Zone::Graveyard);
             self.sacrificed(id, by);
         }
+        // CR 117.3c, 117.5: a player who activates a mana ability while holding priority receives
+        // priority again, so state-based actions are checked first: a pain land tapped at 1 life
+        // loses the game then, not after the next spell. (Forbidden Orchard's trigger goes on the
+        // stack here too.)
         self.pending = Pending::Priority(p);
-        if tapped_trigger {
-            self.give_priority(p);
-        }
+        self.give_priority(p);
     }
 
     fn can_pay(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>) -> bool {
@@ -13141,7 +13169,13 @@ impl Game {
         {
             self.become_tapped(v);
         }
-        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(id));
+        // An ability an Equipment or Aura grants is the creature's own (Umbral Mantle's "{3}, {Q}"):
+        // mana for creatures' abilities (Castle Garenbrig) pays it, as `granted_activations` offers.
+        let source = match self.obj(id).attached_to {
+            Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
+            _ => id,
+        };
+        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the activation back
         }
@@ -15419,13 +15453,73 @@ impl Game {
             (pending, action) => unreachable!("legal action {action:?} unhandled in {pending:?}"),
         }
         if let Some(what) = self.pay_failed.take() {
-            return Ok(self.roll_back_cast(&what));
+            return Ok(self.roll_back_cast(&format!("its mana can't be paid ({what})")));
         }
-        if !self.choosing.as_ref().is_some_and(|c| c.cast || c.pay.is_some()) {
-            self.cast_snapshot = None; // the cast or activation is paid for (or none began)
+        // The cast or activation is done (or none began) once a player has priority again; until
+        // then (its targets, an additional cost picked in a decision, choices as it's cast) it can
+        // still be rolled back.
+        if matches!(
+            self.pending,
+            Pending::Priority(_) | Pending::FreeCast(_) | Pending::GameOver
+        ) {
+            self.cast_snapshot = None;
         }
         self.settle();
+        if self.at_dead_end() {
+            return Ok(self.leave_dead_end());
+        }
         Ok(self.take_events())
+    }
+
+    /// Whether the game waits on a decision with no legal choice. Priority and a free-cast window
+    /// can always pass, so only the other decisions are checked.
+    fn at_dead_end(&self) -> bool {
+        !matches!(
+            self.pending,
+            Pending::Priority(_) | Pending::FreeCast(_) | Pending::GameOver
+        ) && self.legal_actions().is_empty()
+    }
+
+    /// A decision with no legal choice is never put to a player; it's settled the way the rules
+    /// say. A spell or ability whose next required target has no legal choice can't be cast or
+    /// activated (CR 601.2c, 602.2b): the game goes back to before it began (CR 727.1). A
+    /// triggered ability with no legal target is removed from the stack (CR 603.3d). Anything else
+    /// (an engine gap) ends the game in a draw rather than leave it stuck.
+    ///
+    /// `apply` calls it after every action; it's public for tests that build a dead end by hand.
+    #[doc(hidden)]
+    pub fn leave_dead_end(&mut self) -> Vec<Event> {
+        for _ in 0..SETTLE_PASSES {
+            if !self.at_dead_end() || self.is_over() {
+                break;
+            }
+            let trigger = self
+                .choosing
+                .as_ref()
+                .filter(|c| !c.cast && c.pay.is_none() && c.loyalty.is_none())
+                .map(|c| c.then);
+            match (self.pending, trigger) {
+                (Pending::ChooseTarget(_), Some(then)) => {
+                    self.choosing = None; // CR 603.3d
+                    self.give_priority(then);
+                    self.settle();
+                }
+                _ if self.cast_snapshot.is_some() => {
+                    return self.roll_back_cast("it has a choice with no legal option");
+                }
+                _ => self.runaway("dead end: a pending decision with no legal choice"),
+            }
+        }
+        if self.at_dead_end() {
+            self.runaway("dead end: a pending decision with no legal choice");
+        }
+        if matches!(
+            self.pending,
+            Pending::Priority(_) | Pending::FreeCast(_) | Pending::GameOver
+        ) {
+            self.cast_snapshot = None;
+        }
+        self.take_events()
     }
 
     /// How many times the blocks have been reset in this declare blockers step.
@@ -15599,9 +15693,7 @@ impl Game {
             .cast_snapshot
             .take()
             .expect("a guarded payment has a snapshot");
-        eprintln!(
-            "bolt engine: {action:?} offered as legal but its mana can't be paid ({what}): rolled back"
-        );
+        eprintln!("bolt engine: {action:?} offered as legal but {what}: rolled back");
         *self = *snap;
         self.cast_snapshot = None;
         let (turn, step) = (self.turn, self.step);
@@ -16922,13 +17014,10 @@ impl Game {
             if !castable {
                 continue;
             }
-            if let Some(ability) = &def.spell {
-                if !self.trigger_can_target(&Game::casting(c, p), ability) {
-                    continue;
-                }
-            }
+            // CR 601.2c: each way of casting needs a legal choice for every target it has (a
+            // promised gift's "target creature you control", Sazacap's Brew).
             for (action, mode) in self.cast_modes(p, c, false) {
-                if self.mode_affordable(p, c, mode) {
+                if self.mode_can_target(p, c, mode) && self.mode_affordable(p, c, mode) {
                     v.push(action);
                 }
             }

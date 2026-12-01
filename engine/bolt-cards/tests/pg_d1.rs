@@ -1867,6 +1867,34 @@ fn umbral_mantle_untaps_the_equipped_creature_to_pump_it() {
     assert_eq!(tapped_lands(&g), 3);
 }
 
+/// Sweep next11b (Grande: Tatyova vs Time: Toski, seed 200202, and two more Toski games): the
+/// granted "{3}, {Q}" was offered as payable with Castle Garenbrig's mana (it's the creature's
+/// ability) but paid as the Mantle's, which that mana can't pay, and rolled back.
+#[test]
+fn umbral_mantle_pump_is_a_creature_ability_castle_garenbrig_mana_pays() {
+    let mut g = table();
+    let m = put(&mut g, 0, "Umbral Mantle");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    activate(&mut g, m, 1, &[Target::Object(elf)]);
+    let castle = put(&mut g, 0, "Castle Garenbrig");
+    act(&mut g, Action::Activate(castle, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.creature_ability_color_mana[0].0[4], 6);
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        if g.types_of(l).land {
+            g.objects[l.0 as usize].tapped = true; // only the Castle's six {G} are left
+        }
+    }
+    g.objects[elf.0 as usize].tapped = true;
+    assert!(g.legal_actions().contains(&Action::Activate(m, 0)));
+    act(&mut g, Action::Activate(m, 0));
+    assert_eq!(g.pending, Pending::Priority(0), "not rolled back");
+    resolve_all(&mut g, &[]);
+    assert!(!g.obj(elf).tapped);
+    assert_eq!((g.power(elf), g.toughness(elf)), (3, 3));
+    assert_eq!(g.creature_ability_color_mana[0].0[4], 3);
+}
+
 #[test]
 fn survival_of_the_fittest_discards_a_creature_to_tutor_one() {
     let mut g = table();
@@ -5666,6 +5694,87 @@ fn sazacaps_brew_promised_gifts_a_tapped_fish_and_pumps() {
     assert_eq!(fish.len(), 1);
     assert!(g.obj(fish[0]).tapped, "a tapped Fish");
     assert_eq!(g.power(elf), 3);
+}
+
+/// Sweep next11b, DonSpider: Olivia vs RuricMo: Etali, seed 202491: a free cast offered Sazacap's Brew
+/// with its gift promised to a player with no creature, and the game stuck on a target with no
+/// choice. CR 601.2c: a way of casting needs a legal choice for every target it has.
+#[test]
+fn sazacaps_brew_free_cast_promises_the_gift_only_with_a_creature_to_pump() {
+    let mut g = table();
+    let brew = g.add_card(1, cid("Sazacap's Brew"), Zone::Exile);
+    hand(&mut g, 0, "Brainstorm"); // the card to discard
+    g.free_casts = vec![brew];
+    g.free_caster = 0;
+    g.pending = Pending::FreeCast(0);
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(brew)), "{legal:?}");
+    assert!(
+        !legal.contains(&Action::CastKicked(brew)),
+        "no creature you control: {legal:?}"
+    );
+    put(&mut g, 0, "Llanowar Elves");
+    assert!(g.legal_actions().contains(&Action::CastKicked(brew)));
+}
+
+/// The engine never leaves a decision with no legal choice: a spell whose next target has none
+/// is rolled back to before it was cast (CR 601.2c, 727.1).
+#[test]
+fn a_spell_left_with_no_legal_target_is_rolled_back() {
+    let mut g = table();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let brew = hand(&mut g, 0, "Sazacap's Brew");
+    let card = hand(&mut g, 0, "Brainstorm");
+    act(&mut g, Action::CastKicked(brew));
+    act(&mut g, Action::Pick(card));
+    act(&mut g, Action::Target(Target::Player(0)));
+    assert_eq!(g.pending, Pending::ChooseTarget(0));
+    g.move_card(elf, Zone::Graveyard); // gone before the creature target is chosen
+    assert!(g.legal_actions().is_empty());
+    g.leave_dead_end();
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert_eq!(g.obj(brew).zone, Zone::Hand, "not cast");
+    assert_eq!(g.obj(card).zone, Zone::Hand, "nothing discarded");
+    assert!(
+        !g.legal_actions().contains(&Action::CastKicked(brew)),
+        "not offered again this step"
+    );
+}
+
+/// CR 603.3d: a triggered ability whose target is gone before it's chosen is removed from the stack.
+#[test]
+fn a_trigger_left_with_no_legal_target_is_removed() {
+    let mut g = table();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let broker = hand(&mut g, 0, "Shield Broker");
+    act(&mut g, Action::Cast(broker));
+    while g.pending != Pending::ChooseTarget(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    g.move_card(elf, Zone::Graveyard);
+    assert!(g.legal_actions().is_empty());
+    g.leave_dead_end();
+    assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+    assert!(g.items.is_empty(), "the trigger is gone");
+    assert_eq!(g.obj(broker).zone, Zone::Battlefield);
+    assert!(!g.is_over());
+}
+
+/// Sweep next11b (Spr3adsh33t: Ghyrson Starn vs Grande: Damia, seed 201162): a pain land tapped
+/// for colored mana at 1 life left its controller at 0 with priority for several moves. CR 117.3c,
+/// 117.5: activating a mana ability while holding priority, the player receives priority again,
+/// so state-based actions are checked and the player loses then.
+#[test]
+fn a_pain_land_tapped_at_one_life_with_priority_loses_the_game_at_once() {
+    let mut g = game(&[]);
+    let coast = put(&mut g, 0, "Yavimaya Coast");
+    g.manual_mana[0] = true;
+    g.players[0].life = 1;
+    assert!(g.legal_actions().contains(&Action::TapForMana(coast, 4)));
+    act(&mut g, Action::TapForMana(coast, 4)); // {G}: 1 damage
+    assert_eq!(g.players[0].life, 0);
+    assert!(g.is_over(), "{:?}", g.pending);
+    assert_eq!(g.result, Some(bolt_core::Outcome::Winner(1)));
 }
 
 // ---- Wave A lands and rocks: karoos, snarls, Talismans, a scry land ----
