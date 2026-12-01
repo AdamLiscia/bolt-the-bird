@@ -151,11 +151,22 @@ pub struct Game {
     /// Every event so far, collected from each move's `apply` (the core hands them back and forgets
     /// them). Capped so a runaway game can't grow it without bound.
     log: Vec<bolt_core::Event>,
+    /// A search copy: `step` keeps no log (`determinized`, `clone(keep_log=False)`).
+    no_log: bool,
 }
 
 const MAX_LOG: usize = 200_000;
 
 impl Game {
+    fn search_copy(&self) -> Self {
+        Game {
+            g: self.g.clone(),
+            legal: self.legal.clone(),
+            log: Vec::new(),
+            no_log: true,
+        }
+    }
+
     fn refresh(&mut self) {
         self.legal = if self.g.is_over() {
             Vec::new()
@@ -221,6 +232,7 @@ impl Game {
             g: core,
             legal: Vec::new(),
             log: Vec::new(),
+            no_log: false,
         };
         g.refresh();
         Ok(g)
@@ -247,6 +259,7 @@ impl Game {
             g: Core::new(defs, [&deck_a, &deck_b], seed, first),
             legal: Vec::new(),
             log: Vec::new(),
+            no_log: false,
         };
         g.refresh();
         Ok(g)
@@ -267,7 +280,7 @@ impl Game {
             .g
             .apply(a)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
-        if self.log.len() < MAX_LOG {
+        if !self.no_log && self.log.len() < MAX_LOG {
             self.log.extend(ev);
         }
         self.refresh();
@@ -398,9 +411,31 @@ impl Game {
         self.refresh();
     }
 
-    /// An independent copy, for search.
-    fn clone(&self) -> Self {
-        Clone::clone(self)
+    /// An independent copy, for search. `keep_log=False` leaves the event log behind (up to
+    /// 200,000 events late in a game) and keeps none from then on.
+    #[pyo3(signature = (keep_log = true))]
+    fn clone(&self, keep_log: bool) -> Self {
+        if keep_log {
+            return Clone::clone(self);
+        }
+        self.search_copy()
+    }
+
+    /// A copy for search in which what `viewer` can't see is a guess drawn with `seed`
+    /// (`Game::determinize`): the opponent's hand, both libraries and the face-down cards `viewer`
+    /// can't look at are redealt, and the game's random numbers reseeded. Like the smart player's
+    /// imagined games it keeps no event log and takes no cast snapshots (a panic in it is the
+    /// caller's to catch). Mana payment stays as it is, so `viewer`'s legal actions, and their
+    /// indices, are the same as in this game.
+    fn determinized(&self, viewer: usize, seed: u64) -> PyResult<Self> {
+        if viewer > 1 {
+            return Err(PyValueError::new_err("viewer must be 0 or 1"));
+        }
+        let mut c = self.search_copy();
+        c.g.cast_guard = false;
+        c.g.determinize(viewer, seed);
+        c.refresh();
+        Ok(c)
     }
 
     fn __copy__(&self) -> Self {
