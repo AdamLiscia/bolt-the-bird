@@ -1715,6 +1715,9 @@ pub struct ManaExt {
     /// Lane T: Vorinclex, Monstrous Raider: counters you'd put on a permanent or player are doubled,
     /// an opponent's are halved, rounded down (`Game::vorinclex_scale`).
     pub doubles_your_counters_halves_theirs: bool,
+    /// Lane S (Arwen, Weaver of Hope): each other creature you control enters with additional
+    /// +1/+1 counters equal to this permanent's toughness.
+    pub others_enter_with_toughness_counters: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
