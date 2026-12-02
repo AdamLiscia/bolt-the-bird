@@ -139,3 +139,28 @@ def test_a_mulligan_says_how_many_cards_are_left_to_bottom():
 def test_the_view_says_who_the_monarch_is():
     _, _, s = states(n=1)[0]
     assert "monarch" in s and s["monarch"] is None, "nobody is the monarch at the start"
+
+
+def test_the_view_shows_poison_counters_and_corrupted(monkeypatch):
+    # Poison comes from Game.poison, not the observation (the play network doesn't see it).
+    import bolt.service_view as sv
+
+    names = be.card_names("CMD")
+    monkeypatch.setattr(sv, "name", lambda i: names[i] if 0 <= i < len(names) else "Face-down creature")
+    idx = {n: i for i, n in reversed(list(enumerate(names)))}
+    deck = [idx["Island"]] * 60 + [idx["Prologue to Phyresis"]] * 39
+    g = be.Game.commander(deck, deck, [idx["Atraxa, Praetors' Voice"]], [idx["Atraxa, Praetors' Voice"]], 3, 0)
+    assert "poison" not in g.observation(0)["players"][0], "the network's view is unchanged"
+    seen = None
+    for _ in range(4000):
+        if g.is_over():
+            break
+        s = state(g, 0, version=0, game_id="t")
+        if s["view"]["players"][1]["poison"] >= 3:
+            seen = s
+            break
+        g.step(g.baseline())
+    assert seen is not None, "Prologue to Phyresis was cast three times"
+    them = seen["view"]["players"][1]
+    assert them["poison"] == g.poison(1) >= 3
+    assert seen["view"]["players"][0]["corrupted"], "you're corrupted while they have three or more"

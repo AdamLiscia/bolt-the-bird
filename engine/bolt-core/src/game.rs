@@ -18,6 +18,7 @@ use crate::rng::Rng;
 // The d4 subsystems (dungeons and the initiative, emblems' triggers, dice): game/d4.rs.
 mod d3;
 mod d4;
+mod poison;
 // The untapped mana sources, memoized for one `legal_actions` call: game/source_memo.rs.
 mod source_memo;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
@@ -2728,6 +2729,15 @@ pub struct Game {
     pub delayed_returns_plus_counter: Vec<(ObjId, u32)>,
     /// Lane S's round-13 state (Kenrith): game/s13.rs.
     pub s13: s13::S13State,
+    /// Lane T (poison): toxic granted until end of turn: (creature, its zcc, turn, N) (Skrelv,
+    /// Defector Mite; `Game::toxic_of`).
+    pub toxic_until_eot: Vec<(ObjId, u32, u32, u8)>,
+    /// Lane T (poison): "can't be blocked by creatures of [color] this turn": (creature, its zcc,
+    /// turn, color WUBRG) (Skrelv, Defector Mite).
+    pub not_blocked_by_color_eot: Vec<(ObjId, u32, u32, u8)>,
+    /// Lane T (poison): the creature a pending `Decision::ProtectionColor` is choosing Skrelv,
+    /// Defector Mite's color for (hexproof from it and unblockable by it), not protection.
+    pub hexproof_color_pending: Option<ObjId>,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3129,6 +3139,9 @@ impl Game {
             all_unblockable_turn: 0,
             delayed_returns_plus_counter: Vec::new(),
             s13: s13::S13State::default(),
+            toxic_until_eot: Vec::new(),
+            not_blocked_by_color_eot: Vec::new(),
+            hexproof_color_pending: None,
         }
     }
 
@@ -4193,6 +4206,7 @@ impl Game {
                             }
                             Scope::YourCreatures => mine && creature,
                             Scope::YourCreatureTokens => mine && creature && self.is_token(id),
+                            Scope::YourCreaturesWithToxic => mine && creature && self.toxic_of(id) > 0,
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
@@ -4337,6 +4351,9 @@ impl Game {
                                 self.outside_commander_identity(so.controller, c)
                             }
                             Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
+                            Some(StaticCondition::OpponentPoisonAtLeast(n)) => {
+                                self.players[opponent(so.controller)].poison >= n as i32
+                            }
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -5656,8 +5673,13 @@ impl Game {
     /// Saga's next chapter triggers (CR 701.27a, 714.2c).
     fn proliferate_one(&mut self, p: PlayerId, id: ObjId) {
         let mut n = 0;
+        // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
+        // scaled in `add_counters` itself.
+        let m = self.vorinclex_scale(p, 1);
         for k in self.counter_kinds_on(id) {
-            n += self.add_counter_kind(id, k);
+            for _ in 0..if k == 0 { 1 } else { m } {
+                n += self.add_counter_kind(id, k);
+            }
         }
         if n > 0 {
             self.counters_placed(p, n);
@@ -8016,6 +8038,7 @@ impl Game {
                     0
                 };
                 let l = (l - fewer + more).max(0) * self.doubling(self.obj(id).controller);
+                let l = self.vorinclex_scale(self.obj(id).controller, l); // lane T: Vorinclex
                 self.obj_mut(id).loyalty = l; // CR 306.5b
                 let controller = self.obj(id).controller;
                 self.counters_placed(controller, l);
@@ -8111,7 +8134,15 @@ impl Game {
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
+                let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
                 self.obj_mut(id).kind_counters += x;
+            }
+            // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
+            if def.mana_ext.enters_with_x_kind_counters {
+                let x = self.obj(id).x as i32;
+                let x = self.vorinclex_scale(self.obj(id).controller, x);
+                self.obj_mut(id).kind_counters += x;
+                self.counters_placed(self.obj(id).controller, x);
             }
             // Displaced Dinosaurs: a historic permanent you control becomes a 7/7 Dinosaur.
             let historic =
@@ -8170,9 +8201,12 @@ impl Game {
                 0
             };
             if def.vanishing > 0 {
-                self.obj_mut(id).time_counters = def.vanishing; // CR 702.63a
                 let controller = self.obj(id).controller;
-                self.counters_placed(controller, def.vanishing as i32);
+                let n = self
+                    .vorinclex_scale(controller, def.vanishing as i32)
+                    .clamp(0, 255) as u8; // lane T
+                self.obj_mut(id).time_counters = n; // CR 702.63a
+                self.counters_placed(controller, n as i32);
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
             let bonus = bonus + flat + non + chauffeur;
@@ -10373,7 +10407,7 @@ impl Game {
                 let mut v = vec![(Action::Cast(c), CastMode::default())];
                 // Defiler of Vigor: a green permanent spell may cost {G} less for 2 life.
                 // Phyrexian mana (CR 107.4f): every Phyrexian pip paid with 2 life.
-                let life_pips: u8 = def.phyrexian.iter().sum();
+                let life_pips: u8 = Game::phyrexian_pips(def); // hybrid ones too (lane T)
                 if life_pips > 0 && def.alt_cost.is_none() && self.players[p].life >= 2 * life_pips as i32 {
                     v.push((
                         Action::CastAlternative(c),
@@ -10618,10 +10652,14 @@ impl Game {
                     def.mana_ext.escape.expect("escape").0.with_x(mode.x)
                 }
                 None if def.mana_ext.madness.is_some() => def.mana_ext.madness.expect("madness"),
-                None if def.phyrexian.iter().any(|&n| n > 0) => {
+                None if Game::phyrexian_pips(def) > 0 => {
                     let mut c = def.cost.with_x(mode.x);
                     for (k, &n) in def.phyrexian.iter().enumerate() {
                         c.colored[k] = c.colored[k].saturating_sub(n);
+                    }
+                    // Hybrid Phyrexian pips ({G/W/P}, lane T): paid with life too.
+                    for (k, &n) in def.mana_ext.phyrexian_hybrid.iter().enumerate() {
+                        c.hybrid[k] = c.hybrid[k].saturating_sub(n);
                     }
                     c
                 }
@@ -12291,7 +12329,8 @@ impl Game {
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
-            cost * self.doubling(self.obj(id).controller)
+            let c = cost * self.doubling(self.obj(id).controller);
+            self.vorinclex_scale(self.obj(id).controller, c) // lane T: Vorinclex
         } else {
             cost
         };
@@ -14119,6 +14158,9 @@ impl Game {
         if !self.evades_ok(blocker, attacker) {
             return false;
         }
+        if self.not_blocked_by_color_now(blocker, attacker) {
+            return false; // Skrelv, Defector Mite (lane T)
+        }
         if self.def_of(blocker).cant_block
             || (self.def_of(blocker).fights_only_with_blessing
                 && !self.city_blessing[self.obj(blocker).controller])
@@ -15354,6 +15396,9 @@ impl Game {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
+                    // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
+                    self.fire(self.active, When::PlayerAttacks, None);
+                    self.fire(opponent(self.active), When::PlayerAttacks, None);
                     // Hermes: "Whenever you attack with one or more Birds".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for id in self.permanents(self.active).collect::<Vec<_>>() {
@@ -16300,7 +16345,7 @@ impl Game {
             && self.def_of(card).mana_ext.freerunning.is_none()
             && self.def_of(card).mana_ext.cleave.is_none()
         {
-            let pips: u8 = self.def_of(card).phyrexian.iter().sum();
+            let pips: u8 = Game::phyrexian_pips(self.def_of(card));
             // Phyrexian pips paid with life, or Defiler of Vigor's optional additional cost.
             self.lose_life(p, if pips > 0 { 2 * pips as i32 } else { 2 });
             if pips > 0 && self.def_of(card).mana_ext.compleated {
@@ -16547,6 +16592,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if self.types_of(card).creature || self.types_of(card).planeswalker {
+            self.fire(p, When::YouCastCreatureOrPlaneswalker, None); // lane T (Ajani's emblem)
         }
         if self.types_of(card).creature {
             let before = self.triggered.len();
@@ -17283,6 +17331,11 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield && !seen.contains(&id) {
                         seen.push(id); // once per spell, however many of its targets it is
                         self.fire_source(id, When::BecomesTargetOfSpell);
+                        if self.types_of(id).creature {
+                            let c = self.obj(id).controller;
+                            self.fire(c, When::YourCreatureBecomesTargetOfSpell, None);
+                            // lane T
+                        }
                     }
                 }
             }
@@ -17947,6 +18000,11 @@ impl Game {
             0
         };
         let n = (n + plus) * self.doubling(self.obj(id).controller) * self.creature_counter_doubling(id);
+        // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
+        let n = self.vorinclex_scale(self.counter_putter(self.obj(id).controller), n);
+        if n <= 0 {
+            return;
+        }
         self.obj_mut(id).counters += n;
         let controller = self.obj(id).controller;
         self.counters_placed(controller, n);
@@ -21994,6 +22052,14 @@ impl Game {
                     self.grant_type_protection(target, 1 << (t % 7));
                 }
             }
+            // Lane T: Skrelv's color choice reuses `ProtectionColor` (no new decision kind for the
+            // play net); `hexproof_color_pending` says what the color is for.
+            (Decision::ProtectionColor { target }, Action::Mode(c))
+                if self.hexproof_color_pending == Some(target) =>
+            {
+                self.hexproof_color_pending = None;
+                self.hexproof_unblockable_color(target, c % 5)
+            }
             (Decision::ProtectionColorOrColorless { target }, Action::Mode(5)) => {
                 let (zcc, turn) = (self.obj(target).zcc, self.turn);
                 self.colorless_protection_grants.retain(|g| g.2 == turn);
@@ -22335,14 +22401,15 @@ impl Game {
                         self.proliferate_one(p, x);
                     }
                 }
+                let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
                         let pl = &mut self.players[q];
                         if pl.poison > 0 {
-                            pl.poison += 1;
+                            pl.poison += m;
                         }
                         if pl.energy > 0 {
-                            pl.energy += 1;
+                            pl.energy += m.max(0) as u32;
                         }
                     }
                 }
@@ -25368,8 +25435,9 @@ impl Game {
             }
             Effect::PoisonAmountToOpponent => {
                 let q = opponent(item.controller);
-                self.players[q].poison += item.amount.max(0);
-                self.counters_placed(item.controller, item.amount);
+                let n = self.vorinclex_scale(item.controller, item.amount.max(0)); // lane T
+                self.players[q].poison += n;
+                self.counters_placed(item.controller, n);
             }
             Effect::SneakAttack => {
                 let p = item.controller;
@@ -25406,6 +25474,14 @@ impl Game {
                     self.ask(p, Decision::ExiledToBattlefield { cards });
                 }
             }
+            // Lane T's poison effects (game/poison.rs).
+            e @ (Effect::CreateTokensPerOpponentPoison { .. }
+            | Effect::OpponentCreaturesMinusPerPoison
+            | Effect::EachOpponentSacrificesCreatureOrPlaneswalker
+            | Effect::RevealTopCreatureOrPlaneswalkerToHandElseMayBottom
+            | Effect::GrantToxicEot { .. }
+            | Effect::HexproofAndUnblockableByChosenColorEot(_)
+            | Effect::PlusCounterOnACreatureYouControl) => self.poison_effect(item, legal, e),
             Effect::ExileTopPutAllPermanents(n) => {
                 let p = item.controller;
                 let mut auras = Vec::new();
@@ -26222,6 +26298,7 @@ impl Game {
                     .filter(|&x| self.def_of(x).proliferate_twice && !self.lost_abilities(x))
                     .count();
                 self.ask_proliferate(p, 1u8 << tekuthals.min(3));
+                self.fire_proliferated(p, 1u8 << tekuthals.min(3)); // lane T
             }
             Effect::ExileMakeEnchantmentCopy(slot) => {
                 if let Some(card) = Game::slot_object(item, legal, slot) {
@@ -27442,6 +27519,7 @@ impl Game {
                 }
             }
             Effect::PoisonCounters { who, n } => {
+                let n = self.vorinclex_scale(item.controller, n); // lane T: Vorinclex
                 for q in self.players_for(item, legal, who) {
                     self.players[q].poison += n;
                     self.counters_placed(item.controller, n);
@@ -31850,8 +31928,9 @@ impl Game {
                 for p in self.players_for(item, legal, who) {
                     let ids: Vec<ObjId> = self.creatures(p).collect();
                     let n = ids.len() as i32;
+                    let one = self.vorinclex_scale(item.controller, 1); // lane T: Vorinclex
                     for id in ids {
-                        let m = self.minus_counters_for(id, 1); // Vizier of Remedies
+                        let m = self.minus_counters_for(id, one); // Vizier of Remedies
                         self.obj_mut(id).counters -= m;
                     }
                     if n > 0 {
@@ -33829,6 +33908,10 @@ impl Game {
             Some(Condition::CreatureOnBattlefield) => {
                 self.battlefield.iter().any(|&c| self.types_of(c).creature)
             }
+            Some(Condition::OpponentPoisonAtLeast(n)) => {
+                self.players[opponent(controller)].poison >= *n as i32
+            }
+            Some(Condition::AttackedPlayerPoisoned) => self.attacked_player_poisoned(),
             Some(Condition::CreatureEnteredUnderYourControlLastTurn) => {
                 let last = self.turn.saturating_sub(1);
                 self.creature_entries
@@ -35479,6 +35562,8 @@ impl Game {
         hitters.dedup();
         for p in hitters {
             self.fire(p, When::YourCreaturesDealCombatDamageToPlayer, None);
+            // Lane T: "one or more creatures an opponent controls deal combat damage to you" (1v1).
+            self.fire(opponent(p), When::OpponentCreaturesDealCombatDamageToYou, None);
         }
         // Thopter Spy Network: "one or more artifact creatures you control", once per step.
         let mut artifact_hitters: Vec<PlayerId> = hit_player
@@ -35983,10 +36068,11 @@ impl Game {
         }
         // Toxic N (CR 702.164c): combat damage to a player also gives that player N poison counters.
         if let Target::Player(p) = target {
-            let toxic = self.def_of(source).toxic as i32;
-            if toxic > 0 && amount > 0 && self.in_combat_damage && !self.lost_abilities(source) {
-                self.players[p].poison += toxic;
+            let toxic = self.toxic_of(source); // printed and granted (lane T)
+            if toxic > 0 && amount > 0 && self.in_combat_damage {
                 let by = self.obj(source).controller;
+                let toxic = self.vorinclex_scale(by, toxic); // lane T: Vorinclex
+                self.players[p].poison += toxic;
                 self.counters_placed(by, toxic);
             }
         }
@@ -35994,11 +36080,13 @@ impl Game {
         let infect = self.has_infect(source);
         match target {
             Target::Player(p) if infect => {
-                self.players[p].poison += amount; // CR 702.90b: poison counters, not life loss
                 let by = self.obj(source).controller;
+                let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
+                self.players[p].poison += amount; // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
+                let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
                 let by = self.obj(source).controller;

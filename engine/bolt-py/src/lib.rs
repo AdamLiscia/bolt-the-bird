@@ -331,6 +331,15 @@ impl Game {
             .expect("the smart player picks a legal move"))
     }
 
+    /// Player `player`'s poison counters (CR 122.1f), for the service's view only: deliberately not
+    /// in `observation()`, so the play network's inputs don't change (lane T, 2026-12-01).
+    fn poison(&self, player: usize) -> PyResult<i32> {
+        if player > 1 {
+            return Err(PyValueError::new_err("player must be 0 or 1"));
+        }
+        Ok(self.g.players[player].poison)
+    }
+
     /// Who must act now (0 or 1), or None when the game is over.
     fn to_act(&self) -> Option<i64> {
         let (_, p) = pending(&self.g.pending);
