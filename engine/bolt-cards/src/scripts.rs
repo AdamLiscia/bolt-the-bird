@@ -719,6 +719,30 @@ pub fn token_defs() -> Vec<CardDef> {
             d.zones.mana_not_for_nonartifact_spells = true;
             d
         },
+        {
+            // 152, lane T: Phyrexian Swarmlord's "1/1 green Phyrexian Insect creature token with
+            // infect".
+            let mut t = token("Phyrexian Insect", "Phyrexian Insect", 1, 1, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t.infect = true;
+            t
+        },
+        {
+            // 153, lane T: Skrelv's Hive's "1/1 colorless Phyrexian Mite artifact creature token with
+            // toxic 1 and 'This token can't block.'"
+            let mut t = token("Phyrexian Mite", "Phyrexian Mite", 1, 1, Keywords::NONE);
+            t.types.artifact = true;
+            t.toxic = 1;
+            t.cant_block = true;
+            t
+        },
+        {
+            // 154, lane T: Heliod, God of the Sun's "2/1 white Cleric enchantment creature token".
+            let mut t = token("Cleric", "Cleric", 2, 1, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t.types.enchantment = true;
+            t
+        },
     ]
 }
 
@@ -1031,6 +1055,12 @@ pub struct Tokens {
     pub germ: usize,
     /// 151, lane C: a Powerstone ({C}, not for nonartifact spells).
     pub powerstone: usize,
+    /// 152, lane T: Phyrexian Swarmlord's 1/1 green Phyrexian Insect with infect.
+    pub phyrexian_insect_infect: usize,
+    /// 153, lane T: Skrelv's Hive's 1/1 colorless Phyrexian Mite artifact with toxic 1, can't block.
+    pub phyrexian_mite: usize,
+    /// 154, lane T: Heliod, God of the Sun's 2/1 white Cleric enchantment creature.
+    pub cleric_enchantment: usize,
 }
 
 impl Tokens {
@@ -1188,6 +1218,9 @@ impl Tokens {
             spirit_wb: base + 149,
             germ: base + 150,
             powerstone: base + 151,
+            phyrexian_insect_infect: base + 152,
+            phyrexian_mite: base + 153,
+            cleric_enchantment: base + 154,
         }
     }
 }
@@ -1602,6 +1635,9 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_d3::script(name))
         .or_else(|| pg_m::script(name))
         .or_else(|| pg_d4::script(name))
+        .or_else(|| pg_s13::script(name))
+        .or_else(|| pg_s15::script(name))
+        .or_else(|| pg_t7::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1632,6 +1668,15 @@ pub use pg_d2::PG_D2_SCRIPTED;
 pub use pg_d3::PG_D3_SCRIPTED;
 pub use pg_d4::PG_D4_SCRIPTED;
 pub use pg_m::PG_M_SCRIPTED;
+// Mac lane S, round 13: Kenrith (NL 426).
+mod pg_s13;
+pub use pg_s13::PG_S13_SCRIPTED;
+// Mac lane S, round 15: Galadriel (NL 470).
+mod pg_s15;
+pub use pg_s15::PG_S15_SCRIPTED;
+// Lane T (Mac), round 7: Patient Zero's poison half.
+mod pg_t7;
+pub use pg_t7::PG_T7_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5326,6 +5371,9 @@ mod one_script_per_card {
             ("pg_d3", PG_D3_SCRIPTED),
             ("pg_m", PG_M_SCRIPTED),
             ("pg_d4", PG_D4_SCRIPTED),
+            ("pg_s13", PG_S13_SCRIPTED),
+            ("pg_s15", PG_S15_SCRIPTED),
+            ("pg_t7", PG_T7_SCRIPTED),
         ]
     }
 

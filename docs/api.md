@@ -225,10 +225,10 @@ to the human's first decision.
   "over": false, "result": null,
   "view": {
     "players": [
-      {"seat": 0, "life": 20, "hand_size": 5, "library": 30, "lands_played": 1, "pool": 0,
+      {"seat": 0, "life": 20, "poison": 0, "corrupted": false, "hand_size": 5, "library": 30, "lands_played": 1, "pool": 0,
        "hand": [{"id": 12, "name": "Savannah Lions"}],
        "graveyard": [{"id": 7, "name": "Shock"}]},
-      {"seat": 1, "life": 18, "hand_size": 6, "library": 31, "lands_played": 0, "pool": 0,
+      {"seat": 1, "life": 18, "poison": 0, "corrupted": false, "hand_size": 6, "library": 31, "lands_played": 0, "pool": 0,
        "hand": null, "graveyard": []}
     ],
     "battlefield": [
@@ -252,6 +252,8 @@ to the human's first decision.
 ```
 
 - `version` increases with every action; send it back with `act`.
+- `poison` is the seat's poison counters (ten or more loses, CR 704.5c); `corrupted` is true while the
+  other seat has three or more (the "Corrupted" ability word).
 - A battle (`battle` true) shows its defense counters in `defense` and its `protector` (a seat). It's attacked
   with an `AttackPlaneswalker` move, labeled "Attack the battle ...".
 - `to_act` is the seat that must decide; it is the human's seat unless `over`.

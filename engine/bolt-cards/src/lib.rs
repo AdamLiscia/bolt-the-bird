@@ -234,8 +234,22 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         .unwrap_or_default();
     // Phyrexian pips ({U/P}) parse as their color; `CardDef::phyrexian` remembers them.
     let mut phyrexian = [0u8; 5];
+    // Hybrid Phyrexian pips ({G/W/P}, CR 107.4g) parse as hybrid pips; `ManaExt::phyrexian_hybrid`
+    // remembers them (lane T).
+    let mut phyrexian_hybrid = [0u8; 10];
     let plain_cost = o.mana_cost.as_deref().map(|c| {
         let mut out = c.to_string();
+        for a in 0..5 {
+            for b in 0..5 {
+                if a == b {
+                    continue;
+                }
+                let (x, y) = (["W", "U", "B", "R", "G"][a], ["W", "U", "B", "R", "G"][b]);
+                let p = format!("{{{x}/{y}/P}}");
+                phyrexian_hybrid[bolt_core::mana::pair_index(a, b)] += out.matches(&p).count() as u8;
+                out = out.replace(&p, &format!("{{{x}/{y}}}"));
+            }
+        }
         for (i, sym) in ["W", "U", "B", "R", "G"].iter().enumerate() {
             let p = format!("{{{sym}/P}}");
             phyrexian[i] = out.matches(&p).count() as u8;
@@ -602,6 +616,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;
+    def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
     if let Some(face) = &o.omen {
         rest.extend(
@@ -964,6 +979,9 @@ mod tests {
             .chain(scripts::PG_D3_SCRIPTED)
             .chain(scripts::PG_M_SCRIPTED)
             .chain(scripts::PG_D4_SCRIPTED)
+            .chain(scripts::PG_S13_SCRIPTED)
+            .chain(scripts::PG_S15_SCRIPTED)
+            .chain(scripts::PG_T7_SCRIPTED)
         {
             let i = t
                 .index_of(name)

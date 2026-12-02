@@ -18,8 +18,18 @@ use crate::rng::Rng;
 // The d4 subsystems (dungeons and the initiative, emblems' triggers, dice): game/d4.rs.
 mod d3;
 mod d4;
+mod poison;
+// The untapped mana sources, memoized for one `legal_actions` call: game/source_memo.rs.
+mod source_memo;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
+// Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
+// mana, graft, Approach of the Second Sun: game/s13.rs.
+pub mod s13;
+// Lane T, round 8 (The Mimeoplasm): Six's retrace, descend, a remembered discard: game/t8.rs.
+pub mod t8;
+// Lane S, round 15 (Galadriel): game/s15.rs.
+pub mod s15;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -1989,6 +1999,27 @@ pub struct Modifier {
     pub dies: Option<(ObjId, usize, PlayerId)>,
 }
 
+/// What a face-down card someone can't see could be, for [`Game::determinize`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaceDownSlot {
+    /// Cast or turned face down with morph: a card with morph.
+    Morph,
+    /// Foretold: a card with foretell.
+    Foretell,
+    /// Manifested, or exiled face down: any card.
+    Any,
+}
+
+impl FaceDownSlot {
+    pub fn admits(self, d: &CardDef) -> bool {
+        match self {
+            FaceDownSlot::Morph => d.morph.is_some(),
+            FaceDownSlot::Foretell => d.mana_ext.foretell.is_some(),
+            FaceDownSlot::Any => true,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Game {
     pub defs: Arc<Vec<CardDef>>,
@@ -2619,6 +2650,11 @@ pub struct Game {
     /// "Untap this" activations of mana sources this turn, per (source, ability, turn, count, pool
     /// size at the last one): see [`MAX_MANA_NEUTRAL_UNTAPS`].
     pub neutral_untaps: Vec<(ObjId, usize, u32, u8, usize)>,
+    /// The last turn an effect untapped a mana source each player controls (Dramatic Reversal,
+    /// Palinchron, Devoted Druid's own ability). For the rest of that turn the player is offered
+    /// TapForMana moves even with automatic payment: an untap loop makes mana only if what it
+    /// untaps can be tapped into the pool first. See [`Game::loop_mana_moves`].
+    pub mana_untapped_turn: [Option<u32>; 2],
     /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
     /// decision to ask again once it's cast, instead of giving priority.
     cast_return: Option<(PlayerId, Decision)>,
@@ -2695,6 +2731,19 @@ pub struct Game {
     /// beginning of the next end step, with an additional +1/+1 counter if it's a creature and an
     /// additional loyalty counter if it's a planeswalker.
     pub delayed_returns_plus_counter: Vec<(ObjId, u32)>,
+    /// Lane S's round-13 state (Kenrith): game/s13.rs.
+    pub s13: s13::S13State,
+    /// Lane T (poison): toxic granted until end of turn: (creature, its zcc, turn, N) (Skrelv,
+    /// Defector Mite; `Game::toxic_of`).
+    pub toxic_until_eot: Vec<(ObjId, u32, u32, u8)>,
+    /// Lane T (poison): "can't be blocked by creatures of [color] this turn": (creature, its zcc,
+    /// turn, color WUBRG) (Skrelv, Defector Mite).
+    pub not_blocked_by_color_eot: Vec<(ObjId, u32, u32, u8)>,
+    /// Lane T (poison): the creature a pending `Decision::ProtectionColor` is choosing Skrelv,
+    /// Defector Mite's color for (hexproof from it and unblockable by it), not protection.
+    pub hexproof_color_pending: Option<ObjId>,
+    /// Lane T's round-8 state (The Mimeoplasm): game/t8.rs.
+    pub t8: t8::T8State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3082,6 +3131,7 @@ impl Game {
             chain_copies: Vec::new(),
             free_activations: Vec::new(),
             neutral_untaps: Vec::new(),
+            mana_untapped_turn: [None; 2],
             block_resets: (0, 0, 0),
             spells_cast_last_turn: [0; 2],
             modes_chosen_ever: Vec::new(),
@@ -3094,6 +3144,11 @@ impl Game {
             no_max_hand_turn: [0; 2],
             all_unblockable_turn: 0,
             delayed_returns_plus_counter: Vec::new(),
+            s13: s13::S13State::default(),
+            toxic_until_eot: Vec::new(),
+            not_blocked_by_color_eot: Vec::new(),
+            hexproof_color_pending: None,
+            t8: t8::T8State::default(),
         }
     }
 
@@ -4158,6 +4213,7 @@ impl Game {
                             }
                             Scope::YourCreatures => mine && creature,
                             Scope::YourCreatureTokens => mine && creature && self.is_token(id),
+                            Scope::YourCreaturesWithToxic => mine && creature && self.toxic_of(id) > 0,
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
@@ -4302,6 +4358,9 @@ impl Game {
                                 self.outside_commander_identity(so.controller, c)
                             }
                             Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
+                            Some(StaticCondition::OpponentPoisonAtLeast(n)) => {
+                                self.players[opponent(so.controller)].poison >= n as i32
+                            }
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -5209,8 +5268,18 @@ impl Game {
         } else {
             o.tapped = false;
             if was_tapped {
+                self.mana_source_untapped(id);
                 self.became_untapped(id);
             }
+        }
+    }
+
+    /// Records that an effect untapped `id`, if it's a mana source: its controller may float mana
+    /// for the rest of the turn (see [`Game::mana_untapped_turn`]).
+    fn mana_source_untapped(&mut self, id: ObjId) {
+        let p = self.obj(id).controller;
+        if self.mana_untapped_turn[p] != Some(self.turn) && self.single_sources(p).iter().any(|s| s.0 == id) {
+            self.mana_untapped_turn[p] = Some(self.turn);
         }
     }
 
@@ -5261,7 +5330,12 @@ impl Game {
                 if a.granted_to_attached
                     && (!a.tap_attached || self.can_tap(c))
                     && (!a.untap_attached || self.can_untap_for_cost(c))
-                    && self.can_pay_for(p, &a.mana, None, PayFor::Ability(c))
+                    && self.can_pay_for(
+                        p,
+                        &self.s13_ability_cost(p, c, a, a.mana, false),
+                        None,
+                        PayFor::Ability(c),
+                    )
                 {
                     v.push(Action::Activate(aura, n));
                 }
@@ -5606,8 +5680,13 @@ impl Game {
     /// Saga's next chapter triggers (CR 701.27a, 714.2c).
     fn proliferate_one(&mut self, p: PlayerId, id: ObjId) {
         let mut n = 0;
+        // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
+        // scaled in `add_counters` itself.
+        let m = self.vorinclex_scale(p, 1);
         for k in self.counter_kinds_on(id) {
-            n += self.add_counter_kind(id, k);
+            for _ in 0..if k == 0 { 1 } else { m } {
+                n += self.add_counter_kind(id, k);
+            }
         }
         if n > 0 {
             self.counters_placed(p, n);
@@ -6175,6 +6254,7 @@ impl Game {
     /// Voice of Victory: `p` can't cast spells while an opponent with it takes their turn.
     fn cant_cast_now(&self, p: PlayerId) -> bool {
         (self.turn > 0 && self.no_more_spells_turn[p] == self.turn)
+            || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -6647,22 +6727,81 @@ impl Game {
     /// are redealt from the same cards, `viewer`'s own library is reshuffled, and the game's random
     /// numbers are reseeded. Everything `viewer` can see stays as it is (hand sizes, library sizes,
     /// every public zone). Cards that were revealed earlier are redealt too.
+    ///
+    /// A face-down card `viewer` can't look at (the opponent's morph or manifest, a card face down
+    /// in exile, the opponent's foretold card) is redealt as well, from its owner's hidden cards
+    /// that could be in its place: a morph card for a morph, a foretell card for a foretold card,
+    /// any card for a manifest. It doesn't keep its true identity.
     pub fn determinize(&mut self, viewer: PlayerId, seed: u64) {
         let mut rng = Rng::new(seed);
         let opp = opponent(viewer);
         // A hidden card something still refers to (a trigger it put on the stack, a link) keeps its
-        // identity: the rules already know which card it is.
-        let items = self
+        // identity: the rules already know which card it is. A face-down spell isn't pinned by its
+        // own place on the stack: that it's a face-down 2/2 is all the stack says about it.
+        let face_down_spell = |c: ObjId| self.obj(c).face_down && self.obj(c).zone == Zone::Stack;
+        let on_stack = self
             .items
             .iter()
-            .chain(&self.triggered)
+            .map(|i| (Some(i.source).filter(|&c| !face_down_spell(c)), i.extra));
+        let others = self
+            .triggered
+            .iter()
             .chain(&self.cast_snapshots)
             .chain(self.choosing.as_ref().map(|c| &c.item))
-            .chain(self.mode_pending.as_ref().map(|m| &m.0));
-        let mut pinned: Vec<ObjId> = items.flat_map(|i| [Some(i.source), i.extra]).flatten().collect();
+            .chain(self.mode_pending.as_ref().map(|m| &m.0))
+            .map(|i| (Some(i.source), i.extra));
+        let mut pinned: Vec<ObjId> = on_stack
+            .chain(others)
+            .flat_map(|(a, b)| [a, b])
+            .flatten()
+            .collect();
         pinned.extend(&self.free_casts);
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
+        // shown) sees which ones they may pick: those keep their identity, and the rest of each such
+        // zone is redealt only within it, so no card there becomes pickable or stops being. Their
+        // legal actions stay exactly as they are.
+        let mut shown: Vec<(PlayerId, Zone)> = Vec::new();
+        if self.pending == Pending::Decide(viewer) {
+            for a in self.legal_actions() {
+                if let Action::Pick(c) = a {
+                    let o = self.obj(c);
+                    if matches!(o.zone, Zone::Library | Zone::Hand) {
+                        pinned.push(c);
+                        if !shown.contains(&(o.owner, o.zone)) {
+                            shown.push((o.owner, o.zone));
+                        }
+                    }
+                }
+            }
+        }
+        let in_shown = |g: &Game, c: ObjId| shown.contains(&(g.obj(c).owner, g.obj(c).zone));
+        for (slot, fits) in self.hidden_face_down(viewer) {
+            if pinned.contains(&slot) {
+                continue;
+            }
+            let owner = self.obj(slot).owner;
+            let p = &self.players[owner];
+            let pool = if owner == viewer {
+                &p.library[..]
+            } else {
+                &p.hand[..]
+            };
+            let pool = pool
+                .iter()
+                .chain(if owner == viewer { &[][..] } else { &p.library[..] });
+            let mut cands: Vec<ObjId> = pool
+                .copied()
+                .filter(|&c| !pinned.contains(&c) && !in_shown(self, c))
+                .filter(|c| fits.admits(&self.defs[self.obj(*c).def]))
+                .collect();
+            cands.push(slot); // it may be the card it is
+            let other = cands[rng.below(cands.len())];
+            let (a, b) = (self.obj(slot).def, self.obj(other).def);
+            self.obj_mut(slot).def = b;
+            self.obj_mut(other).def = a;
+        }
         let mut redeal = |g: &mut Game, mut ids: Vec<ObjId>| {
             ids.retain(|c| !pinned.contains(c));
             let mut defs: Vec<usize> = ids.iter().map(|&c| g.obj(c).def).collect();
@@ -6671,16 +6810,52 @@ impl Game {
                 g.obj_mut(c).def = d;
             }
         };
-        let hidden: Vec<ObjId> = self.players[opp]
-            .hand
-            .iter()
-            .chain(&self.players[opp].library)
-            .copied()
-            .collect();
-        redeal(self, hidden);
+        let (hand, library) = (self.players[opp].hand.clone(), self.players[opp].library.clone());
+        if shown.contains(&(opp, Zone::Hand)) || shown.contains(&(opp, Zone::Library)) {
+            redeal(self, hand);
+            redeal(self, library);
+        } else {
+            redeal(self, [hand, library].concat());
+        }
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
         self.rng = Rng::new(rng.next_u64());
+    }
+
+    /// The face-down cards `viewer` can't look at, in id order, each with what could be in its
+    /// place: the opponent's face-down permanents and spells (CR 708.5), cards face down in exile
+    /// that `viewer` may not play and didn't hide away (CR 406.3), and the opponent's foretold
+    /// cards (CR 702.143a).
+    pub fn hidden_face_down(&self, viewer: PlayerId) -> Vec<(ObjId, FaceDownSlot)> {
+        let foretold = |c: ObjId| self.foretold.iter().any(|&(x, z)| x == c && self.obj(c).zcc == z);
+        let hidden_away = |c: ObjId| {
+            self.objects
+                .iter()
+                .any(|o| o.hideaway == Some(c) && o.controller == viewer)
+        };
+        let mut out = Vec::new();
+        for o in &self.objects {
+            let id = o.id;
+            let slot = match o.zone {
+                Zone::Battlefield | Zone::Stack if o.face_down && o.controller != viewer => {
+                    if self.defs[o.def].morph.is_some() {
+                        FaceDownSlot::Morph
+                    } else {
+                        FaceDownSlot::Any
+                    }
+                }
+                Zone::Exile if o.face_down => {
+                    if o.playable.is_some_and(|p| p.0 == viewer) || hidden_away(id) {
+                        continue;
+                    }
+                    FaceDownSlot::Any
+                }
+                Zone::Exile if o.owner != viewer && foretold(id) => FaceDownSlot::Foretell,
+                _ => continue,
+            };
+            out.push((id, slot));
+        }
+        out
     }
 
     /// Permanents on the battlefield controlled by `p`.
@@ -7260,6 +7435,7 @@ impl Game {
             let now = self.obj(id).zcc;
             let (t, n) = self.discarded_turn[owner];
             self.discarded_turn[owner] = (self.turn, if t == self.turn { n + 1 } else { 1 });
+            self.t8_discarded(id); // The Ancient One: "a card discarded this way"
             let before = self.triggered.len();
             self.fire(opponent(owner), When::OpponentDiscards, None);
             for t in &mut self.triggered[before..] {
@@ -7870,6 +8046,7 @@ impl Game {
                     0
                 };
                 let l = (l - fewer + more).max(0) * self.doubling(self.obj(id).controller);
+                let l = self.vorinclex_scale(self.obj(id).controller, l); // lane T: Vorinclex
                 self.obj_mut(id).loyalty = l; // CR 306.5b
                 let controller = self.obj(id).controller;
                 self.counters_placed(controller, l);
@@ -7965,7 +8142,15 @@ impl Game {
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
+                let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
                 self.obj_mut(id).kind_counters += x;
+            }
+            // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
+            if def.mana_ext.enters_with_x_kind_counters {
+                let x = self.obj(id).x as i32;
+                let x = self.vorinclex_scale(self.obj(id).controller, x);
+                self.obj_mut(id).kind_counters += x;
+                self.counters_placed(self.obj(id).controller, x);
             }
             // Displaced Dinosaurs: a historic permanent you control becomes a 7/7 Dinosaur.
             let historic =
@@ -8024,12 +8209,16 @@ impl Game {
                 0
             };
             if def.vanishing > 0 {
-                self.obj_mut(id).time_counters = def.vanishing; // CR 702.63a
                 let controller = self.obj(id).controller;
-                self.counters_placed(controller, def.vanishing as i32);
+                let n = self
+                    .vorinclex_scale(controller, def.vanishing as i32)
+                    .clamp(0, 255) as u8; // lane T
+                self.obj_mut(id).time_counters = n; // CR 702.63a
+                self.counters_placed(controller, n as i32);
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
-            let bonus = bonus + flat + non + chauffeur;
+            let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
+            let bonus = bonus + flat + non + chauffeur + arwen;
             if bonus > 0 {
                 let n = bonus * self.doubling(controller) * self.creature_counter_doubling(id);
                 self.obj_mut(id).counters += n;
@@ -8102,6 +8291,25 @@ impl Game {
                         .is_some_and(|f| f.triggering);
                     if refers {
                         self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
+                    }
+                }
+                // Soulbond (CR 702.95a): "Whenever another unpaired creature enters under your
+                // control, if this creature is unpaired, you may pair ..." is an intervening "if"
+                // (CR 603.4): a paired soulbond creature doesn't trigger at all. (Scute Swarm
+                // doubling beside a paired Deadeye Navigator asked hundreds of empty "may"s.)
+                let mut i = before;
+                while i < self.triggered.len() {
+                    let t = &self.triggered[i];
+                    let pairs = self
+                        .ability_of(t)
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::SoulbondPairWith(_)));
+                    if pairs && (self.paired_partner(t.source).is_some() || self.paired_partner(id).is_some())
+                    {
+                        self.triggered.remove(i);
+                    } else {
+                        i += 1;
                     }
                 }
                 let subs = def.subtypes.clone();
@@ -8406,6 +8614,7 @@ impl Game {
 
     /// Every action the deciding player may take now. Empty only when the game is over.
     pub fn legal_actions(&self) -> Vec<Action> {
+        let _memo = source_memo::Scope::enter(self);
         let mut v = self.legal_actions_unfiltered();
         if !self.free_activations.is_empty() {
             v.retain(|&a| !self.free_activation_spent(a));
@@ -8424,6 +8633,13 @@ impl Game {
         v
     }
 
+    /// `legal_actions` computing every mana-payability check from scratch, with no memo of the
+    /// untapped sources: the reference the memo is tested against. Not for play (it's slower).
+    #[doc(hidden)]
+    pub fn legal_actions_without_memo(&self) -> Vec<Action> {
+        source_memo::without(|| self.legal_actions())
+    }
+
     fn legal_actions_unfiltered(&self) -> Vec<Action> {
         match self.pending {
             Pending::GameOver => Vec::new(),
@@ -8440,6 +8656,8 @@ impl Game {
                 let mut v = self.priority_actions(p);
                 if self.manual_mana[p] {
                     v.extend(self.mana_moves(p));
+                } else {
+                    v.extend(self.loop_mana_moves(p));
                 }
                 v
             }
@@ -9000,6 +9218,9 @@ impl Game {
         if f.tapped_only && !self.obj(id).tapped {
             return false;
         }
+        if f.plus_counter && self.obj(id).counters <= 0 {
+            return false; // Vigean Graftmage: "with a +1/+1 counter on it"
+        }
         if !f.subtypes_any.is_empty() && !f.subtypes_any.iter().any(|s| self.has_subtype(id, s)) {
             return false;
         }
@@ -9247,6 +9468,14 @@ impl Game {
         if f.mana_value_at_most_x && self.def_of(x).cost.mana_value() > item.x as u32 {
             return false;
         }
+        if f.mana_value_at_most_your_graveyard_permanents
+            && self.def_of(x).cost.mana_value() > self.s13_graveyard_permanents(item.controller)
+        {
+            return false; // Squirming Emergence
+        }
+        if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
+            return false; // mentor
+        }
         if f.up_to_x {
             // While choosing, `t` isn't among the targets yet; on resolution it is.
             // Only the "up to X" word's own targets count (Kozilek's Command pairs it with another
@@ -9307,6 +9536,30 @@ impl Game {
         }
     }
 
+    /// CR 601.2c: whether `c` cast by `p` in `mode` has a legal choice for every required target
+    /// of the spell it would be: kicked (Tear Asunder, a promised gift), overloaded, or with its X.
+    /// Modal modes are checked by `cast_modes` itself.
+    fn mode_can_target(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if mode.mode.is_some() {
+            return true;
+        }
+        let def = self.def_of(c);
+        let ability = if mode.kicked {
+            def.kicked_spell.as_ref().or(def.spell.as_ref())
+        } else if mode.alt && def.overload_spell.is_some() {
+            def.overload_spell.as_ref() // overload: no targets
+        } else {
+            def.spell.as_ref()
+        };
+        let item = StackItem {
+            x: mode.x,
+            kicked: mode.kicked,
+            alt: mode.alt,
+            ..Game::casting(c, p)
+        };
+        ability.is_none_or(|a| self.trigger_can_target(&item, a))
+    }
+
     fn trigger_can_target(&self, item: &StackItem, ability: &Ability) -> bool {
         let required = ability.min_targets.unwrap_or(ability.targets.len());
         // A "target" word with N slots (the same filter repeated) needs N different objects (CR
@@ -9358,7 +9611,7 @@ impl Game {
             let d = self.def_of(c);
             d.flashback.is_some()
                 || d.mana_ext.escape.is_some()
-                || d.mana_ext.retrace
+                || self.t8_has_retrace(p, c) // printed, or Six's
                 || ((self.obj(c).flashback_eot || self.obj(c).harmonize_eot)
                     && (d.types.instant || d.types.sorcery))
                 || self.casts_from_any_graveyard(p, c) // The Great Work: its own exile-instead cast
@@ -9525,6 +9778,7 @@ impl Game {
                 || def.types.instant
                 || def.keywords.has(Keywords::FLASH)
                 || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
+                || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
                 || self.colorless_or_artifact_flash(p, c);
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -9593,23 +9847,8 @@ impl Game {
                 if warp_only && !matches!(action, Action::CastAlternative(_)) {
                     continue;
                 }
-                if per_mode && mode.mode.is_none() {
-                    let ability = if mode.kicked {
-                        def.kicked_spell.as_ref().or(def.spell.as_ref())
-                    } else if mode.alt && def.overload_spell.is_some() {
-                        def.overload_spell.as_ref() // overload: no targets
-                    } else {
-                        def.spell.as_ref()
-                    };
-                    let item = StackItem {
-                        x: mode.x,
-                        kicked: mode.kicked,
-                        alt: mode.alt,
-                        ..Game::casting(c, p)
-                    };
-                    if ability.is_some_and(|a| !self.trigger_can_target(&item, a)) {
-                        continue;
-                    }
+                if per_mode && !self.mode_can_target(p, c, mode) {
+                    continue;
                 }
                 if self.mode_affordable(p, c, mode) {
                     v.push(action);
@@ -9985,7 +10224,7 @@ impl Game {
                 },
             )];
         }
-        if let (true, true, None) = (from_graveyard, def.mana_ext.retrace, def.flashback) {
+        if let (true, true, None) = (from_graveyard, self.t8_has_retrace(p, c), def.flashback) {
             // Retrace: its mana cost, plus discarding a land card (named by the action).
             return self.players[p]
                 .hand
@@ -10185,7 +10424,7 @@ impl Game {
                 let mut v = vec![(Action::Cast(c), CastMode::default())];
                 // Defiler of Vigor: a green permanent spell may cost {G} less for 2 life.
                 // Phyrexian mana (CR 107.4f): every Phyrexian pip paid with 2 life.
-                let life_pips: u8 = def.phyrexian.iter().sum();
+                let life_pips: u8 = Game::phyrexian_pips(def); // hybrid ones too (lane T)
                 if life_pips > 0 && def.alt_cost.is_none() && self.players[p].life >= 2 * life_pips as i32 {
                     v.push((
                         Action::CastAlternative(c),
@@ -10430,10 +10669,14 @@ impl Game {
                     def.mana_ext.escape.expect("escape").0.with_x(mode.x)
                 }
                 None if def.mana_ext.madness.is_some() => def.mana_ext.madness.expect("madness"),
-                None if def.phyrexian.iter().any(|&n| n > 0) => {
+                None if Game::phyrexian_pips(def) > 0 => {
                     let mut c = def.cost.with_x(mode.x);
                     for (k, &n) in def.phyrexian.iter().enumerate() {
                         c.colored[k] = c.colored[k].saturating_sub(n);
+                    }
+                    // Hybrid Phyrexian pips ({G/W/P}, lane T): paid with life too.
+                    for (k, &n) in def.mana_ext.phyrexian_hybrid.iter().enumerate() {
+                        c.hybrid[k] = c.hybrid[k].saturating_sub(n);
                     }
                     c
                 }
@@ -10772,8 +11015,8 @@ impl Game {
             cost.generic += cost.colorless;
             cost.colorless = 0;
         }
-        if self.obj(c).any_color_mana {
-            // Elder Brain: "spend mana as though it were mana of any color": any mana pays its
+        if self.obj(c).any_color_mana || self.s13_spend_any_color(p) {
+            // Elder Brain, Chromatic Orrery: "spend mana as though it were mana of any color": any mana pays its
             // colored pips ({2/G} counts as one pip); {C} still needs colorless mana.
             cost.generic += cost.colored.iter().sum::<u8>()
                 + cost.hybrid.iter().sum::<u8>()
@@ -10967,12 +11210,20 @@ impl Game {
     /// A copy of the game with card `c` taken out of its zone and onto the stack, as it is when its
     /// cost is paid (CR 601.2a), for pricing a spell whose cost reads the board: one with a cost
     /// reduction. `None` when it's on the stack already or its cost can't depend on where it is.
-    fn lifted_for_pricing(&self, c: ObjId) -> Option<Game> {
+    fn lifted_for_pricing(&self, p: PlayerId, c: ObjId) -> Option<Game> {
         if self.obj(c).zone == Zone::Stack || self.def_of(c).reduction.is_none() {
             return None;
         }
         let mut h = self.clone();
         let (owner, zone) = (h.obj(c).owner, h.obj(c).zone);
+        // What `cast_now` records about where it came from, which `spell_cost` reads once it's on
+        // the stack: the commander tax (CR 903.8), cast from hand, cast from the top with Citadel.
+        let citadel = self.citadel_top(p, c);
+        let o = h.obj_mut(c);
+        o.from_hand = zone == Zone::Hand;
+        o.from_command = zone == Zone::Command;
+        o.commander_tax = o.command_zone_casts.saturating_mul(2);
+        o.citadel_cast = citadel;
         h.zone_list(owner, zone).retain(|&x| x != c);
         h.obj_mut(c).zone = Zone::Stack;
         Some(h)
@@ -11013,7 +11264,7 @@ impl Game {
         // CR 601.2a, 601.2f: the card is on the stack before its cost is locked in, so a cost that
         // reads the board is priced without the card where it is now (The Great Henge with Psychosis
         // Crawler, whose power is the hand Henge is leaving).
-        if let Some(h) = self.lifted_for_pricing(c) {
+        if let Some(h) = self.lifted_for_pricing(p, c) {
             return h.mode_affordable_now(p, c, mode);
         }
         // Ashling, Rimebound's mana reads the spell's mana value, X included: price it at this X.
@@ -11121,7 +11372,12 @@ impl Game {
             if from_castle > 0 {
                 self.creature_ability_color_mana[p].0[k] -= from_castle;
             }
-            let from_big = n - from_sage - from_castle;
+            // Redshift's (abilities only) next.
+            let from_s13 = (n - from_sage - from_castle).min(self.s13_ability_mana_for(p, spell)[k]);
+            if from_s13 > 0 {
+                self.s13.ability_mana[p].0[k] -= from_s13;
+            }
+            let from_big = n - from_sage - from_castle - from_s13;
             if from_big > 0 {
                 self.big_spell_color_mana[p].0[k] -= from_big;
             }
@@ -11427,6 +11683,30 @@ impl Game {
         v
     }
 
+    /// Automatic payment: the TapForMana moves an untap loop needs, and no others. All of `p`'s once
+    /// an effect untapped one of its mana sources this turn ([`Game::mana_untapped_turn`]); before
+    /// that, only those of sources that can untap themselves (Devoted Druid, Basalt Monolith).
+    fn loop_mana_moves(&self, p: PlayerId) -> Vec<Action> {
+        if self.mana_untapped_turn[p] == Some(self.turn) {
+            return self.mana_moves(p);
+        }
+        let self_untappers = self.permanents(p).any(|id| {
+            !self.obj(id).tapped
+                && (0..self.def_of(id).activated.len()).any(|n| self.untap_self_of_mana_source(id, n))
+        });
+        if !self_untappers {
+            return Vec::new();
+        }
+        let mut v = self.mana_moves(p);
+        v.retain(|a| match *a {
+            Action::TapForMana(id, _) => {
+                (0..self.def_of(id).activated.len()).any(|n| self.untap_self_of_mana_source(id, n))
+            }
+            _ => false,
+        });
+        v
+    }
+
     /// Vorinclex: an opponent's land tapped for mana doesn't untap during its controller's next
     /// untap step.
     fn land_tapped_for_mana(&mut self, p: PlayerId, id: ObjId) {
@@ -11546,9 +11826,7 @@ impl Game {
         }
         self.land_tapped_for_mana(p, id);
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
-        let before = self.triggered.len();
         self.fire_source(id, When::TappedForMana);
-        let tapped_trigger = self.triggered.len() > before;
         self.fire_opponent_taps_artifact_for_mana(id);
         if self.def_of(id).mana_taps_creature {
             if let Some(partner) = self.relic_partner(p, None) {
@@ -11560,10 +11838,12 @@ impl Game {
             self.move_to(id, Zone::Graveyard);
             self.sacrificed(id, by);
         }
+        // CR 117.3c, 117.5: a player who activates a mana ability while holding priority receives
+        // priority again, so state-based actions are checked first: a pain land tapped at 1 life
+        // loses the game then, not after the next spell. (Forbidden Orchard's trigger goes on the
+        // stack here too.)
         self.pending = Pending::Priority(p);
-        if tapped_trigger {
-            self.give_priority(p);
-        }
+        self.give_priority(p);
     }
 
     fn can_pay(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>) -> bool {
@@ -12066,7 +12346,8 @@ impl Game {
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
-            cost * self.doubling(self.obj(id).controller)
+            let c = cost * self.doubling(self.obj(id).controller);
+            self.vorinclex_scale(self.obj(id).controller, c) // lane T: Vorinclex
         } else {
             cost
         };
@@ -12185,17 +12466,6 @@ impl Game {
             .min(255) as u8
     }
 
-    /// `cost` less `n` generic mana unless `a` is a mana ability, never below one mana (Zirda).
-    fn ability_discounted(a: &crate::Activated, n: u8, mut cost: ManaCost) -> ManaCost {
-        let mana_ability = a.ability.effects.iter().any(Game::adds_mana);
-        if n == 0 || mana_ability {
-            return cost;
-        }
-        let room = cost.mana_value().saturating_sub(1).min(u8::MAX as u32) as u8;
-        cost.generic = cost.generic.saturating_sub(n.min(room));
-        cost
-    }
-
     /// An effect that adds mana: what makes an activated ability a mana ability (CR 605.1a).
     fn adds_mana(e: &Effect) -> bool {
         matches!(
@@ -12218,6 +12488,12 @@ impl Game {
                 | Effect::AddCreatureSpellOrAbilityMana(..)
                 // d1: Soldevi Adnate, Illuminor Szeras.
                 | Effect::AddManaExtraMv(_)
+                // Lane S: Vivi Ornitier; one-type mana (Incubation Druid, Redshift, ...).
+                | Effect::LaneS13(crate::effect::S13Effect::AddEitherPerSourcePower(..) | crate::effect::S13Effect::AddOneType(_)
+                        | crate::effect::S13Effect::AddLandType(_)
+                        | crate::effect::S13Effect::AddAbilityManaPerPower(_))
+                // Lane S: Brigid, Doun's Mind.
+                | Effect::LaneS15(crate::effect::S15Effect::AddPerOtherCreature(_))
         )
     }
 
@@ -12246,7 +12522,6 @@ impl Game {
     /// Activated abilities `p` can activate now (CR 602.2, 602.5).
     fn activations(&self, p: PlayerId) -> Vec<Action> {
         let mut v = Vec::new();
-        let ability_discount = self.ability_discount(p);
         let graveyard = self.players[p].graveyard.iter().copied();
         let hand = self.players[p].hand.iter().copied();
         // Derevi: a commander's "from the command zone" ability, for its owner.
@@ -12339,6 +12614,7 @@ impl Game {
                     || (a.forecast && !(p == self.active && self.step == Step::Upkeep))
                     || (a.life_per_commander_color && self.players[p].life < self.commander_color_count(p))
                     || !sorcery_ok
+                    || self.s13_activation_blocked(p, a) // Incubation Druid: a type no land makes
                     || (a.only_during_combat
                         && !matches!(
                             self.step,
@@ -12375,9 +12651,10 @@ impl Game {
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
-                        &Game::ability_discounted(
+                        &self.s13_ability_cost(
+                            p,
+                            id,
                             a,
-                            ability_discount,
                             if a.less_per_legendary_creature {
                                 let mut c = a.mana;
                                 c.generic = c.generic.saturating_sub(self.legendary_creatures(p));
@@ -12392,6 +12669,7 @@ impl Game {
                                 self.phyrexian_activation_cost(p, a, uses_self.then_some(id), id)
                                     .0
                             },
+                            true,
                         ),
                         uses_self.then_some(id),
                         PayFor::Ability(id),
@@ -12581,7 +12859,7 @@ impl Game {
                 } else if let Some(f) = a.tap_named_permanent {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
-                    let cost = Game::ability_discounted(a, ability_discount, a.mana);
+                    let cost = self.s13_ability_cost(p, id, a, a.mana, true);
                     let enough = self.tap_named_options(p, id, n).len() >= a.tap_named_count.max(1) as usize;
                     v.extend(
                         self.permanents(p)
@@ -12957,7 +13235,13 @@ impl Game {
         if life > 0 && a.mana.x == 0 {
             cost = cheaper; // Phyrexian pips paid with life
         }
-        let cost = Game::ability_discounted(&a, self.ability_discount(p), cost);
+        // Zirda; creatures' abilities' discounts (an Equipment's or Aura's granted ability is the
+        // creature's); Chromatic Orrery.
+        let cost_source = match self.obj(id).attached_to {
+            Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
+            _ => id,
+        };
+        let cost = self.s13_ability_cost(p, cost_source, &a, cost, true);
         // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
         // for the mana.
         if let Some(v) =
@@ -12965,7 +13249,13 @@ impl Game {
         {
             self.become_tapped(v);
         }
-        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(id));
+        // An ability an Equipment or Aura grants is the creature's own (Umbral Mantle's "{3}, {Q}"):
+        // mana for creatures' abilities (Castle Garenbrig) pays it, as `granted_activations` offers.
+        let source = match self.obj(id).attached_to {
+            Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
+            _ => id,
+        };
+        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the activation back
         }
@@ -13243,8 +13533,12 @@ impl Game {
         }
     }
 
-    /// Untapped mana sources, one entry per mana each can make.
+    /// Untapped mana sources, one entry per mana each can make. Memoized within `legal_actions`.
     fn untapped_sources(&self, p: PlayerId) -> Vec<(ObjId, ManaSource)> {
+        source_memo::sources(self, p, || self.untapped_sources_uncached(p))
+    }
+
+    fn untapped_sources_uncached(&self, p: PlayerId) -> Vec<(ObjId, ManaSource)> {
         let base = self.single_sources(p);
         let mut out = Vec::with_capacity(base.len());
         // The d1 theme's additional mana (see `ManaExt`): mana Auras on lands, and Crypt Ghast.
@@ -13841,6 +14135,7 @@ impl Game {
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
+                && self.t8_descend_ok(id) // The Ancient One
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, opponent(p))
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
@@ -13883,11 +14178,15 @@ impl Game {
         if !self.evades_ok(blocker, attacker) {
             return false;
         }
+        if self.not_blocked_by_color_now(blocker, attacker) {
+            return false; // Skrelv, Defector Mite (lane T)
+        }
         if self.def_of(blocker).cant_block
             || (self.def_of(blocker).fights_only_with_blessing
                 && !self.city_blessing[self.obj(blocker).controller])
             || (self.def_of(blocker).fights_only_if_creature_died
                 && !self.creature_died_under[self.obj(blocker).controller])
+            || !self.t8_descend_ok(blocker) // The Ancient One
             || self.is_decayed(blocker)
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
@@ -14125,6 +14424,10 @@ impl Game {
         }
         // Ashling, Rimebound: for a spell with mana value 4 or more.
         for (have, more) in col.iter_mut().zip(self.big_spell_mana_for(p, spell)) {
+            *have += more;
+        }
+        // Redshift, Rocketeer Chief: for an ability.
+        for (have, more) in col.iter_mut().zip(self.s13_ability_mana_for(p, spell)) {
             *have += more;
         }
         let col_have = col;
@@ -14456,19 +14759,24 @@ impl Game {
         menace_ok && lure_ok
     }
 
-    /// "Must be blocked if able" (Anzrag): attacker `a` is lured, unblocked in `combat`, and some
-    /// untapped creature could block it.
+    /// "Must be blocked if able" (Anzrag): attacker `a` is lured, unblocked in `combat`, and enough
+    /// untapped creatures could block it to block it legally (menace, "N or more": CR 509.1c, a
+    /// requirement that can't be met doesn't apply; nor does Silent Arbiter's one blocker).
     fn lure_unmet(&self, combat: &Combat, a: ObjId) -> bool {
         let turn = self.turn;
         let lured = self
             .must_be_blocked
             .iter()
             .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn);
+        let min = self.min_blockers(a);
         lured
             && combat.blockers_of(a).count() == 0
+            && (min == 1 || !self.silent_arbiter())
             && self
                 .creatures(opponent(self.obj(a).controller))
-                .any(|b| !self.obj(b).tapped && self.can_block(b, a))
+                .filter(|&b| !self.obj(b).tapped && self.can_block(b, a))
+                .count()
+                >= min
     }
 
     /// Whether `p`'s blocks so far plus `blocker` blocking `attacker` can still be finished legally
@@ -15109,6 +15417,9 @@ impl Game {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
+                    // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
+                    self.fire(self.active, When::PlayerAttacks, None);
+                    self.fire(opponent(self.active), When::PlayerAttacks, None);
                     // Hermes: "Whenever you attack with one or more Birds".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for id in self.permanents(self.active).collect::<Vec<_>>() {
@@ -15234,13 +15545,73 @@ impl Game {
             (pending, action) => unreachable!("legal action {action:?} unhandled in {pending:?}"),
         }
         if let Some(what) = self.pay_failed.take() {
-            return Ok(self.roll_back_cast(&what));
+            return Ok(self.roll_back_cast(&format!("its mana can't be paid ({what})")));
         }
-        if !self.choosing.as_ref().is_some_and(|c| c.cast || c.pay.is_some()) {
-            self.cast_snapshot = None; // the cast or activation is paid for (or none began)
+        // The cast or activation is done (or none began) once a player has priority again; until
+        // then (its targets, an additional cost picked in a decision, choices as it's cast) it can
+        // still be rolled back.
+        if matches!(
+            self.pending,
+            Pending::Priority(_) | Pending::FreeCast(_) | Pending::GameOver
+        ) {
+            self.cast_snapshot = None;
         }
         self.settle();
+        if self.at_dead_end() {
+            return Ok(self.leave_dead_end());
+        }
         Ok(self.take_events())
+    }
+
+    /// Whether the game waits on a decision with no legal choice. Priority and a free-cast window
+    /// can always pass, so only the other decisions are checked.
+    fn at_dead_end(&self) -> bool {
+        !matches!(
+            self.pending,
+            Pending::Priority(_) | Pending::FreeCast(_) | Pending::GameOver
+        ) && self.legal_actions().is_empty()
+    }
+
+    /// A decision with no legal choice is never put to a player; it's settled the way the rules
+    /// say. A spell or ability whose next required target has no legal choice can't be cast or
+    /// activated (CR 601.2c, 602.2b): the game goes back to before it began (CR 727.1). A
+    /// triggered ability with no legal target is removed from the stack (CR 603.3d). Anything else
+    /// (an engine gap) ends the game in a draw rather than leave it stuck.
+    ///
+    /// `apply` calls it after every action; it's public for tests that build a dead end by hand.
+    #[doc(hidden)]
+    pub fn leave_dead_end(&mut self) -> Vec<Event> {
+        for _ in 0..SETTLE_PASSES {
+            if !self.at_dead_end() || self.is_over() {
+                break;
+            }
+            let trigger = self
+                .choosing
+                .as_ref()
+                .filter(|c| !c.cast && c.pay.is_none() && c.loyalty.is_none())
+                .map(|c| c.then);
+            match (self.pending, trigger) {
+                (Pending::ChooseTarget(_), Some(then)) => {
+                    self.choosing = None; // CR 603.3d
+                    self.give_priority(then);
+                    self.settle();
+                }
+                _ if self.cast_snapshot.is_some() => {
+                    return self.roll_back_cast("it has a choice with no legal option");
+                }
+                _ => self.runaway("dead end: a pending decision with no legal choice"),
+            }
+        }
+        if self.at_dead_end() {
+            self.runaway("dead end: a pending decision with no legal choice");
+        }
+        if matches!(
+            self.pending,
+            Pending::Priority(_) | Pending::FreeCast(_) | Pending::GameOver
+        ) {
+            self.cast_snapshot = None;
+        }
+        self.take_events()
     }
 
     /// How many times the blocks have been reset in this declare blockers step.
@@ -15414,9 +15785,7 @@ impl Game {
             .cast_snapshot
             .take()
             .expect("a guarded payment has a snapshot");
-        eprintln!(
-            "bolt engine: {action:?} offered as legal but its mana can't be paid ({what}): rolled back"
-        );
+        eprintln!("bolt engine: {action:?} offered as legal but {what}: rolled back");
         *self = *snap;
         self.cast_snapshot = None;
         let (turn, step) = (self.turn, self.step);
@@ -15997,7 +16366,7 @@ impl Game {
             && self.def_of(card).mana_ext.freerunning.is_none()
             && self.def_of(card).mana_ext.cleave.is_none()
         {
-            let pips: u8 = self.def_of(card).phyrexian.iter().sum();
+            let pips: u8 = Game::phyrexian_pips(self.def_of(card));
             // Phyrexian pips paid with life, or Defiler of Vigor's optional additional cost.
             self.lose_life(p, if pips > 0 { 2 * pips as i32 } else { 2 });
             if pips > 0 && self.def_of(card).mana_ext.compleated {
@@ -16196,6 +16565,7 @@ impl Game {
             }
         }
         self.spells_cast[p] += 1;
+        self.s13_spell_cast(p, card); // Approach of the Second Sun
         if self.spells_cast[p] == 1 {
             self.fire(opponent(p), When::OpponentCastsFirstSpell, None); // Mind's Dilation
         }
@@ -16243,6 +16613,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if self.types_of(card).creature || self.types_of(card).planeswalker {
+            self.fire(p, When::YouCastCreatureOrPlaneswalker, None); // lane T (Ajani's emblem)
         }
         if self.types_of(card).creature {
             let before = self.triggered.len();
@@ -16671,7 +17044,7 @@ impl Game {
         let o = self.obj(c);
         d.flashback.is_none()
             && d.mana_ext.escape.is_none()
-            && !d.mana_ext.retrace
+            && !self.t8_has_retrace(p, c)
             && !o.flashback_eot
             && !o.harmonize_eot
             && !self.casts_from_any_graveyard(p, c)
@@ -16737,13 +17110,10 @@ impl Game {
             if !castable {
                 continue;
             }
-            if let Some(ability) = &def.spell {
-                if !self.trigger_can_target(&Game::casting(c, p), ability) {
-                    continue;
-                }
-            }
+            // CR 601.2c: each way of casting needs a legal choice for every target it has (a
+            // promised gift's "target creature you control", Sazacap's Brew).
             for (action, mode) in self.cast_modes(p, c, false) {
-                if self.mode_affordable(p, c, mode) {
+                if self.mode_can_target(p, c, mode) && self.mode_affordable(p, c, mode) {
                     v.push(action);
                 }
             }
@@ -16982,6 +17352,11 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield && !seen.contains(&id) {
                         seen.push(id); // once per spell, however many of its targets it is
                         self.fire_source(id, When::BecomesTargetOfSpell);
+                        if self.types_of(id).creature {
+                            let c = self.obj(id).controller;
+                            self.fire(c, When::YourCreatureBecomesTargetOfSpell, None);
+                            // lane T
+                        }
                     }
                 }
             }
@@ -17473,6 +17848,11 @@ impl Game {
             if r.acts {
                 self.events.push(Event::Resolved { card: source });
             }
+            // The Mimeoplasm: exile two creature cards from graveyards (game/s13.rs).
+            if r.acts && self.s13_mimeoplasm_asks(source) {
+                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
+                return;
+            }
             // "You may have this creature enter as a copy of any creature" (Naga Fleshcrafter).
             if r.acts
                 && self.def_of(source).enter_as_copy
@@ -17646,6 +18026,11 @@ impl Game {
             0
         };
         let n = (n + plus) * self.doubling(self.obj(id).controller) * self.creature_counter_doubling(id);
+        // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
+        let n = self.vorinclex_scale(self.counter_putter(self.obj(id).controller), n);
+        if n <= 0 {
+            return;
+        }
         self.obj_mut(id).counters += n;
         let controller = self.obj(id).controller;
         self.counters_placed(controller, n);
@@ -17726,6 +18111,7 @@ impl Game {
             Pick::SubtypesAny(subs) => subs.iter().any(|&sub| {
                 d.subtypes.iter().any(|s| s == sub) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&sub))
             }),
+            Pick::Permanent => d.types.is_permanent(),
         }
     }
 
@@ -18182,6 +18568,9 @@ impl Game {
                     .collect();
                 v.push(Action::No);
                 v
+            }
+            Decision::EnterAsCopy { card } if self.s13_is_mimeoplasm(*card) => {
+                self.s13_mimeoplasm_options(*card)
             }
             Decision::EnterAsCopy { card } => {
                 let mut v: Vec<Action> = self
@@ -19017,7 +19406,7 @@ impl Game {
                 let mut v: Vec<Action> = self.players[p]
                     .graveyard
                     .iter()
-                    .filter(|&&c| self.def_of(c).types.is_permanent())
+                    .filter(|&&c| self.t8_graveyard_to_hand_ok(c)) // Smuggler's Surprise: the milled ones
                     .map(|&c| Action::Pick(c))
                     .collect();
                 v.push(Action::No);
@@ -19462,6 +19851,11 @@ impl Game {
             return self.cast_now(p, c, CastMode::default());
         }
         if let Decision::EnterAsCopy { card } = d {
+            // The Mimeoplasm: the first pick is the card to copy, the second the other (game/s13.rs).
+            let (a, extra) = match self.s13_mimeoplasm_answer(p, card, a) {
+                Some(x) => x,
+                None => return,
+            };
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
                 let printed = self.obj(card).def;
@@ -19508,7 +19902,10 @@ impl Game {
                     self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
                 }
                 self.spark_double_exceptions(card, printed); // game/zones.rs
-                                                             // It entered as the copy: the copied creature's "when this enters" triggers apply.
+                if extra > 0 {
+                    self.add_counters(card, extra); // The Mimeoplasm: the other card's power
+                }
+                // It entered as the copy: the copied creature's "when this enters" triggers apply.
                 let enters: Vec<usize> = self
                     .def_of(card)
                     .triggers
@@ -20184,7 +20581,12 @@ impl Game {
                 }
             }
             (Decision::PayOrLoseGame { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
-            (Decision::PayOrLoseGame { .. }, _) => self.players[p].lost = true,
+            (Decision::PayOrLoseGame { .. }, _) => {
+                // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
+                if !self.permanents(p).any(|c| self.def_of(c).cant_lose) {
+                    self.players[p].lost = true;
+                }
+            }
             (Decision::KeepOfType { ty, mut kept }, Action::Pick(c)) => {
                 if !kept.contains(&c) {
                     kept.push(c);
@@ -20564,12 +20966,14 @@ impl Game {
                 let more = self.players[p]
                     .graveyard
                     .iter()
-                    .any(|&k| self.def_of(k).types.is_permanent());
+                    .any(|&k| self.t8_graveyard_to_hand_ok(k));
                 if left > 1 && more {
                     self.ask(p, Decision::GraveyardToHand { left: left - 1 });
+                } else {
+                    self.t8_graveyard_to_hand_done();
                 }
             }
-            (Decision::GraveyardToHand { .. }, Action::No) => {}
+            (Decision::GraveyardToHand { .. }, Action::No) => self.t8_graveyard_to_hand_done(),
             (Decision::GraveyardShuffle { owner, left, .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Library);
                 if left > 1 && !self.players[owner].graveyard.is_empty() {
@@ -21688,6 +22092,14 @@ impl Game {
                     self.grant_type_protection(target, 1 << (t % 7));
                 }
             }
+            // Lane T: Skrelv's color choice reuses `ProtectionColor` (no new decision kind for the
+            // play net); `hexproof_color_pending` says what the color is for.
+            (Decision::ProtectionColor { target }, Action::Mode(c))
+                if self.hexproof_color_pending == Some(target) =>
+            {
+                self.hexproof_color_pending = None;
+                self.hexproof_unblockable_color(target, c % 5)
+            }
             (Decision::ProtectionColorOrColorless { target }, Action::Mode(5)) => {
                 let (zcc, turn) = (self.obj(target).zcc, self.turn);
                 self.colorless_protection_grants.retain(|g| g.2 == turn);
@@ -22029,14 +22441,15 @@ impl Game {
                         self.proliferate_one(p, x);
                     }
                 }
+                let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
                         let pl = &mut self.players[q];
                         if pl.poison > 0 {
-                            pl.poison += 1;
+                            pl.poison += m;
                         }
                         if pl.energy > 0 {
-                            pl.energy += 1;
+                            pl.energy += m.max(0) as u32;
                         }
                     }
                 }
@@ -23546,7 +23959,8 @@ impl Game {
                 self.add_counters(src, n);
             }
             Effect::AdaptSelf(n) => {
-                if self.obj(src).counters <= 0 {
+                // Biomancer's Familiar: as though it had no +1/+1 counters.
+                if self.s13_take_adapt_ignores(src) || self.obj(src).counters <= 0 {
                     self.add_counters(src, n);
                 }
             }
@@ -25061,8 +25475,9 @@ impl Game {
             }
             Effect::PoisonAmountToOpponent => {
                 let q = opponent(item.controller);
-                self.players[q].poison += item.amount.max(0);
-                self.counters_placed(item.controller, item.amount);
+                let n = self.vorinclex_scale(item.controller, item.amount.max(0)); // lane T
+                self.players[q].poison += n;
+                self.counters_placed(item.controller, n);
             }
             Effect::SneakAttack => {
                 let p = item.controller;
@@ -25099,6 +25514,14 @@ impl Game {
                     self.ask(p, Decision::ExiledToBattlefield { cards });
                 }
             }
+            // Lane T's poison effects (game/poison.rs).
+            e @ (Effect::CreateTokensPerOpponentPoison { .. }
+            | Effect::OpponentCreaturesMinusPerPoison
+            | Effect::EachOpponentSacrificesCreatureOrPlaneswalker
+            | Effect::RevealTopCreatureOrPlaneswalkerToHandElseMayBottom
+            | Effect::GrantToxicEot { .. }
+            | Effect::HexproofAndUnblockableByChosenColorEot(_)
+            | Effect::PlusCounterOnACreatureYouControl) => self.poison_effect(item, legal, e),
             Effect::ExileTopPutAllPermanents(n) => {
                 let p = item.controller;
                 let mut auras = Vec::new();
@@ -25915,6 +26338,7 @@ impl Game {
                     .filter(|&x| self.def_of(x).proliferate_twice && !self.lost_abilities(x))
                     .count();
                 self.ask_proliferate(p, 1u8 << tekuthals.min(3));
+                self.fire_proliferated(p, 1u8 << tekuthals.min(3)); // lane T
             }
             Effect::ExileMakeEnchantmentCopy(slot) => {
                 if let Some(card) = Game::slot_object(item, legal, slot) {
@@ -27135,6 +27559,7 @@ impl Game {
                 }
             }
             Effect::PoisonCounters { who, n } => {
+                let n = self.vorinclex_scale(item.controller, n); // lane T: Vorinclex
                 for q in self.players_for(item, legal, who) {
                     self.players[q].poison += n;
                     self.counters_placed(item.controller, n);
@@ -29865,8 +30290,9 @@ impl Game {
             }
             Effect::UntapLandsYouControl => {
                 for l in self.permanents(item.controller).collect::<Vec<_>>() {
-                    if self.types_of(l).land {
+                    if self.types_of(l).land && self.obj(l).tapped {
                         self.obj_mut(l).tapped = false;
+                        self.mana_source_untapped(l);
                     }
                 }
             }
@@ -31084,6 +31510,9 @@ impl Game {
                 }
             }
             Effect::Subsystem(e) => self.subsystem_effect(item, legal, e),
+            Effect::LaneS13(e) => self.s13_effect(item, legal, e),
+            Effect::LaneT8(e) => self.t8_effect(item, legal, e),
+            Effect::LaneS15(e) => self.s15_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -31541,8 +31970,9 @@ impl Game {
                 for p in self.players_for(item, legal, who) {
                     let ids: Vec<ObjId> = self.creatures(p).collect();
                     let n = ids.len() as i32;
+                    let one = self.vorinclex_scale(item.controller, 1); // lane T: Vorinclex
                     for id in ids {
-                        let m = self.minus_counters_for(id, 1); // Vizier of Remedies
+                        let m = self.minus_counters_for(id, one); // Vizier of Remedies
                         self.obj_mut(id).counters -= m;
                     }
                     if n > 0 {
@@ -33520,6 +33950,10 @@ impl Game {
             Some(Condition::CreatureOnBattlefield) => {
                 self.battlefield.iter().any(|&c| self.types_of(c).creature)
             }
+            Some(Condition::OpponentPoisonAtLeast(n)) => {
+                self.players[opponent(controller)].poison >= *n as i32
+            }
+            Some(Condition::AttackedPlayerPoisoned) => self.attacked_player_poisoned(),
             Some(Condition::CreatureEnteredUnderYourControlLastTurn) => {
                 let last = self.turn.saturating_sub(1);
                 self.creature_entries
@@ -34269,6 +34703,7 @@ impl Game {
         };
         let active = self.active;
         self.until_your_next_turn.retain(|e| e.3 != active);
+        self.s13_turn_began(active);
         self.events.push(Event::TurnBegan {
             turn: self.turn,
             active: self.active,
@@ -34789,6 +35224,7 @@ impl Game {
                         self.add_lore(id);
                     }
                 }
+                self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
                 match self.paradigm_offer(a, Vec::new()) {
                     Some(d) => self.ask(a, d),
@@ -35169,6 +35605,8 @@ impl Game {
         hitters.dedup();
         for p in hitters {
             self.fire(p, When::YourCreaturesDealCombatDamageToPlayer, None);
+            // Lane T: "one or more creatures an opponent controls deal combat damage to you" (1v1).
+            self.fire(opponent(p), When::OpponentCreaturesDealCombatDamageToYou, None);
         }
         // Thopter Spy Network: "one or more artifact creatures you control", once per step.
         let mut artifact_hitters: Vec<PlayerId> = hit_player
@@ -35608,6 +36046,9 @@ impl Game {
         if amount <= 0 && before_prevention > 0 {
             return; // all of it prevented (Gisela, Eiganjo Castle)
         }
+        if self.t8_damage_becomes_mill(target, amount, unpreventable) {
+            return; // Angel of Suffering
+        }
         if let Target::Player(p) = target {
             let turn = self.turn;
             if let Some(pos) = self
@@ -35673,10 +36114,11 @@ impl Game {
         }
         // Toxic N (CR 702.164c): combat damage to a player also gives that player N poison counters.
         if let Target::Player(p) = target {
-            let toxic = self.def_of(source).toxic as i32;
-            if toxic > 0 && amount > 0 && self.in_combat_damage && !self.lost_abilities(source) {
-                self.players[p].poison += toxic;
+            let toxic = self.toxic_of(source); // printed and granted (lane T)
+            if toxic > 0 && amount > 0 && self.in_combat_damage {
                 let by = self.obj(source).controller;
+                let toxic = self.vorinclex_scale(by, toxic); // lane T: Vorinclex
+                self.players[p].poison += toxic;
                 self.counters_placed(by, toxic);
             }
         }
@@ -35684,11 +36126,13 @@ impl Game {
         let infect = self.has_infect(source);
         match target {
             Target::Player(p) if infect => {
-                self.players[p].poison += amount; // CR 702.90b: poison counters, not life loss
                 let by = self.obj(source).controller;
+                let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
+                self.players[p].poison += amount; // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
+                let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
                 let by = self.obj(source).controller;
@@ -36075,7 +36519,8 @@ impl Game {
             }
             dies.sort_unstable();
             dies.dedup();
-            let mut lost = false;
+            // A player who already lost outside this check (a Pact's upkeep) ends the game too.
+            let mut lost = self.players.iter().any(|pl| pl.lost);
             for p in 0..2 {
                 let pl = &self.players[p];
                 // "You can't lose the game" (Herald of Eternal Dawn).

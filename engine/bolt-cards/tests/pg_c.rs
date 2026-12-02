@@ -1848,6 +1848,24 @@ fn deadeye_navigator_pairs_and_grants_a_flicker() {
     );
 }
 
+/// Sweep next11b (Time: Aesi vs Time: Najeela, seeds 201485 and 205361): a Scute Swarm doubling
+/// beside a paired Navigator asked an empty "may pair" for every token, 1,000+ moves in a turn.
+/// CR 702.95a, 603.4: "if this creature is unpaired" is an intervening if; paired, it doesn't
+/// trigger.
+#[test]
+fn a_paired_deadeye_navigator_doesnt_trigger_as_another_creature_enters() {
+    let mut g = table();
+    let ghoul = put(&mut g, 0, "Hungry Ghoul");
+    let nav = hand(&mut g, 0, "Deadeye Navigator");
+    play(&mut g, nav, false, &[], &[Action::Yes, Action::Pick(ghoul)]);
+    assert_eq!(g.paired_partner(nav), Some(ghoul));
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elf, false, &[], &[]); // no "may pair" asked
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    assert_eq!(g.paired_partner(nav), Some(ghoul));
+    assert_eq!(g.paired_partner(elf), None);
+}
+
 // ---- Etali, Primal Conqueror (RuricMo) ----
 
 #[test]

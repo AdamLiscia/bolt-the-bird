@@ -1693,6 +1693,40 @@ pub struct ManaExt {
     /// spent is exact (CR 601.2g-h: chosen while paying). The auto-payer doesn't record which color
     /// a flexible source made, so it isn't offered there (needs_core: cast choices per color pattern).
     pub cast_only_from_single_color_pool: bool,
+    /// "Activated abilities of creatures you control cost {N} less to activate. This effect can't
+    /// reduce the mana in that cost to less than one mana." (Training Grounds, Biomancer's
+    /// Familiar: 2; game/s13.rs)
+    pub creature_ability_discount: u8,
+    /// The same, with N the source's power (Agatha of the Vile Cauldron).
+    pub creature_ability_discount_power: bool,
+    /// "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time
+    /// Raveler)
+    pub opponents_cast_only_as_sorcery: bool,
+    /// "You may spend mana as though it were mana of any color." (Chromatic Orrery): colored pips
+    /// of your spells and abilities are paid as generic.
+    pub spend_mana_as_any_color: bool,
+    /// Lane T: hybrid Phyrexian pips ({G/W/P}, CR 107.4g) by color pair (`mana::pair_index`), parsed
+    /// as hybrid pips in `CardDef::cost`; cast for the Phyrexian alternative, each is paid with 2
+    /// life (Ajani, Sleeper Agent).
+    pub phyrexian_hybrid: [u8; 10],
+    /// Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia): its kind
+    /// counters, X as cast.
+    pub enters_with_x_kind_counters: bool,
+    /// Lane T: Vorinclex, Monstrous Raider: counters you'd put on a permanent or player are doubled,
+    /// an opponent's are halved, rounded down (`Game::vorinclex_scale`).
+    pub doubles_your_counters_halves_theirs: bool,
+    /// Lane T: "During your turn, nonland permanent cards in your graveyard have retrace." (Six,
+    /// `Game::t8_has_retrace`)
+    pub your_turn_graveyard_permanents_retrace: bool,
+    /// Lane T: Descend N, "can't attack or block unless there are N or more permanent cards in your
+    /// graveyard" (The Ancient One: 8; `Game::t8_descend_ok`). 0: none.
+    pub fights_only_with_descend: u8,
+    /// Lane T: "If damage would be dealt to you, prevent that damage and mill twice that many
+    /// cards." (Angel of Suffering, `Game::t8_damage_becomes_mill`)
+    pub damage_to_you_becomes_double_mill: bool,
+    /// Lane S (Arwen, Weaver of Hope): each other creature you control enters with additional
+    /// +1/+1 counters equal to this permanent's toughness.
+    pub others_enter_with_toughness_counters: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -2878,6 +2912,11 @@ pub struct ZonesExt {
     /// The left door's abilities (`CardDef`'s own) apply only while it's unlocked; the right door's
     /// are "when you unlock this door" triggers (`When::UnlockThisDoor(1)`).
     pub room: bool,
+    /// The Mimeoplasm: "As this enters, you may exile two creature cards from graveyards. If you do,
+    /// it enters as a copy of one of those cards with a number of additional +1/+1 counters on it
+    /// equal to the power of the other card." (`Decision::EnterAsCopy`, asked twice: the card to
+    /// copy, then the other; game/s13.rs)
+    pub enters_as_copy_of_exiled_graveyard_creature: bool,
 }
 
 impl Keywords {

@@ -861,3 +861,378 @@ fn progenitor_mimic_copying_zegana_enters_with_her_counters_and_draws() {
     assert_eq!(g.power(m), 6);
     assert_eq!(g.players[0].hand.len(), hand0 + 6);
 }
+
+// ---- Commander tax on a commander whose cost reads the board (Karador, Emry) ----
+
+/// Player 0's commander is `commander`, already cast once from the command zone and back there
+/// (so its tax is {2}), at player 0's first main phase with no lands.
+fn commander_cast_once(commander: &str) -> (Game, ObjId) {
+    let plains = vec![cid("Plains"); 99];
+    let mut g = Game::new_commander(
+        set("CMD").unwrap().defs.clone(),
+        [&plains, &plains],
+        [cid(commander), cid("Ms. Bumbleflower")],
+        7,
+        0,
+    );
+    g.auto_pass = false;
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        for _ in 0..2 {
+            put(&mut g, 0, land);
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    let c = g.commanders[0].unwrap();
+    act(&mut g, Action::Cast(c));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    g.move_card(c, Zone::Graveyard); // a commander goes to the command zone instead
+    assert_eq!(g.obj(c).zone, Zone::Command);
+    assert_eq!(g.commander_casts[0], 1);
+    for land in g.permanents(0).collect::<Vec<_>>() {
+        g.move_card(land, Zone::Exile);
+    }
+    (g, c)
+}
+
+#[test]
+fn karador_from_the_command_zone_is_offered_only_when_its_tax_can_be_paid() {
+    // {5}{W}{B}{G}, two creature cards in the graveyard: {3}, plus {2} tax (CR 903.8): 8 mana.
+    let (mut g, k) = commander_cast_once("Karador, Ghost Chieftain");
+    g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    g.add_card(0, cid("Savannah Lions"), Zone::Graveyard);
+    for land in [
+        "Plains", "Swamp", "Forest", "Wastes", "Wastes", "Wastes", "Wastes",
+    ] {
+        put(&mut g, 0, land);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(k)),
+        "seven mana can't pay {{5}}{{W}}{{B}}{{G}}"
+    );
+    put(&mut g, 0, "Wastes");
+    assert!(g.legal_actions().contains(&Action::Cast(k)), "eight can");
+    act(&mut g, Action::Cast(k));
+    assert_eq!(g.obj(k).zone, Zone::Stack, "cast, not rolled back");
+    assert!(g.permanents(0).all(|x| g.obj(x).tapped), "all eight paid");
+}
+
+#[test]
+fn emry_from_the_command_zone_is_offered_only_when_its_tax_can_be_paid() {
+    // {2}{U}, affinity for artifacts with one artifact: {1}{U}, plus {2} tax: 4 mana.
+    let (mut g, e) = commander_cast_once("Emry, Lurker of the Loch");
+    put(&mut g, 0, "Ornithopter");
+    for land in ["Island", "Wastes", "Wastes"] {
+        put(&mut g, 0, land);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(e)),
+        "three mana can't pay {{3}}{{U}}"
+    );
+    put(&mut g, 0, "Wastes");
+    assert!(g.legal_actions().contains(&Action::Cast(e)), "four can");
+    act(&mut g, Action::Cast(e));
+    assert_eq!(g.obj(e).zone, Zone::Stack, "cast, not rolled back");
+    assert!(
+        g.permanents(0).all(|x| g.obj(x).tapped || g.types_of(x).artifact),
+        "all four lands paid"
+    );
+}
+
+// ---- A player who loses by declining a Pact's upkeep payment loses the game (CR 104.3a) ----
+
+/// Plays on until player `p` is asked to pay a Pact's upkeep cost, answering everything else
+/// with the first legal action.
+fn until_pact_upkeep(g: &mut Game, p: usize) {
+    for _ in 0..500 {
+        if g.is_over() {
+            panic!("the game ended first: {:?}", g.result);
+        }
+        let legal = g.legal_actions();
+        if g.pending == Pending::Decide(p) && g.step == Step::Upkeep && legal == vec![Action::Yes, Action::No]
+        {
+            return;
+        }
+        act(g, legal[0]);
+    }
+    panic!("no Pact upkeep payment was asked");
+}
+
+#[test]
+fn declining_summoners_pacts_upkeep_payment_ends_the_game() {
+    let mut g = table();
+    let pact = hand(&mut g, 0, "Summoner's Pact");
+    act(&mut g, Action::Cast(pact));
+    until_pact_upkeep(&mut g, 0);
+    assert_eq!(g.turn, 5, "player 0's next upkeep");
+    act(&mut g, Action::No); // don't pay {2}{G}{G}
+    assert!(g.players[0].lost);
+    assert_eq!(g.result, Some(bolt_core::Outcome::Winner(1)));
+    assert!(g.is_over() && g.legal_actions().is_empty());
+}
+
+// ---- A lured attacker that can't be blocked by what's untapped (CR 509.1c) ----
+
+/// Plays on until player 1 declares blockers (true) or combat is over (false), never finding the
+/// game without a legal action. Sacrifices player 1 is asked for take a noncreature where there is
+/// one; anything else takes the first legal action, passing priority where it can.
+fn on_to_blocks(g: &mut Game) -> bool {
+    for _ in 0..100 {
+        if g.pending == Pending::DeclareBlockers(1) {
+            return true;
+        }
+        if g.step == Step::Main2 {
+            return false;
+        }
+        let legal = g.legal_actions();
+        assert!(!legal.is_empty(), "softlock at {:?} {:?}", g.step, g.pending);
+        let a = if legal.contains(&Action::PassPriority) {
+            Action::PassPriority
+        } else {
+            *legal
+                .iter()
+                .find(|a| matches!(a, Action::Pick(x) if !g.types_of(*x).creature))
+                .unwrap_or(&legal[0])
+        };
+        act(g, a);
+    }
+    panic!(
+        "combat never ended: {:?} {:?} {:?}",
+        g.step,
+        g.pending,
+        g.legal_actions()
+    );
+}
+
+/// Player 0 attacks with `attackers` on turn 5; play goes on as in `on_to_blocks`.
+fn attack_to_blocks(g: &mut Game, attackers: &[ObjId]) -> bool {
+    g.start_turn(5, 0);
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+    on_to_blocks(g)
+}
+
+/// Vinebred Brawler ("must be blocked if able") wearing Gisa's Favorite Shovel (menace) attacks.
+/// Player 1 starts with `lions` Savannah Lions; the Shovel's trigger has them sacrifice one.
+/// Returns whether player 1 was asked to declare blockers.
+fn lured_menace(lions: usize) -> (Game, ObjId, bool) {
+    let mut g = table();
+    let shovel = put(&mut g, 0, "Gisa's Favorite Shovel");
+    let brawler = put(&mut g, 0, "Vinebred Brawler");
+    for _ in 0..lions {
+        put(&mut g, 1, "Savannah Lions");
+    }
+    act(&mut g, Action::Activate(shovel, 0));
+    act(&mut g, Action::Target(obj(brawler)));
+    resolve_all(&mut g, &[]);
+    let asked = attack_to_blocks(&mut g, &[brawler]);
+    assert!(g.keywords(brawler).has(bolt_core::Keywords::MENACE));
+    assert!(g.must_be_blocked.iter().any(|e| e.0 == brawler));
+    (g, brawler, asked)
+}
+
+#[test]
+fn a_lured_menace_attacker_with_one_possible_blocker_can_go_unblocked() {
+    let (mut g, _, asked) = lured_menace(2);
+    if asked {
+        assert_eq!(g.creatures(1).count(), 1, "the Shovel's sacrifice");
+        let legal = g.legal_actions();
+        assert!(
+            legal.contains(&Action::FinishBlocks),
+            "one creature can't block menace alone"
+        );
+        act(&mut g, Action::FinishBlocks);
+        assert!(!on_to_blocks(&mut g));
+    }
+    assert_eq!(g.step, Step::Main2);
+    assert!(g.players[1].life < 40, "unblocked, it hit");
+}
+
+#[test]
+fn a_lured_menace_attacker_with_two_possible_blockers_must_be_blocked_by_both() {
+    let (mut g, brawler, asked) = lured_menace(3);
+    assert!(asked);
+    let lions: Vec<ObjId> = g.creatures(1).collect();
+    assert_eq!(lions.len(), 2, "the Shovel's sacrifice");
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::FinishBlocks), "the requirement applies");
+    for &l in &lions {
+        assert!(legal.contains(&Action::Block {
+            blocker: l,
+            attacker: brawler
+        }));
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: lions[0],
+            attacker: brawler,
+        },
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::FinishBlocks),
+        "menace: one blocker isn't enough"
+    );
+    act(
+        &mut g,
+        Action::Block {
+            blocker: lions[1],
+            attacker: brawler,
+        },
+    );
+    assert!(g.legal_actions().contains(&Action::FinishBlocks));
+}
+
+#[test]
+fn a_lured_attacker_needing_three_blockers_with_two_possible_can_go_unblocked() {
+    // Pathrazer of Ulamog: "can't be blocked except by three or more creatures", lured this turn.
+    let mut g = table();
+    let pathrazer = put(&mut g, 0, "Pathrazer of Ulamog");
+    for _ in 0..2 {
+        put(&mut g, 1, "Savannah Lions");
+    }
+    g.start_turn(5, 0);
+    g.must_be_blocked.push((pathrazer, g.obj(pathrazer).zcc, 5));
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(pathrazer));
+    act(&mut g, Action::FinishAttacks);
+    if on_to_blocks(&mut g) {
+        assert!(
+            g.legal_actions().contains(&Action::FinishBlocks),
+            "two can't block it"
+        );
+        act(&mut g, Action::FinishBlocks);
+        assert!(!on_to_blocks(&mut g));
+    }
+    assert_eq!(g.creatures(1).count(), 2, "annihilator took noncreatures");
+    assert!(g.players[1].life < 40, "unblocked, it hit");
+}
+
+#[test]
+fn a_lured_menace_attacker_under_silent_arbiter_can_go_unblocked() {
+    // Silent Arbiter allows one blocker each combat, so menace can't be blocked at all.
+    let mut g = table();
+    put(&mut g, 0, "Silent Arbiter"); // the attacker's, so the Shovel's sacrifice can't take it
+    let (mut g, _, asked) = {
+        let shovel = put(&mut g, 0, "Gisa's Favorite Shovel");
+        let brawler = put(&mut g, 0, "Vinebred Brawler");
+        for _ in 0..3 {
+            put(&mut g, 1, "Savannah Lions");
+        }
+        act(&mut g, Action::Activate(shovel, 0));
+        act(&mut g, Action::Target(obj(brawler)));
+        resolve_all(&mut g, &[]);
+        let asked = attack_to_blocks(&mut g, &[brawler]);
+        assert!(g.must_be_blocked.iter().any(|e| e.0 == brawler));
+        (g, brawler, asked)
+    };
+    if asked {
+        assert!(
+            g.legal_actions().contains(&Action::FinishBlocks),
+            "{:?}",
+            g.legal_actions()
+        );
+        act(&mut g, Action::FinishBlocks);
+        assert!(!on_to_blocks(&mut g));
+    }
+    assert!(g.players[1].life < 40, "unblocked, it hit");
+}
+
+// ---- The game ends at the first state-based check after a loss (farm: Oloro vs Kenrith) ----
+
+/// Plays on, answering with the first legal action except that "may pay" is declined, until the
+/// game ends or a Pact's upkeep payment is asked. Returns how many player targets were chosen.
+fn drain_loop(g: &mut Game, steps: usize) -> usize {
+    let mut player_targets = 0;
+    for _ in 0..steps {
+        if g.is_over() || matches!(g.decision, Some(bolt_core::Decision::PayOrLoseGame { .. })) {
+            break;
+        }
+        let legal = g.legal_actions();
+        assert!(!legal.is_empty(), "softlock at {:?} {:?}", g.step, g.pending);
+        let a = if matches!(g.decision, Some(bolt_core::Decision::MayPay { .. })) {
+            Action::No
+        } else {
+            legal[0]
+        };
+        if matches!(a, Action::Target(Target::Player(_))) {
+            player_targets += 1;
+        }
+        act(g, a);
+    }
+    player_targets
+}
+
+/// Player 0 has Oloro, Sanguine Bond and Exquisite Blood: each life gain targets player 1 for a
+/// loss, and each loss gains life again.
+fn oloro_bond_blood(g: &mut Game) {
+    put(g, 0, "Oloro, Ageless Ascetic");
+    put(g, 0, "Sanguine Bond");
+    put(g, 0, "Exquisite Blood");
+}
+
+#[test]
+fn a_player_who_declined_a_pact_payment_has_lost_before_any_drain_targets_them() {
+    // Oloro's side (player 1) drains on its own upkeep (turn 4); player 0 (Kenrith's side in the
+    // farm game) declines the Pact on turn 5, and no drain targets them after that.
+    let mut g = table();
+    put(&mut g, 1, "Oloro, Ageless Ascetic");
+    put(&mut g, 1, "Sanguine Bond");
+    let pact = hand(&mut g, 0, "Summoner's Pact");
+    act(&mut g, Action::Cast(pact));
+    assert_eq!(
+        drain_loop(&mut g, 2000),
+        1,
+        "Sanguine Bond targeted player 0 on turn 4"
+    );
+    assert!(matches!(
+        g.decision,
+        Some(bolt_core::Decision::PayOrLoseGame { .. })
+    ));
+    assert_eq!((g.turn, g.step), (5, Step::Upkeep));
+    act(&mut g, Action::No);
+    assert!(g.players[0].lost);
+    assert_eq!(g.result, Some(bolt_core::Outcome::Winner(1)));
+    assert!(
+        g.is_over() && g.legal_actions().is_empty(),
+        "nothing else is asked"
+    );
+    assert_eq!(drain_loop(&mut g, 100), 0, "no drain targets anyone");
+    assert_eq!(g.turn, 5, "no Oloro upkeep comes");
+    assert_eq!(
+        g.apply(Action::Target(Target::Player(1))),
+        Err(bolt_core::RulesError::GameOver)
+    );
+}
+
+#[test]
+fn a_drain_to_zero_ends_the_game_before_the_next_trigger_targets() {
+    let mut g = table();
+    oloro_bond_blood(&mut g);
+    g.players[1].life = 2;
+    // Turn 5 upkeep: Oloro gains 2, Sanguine Bond targets player 1 for 2. Exquisite Blood would
+    // trigger on that loss and Sanguine Bond would target again, forever, if the game went on.
+    g.start_turn(5, 0);
+    let targets = drain_loop(&mut g, 2000);
+    assert!(
+        g.is_over(),
+        "{:?} {:?} life {}",
+        g.step,
+        g.pending,
+        g.players[1].life
+    );
+    assert_eq!(g.result, Some(bolt_core::Outcome::Winner(0)));
+    assert!(g.players[1].life <= 0);
+    assert_eq!(targets, 1, "one Sanguine Bond target, then the game is over");
+    assert!(g.legal_actions().is_empty());
+}

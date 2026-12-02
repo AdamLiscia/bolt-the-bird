@@ -26,7 +26,11 @@ HAND = Path.home() / "bolt-handoff"
 SOURCES = [("playgroup_all.json", 31), ("lowgame_all.json", None)]
 # Decks past a source's cap that are in anyway, by deck_id: Adam's Chulane (2026-11-30, his pick once Prime Speaker
 # Zegana and Progenitor Mimic were done; Kynaios and Tiro, deck 84, stays parked).
-EXTRA = {"playgroup_all.json": (91,)}
+# DonSpider's Mimeoplasm (49) and Galadriel (470) (2026-12-02, Adam, each with demo swaps) are in too.
+EXTRA = {"playgroup_all.json": (91, 49, 470)}
+# Decks written after every source's decks, so the lines already in the file keep their places (a line's place is
+# its deck key in the game logs): decks added once training on the file has started, in the order added.
+AT_END = (49, 470)
 
 
 def chosen(d: dict, fname: str, cap: int | None) -> list[dict]:
@@ -109,7 +113,7 @@ def playable(set_name: str = "CMD", hand: Path = HAND) -> tuple[list[tuple[list[
     def card_id(n: str) -> int | None:
         return index[n] if n in index else front.get(n.split(" // ")[0])
 
-    out, skipped = [], []
+    out, late, skipped = [], [], []
     for fname, cap in SOURCES:
         d = json.loads((hand / fname).read_text())
         # Recorded exceptions to the size window, by deck_id, at the exact size Adam approved (a changed list
@@ -117,7 +121,9 @@ def playable(set_name: str = "CMD", hand: Path = HAND) -> tuple[list[tuple[list[
         size_ok = {e["deck_id"]: e["cards_with_commander"] for e in d.get("deck_size_exceptions", [])}
         for x in chosen(d, fname, cap):
             cmd, cards = deck_cards(d, x)
-            name = f"{x['owner']}: {cmd[0].split(',')[0]}"
+            # An entry's "label" names its line when the default would repeat another deck's (two Kenriths,
+            # three Atraxas): the desktop's exporter keys decks by this label (2026-12-01).
+            name = x.get("label") or f"{x['owner']}: {cmd[0].split(',')[0]}"
             size = len(cmd) + len(cards)
             if not SIZES[0] <= size <= SIZES[1] and size_ok.get(x.get("deck_id")) != size:
                 skipped.append(f"{name}: {size} cards with the commander (outside {SIZES[0]}-{SIZES[1]})")
@@ -136,8 +142,11 @@ def playable(set_name: str = "CMD", hand: Path = HAND) -> tuple[list[tuple[list[
             if problems:
                 skipped.append(f"{name}: {'; '.join(problems)[:120]}")
                 continue
-            out.append((ids_c, ids, name))
-    return out, skipped
+            if x.get("deck_id") in AT_END:
+                late.append((AT_END.index(x["deck_id"]), (ids_c, ids, name)))
+            else:
+                out.append((ids_c, ids, name))
+    return out + [d for _, d in sorted(late, key=lambda t: t[0])], skipped
 
 
 def main():

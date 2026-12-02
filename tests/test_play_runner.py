@@ -145,3 +145,17 @@ def test_workers_exit_when_their_parent_dies():
     for k in alive:
         subprocess.run(["kill", "-9", k], capture_output=True)
     assert not alive, f"orphaned workers kept running: {alive}"
+
+
+@pytest.mark.skipif(not hasattr(be.Game, "determinized"), reason="bolt_engine built before Game.determinized")
+def test_the_search_seat_plays_and_reports_its_time_per_decision():
+    from bolt.search import SearchConfig
+
+    cfg = SearchConfig(sims=8, worlds=2, batch=4)
+    out = run_games(net(), jobs(2), seats=("search", "rules"), sample=False, record=(), max_moves=80, search=cfg)
+    assert out["steps"] == []
+    searched = [ms for r in out["results"] for ms in r.get("search_ms", [])]
+    assert searched and all(ms > 0 for ms in searched)
+    again = run_games(net(), jobs(2), seats=("search", "rules"), sample=False, record=(), max_moves=80, search=cfg)
+    assert [r["result"] for r in again["results"]] == [r["result"] for r in out["results"]]
+    assert [r["moves"] for r in again["results"]] == [r["moves"] for r in out["results"]]

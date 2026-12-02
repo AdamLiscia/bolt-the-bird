@@ -1417,9 +1417,14 @@ fn mirkwood_bats_drains_when_you_create_or_sacrifice_a_token() {
     g.manual_mana[0] = true;
     act(&mut g, Action::TapForMana(t, 0));
     g.manual_mana[0] = false;
-    cast_settle(&mut g, "Sol Ring"); // triggers go on the stack as priority returns
+    // CR 117.3c: its controller receives priority again after the mana ability, so the trigger
+    // goes on the stack then.
     assert!(g.obj(t).zone != Zone::Battlefield);
+    assert_eq!(g.items.len(), 1, "the drain, on the stack");
+    resolve_all(&mut g, &[]);
     assert_eq!(g.players[1].life, 38, "sacrificed");
+    assert_eq!(g.players[0].pool.len(), 1, "the mana still floats");
+    cast_settle(&mut g, "Sol Ring");
 }
 
 #[test]

@@ -171,6 +171,15 @@ pub struct Filter {
     /// Cards or permanents of the source's chosen creature type (`Object::chosen_type`, else as it
     /// last left: Dawn-Blessed Pennant).
     pub of_source_chosen_type: bool,
+    /// Permanents with a +1/+1 counter on them only (Vigean Graftmage: "target creature with a
+    /// +1/+1 counter on it").
+    pub plus_counter: bool,
+    /// Cards with mana value at most the number of permanent cards in the ability's controller's
+    /// graveyard (Squirming Emergence's fathomless descent; lane S).
+    pub mana_value_at_most_your_graveyard_permanents: bool,
+    /// Creatures with power less than the source's ("target attacking creature with lesser
+    /// power": mentor, CR 702.134a; lane S).
+    pub power_less_than_source: bool,
 }
 
 impl Filter {
@@ -249,6 +258,9 @@ impl Filter {
         owned_by_you: false,
         from_battlefield_this_turn: false,
         of_source_chosen_type: false,
+        plus_counter: false,
+        mana_value_at_most_your_graveyard_permanents: false,
+        power_less_than_source: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3756,6 +3768,40 @@ pub enum Effect {
     /// battlefield under your control at the same time (Deep Space 9). No choice, except where an
     /// Aura card enters attached (`Decision::ExiledAuraEntersAttachedTo`, CR 303.4f).
     ExileTopPutAllPermanents(u8),
+    /// Lane S's round-13 effects (Kenrith): game/s13.rs.
+    LaneS13(S13Effect),
+    /// Lane T (poison): create `def` tokens for each poison counter your opponents have (Phyrexian
+    /// Swarmlord; 1v1, the opponent's poison counters), through `Effect::CreateToken` (doubled).
+    CreateTokensPerOpponentPoison {
+        def: usize,
+    },
+    /// Lane T (poison): each creature your opponents control gets -1/-1 until end of turn for each
+    /// poison counter its controller has (Phyresis Outbreak).
+    OpponentCreaturesMinusPerPoison,
+    /// Lane T (poison): each opponent sacrifices a creature or planeswalker of their choice (Vraska's
+    /// Fall).
+    EachOpponentSacrificesCreatureOrPlaneswalker,
+    /// Lane T (poison): reveal the top card of your library; a creature or planeswalker card goes to
+    /// your hand, otherwise you may put it on the bottom (`Decision::Tuck`) (Ajani, Sleeper Agent's +1).
+    RevealTopCreatureOrPlaneswalkerToHandElseMayBottom,
+    /// Lane T (poison): the creature in `slot` gains toxic `n` until end of turn (CR 702.164; Skrelv,
+    /// Defector Mite). Instances add up (CR 702.164b).
+    GrantToxicEot {
+        slot: u8,
+        n: u8,
+    },
+    /// Lane T (poison): choose a color (`Decision::ProtectionColor`, with
+    /// `Game::hexproof_color_pending` set); the creature in `slot`
+    /// gains hexproof from that color until end of turn and can't be blocked by creatures of that
+    /// color this turn (Skrelv, Defector Mite).
+    HexproofAndUnblockableByChosenColorEot(u8),
+    /// Lane T: "put a +1/+1 counter on a creature you control" (not targeted; Sword of Truth and
+    /// Justice): the controller picks one (`Decision::DistributeCounters` with one counter left).
+    PlusCounterOnACreatureYouControl,
+    /// Lane T, round 8 (The Mimeoplasm): effects resolved in game/t8.rs.
+    LaneT8(T8Effect),
+    /// Lane S's round-15 effects (Galadriel, NL 470): game/s15.rs.
+    LaneS15(S15Effect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3959,6 +4005,9 @@ pub enum Scope {
     /// Other permanents you control with this subtype, any card type (Scion of Oona: "Other
     /// Faeries you control have shroud").
     OtherYourSubtypePermanents(&'static str),
+    /// Lane T (poison): creatures you control with toxic, printed or granted until end of turn
+    /// (`Game::toxic_of`; Skrelv's Hive).
+    YourCreaturesWithToxic,
 }
 
 /// What a scaled static ability counts.
@@ -4062,6 +4111,9 @@ pub enum StaticCondition {
     /// The source has at least this many kind counters (`Object::kind_counters`: a Spacecraft's
     /// charge counters; Deep Space 9's "9+ | ...").
     KindCountersAtLeast(i32),
+    /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
+    /// opponent; Skrelv's Hive: 3).
+    OpponentPoisonAtLeast(u8),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -4148,6 +4200,8 @@ pub enum Pick {
     /// A card with any of these subtypes; changeling counts for creature types (Eclipsed Elf: an
     /// Elf, Swamp, or Forest card).
     SubtypesAny(&'static [&'static str]),
+    /// A permanent card (Midnight Tilling; lane S).
+    Permanent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4354,6 +4408,13 @@ pub enum Condition {
     /// WUBRG): the permanent was cast and its paying sources made these pips
     /// (`Game::spent_could_include`; exact with `ManaExt::cast_only_from_single_color_pool`).
     ManaSpentToCastIncludes([u8; 5]),
+    /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
+    /// opponent; Contaminant Grafter: 3). An intervening "if" on a trigger (CR 603.4).
+    OpponentPoisonAtLeast(u8),
+    /// Lane T (poison): one or more players being attacked are poisoned (CR 122.1f: one or more
+    /// poison counters). 1v1: the active player's opponent, with an attacker attacking them (not
+    /// only planeswalkers) (Norn's Decree).
+    AttackedPlayerPoisoned,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5079,6 +5140,25 @@ pub enum When {
     /// "Whenever another nontoken [subtype] you control enters": any permanent with the subtype,
     /// creature or not (Lathliss, Dragon Queen), from `Game::nontoken_subtype_entered`.
     AnotherNontokenPermanentYouControlEntersWithSubtype(&'static str),
+    /// Lane T (poison): whenever you proliferate (CR 701.27), once per proliferate, even when nothing
+    /// had counters (Ezuri, Stalker of Spheres).
+    YouProliferate,
+    /// Lane T (poison): `YouProliferate`, for a card in your graveyard (Voidwing Hybrid: "When you
+    /// proliferate, return this card from your graveyard to your hand.").
+    YouProliferateFromGraveyard,
+    /// Lane T (poison): whenever a creature you control becomes the target of a spell (any player's),
+    /// once per creature per spell (Venerated Rotpriest).
+    YourCreatureBecomesTargetOfSpell,
+    /// Lane T (poison): whenever you cast a creature or planeswalker spell (Ajani, Sleeper Agent's
+    /// emblem).
+    YouCastCreatureOrPlaneswalker,
+    /// Lane T (poison): whenever one or more creatures an opponent controls deal combat damage to
+    /// you, once per combat damage step (Norn's Decree).
+    OpponentCreaturesDealCombatDamageToYou,
+    /// Lane T (poison): whenever a player attacks (CR 508.3: declares one or more attackers),
+    /// either player, for permanents of both players (Norn's Decree). The attacking player is the
+    /// active player (`Who::ActivePlayer`).
+    PlayerAttacks,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5176,4 +5256,109 @@ pub enum SubsystemEffect {
     /// flip, ...": a lost flip deals the damage and skips the rest of the effects; a won flip goes
     /// on to them (Ral, Monsoon Mage: 1, then "you may exile Ral ...").
     FlipCoinLoseDamageYouElseContinue(i32),
+}
+
+/// Lane S's round-15 effects ([`Effect::LaneS15`]), resolved in game/s15.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum S15Effect {
+    /// "Destroy target enchantment. Create X `def` tokens, where X is that enchantment's mana
+    /// value." (Aura Mutation: the enchantment in `slot`)
+    DestroySlotTokensPerManaValue { slot: u8, def: usize },
+    /// "Add X mana of this color, where X is the number of other creatures you control." (Brigid,
+    /// Doun's Mind, one ability per color)
+    AddPerOtherCreature(crate::Color),
+    /// "Destroy all creatures with no counters on them." (Damning Verdict)
+    DestroyAllCreaturesWithoutCounters,
+    /// "Create X `def` tokens, where X is the number of attacking creatures." (Galadhrim Ambush)
+    CreateTokensPerAttackingCreature { def: usize },
+    /// "Return each creature without a +1/+1 counter on it to its owner's hand." (Wave Goodbye)
+    BounceCreaturesWithoutPlusCounter,
+    /// The tokens just created have these keywords for good ("except the token has flying":
+    /// Irenicus's Vile Duplication).
+    GrantCreatedPermanently(crate::Keywords),
+}
+
+/// Lane S's round-13 effects ([`Effect::LaneS13`]), resolved in game/s13.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum S13Effect {
+    /// "The next time target creature adapts this turn, it adapts as though it had no +1/+1
+    /// counters on it." (Biomancer's Familiar: the creature in `slot`)
+    NextAdaptIgnoresCounters(u8),
+    /// "Until your next turn, you may cast sorcery spells as though they had flash." (Teferi, Time
+    /// Raveler's +1)
+    SorceriesFlashUntilYourNextTurn,
+    /// Graft (CR 702.58a): move one +1/+1 counter from the source onto the creature in `slot`, if the
+    /// source still has one.
+    MoveOnePlusCounterFromSourceTo(u8),
+    /// "Add X mana in any combination of {A} and/or {B}, where X is [the source]'s power." (Vivi
+    /// Ornitier)
+    AddEitherPerSourcePower(crate::Color, crate::Color),
+    /// "Add X mana of any one color" (`Decision::ManaOfOneColor`), X as `OneTypeMana` says.
+    AddOneType(OneTypeMana),
+    /// Incubation Druid, one ability per type (WUBRG index, 5: colorless): one mana of this type,
+    /// three if the source has a +1/+1 counter on it; offered only while a land you control could
+    /// produce that type (CR 106.7).
+    AddLandType(u8),
+    /// Redshift, Rocketeer Chief, one ability per color: X mana of this color, X its power, that
+    /// only abilities can spend (`S13State::ability_mana`).
+    AddAbilityManaPerPower(crate::Color),
+    /// Approach of the Second Sun: win if it was cast from your hand and you've cast another spell
+    /// with its name this game; otherwise it goes seventh from the top of its owner's library and
+    /// you gain 7 life.
+    ApproachOfTheSecondSun,
+    /// "Draw a card for each color among permanents you control." (Chromatic Orrery)
+    DrawPerColorAmongYourPermanents,
+    // ---- The Mimeoplasm (NL 49) ----
+    /// "Reveal cards from the top of your library until you reveal a basic land card. Put that card
+    /// into your hand and all other cards revealed this way into your graveyard." (Hermit Druid)
+    RevealUntilBasicLandRestGraveyard,
+    /// "Mill `n` cards, then you may return a permanent card from among them to your hand."
+    /// (Midnight Tilling; `Decision::LookPick` with `Pick::Permanent`)
+    MillMayReturnPermanent(u8),
+    /// "All creatures get -X/-X until end of turn, where X is the number of permanent cards in your
+    /// graveyard." (Terror Tide)
+    AllCreaturesMinusYourGraveyardPermanents,
+    /// "Then if there are `n` or more cards in your graveyard, you may play the exiled card without
+    /// paying its mana cost." (Cemetery Tampering: the source's hideaway card, through the one-spell
+    /// free-cast window)
+    PlayHideawayIfGraveyardAtLeast(u8),
+}
+
+/// The X of `S13Effect::AddOneType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OneTypeMana {
+    /// Accomplished Alchemist: the life you gained this turn.
+    LifeGainedThisTurn,
+    /// Arbor Adherent: the greatest toughness among other creatures you control.
+    GreatestOtherToughness,
+    /// Astral Cornucopia: the charge counters on the source.
+    PerKindCounter,
+}
+
+/// Lane T's round-8 effects ([`Effect::LaneT8`]), resolved in game/t8.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum T8Effect {
+    /// Discard a card (`Decision::Discard`, one card), remembered for
+    /// [`T8Effect::ReflexiveWithDiscardedManaValue`] (The Ancient One).
+    DiscardOneRemembered,
+    /// "When you discard a card this way": trigger number `n` of the source triggers now, its amount
+    /// the discarded card's mana value (and the card in `extra`); nothing if no card was discarded.
+    ReflexiveWithDiscardedManaValue(usize),
+    /// The active player mills cards equal to the number in their hand (Dreamborn Muse).
+    ActivePlayerMillsHandSize,
+    /// The source deals damage equal to its power (last known if it left) to the player in `slot`,
+    /// and you gain that much life (Ukkima, Stalking Shadow).
+    DamageTargetPlayerAndGainSourcePower(u8),
+    /// The source becomes a copy of the card in `slot`, except it has flying and the source card's
+    /// `copy_only` abilities (`copy_keeps_abilities`; Likeness Looter).
+    BecomeCopyOfSlotWithFlying(u8),
+    /// Each player gets X rad counters (the spell's X); the source's trigger number `trigger` is
+    /// their rad trigger (`T8Effect::RadMill`; Nuclear Fallout).
+    EachPlayerGetsXRad { trigger: usize },
+    /// The rad trigger's effect: mill as many cards as you have rad counters; for each
+    /// nonland card milled, lose 1 life and a rad counter.
+    RadMill,
+    /// Mill `n`; you may put up to `up_to` creature and/or land cards from among the milled cards
+    /// into your hand (`Decision::GraveyardToHand`, limited to them; Smuggler's Surprise).
+    MillThenUpToCreaturesOrLandsToHand { n: u8, up_to: u8 },
 }
