@@ -58,7 +58,9 @@ def test_a_20_life_game_encodes_its_old_inputs_as_before(monkeypatch):
     assert g["my_life"] == 17 / 20 and g["opp_life"] == 9 / 20 and g["my_library"] == 30 / 40
     assert g["is_commander_game"] == 0 and g["cmd_damage_taken"] == 0
     assert e["feats"][1][:OLD_FEATS] == [0.0, 1.0, 0.0, 0.2, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    assert e["feats"][0][len(DYNAMIC) :] == TABLE[3], "the hand card carries its printed facts"
+    assert e["feats"][0][len(DYNAMIC) : len(DYNAMIC) + len(STATIC)] == TABLE[3], (
+        "the hand card carries its printed facts"
+    )
     assert ZONE["my_command"] not in e["zone"]
 
 

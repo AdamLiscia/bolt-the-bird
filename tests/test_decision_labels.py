@@ -265,6 +265,14 @@ def test_dredge_reads_as_returning_a_card_or_drawing():
     assert label(dec, "No", 0) == "Draw a card"
 
 
+def test_out_of_the_tombs_returns_a_creature_instead_of_drawing():
+    dec = {"kind": "ReturnCreatureInsteadOfDraw"}
+    assert (
+        sv._decision_label(dec, "Pick", 0, "Grizzly Bears")
+        == "Return to the battlefield instead of drawing: Grizzly Bears"
+    )
+
+
 def test_sheoldred_each_opponent_sacrifices_a_nontoken_creature_or_planeswalker():
     dec = {"kind": "SacrificeNontokenCreatureOrPlaneswalker"}
     assert sv._decision_label(dec, "Pick", 0, "Hungry Ghoul") == "Sacrifice Hungry Ghoul"
@@ -521,6 +529,13 @@ def test_the_cabbage_merchant_names_each_food_to_tap():
     dec = {"kind": "TapNamedForCost", "source": [3, 1], "n": 0, "chosen": [[4, 1]], "need": 2}
     assert sv._decision_label(dec, "Pick", 0, "Food") == "Tap (for the cost): Food"
     assert label(dec, "No", 0) == "Don't activate it"
+
+
+def test_a_cost_paid_with_several_objects_names_each_pick():
+    # Nezahal's "Discard three cards", conspire's second creature (lane S16).
+    dec = {"kind": "PayWithObjects"}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Choose (for the cost): Opt"
+    assert label(dec, "No", 0) == "Don't pay it"
 
 
 def test_invasion_of_arcavios_searches_the_library_or_graveyard(monkeypatch):

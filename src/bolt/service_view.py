@@ -286,6 +286,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SylvanPick": "Choose (pay 4 life or put it back):"}.get(d)
         verb = verb or {"CrewTap": "Also tap (to crew or saddle):"}.get(d)
         verb = verb or {"Dredge": "Dredge instead of drawing:"}.get(d)
+        verb = verb or {"ReturnCreatureInsteadOfDraw": "Return to the battlefield instead of drawing:"}.get(d)
         verb = verb or {"GemstoneCaverns": "Exile from your hand:"}.get(d)
         verb = verb or {"SacrificeSaddler": "Sacrifice (it saddled the Mount):"}.get(d)
         verb = verb or {"ChooseCreatureForTrigger": f"{src or 'It'}: choose"}.get(d)
@@ -295,6 +296,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ImprintNonartifactNonland": "Exile (imprint):", "DiscardLandOrGraveyard": "Discard (it stays):"}.get(d)  # fmt: skip
         verb = verb or {"SacrificeCreaturesForCost": "Sacrifice (for the cost):"}.get(d)
         verb = verb or {"TapNamedForCost": "Tap (for the cost):"}.get(d)
+        verb = verb or {"PayWithObjects": "Choose (for the cost):"}.get(d)
         verb = verb or {"SacrificeLandToCopy": "Sacrifice (and copy the spell):"}.get(d)
         verb = verb or {"ExhumePick": "Put onto the battlefield:"}.get(d)
         verb = verb or {"SacrificeNontokenEnchantment": "Sacrifice"}.get(d)
@@ -389,6 +391,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "ImprintNonartifactNonland": ("Exile a card", "Don't exile a card"),
         "SacrificeCreaturesForCost": ("Sacrifice it", "Don't activate it"),
         "TapNamedForCost": ("Tap it", "Don't activate it"),
+        "PayWithObjects": ("Choose it", "Don't pay it"),
         "UpkeepAddManaOrSacrifice": (
             f"Add {dec.get('n', 1)} mana (keep {subject or 'it'})",
             f"Sacrifice {subject or 'it'}",

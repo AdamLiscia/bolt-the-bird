@@ -480,6 +480,12 @@ pub struct Activated {
     /// "Blight N" in the cost (Dawnhand Dissident: 1, 2): N -1/-1 counters on a creature you control
     /// (the source too), the player naming it with `Action::ActivateWith`.
     pub blight: u8,
+    /// "Discard N cards" in the cost (Nezahal, Primal Tide: 3): `Action::ActivateWith` names the
+    /// first card, `Decision::PayWithObjects` picks the rest (game/s16.rs).
+    pub discard_cards: u8,
+    /// "Exile a card from your graveyard" in the cost (Titans' Nest), the card named with
+    /// `Action::ActivateWith`.
+    pub exile_graveyard_card: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1727,6 +1733,10 @@ pub struct ManaExt {
     /// Lane S (Arwen, Weaver of Hope): each other creature you control enters with additional
     /// +1/+1 counters equal to this permanent's toughness.
     pub others_enter_with_toughness_counters: bool,
+    /// Lane T: "If you would draw a card while your library has no cards in it, instead return a
+    /// creature card from your graveyard to the battlefield. If you can't, you lose the game." (Out
+    /// of the Tombs, game/t9.rs)
+    pub empty_library_draw_returns_creature: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -2917,6 +2927,14 @@ pub struct ZonesExt {
     /// equal to the power of the other card." (`Decision::EnterAsCopy`, asked twice: the card to
     /// copy, then the other; game/s13.rs)
     pub enters_as_copy_of_exiled_graveyard_creature: bool,
+    /// Conspire (CR 702.78): "As you cast this spell, you may tap two untapped creatures you control
+    /// that share a color with it. When you do, copy it and you may choose a new target for the
+    /// copy." `Action::CastWith` names the first creature, `Decision::PayWithObjects` the second;
+    /// `S16Effect::CopyIfConspired` (on `When::YouCastThis`) makes the copy (game/s16.rs).
+    pub conspire: bool,
+    /// Lae'zel, Vlaakith's Champion: counters you'd put on a creature or planeswalker you control or
+    /// on yourself are that many plus one of each kind (`Game::s16_laezel_plus`).
+    pub your_counters_plus_one: bool,
 }
 
 impl Keywords {

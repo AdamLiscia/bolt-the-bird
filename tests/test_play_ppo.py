@@ -271,16 +271,17 @@ def test_an_entropy_bonus_raises_the_policys_entropy_and_zero_changes_nothing():
         base.policy[2].weight.mul_(20)  # a sharp policy to start from
     adv = torch.zeros(16)  # no advantage: only the bonus (and the value head) moves anything
 
+    # lr 0.1: one step at 0.5 overshot past the maximum on the init drawn after FEATS grew (2026-12-02)
     def step(coef):
         net = copy.deepcopy(base)
-        st = ppo_step(net, None, torch.optim.SGD(net.parameters(), lr=0.5), arr, idx, adv, ent_coef=coef)
+        st = ppo_step(net, None, torch.optim.SGD(net.parameters(), lr=0.1), arr, idx, adv, ent_coef=coef)
         return net, st
 
     before = _entropy(base, arr, idx)
     up, _ = step(0.5)
     assert _entropy(up, arr, idx) > before + 1e-4
     a, sa = step(0.0)
-    b, sb = (lambda n: (n, ppo_step(n, None, torch.optim.SGD(n.parameters(), lr=0.5), arr, idx, adv)))(
+    b, sb = (lambda n: (n, ppo_step(n, None, torch.optim.SGD(n.parameters(), lr=0.1), arr, idx, adv)))(
         copy.deepcopy(base)
     )
     assert sa["loss"] == sb["loss"], "0.0 is the old loss exactly"
