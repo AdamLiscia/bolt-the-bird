@@ -515,6 +515,18 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LeavesBattlefield, vec![Filter::PLAYER], vec![hit]);
             },
         ),
+        // ---- Round 9: The Mimeoplasm's Out of the Tombs (deferred draws, game/t9.rs) ----
+        "Out of the Tombs" => s(
+            &[
+                "At the beginning of your upkeep, put two eon counters on this enchantment, then mill cards equal to the number of eon counters on it.",
+                "If you would draw a card while your library has no cards in it, instead return a creature card from your graveyard to the battlefield. If you can't, you lose the game.",
+            ],
+            |d, _| {
+                let mill = Effect::LaneT8(T8Effect::MillPerKindCounter);
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::KindCounterSelf(2), mill]);
+                d.mana_ext.empty_library_draw_returns_creature = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -569,4 +581,5 @@ pub const PG_T7_SCRIPTED: &[&str] = &[
     "Nuclear Fallout",
     "Smuggler's Surprise",
     "Ukkima, Stalking Shadow",
+    "Out of the Tombs",
 ];

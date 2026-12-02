@@ -1727,6 +1727,10 @@ pub struct ManaExt {
     /// Lane S (Arwen, Weaver of Hope): each other creature you control enters with additional
     /// +1/+1 counters equal to this permanent's toughness.
     pub others_enter_with_toughness_counters: bool,
+    /// Lane T: "If you would draw a card while your library has no cards in it, instead return a
+    /// creature card from your graveyard to the battlefield. If you can't, you lose the game." (Out
+    /// of the Tombs, game/t9.rs)
+    pub empty_library_draw_returns_creature: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

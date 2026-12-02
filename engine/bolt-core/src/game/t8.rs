@@ -224,6 +224,7 @@ impl Game {
                     self.t8.rad[p].0 = (self.t8.rad[p].0 - nonland).max(0);
                 }
             }
+            T8Effect::MillPerKindCounter => self.t9_mill_per_kind_counter(p, src),
             T8Effect::MillThenUpToCreaturesOrLandsToHand { n, up_to } => {
                 let milled = self.t8_mill(p, n as usize);
                 let cards: Vec<ObjId> = milled
