@@ -26,6 +26,8 @@ mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
 // mana, graft, Approach of the Second Sun: game/s13.rs.
 pub mod s13;
+// Lane T, round 8 (The Mimeoplasm): Six's retrace, descend, a remembered discard: game/t8.rs.
+pub mod t8;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2738,6 +2740,8 @@ pub struct Game {
     /// Lane T (poison): the creature a pending `Decision::ProtectionColor` is choosing Skrelv,
     /// Defector Mite's color for (hexproof from it and unblockable by it), not protection.
     pub hexproof_color_pending: Option<ObjId>,
+    /// Lane T's round-8 state (The Mimeoplasm): game/t8.rs.
+    pub t8: t8::T8State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3142,6 +3146,7 @@ impl Game {
             toxic_until_eot: Vec::new(),
             not_blocked_by_color_eot: Vec::new(),
             hexproof_color_pending: None,
+            t8: t8::T8State::default(),
         }
     }
 
@@ -7428,6 +7433,7 @@ impl Game {
             let now = self.obj(id).zcc;
             let (t, n) = self.discarded_turn[owner];
             self.discarded_turn[owner] = (self.turn, if t == self.turn { n + 1 } else { 1 });
+            self.t8_discarded(id); // The Ancient One: "a card discarded this way"
             let before = self.triggered.len();
             self.fire(opponent(owner), When::OpponentDiscards, None);
             for t in &mut self.triggered[before..] {
@@ -9599,7 +9605,7 @@ impl Game {
             let d = self.def_of(c);
             d.flashback.is_some()
                 || d.mana_ext.escape.is_some()
-                || d.mana_ext.retrace
+                || self.t8_has_retrace(p, c) // printed, or Six's
                 || ((self.obj(c).flashback_eot || self.obj(c).harmonize_eot)
                     && (d.types.instant || d.types.sorcery))
                 || self.casts_from_any_graveyard(p, c) // The Great Work: its own exile-instead cast
@@ -10212,7 +10218,7 @@ impl Game {
                 },
             )];
         }
-        if let (true, true, None) = (from_graveyard, def.mana_ext.retrace, def.flashback) {
+        if let (true, true, None) = (from_graveyard, self.t8_has_retrace(p, c), def.flashback) {
             // Retrace: its mana cost, plus discarding a land card (named by the action).
             return self.players[p]
                 .hand
@@ -14121,6 +14127,7 @@ impl Game {
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
+                && self.t8_descend_ok(id) // The Ancient One
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, opponent(p))
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
@@ -14171,6 +14178,7 @@ impl Game {
                 && !self.city_blessing[self.obj(blocker).controller])
             || (self.def_of(blocker).fights_only_if_creature_died
                 && !self.creature_died_under[self.obj(blocker).controller])
+            || !self.t8_descend_ok(blocker) // The Ancient One
             || self.is_decayed(blocker)
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
@@ -17028,7 +17036,7 @@ impl Game {
         let o = self.obj(c);
         d.flashback.is_none()
             && d.mana_ext.escape.is_none()
-            && !d.mana_ext.retrace
+            && !self.t8_has_retrace(p, c)
             && !o.flashback_eot
             && !o.harmonize_eot
             && !self.casts_from_any_graveyard(p, c)
@@ -19390,7 +19398,7 @@ impl Game {
                 let mut v: Vec<Action> = self.players[p]
                     .graveyard
                     .iter()
-                    .filter(|&&c| self.def_of(c).types.is_permanent())
+                    .filter(|&&c| self.t8_graveyard_to_hand_ok(c)) // Smuggler's Surprise: the milled ones
                     .map(|&c| Action::Pick(c))
                     .collect();
                 v.push(Action::No);
@@ -20950,12 +20958,14 @@ impl Game {
                 let more = self.players[p]
                     .graveyard
                     .iter()
-                    .any(|&k| self.def_of(k).types.is_permanent());
+                    .any(|&k| self.t8_graveyard_to_hand_ok(k));
                 if left > 1 && more {
                     self.ask(p, Decision::GraveyardToHand { left: left - 1 });
+                } else {
+                    self.t8_graveyard_to_hand_done();
                 }
             }
-            (Decision::GraveyardToHand { .. }, Action::No) => {}
+            (Decision::GraveyardToHand { .. }, Action::No) => self.t8_graveyard_to_hand_done(),
             (Decision::GraveyardShuffle { owner, left, .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Library);
                 if left > 1 && !self.players[owner].graveyard.is_empty() {
@@ -31493,6 +31503,7 @@ impl Game {
             }
             Effect::Subsystem(e) => self.subsystem_effect(item, legal, e),
             Effect::LaneS13(e) => self.s13_effect(item, legal, e),
+            Effect::LaneT8(e) => self.t8_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -35204,6 +35215,7 @@ impl Game {
                         self.add_lore(id);
                     }
                 }
+                self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
                 match self.paradigm_offer(a, Vec::new()) {
                     Some(d) => self.ask(a, d),
@@ -36024,6 +36036,9 @@ impl Game {
         };
         if amount <= 0 && before_prevention > 0 {
             return; // all of it prevented (Gisela, Eiganjo Castle)
+        }
+        if self.t8_damage_becomes_mill(target, amount, unpreventable) {
+            return; // Angel of Suffering
         }
         if let Target::Player(p) = target {
             let turn = self.turn;

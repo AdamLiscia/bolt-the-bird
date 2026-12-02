@@ -736,6 +736,13 @@ pub fn token_defs() -> Vec<CardDef> {
             t.cant_block = true;
             t
         },
+        {
+            // 154, lane T: Heliod, God of the Sun's "2/1 white Cleric enchantment creature token".
+            let mut t = token("Cleric", "Cleric", 2, 1, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t.types.enchantment = true;
+            t
+        },
     ]
 }
 
@@ -1052,6 +1059,8 @@ pub struct Tokens {
     pub phyrexian_insect_infect: usize,
     /// 153, lane T: Skrelv's Hive's 1/1 colorless Phyrexian Mite artifact with toxic 1, can't block.
     pub phyrexian_mite: usize,
+    /// 154, lane T: Heliod, God of the Sun's 2/1 white Cleric enchantment creature.
+    pub cleric_enchantment: usize,
 }
 
 impl Tokens {
@@ -1211,6 +1220,7 @@ impl Tokens {
             powerstone: base + 151,
             phyrexian_insect_infect: base + 152,
             phyrexian_mite: base + 153,
+            cleric_enchantment: base + 154,
         }
     }
 }
