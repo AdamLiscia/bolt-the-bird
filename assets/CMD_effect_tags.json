@@ -9041,8 +9041,10 @@
 },
 {
 "name": "Faerie Artisans",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Faerie Conclave",
@@ -9143,7 +9145,7 @@
 },
 {
 "name": "Felidar Retreat",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11517,7 +11519,7 @@
 },
 {
 "name": "Lae'zel, Vlaakith's Champion",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14192,7 +14194,7 @@
 },
 {
 "name": "Rally the Galadhrim",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -23377,7 +23379,7 @@
 },
 {
 "name": "Nezahal, Primal Tide",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -23392,10 +23394,8 @@
 },
 {
 "name": "Out of the Tombs",
-"source": "text",
-"tags": [
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Smuggler's Surprise",
@@ -23439,7 +23439,7 @@
 },
 {
 "name": "Titans' Nest",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -24249,6 +24249,11 @@
 },
 {
 "name": "Cleric",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cat Beast",
 "source": "script",
 "tags": []
 }
