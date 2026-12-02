@@ -174,6 +174,9 @@ pub struct Filter {
     /// Permanents with a +1/+1 counter on them only (Vigean Graftmage: "target creature with a
     /// +1/+1 counter on it").
     pub plus_counter: bool,
+    /// Cards with mana value at most the number of permanent cards in the ability's controller's
+    /// graveyard (Squirming Emergence's fathomless descent; lane S).
+    pub mana_value_at_most_your_graveyard_permanents: bool,
 }
 
 impl Filter {
@@ -253,6 +256,7 @@ impl Filter {
         from_battlefield_this_turn: false,
         of_source_chosen_type: false,
         plus_counter: false,
+        mana_value_at_most_your_graveyard_permanents: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4188,6 +4192,8 @@ pub enum Pick {
     /// A card with any of these subtypes; changeling counts for creature types (Eclipsed Elf: an
     /// Elf, Swamp, or Forest card).
     SubtypesAny(&'static [&'static str]),
+    /// A permanent card (Midnight Tilling; lane S).
+    Permanent,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5274,6 +5280,20 @@ pub enum S13Effect {
     ApproachOfTheSecondSun,
     /// "Draw a card for each color among permanents you control." (Chromatic Orrery)
     DrawPerColorAmongYourPermanents,
+    // ---- The Mimeoplasm (NL 49) ----
+    /// "Reveal cards from the top of your library until you reveal a basic land card. Put that card
+    /// into your hand and all other cards revealed this way into your graveyard." (Hermit Druid)
+    RevealUntilBasicLandRestGraveyard,
+    /// "Mill `n` cards, then you may return a permanent card from among them to your hand."
+    /// (Midnight Tilling; `Decision::LookPick` with `Pick::Permanent`)
+    MillMayReturnPermanent(u8),
+    /// "All creatures get -X/-X until end of turn, where X is the number of permanent cards in your
+    /// graveyard." (Terror Tide)
+    AllCreaturesMinusYourGraveyardPermanents,
+    /// "Then if there are `n` or more cards in your graveyard, you may play the exiled card without
+    /// paying its mana cost." (Cemetery Tampering: the source's hideaway card, through the one-spell
+    /// free-cast window)
+    PlayHideawayIfGraveyardAtLeast(u8),
 }
 
 /// The X of `S13Effect::AddOneType`.

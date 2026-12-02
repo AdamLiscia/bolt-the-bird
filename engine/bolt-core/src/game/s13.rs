@@ -7,6 +7,9 @@
 //!   Druid's land types and Redshift's abilities-only mana as one ability per type.
 //! - Biomancer's Familiar's adapt, graft's counter move, Approach of the Second Sun, Chromatic
 //!   Orrery.
+//! - Round 14 (The Mimeoplasm, NL 49): its enter-as-a-copy-of-exiled-graveyard-cards through the
+//!   existing `Decision::EnterAsCopy` (asked twice), Hermit Druid, Midnight Tilling, fathomless
+//!   descent counts (Terror Tide, Squirming Emergence), Cemetery Tampering's free play.
 //!
 //! The hooks in game.rs call the functions here; each is one line where it sits.
 
@@ -28,6 +31,9 @@ pub struct S13State {
     /// Spells named Approach of the Second Sun each player has cast this game (CR 601.2i: copies
     /// cast count too).
     pub approach_casts: [u8; 2],
+    /// The Mimeoplasm: (the entering card, the creature card picked first, to be copied) while the
+    /// second pick is asked.
+    pub mimeoplasm_first: Option<(ObjId, ObjId)>,
 }
 
 impl Default for S13State {
@@ -37,6 +43,7 @@ impl Default for S13State {
             sorcery_flash: [false; 2],
             ability_mana: [([0; 5], 0, Step::PreGame); 2],
             approach_casts: [0; 2],
+            mimeoplasm_first: None,
         }
     }
 }
@@ -299,6 +306,65 @@ impl Game {
                     self.draws_with_dredge(vec![(p, n)], false);
                 }
             }
+            S13Effect::RevealUntilBasicLandRestGraveyard => {
+                let mut revealed = Vec::new();
+                let mut found = None;
+                for &c in self.players[p].library.iter().rev() {
+                    if self.def_of(c).types.basic && self.def_of(c).types.land {
+                        found = Some(c);
+                        break;
+                    }
+                    revealed.push(c);
+                }
+                if let Some(c) = found {
+                    self.move_to(c, Zone::Hand);
+                }
+                for c in revealed {
+                    self.move_to(c, Zone::Graveyard);
+                }
+            }
+            S13Effect::MillMayReturnPermanent(n) => {
+                let mut milled = Vec::new();
+                for _ in 0..n {
+                    let Some(&c) = self.players[p].library.last() else {
+                        break;
+                    };
+                    self.move_to(c, Zone::Graveyard);
+                    if self.obj(c).zone == Zone::Graveyard {
+                        milled.push(c);
+                    }
+                }
+                if milled.iter().any(|&c| self.def_of(c).types.is_permanent()) {
+                    let d = Decision::LookPick {
+                        cards: milled,
+                        pick: Pick::Permanent,
+                        to: LookTo::Hand,
+                        rest: None,
+                    };
+                    self.ask(p, d);
+                }
+            }
+            S13Effect::AllCreaturesMinusYourGraveyardPermanents => {
+                let x = self.s13_graveyard_permanents(p) as i32;
+                if x > 0 {
+                    for who in [Who::You, Who::EachOpponent] {
+                        self.run_effect(
+                            item,
+                            legal,
+                            Effect::PumpAll {
+                                who,
+                                power: -x,
+                                toughness: -x,
+                            },
+                        );
+                    }
+                }
+            }
+            S13Effect::PlayHideawayIfGraveyardAtLeast(n) => {
+                if self.players[p].graveyard.len() >= n as usize {
+                    self.open_hideaway_free_cast(src, p);
+                }
+            }
         }
     }
 
@@ -311,6 +377,89 @@ impl Game {
             self.events.push(Event::Lost { player: opp });
             self.result = Some(Outcome::Winner(p));
             self.pending = Pending::GameOver;
+        }
+    }
+
+    /// The number of permanent cards in `p`'s graveyard (fathomless descent).
+    pub(super) fn s13_graveyard_permanents(&self, p: PlayerId) -> u32 {
+        self.players[p]
+            .graveyard
+            .iter()
+            .filter(|&&c| self.def_of(c).types.is_permanent())
+            .count() as u32
+    }
+
+    /// Whether `card` is The Mimeoplasm (its printed replacement, before it copies anything).
+    pub(super) fn s13_is_mimeoplasm(&self, card: ObjId) -> bool {
+        self.def_of(card)
+            .zones
+            .enters_as_copy_of_exiled_graveyard_creature
+    }
+
+    /// Creature cards in every graveyard, you first.
+    fn s13_graveyard_creature_cards(&self, p: PlayerId) -> Vec<ObjId> {
+        [p, opponent(p)]
+            .into_iter()
+            .flat_map(|q| self.players[q].graveyard.iter().copied())
+            .filter(|&c| self.def_of(c).types.creature)
+            .collect()
+    }
+
+    /// The Mimeoplasm resolved onto the battlefield: ask "you may exile two creature cards from
+    /// graveyards" when there are two to exile (fewer: it can't, and enters as itself).
+    pub(super) fn s13_mimeoplasm_asks(&mut self, card: ObjId) -> bool {
+        if !self.s13_is_mimeoplasm(card) || self.obj(card).zone != Zone::Battlefield {
+            return false;
+        }
+        self.s13.mimeoplasm_first = None;
+        self.s13_graveyard_creature_cards(self.obj(card).controller).len() >= 2
+    }
+
+    /// `Decision::EnterAsCopy` for The Mimeoplasm: first any creature card in a graveyard (the one
+    /// to copy) or `No`; then another one (whose power is the counters), no `No`: two are exiled.
+    pub(super) fn s13_mimeoplasm_options(&self, card: ObjId) -> Vec<Action> {
+        let p = self.obj(card).controller;
+        let cards = self.s13_graveyard_creature_cards(p);
+        match self.s13.mimeoplasm_first {
+            Some((c, first)) if c == card => cards
+                .into_iter()
+                .filter(|&x| x != first)
+                .map(Action::Pick)
+                .collect(),
+            _ => {
+                let mut v: Vec<Action> = cards.into_iter().map(Action::Pick).collect();
+                v.push(Action::No);
+                v
+            }
+        }
+    }
+
+    /// The answer to `Decision::EnterAsCopy`: for any other card, as it is. For The Mimeoplasm, the
+    /// first pick is remembered and the second asked (`None`: asked); after the second, both cards
+    /// are exiled and the copy goes ahead as `Pick(first)`, with the second card's power as
+    /// additional +1/+1 counters.
+    pub(super) fn s13_mimeoplasm_answer(
+        &mut self,
+        p: PlayerId,
+        card: ObjId,
+        a: Action,
+    ) -> Option<(Action, i32)> {
+        if !self.s13_is_mimeoplasm(card) {
+            return Some((a, 0));
+        }
+        match (self.s13.mimeoplasm_first.take(), a) {
+            (None, Action::Pick(first)) => {
+                self.s13.mimeoplasm_first = Some((card, first));
+                self.ask(p, Decision::EnterAsCopy { card });
+                None
+            }
+            (Some((_, first)), Action::Pick(other)) => {
+                let power = self.def_of(other).power.max(0);
+                self.move_to(first, Zone::Exile);
+                self.move_to(other, Zone::Exile);
+                Some((Action::Pick(first), power))
+            }
+            _ => Some((Action::No, 0)),
         }
     }
 }

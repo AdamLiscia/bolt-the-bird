@@ -2900,6 +2900,11 @@ pub struct ZonesExt {
     /// The left door's abilities (`CardDef`'s own) apply only while it's unlocked; the right door's
     /// are "when you unlock this door" triggers (`When::UnlockThisDoor(1)`).
     pub room: bool,
+    /// The Mimeoplasm: "As this enters, you may exile two creature cards from graveyards. If you do,
+    /// it enters as a copy of one of those cards with a number of additional +1/+1 counters on it
+    /// equal to the power of the other card." (`Decision::EnterAsCopy`, asked twice: the card to
+    /// copy, then the other; game/s13.rs)
+    pub enters_as_copy_of_exiled_graveyard_creature: bool,
 }
 
 impl Keywords {

@@ -421,3 +421,350 @@ fn training_grounds_discounts_creatures_abilities_to_at_least_one_mana() {
     activate(&mut g, gm, 0, &[obj(gm)], &[]);
     assert_eq!(tapped_lands(&g, 0), 4, "{{1}}{{U}} less {{2}} is {{U}}: one mana");
 }
+
+// ---- The Mimeoplasm (NL 49), lane S's half ----
+
+/// Cards on top of `p`'s library, the first named on top.
+fn on_top(g: &mut Game, p: usize, names: &[&str]) -> Vec<ObjId> {
+    let ids: Vec<ObjId> = names
+        .iter()
+        .rev()
+        .map(|n| g.add_card(p, cid(n), Zone::Library))
+        .collect();
+    ids.into_iter().rev().collect()
+}
+
+fn grave(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+/// Passes until a decision is asked (resolving what's on the stack).
+fn pass_to_decision(g: &mut Game) {
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn the_mimeoplasm_exiles_two_graveyard_creatures_copying_one_with_the_others_power_in_counters() {
+    let mut g = table();
+    let bears = grave(&mut g, 0, "Grizzly Bears");
+    let maw = grave(&mut g, 1, "Colossal Dreadmaw");
+    let lions = grave(&mut g, 1, "Savannah Lions");
+    let bolt = grave(&mut g, 0, "Lightning Bolt");
+    let m = hand(&mut g, 0, "The Mimeoplasm");
+    act(&mut g, Action::Cast(m));
+    pass_to_decision(&mut g);
+    assert_eq!(decision(&g), Decision::EnterAsCopy { card: m });
+    let first = g.legal_actions();
+    for c in [bears, maw, lions] {
+        assert!(
+            first.contains(&Action::Pick(c)),
+            "creature cards in both graveyards"
+        );
+    }
+    assert!(!first.contains(&Action::Pick(bolt)), "creature cards only");
+    assert!(first.contains(&Action::No), "you may");
+    act(&mut g, Action::Pick(maw)); // the card to copy
+    assert_eq!(decision(&g), Decision::EnterAsCopy { card: m });
+    let second = g.legal_actions();
+    assert!(
+        !second.contains(&Action::Pick(maw)) && !second.contains(&Action::No),
+        "another one, no backing out"
+    );
+    assert!(second.contains(&Action::Pick(bears)) && second.contains(&Action::Pick(lions)));
+    act(&mut g, Action::Pick(bears)); // its power: two counters
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(m).zone, Zone::Battlefield);
+    assert_eq!(g.def_of(m).name, "Colossal Dreadmaw");
+    assert_eq!((g.power(m), g.toughness(m)), (8, 8));
+    assert_eq!(g.obj(maw).zone, Zone::Exile);
+    assert_eq!(g.obj(bears).zone, Zone::Exile);
+    assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+
+    // Declined: it enters as itself, a 0/0, and dies; the cards stay.
+    untap_all_lands(&mut g, 0);
+    grave(&mut g, 0, "Grizzly Bears");
+    let m2 = hand(&mut g, 0, "The Mimeoplasm");
+    act(&mut g, Action::Cast(m2));
+    pass_to_decision(&mut g);
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(m2).zone, Zone::Graveyard);
+    assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+}
+
+#[test]
+fn the_mimeoplasm_with_one_creature_card_in_graveyards_asks_nothing() {
+    let mut g = table();
+    grave(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "The Mimeoplasm");
+    play(&mut g, m, false, &[], &[]);
+    assert_eq!(g.obj(m).zone, Zone::Graveyard, "a 0/0 The Mimeoplasm");
+}
+
+#[test]
+fn hermit_druid_reveals_to_a_basic_land_and_mills_the_rest() {
+    let mut g = table();
+    let druid = ready(&mut g, 0, "Hermit Druid");
+    let top = on_top(&mut g, 0, &["Grizzly Bears", "Lightning Bolt", "Forest", "Opt"]);
+    activate(&mut g, druid, 0, &[], &[]);
+    assert_eq!(g.obj(top[0]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(top[1]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(top[2]).zone, Zone::Hand, "the first basic land");
+    assert_eq!(g.obj(top[3]).zone, Zone::Library, "nothing past it");
+    assert!(g.obj(druid).tapped);
+}
+
+#[test]
+fn grisly_salvage_takes_a_creature_or_land_or_nothing_and_mills_the_rest() {
+    let mut g = table();
+    let top = on_top(
+        &mut g,
+        0,
+        &[
+            "Lightning Bolt",
+            "Grizzly Bears",
+            "Forest",
+            "Opt",
+            "Sol Ring",
+            "Divination",
+        ],
+    );
+    let gs = hand(&mut g, 0, "Grisly Salvage");
+    act(&mut g, Action::Cast(gs));
+    pass_to_decision(&mut g);
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(top[1])) && legal.contains(&Action::Pick(top[2])));
+    assert!(!legal.contains(&Action::Pick(top[0])) && !legal.contains(&Action::Pick(top[4])));
+    assert!(legal.contains(&Action::No), "you may");
+    assert!(!legal.contains(&Action::Pick(top[5])), "only the top five");
+    act(&mut g, Action::Pick(top[1]));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(top[1]).zone, Zone::Hand);
+    for &c in [top[0], top[2], top[3], top[4]].iter() {
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.obj(top[5]).zone, Zone::Library);
+}
+
+#[test]
+fn forbidden_alchemy_takes_one_of_four_and_has_flashback() {
+    let mut g = table();
+    let top = on_top(
+        &mut g,
+        0,
+        &["Lightning Bolt", "Grizzly Bears", "Forest", "Opt", "Sol Ring"],
+    );
+    let fa = hand(&mut g, 0, "Forbidden Alchemy");
+    act(&mut g, Action::Cast(fa));
+    pass_to_decision(&mut g);
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::No), "one of them must be taken");
+    assert!(top[..4].iter().all(|&c| legal.contains(&Action::Pick(c))));
+    act(&mut g, Action::Pick(top[3]));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(top[3]).zone, Zone::Hand);
+    assert!(top[..3].iter().all(|&c| g.obj(c).zone == Zone::Graveyard));
+    assert_eq!(g.obj(top[4]).zone, Zone::Library);
+    assert_eq!(g.obj(fa).zone, Zone::Graveyard);
+    // Flashback {6}{B}: seven more lands.
+    untap_all_lands(&mut g, 0);
+    act(&mut g, Action::CastFlashback(fa));
+    pass_to_decision(&mut g);
+    act(&mut g, Action::Pick(top[4]));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tapped_lands(&g, 0), 7);
+    assert_eq!(g.obj(fa).zone, Zone::Exile);
+}
+
+/// Cemetery Tampering on the battlefield with Grizzly Bears hidden away, `in_grave` cards in your
+/// graveyard, then on to your next upkeep's "you may mill three cards", answered `mill`.
+fn tampering_upkeep(in_grave: usize, mill: Action) -> (Game, ObjId) {
+    let mut g = table();
+    let top = on_top(
+        &mut g,
+        0,
+        &["Opt", "Grizzly Bears", "Forest", "Sol Ring", "Divination"],
+    );
+    let ct = hand(&mut g, 0, "Cemetery Tampering");
+    act(&mut g, Action::Cast(ct));
+    pass_to_decision(&mut g);
+    assert_eq!(g.legal_actions().len(), 5, "hideaway 5");
+    act(&mut g, Action::Pick(top[1]));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(top[1]).zone, Zone::Exile);
+    for _ in 0..in_grave {
+        grave(&mut g, 0, "Plains");
+    }
+    g.start_turn(5, 0);
+    pass_to_decision(&mut g);
+    assert_eq!(decision(&g), Decision::May, "the mill is asked first");
+    act(&mut g, mill);
+    (g, top[1])
+}
+
+#[test]
+fn cemetery_tampering_mills_then_plays_the_hidden_card_free_at_twenty() {
+    let (mut g, bears) = tampering_upkeep(18, Action::Yes);
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[0].graveyard.len(), 21);
+    act(&mut g, Action::Cast(bears));
+    while g.obj(bears).zone == Zone::Stack || !g.items.is_empty() {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(tapped_lands(&g, 0), 0, "without paying its mana cost");
+
+    // Declining the mill still checks: twenty already there.
+    let (mut g, bears) = tampering_upkeep(20, Action::No);
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.players[0].graveyard.len(), 20, "not milled");
+    assert!(g.legal_actions().contains(&Action::Cast(bears)));
+
+    // Too few: no window.
+    let (mut g, bears) = tampering_upkeep(10, Action::Yes);
+    while g.step == Step::Upkeep {
+        assert!(!matches!(g.pending, Pending::FreeCast(_)));
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(bears).zone, Zone::Exile);
+}
+
+#[test]
+fn midnight_tilling_mills_four_and_may_return_a_permanent_card() {
+    let mut g = table();
+    let top = on_top(
+        &mut g,
+        0,
+        &["Lightning Bolt", "Grizzly Bears", "Sol Ring", "Opt", "Divination"],
+    );
+    let mt = hand(&mut g, 0, "Midnight Tilling");
+    act(&mut g, Action::Cast(mt));
+    pass_to_decision(&mut g);
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(top[1])) && legal.contains(&Action::Pick(top[2])));
+    assert!(!legal.contains(&Action::Pick(top[0])) && !legal.contains(&Action::Pick(top[3])));
+    assert!(legal.contains(&Action::No));
+    act(&mut g, Action::Pick(top[2]));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(top[2]).zone, Zone::Hand);
+    for c in [top[0], top[1], top[3]] {
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.obj(top[4]).zone, Zone::Library);
+}
+
+#[test]
+fn squirming_emergence_returns_a_nonland_permanent_up_to_the_permanent_count() {
+    let mut g = table();
+    let bears = grave(&mut g, 0, "Grizzly Bears");
+    let angel = grave(&mut g, 0, "Serra Angel");
+    let forest = grave(&mut g, 0, "Forest");
+    grave(&mut g, 0, "Lightning Bolt"); // not a permanent card
+    let theirs = grave(&mut g, 1, "Savannah Lions");
+    let se = hand(&mut g, 0, "Squirming Emergence");
+    act(&mut g, Action::Cast(se));
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::Target(obj(bears))),
+        "mana value 2, three permanent cards"
+    );
+    assert!(!legal.contains(&Action::Target(obj(angel))), "mana value 5");
+    assert!(!legal.contains(&Action::Target(obj(forest))), "nonland");
+    assert!(!legal.contains(&Action::Target(obj(theirs))), "your graveyard");
+    act(&mut g, Action::Target(obj(bears)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(bears).controller, 0);
+}
+
+#[test]
+fn terror_tide_shrinks_all_creatures_by_your_permanent_cards_in_graveyard() {
+    let mut g = table();
+    for n in ["Grizzly Bears", "Forest", "Sol Ring"] {
+        grave(&mut g, 0, n);
+    }
+    grave(&mut g, 0, "Lightning Bolt");
+    grave(&mut g, 1, "Serra Angel"); // the opponent's don't count
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let maw = put(&mut g, 1, "Colossal Dreadmaw");
+    let tt = hand(&mut g, 0, "Terror Tide");
+    play(&mut g, tt, false, &[], &[]);
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+    assert_eq!((g.power(maw), g.toughness(maw)), (3, 3), "-3/-3");
+}
+
+#[test]
+fn titanoth_rex_cycles_and_puts_a_trample_counter_on_your_creature() {
+    let mut g = table();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let rex = hand(&mut g, 0, "Titanoth Rex");
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Activate(rex, 0));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(theirs))),
+        "a creature you control"
+    );
+    act(&mut g, Action::Target(obj(bears)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(rex).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), n, "discarded it, drew one");
+    assert!(g.keywords(bears).has(bolt_core::Keywords::TRAMPLE));
+    assert_eq!(tapped_lands(&g, 0), 2);
+}
+
+#[test]
+fn tyrranax_rex_cant_be_countered_and_has_trample_ward_haste_toxic() {
+    let mut g = table();
+    let rex = hand(&mut g, 0, "Tyrranax Rex");
+    let d = g.def_of(rex);
+    assert!(d.uncounterable);
+    assert!(d.keywords.has(bolt_core::Keywords::TRAMPLE) && d.keywords.has(bolt_core::Keywords::HASTE));
+    assert_eq!(d.ward, bolt_core::ManaCost::parse("{4}"));
+    assert_eq!(d.toxic, 4);
+    act(&mut g, Action::Cast(rex));
+    // The opponent's Counterspell resolves and does nothing to it.
+    let cs = hand(&mut g, 1, "Counterspell");
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(cs));
+    act(&mut g, Action::Target(obj(rex)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(cs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(rex).zone, Zone::Battlefield);
+}
+
+#[test]
+fn thirst_for_identity_discards_one_creature_or_two_cards() {
+    let mut g = table();
+    let creature = hand(&mut g, 0, "Grizzly Bears");
+    let ti = hand(&mut g, 0, "Thirst for Identity");
+    let n = g.players[0].hand.len();
+    play(&mut g, ti, false, &[], &[Action::Discard(creature)]);
+    assert_eq!(
+        g.players[0].hand.len(),
+        n - 1 + 3 - 1,
+        "a creature card: just one"
+    );
+
+    untap_all_lands(&mut g, 0);
+    let ti2 = hand(&mut g, 0, "Thirst for Identity");
+    let spell = hand(&mut g, 0, "Lightning Bolt");
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Cast(ti2));
+    pass_to_decision(&mut g);
+    act(&mut g, Action::Discard(spell));
+    assert!(
+        matches!(g.pending, Pending::Decide(_)),
+        "a noncreature card: discard another"
+    );
+    let other = g.players[0].hand[0];
+    act(&mut g, Action::Discard(other));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 3 - 2);
+}
