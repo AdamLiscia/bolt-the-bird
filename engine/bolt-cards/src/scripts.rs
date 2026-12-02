@@ -1602,6 +1602,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_d3::script(name))
         .or_else(|| pg_m::script(name))
         .or_else(|| pg_d4::script(name))
+        .or_else(|| pg_s13::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1632,6 +1633,9 @@ pub use pg_d2::PG_D2_SCRIPTED;
 pub use pg_d3::PG_D3_SCRIPTED;
 pub use pg_d4::PG_D4_SCRIPTED;
 pub use pg_m::PG_M_SCRIPTED;
+// Mac lane S, round 13: Kenrith (NL 426).
+mod pg_s13;
+pub use pg_s13::PG_S13_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5326,6 +5330,7 @@ mod one_script_per_card {
             ("pg_d3", PG_D3_SCRIPTED),
             ("pg_m", PG_M_SCRIPTED),
             ("pg_d4", PG_D4_SCRIPTED),
+            ("pg_s13", PG_S13_SCRIPTED),
         ]
     }
 

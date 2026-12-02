@@ -964,6 +964,7 @@ mod tests {
             .chain(scripts::PG_D3_SCRIPTED)
             .chain(scripts::PG_M_SCRIPTED)
             .chain(scripts::PG_D4_SCRIPTED)
+            .chain(scripts::PG_S13_SCRIPTED)
         {
             let i = t
                 .index_of(name)

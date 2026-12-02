@@ -1693,6 +1693,18 @@ pub struct ManaExt {
     /// spent is exact (CR 601.2g-h: chosen while paying). The auto-payer doesn't record which color
     /// a flexible source made, so it isn't offered there (needs_core: cast choices per color pattern).
     pub cast_only_from_single_color_pool: bool,
+    /// "Activated abilities of creatures you control cost {N} less to activate. This effect can't
+    /// reduce the mana in that cost to less than one mana." (Training Grounds, Biomancer's
+    /// Familiar: 2; game/s13.rs)
+    pub creature_ability_discount: u8,
+    /// The same, with N the source's power (Agatha of the Vile Cauldron).
+    pub creature_ability_discount_power: bool,
+    /// "Each opponent can cast spells only any time they could cast a sorcery." (Teferi, Time
+    /// Raveler)
+    pub opponents_cast_only_as_sorcery: bool,
+    /// "You may spend mana as though it were mana of any color." (Chromatic Orrery): colored pips
+    /// of your spells and abilities are paid as generic.
+    pub spend_mana_as_any_color: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

@@ -171,6 +171,9 @@ pub struct Filter {
     /// Cards or permanents of the source's chosen creature type (`Object::chosen_type`, else as it
     /// last left: Dawn-Blessed Pennant).
     pub of_source_chosen_type: bool,
+    /// Permanents with a +1/+1 counter on them only (Vigean Graftmage: "target creature with a
+    /// +1/+1 counter on it").
+    pub plus_counter: bool,
 }
 
 impl Filter {
@@ -249,6 +252,7 @@ impl Filter {
         owned_by_you: false,
         from_battlefield_this_turn: false,
         of_source_chosen_type: false,
+        plus_counter: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3756,6 +3760,8 @@ pub enum Effect {
     /// battlefield under your control at the same time (Deep Space 9). No choice, except where an
     /// Aura card enters attached (`Decision::ExiledAuraEntersAttachedTo`, CR 303.4f).
     ExileTopPutAllPermanents(u8),
+    /// Lane S's round-13 effects (Kenrith): game/s13.rs.
+    LaneS13(S13Effect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5176,4 +5182,47 @@ pub enum SubsystemEffect {
     /// flip, ...": a lost flip deals the damage and skips the rest of the effects; a won flip goes
     /// on to them (Ral, Monsoon Mage: 1, then "you may exile Ral ...").
     FlipCoinLoseDamageYouElseContinue(i32),
+}
+
+/// Lane S's round-13 effects ([`Effect::LaneS13`]), resolved in game/s13.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum S13Effect {
+    /// "The next time target creature adapts this turn, it adapts as though it had no +1/+1
+    /// counters on it." (Biomancer's Familiar: the creature in `slot`)
+    NextAdaptIgnoresCounters(u8),
+    /// "Until your next turn, you may cast sorcery spells as though they had flash." (Teferi, Time
+    /// Raveler's +1)
+    SorceriesFlashUntilYourNextTurn,
+    /// Graft (CR 702.58a): move one +1/+1 counter from the source onto the creature in `slot`, if the
+    /// source still has one.
+    MoveOnePlusCounterFromSourceTo(u8),
+    /// "Add X mana in any combination of {A} and/or {B}, where X is [the source]'s power." (Vivi
+    /// Ornitier)
+    AddEitherPerSourcePower(crate::Color, crate::Color),
+    /// "Add X mana of any one color" (`Decision::ManaOfOneColor`), X as `OneTypeMana` says.
+    AddOneType(OneTypeMana),
+    /// Incubation Druid, one ability per type (WUBRG index, 5: colorless): one mana of this type,
+    /// three if the source has a +1/+1 counter on it; offered only while a land you control could
+    /// produce that type (CR 106.7).
+    AddLandType(u8),
+    /// Redshift, Rocketeer Chief, one ability per color: X mana of this color, X its power, that
+    /// only abilities can spend (`S13State::ability_mana`).
+    AddAbilityManaPerPower(crate::Color),
+    /// Approach of the Second Sun: win if it was cast from your hand and you've cast another spell
+    /// with its name this game; otherwise it goes seventh from the top of its owner's library and
+    /// you gain 7 life.
+    ApproachOfTheSecondSun,
+    /// "Draw a card for each color among permanents you control." (Chromatic Orrery)
+    DrawPerColorAmongYourPermanents,
+}
+
+/// The X of `S13Effect::AddOneType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OneTypeMana {
+    /// Accomplished Alchemist: the life you gained this turn.
+    LifeGainedThisTurn,
+    /// Arbor Adherent: the greatest toughness among other creatures you control.
+    GreatestOtherToughness,
+    /// Astral Cornucopia: the charge counters on the source.
+    PerKindCounter,
 }

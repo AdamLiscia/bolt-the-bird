@@ -22,6 +22,9 @@ mod d4;
 mod source_memo;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
+// Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
+// mana, graft, Approach of the Second Sun: game/s13.rs.
+pub mod s13;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2723,6 +2726,8 @@ pub struct Game {
     /// beginning of the next end step, with an additional +1/+1 counter if it's a creature and an
     /// additional loyalty counter if it's a planeswalker.
     pub delayed_returns_plus_counter: Vec<(ObjId, u32)>,
+    /// Lane S's round-13 state (Kenrith): game/s13.rs.
+    pub s13: s13::S13State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3123,6 +3128,7 @@ impl Game {
             no_max_hand_turn: [0; 2],
             all_unblockable_turn: 0,
             delayed_returns_plus_counter: Vec::new(),
+            s13: s13::S13State::default(),
         }
     }
 
@@ -5300,7 +5306,12 @@ impl Game {
                 if a.granted_to_attached
                     && (!a.tap_attached || self.can_tap(c))
                     && (!a.untap_attached || self.can_untap_for_cost(c))
-                    && self.can_pay_for(p, &a.mana, None, PayFor::Ability(c))
+                    && self.can_pay_for(
+                        p,
+                        &self.s13_ability_cost(p, c, a, a.mana, false),
+                        None,
+                        PayFor::Ability(c),
+                    )
                 {
                     v.push(Action::Activate(aura, n));
                 }
@@ -6214,6 +6225,7 @@ impl Game {
     /// Voice of Victory: `p` can't cast spells while an opponent with it takes their turn.
     fn cant_cast_now(&self, p: PlayerId) -> bool {
         (self.turn > 0 && self.no_more_spells_turn[p] == self.turn)
+            || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -9163,6 +9175,9 @@ impl Game {
         if f.tapped_only && !self.obj(id).tapped {
             return false;
         }
+        if f.plus_counter && self.obj(id).counters <= 0 {
+            return false; // Vigean Graftmage: "with a +1/+1 counter on it"
+        }
         if !f.subtypes_any.is_empty() && !f.subtypes_any.iter().any(|s| self.has_subtype(id, s)) {
             return false;
         }
@@ -9712,6 +9727,7 @@ impl Game {
                 || def.types.instant
                 || def.keywords.has(Keywords::FLASH)
                 || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
+                || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
                 || self.colorless_or_artifact_flash(p, c);
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -10944,8 +10960,8 @@ impl Game {
             cost.generic += cost.colorless;
             cost.colorless = 0;
         }
-        if self.obj(c).any_color_mana {
-            // Elder Brain: "spend mana as though it were mana of any color": any mana pays its
+        if self.obj(c).any_color_mana || self.s13_spend_any_color(p) {
+            // Elder Brain, Chromatic Orrery: "spend mana as though it were mana of any color": any mana pays its
             // colored pips ({2/G} counts as one pip); {C} still needs colorless mana.
             cost.generic += cost.colored.iter().sum::<u8>()
                 + cost.hybrid.iter().sum::<u8>()
@@ -11301,7 +11317,12 @@ impl Game {
             if from_castle > 0 {
                 self.creature_ability_color_mana[p].0[k] -= from_castle;
             }
-            let from_big = n - from_sage - from_castle;
+            // Redshift's (abilities only) next.
+            let from_s13 = (n - from_sage - from_castle).min(self.s13_ability_mana_for(p, spell)[k]);
+            if from_s13 > 0 {
+                self.s13.ability_mana[p].0[k] -= from_s13;
+            }
+            let from_big = n - from_sage - from_castle - from_s13;
             if from_big > 0 {
                 self.big_spell_color_mana[p].0[k] -= from_big;
             }
@@ -12389,17 +12410,6 @@ impl Game {
             .min(255) as u8
     }
 
-    /// `cost` less `n` generic mana unless `a` is a mana ability, never below one mana (Zirda).
-    fn ability_discounted(a: &crate::Activated, n: u8, mut cost: ManaCost) -> ManaCost {
-        let mana_ability = a.ability.effects.iter().any(Game::adds_mana);
-        if n == 0 || mana_ability {
-            return cost;
-        }
-        let room = cost.mana_value().saturating_sub(1).min(u8::MAX as u32) as u8;
-        cost.generic = cost.generic.saturating_sub(n.min(room));
-        cost
-    }
-
     /// An effect that adds mana: what makes an activated ability a mana ability (CR 605.1a).
     fn adds_mana(e: &Effect) -> bool {
         matches!(
@@ -12422,6 +12432,10 @@ impl Game {
                 | Effect::AddCreatureSpellOrAbilityMana(..)
                 // d1: Soldevi Adnate, Illuminor Szeras.
                 | Effect::AddManaExtraMv(_)
+                // Lane S: Vivi Ornitier; one-type mana (Incubation Druid, Redshift, ...).
+                | Effect::LaneS13(crate::effect::S13Effect::AddEitherPerSourcePower(..) | crate::effect::S13Effect::AddOneType(_)
+                        | crate::effect::S13Effect::AddLandType(_)
+                        | crate::effect::S13Effect::AddAbilityManaPerPower(_))
         )
     }
 
@@ -12450,7 +12464,6 @@ impl Game {
     /// Activated abilities `p` can activate now (CR 602.2, 602.5).
     fn activations(&self, p: PlayerId) -> Vec<Action> {
         let mut v = Vec::new();
-        let ability_discount = self.ability_discount(p);
         let graveyard = self.players[p].graveyard.iter().copied();
         let hand = self.players[p].hand.iter().copied();
         // Derevi: a commander's "from the command zone" ability, for its owner.
@@ -12543,6 +12556,7 @@ impl Game {
                     || (a.forecast && !(p == self.active && self.step == Step::Upkeep))
                     || (a.life_per_commander_color && self.players[p].life < self.commander_color_count(p))
                     || !sorcery_ok
+                    || self.s13_activation_blocked(p, a) // Incubation Druid: a type no land makes
                     || (a.only_during_combat
                         && !matches!(
                             self.step,
@@ -12579,9 +12593,10 @@ impl Game {
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
-                        &Game::ability_discounted(
+                        &self.s13_ability_cost(
+                            p,
+                            id,
                             a,
-                            ability_discount,
                             if a.less_per_legendary_creature {
                                 let mut c = a.mana;
                                 c.generic = c.generic.saturating_sub(self.legendary_creatures(p));
@@ -12596,6 +12611,7 @@ impl Game {
                                 self.phyrexian_activation_cost(p, a, uses_self.then_some(id), id)
                                     .0
                             },
+                            true,
                         ),
                         uses_self.then_some(id),
                         PayFor::Ability(id),
@@ -12785,7 +12801,7 @@ impl Game {
                 } else if let Some(f) = a.tap_named_permanent {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
-                    let cost = Game::ability_discounted(a, ability_discount, a.mana);
+                    let cost = self.s13_ability_cost(p, id, a, a.mana, true);
                     let enough = self.tap_named_options(p, id, n).len() >= a.tap_named_count.max(1) as usize;
                     v.extend(
                         self.permanents(p)
@@ -13161,7 +13177,13 @@ impl Game {
         if life > 0 && a.mana.x == 0 {
             cost = cheaper; // Phyrexian pips paid with life
         }
-        let cost = Game::ability_discounted(&a, self.ability_discount(p), cost);
+        // Zirda; creatures' abilities' discounts (an Equipment's or Aura's granted ability is the
+        // creature's); Chromatic Orrery.
+        let cost_source = match self.obj(id).attached_to {
+            Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
+            _ => id,
+        };
+        let cost = self.s13_ability_cost(p, cost_source, &a, cost, true);
         // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
         // for the mana.
         if let Some(v) =
@@ -14339,6 +14361,10 @@ impl Game {
         }
         // Ashling, Rimebound: for a spell with mana value 4 or more.
         for (have, more) in col.iter_mut().zip(self.big_spell_mana_for(p, spell)) {
+            *have += more;
+        }
+        // Redshift, Rocketeer Chief: for an ability.
+        for (have, more) in col.iter_mut().zip(self.s13_ability_mana_for(p, spell)) {
             *have += more;
         }
         let col_have = col;
@@ -16473,6 +16499,7 @@ impl Game {
             }
         }
         self.spells_cast[p] += 1;
+        self.s13_spell_cast(p, card); // Approach of the Second Sun
         if self.spells_cast[p] == 1 {
             self.fire(opponent(p), When::OpponentCastsFirstSpell, None); // Mind's Dilation
         }
@@ -23825,7 +23852,8 @@ impl Game {
                 self.add_counters(src, n);
             }
             Effect::AdaptSelf(n) => {
-                if self.obj(src).counters <= 0 {
+                // Biomancer's Familiar: as though it had no +1/+1 counters.
+                if self.s13_take_adapt_ignores(src) || self.obj(src).counters <= 0 {
                     self.add_counters(src, n);
                 }
             }
@@ -31364,6 +31392,7 @@ impl Game {
                 }
             }
             Effect::Subsystem(e) => self.subsystem_effect(item, legal, e),
+            Effect::LaneS13(e) => self.s13_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -34549,6 +34578,7 @@ impl Game {
         };
         let active = self.active;
         self.until_your_next_turn.retain(|e| e.3 != active);
+        self.s13_turn_began(active);
         self.events.push(Event::TurnBegan {
             turn: self.turn,
             active: self.active,
