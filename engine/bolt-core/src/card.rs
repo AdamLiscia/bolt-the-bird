@@ -480,6 +480,12 @@ pub struct Activated {
     /// "Blight N" in the cost (Dawnhand Dissident: 1, 2): N -1/-1 counters on a creature you control
     /// (the source too), the player naming it with `Action::ActivateWith`.
     pub blight: u8,
+    /// "Discard N cards" in the cost (Nezahal, Primal Tide: 3): `Action::ActivateWith` names the
+    /// first card, `Decision::PayWithObjects` picks the rest (game/s16.rs).
+    pub discard_cards: u8,
+    /// "Exile a card from your graveyard" in the cost (Titans' Nest), the card named with
+    /// `Action::ActivateWith`.
+    pub exile_graveyard_card: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2917,6 +2923,14 @@ pub struct ZonesExt {
     /// equal to the power of the other card." (`Decision::EnterAsCopy`, asked twice: the card to
     /// copy, then the other; game/s13.rs)
     pub enters_as_copy_of_exiled_graveyard_creature: bool,
+    /// Conspire (CR 702.78): "As you cast this spell, you may tap two untapped creatures you control
+    /// that share a color with it. When you do, copy it and you may choose a new target for the
+    /// copy." `Action::CastWith` names the first creature, `Decision::PayWithObjects` the second;
+    /// `S16Effect::CopyIfConspired` (on `When::YouCastThis`) makes the copy (game/s16.rs).
+    pub conspire: bool,
+    /// Lae'zel, Vlaakith's Champion: counters you'd put on a creature or planeswalker you control or
+    /// on yourself are that many plus one of each kind (`Game::s16_laezel_plus`).
+    pub your_counters_plus_one: bool,
 }
 
 impl Keywords {

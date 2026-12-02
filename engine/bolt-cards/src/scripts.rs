@@ -743,6 +743,12 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.enchantment = true;
             t
         },
+        {
+            // 155, lane S: Felidar Retreat's "2/2 white Cat Beast creature token".
+            let mut t = token("Cat Beast", "Cat Beast", 2, 2, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t
+        },
     ]
 }
 
@@ -1061,6 +1067,8 @@ pub struct Tokens {
     pub phyrexian_mite: usize,
     /// 154, lane T: Heliod, God of the Sun's 2/1 white Cleric enchantment creature.
     pub cleric_enchantment: usize,
+    /// 155, lane S: Felidar Retreat's 2/2 white Cat Beast.
+    pub cat_beast: usize,
 }
 
 impl Tokens {
@@ -1221,6 +1229,7 @@ impl Tokens {
             phyrexian_insect_infect: base + 152,
             phyrexian_mite: base + 153,
             cleric_enchantment: base + 154,
+            cat_beast: base + 155,
         }
     }
 }
@@ -1637,6 +1646,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_d4::script(name))
         .or_else(|| pg_s13::script(name))
         .or_else(|| pg_s15::script(name))
+        .or_else(|| pg_s16::script(name))
         .or_else(|| pg_t7::script(name))
 }
 
@@ -1674,6 +1684,8 @@ pub use pg_s13::PG_S13_SCRIPTED;
 // Mac lane S, round 15: Galadriel (NL 470).
 mod pg_s15;
 pub use pg_s15::PG_S15_SCRIPTED;
+mod pg_s16;
+pub use pg_s16::PG_S16_SCRIPTED;
 // Lane T (Mac), round 7: Patient Zero's poison half.
 mod pg_t7;
 pub use pg_t7::PG_T7_SCRIPTED;
@@ -5373,6 +5385,7 @@ mod one_script_per_card {
             ("pg_d4", PG_D4_SCRIPTED),
             ("pg_s13", PG_S13_SCRIPTED),
             ("pg_s15", PG_S15_SCRIPTED),
+            ("pg_s16", PG_S16_SCRIPTED),
             ("pg_t7", PG_T7_SCRIPTED),
         ]
     }

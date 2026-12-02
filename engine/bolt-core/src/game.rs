@@ -30,6 +30,7 @@ pub mod s13;
 pub mod t8;
 // Lane S, round 15 (Galadriel): game/s15.rs.
 pub mod s15;
+pub mod s16;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -1574,6 +1575,16 @@ pub enum Decision {
         n: usize,
         chosen: Vec<ObjId>,
     },
+    /// "Choose N objects to pay a cost", as `CrewTap`: `Action::ActivateWith` or `Action::CastWith`
+    /// named the first; `Pick` the next for `cost` (`chosen` so far, `need` in all), or `No` to not
+    /// pay it (nothing is paid). Nezahal's "Discard three cards", conspire's second creature
+    /// (game/s16.rs).
+    PayWithObjects {
+        source: ObjId,
+        cost: s16::ObjectsCost,
+        chosen: Vec<ObjId>,
+        need: u8,
+    },
     /// Palantír of Orthanc, asked of the targeted opponent: `Yes` has `player` draw a card; `No`
     /// has `player` mill `x` cards and you lose life equal to their total mana value.
     LetDrawOrMill { player: PlayerId, x: u8 },
@@ -2733,6 +2744,8 @@ pub struct Game {
     pub delayed_returns_plus_counter: Vec<(ObjId, u32)>,
     /// Lane S's round-13 state (Kenrith): game/s13.rs.
     pub s13: s13::S13State,
+    /// Lane S's round-16 state (Nezahal, Titans' Nest, conspire, Faerie Artisans): game/s16.rs.
+    pub s16: s16::S16State,
     /// Lane T (poison): toxic granted until end of turn: (creature, its zcc, turn, N) (Skrelv,
     /// Defector Mite; `Game::toxic_of`).
     pub toxic_until_eot: Vec<(ObjId, u32, u32, u8)>,
@@ -3145,6 +3158,7 @@ impl Game {
             all_unblockable_turn: 0,
             delayed_returns_plus_counter: Vec::new(),
             s13: s13::S13State::default(),
+            s16: s16::S16State::default(),
             toxic_until_eot: Vec::new(),
             not_blocked_by_color_eot: Vec::new(),
             hexproof_color_pending: None,
@@ -5682,7 +5696,7 @@ impl Game {
         let mut n = 0;
         // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
         // scaled in `add_counters` itself.
-        let m = self.vorinclex_scale(p, 1);
+        let m = self.vorinclex_scale(p, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
         for k in self.counter_kinds_on(id) {
             for _ in 0..if k == 0 { 1 } else { m } {
                 n += self.add_counter_kind(id, k);
@@ -8025,11 +8039,13 @@ impl Game {
                 self.obj_mut(id).land_copy_pending = true; // Vesuva
             }
             if def.types.creature {
+                let before = self.triggered.len();
                 self.fire(
                     opponent(controller_now),
                     When::CreatureOpponentControlsEnters,
                     None,
                 );
+                self.fill_triggering(before, id); // "that creature" (Faerie Artisans, lane S16)
             }
             if let Some(l) = def.loyalty {
                 // Compleated: two fewer for each Phyrexian pip paid with life.
@@ -8045,7 +8061,13 @@ impl Game {
                 } else {
                     0
                 };
-                let l = (l - fewer + more).max(0) * self.doubling(self.obj(id).controller);
+                let l = (l - fewer + more).max(0);
+                let l = if l > 0 {
+                    l + self.s16_laezel_plus(self.obj(id).controller, id) // Lae'zel (lane S16)
+                } else {
+                    l
+                };
+                let l = l * self.doubling(self.obj(id).controller);
                 let l = self.vorinclex_scale(self.obj(id).controller, l); // lane T: Vorinclex
                 self.obj_mut(id).loyalty = l; // CR 306.5b
                 let controller = self.obj(id).controller;
@@ -8219,6 +8241,11 @@ impl Game {
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
             let bonus = bonus + flat + non + chauffeur + arwen;
+            let bonus = if bonus > 0 {
+                bonus + self.s16_laezel_plus(controller, id) // Lae'zel (game/s16.rs)
+            } else {
+                bonus
+            };
             if bonus > 0 {
                 let n = bonus * self.doubling(controller) * self.creature_counter_doubling(id);
                 self.obj_mut(id).counters += n;
@@ -9837,7 +9864,7 @@ impl Game {
                 && !from_graveyard
                 && self.obj(c).zone == Zone::Graveyard
                 && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0);
-            for (action, mode) in self.cast_modes(p, c, from_graveyard) {
+            for (action, mode) in self.s16_with_conspire(p, c, self.cast_modes(p, c, from_graveyard)) {
                 if behold_flash && !mode.kicked {
                     continue;
                 }
@@ -11346,9 +11373,12 @@ impl Game {
     /// Pays `cost`, for casting `spell` if given (restricted mana can then help).
     fn pay_mana_for(&mut self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) {
         // Food Chain: its mana pays for a creature spell first.
-        let (after_chain, used, used_colors, klauth) = self.after_creature_mana(p, cost, spell);
+        let (after_chain, used, used_colors, klauth, nest) = self.after_creature_mana(p, cost, spell);
         if used > 0 {
             self.creature_spell_mana[p].0 -= used;
+        }
+        if nest > 0 {
+            self.s16.colored_spell_mana[p].0 -= nest; // Titans' Nest
         }
         if klauth > 0 {
             self.spell_mana_eot[p].0 -= klauth; // Klauth
@@ -12096,7 +12126,7 @@ impl Game {
 
     fn can_pay_for(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) -> bool {
         // Food Chain: its mana pays for a creature spell first.
-        let (after_chain, _, _, _) = self.after_creature_mana(p, cost, spell);
+        let (after_chain, _, _, _, _) = self.after_creature_mana(p, cost, spell);
         let cost = &after_chain;
         self.can_pay_mana(p, cost, exclude, spell)
             || self.black_pips_as_life(p, cost, exclude, spell).is_some()
@@ -12346,7 +12376,7 @@ impl Game {
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
-            let c = cost * self.doubling(self.obj(id).controller);
+            let c = (cost + self.s16_laezel_plus(controller, id)) * self.doubling(self.obj(id).controller); // Lae'zel
             self.vorinclex_scale(self.obj(id).controller, c) // lane T: Vorinclex
         } else {
             cost
@@ -12494,6 +12524,8 @@ impl Game {
                         | crate::effect::S13Effect::AddAbilityManaPerPower(_))
                 // Lane S: Brigid, Doun's Mind.
                 | Effect::LaneS15(crate::effect::S15Effect::AddPerOtherCreature(_))
+                // Lane S: Titans' Nest.
+                | Effect::LaneS16(crate::effect::S16Effect::AddColorlessForColoredSpells)
         )
     }
 
@@ -12799,6 +12831,27 @@ impl Game {
                             }
                         }
                     }
+                } else if a.discard_cards > 0 {
+                    // Nezahal: the first card named; the rest with `Decision::PayWithObjects`.
+                    let hand: Vec<ObjId> = self.players[p]
+                        .hand
+                        .iter()
+                        .copied()
+                        .filter(|&c| c != id)
+                        .collect();
+                    if hand.len() >= a.discard_cards as usize {
+                        v.extend(hand.into_iter().map(|c| Action::ActivateWith(id, n, c)));
+                    }
+                } else if a.exile_graveyard_card {
+                    // Titans' Nest: any card in your graveyard.
+                    v.extend(
+                        self.players[p]
+                            .graveyard
+                            .iter()
+                            .copied()
+                            .filter(|&c| c != id)
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if a.exile_creature_card {
                     v.extend(
                         self.players[p]
@@ -13330,9 +13383,17 @@ impl Game {
                 if self.obj(v).zone == Zone::Battlefield {
                     self.move_to(v, Zone::Hand); // Meloku: returned, after the mana
                 }
-            } else if a.exile_creature_card {
+            } else if a.exile_creature_card || a.exile_graveyard_card {
                 if self.obj(v).zone == Zone::Graveyard {
                     self.move_to(v, Zone::Exile);
+                }
+            } else if a.discard_cards > 0 {
+                // Nezahal: the named card and the others picked with Decision::PayWithObjects.
+                let extra = std::mem::take(&mut self.s16.cost_extra);
+                for c in std::iter::once(v).chain(extra) {
+                    if self.obj(c).zone == Zone::Hand {
+                        self.move_to(c, Zone::Graveyard); // discarded
+                    }
                 }
             } else if a.exile_creature_you_control {
                 if self.obj(v).zone == Zone::Battlefield {
@@ -14405,7 +14466,7 @@ impl Game {
         p: PlayerId,
         cost: &ManaCost,
         spell: PayFor,
-    ) -> (ManaCost, u32, [u32; 5], u32) {
+    ) -> (ManaCost, u32, [u32; 5], u32, u32) {
         let creature = matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature);
         let mut cost = *cost;
         // Somberwald Sage: each color's mana pays that color's pips, hybrid pips with it, its
@@ -14489,7 +14550,15 @@ impl Game {
             ktake(pips);
         }
         ktake(&mut cost.generic);
-        (cost, chain_used, used_colors, khave - kleft)
+        // Titans' Nest (lane S16): {C} for a spell that's one or more colors without {X}.
+        let nest = self.s16_colored_spell_mana_for(p, spell);
+        let mut nleft = nest;
+        for pips in [&mut cost.colorless, &mut cost.generic] {
+            let n = (*pips as u32).min(nleft);
+            *pips -= n as u8;
+            nleft -= n;
+        }
+        (cost, chain_used, used_colors, khave - kleft, nest - nleft)
     }
 
     /// Klauth's spell-only mana `p` has now (it lasts until end of turn).
@@ -15076,6 +15145,18 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::CastWith(c, x)) if self.s16_conspires(c) => {
+                // Conspire: the second creature is picked next.
+                self.ask(
+                    p,
+                    Decision::PayWithObjects {
+                        source: c,
+                        cost: s16::ObjectsCost::Conspire,
+                        chosen: vec![x],
+                        need: 2,
+                    },
+                );
+            }
             (Pending::Priority(p), Action::CastWith(c, x)) => {
                 // Nissa, Worldsoul Speaker: casting "with" her pays energy instead of mana.
                 let energy = self.def_of(x).permanents_for_energy > 0
@@ -15210,7 +15291,19 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
-                if a.tap_named_permanent.is_some() && a.tap_named_count > 1 {
+                if a.discard_cards > 1 {
+                    // Nezahal: "Discard three cards", the rest picked one at a time.
+                    let need = a.discard_cards;
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need,
+                        },
+                    );
+                } else if a.tap_named_permanent.is_some() && a.tap_named_count > 1 {
                     // The Cabbage Merchant: name the other Food(s) too.
                     let need = a.tap_named_count;
                     let chosen = vec![victim];
@@ -15660,6 +15753,8 @@ impl Game {
                 || a.discard_land_card)
             && !(a.exile_self
                 || a.exile_creature_card
+                || a.exile_graveyard_card
+                || a.discard_cards > 0
                 || a.exile_creature_you_control
                 || a.from_hand_exile
                 || a.from_graveyard
@@ -16462,7 +16557,8 @@ impl Game {
                 self.obj_mut(x).counters -= n as i32;
             }
         }
-        let revealed = revealed || blight.is_some();
+        // Conspire: the two creatures were tapped as it was cast (Decision::PayWithObjects).
+        let revealed = revealed || blight.is_some() || self.s16_conspires(card);
         if let Some(x) = item
             .extra
             .filter(|_| energy_by.is_none() && !foraged && !revealed)
@@ -18025,6 +18121,8 @@ impl Game {
         } else {
             0
         };
+        // Lae'zel (lane S16): "that many plus one" on a creature or planeswalker the putter controls.
+        let plus = plus + self.s16_laezel_plus(self.counter_putter(self.obj(id).controller), id);
         let n = (n + plus) * self.doubling(self.obj(id).controller) * self.creature_counter_doubling(id);
         // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
         let n = self.vorinclex_scale(self.counter_putter(self.obj(id).controller), n);
@@ -18436,6 +18534,17 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|x| x != card && !chosen.contains(x))
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
+            Decision::PayWithObjects {
+                source, cost, chosen, ..
+            } => {
+                let mut v: Vec<Action> = self
+                    .s16_cost_objects(p, *source, *cost, chosen)
+                    .into_iter()
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -20158,6 +20267,16 @@ impl Game {
                 }
                 _ => self.give_priority(p), // cancelled: nothing was exiled
             }
+            return;
+        }
+        if let Decision::PayWithObjects {
+            source,
+            cost,
+            chosen,
+            need,
+        } = d.clone()
+        {
+            self.s16_answer_pay_with_objects(p, source, cost, chosen, need, a);
             return;
         }
         if let Decision::TapNamedForCost {
@@ -22450,6 +22569,17 @@ impl Game {
                         }
                         if pl.energy > 0 {
                             pl.energy += m.max(0) as u32;
+                        }
+                        if q == p && (self.players[q].poison > 0 || self.players[q].energy > 0) {
+                            // Lae'zel (lane S16): one more of each kind on yourself.
+                            let more = self.s16_laezels(p);
+                            let pl = &mut self.players[q];
+                            if pl.poison > 0 {
+                                pl.poison += more;
+                            }
+                            if pl.energy > 0 {
+                                pl.energy += more.max(0) as u32;
+                            }
                         }
                     }
                 }
@@ -25208,8 +25338,9 @@ impl Game {
             }
             Effect::Energy(n) => {
                 let p = item.controller;
+                let n = n as i32 + if n > 0 { self.s16_laezels(p) } else { 0 }; // Lae'zel (lane S16)
                 self.players[p].energy += n as u32;
-                self.counters_placed(p, n as i32);
+                self.counters_placed(p, n);
             }
             Effect::CounterSpellOrAbility(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -31513,6 +31644,7 @@ impl Game {
             Effect::LaneS13(e) => self.s13_effect(item, legal, e),
             Effect::LaneT8(e) => self.t8_effect(item, legal, e),
             Effect::LaneS15(e) => self.s15_effect(item, legal, e),
+            Effect::LaneS16(e) => self.s16_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
