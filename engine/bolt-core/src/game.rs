@@ -9459,6 +9459,11 @@ impl Game {
         if f.mana_value_at_most_x && self.def_of(x).cost.mana_value() > item.x as u32 {
             return false;
         }
+        if f.mana_value_at_most_your_graveyard_permanents
+            && self.def_of(x).cost.mana_value() > self.s13_graveyard_permanents(item.controller)
+        {
+            return false; // Squirming Emergence
+        }
         if f.up_to_x {
             // While choosing, `t` isn't among the targets yet; on resolution it is.
             // Only the "up to X" word's own targets count (Kozilek's Command pairs it with another
@@ -17827,6 +17832,11 @@ impl Game {
             if r.acts {
                 self.events.push(Event::Resolved { card: source });
             }
+            // The Mimeoplasm: exile two creature cards from graveyards (game/s13.rs).
+            if r.acts && self.s13_mimeoplasm_asks(source) {
+                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
+                return;
+            }
             // "You may have this creature enter as a copy of any creature" (Naga Fleshcrafter).
             if r.acts
                 && self.def_of(source).enter_as_copy
@@ -18085,6 +18095,7 @@ impl Game {
             Pick::SubtypesAny(subs) => subs.iter().any(|&sub| {
                 d.subtypes.iter().any(|s| s == sub) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&sub))
             }),
+            Pick::Permanent => d.types.is_permanent(),
         }
     }
 
@@ -18541,6 +18552,9 @@ impl Game {
                     .collect();
                 v.push(Action::No);
                 v
+            }
+            Decision::EnterAsCopy { card } if self.s13_is_mimeoplasm(*card) => {
+                self.s13_mimeoplasm_options(*card)
             }
             Decision::EnterAsCopy { card } => {
                 let mut v: Vec<Action> = self
@@ -19821,6 +19835,11 @@ impl Game {
             return self.cast_now(p, c, CastMode::default());
         }
         if let Decision::EnterAsCopy { card } = d {
+            // The Mimeoplasm: the first pick is the card to copy, the second the other (game/s13.rs).
+            let (a, extra) = match self.s13_mimeoplasm_answer(p, card, a) {
+                Some(x) => x,
+                None => return,
+            };
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
                 let printed = self.obj(card).def;
@@ -19867,7 +19886,10 @@ impl Game {
                     self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
                 }
                 self.spark_double_exceptions(card, printed); // game/zones.rs
-                                                             // It entered as the copy: the copied creature's "when this enters" triggers apply.
+                if extra > 0 {
+                    self.add_counters(card, extra); // The Mimeoplasm: the other card's power
+                }
+                // It entered as the copy: the copied creature's "when this enters" triggers apply.
                 let enters: Vec<usize> = self
                     .def_of(card)
                     .triggers

@@ -57995,5 +57995,454 @@
 "loyalty": null,
 "produced_mana": null,
 "collector_number": "9"
+},
+{
+"name": "Angel of Suffering",
+"mana_cost": "{3}{B}{B}",
+"cmc": 5.0,
+"type_line": "Creature \u2014 Nightmare Angel",
+"oracle_text": "Flying\nIf damage would be dealt to you, prevent that damage and mill twice that many cards.",
+"power": "5",
+"toughness": "3",
+"keywords": [
+"Flying",
+"Mill"
+],
+"colors": [
+"B"
+],
+"rarity": "mythic",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "67"
+},
+{
+"name": "Cemetery Tampering",
+"mana_cost": "{2}{B}",
+"cmc": 3.0,
+"type_line": "Enchantment",
+"oracle_text": "Hideaway 5 (When this enchantment enters, look at the top five cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nAt the beginning of your upkeep, you may mill three cards. Then if there are twenty or more cards in your graveyard, you may play the exiled card without paying its mana cost.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Mill",
+"Hideaway"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "135"
+},
+{
+"name": "Champion of Wits",
+"mana_cost": "{2}{U}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Snake Wizard",
+"oracle_text": "When this creature enters, you may draw cards equal to its power. If you do, discard two cards.\nEternalize {5}{U}{U} ({5}{U}{U}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Wizard with no mana cost. Eternalize only as a sorcery.)",
+"power": "2",
+"toughness": "1",
+"keywords": [
+"Eternalize"
+],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "213"
+},
+{
+"name": "Colossal Skyturtle",
+"mana_cost": "{4}{G}{G}{U}",
+"cmc": 7.0,
+"type_line": "Enchantment Creature \u2014 Turtle",
+"oracle_text": "Flying, ward {2}\nChannel \u2014 {2}{G}, Discard this card: Return target card from your graveyard to your hand.\nChannel \u2014 {1}{U}, Discard this card: Return target creature to its owner's hand.",
+"power": "6",
+"toughness": "5",
+"keywords": [
+"Flying",
+"Ward",
+"Channel"
+],
+"colors": [
+"G",
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "216"
+},
+{
+"name": "Dreamborn Muse",
+"mana_cost": "{2}{U}{U}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Spirit",
+"oracle_text": "At the beginning of each player's upkeep, that player mills X cards, where X is the number of cards in their hand.",
+"power": "2",
+"toughness": "2",
+"keywords": [
+"Mill"
+],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "41"
+},
+{
+"name": "Forbidden Alchemy",
+"mana_cost": "{2}{U}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard.\nFlashback {6}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+"power": null,
+"toughness": null,
+"keywords": [
+"Flashback"
+],
+"colors": [
+"U"
+],
+"rarity": "common",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "152"
+},
+{
+"name": "Grisly Salvage",
+"mana_cost": "{B}{G}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Reveal the top five cards of your library. You may put a creature or land card from among them into your hand. Put the rest into your graveyard.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"B",
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "290"
+},
+{
+"name": "Hermit Druid",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Druid",
+"oracle_text": "{G}, {T}: Reveal cards from the top of your library until you reveal a basic land card. Put that card into your hand and all other cards revealed this way into your graveyard.",
+"power": "1",
+"toughness": "1",
+"keywords": [],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "202"
+},
+{
+"name": "Likeness Looter",
+"mana_cost": "{U}{B}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Faerie Shapeshifter",
+"oracle_text": "Flying\n{T}: Draw a card, then discard a card.\n{X}: This creature becomes a copy of target creature card in your graveyard with mana value X, except it has flying and this ability. Activate only as a sorcery.",
+"power": "1",
+"toughness": "1",
+"keywords": [
+"Flying"
+],
+"colors": [
+"B",
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "208"
+},
+{
+"name": "Midnight Tilling",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Instant",
+"oracle_text": "Mill four cards, then you may return a permanent card from among them to your hand. (To mill four cards, put the top four cards of your library into your graveyard.)",
+"power": null,
+"toughness": null,
+"keywords": [
+"Mill"
+],
+"colors": [
+"G"
+],
+"rarity": "common",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "182"
+},
+{
+"name": "Nezahal, Primal Tide",
+"mana_cost": "{5}{U}{U}",
+"cmc": 7.0,
+"type_line": "Legendary Creature \u2014 Elder Dinosaur",
+"oracle_text": "This spell can't be countered.\nYou have no maximum hand size.\nWhenever an opponent casts a noncreature spell, draw a card.\nDiscard three cards: Exile Nezahal. Return it to the battlefield tapped under its owner's control at the beginning of the next end step.",
+"power": "7",
+"toughness": "7",
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "401"
+},
+{
+"name": "Nuclear Fallout",
+"mana_cost": "{X}{B}{B}",
+"cmc": 2.0,
+"type_line": "Sorcery",
+"oracle_text": "Each creature gets twice -X/-X until end of turn. Each player gets X rad counters.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "47"
+},
+{
+"name": "Out of the Tombs",
+"mana_cost": "{2}{B}",
+"cmc": 3.0,
+"type_line": "Enchantment",
+"oracle_text": "At the beginning of your upkeep, put two eon counters on this enchantment, then mill cards equal to the number of eon counters on it.\nIf you would draw a card while your library has no cards in it, instead return a creature card from your graveyard to the battlefield. If you can't, you lose the game.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Mill"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "46"
+},
+{
+"name": "Smuggler's Surprise",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"type_line": "Instant",
+"oracle_text": "Spree (Choose one or more additional costs.)\n+ {2} \u2014 Mill four cards. You may put up to two creature and/or land cards from among the milled cards into your hand.\n+ {4}{G} \u2014 You may put up to two creature cards from your hand onto the battlefield.\n+ {1} \u2014 Creatures you control with power 4 or greater gain hexproof and indestructible until end of turn.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Spree",
+"Mill"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "180"
+},
+{
+"name": "Squirming Emergence",
+"mana_cost": "{1}{B}{G}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Fathomless descent \u2014 Return to the battlefield target nonland permanent card in your graveyard with mana value less than or equal to the number of permanent cards in your graveyard.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Fathomless descent"
+],
+"colors": [
+"B",
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "241"
+},
+{
+"name": "Terror Tide",
+"mana_cost": "{2}{B}{B}",
+"cmc": 4.0,
+"type_line": "Sorcery",
+"oracle_text": "Fathomless descent \u2014 All creatures get -X/-X until end of turn, where X is the number of permanent cards in your graveyard.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Fathomless descent"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "127"
+},
+{
+"name": "The Mimeoplasm",
+"mana_cost": "{2}{B}{G}{U}",
+"cmc": 5.0,
+"type_line": "Legendary Creature \u2014 Ooze",
+"oracle_text": "As The Mimeoplasm enters, you may exile two creature cards from graveyards. If you do, it enters as a copy of one of those cards with a number of additional +1/+1 counters on it equal to the power of the other card.",
+"power": "0",
+"toughness": "0",
+"keywords": [],
+"colors": [
+"B",
+"G",
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "234"
+},
+{
+"name": "Thirst for Identity",
+"mana_cost": "{2}{U}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Draw three cards. Then discard two cards unless you discard a creature card.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"U"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "79"
+},
+{
+"name": "Titanoth Rex",
+"mana_cost": "{7}{G}{G}",
+"cmc": 9.0,
+"type_line": "Creature \u2014 Dinosaur Beast",
+"oracle_text": "Trample\nCycling {1}{G} ({1}{G}, Discard this card: Draw a card.)\nWhen you cycle this card, put a trample counter on target creature you control.",
+"power": "11",
+"toughness": "11",
+"keywords": [
+"Trample",
+"Cycling"
+],
+"colors": [
+"G"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "174"
+},
+{
+"name": "Titans' Nest",
+"mana_cost": "{1}{B}{G}{U}",
+"cmc": 4.0,
+"type_line": "Enchantment",
+"oracle_text": "At the beginning of your upkeep, surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)\nExile a card from your graveyard: Add {C}. Spend this mana only to cast a spell that's one or more colors without {X} in its mana cost.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Surveil"
+],
+"colors": [
+"B",
+"G",
+"U"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": [
+"C"
+],
+"collector_number": "212"
+},
+{
+"name": "Tyrranax Rex",
+"mana_cost": "{4}{G}{G}{G}",
+"cmc": 7.0,
+"type_line": "Creature \u2014 Phyrexian Dinosaur",
+"oracle_text": "This spell can't be countered.\nTrample, ward {4}, haste\nToxic 4 (Players dealt combat damage by this creature also get four poison counters.)",
+"power": "8",
+"toughness": "8",
+"keywords": [
+"Toxic",
+"Haste",
+"Trample",
+"Ward"
+],
+"colors": [
+"G"
+],
+"rarity": "mythic",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "189"
+},
+{
+"name": "Ukkima, Stalking Shadow",
+"mana_cost": "{1}{U}{B}",
+"cmc": 3.0,
+"type_line": "Legendary Creature \u2014 Whale Wolf",
+"oracle_text": "Partner with Cazur, Ruthless Stalker (When this creature enters, target player may put Cazur into their hand from their library, then shuffle.)\nUkkima can't be blocked.\nWhen Ukkima leaves the battlefield, it deals X damage to target player and you gain X life, where X is its power.",
+"power": "2",
+"toughness": "2",
+"keywords": [
+"Partner with",
+"Partner"
+],
+"colors": [
+"B",
+"U"
+],
+"rarity": "mythic",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "247"
 }
 ]

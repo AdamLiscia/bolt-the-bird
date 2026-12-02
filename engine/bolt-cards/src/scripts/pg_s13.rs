@@ -1,4 +1,5 @@
-//! Playgroup decks, Mac lane S round 13: Kenrith (NL 426, main deck and sideboard). Heliod, God of
+//! Playgroup decks, Mac lane S round 13: Kenrith (NL 426, main deck and sideboard); round 14: lane S's
+//! half of The Mimeoplasm (NL 49). Heliod, God of
 //! the Sun waits on its token (a new token would change the token vocabulary). Conventions: docs/lane-brief.md. Card text: assets/PG_oracle.json
 //! (in the CMD pool). Tests: tests/pg_s13.rs. Engine pieces: bolt-core/src/game/s13.rs.
 #![allow(unused_imports)]
@@ -222,6 +223,84 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Training Grounds" => s(&[CREATURE_DISCOUNT_2], |d, _| d.mana_ext.creature_ability_discount = 2),
+        // ---- The Mimeoplasm (NL 49, DonSpider), lane S's half ----
+        "The Mimeoplasm" => s(
+            &["As The Mimeoplasm enters, you may exile two creature cards from graveyards. If you do, it enters as a copy of one of those cards with a number of additional +1/+1 counters on it equal to the power of the other card."],
+            |d, _| d.zones.enters_as_copy_of_exiled_graveyard_creature = true,
+        ),
+        "Hermit Druid" => s(
+            &["{G}, {T}: Reveal cards from the top of your library until you reveal a basic land card. Put that card into your hand and all other cards revealed this way into your graveyard."],
+            |d, _| {
+                activated(d, "{G}", true, vec![], vec![Effect::LaneS13(S13Effect::RevealUntilBasicLandRestGraveyard)]);
+            },
+        ),
+        "Grisly Salvage" => s(
+            &["Reveal the top five cards of your library. You may put a creature or land card from among them into your hand. Put the rest into your graveyard."],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 5, pick: Pick::CreatureOrLand, chosen_to: LookTo::Hand, rest_to: LookRest::Graveyard };
+                spell(d, vec![], vec![look]);
+            },
+        ),
+        "Forbidden Alchemy" => s(
+            &["Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard.", "Flashback {6}{B}"],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 4, pick: Pick::Any, chosen_to: LookTo::Hand, rest_to: LookRest::GraveyardTakeOne };
+                spell(d, vec![], vec![look]);
+                d.flashback = ManaCost::parse("{6}{B}");
+            },
+        ),
+        "Cemetery Tampering" => s(
+            &[
+                "Hideaway 5",
+                "At the beginning of your upkeep, you may mill three cards. Then if there are twenty or more cards in your graveyard, you may play the exiled card without paying its mana cost.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Hideaway(5)]);
+                // Two upkeep triggers, the later-listed resolving first: the optional mill, then the
+                // graveyard check (whether or not you milled) and the free-play window.
+                let upkeep = When::Upkeep { your_turn_only: true };
+                on(d, upkeep, vec![], vec![Effect::LaneS13(S13Effect::PlayHideawayIfGraveyardAtLeast(20))]);
+                may(d, upkeep, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
+            },
+        ),
+        "Midnight Tilling" => s(
+            &["Mill four cards, then you may return a permanent card from among them to your hand."],
+            |d, _| spell(d, vec![], vec![Effect::LaneS13(S13Effect::MillMayReturnPermanent(4))]),
+        ),
+        "Squirming Emergence" => s(
+            &["Fathomless descent \u{2014} Return to the battlefield target nonland permanent card in your graveyard with mana value less than or equal to the number of permanent cards in your graveyard."],
+            |d, _| {
+                let card = Filter {
+                    permanent_cards: true,
+                    nonland_cards: true,
+                    mana_value_at_most_your_graveyard_permanents: true,
+                    ..graveyard_cards(false, Controller::You)
+                };
+                spell(d, vec![card], vec![Effect::Reanimate(0)]);
+            },
+        ),
+        "Terror Tide" => s(
+            &["Fathomless descent \u{2014} All creatures get -X/-X until end of turn, where X is the number of permanent cards in your graveyard."],
+            |d, _| spell(d, vec![], vec![Effect::LaneS13(S13Effect::AllCreaturesMinusYourGraveyardPermanents)]),
+        ),
+        "Titanoth Rex" => s(
+            &["Cycling {1}{G}", "When you cycle this card, put a trample counter on target creature you control."],
+            |d, _| {
+                let n = activated(d, "{1}{G}", false, vec![], vec![draw(1)]);
+                d.activated[n].from_hand_discard = true;
+                let trample = Effect::KeywordCounter { slot: 0, keywords: Keywords::TRAMPLE };
+                on(d, When::YouCycleThis, vec![YOUR_CREATURE], vec![trample]);
+            },
+        ),
+        "Tyrranax Rex" => s(&["This spell can't be countered.", "Trample, ward {4}, haste", "Toxic 4"], |d, _| {
+            d.uncounterable = true;
+            d.keywords = d.keywords.with(Keywords::TRAMPLE).with(Keywords::HASTE);
+            d.ward = ManaCost::parse("{4}");
+            d.toxic = 4;
+        }),
+        "Thirst for Identity" => s(&["Draw three cards. Then discard two cards unless you discard a creature card."], |d, _| {
+            spell(d, vec![], vec![draw(3), Effect::DiscardTwoUnlessCreature])
+        }),
         _ => None,
     }
 }
@@ -246,4 +325,16 @@ pub const PG_S13_SCRIPTED: &[&str] = &[
     "Pemmin's Aura",
     "Redshift, Rocketeer Chief",
     "Training Grounds",
+    // The Mimeoplasm (NL 49), lane S's half
+    "The Mimeoplasm",
+    "Hermit Druid",
+    "Grisly Salvage",
+    "Forbidden Alchemy",
+    "Cemetery Tampering",
+    "Midnight Tilling",
+    "Squirming Emergence",
+    "Terror Tide",
+    "Titanoth Rex",
+    "Tyrranax Rex",
+    "Thirst for Identity",
 ];
