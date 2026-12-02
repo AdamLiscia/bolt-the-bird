@@ -47,7 +47,7 @@
     "--ent-coef",
     "0.005",
     "--ref",
-    "checkpoints/play/cmd_play_1/iter_140.pt",
+    "checkpoints/play/cmd_play_1/iter_1500.pt",
     "--kl",
     "0.03",
     "--kl-final",
