@@ -30,6 +30,14 @@ def test_deck_ids_match_exact_then_front_face_then_partner_set(deck_map):
     assert es.match_deck_id(["Kenrith, the Returned King"], deck_map) is None
 
 
+def test_a_deck_file_label_picks_between_decks_sharing_a_commander():
+    """Kenrith cEDH (NL 3480) and Kenrith casual (NL 426), 2026-12-01: the label wins over the commander's name."""
+    m = {"Kenrith, the Returned King": 3480, "Adam: Kenrith cEDH": 3480, "Adam: Kenrith casual": 426}
+    assert es.match_deck_id(["Kenrith, the Returned King"], m, "Adam: Kenrith casual") == 426
+    assert es.match_deck_id(["Kenrith, the Returned King"], m, "Adam: Kenrith cEDH") == 3480
+    assert es.match_deck_id(["Kenrith, the Returned King"], m, "Adam: Kenrith") == 3480  # no label entry: the name
+
+
 def test_expertplus_url_comes_from_the_ingest_url():
     assert es.expertplus_url({"url": "https://x.test/admin/bolt/api/training/ingest"}, None) == (
         "https://x.test/admin/bolt/api/training/ingest-expertplus"

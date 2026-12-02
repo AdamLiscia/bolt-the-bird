@@ -58,3 +58,25 @@ def test_lift_keeps_an_every_game_land_near_zero():
     a = report(rows, names=["c0", "Forest", "Bolt", "c3", "c4", "c5"], min_casts=1)[0]
     lifts = {n: lift for n, _g, _w, lift in a["best"]}
     assert lifts["Bolt"] > 0.5 and abs(lifts["Forest"]) < 0.6
+
+
+def test_two_decks_with_one_commander_stay_apart_by_their_deck_file_label(tmp_path, monkeypatch):
+    """Kenrith cEDH (NL 3480) and Kenrith casual (NL 426) share a commander (2026-12-01): the game log carries
+    each line's label, and the report names decks by it."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import train_ppo_play as t
+
+    deck_file = tmp_path / "decks.txt"
+    deck_file.write_text("5 | 1 2 3 # Adam: Kenrith cEDH\n5 | 1 2 4 # Adam: Kenrith casual\n")
+    monkeypatch.setattr(t, "PLAY_SET", None)
+    monkeypatch.setattr(t, "COMMANDER", True)
+    monkeypatch.setattr(t, "DECKS", deck_file)
+    log = t.GameLog(tmp_path / "games_run.jsonl", [([5], [1, 2, 3]), ([5], [1, 2, 4])])
+    log.write(1, "self", [(0, 1)], [("a", "b", 7, 0)], ("net", "net"), [{"result": "p0", "turn": 5, "moves": 40}])
+    rows = load(log.path)
+    assert rows[0]["deck_a"]["label"] == "Adam: Kenrith cEDH" and rows[0]["deck_b"]["label"] == "Adam: Kenrith casual"
+    out = report(rows, names=[], min_casts=1)
+    assert out[0]["name"] == "Adam: Kenrith cEDH" and out[1]["name"] == "Adam: Kenrith casual"

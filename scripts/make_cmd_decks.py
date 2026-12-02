@@ -117,7 +117,9 @@ def playable(set_name: str = "CMD", hand: Path = HAND) -> tuple[list[tuple[list[
         size_ok = {e["deck_id"]: e["cards_with_commander"] for e in d.get("deck_size_exceptions", [])}
         for x in chosen(d, fname, cap):
             cmd, cards = deck_cards(d, x)
-            name = f"{x['owner']}: {cmd[0].split(',')[0]}"
+            # An entry's "label" names its line when the default would repeat another deck's (two Kenriths,
+            # three Atraxas): the desktop's exporter keys decks by this label (2026-12-01).
+            name = x.get("label") or f"{x['owner']}: {cmd[0].split(',')[0]}"
             size = len(cmd) + len(cards)
             if not SIZES[0] <= size <= SIZES[1] and size_ok.get(x.get("deck_id")) != size:
                 skipped.append(f"{name}: {size} cards with the commander (outside {SIZES[0]}-{SIZES[1]})")

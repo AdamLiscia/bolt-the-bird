@@ -31,7 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path.home() / ".config" / "bolt"
-TEST_DECKS = ["Damia", "Atraxa", "Korvold", "Kenrith", "Xenagos", "Tifa"]
+TEST_DECKS = ["Damia", "Atraxa", "Korvold", "Kenrith cEDH", "Xenagos", "Tifa"]
 
 
 # ---- the NL side: deck ids, the body, the POST (no engine or torch needed) ----
@@ -45,10 +45,13 @@ def _partners(name: str) -> frozenset:
     return frozenset(_front(x) for x in name.split(" + "))
 
 
-def match_deck_id(commanders: list[str], deck_map: dict) -> int | None:
+def match_deck_id(commanders: list[str], deck_map: dict, label: str | None = None) -> int | None:
     """The NL deck_id for a deck whose commanders' names are `commanders` (partners: two names), from
     nl_decks.json's {commander name: deck_id}, partners there joined with " + " and double-faced cards named
-    "Front // Back". Tried in order: the exact name, the front face, the partner set in any order."""
+    "Front // Back". Tried in order: the deck file's line label ("Adam: Kenrith casual"; two decks can share a
+    commander), the exact name, the front face, the partner set in any order."""
+    if label and label in deck_map:
+        return int(deck_map[label])
     joined = " + ".join(commanders)
     if joined in deck_map:
         return int(deck_map[joined])
@@ -219,14 +222,16 @@ def main(argv=None):
     card_names = be.card_names(os.environ["BOLT_PLAY_SET"])
     tallies = []
     for want in a.test_decks:
-        hits = [i for i, n in enumerate(names) if n.split(":", 1)[-1].strip().lower().startswith(want.lower())]
+        tails = [n.split(":", 1)[-1].strip().lower() for n in names]
+        hits = [i for i, t in enumerate(tails) if t == want.lower()]  # exact first: "Kenrith cEDH" vs "Kenrith casual"
+        hits = hits or [i for i, t in enumerate(tails) if t.startswith(want.lower())]
         if len(hits) != 1:
             raise SystemExit(f"test deck {want!r}: {len(hits)} decks in {a.decks} match")
         i = hits[0]
         commanders = [card_names[c] for c in all_decks[i][0]]
         tallies.append({
             "deck": all_decks[i], "name": names[i], "owner": names[i].split(":", 1)[0].strip(),
-            "commander": " + ".join(commanders), "deck_id": match_deck_id(commanders, deck_map),
+            "commander": " + ".join(commanders), "deck_id": match_deck_id(commanders, deck_map, names[i]),
             "games": 0, "wins_search": 0, "wins_base": 0, "draws": 0, "errors": 0, "ms": [],
         })  # fmt: skip
         if deck_map and tallies[-1]["deck_id"] is None:

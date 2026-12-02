@@ -40,7 +40,7 @@ def report(rows: list[dict], names: list[str], min_casts: int = 5) -> dict:
     for r in rows:
         winner = {"p0": 0, "p1": 1}.get(r["result"])
         for seat, side in ((0, "deck_a"), (1, "deck_b")):
-            d = decks.setdefault(r[side]["key"], {"name": r[side].get("commander"), "games": 0, "wins": 0.0,
+            d = decks.setdefault(r[side]["key"], {"name": r[side].get("label") or r[side].get("commander"), "games": 0, "wins": 0.0,
                                                   "win_turns": [], "ends": collections.Counter(),
                                                   "cards": collections.defaultdict(lambda: [0, 0.0])})  # fmt: skip
             d["games"] += 1
@@ -94,9 +94,10 @@ def card_table(rows: list[dict], names: list[str], deck=None, sort: str = "dead"
                 deck is not None
                 and str(deck) != str(info["key"])
                 and str(deck).lower() not in str(info.get("commander") or "").lower()
+                and str(deck).lower() not in str(info.get("label") or "").lower()
             ):
                 continue
-            d = decks.setdefault(info["key"], {"name": info.get("commander"), "games": []})
+            d = decks.setdefault(info["key"], {"name": info.get("label") or info.get("commander"), "games": []})
             drawn = r.get("cards_drawn")
             hand = r.get("hand_at_end")
             first: dict = {}

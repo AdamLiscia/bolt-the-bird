@@ -101,6 +101,17 @@ class GameLog:
         except Exception:  # noqa: BLE001 - names are a convenience: without an engine, keys only
             names = []
         self.names = names
+        # The deck file's line labels ("Adam: Kenrith cEDH" / "Adam: Kenrith casual"): two decks can share a
+        # commander, so reports key on these, not on the commander's name (2026-12-01).
+        self.labels: list[str] = []
+        if COMMANDER:
+            try:
+                from bolt.cmd_decks import names as deck_labels
+
+                found = deck_labels(DECKS)
+                self.labels = found if len(found) == len(decks) else []
+            except Exception:  # noqa: BLE001 - labels are a convenience, like names
+                self.labels = []
 
     def rotate(self, today: str | None = None) -> Path | None:
         """Once a day: the log written on an earlier day is gzipped to games_<run>.<that day>.jsonl.gz (~870 B a
@@ -130,7 +141,10 @@ class GameLog:
         d = (decks or self.decks)[k]
         cmd = d[0] if COMMANDER else []
         name = " + ".join(self.names[c] for c in cmd if 0 <= c < len(self.names)) or None
-        return {"key": k, "commander": name}
+        out = {"key": k, "commander": name}
+        if decks is None and 0 <= k < len(self.labels) and self.labels[k]:
+            out["label"] = self.labels[k]
+        return out
 
     def write(self, it: int, phase: str, pairs: list, jobs: list, seats, results: list, decks=None) -> None:
         """`pairs`: each game's deck indices into `decks` (default the training decks; keys are deck-file lines in
