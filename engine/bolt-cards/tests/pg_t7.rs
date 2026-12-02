@@ -898,3 +898,507 @@ fn unnatural_restoration_returns_a_permanent_card_and_proliferates() {
     assert_eq!(g.obj(dead).zone, Zone::Hand);
     assert_eq!(g.players[1].poison, 2);
 }
+
+// ---- Round 8: Heliod, God of the Sun (Kenrith's sideboard) and The Mimeoplasm, lane T's half ----
+
+/// Player 0's main phase 1 on turn `turn`.
+fn main_of(g: &mut Game, turn: u32) {
+    g.start_turn(turn, 0);
+    advance(g, |g| g.step == Step::Main1 && g.pending == Pending::Priority(0));
+}
+
+#[test]
+fn heliod_god_of_the_sun_needs_devotion_grants_vigilance_and_makes_clerics() {
+    let mut g = table();
+    let heliod = put(&mut g, 0, "Heliod, God of the Sun");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert!(g.keywords(heliod).has(Keywords::INDESTRUCTIBLE));
+    assert!(!g.types_of(heliod).creature, "devotion to white 1");
+    put(&mut g, 0, "Indomitable Ancients");
+    assert!(!g.types_of(heliod).creature, "devotion 3");
+    put(&mut g, 0, "Indomitable Ancients");
+    assert!(g.types_of(heliod).creature, "devotion 5");
+    assert_eq!((g.power(heliod), g.toughness(heliod)), (5, 6));
+    assert!(
+        g.keywords(bears).has(Keywords::VIGILANCE),
+        "other creatures you control"
+    );
+    assert!(!g.keywords(heliod).has(Keywords::VIGILANCE), "not Heliod itself");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(!g.keywords(theirs).has(Keywords::VIGILANCE));
+
+    act(&mut g, Action::Activate(heliod, 0));
+    resolve_all(&mut g, &[]);
+    let cleric = tokens(&g, 0, "Cleric");
+    assert_eq!(cleric.len(), 1);
+    let c = cleric[0];
+    assert_eq!((g.power(c), g.toughness(c)), (2, 1));
+    let d = g.def_of(c);
+    assert!(d.types.creature && d.types.enchantment);
+    assert_eq!(d.colors, [true, false, false, false, false]);
+    assert!(d.subtypes.iter().any(|s| s == "Cleric"));
+    assert!(g.keywords(c).has(Keywords::VIGILANCE));
+    assert_eq!(g.obj(c).def, set("CMD").unwrap().oracle.len() + 154, "token 154");
+}
+
+#[test]
+fn formidable_speaker_may_discard_to_tutor_a_creature_and_untaps_another_permanent() {
+    let mut g = table();
+    let target = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    g.players[0].library.rotate_right(1); // not the top card
+    let junk = hand(&mut g, 0, "Plains");
+    let s = hand(&mut g, 0, "Formidable Speaker");
+    act(&mut g, Action::Cast(s));
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(0)));
+    act(&mut g, Action::Discard(junk));
+    assert!(g.legal_actions().iter().all(|a| *a != Action::Pick(junk)));
+    resolve_all(&mut g, &[Action::Pick(target)]);
+    assert_eq!(g.obj(junk).zone, Zone::Graveyard);
+    assert_eq!(g.obj(target).zone, Zone::Hand);
+
+    // Declining: no discard, no search.
+    let s2 = hand(&mut g, 0, "Formidable Speaker");
+    let keep = hand(&mut g, 0, "Island");
+    play(&mut g, s2, false, &[], &[Action::No]);
+    assert_eq!(g.obj(keep).zone, Zone::Hand);
+
+    // {1}, {T}: untap another target permanent.
+    main_of(&mut g, 5);
+    let land = g.permanents(0).find(|&x| g.def_of(x).name == "Forest").unwrap();
+    g.objects[land.0 as usize].tapped = true;
+    act(&mut g, Action::Activate(s, 0));
+    resolve_all(&mut g, &[Action::Target(obj(land))]);
+    assert!(g.obj(s).tapped);
+    assert!(!g.obj(land).tapped);
+}
+
+#[test]
+fn six_mills_three_on_attack_and_may_take_a_land() {
+    let mut g = table();
+    let six = put(&mut g, 0, "Six");
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let lions = g.add_card(0, cid("Savannah Lions"), Zone::Library);
+    assert!(g.keywords(six).has(Keywords::REACH));
+    attack_on(&mut g, 5, 0, &[six]);
+    // The draw step drew `lions`; the top three are now `forest`, `bears` and a Plains.
+    assert_eq!(g.obj(lions).zone, Zone::Hand);
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(bears)),
+        "a land card only"
+    );
+    finish_combat(&mut g, &[Action::Pick(forest)]);
+    assert_eq!(g.obj(forest).zone, Zone::Hand);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].graveyard.len(), 2);
+
+    // Or none.
+    let mut g = table();
+    let six = put(&mut g, 0, "Six");
+    attack_on(&mut g, 5, 0, &[six]);
+    finish_combat(&mut g, &[Action::No]);
+    assert_eq!(g.players[0].graveyard.len(), 3);
+}
+
+#[test]
+fn six_gives_nonland_permanent_cards_in_your_graveyard_retrace_during_your_turn() {
+    let mut g = table();
+    let six = put(&mut g, 0, "Six");
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    let land_card = g.add_card(0, cid("Forest"), Zone::Graveyard);
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    let theirs = g.add_card(1, cid("Grizzly Bears"), Zone::Graveyard);
+    let land = hand(&mut g, 0, "Mountain");
+    let spell = hand(&mut g, 0, "Savannah Lions");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastWith(bears, land)));
+    assert!(
+        !legal.contains(&Action::CastWith(bears, spell)),
+        "discard a land card"
+    );
+    for c in [land_card, bolt, theirs] {
+        assert!(
+            !legal
+                .iter()
+                .any(|a| matches!(a, Action::CastWith(x, _) if *x == c)),
+            "{c:?}"
+        );
+    }
+    act(&mut g, Action::CastWith(bears, land));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(land).zone, Zone::Graveyard, "discarded");
+
+    // Not during an opponent's turn (a flash creature, so timing isn't what stops it).
+    let mut g = table();
+    put(&mut g, 0, "Six");
+    let flash = g.add_card(0, cid("Spectral Sailor"), Zone::Graveyard);
+    hand(&mut g, 0, "Island");
+    assert!(g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::CastWith(x, _) if *x == flash)));
+    g.start_turn(4, 1);
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.pending == Pending::Priority(1)
+    });
+    act(&mut g, Action::PassPriority);
+    if g.pending == Pending::Priority(0) {
+        assert!(!g
+            .legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::CastWith(x, _) if *x == flash)));
+    }
+    // Without Six, nothing.
+    let mut g = table();
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    hand(&mut g, 0, "Forest");
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::CastWith(x, _) if *x == bears)));
+    let _ = six;
+}
+
+#[test]
+fn the_ancient_one_descends_eight_and_mills_by_the_discarded_cards_mana_value() {
+    let mut g = table();
+    let one = put(&mut g, 0, "The Ancient One");
+    let graveyard: Vec<ObjId> = Vec::new();
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    keep_only(&mut g, &graveyard);
+    assert!(
+        !g.legal_actions().contains(&Action::Attack(one)),
+        "no permanent cards in the graveyard"
+    );
+    let mut g = table();
+    let one = put(&mut g, 0, "The Ancient One");
+    let mut graveyard: Vec<ObjId> = (0..7)
+        .map(|_| g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard))
+        .collect();
+    graveyard.push(g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard)); // not a permanent card
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    keep_only(&mut g, &graveyard);
+    assert!(!g.legal_actions().contains(&Action::Attack(one)), "seven");
+    let mut g = table();
+    let one = put(&mut g, 0, "The Ancient One");
+    let graveyard: Vec<ObjId> = (0..8)
+        .map(|_| g.add_card(0, cid("Forest"), Zone::Graveyard))
+        .collect();
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    keep_only(&mut g, &graveyard);
+    assert!(g.legal_actions().contains(&Action::Attack(one)), "eight");
+
+    // Nor block.
+    let mut g = table();
+    let one = put(&mut g, 0, "The Ancient One");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    g.start_turn(6, 1);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+    keep_only(&mut g, &[]);
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    let block = Action::Block {
+        blocker: one,
+        attacker: bears,
+    };
+    assert!(
+        !matches!(g.pending, Pending::DeclareBlockers(0)) || !g.legal_actions().contains(&block),
+        "seven or fewer: no block"
+    );
+    // With eight, it blocks.
+    let mut g = table();
+    let one = put(&mut g, 0, "The Ancient One");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    g.start_turn(6, 1);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+    let graveyard: Vec<ObjId> = (0..8)
+        .map(|_| g.add_card(0, cid("Forest"), Zone::Graveyard))
+        .collect();
+    keep_only(&mut g, &graveyard);
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(0)));
+    assert!(g.legal_actions().contains(&Action::Block {
+        blocker: one,
+        attacker: bears
+    }));
+
+    // {2}{U}{B}: draw, discard; the target player mills the discarded card's mana value.
+    let mut g = table();
+    let one = put(&mut g, 0, "The Ancient One");
+    let ancients = g.add_card(0, cid("Indomitable Ancients"), Zone::Library); // mana value 4
+    let before = g.players[1].graveyard.len();
+    act(&mut g, Action::Activate(one, 0));
+    resolve_all(
+        &mut g,
+        &[Action::Discard(ancients), Action::Target(Target::Player(1))],
+    );
+    assert_eq!(g.obj(ancients).zone, Zone::Graveyard);
+    assert_eq!(g.players[1].graveyard.len(), before + 4);
+    // A land: mana value 0, nothing milled (the trigger still targets).
+    let land = g.add_card(0, cid("Forest"), Zone::Library);
+    act(&mut g, Action::Activate(one, 0));
+    resolve_all(
+        &mut g,
+        &[Action::Discard(land), Action::Target(Target::Player(1))],
+    );
+    assert_eq!(g.players[1].graveyard.len(), before + 4);
+}
+
+/// Player 0's graveyard holds exactly `cards` (the opening hand's cleanup discards are moved out).
+fn keep_only(g: &mut Game, cards: &[ObjId]) {
+    for c in g.players[0].graveyard.clone() {
+        if !cards.contains(&c) {
+            g.players[0].graveyard.retain(|&x| x != c);
+            g.objects[c.0 as usize].zone = Zone::Exile;
+        }
+    }
+}
+
+#[test]
+fn angel_of_suffering_turns_damage_to_you_into_milling_twice_as_many() {
+    let mut g = table();
+    put(&mut g, 0, "Angel of Suffering");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let library = g.players[0].library.len();
+    play(&mut g, bolt, false, &[Target::Player(0)], &[]);
+    assert_eq!(g.players[0].life, 40, "prevented");
+    assert_eq!(g.players[0].library.len(), library - 6, "twice 3");
+    // The opponent isn't protected.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, bolt, false, &[Target::Player(1)], &[]);
+    assert_eq!(g.players[1].life, 37);
+}
+
+#[test]
+fn champion_of_wits_may_draw_its_power_then_discards_two_and_eternalizes() {
+    let mut g = table();
+    let c = hand(&mut g, 0, "Champion of Wits");
+    act(&mut g, Action::Cast(c));
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(0)));
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Yes);
+    assert_eq!(g.players[0].hand.len(), before + 2, "power 2");
+    let (a, b) = (g.players[0].hand[0], g.players[0].hand[1]);
+    resolve_all(&mut g, &[Action::Discard(a), Action::Discard(b)]);
+    assert_eq!(g.players[0].hand.len(), before);
+    assert_eq!((g.obj(a).zone, g.obj(b).zone), (Zone::Graveyard, Zone::Graveyard));
+    // Declined: nothing.
+    let c2 = hand(&mut g, 0, "Champion of Wits");
+    let before = g.players[0].hand.len();
+    play(&mut g, c2, false, &[], &[Action::No]);
+    assert_eq!(g.players[0].hand.len(), before - 1);
+
+    // Eternalize {5}{U}{U}, as a sorcery: a 4/4 black Zombie token copy, and it draws four.
+    let mut g = table();
+    let dead = g.add_card(0, cid("Champion of Wits"), Zone::Graveyard);
+    act(&mut g, Action::Activate(dead, 0));
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(0)));
+    assert_eq!(g.obj(dead).zone, Zone::Exile);
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Yes);
+    assert_eq!(g.players[0].hand.len(), before + 4, "the token's power");
+    let (a, b) = (g.players[0].hand[0], g.players[0].hand[1]);
+    resolve_all(&mut g, &[Action::Discard(a), Action::Discard(b)]);
+    let token = tokens(&g, 0, "Champion of Wits")[0];
+    assert_eq!((g.power(token), g.toughness(token)), (4, 4));
+    assert_eq!(g.colors_of(token), [false, false, true, false, false]);
+    assert!(g.has_subtype(token, "Zombie"));
+}
+
+#[test]
+fn colossal_skyturtle_channels_for_regrowth_or_a_bounce() {
+    let mut g = table();
+    let turtle = hand(&mut g, 0, "Colossal Skyturtle");
+    let card = g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    act(&mut g, Action::Activate(turtle, 0));
+    resolve_all(&mut g, &[Action::Target(obj(card))]);
+    assert_eq!(g.obj(turtle).zone, Zone::Graveyard, "discarded");
+    assert_eq!(g.obj(card).zone, Zone::Hand);
+
+    let turtle = hand(&mut g, 0, "Colossal Skyturtle");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(turtle, 1));
+    resolve_all(&mut g, &[Action::Target(obj(bears))]);
+    assert_eq!(g.obj(bears).zone, Zone::Hand);
+    assert_eq!(g.obj(bears).owner, 1);
+
+    let t = put(&mut g, 0, "Colossal Skyturtle");
+    assert!(g.keywords(t).has(Keywords::FLYING));
+    assert_eq!(g.def_of(t).ward, bolt_core::ManaCost::parse("{2}"));
+}
+
+#[test]
+fn dreamborn_muse_mills_each_upkeeping_player_by_their_hand() {
+    let mut g = table();
+    put(&mut g, 0, "Dreamborn Muse");
+    for _ in 0..3 {
+        hand(&mut g, 1, "Island");
+    }
+    let (h, gy) = (g.players[1].hand.len(), g.players[1].graveyard.len());
+    assert!(h >= 3);
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.step == Step::Main1);
+    assert_eq!(g.players[1].graveyard.len(), gy + h, "their hand size");
+    // Your own upkeep too.
+    let (h, gy) = (g.players[0].hand.len(), g.players[0].graveyard.len());
+    let mut g2 = g.clone();
+    g2.start_turn(5, 0);
+    advance(&mut g2, |g| g.step == Step::Main1);
+    assert!(g2.players[0].graveyard.len() >= gy + h.min(7));
+}
+
+#[test]
+fn likeness_looter_loots_and_becomes_a_copy_with_flying_and_the_ability() {
+    let mut g = table();
+    let looter = put(&mut g, 0, "Likeness Looter");
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    let ancients = g.add_card(0, cid("Indomitable Ancients"), Zone::Graveyard);
+    main_of(&mut g, 5);
+    // {T}: draw, then discard.
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(looter, 0));
+    let drawn_then = |g: &Game| g.players[0].hand[0];
+    let pick = drawn_then(&g);
+    resolve_all(&mut g, &[Action::Discard(pick)]);
+    assert_eq!(g.players[0].hand.len(), before);
+    // {X}: X must be the card's mana value.
+    let x = |x| Action::ActivateX {
+        id: looter,
+        n: 1,
+        victim: None,
+        x,
+    };
+    act(&mut g, x(2));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(ancients))),
+        "mana value 4"
+    );
+    resolve_all(&mut g, &[Action::Target(obj(bears))]);
+    assert_eq!(g.def_of(looter).name, "Grizzly Bears");
+    assert!(g.keywords(looter).has(Keywords::FLYING), "except it has flying");
+    assert_eq!((g.power(looter), g.toughness(looter)), (2, 2));
+    // ... and this ability (the loot is gone): copy the Ancients next.
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::Activate(looter, 0)));
+    let again = legal
+        .iter()
+        .copied()
+        .find(|a| matches!(a, Action::ActivateX { id, x: 4, .. } if *id == looter))
+        .expect("the kept ability");
+    act(&mut g, again);
+    resolve_all(&mut g, &[Action::Target(obj(ancients))]);
+    assert_eq!(g.def_of(looter).name, "Indomitable Ancients");
+    assert!(g.keywords(looter).has(Keywords::FLYING));
+}
+
+#[test]
+fn nuclear_fallout_shrinks_twice_x_and_gives_rad_counters_that_mill() {
+    let mut g = table();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let ancients = put(&mut g, 0, "Indomitable Ancients");
+    let fallout = hand(&mut g, 0, "Nuclear Fallout");
+    act(&mut g, Action::CastX(fallout, 1));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "2/2 gets -2/-2");
+    assert_eq!((g.power(ancients), g.toughness(ancients)), (0, 8));
+    assert_eq!(g.t8.rad[0].0, 1);
+    assert_eq!(g.t8.rad[1].0, 1);
+    // Player 1's precombat main: mill 1; a nonland card costs a life and the counter.
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.step == Step::Upkeep || g.step == Step::Draw);
+    let spell = g.add_card(1, cid("Lightning Bolt"), Zone::Library);
+    let gy = g.players[1].graveyard.len();
+    let life = g.players[1].life;
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(1)
+    });
+    assert!(g.obj(spell).zone == Zone::Graveyard || g.obj(spell).zone == Zone::Hand);
+    if g.obj(spell).zone == Zone::Hand {
+        // The draw step drew it: the rad mill took the next card, a Plains.
+        assert_eq!((g.players[1].life, g.t8.rad[1].0), (life, 1));
+    } else {
+        assert_eq!((g.players[1].life, g.t8.rad[1].0), (life - 1, 0));
+    }
+    assert_eq!(g.players[1].graveyard.len(), gy + 1);
+}
+
+#[test]
+fn nuclear_fallout_rad_mill_of_a_land_keeps_the_counter() {
+    let mut g = table();
+    let fallout = hand(&mut g, 0, "Nuclear Fallout");
+    act(&mut g, Action::CastX(fallout, 2));
+    resolve_all(&mut g, &[]);
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.step == Step::Draw);
+    advance(&mut g, |g| g.step == Step::Main1);
+    let life = g.players[0].life;
+    let top: Vec<ObjId> = g.players[0].library.iter().rev().take(2).copied().collect();
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Library); // on top: milled first
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    assert_eq!(g.obj(top[0]).zone, Zone::Graveyard, "a Plains");
+    assert_eq!(g.players[0].life, life - 1, "one nonland card");
+    assert_eq!(g.t8.rad[0].0, 1, "one counter removed");
+}
+
+#[test]
+fn smugglers_surprise_mills_and_takes_puts_creatures_and_protects_the_big_ones() {
+    // + {2}: mill four, up to two creature and/or land cards from among them to hand.
+    let mut g = table();
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Library);
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let old = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard); // not milled: can't be taken
+    let ss = hand(&mut g, 0, "Smuggler's Surprise");
+    act(&mut g, Action::CastModal(ss, 0));
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(0)));
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::Pick(old)) && !legal.contains(&Action::Pick(bolt)));
+    assert!(legal.contains(&Action::No));
+    resolve_all(&mut g, &[Action::Pick(bears), Action::Pick(forest)]);
+    assert_eq!((g.obj(bears).zone, g.obj(forest).zone), (Zone::Hand, Zone::Hand));
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    assert!(g.t8.to_hand_only.is_none());
+
+    // + {4}{G} and + {1}: two creatures from hand, then the big ones gain hexproof and indestructible.
+    let mut g = table();
+    let a = hand(&mut g, 0, "Indomitable Ancients");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    let ss = hand(&mut g, 0, "Smuggler's Surprise");
+    act(&mut g, Action::CastModal(ss, 5));
+    resolve_all(&mut g, &[Action::Pick(a), Action::Pick(b)]);
+    assert_eq!(
+        (g.obj(a).zone, g.obj(b).zone),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
+    // The Ancients are power 2: neither is big enough.
+    assert!(!g.keywords(a).has(Keywords::HEXPROOF));
+    let big = put(&mut g, 0, "Colossal Skyturtle");
+    let ss = hand(&mut g, 0, "Smuggler's Surprise");
+    act(&mut g, Action::CastModal(ss, 2));
+    resolve_all(&mut g, &[]);
+    assert!(g.keywords(big).has(Keywords::HEXPROOF) && g.keywords(big).has(Keywords::INDESTRUCTIBLE));
+    assert!(!g.keywords(b).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn ukkima_is_unblockable_and_hits_and_drains_by_its_power_when_it_leaves() {
+    let mut g = table();
+    let u = hand(&mut g, 0, "Ukkima, Stalking Shadow");
+    play(&mut g, u, false, &[], &[Action::No]); // Partner with: may search for Cazur
+    assert!(g.keywords(u).has(Keywords::UNBLOCKABLE));
+    let turtle = hand(&mut g, 0, "Colossal Skyturtle");
+    act(&mut g, Action::Activate(turtle, 1));
+    resolve_all(
+        &mut g,
+        &[Action::Target(obj(u)), Action::Target(Target::Player(1))],
+    );
+    assert_eq!(g.obj(u).zone, Zone::Hand);
+    assert_eq!(g.players[1].life, 38);
+    assert_eq!(g.players[0].life, 42);
+}

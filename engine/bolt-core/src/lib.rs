@@ -24,7 +24,7 @@ pub use effect::{
 };
 pub use effect::{Dungeon, SubsystemEffect};
 pub use effect::{EmblemKind, LookRest, LookTo, Pick, StaticCondition};
-pub use effect::{OneTypeMana, S13Effect};
+pub use effect::{OneTypeMana, S13Effect, T8Effect};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

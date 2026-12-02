@@ -3790,6 +3790,8 @@ pub enum Effect {
     /// Lane T: "put a +1/+1 counter on a creature you control" (not targeted; Sword of Truth and
     /// Justice): the controller picks one (`Decision::DistributeCounters` with one counter left).
     PlusCounterOnACreatureYouControl,
+    /// Lane T, round 8 (The Mimeoplasm): effects resolved in game/t8.rs.
+    LaneT8(T8Effect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5285,4 +5287,32 @@ pub enum OneTypeMana {
     GreatestOtherToughness,
     /// Astral Cornucopia: the charge counters on the source.
     PerKindCounter,
+}
+
+/// Lane T's round-8 effects ([`Effect::LaneT8`]), resolved in game/t8.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum T8Effect {
+    /// Discard a card (`Decision::Discard`, one card), remembered for
+    /// [`T8Effect::ReflexiveWithDiscardedManaValue`] (The Ancient One).
+    DiscardOneRemembered,
+    /// "When you discard a card this way": trigger number `n` of the source triggers now, its amount
+    /// the discarded card's mana value (and the card in `extra`); nothing if no card was discarded.
+    ReflexiveWithDiscardedManaValue(usize),
+    /// The active player mills cards equal to the number in their hand (Dreamborn Muse).
+    ActivePlayerMillsHandSize,
+    /// The source deals damage equal to its power (last known if it left) to the player in `slot`,
+    /// and you gain that much life (Ukkima, Stalking Shadow).
+    DamageTargetPlayerAndGainSourcePower(u8),
+    /// The source becomes a copy of the card in `slot`, except it has flying and the source card's
+    /// `copy_only` abilities (`copy_keeps_abilities`; Likeness Looter).
+    BecomeCopyOfSlotWithFlying(u8),
+    /// Each player gets X rad counters (the spell's X); the source's trigger number `trigger` is
+    /// their rad trigger (`T8Effect::RadMill`; Nuclear Fallout).
+    EachPlayerGetsXRad { trigger: usize },
+    /// The rad trigger's effect: mill as many cards as you have rad counters; for each
+    /// nonland card milled, lose 1 life and a rad counter.
+    RadMill,
+    /// Mill `n`; you may put up to `up_to` creature and/or land cards from among the milled cards
+    /// into your hand (`Decision::GraveyardToHand`, limited to them; Smuggler's Surprise).
+    MillThenUpToCreaturesOrLandsToHand { n: u8, up_to: u8 },
 }

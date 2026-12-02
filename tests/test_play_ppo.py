@@ -113,11 +113,17 @@ def test_the_value_head_regresses_to_the_given_returns():
     arr = to_arrays(out["steps"], out["results"])
     idx = np.arange(len(arr["action"]))
     x, _, _ = batch(arr, idx)
-    target = torch.full((len(idx),), 0.7)
+    # The target sits on the other side of zero from the initial values, so it starts far away. A fixed
+    # 0.7 depended on the random init (which shifts whenever the card count, and so the embedding table,
+    # changes): an init already near 0.7 left Adam's first, lr-sized steps nothing to do but overshoot.
+    with torch.no_grad():
+        start = float(m(x)[1].mean())
+    target = torch.full((len(idx),), -0.7 if start > 0 else 0.7)
     opt = torch.optim.Adam(m.parameters(), lr=3e-3)
     m.train()
     with torch.no_grad():
         before = ((m(x)[1] - target) ** 2).mean().item()
+    assert before > 0.5
     for _ in range(5):
         ppo_step(m, None, opt, arr, idx, torch.zeros(len(idx)), clip=0.2, kl_coef=0.0, value_coef=1.0, ret=target)
     with torch.no_grad():

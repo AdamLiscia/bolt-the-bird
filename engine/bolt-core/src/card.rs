@@ -1715,6 +1715,15 @@ pub struct ManaExt {
     /// Lane T: Vorinclex, Monstrous Raider: counters you'd put on a permanent or player are doubled,
     /// an opponent's are halved, rounded down (`Game::vorinclex_scale`).
     pub doubles_your_counters_halves_theirs: bool,
+    /// Lane T: "During your turn, nonland permanent cards in your graveyard have retrace." (Six,
+    /// `Game::t8_has_retrace`)
+    pub your_turn_graveyard_permanents_retrace: bool,
+    /// Lane T: Descend N, "can't attack or block unless there are N or more permanent cards in your
+    /// graveyard" (The Ancient One: 8; `Game::t8_descend_ok`). 0: none.
+    pub fights_only_with_descend: u8,
+    /// Lane T: "If damage would be dealt to you, prevent that damage and mill twice that many
+    /// cards." (Angel of Suffering, `Game::t8_damage_becomes_mill`)
+    pub damage_to_you_becomes_double_mill: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

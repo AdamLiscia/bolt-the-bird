@@ -5,6 +5,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::T8Effect;
 
 /// "target opponent"
 const OPPONENT: Filter = Filter {
@@ -342,6 +343,178 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| d.mana_ext.doubles_your_counters_halves_theirs = true,
         ),
+        // ---- Round 8: Kenrith (NL 426) sideboard ----
+        "Heliod, God of the Sun" => s(
+            &[
+                "As long as your devotion to white is less than five, Heliod isn't a creature.",
+                "Other creatures you control have vigilance.",
+                "{2}{W}{W}: Create a 2/1 white Cleric enchantment creature token.",
+            ],
+            |d, t| {
+                d.creature_unless_devotion = Some(([true, false, false, false, false], 5));
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::VIGILANCE);
+                let cleric = Effect::CreateToken { who: Who::You, def: t.cleric_enchantment, n: 1 };
+                activated(d, "{2}{W}{W}", false, vec![], vec![cleric]);
+            },
+        ),
+        // ---- Round 8: The Mimeoplasm (NL 49, DonSpider), lane T's half ----
+        "Formidable Speaker" => s(
+            &[
+                "When this creature enters, you may discard a card. If you do, search your library for a creature card, reveal it, put it into your hand, then shuffle.",
+                "{1}, {T}: Untap another target permanent.",
+            ],
+            |d, _| {
+                let tutor = search(SearchFor::CreatureMvAtLeast(0), SearchTo::Hand);
+                on(d, When::Enters, vec![], vec![Effect::MayDiscardThen, tutor]);
+                let another = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    other: true,
+                    ..Filter::ANY
+                };
+                activated(d, "{1}", true, vec![another], vec![Effect::UntapTarget(0)]);
+            },
+        ),
+        "Six" => s(
+            &[
+                "Whenever Six attacks, mill three cards. You may put a land card from among them into your hand.",
+                "During your turn, nonland permanent cards in your graveyard have retrace.",
+            ],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 3, pick: Pick::Land, chosen_to: LookTo::Hand, rest_to: LookRest::Graveyard };
+                on(d, When::Attacks, vec![], vec![look]);
+                d.mana_ext.your_turn_graveyard_permanents_retrace = true;
+            },
+        ),
+        "The Ancient One" => s(
+            &[
+                "Descend 8 — The Ancient One can't attack or block unless there are eight or more permanent cards in your graveyard.",
+                "{2}{U}{B}: Draw a card, then discard a card. When you discard a card this way, target player mills cards equal to its mana value.",
+            ],
+            |d, _| {
+                d.mana_ext.fights_only_with_descend = 8;
+                let n = d.triggers.len();
+                activated(
+                    d,
+                    "{2}{U}{B}",
+                    false,
+                    vec![],
+                    vec![
+                        draw(1),
+                        Effect::LaneT8(T8Effect::DiscardOneRemembered),
+                        Effect::LaneT8(T8Effect::ReflexiveWithDiscardedManaValue(n)),
+                    ],
+                );
+                on(d, When::Never, vec![Filter::PLAYER], vec![Effect::MillAmount(0)]);
+            },
+        ),
+        "Angel of Suffering" => s(&["If damage would be dealt to you, prevent that damage and mill twice that many cards."], |d, _| {
+            d.mana_ext.damage_to_you_becomes_double_mill = true;
+        }),
+        "Champion of Wits" => s(
+            &[
+                "When this creature enters, you may draw cards equal to its power. If you do, discard two cards.",
+                "Eternalize {5}{U}{U}",
+            ],
+            |d, _| {
+                may(d, When::Enters, vec![], vec![Effect::DrawSourcePower, discard(2)]);
+                renew(d, "{5}{U}{U}", vec![], vec![Effect::EternalizeSelf]);
+            },
+        ),
+        "Colossal Skyturtle" => s(
+            &[
+                "Flying, ward {2}",
+                "Channel — {2}{G}, Discard this card: Return target card from your graveyard to your hand.",
+                "Channel — {1}{U}, Discard this card: Return target creature to its owner's hand.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.ward = ManaCost::parse("{2}");
+                let n = activated(d, "{2}{G}", false, vec![graveyard_cards(false, Controller::You)], vec![Effect::Bounce(0)]);
+                d.activated[n].from_hand_discard = true;
+                let n = activated(d, "{1}{U}", false, vec![CREATURE], vec![Effect::Bounce(0)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Dreamborn Muse" => s(
+            &["At the beginning of each player's upkeep, that player mills X cards, where X is the number of cards in their hand."],
+            |d, _| {
+                let mill = Effect::LaneT8(T8Effect::ActivePlayerMillsHandSize);
+                on(d, When::Upkeep { your_turn_only: false }, vec![], vec![mill]);
+            },
+        ),
+        "Likeness Looter" => s(
+            &[
+                "{T}: Draw a card, then discard a card.",
+                "{X}: This creature becomes a copy of target creature card in your graveyard with mana value X, except it has flying and this ability. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                activated(d, "", true, vec![], vec![draw(1), discard(1)]);
+                let card = Filter { mana_value_is_x: true, ..graveyard_cards(true, Controller::You) };
+                let become_copy = Effect::LaneT8(T8Effect::BecomeCopyOfSlotWithFlying(0));
+                let n = activated(d, "{X}", false, vec![card], vec![become_copy]);
+                d.activated[n].sorcery = true;
+                // The same ability again, which only a copy has (it keeps it): "and this ability"
+                // (as Thespian's Stage).
+                let n = activated(d, "{X}", false, vec![card], vec![become_copy]);
+                d.activated[n].sorcery = true;
+                d.activated[n].copy_only = true;
+                d.copy_keeps_abilities = true;
+            },
+        ),
+        "Nuclear Fallout" => s(
+            &["Each creature gets twice -X/-X until end of turn. Each player gets X rad counters."],
+            |d, _| {
+                let n = d.triggers.len();
+                let rad = Effect::LaneT8(T8Effect::EachPlayerGetsXRad { trigger: n });
+                spell(d, vec![], vec![Effect::AllCreaturesGetMinusX, Effect::AllCreaturesGetMinusX, rad]);
+                // The rad trigger each player with rad counters gets (this card is its source).
+                on(d, When::Never, vec![], vec![Effect::LaneT8(T8Effect::RadMill)]);
+            },
+        ),
+        "Smuggler's Surprise" => s(
+            &[
+                "Spree",
+                "+ {2} — Mill four cards. You may put up to two creature and/or land cards from among the milled cards into your hand.",
+                "+ {4}{G} — You may put up to two creature cards from your hand onto the battlefield.",
+                "+ {1} — Creatures you control with power 4 or greater gain hexproof and indestructible until end of turn.",
+            ],
+            |d, _| {
+                // Spree: one mode for each combination of the + modes, each with their total cost.
+                let mill = Effect::LaneT8(T8Effect::MillThenUpToCreaturesOrLandsToHand { n: 4, up_to: 2 });
+                let put = Effect::CreaturesFromHandUpTo(2);
+                let keywords = Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE);
+                let big = Effect::PumpYoursPowerAtLeastAndGrant { min: 4, power: 0, toughness: 0, keywords };
+                let cost = |c: &str| ManaCost::parse(c).expect("cost");
+                d.modes = vec![
+                    Ability::new(vec![], vec![mill]),
+                    Ability::new(vec![], vec![put]),
+                    Ability::new(vec![], vec![big]),
+                    Ability::new(vec![], vec![mill, put]),
+                    Ability::new(vec![], vec![mill, big]),
+                    Ability::new(vec![], vec![put, big]),
+                    Ability::new(vec![], vec![mill, put, big]),
+                ];
+                d.mode_costs = ["{2}", "{4}{G}", "{1}", "{6}{G}", "{3}", "{5}{G}", "{7}{G}"].map(cost).to_vec();
+            },
+        ),
+        "Ukkima, Stalking Shadow" => s(
+            &[
+                "Partner with Cazur, Ruthless Stalker",
+                "Ukkima can't be blocked.",
+                "When Ukkima leaves the battlefield, it deals X damage to target player and you gain X life, where X is its power.",
+            ],
+            |d, _| {
+                // Partner with: "When this creature enters, target player may put Cazur into their hand
+                // from their library" (you, in a two-player game).
+                may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Cazur, Ruthless Stalker"]), SearchTo::Hand)]);
+                static_on(d, Scope::This, false, Keywords::UNBLOCKABLE);
+                let hit = Effect::LaneT8(T8Effect::DamageTargetPlayerAndGainSourcePower(0));
+                on(d, When::LeavesBattlefield, vec![Filter::PLAYER], vec![hit]);
+            },
+        ),
         _ => None,
     }
 }
@@ -384,4 +557,16 @@ pub const PG_T7_SCRIPTED: &[&str] = &[
     "Thrummingbird",
     "Unnatural Restoration",
     "Vorinclex, Monstrous Raider",
+    "Heliod, God of the Sun",
+    "Formidable Speaker",
+    "Six",
+    "The Ancient One",
+    "Angel of Suffering",
+    "Champion of Wits",
+    "Colossal Skyturtle",
+    "Dreamborn Muse",
+    "Likeness Looter",
+    "Nuclear Fallout",
+    "Smuggler's Surprise",
+    "Ukkima, Stalking Shadow",
 ];
