@@ -552,9 +552,12 @@ def state(game, seat: int, version: int, game_id: str) -> dict:
     obs = game.observation(seat)
     over = game.is_over()
     players = []
+    # Poison counters come from their own accessor, not the observation (the network doesn't see them);
+    # a player is corrupted while an opponent has three or more.
+    poison = [game.poison(q) if hasattr(game, "poison") else 0 for q in range(2)]
     for p, pl in enumerate(obs["players"]):
         players.append({
-            "seat": p, "life": pl["life"], "hand_size": pl["hand_size"], "library": pl["library"],
+            "seat": p, "life": pl["life"], "poison": poison[p], "corrupted": poison[1 - p] >= 3, "hand_size": pl["hand_size"], "library": pl["library"],
             "lands_played": pl["lands_played"], "pool": pl["pool"], "pool_colors": pl.get("pool_colors"),
             "hand": None if pl["hand"] is None else [_obj(x) for x in pl["hand"]],
             "graveyard": [_obj(x) for x in pl["graveyard"]],

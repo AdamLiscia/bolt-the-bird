@@ -5662,8 +5662,13 @@ impl Game {
     /// Saga's next chapter triggers (CR 701.27a, 714.2c).
     fn proliferate_one(&mut self, p: PlayerId, id: ObjId) {
         let mut n = 0;
+        // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
+        // scaled in `add_counters` itself.
+        let m = self.vorinclex_scale(p, 1);
         for k in self.counter_kinds_on(id) {
-            n += self.add_counter_kind(id, k);
+            for _ in 0..if k == 0 { 1 } else { m } {
+                n += self.add_counter_kind(id, k);
+            }
         }
         if n > 0 {
             self.counters_placed(p, n);
@@ -8021,6 +8026,7 @@ impl Game {
                     0
                 };
                 let l = (l - fewer + more).max(0) * self.doubling(self.obj(id).controller);
+                let l = self.vorinclex_scale(self.obj(id).controller, l); // lane T: Vorinclex
                 self.obj_mut(id).loyalty = l; // CR 306.5b
                 let controller = self.obj(id).controller;
                 self.counters_placed(controller, l);
@@ -8116,7 +8122,15 @@ impl Game {
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
+                let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
                 self.obj_mut(id).kind_counters += x;
+            }
+            // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
+            if def.mana_ext.enters_with_x_kind_counters {
+                let x = self.obj(id).x as i32;
+                let x = self.vorinclex_scale(self.obj(id).controller, x);
+                self.obj_mut(id).kind_counters += x;
+                self.counters_placed(self.obj(id).controller, x);
             }
             // Displaced Dinosaurs: a historic permanent you control becomes a 7/7 Dinosaur.
             let historic =
@@ -8175,9 +8189,12 @@ impl Game {
                 0
             };
             if def.vanishing > 0 {
-                self.obj_mut(id).time_counters = def.vanishing; // CR 702.63a
                 let controller = self.obj(id).controller;
-                self.counters_placed(controller, def.vanishing as i32);
+                let n = self
+                    .vorinclex_scale(controller, def.vanishing as i32)
+                    .clamp(0, 255) as u8; // lane T
+                self.obj_mut(id).time_counters = n; // CR 702.63a
+                self.counters_placed(controller, n as i32);
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
             let bonus = bonus + flat + non + chauffeur;
@@ -12291,7 +12308,8 @@ impl Game {
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
         let cost = if cost > 0 {
-            cost * self.doubling(self.obj(id).controller)
+            let c = cost * self.doubling(self.obj(id).controller);
+            self.vorinclex_scale(self.obj(id).controller, c) // lane T: Vorinclex
         } else {
             cost
         };
@@ -17955,6 +17973,11 @@ impl Game {
             0
         };
         let n = (n + plus) * self.doubling(self.obj(id).controller) * self.creature_counter_doubling(id);
+        // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
+        let n = self.vorinclex_scale(self.counter_putter(self.obj(id).controller), n);
+        if n <= 0 {
+            return;
+        }
         self.obj_mut(id).counters += n;
         let controller = self.obj(id).controller;
         self.counters_placed(controller, n);
@@ -22351,14 +22374,15 @@ impl Game {
                         self.proliferate_one(p, x);
                     }
                 }
+                let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
                         let pl = &mut self.players[q];
                         if pl.poison > 0 {
-                            pl.poison += 1;
+                            pl.poison += m;
                         }
                         if pl.energy > 0 {
-                            pl.energy += 1;
+                            pl.energy += m.max(0) as u32;
                         }
                     }
                 }
@@ -25383,8 +25407,9 @@ impl Game {
             }
             Effect::PoisonAmountToOpponent => {
                 let q = opponent(item.controller);
-                self.players[q].poison += item.amount.max(0);
-                self.counters_placed(item.controller, item.amount);
+                let n = self.vorinclex_scale(item.controller, item.amount.max(0)); // lane T
+                self.players[q].poison += n;
+                self.counters_placed(item.controller, n);
             }
             Effect::SneakAttack => {
                 let p = item.controller;
@@ -25427,7 +25452,8 @@ impl Game {
             | Effect::EachOpponentSacrificesCreatureOrPlaneswalker
             | Effect::RevealTopCreatureOrPlaneswalkerToHandElseMayBottom
             | Effect::GrantToxicEot { .. }
-            | Effect::HexproofAndUnblockableByChosenColorEot(_)) => self.poison_effect(item, legal, e),
+            | Effect::HexproofAndUnblockableByChosenColorEot(_)
+            | Effect::PlusCounterOnACreatureYouControl) => self.poison_effect(item, legal, e),
             Effect::ExileTopPutAllPermanents(n) => {
                 let p = item.controller;
                 let mut auras = Vec::new();
@@ -27465,6 +27491,7 @@ impl Game {
                 }
             }
             Effect::PoisonCounters { who, n } => {
+                let n = self.vorinclex_scale(item.controller, n); // lane T: Vorinclex
                 for q in self.players_for(item, legal, who) {
                     self.players[q].poison += n;
                     self.counters_placed(item.controller, n);
@@ -31872,8 +31899,9 @@ impl Game {
                 for p in self.players_for(item, legal, who) {
                     let ids: Vec<ObjId> = self.creatures(p).collect();
                     let n = ids.len() as i32;
+                    let one = self.vorinclex_scale(item.controller, 1); // lane T: Vorinclex
                     for id in ids {
-                        let m = self.minus_counters_for(id, 1); // Vizier of Remedies
+                        let m = self.minus_counters_for(id, one); // Vizier of Remedies
                         self.obj_mut(id).counters -= m;
                     }
                     if n > 0 {
@@ -36012,8 +36040,9 @@ impl Game {
         if let Target::Player(p) = target {
             let toxic = self.toxic_of(source); // printed and granted (lane T)
             if toxic > 0 && amount > 0 && self.in_combat_damage {
-                self.players[p].poison += toxic;
                 let by = self.obj(source).controller;
+                let toxic = self.vorinclex_scale(by, toxic); // lane T: Vorinclex
+                self.players[p].poison += toxic;
                 self.counters_placed(by, toxic);
             }
         }
@@ -36021,11 +36050,13 @@ impl Game {
         let infect = self.has_infect(source);
         match target {
             Target::Player(p) if infect => {
-                self.players[p].poison += amount; // CR 702.90b: poison counters, not life loss
                 let by = self.obj(source).controller;
+                let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
+                self.players[p].poison += amount; // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
+                let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
                 let by = self.obj(source).controller;

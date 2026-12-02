@@ -608,3 +608,293 @@ fn vraskas_fall_makes_them_sacrifice_and_poisons() {
     assert_eq!(g.obj(bears).zone, Zone::Battlefield);
     assert_eq!(g.players[1].poison, 1);
 }
+
+// ---- Lane S's half (proliferate), taken over 2026-12-01 ----
+
+/// Passes to an empty stack, answering every proliferate with "the opponent" and any other
+/// decision with its first legal answer.
+fn resolve_proliferating_opponent(g: &mut Game) {
+    while !g.items.is_empty() || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+        let a = match (&g.pending, &g.decision) {
+            (Pending::Decide(_), Some(bolt_core::Decision::Proliferate { players, .. })) => {
+                if players[1] {
+                    Action::Yes
+                } else {
+                    Action::Mode(1)
+                }
+            }
+            (Pending::ChooseTarget(_) | Pending::Decide(_), _) => g.legal_actions()[0],
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn vorinclex_doubles_your_counters_and_halves_theirs() {
+    let mut g = table();
+    put(&mut g, 0, "Vorinclex, Monstrous Raider");
+    // Poison counters you give: doubled.
+    let c = hand(&mut g, 0, "Prologue to Phyresis");
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(g.players[1].poison, 2);
+    // Proliferate: two more of each kind.
+    let plan = hand(&mut g, 0, "Contentious Plan");
+    play(&mut g, plan, false, &[], &PROLIFERATE_OPPONENT);
+    assert_eq!(g.players[1].poison, 4);
+    // +1/+1 counters, and a planeswalker's loyalty as it enters and from a plus ability.
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let ajani = hand(&mut g, 0, "Ajani, Sleeper Agent");
+    play(&mut g, ajani, false, &[], &[]);
+    assert_eq!(g.obj(ajani).loyalty, 8);
+    act(&mut g, Action::Loyalty(ajani, 1)); // -3: not a counter put on
+    act(&mut g, Action::Target(obj(lions)));
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ajani).loyalty, 5);
+    assert_eq!(g.obj(lions).counters, 6, "three +1/+1 counters, doubled");
+    // An opponent's Vorinclex halves what you'd put, rounded down.
+    let mut g = table();
+    put(&mut g, 1, "Vorinclex, Monstrous Raider");
+    let c = hand(&mut g, 0, "Prologue to Phyresis");
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(g.players[1].poison, 0, "half of one, rounded down");
+    let c = hand(&mut g, 0, "Ichor Rats");
+    play(&mut g, c, false, &[], &[]);
+    assert_eq!(g.players[0].poison, 0);
+}
+
+#[test]
+fn vorinclex_doubles_toxic_and_infect_poison() {
+    let mut g = table();
+    put(&mut g, 0, "Vorinclex, Monstrous Raider");
+    let stinger = put(&mut g, 0, "Plague Stinger");
+    let observer = put(&mut g, 0, "Tainted Observer");
+    attack_on(&mut g, 5, 0, &[stinger, observer]);
+    finish_combat(&mut g, &[]);
+    assert_eq!(g.players[1].poison, 4, "infect 1 and toxic 1, each doubled");
+}
+
+#[test]
+fn astral_cornucopia_enters_with_x_charge_counters_and_taps_for_that_much() {
+    let mut g = table();
+    let c = hand(&mut g, 0, "Astral Cornucopia");
+    act(&mut g, Action::CastX(c, 2));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(c).kind_counters, 2);
+    let from_it = g.mana_sources(0).iter().filter(|e| e.0 == c).count();
+    assert_eq!(from_it, 2, "one mana per charge counter");
+}
+
+#[test]
+fn contagion_engine_shrinks_a_players_creatures_and_proliferates_twice() {
+    let mut g = table();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Contagion Engine");
+    play(&mut g, e, false, &[], &[Action::Target(Target::Player(1))]);
+    assert_eq!(g.obj(bears).counters, -1);
+    assert_eq!(g.obj(elves).zone, Zone::Graveyard);
+    assert_eq!(g.obj(mine).counters, 0, "only theirs");
+    g.players[1].poison = 1;
+    act(&mut g, Action::Activate(e, 0));
+    let mut answers = PROLIFERATE_OPPONENT.to_vec();
+    answers.extend(PROLIFERATE_OPPONENT);
+    resolve_all(&mut g, &answers);
+    assert_eq!(g.players[1].poison, 3);
+}
+
+#[test]
+fn contentious_plan_proliferates_and_draws() {
+    let mut g = table();
+    g.players[1].poison = 2;
+    let c = hand(&mut g, 0, "Contentious Plan");
+    let cards = g.players[0].hand.len();
+    play(&mut g, c, false, &[], &PROLIFERATE_OPPONENT);
+    assert_eq!(g.players[1].poison, 3);
+    assert_eq!(g.players[0].hand.len(), cards);
+}
+
+#[test]
+fn dreamtide_whale_vanishes_and_proliferates_on_a_second_spell() {
+    let mut g = table();
+    let whale = hand(&mut g, 0, "Dreamtide Whale");
+    play(&mut g, whale, false, &[], &[]);
+    assert_eq!(g.obj(whale).time_counters, 2, "vanishing 2");
+    let a = hand(&mut g, 0, "Prologue to Phyresis");
+    // The second spell this turn (the Whale was the first): its trigger resolves first; only the
+    // Whale has counters, and nothing is chosen.
+    play(&mut g, a, false, &[], &[Action::Yes]);
+    assert_eq!(
+        g.players[1].poison, 1,
+        "the trigger resolved first, with nothing to proliferate"
+    );
+    let b = hand(&mut g, 0, "Prologue to Phyresis");
+    play(&mut g, b, false, &[], &[]);
+    assert_eq!(g.players[1].poison, 2, "a third spell: no trigger");
+    // Next turn's upkeep removes a time counter.
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.step == Step::Main1);
+    assert_eq!(g.obj(whale).time_counters, 1);
+}
+
+#[test]
+fn evolution_sage_proliferates_on_landfall() {
+    let mut g = table();
+    put(&mut g, 0, "Evolution Sage");
+    g.players[1].poison = 1;
+    let f = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(f));
+    resolve_all(&mut g, &PROLIFERATE_OPPONENT);
+    assert_eq!(g.players[1].poison, 2);
+}
+
+#[test]
+fn experimental_augury_looks_at_three_and_proliferates() {
+    let mut g = table();
+    g.players[1].poison = 1;
+    let c = hand(&mut g, 0, "Experimental Augury");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Cast(c));
+    resolve_proliferating_opponent(&mut g);
+    assert_eq!(g.players[0].hand.len(), cards, "one card kept");
+    assert_eq!(g.players[1].poison, 2);
+}
+
+#[test]
+fn flux_channeler_proliferates_on_noncreature_spells() {
+    let mut g = table();
+    put(&mut g, 0, "Flux Channeler");
+    g.players[1].poison = 1;
+    let c = hand(&mut g, 0, "Prologue to Phyresis");
+    play(&mut g, c, false, &[], &PROLIFERATE_OPPONENT);
+    assert_eq!(
+        g.players[1].poison, 3,
+        "proliferate, then the spell's own counter"
+    );
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    play(&mut g, bears, false, &[], &[]);
+    assert_eq!(g.players[1].poison, 3, "a creature spell doesn't");
+}
+
+#[test]
+fn radstorm_copies_for_storm() {
+    let mut g = table();
+    g.players[1].poison = 1;
+    let first = hand(&mut g, 0, "Prologue to Phyresis");
+    play(&mut g, first, false, &[], &[]);
+    let r = hand(&mut g, 0, "Radstorm");
+    act(&mut g, Action::Cast(r));
+    resolve_proliferating_opponent(&mut g);
+    assert_eq!(
+        g.players[1].poison, 4,
+        "1 + Prologue's 1 + the copy's and the original's proliferate"
+    );
+}
+
+#[test]
+fn sword_of_truth_and_justice_pumps_protects_and_grows_then_proliferates() {
+    let mut g = table();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let other = put(&mut g, 0, "Grizzly Bears");
+    let sword = put(&mut g, 0, "Sword of Truth and Justice");
+    g.players[1].poison = 1;
+    act(&mut g, Action::Activate(sword, 0));
+    resolve_all(&mut g, &[Action::Target(obj(lions))]);
+    assert_eq!((g.power(lions), g.toughness(lions)), (4, 3));
+    let theirs = put(&mut g, 1, "Savannah Lions"); // white
+    attack_on(&mut g, 5, 0, &[lions]);
+    advance(&mut g, |g| {
+        g.pending == Pending::DeclareBlockers(1) || g.step == Step::CombatDamage || g.step == Step::Main2
+    });
+    if g.pending == Pending::DeclareBlockers(1) {
+        assert!(
+            !g.legal_actions().contains(&Action::Block {
+                blocker: theirs,
+                attacker: lions
+            }),
+            "protection from white"
+        );
+    }
+    let mut asked = Vec::new();
+    while g.step != Step::Main2 {
+        let a = match (&g.pending, &g.decision) {
+            (Pending::DeclareBlockers(_), _) => Action::FinishBlocks,
+            (Pending::Decide(_), Some(d)) => {
+                asked.push(format!("{d:?}"));
+                match d {
+                    bolt_core::Decision::DistributeCounters { .. } => Action::Pick(other),
+                    bolt_core::Decision::Proliferate { players, .. } if !players[1] => Action::Mode(1),
+                    _ => Action::Yes,
+                }
+            }
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[1].life, 36, "{asked:?}");
+    assert_eq!(
+        g.obj(other).counters,
+        1,
+        "a +1/+1 counter on a creature you control: {asked:?}"
+    );
+    assert_eq!(g.players[1].poison, 2);
+}
+
+#[test]
+fn tainted_observer_pays_two_to_proliferate_when_another_creature_enters() {
+    let mut g = table();
+    let o = put(&mut g, 0, "Tainted Observer");
+    assert_eq!(g.toxic_of(o), 1);
+    g.players[1].poison = 1;
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let mut answers = vec![Action::Yes];
+    answers.extend(PROLIFERATE_OPPONENT);
+    play(&mut g, bears, false, &[], &answers);
+    assert_eq!(g.players[1].poison, 2);
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elves, false, &[], &[Action::No]);
+    assert_eq!(g.players[1].poison, 2, "declined");
+}
+
+#[test]
+fn tezzerets_gambit_draws_two_then_proliferates_with_life_for_its_phyrexian_pip() {
+    let mut g = table();
+    g.players[1].poison = 1;
+    let c = hand(&mut g, 0, "Tezzeret's Gambit");
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::CastAlternative(c));
+    resolve_all(&mut g, &PROLIFERATE_OPPONENT);
+    assert_eq!(g.players[0].life, 38);
+    assert_eq!(g.players[0].hand.len(), cards - 1 + 2);
+    assert_eq!(g.players[1].poison, 2);
+}
+
+#[test]
+fn thrummingbird_proliferates_on_combat_damage() {
+    let mut g = table();
+    let bird = put(&mut g, 0, "Thrummingbird");
+    g.players[1].poison = 1;
+    attack_on(&mut g, 5, 0, &[bird]);
+    finish_combat(&mut g, &PROLIFERATE_OPPONENT);
+    assert_eq!((g.players[1].poison, g.players[1].life), (2, 39));
+}
+
+#[test]
+fn unnatural_restoration_returns_a_permanent_card_and_proliferates() {
+    let mut g = table();
+    g.players[1].poison = 1;
+    let dead = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    let spell_card = g.add_card(0, cid("Prologue to Phyresis"), Zone::Graveyard);
+    let c = hand(&mut g, 0, "Unnatural Restoration");
+    act(&mut g, Action::Cast(c));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(spell_card))),
+        "a permanent card"
+    );
+    act(&mut g, Action::Target(obj(dead)));
+    resolve_all(&mut g, &PROLIFERATE_OPPONENT);
+    assert_eq!(g.obj(dead).zone, Zone::Hand);
+    assert_eq!(g.players[1].poison, 2);
+}

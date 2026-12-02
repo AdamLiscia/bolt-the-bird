@@ -3781,6 +3781,9 @@ pub enum Effect {
     /// gains hexproof from that color until end of turn and can't be blocked by creatures of that
     /// color this turn (Skrelv, Defector Mite).
     HexproofAndUnblockableByChosenColorEot(u8),
+    /// Lane T: "put a +1/+1 counter on a creature you control" (not targeted; Sword of Truth and
+    /// Justice): the controller picks one (`Decision::DistributeCounters` with one counter left).
+    PlusCounterOnACreatureYouControl,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

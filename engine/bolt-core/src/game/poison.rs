@@ -89,6 +89,33 @@ impl Game {
         self.not_blocked_by_color_eot.push((target, zcc, turn, c));
     }
 
+    /// The player putting counters now: the controller of what's resolving, else `fallback` (the
+    /// permanent's controller, or a damage source's).
+    pub(super) fn counter_putter(&self, fallback: PlayerId) -> PlayerId {
+        self.resolving.as_ref().map_or(fallback, |r| r.item.controller)
+    }
+
+    /// Vorinclex, Monstrous Raider: `n` counters `putter` would put, doubled once for each Vorinclex
+    /// they control and halved (rounded down) once for each an opponent controls.
+    pub fn vorinclex_scale(&self, putter: PlayerId, n: i32) -> i32 {
+        if n <= 0 {
+            return n;
+        }
+        let count = |q: PlayerId| {
+            self.permanents(q)
+                .filter(|&x| {
+                    self.def_of(x).mana_ext.doubles_your_counters_halves_theirs && !self.lost_abilities(x)
+                })
+                .count()
+        };
+        let (mine, theirs) = (count(putter), count(opponent(putter)));
+        let mut n = n.saturating_mul(1 << mine.min(10));
+        for _ in 0..theirs {
+            n /= 2;
+        }
+        n
+    }
+
     /// Lane T's effects, from `run_effect`.
     pub(super) fn poison_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let p = item.controller;
@@ -152,6 +179,11 @@ impl Game {
                         self.hexproof_color_pending = Some(id);
                         self.ask(p, Decision::ProtectionColor { target: id });
                     }
+                }
+            }
+            Effect::PlusCounterOnACreatureYouControl => {
+                if self.creatures(p).next().is_some() {
+                    self.ask(p, Decision::DistributeCounters { left: 1 });
                 }
             }
             _ => unreachable!("not a lane T effect: {e:?}"),

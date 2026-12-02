@@ -1697,6 +1697,12 @@ pub struct ManaExt {
     /// as hybrid pips in `CardDef::cost`; cast for the Phyrexian alternative, each is paid with 2
     /// life (Ajani, Sleeper Agent).
     pub phyrexian_hybrid: [u8; 10],
+    /// Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia): its kind
+    /// counters, X as cast.
+    pub enters_with_x_kind_counters: bool,
+    /// Lane T: Vorinclex, Monstrous Raider: counters you'd put on a permanent or player are doubled,
+    /// an opponent's are halved, rounded down (`Game::vorinclex_scale`).
+    pub doubles_your_counters_halves_theirs: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

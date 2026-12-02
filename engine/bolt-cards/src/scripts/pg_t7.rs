@@ -246,6 +246,102 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], effects);
             },
         ),
+        // ---- Lane S's half of Patient Zero (proliferate), taken over 2026-12-01 ----
+        "Astral Cornucopia" => s(
+            &[
+                "This artifact enters with X charge counters on it.",
+                "{T}: Choose a color. Add one mana of that color for each charge counter on this artifact.",
+            ],
+            |d, _| {
+                d.mana_ext.enters_with_x_kind_counters = true;
+                // As Gilded Lotus: one mana of any color per counter, offered to the payer one by one.
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                d.mana_ext.mana_per_kind_counter = true;
+            },
+        ),
+        "Contagion Engine" => s(
+            &[
+                "When this artifact enters, put a -1/-1 counter on each creature target player controls.",
+                "{4}, {T}: Proliferate twice.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![Filter::PLAYER], vec![Effect::MinusCounterEach(Who::TargetPlayer(0))]);
+                activated(d, "{4}", true, vec![], vec![Effect::Proliferate, Effect::Proliferate]);
+            },
+        ),
+        "Contentious Plan" => s(&["Proliferate.", "Draw a card."], |d, _| {
+            spell(d, vec![], vec![Effect::Proliferate, draw(1)])
+        }),
+        "Dreamtide Whale" => s(
+            &["Vanishing 2", "Whenever a player casts their second spell each turn, proliferate."],
+            |d, _| {
+                d.vanishing = 2;
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::VanishingTick]);
+                on(d, When::PlayerCastsSecondSpell, vec![], vec![Effect::Proliferate]);
+            },
+        ),
+        "Evolution Sage" => s(&["Landfall \u{2014} Whenever a land you control enters, proliferate."], |d, _| {
+            on(d, When::LandYouControlEnters, vec![], vec![Effect::Proliferate])
+        }),
+        "Experimental Augury" => s(
+            &["Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. Proliferate."],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 3, pick: Pick::Any, chosen_to: LookTo::Hand, rest_to: LookRest::BottomAnyOrderTakeOne };
+                spell(d, vec![], vec![look, Effect::Proliferate]);
+            },
+        ),
+        "Flux Channeler" => s(&["Whenever you cast a noncreature spell, proliferate."], |d, _| {
+            on(d, When::YouCastNoncreature, vec![], vec![Effect::Proliferate])
+        }),
+        "Radstorm" => s(&["Storm", "Proliferate."], |d, _| {
+            on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpell { storm: true }]);
+            spell(d, vec![], vec![Effect::Proliferate]);
+        }),
+        "Sword of Truth and Justice" => s(
+            &[
+                "Equipped creature gets +2/+2 and has protection from white and from blue.",
+                "Whenever equipped creature deals combat damage to a player, put a +1/+1 counter on a creature you control, then proliferate.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                attached(d, false, 2, 2, Keywords::NONE);
+                d.statics.last_mut().expect("just added").protection = [true, true, false, false, false];
+                let effects = vec![Effect::PlusCounterOnACreatureYouControl, Effect::Proliferate];
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], effects);
+                equip(d, "{2}");
+            },
+        ),
+        "Tainted Observer" => s(
+            &[
+                "Toxic 1",
+                "Whenever another creature you control enters, you may pay {2}. If you do, proliferate.",
+            ],
+            |d, _| {
+                d.toxic = 1;
+                let pay = Effect::MayPay(ManaCost::parse("{2}").expect("cost"));
+                on(d, When::AnotherCreatureYouControlEnters, vec![], vec![pay, Effect::Proliferate]);
+            },
+        ),
+        "Tezzeret's Gambit" => s(&["Draw two cards, then proliferate."], |d, _| {
+            spell(d, vec![], vec![draw(2), Effect::Proliferate])
+        }),
+        "Thrummingbird" => s(&["Whenever this creature deals combat damage to a player, proliferate."], |d, _| {
+            on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::Proliferate])
+        }),
+        "Unnatural Restoration" => s(
+            &["Return target permanent card from your graveyard to your hand. Proliferate."],
+            |d, _| {
+                let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+                spell(d, vec![card], vec![Effect::Bounce(0), Effect::Proliferate]);
+            },
+        ),
+        "Vorinclex, Monstrous Raider" => s(
+            &[
+                "If you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.",
+                "If an opponent would put one or more counters on a permanent or player, they put half that many of each of those kinds of counters on that permanent or player instead, rounded down.",
+            ],
+            |d, _| d.mana_ext.doubles_your_counters_halves_theirs = true,
+        ),
         _ => None,
     }
 }
@@ -274,4 +370,18 @@ pub const PG_T7_SCRIPTED: &[&str] = &[
     "Viridian Corrupter",
     "Voidwing Hybrid",
     "Vraska's Fall",
+    "Astral Cornucopia",
+    "Contagion Engine",
+    "Contentious Plan",
+    "Dreamtide Whale",
+    "Evolution Sage",
+    "Experimental Augury",
+    "Flux Channeler",
+    "Radstorm",
+    "Sword of Truth and Justice",
+    "Tainted Observer",
+    "Tezzeret's Gambit",
+    "Thrummingbird",
+    "Unnatural Restoration",
+    "Vorinclex, Monstrous Raider",
 ];
