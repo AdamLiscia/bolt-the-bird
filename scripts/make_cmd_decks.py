@@ -26,7 +26,11 @@ HAND = Path.home() / "bolt-handoff"
 SOURCES = [("playgroup_all.json", 31), ("lowgame_all.json", None)]
 # Decks past a source's cap that are in anyway, by deck_id: Adam's Chulane (2026-11-30, his pick once Prime Speaker
 # Zegana and Progenitor Mimic were done; Kynaios and Tiro, deck 84, stays parked).
-EXTRA = {"playgroup_all.json": (91,)}
+# DonSpider's Mimeoplasm (49, 2026-12-02, Adam, with three demo swaps) is in too.
+EXTRA = {"playgroup_all.json": (91, 49)}
+# Decks written after every source's decks, so the lines already in the file keep their places (a line's place is
+# its deck key in the game logs): decks added once training on the file has started.
+AT_END = (49,)
 
 
 def chosen(d: dict, fname: str, cap: int | None) -> list[dict]:
@@ -109,7 +113,7 @@ def playable(set_name: str = "CMD", hand: Path = HAND) -> tuple[list[tuple[list[
     def card_id(n: str) -> int | None:
         return index[n] if n in index else front.get(n.split(" // ")[0])
 
-    out, skipped = [], []
+    out, late, skipped = [], [], []
     for fname, cap in SOURCES:
         d = json.loads((hand / fname).read_text())
         # Recorded exceptions to the size window, by deck_id, at the exact size Adam approved (a changed list
@@ -138,8 +142,8 @@ def playable(set_name: str = "CMD", hand: Path = HAND) -> tuple[list[tuple[list[
             if problems:
                 skipped.append(f"{name}: {'; '.join(problems)[:120]}")
                 continue
-            out.append((ids_c, ids, name))
-    return out, skipped
+            (late if x.get("deck_id") in AT_END else out).append((ids_c, ids, name))
+    return out + late, skipped
 
 
 def main():
