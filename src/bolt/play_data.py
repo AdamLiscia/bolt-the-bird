@@ -20,7 +20,11 @@ def f16(a: np.ndarray) -> np.ndarray:
     return np.clip(a, -F16_MAX, F16_MAX).astype(np.float16)
 
 
-def to_arrays(steps: list[dict], results: list[dict]) -> dict:
+def to_arrays(steps: list[dict], results: list[dict], xi: bool = False) -> dict:
+    """Steps as flat arrays. xi (training with lookahead on): also "searched" (int8: 0 sampled, 1 searched with a
+    policy target, 2 searched without one), "pi" (float16, one per legal move like act_kind, the visit shares; 0 when
+    there is no target) and "q_root" (float32, NaN when unsearched). With xi every part carries the three, even with
+    no searched row in it: concat keeps only the keys every part has."""
     n_obj = [len(s["enc"]["card"]) for s in steps]
     n_act = [len(s["enc"]["act_kind"]) for s in steps]
 
@@ -33,7 +37,7 @@ def to_arrays(steps: list[dict], results: list[dict]) -> dict:
         r = results[s["game"]]["result"]
         return 0 if r not in ("p0", "p1") else (1 if r == f"p{s['seat']}" else -1)
 
-    return {
+    out = {
         "obj_off": np.concatenate([[0], np.cumsum(n_obj)]).astype(np.int64),
         "act_off": np.concatenate([[0], np.cumsum(n_act)]).astype(np.int64),
         "card": cat("card", np.int16), "zone": cat("zone", np.int8), "feats": f16(cat("feats", np.float32, len(FEATS))),
@@ -50,6 +54,14 @@ def to_arrays(steps: list[dict], results: list[dict]) -> dict:
         "logp": np.asarray([np.nan if s.get("logp") is None else s["logp"] for s in steps], dtype=np.float32),
         "value": np.asarray([np.nan if s.get("value") is None else s["value"] for s in steps], dtype=np.float32),
     }  # fmt: skip
+    if xi:
+        out["searched"] = np.asarray([s.get("searched") or 0 for s in steps], dtype=np.int8)
+        pi = [p for s, m in zip(steps, n_act, strict=True) for p in (s.get("pi") or [0.0] * m)]
+        out["pi"] = np.asarray(pi, dtype=np.float16) if pi else np.zeros(0, np.float16)
+        assert len(out["pi"]) == out["act_off"][-1], "a policy target must have one entry per legal move"
+        out["q_root"] = np.asarray([np.nan if s.get("q_root") is None else s["q_root"] for s in steps],
+                                   dtype=np.float32)  # fmt: skip
+    return out
 
 
 def save(path, arr: dict) -> None:
