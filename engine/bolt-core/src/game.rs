@@ -28,6 +28,8 @@ mod zones;
 pub mod s13;
 // Lane T, round 8 (The Mimeoplasm): Six's retrace, descend, a remembered discard: game/t8.rs.
 pub mod t8;
+// Lane S, round 15 (Galadriel): game/s15.rs.
+pub mod s15;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -8215,7 +8217,8 @@ impl Game {
                 self.counters_placed(controller, n as i32);
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
-            let bonus = bonus + flat + non + chauffeur;
+            let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
+            let bonus = bonus + flat + non + chauffeur + arwen;
             if bonus > 0 {
                 let n = bonus * self.doubling(controller) * self.creature_counter_doubling(id);
                 self.obj_mut(id).counters += n;
@@ -9469,6 +9472,9 @@ impl Game {
             && self.def_of(x).cost.mana_value() > self.s13_graveyard_permanents(item.controller)
         {
             return false; // Squirming Emergence
+        }
+        if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
+            return false; // mentor
         }
         if f.up_to_x {
             // While choosing, `t` isn't among the targets yet; on resolution it is.
@@ -12486,6 +12492,8 @@ impl Game {
                 | Effect::LaneS13(crate::effect::S13Effect::AddEitherPerSourcePower(..) | crate::effect::S13Effect::AddOneType(_)
                         | crate::effect::S13Effect::AddLandType(_)
                         | crate::effect::S13Effect::AddAbilityManaPerPower(_))
+                // Lane S: Brigid, Doun's Mind.
+                | Effect::LaneS15(crate::effect::S15Effect::AddPerOtherCreature(_))
         )
     }
 
@@ -31504,6 +31512,7 @@ impl Game {
             Effect::Subsystem(e) => self.subsystem_effect(item, legal, e),
             Effect::LaneS13(e) => self.s13_effect(item, legal, e),
             Effect::LaneT8(e) => self.t8_effect(item, legal, e),
+            Effect::LaneS15(e) => self.s15_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

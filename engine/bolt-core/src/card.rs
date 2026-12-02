@@ -1724,6 +1724,9 @@ pub struct ManaExt {
     /// Lane T: "If damage would be dealt to you, prevent that damage and mill twice that many
     /// cards." (Angel of Suffering, `Game::t8_damage_becomes_mill`)
     pub damage_to_you_becomes_double_mill: bool,
+    /// Lane S (Arwen, Weaver of Hope): each other creature you control enters with additional
+    /// +1/+1 counters equal to this permanent's toughness.
+    pub others_enter_with_toughness_counters: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

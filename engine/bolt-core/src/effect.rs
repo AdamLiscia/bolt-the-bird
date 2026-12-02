@@ -177,6 +177,9 @@ pub struct Filter {
     /// Cards with mana value at most the number of permanent cards in the ability's controller's
     /// graveyard (Squirming Emergence's fathomless descent; lane S).
     pub mana_value_at_most_your_graveyard_permanents: bool,
+    /// Creatures with power less than the source's ("target attacking creature with lesser
+    /// power": mentor, CR 702.134a; lane S).
+    pub power_less_than_source: bool,
 }
 
 impl Filter {
@@ -257,6 +260,7 @@ impl Filter {
         of_source_chosen_type: false,
         plus_counter: false,
         mana_value_at_most_your_graveyard_permanents: false,
+        power_less_than_source: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3796,6 +3800,8 @@ pub enum Effect {
     PlusCounterOnACreatureYouControl,
     /// Lane T, round 8 (The Mimeoplasm): effects resolved in game/t8.rs.
     LaneT8(T8Effect),
+    /// Lane S's round-15 effects (Galadriel, NL 470): game/s15.rs.
+    LaneS15(S15Effect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5250,6 +5256,26 @@ pub enum SubsystemEffect {
     /// flip, ...": a lost flip deals the damage and skips the rest of the effects; a won flip goes
     /// on to them (Ral, Monsoon Mage: 1, then "you may exile Ral ...").
     FlipCoinLoseDamageYouElseContinue(i32),
+}
+
+/// Lane S's round-15 effects ([`Effect::LaneS15`]), resolved in game/s15.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum S15Effect {
+    /// "Destroy target enchantment. Create X `def` tokens, where X is that enchantment's mana
+    /// value." (Aura Mutation: the enchantment in `slot`)
+    DestroySlotTokensPerManaValue { slot: u8, def: usize },
+    /// "Add X mana of this color, where X is the number of other creatures you control." (Brigid,
+    /// Doun's Mind, one ability per color)
+    AddPerOtherCreature(crate::Color),
+    /// "Destroy all creatures with no counters on them." (Damning Verdict)
+    DestroyAllCreaturesWithoutCounters,
+    /// "Create X `def` tokens, where X is the number of attacking creatures." (Galadhrim Ambush)
+    CreateTokensPerAttackingCreature { def: usize },
+    /// "Return each creature without a +1/+1 counter on it to its owner's hand." (Wave Goodbye)
+    BounceCreaturesWithoutPlusCounter,
+    /// The tokens just created have these keywords for good ("except the token has flying":
+    /// Irenicus's Vile Duplication).
+    GrantCreatedPermanently(crate::Keywords),
 }
 
 /// Lane S's round-13 effects ([`Effect::LaneS13`]), resolved in game/s13.rs.
