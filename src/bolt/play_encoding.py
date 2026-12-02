@@ -15,6 +15,9 @@ from pathlib import Path
 
 import torch
 
+from bolt.effect_tags import TAGS
+from bolt.effect_tags import rows as tag_rows
+
 # Everything below is append-only: a trained network's rows for zones, features, globals and kinds keep
 # their meaning, and bolt.play_net.load_checkpoint zero-pads the inputs it never saw (2026-11-27: Commander).
 ZONE = {"my_hand": 0, "my_field": 1, "opp_field": 2, "my_grave": 3, "opp_grave": 4, "exile": 5,
@@ -28,10 +31,16 @@ COLORS = "WUBRG"
 TYPES = ["Creature", "Land", "Artifact", "Enchantment", "Planeswalker", "Instant", "Sorcery", "Legendary"]
 KEYWORDS = ["Flying", "Trample", "Deathtouch", "Lifelink", "Haste", "Vigilance", "First strike", "Menace",
             "Hexproof", "Indestructible"]  # fmt: skip
+# Then (2026-12-02) the card's effect tags (bolt.effect_tags: removal, wipe, draw, ...), frozen per set in
+# assets/<SET>_effect_tags.json; zeros for a set without one.
 STATIC = (["mana_value"] + [f"color_{c}" for c in COLORS] + [f"type_{t.lower()}" for t in TYPES]
           + ["base_power", "base_toughness"] + [f"kw_{k.lower().replace(' ', '_')}" for k in KEYWORDS]
-          + ["printed"])  # fmt: skip
-FEATS = DYNAMIC + STATIC
+          + ["printed"] + [f"tag_{t}" for t in TAGS])  # fmt: skip
+# Last (2026-12-02): the object whose targets are being chosen (or damage divided), wherever it is listed (a
+# permanent or command-zone object with an activated or triggered ability, or the spell on its way to the
+# stack), and whether that is a spell being cast. Zero on every other object and at every other decision.
+CHOICE = ["choosing_source", "choosing_spell"]
+FEATS = DYNAMIC + STATIC + CHOICE
 ROOT = Path(__file__).resolve().parents[2]
 STEPS = ["PreGame", "Untap", "Upkeep", "Draw", "Main1", "BeginCombat", "DeclareAttackers", "DeclareBlockers",
          "FirstStrikeDamage", "CombatDamage", "EndCombat", "Main2", "End", "Cleanup"]  # fmt: skip
@@ -93,9 +102,16 @@ def _num(x) -> float:
         return 0.0
 
 
-def static_rows(names: list[str], oracle: list[dict]) -> list[list[float]]:
-    """One STATIC row per card number: its printed facts, matched by name (or front face). A name with no
-    oracle entry (a token) gets zeros, "printed" included."""
+def static_rows(names: list[str], oracle: list[dict], tags: list[list[float]] | None = None) -> list[list[float]]:
+    """One STATIC row per card number: its printed facts, matched by name (or front face), then its effect tags
+    (`tags`, one row per card number; zeros when None). A name with no oracle entry (a token) gets zeros for the
+    printed facts, "printed" included."""
+    n_tags = len(TAGS)
+    tags = tags or [[0.0] * n_tags] * len(names)
+    return [r + list(t) for r, t in zip(_printed_rows(names, oracle), tags, strict=True)]
+
+
+def _printed_rows(names: list[str], oracle: list[dict]) -> list[list[float]]:
     by_name = {}
     for o in oracle:
         by_name.setdefault(o["name"], o)
@@ -104,7 +120,7 @@ def static_rows(names: list[str], oracle: list[dict]) -> list[list[float]]:
     for n in names:
         o = by_name.get(n) or by_name.get(n.split(" // ")[0])
         if o is None:
-            rows.append([0.0] * len(STATIC))
+            rows.append([0.0] * (len(STATIC) - len(TAGS)))
             continue
         tl = o.get("type_line", "").split(" // ")[0].split()
         kws = {k.lower() for k in o.get("keywords") or []}
@@ -132,7 +148,7 @@ def card_table(set_name: str) -> tuple:
         oracle = json.loads(path.read_text())
     except (ImportError, OSError, TypeError, ValueError):
         return ()
-    return tuple(tuple(r) for r in static_rows(names, oracle))
+    return tuple(tuple(r) for r in static_rows(names, oracle, tag_rows(set_name, names)))
 
 
 def _static(table, c: int) -> list[float]:
@@ -166,7 +182,7 @@ def encode(obs: dict, me: int, set_name: str | None = None) -> dict:
         zone.append(ZONE[z])
         f = f or [0.0] * 13
         f += [float(i in cmd_ids), tax.get(i, 0) / 10]
-        feats.append(f + _static(table, c))
+        feats.append(f + _static(table, c) + [0.0] * len(CHOICE))
 
     for i, c in obs["players"][me]["hand"] or []:
         add(i, c, "my_hand")
@@ -198,6 +214,10 @@ def encode(obs: dict, me: int, set_name: str | None = None) -> dict:
         for i, c, _tax in p[who].get("command") or []:
             if i not in obj_id:
                 add(i, c, z)
+
+    if ch:  # the source, wherever it was listed (choosing.id is always in obj_id by now)
+        src = feats[obj_id.index(ch["id"])]
+        src[-2], src[-1] = 1.0, float(bool(ch.get("spell")))
 
     kind, _ = obs["pending"]
     # Life and library scale with the starting life (20 or 40), so a Commander game at 40 reads like a

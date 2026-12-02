@@ -1089,6 +1089,51 @@ fn supported_mask(set: &str) -> PyResult<Vec<bool>> {
     Ok(card_set(set)?.supported.clone())
 }
 
+/// One card's scripted abilities, read-only (for the encoder's frozen effect tags,
+/// `scripts/build_effect_tags.py`): `(name, supported, effects, targets, debug)`. `effects` and
+/// `targets` are the Debug strings of every effect and target filter of its abilities (spell, modes,
+/// kicked and overload spells, the Omen half, triggers, activated and loyalty abilities, modal
+/// abilities' modes); `debug` is the whole CardDef's Debug string (its static fields).
+type CardEffects = (String, bool, Vec<String>, Vec<String>, String);
+
+fn collect_ability(a: &bolt_core::Ability, effects: &mut Vec<String>, targets: &mut Vec<String>) {
+    effects.extend(a.effects.iter().map(|e| format!("{e:?}")));
+    targets.extend(a.targets.iter().map(|f| format!("{f:?}")));
+    for m in &a.modes {
+        collect_ability(m, effects, targets);
+    }
+}
+
+/// Every card's scripted abilities (see [`CardEffects`]), by card number: cards, then tokens.
+#[pyfunction]
+#[pyo3(signature = (set = "FDN"))]
+fn card_effects(set: &str) -> PyResult<Vec<CardEffects>> {
+    let cs = card_set(set)?;
+    Ok(cs
+        .defs
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let (mut effects, mut targets) = (Vec::new(), Vec::new());
+            let mut abilities: Vec<&bolt_core::Ability> = Vec::new();
+            abilities.extend(d.spell.iter());
+            abilities.extend(d.modes.iter());
+            abilities.extend(d.kicked_spell.iter());
+            abilities.extend(d.overload_spell.iter());
+            abilities.extend(d.omen.iter().map(|o| &o.spell));
+            abilities.extend(d.triggers.iter().map(|t| &t.ability));
+            abilities.extend(d.activated.iter().map(|a| &a.ability));
+            abilities.extend(d.loyalty_abilities.iter().map(|(_, a)| a));
+            abilities.extend(d.your_planeswalkers_have_loyalty.iter().map(|(_, a)| a));
+            for a in abilities {
+                collect_ability(a, &mut effects, &mut targets);
+            }
+            let supported = cs.supported.get(i).copied().unwrap_or(true);
+            (d.name.clone(), supported, effects, targets, format!("{d:?}"))
+        })
+        .collect())
+}
+
 #[pymodule]
 fn bolt_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Game>()?;
@@ -1096,6 +1141,7 @@ fn bolt_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(token_info, m)?)?;
     m.add_function(wrap_pyfunction!(commander_deck_problems, m)?)?;
     m.add_function(wrap_pyfunction!(supported_mask, m)?)?;
+    m.add_function(wrap_pyfunction!(card_effects, m)?)?;
     m.add_function(wrap_pyfunction!(play_baseline, m)?)?;
     m.add_function(wrap_pyfunction!(play_games, m)?)?;
     m.add_function(wrap_pyfunction!(index_of, m)?)?;
