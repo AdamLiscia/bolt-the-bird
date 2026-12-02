@@ -531,6 +531,13 @@ def test_the_cabbage_merchant_names_each_food_to_tap():
     assert label(dec, "No", 0) == "Don't activate it"
 
 
+def test_a_cost_paid_with_several_objects_names_each_pick():
+    # Nezahal's "Discard three cards", conspire's second creature (lane S16).
+    dec = {"kind": "PayWithObjects"}
+    assert sv._decision_label(dec, "Pick", 0, "Opt") == "Choose (for the cost): Opt"
+    assert label(dec, "No", 0) == "Don't pay it"
+
+
 def test_invasion_of_arcavios_searches_the_library_or_graveyard(monkeypatch):
     dec = {"kind": "SearchLibraryOrGraveyardInstantOrSorcery"}
     assert sv._decision_label(dec, "Pick", 0, "Opt") == "Put into your hand: Opt"

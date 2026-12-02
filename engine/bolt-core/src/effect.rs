@@ -3802,6 +3802,9 @@ pub enum Effect {
     LaneT8(T8Effect),
     /// Lane S's round-15 effects (Galadriel, NL 470): game/s15.rs.
     LaneS15(S15Effect),
+    /// Lane S's round-16 effects (Nezahal, Titans' Nest, Rally the Galadhrim, Faerie Artisans):
+    /// game/s16.rs.
+    LaneS16(S16Effect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5256,6 +5259,24 @@ pub enum SubsystemEffect {
     /// flip, ...": a lost flip deals the damage and skips the rest of the effects; a won flip goes
     /// on to them (Ral, Monsoon Mage: 1, then "you may exile Ral ...").
     FlipCoinLoseDamageYouElseContinue(i32),
+}
+
+/// Lane S's round-16 effects ([`Effect::LaneS16`]), resolved in game/s16.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum S16Effect {
+    /// "Exile [the source]. Return it to the battlefield tapped under its owner's control at the
+    /// beginning of the next end step." (Nezahal, Primal Tide)
+    ExileSelfReturnTappedAtEnd,
+    /// "Add {C}. Spend this mana only to cast a spell that's one or more colors without {X} in its
+    /// mana cost." (Titans' Nest): held in `S16State::colored_spell_mana`.
+    AddColorlessForColoredSpells,
+    /// Conspire's copy: if the spell was conspired (two creatures tapped as it was cast), copy it;
+    /// the copy may have new targets (Rally the Galadhrim).
+    CopyIfConspired,
+    /// "Create a token that's a copy of that creature except it's an artifact in addition to its
+    /// other types. Then exile all other tokens created with this creature." (Faerie Artisans: the
+    /// entering creature in `slot`)
+    ArtifactCopyExileOthers(u8),
 }
 
 /// Lane S's round-15 effects ([`Effect::LaneS15`]), resolved in game/s15.rs.

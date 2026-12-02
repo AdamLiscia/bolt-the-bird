@@ -981,6 +981,7 @@ mod tests {
             .chain(scripts::PG_D4_SCRIPTED)
             .chain(scripts::PG_S13_SCRIPTED)
             .chain(scripts::PG_S15_SCRIPTED)
+            .chain(scripts::PG_S16_SCRIPTED)
             .chain(scripts::PG_T7_SCRIPTED)
         {
             let i = t
