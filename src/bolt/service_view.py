@@ -286,6 +286,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"SylvanPick": "Choose (pay 4 life or put it back):"}.get(d)
         verb = verb or {"CrewTap": "Also tap (to crew or saddle):"}.get(d)
         verb = verb or {"Dredge": "Dredge instead of drawing:"}.get(d)
+        verb = verb or {"ReturnCreatureInsteadOfDraw": "Return to the battlefield instead of drawing:"}.get(d)
         verb = verb or {"GemstoneCaverns": "Exile from your hand:"}.get(d)
         verb = verb or {"SacrificeSaddler": "Sacrifice (it saddled the Mount):"}.get(d)
         verb = verb or {"ChooseCreatureForTrigger": f"{src or 'It'}: choose"}.get(d)

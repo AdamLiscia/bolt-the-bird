@@ -28,6 +28,8 @@ mod zones;
 pub mod s13;
 // Lane T, round 8 (The Mimeoplasm): Six's retrace, descend, a remembered discard: game/t8.rs.
 pub mod t8;
+// Lane T, round 9: deferred draws (any draw may stop for dredge or Out of the Tombs): game/t9.rs.
+pub mod t9;
 // Lane S, round 15 (Galadriel): game/s15.rs.
 pub mod s15;
 use crate::effect::Dungeon;
@@ -1962,6 +1964,15 @@ pub enum Decision {
         others: Vec<ObjId>,
         chosen: Vec<(ObjId, ObjId, u32)>,
     },
+    /// Out of the Tombs (lane T, game/t9.rs): `player` would draw with an empty library: `Pick` a
+    /// creature card in their graveyard to return to the battlefield instead (`left` draws to go,
+    /// then the `more` players' draws; `draw_step` as `Dredge`).
+    ReturnCreatureInsteadOfDraw {
+        player: PlayerId,
+        left: u32,
+        more: Vec<(PlayerId, u32)>,
+        draw_step: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2744,6 +2755,8 @@ pub struct Game {
     pub hexproof_color_pending: Option<ObjId>,
     /// Lane T's round-8 state (The Mimeoplasm): game/t8.rs.
     pub t8: t8::T8State,
+    /// Lane T's round-9 state (deferred draws): game/t9.rs.
+    pub t9: t9::T9State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3149,6 +3162,7 @@ impl Game {
             not_blocked_by_color_eot: Vec::new(),
             hexproof_color_pending: None,
             t8: t8::T8State::default(),
+            t9: t9::T9State::default(),
         }
     }
 
@@ -8532,8 +8546,18 @@ impl Game {
         }
     }
 
-    /// Draws a card. Drawing from an empty library loses at the next check (CR 704.5b).
+    /// Draws a card. Drawing from an empty library loses at the next check (CR 704.5b). During a
+    /// resolution, a draw facing a replacement with a choice (dredge, Out of the Tombs) is queued
+    /// and asked before the next effect (game/t9.rs).
     fn draw(&mut self, p: PlayerId) {
+        if self.t9_defers_draw(p) {
+            return;
+        }
+        self.draw_now(p);
+    }
+
+    /// `draw` without the queue: the draw happens now.
+    fn draw_now(&mut self, p: PlayerId) {
         // Narset, Parter of Veils: an opponent of hers draws at most one card each turn.
         if self.draws_this_turn[p] >= 1
             && self
@@ -17681,6 +17705,9 @@ impl Game {
             if self.decision.is_some() || self.is_over() {
                 return;
             }
+            if self.t9_run_deferred() {
+                continue; // a queued draw asked (or the stashed decision is back)
+            }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -18165,6 +18192,13 @@ impl Game {
         while !draws.is_empty() {
             let (p, left) = draws.remove(0);
             for k in 0..left {
+                if self.t9_out_of_the_tombs(p) {
+                    // Out of the Tombs (game/t9.rs): return a creature card instead, or lose.
+                    if self.t9_ask_out_of_the_tombs(p, left - k, draws.clone(), draw_step) {
+                        return true;
+                    }
+                    continue;
+                }
                 if !self.dredge_options(p).is_empty() {
                     let more = draws;
                     self.ask(
@@ -18179,11 +18213,36 @@ impl Game {
                     return true;
                 }
                 self.in_draw_step_draw = draw_step;
-                self.draw(p);
+                self.draw_now(p);
                 self.in_draw_step_draw = false;
             }
         }
         false
+    }
+
+    /// A draw replacement (`Decision::Dredge`, `Decision::ReturnCreatureInsteadOfDraw`) was
+    /// answered: the rest of the draws, then the draw step goes on or the resolution continues.
+    fn after_draw_replacement(
+        &mut self,
+        player: PlayerId,
+        left: u32,
+        more: Vec<(PlayerId, u32)>,
+        draw_step: bool,
+    ) {
+        let mut draws = vec![(player, left - 1)];
+        draws.extend(more);
+        draws.retain(|e| e.1 > 0);
+        if self.draws_with_dredge(draws, draw_step) {
+            return;
+        }
+        if draw_step {
+            let active = self.active;
+            self.fire(active, When::EachDrawStep, None);
+            self.fire(opponent(active), When::EachDrawStep, None);
+            self.give_priority(active);
+        } else if self.resolving.is_some() {
+            self.continue_resolving();
+        }
     }
 
     /// Mirrormind Crown: the creature `p`'s Crown is attached to, if `p` hasn't made their first
@@ -18279,6 +18338,9 @@ impl Game {
     }
 
     fn ask(&mut self, p: PlayerId, d: Decision) {
+        if self.t9_stashes(p, &d) {
+            return; // asked once the queued draws are done (game/t9.rs)
+        }
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
     }
@@ -18465,6 +18527,11 @@ impl Game {
             Decision::MirrormindCopies { .. } => vec![Action::Yes, Action::No],
             Decision::GemstoneCaverns { exile: false, .. } => vec![Action::Yes, Action::No],
             Decision::GemstoneCaverns { exile: true, .. } => hand.iter().copied().map(Action::Pick).collect(),
+            Decision::ReturnCreatureInsteadOfDraw { player, .. } => self
+                .t9_returnable_creatures(*player)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
             Decision::Dredge { player, .. } => {
                 let mut v: Vec<Action> = self
                     .dredge_options(*player)
@@ -20012,6 +20079,19 @@ impl Game {
             }
             return;
         }
+        if let Decision::ReturnCreatureInsteadOfDraw {
+            player,
+            left,
+            more,
+            draw_step,
+        } = d
+        {
+            if let Action::Pick(c) = a {
+                self.t9_return_instead_of_draw(c);
+            }
+            self.after_draw_replacement(player, left, more, draw_step);
+            return;
+        }
         if let Decision::Dredge {
             player,
             left,
@@ -20034,23 +20114,10 @@ impl Game {
                 }
             } else {
                 self.in_draw_step_draw = draw_step;
-                self.draw(player);
+                self.draw_now(player);
                 self.in_draw_step_draw = false;
             }
-            let mut draws = vec![(player, left - 1)];
-            draws.extend(more);
-            draws.retain(|e| e.1 > 0);
-            if self.draws_with_dredge(draws, draw_step) {
-                return;
-            }
-            if draw_step {
-                let active = self.active;
-                self.fire(active, When::EachDrawStep, None);
-                self.fire(opponent(active), When::EachDrawStep, None);
-                self.give_priority(active);
-            } else if self.resolving.is_some() {
-                self.continue_resolving();
-            }
+            self.after_draw_replacement(player, left, more, draw_step);
             return;
         }
         if let Decision::RemoveCountersForCast {
@@ -26147,7 +26214,9 @@ impl Game {
             }
             Effect::DrawThenSourceOnTop => {
                 let p = item.controller;
+                self.t9.no_defer += 1; // the draw comes before the source goes on top
                 self.draw(p);
+                self.t9.no_defer -= 1;
                 if self.obj(src).zone == Zone::Battlefield {
                     self.move_to(src, Zone::Library);
                 }
@@ -26919,9 +26988,11 @@ impl Game {
                 // ability finishes resolving (CR 608.2g), as Rishkar's Expertise's window.
                 let p = item.controller;
                 let before = self.players[p].hand.clone();
+                self.t9.no_defer += 1; // reads the drawn cards right away
                 for _ in 0..3 {
                     self.draw(p);
                 }
+                self.t9.no_defer -= 1;
                 let drawn: Vec<ObjId> = self.players[p]
                     .hand
                     .iter()
@@ -27325,7 +27396,9 @@ impl Game {
                 let mut n = 1;
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     let before = self.players[q].hand.len();
+                    self.t9.no_defer += 1; // counts the card drawn right away
                     self.draw(q);
+                    self.t9.no_defer -= 1;
                     n += self.players[q].hand.len().saturating_sub(before) as i32;
                 }
                 if self.obj(src).zone == Zone::Battlefield {

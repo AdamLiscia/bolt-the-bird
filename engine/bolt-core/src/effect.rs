@@ -5361,4 +5361,7 @@ pub enum T8Effect {
     /// Mill `n`; you may put up to `up_to` creature and/or land cards from among the milled cards
     /// into your hand (`Decision::GraveyardToHand`, limited to them; Smuggler's Surprise).
     MillThenUpToCreaturesOrLandsToHand { n: u8, up_to: u8 },
+    /// Round 9: mill cards equal to the source's kind counters (Out of the Tombs' eon counters;
+    /// `Object::kind_counters`).
+    MillPerKindCounter,
 }
