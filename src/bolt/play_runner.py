@@ -259,14 +259,15 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     network's own logp of the pick and root value (so finite_rows and GAE keep it). A search the clock cut below
     min_sims of its sims keeps its move and its value but no target: "searched" 2, "pi" all 0. Every other decision
     (tails, or a search that didn't run: Mulligan, Bottom, skip_prior, no world kept) samples as today, "searched"
-    0. Each game's result gets "xi": its searched decisions, heads, panics, timeouts, top priors >= 0.95, ms."""
+    0. Each game's result gets "xi": its searched decisions, heads, panics, timeouts, top priors >= 0.95, heads
+    skipped by skip_prior, ms."""
     game_s = GAME_S if game_s is None else game_s
     xi_rng = None
     if search_train is not None:
         import random as _random
 
         xi_rng = _random.Random(seed * 7_919 + 17)
-        xi = [{"heads": 0, "searched": 0, "no_target": 0, "panics": 0, "timed_out": 0, "top95": 0, "ms": []}
+        xi = [{"heads": 0, "searched": 0, "no_target": 0, "panics": 0, "timed_out": 0, "top95": 0, "skipped_prior": 0, "ms": []}
               for _ in jobs]  # fmt: skip
     record = {i for i, s in enumerate(seats) if s == "net"} if record is None else set(record)
     commander = PLAY_FORMAT == "commander"
@@ -541,6 +542,8 @@ def _search_step(net, g, who, enc, st: SearchTrain, job_seed: int, move: int, ta
     tally["heads"] += 1
     i, info = _search.choose(net, g, who, st.cfg, seed_)
     if not (info.get("searched") and info.get("worlds", 0) > 0 and info.get("sims", 0) > 0):
+        # skip_prior: the network was already sure, so the decision samples as a plain PPO row (searched 0)
+        tally["skipped_prior"] += info.get("skip") == "prior"
         return None
     visits, prior = info["visits"], info["prior"]
     n = len(enc["act_kind"])

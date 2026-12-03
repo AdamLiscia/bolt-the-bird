@@ -36,12 +36,13 @@ off by default (--search-frac 0: none of it runs, the run is the PPO above byte 
 - --search-frac p: each recorded network decision (multi-choice, at most --max-objects objects) is searched with
   probability p (bolt.search.choose, --search-sims / --search-worlds / --search-budget-s); the search's pick is
   played and its visit shares stored as the row's policy target (bolt.play_runner.SearchTrain). Past checkpoints
-  ("opp") and evaluations never search. Decisions the search skips (Mulligan, Bottom, no world kept) sample as usual.
+  ("opp") and evaluations never search. Decisions the search skips (Mulligan, Bottom, no world kept, and with
+  --search-skip-prior those whose top prior is at least it) sample as usual: plain PPO rows.
 - Searched rows keep the network's logp of the pick and its root value, so finite_rows and GAE keep them; their
   advantage is set to 0 after standardization (out of the PPO surrogate) and --distill-coef x the cross-entropy
   to the visit shares is added (ramped over --distill-ramp iterations). --value-mix mixes the search's root Q into
   their value target. Rows: distill_coef, searched_share, ce_search, top1_agree, search panics / timeouts / ms,
-  top_prior95_share and worker_rss_mb, appended after the usual keys.
+  top_prior95_share, skipped_prior, search_timeout_share and worker_rss_mb, appended after the usual keys.
 - --init-state: start from another run's state.pt (weights and Adam moments), counters reset.
 Nothing new is saved: checkpoints and state.pt are unchanged; the new arrays live only within an iteration.
 """
@@ -345,6 +346,9 @@ def parser() -> argparse.ArgumentParser:
     xi.add_argument("--search-worlds", type=int, default=4, help="determinized worlds per searched decision")
     xi.add_argument("--search-budget-s", type=float, default=2.0,
                     help="seconds cap per searched decision (a safety cap on top of --search-sims; 0 = none)")  # fmt: skip
+    xi.add_argument("--search-skip-prior", type=float, default=None,
+                    help="don't search a sampled decision whose top prior is at least this (e.g. 0.95): it plays as a "
+                         "plain PPO row (default: search every sampled decision)")  # fmt: skip
     xi.add_argument("--distill-coef", type=float, default=0.0,
                     help="weight of the cross-entropy to the search's visit shares, on searched rows (0 = none)")  # fmt: skip
     xi.add_argument("--distill-ramp", type=int, default=0,
@@ -364,7 +368,8 @@ def search_train(a):
     from bolt.play_runner import SearchTrain
     from bolt.search import SearchConfig
 
-    cfg = SearchConfig(sims=a.search_sims, worlds=a.search_worlds, budget_s=a.search_budget_s or None)
+    cfg = SearchConfig(sims=a.search_sims, worlds=a.search_worlds, budget_s=a.search_budget_s or None,
+                       skip_prior=a.search_skip_prior)  # fmt: skip
     return SearchTrain(frac=a.search_frac, cfg=cfg, max_objects=a.max_objects)
 
 
@@ -388,20 +393,23 @@ def xi_targets(arr: dict, adv: np.ndarray, ret: np.ndarray, value_mix: float):
 
 def xi_play_stats(results: list) -> dict:
     """Per iteration, from run_games' per-game "xi": searched decisions, heads, panics, timeouts, the share of
-    searched decisions whose top prior was >= 0.95, ms per searched decision, peak worker RSS."""
+    searched decisions whose top prior was >= 0.95, heads skipped by --search-skip-prior, timeouts as a share of
+    the searches run, ms per searched decision, peak worker RSS."""
     t = collections.Counter()
     ms, rss = [], 0.0
     for r in results:
         x = r.get("xi")
         if not x:
             continue
-        for k in ("heads", "searched", "no_target", "panics", "timed_out", "top95"):
-            t[k] += x[k]
+        for k in ("heads", "searched", "no_target", "panics", "timed_out", "top95", "skipped_prior"):
+            t[k] += x.get(k, 0)
         ms += x["ms"]
         rss = max(rss, x.get("rss_mb", 0.0))
     n = t["searched"]
     return {"search_heads": t["heads"], "searched": n, "search_no_target": t["no_target"],
             "search_panics": t["panics"], "search_timeouts": t["timed_out"],
+            # timeouts as a share of the searches that ran (heads skipped by skip_prior never ran one)
+            "search_timeout_share": round(t["timed_out"] / n, 4) if n else None, "skipped_prior": t["skipped_prior"],
             "top_prior95_share": round(t["top95"] / n, 4) if n else None,
             "search_ms_avg": round(float(np.mean(ms)), 1) if ms else None,
             "search_ms_p95": round(float(np.percentile(ms, 95)), 1) if ms else None, "worker_rss_mb": rss}  # fmt: skip

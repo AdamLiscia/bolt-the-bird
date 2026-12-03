@@ -32,6 +32,7 @@ def main(argv=None):
     ap.add_argument("--sims", type=int, default=512)
     ap.add_argument("--worlds", type=int, default=4)
     ap.add_argument("--budget-s", type=float, default=2.0)
+    ap.add_argument("--skip-prior", type=float, default=None)
     ap.add_argument("--max-objects", type=int, default=256)
     ap.add_argument("--lam", type=float, default=0.95)
     ap.add_argument("--seed", type=int, default=1)
@@ -59,7 +60,8 @@ def main(argv=None):
     for i in range(a.games):
         d1, d2 = rng.sample(range(len(decks)), 2)
         jobs.append((decks[d1], decks[d2], 30_000_000 + a.seed * 1_000 + i, i % 2))
-    st = SearchTrain(frac=a.frac, cfg=SearchConfig(sims=a.sims, worlds=a.worlds, budget_s=a.budget_s or None),
+    st = SearchTrain(frac=a.frac, cfg=SearchConfig(sims=a.sims, worlds=a.worlds, budget_s=a.budget_s or None,
+                                                     skip_prior=a.skip_prior),
                      max_objects=a.max_objects)  # fmt: skip
     t0 = time.time()
     r = run_parallel(net, jobs, workers=a.workers, chunk=1, seats=("net", "net"), sample=True, seed=a.seed,

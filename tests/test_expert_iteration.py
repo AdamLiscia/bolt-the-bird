@@ -141,6 +141,32 @@ def test_a_decision_the_search_skips_is_sampled_as_usual(monkeypatch):
     assert sum(r["xi"]["heads"] for r in b["results"]) > 0 == sum(r["xi"]["searched"] for r in b["results"])
 
 
+def test_skip_prior_is_off_by_default():
+    a = tpp.parser().parse_args(["--search-frac", "0.2"])
+    assert a.search_skip_prior is None and tpp.search_train(a).cfg.skip_prior is None
+    b = tpp.parser().parse_args(["--search-frac", "0.2", "--search-skip-prior", "0.95"])
+    assert tpp.search_train(b).cfg.skip_prior == 0.95
+
+
+def test_a_decision_the_net_is_sure_of_plays_as_a_plain_ppo_row():
+    # skip_prior 0: every top prior clears it, so no search runs and every sampled head plays as without search
+    a = run_games(net(), jobs(1), seats=("net", "net"), sample=True, seed=5)
+    b = run_games(net(), jobs(1), seats=("net", "net"), sample=True, seed=5,
+                  search_train=SearchTrain(frac=1.0, cfg=SearchConfig(sims=16, worlds=2, skip_prior=0.0)))  # fmt: skip
+    assert [s["action"] for s in a["steps"]] == [s["action"] for s in b["steps"]]
+    assert all(s["searched"] == 0 and s["pi"] is None and s["logp"] is not None for s in b["steps"])
+    x = [r["xi"] for r in b["results"]]
+    assert sum(t["searched"] for t in x) == 0 and 0 < sum(t["skipped_prior"] for t in x) <= sum(t["heads"] for t in x)
+
+
+def test_a_skip_prior_no_prior_reaches_searches_as_before():
+    c = SearchTrain(frac=0.5, cfg=SearchConfig(sims=16, worlds=2, batch=4, skip_prior=1.01))
+    a = run_games(net(), jobs(1), seats=("net", "net"), sample=True, seed=3, search_train=XI)
+    b = run_games(net(), jobs(1), seats=("net", "net"), sample=True, seed=3, search_train=c)
+    assert [(s["action"], s["searched"]) for s in a["steps"]] == [(s["action"], s["searched"]) for s in b["steps"]]
+    assert sum(r["xi"]["skipped_prior"] for r in b["results"]) == 0
+
+
 def test_past_checkpoints_never_search():
     out = run_games(net(), jobs(1), seats=("net", "opp"), sample=True, seed=3, opp_net=net(1),
                     search_train=SearchTrain(frac=1.0, cfg=XI.cfg))  # fmt: skip
@@ -298,6 +324,13 @@ def test_play_stats_summarize_the_searches():
     st = tpp.xi_play_stats(r)
     assert st["searched"] == 2 and st["search_heads"] == 4 and st["top_prior95_share"] == 0.5
     assert st["search_ms_avg"] == 20.0 and st["worker_rss_mb"] == 420.0 and st["search_panics"] == 1
+
+
+def test_play_stats_count_timeouts_over_the_searches_run_and_the_skipped_heads():
+    r = [{"xi": {"heads": 10, "searched": 4, "no_target": 1, "panics": 0, "timed_out": 1, "top95": 0,
+                 "skipped_prior": 6, "ms": [10.0], "rss_mb": 1.0}}]  # fmt: skip
+    st = tpp.xi_play_stats(r)
+    assert st["skipped_prior"] == 6 and st["search_timeout_share"] == 0.25 and st["search_timeouts"] == 1
 
 
 # ---- the head-to-head eval (scripts/eval_h2h.py) ----

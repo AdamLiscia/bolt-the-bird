@@ -311,7 +311,8 @@ def choose(net, game, me: int, cfg: SearchConfig | None = None, seed: int = 0) -
     base = max(range(len(prior)), key=prior.__getitem__)
     pending = obs["pending"][0]
     if pending in SKIP_PENDING or (cfg.skip_prior is not None and prior[base] >= cfg.skip_prior):
-        return base, {"searched": False, "ms": (time.perf_counter() - t) * 1000, "prior": prior, "value": value}
+        return base, {"searched": False, "ms": (time.perf_counter() - t) * 1000, "prior": prior, "value": value,
+                      "skip": "pending" if pending in SKIP_PENDING else "prior"}  # fmt: skip
     s = _Search(net, game, me, cfg, seed, prior, deadline)
     s.run(cfg.sims)
     visits = s.visits(len(legal))
