@@ -27,10 +27,14 @@ SOURCES = [("playgroup_all.json", 31), ("lowgame_all.json", None)]
 # Decks past a source's cap that are in anyway, by deck_id: Adam's Chulane (2026-11-30, his pick once Prime Speaker
 # Zegana and Progenitor Mimic were done; Kynaios and Tiro, deck 84, stays parked).
 # DonSpider's Mimeoplasm (49) and Galadriel (470) (2026-12-02, Adam, each with demo swaps) are in too.
-EXTRA = {"playgroup_all.json": (91, 49, 470)}
+# 2026-12-04 (Adam, with the Light-Paws engine ff43113): Spr3adsh33t's Light-Paws (160), RuricMo's Saskia (18) and
+# Selvala (378).
+EXTRA = {"playgroup_all.json": (91, 49, 470, 160, 18, 378)}
 # Decks written after every source's decks, so the lines already in the file keep their places (a line's place is
 # its deck key in the game logs): decks added once training on the file has started, in the order added.
-AT_END = (49, 470)
+AT_END = (49, 470, 160, 18, 378)
+# A line's label where the default ("Owner: commander up to its first comma") isn't the one the exporters key on.
+LABELS = {18: "RuricMo: Saskia"}
 
 
 def chosen(d: dict, fname: str, cap: int | None) -> list[dict]:
@@ -123,7 +127,7 @@ def playable(set_name: str = "CMD", hand: Path = HAND) -> tuple[list[tuple[list[
             cmd, cards = deck_cards(d, x)
             # An entry's "label" names its line when the default would repeat another deck's (two Kenriths,
             # three Atraxas): the desktop's exporter keys decks by this label (2026-12-01).
-            name = x.get("label") or f"{x['owner']}: {cmd[0].split(',')[0]}"
+            name = x.get("label") or LABELS.get(x["deck_id"]) or f"{x['owner']}: {cmd[0].split(',')[0]}"
             size = len(cmd) + len(cards)
             if not SIZES[0] <= size <= SIZES[1] and size_ok.get(x.get("deck_id")) != size:
                 skipped.append(f"{name}: {size} cards with the commander (outside {SIZES[0]}-{SIZES[1]})")
