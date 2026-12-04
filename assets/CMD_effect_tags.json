@@ -5483,7 +5483,7 @@
 },
 {
 "name": "Angelic Destiny",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5647,7 +5647,7 @@
 },
 {
 "name": "Armored Ascension",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5992,7 +5992,7 @@
 },
 {
 "name": "Battle Mastery",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6765,9 +6765,9 @@
 },
 {
 "name": "Cartouche of Solidarity",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"targets_yours"
 ]
 },
 {
@@ -6868,9 +6868,10 @@
 },
 {
 "name": "Chains of Custody",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
+"targets_yours",
 "targets_opponents"
 ]
 },
@@ -7992,7 +7993,7 @@
 },
 {
 "name": "Detainment Spell",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9053,9 +9054,10 @@
 },
 {
 "name": "Faith Unbroken",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
+"targets_yours",
 "targets_opponents"
 ]
 },
@@ -9155,7 +9157,7 @@
 },
 {
 "name": "Felidar Umbra",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -9357,8 +9359,10 @@
 },
 {
 "name": "Flickerform",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Flickering Ward",
@@ -9763,7 +9767,7 @@
 },
 {
 "name": "Gift of Granite",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10232,7 +10236,7 @@
 },
 {
 "name": "Guardian's Magemark",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10386,7 +10390,7 @@
 },
 {
 "name": "Heliod's Punishment",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10463,7 +10467,7 @@
 },
 {
 "name": "Hero of Iroas",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10652,7 +10656,7 @@
 },
 {
 "name": "Hyena Umbra",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10784,7 +10788,7 @@
 },
 {
 "name": "Indestructibility",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10794,7 +10798,7 @@
 },
 {
 "name": "Indomitable Will",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11431,7 +11435,7 @@
 },
 {
 "name": "Kor Spiritdancer",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -11644,7 +11648,7 @@
 },
 {
 "name": "Light of Promise",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11985,8 +11989,10 @@
 },
 {
 "name": "Mantle of the Ancients",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Maralen, Fae Ascendant",
@@ -12048,7 +12054,7 @@
 },
 {
 "name": "Mask of Law and Grace",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12266,7 +12272,7 @@
 },
 {
 "name": "Military Discipline",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13246,7 +13252,7 @@
 },
 {
 "name": "On Serra's Wings",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13290,7 +13296,7 @@
 },
 {
 "name": "Open the Vaults",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13382,9 +13388,10 @@
 },
 {
 "name": "Ossification",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
+"targets_yours",
 "targets_opponents"
 ]
 },
@@ -14393,7 +14400,7 @@
 },
 {
 "name": "Reprobation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14403,7 +14410,7 @@
 },
 {
 "name": "Retether",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15085,7 +15092,7 @@
 },
 {
 "name": "Sentinel's Mark",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15266,7 +15273,7 @@
 },
 {
 "name": "Shield of Duty and Reason",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15341,7 +15348,7 @@
 },
 {
 "name": "Sigarda's Aid",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -15741,7 +15748,7 @@
 },
 {
 "name": "Spirit Mantle",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15809,7 +15816,7 @@
 },
 {
 "name": "Sram, Senior Edificer",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -15894,7 +15901,7 @@
 },
 {
 "name": "Stoneskin",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16009,7 +16016,7 @@
 },
 {
 "name": "Sunbond",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16074,7 +16081,7 @@
 },
 {
 "name": "Surge of Salvation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16390,7 +16397,7 @@
 },
 {
 "name": "Temporal Isolation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16794,7 +16801,7 @@
 },
 {
 "name": "Timely Ward",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16912,7 +16919,7 @@
 },
 {
 "name": "Transcendent Envoy",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16980,7 +16987,7 @@
 },
 {
 "name": "Triclopean Sight",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17109,7 +17116,7 @@
 },
 {
 "name": "Umbra Mystic",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
