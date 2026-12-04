@@ -548,3 +548,74 @@ def test_the_smart_pilot_lets_python_run_while_it_thinks():
     assert 0 <= i < len(g.legal_actions())
     assert took < 5, f"a 600 ms search took {took:.1f}s"
     assert gaps and max(gaps) < 0.3, f"Python stalled {max(gaps):.2f}s during the search"
+
+
+def test_finished_and_deleted_games_are_archived_with_their_logs(tmp_path):
+    """12-03 (g_30e15a46c0bb): a deleted game's log was gone for good. Every game that ends or is deleted
+    leaves one archive record: decks, result, final life and poison, and the whole event log."""
+    path = tmp_path / "archive.jsonl"
+    c = TestClient(create_app(load_kit(), key="test-key", max_games=3, archive=str(path)))
+    h = KEY
+    body = {"set": "FDN", "deck_a": deck_of(c, 1), "deck_b": deck_of(c, 2), "human_seat": 0, "pilot": "rules",
+            "seed": 5, "first": 0, "deck_name_a": "Mine", "deck_name_b": "Bolt's"}  # fmt: skip
+    over = c.post("/v1/game", headers=h, json=body).json()["game_id"]
+    c.post(f"/v1/game/{over}/concede", headers=h, json={"seat": 0})
+    left = c.post("/v1/game", headers=h, json=body | {"seed": 6}).json()["game_id"]
+    log = c.get(f"/v1/game/{left}/log?seat=0", headers=h).json()["events"]
+    assert c.get(f"/v1/game/{left}/archive", headers=h).status_code == 404, "still being played"
+    for gid in (over, left):
+        assert c.delete(f"/v1/game/{gid}", headers=h).status_code == 200
+    a = c.get(f"/v1/game/{over}/archive", headers=h).json()
+    assert a["why"] == "over" and a["result"]["outcome"] == "concede" and a["over"]
+    assert [d["name"] for d in a["decks"]] == ["Mine", "Bolt's"] and a["decks"][0]["cards"]
+    assert len(a["life"]) == 2 and a["poison"] == [0, 0]
+    b = c.get(f"/v1/game/{left}/archive", headers=h).json()
+    assert b["why"] == "deleted" and not b["over"]
+    assert len(b["events"]) >= len(log) and [e["n"] for e in b["events"]] == list(range(len(b["events"])))
+    assert all(not k.startswith("_") for e in b["events"] for k in e)
+    recent = c.get("/v1/archive", headers=h).json()["games"]
+    assert [r["game_id"] for r in recent] == [left, over], "newest first, each once"
+    assert isinstance(recent[0]["events"], int)
+    assert c.get("/v1/game/g_000000000000/archive", headers=h).status_code == 404
+
+
+def test_games_in_play_hold_off_a_restart_and_a_shutdown_archives_them(tmp_path):
+    """12-04 (g_62505f691bab): the guard's 12-hour restart killed a practice game mid-turn and left no
+    record. /health counts the games still in play (the guard waits for none), and stopping the service
+    archives every game it holds."""
+    path = tmp_path / "archive.jsonl"
+    app = create_app(load_kit(), key="test-key", max_games=3, archive=str(path))
+    with TestClient(app) as c:
+        assert c.get("/v1/health", headers=KEY).json()["games_active"] == 0
+        body = {"set": "FDN", "deck_a": deck_of(c, 1), "deck_b": deck_of(c, 2), "human_seat": 0, "pilot": "rules",
+                "seed": 7, "first": 0}  # fmt: skip
+        live = c.post("/v1/game", headers=KEY, json=body).json()["game_id"]
+        over = c.post("/v1/game", headers=KEY, json=body | {"seed": 8}).json()["game_id"]
+        c.post(f"/v1/game/{over}/concede", headers=KEY, json={"seat": 0})
+        h = c.get("/v1/health", headers=KEY).json()
+        assert h["games_live"] == 2 and h["games_active"] == 1, "a finished game doesn't hold off a restart"
+    import json
+
+    rows = {r["game_id"]: r for r in map(json.loads, path.read_text().splitlines())}
+    assert rows[live]["why"] == "shutdown" and not rows[live]["over"]
+    assert rows[over]["why"] == "over", "archived once, when it ended"
+
+
+def test_a_modal_spell_says_what_each_mode_does(monkeypatch):
+    """12-04: Adam couldn't tell which of Merciless Eviction's "mode 1-4" exiled creatures."""
+    from bolt import service_view as sv
+
+    text = "Choose one —\n• Exile all artifacts.\n• Exile all creatures.\n• Exile all enchantments."
+    monkeypatch.setitem(sv.ORACLE, "Test Eviction", text)
+    monkeypatch.setitem(sv.ORACLE, "Test Entwine", text + "\nEntwine {2}")
+    assert [sv.mode_text("Test Eviction", m) for m in range(4)] == [
+        "Exile all artifacts.",
+        "Exile all creatures.",
+        "Exile all enchantments.",
+        None,
+    ]
+    assert sv.mode_text("Test Entwine", 0) is None, "entwine's last mode is all of them: no bullet to show"
+    monkeypatch.setattr(sv, "name", lambda c: "Test Eviction")
+    obs = {"legal_actions": [("CastModal", 9, 1, -1)], "legal_cards": [(42, -1, -1)]}
+    (a,) = sv.actions(obs, 0)
+    assert a["label"] == "Cast Test Eviction: Exile all creatures." and a["mode_text"] == "Exile all creatures."

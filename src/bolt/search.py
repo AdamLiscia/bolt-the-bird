@@ -280,6 +280,12 @@ class _Search:
             for path, leaf in done_paths:
                 self._backup(path, leaf)
 
+    def q_root(self) -> float | None:
+        """The root's value to `me` from the search: sum W / sum N over the root's moves, across the worlds (the
+        root's player is `me`, so W is already from that side). None when nothing was visited."""
+        n = sum(sum(r.N) for r in self.roots)
+        return sum(sum(r.W) for r in self.roots) / n if n else None
+
     def visits(self, n: int) -> list[int]:
         out = [0] * n
         for r in self.roots:
@@ -290,7 +296,9 @@ class _Search:
 
 def choose(net, game, me: int, cfg: SearchConfig | None = None, seed: int = 0) -> tuple[int, dict]:
     """The index into game.legal_actions() that `me` (to act) plays, and what the search did: searched
-    (bool), sims (simulations run), ms, visits (per move, summed over worlds), prior, panics."""
+    (bool), sims (simulations run), ms, visits (per move, summed over worlds), prior, panics, and for training
+    with lookahead (train_ppo_play --search-frac) `value` (the network's value of the root to `me`) and `q_root`
+    (Search.q_root; None when nothing was visited)."""
     cfg = cfg or SearchConfig()
     t = time.perf_counter()
     budget = cfg.deadline_s()
@@ -299,11 +307,11 @@ def choose(net, game, me: int, cfg: SearchConfig | None = None, seed: int = 0) -
     if len(legal) == 1:
         return 0, {"searched": False, "ms": 0.0}
     obs = game.observation(me)
-    ((prior, _),) = _evaluate(net, [encode(obs, me)])
+    ((prior, value),) = _evaluate(net, [encode(obs, me)])
     base = max(range(len(prior)), key=prior.__getitem__)
     pending = obs["pending"][0]
     if pending in SKIP_PENDING or (cfg.skip_prior is not None and prior[base] >= cfg.skip_prior):
-        return base, {"searched": False, "ms": (time.perf_counter() - t) * 1000, "prior": prior}
+        return base, {"searched": False, "ms": (time.perf_counter() - t) * 1000, "prior": prior, "value": value}
     s = _Search(net, game, me, cfg, seed, prior, deadline)
     s.run(cfg.sims)
     visits = s.visits(len(legal))
@@ -316,6 +324,8 @@ def choose(net, game, me: int, cfg: SearchConfig | None = None, seed: int = 0) -
         "ms": (time.perf_counter() - t) * 1000,
         "visits": visits,
         "prior": prior,
+        "value": value,
+        "q_root": s.q_root(),
         "panics": s.panics,
         "timed_out": s.timed_out,
     }

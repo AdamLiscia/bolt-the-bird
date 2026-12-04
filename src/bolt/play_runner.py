@@ -11,9 +11,11 @@ probability and the value estimate. `run_parallel` splits the jobs across worker
 that dies (the engine's rare memory corruption) has its share rerun in a fresh process.
 """
 
+import math
 import multiprocessing as mp
 import os
 import time
+from dataclasses import dataclass
 
 import bolt_engine as be
 import torch
@@ -230,7 +232,7 @@ def _forward(net, encs, chunk=256):
 
 def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 2), record=None,
               max_turns=None, game_offset=0, max_moves=None, label_with=None, opp_net=None, progress=0,
-              skip=(), game_s=None, search=None):  # fmt: skip
+              skip=(), game_s=None, search=None, search_train=None):  # fmt: skip
     """jobs: (deck_a, deck_b, seed, first), a Commander deck being (commanders, cards). Returns
     {"results": [{"result", "turn"}], "steps": [...]}. smart=(rollouts, candidates[, ms]): the smart seat's
     search, ms capping its time per move.
@@ -247,8 +249,25 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     Seat "search" (Expert+): `net` with lookahead (bolt.search.choose, configured by `search`, a SearchConfig;
     default SearchConfig(): about a second a decision), seeded per move like the smart seat. It is never recorded unless named in
     `record`. Each game's result carries "search_ms": the milliseconds of each searched decision; search time
-    is allowed on top of game_s, like smart moves'."""
+    is allowed on top of game_s, like smart moves'.
+
+    search_train (training with lookahead, train_ppo_play --search-frac; None = off, and then nothing here changes):
+    a SearchTrain. At each recorded "net" decision with more than one legal move and at most its max_objects
+    objects, a coin (its own RNG, so the sampling generator is untouched) comes up heads with probability
+    `frac`; on heads bolt.search.choose runs, and if it searched (worlds and sims > 0) its pick is played and the
+    step carries "searched" 1, "pi" (the visit shares, one per legal move, summing to 1), "q_root", and the
+    network's own logp of the pick and root value (so finite_rows and GAE keep it). A search the clock cut below
+    min_sims of its sims keeps its move and its value but no target: "searched" 2, "pi" all 0. Every other decision
+    (tails, or a search that didn't run: Mulligan, Bottom, skip_prior, no world kept) samples as today, "searched"
+    0. Each game's result gets "xi": its searched decisions, heads, panics, timeouts, top priors >= 0.95, ms."""
     game_s = GAME_S if game_s is None else game_s
+    xi_rng = None
+    if search_train is not None:
+        import random as _random
+
+        xi_rng = _random.Random(seed * 7_919 + 17)
+        xi = [{"heads": 0, "searched": 0, "no_target": 0, "panics": 0, "timed_out": 0, "top95": 0, "ms": []}
+              for _ in jobs]  # fmt: skip
     record = {i for i, s in enumerate(seats) if s == "net"} if record is None else set(record)
     commander = PLAY_FORMAT == "commander"
     if max_turns is None:
@@ -377,7 +396,22 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                         if len(obs["legal_actions"]) == 1:
                             play(gi, 0, obs)
                             continue
-                        waiting.append((gi, who, encode(obs, who)))
+                        enc = encode(obs, who)
+                        if (
+                            xi_rng is not None
+                            and seat == "net"
+                            and who in record
+                            and len(enc["card"]) <= (search_train.max_objects or len(enc["card"]))
+                            and xi_rng.random() < search_train.frac
+                        ):
+                            step = _search_step(net, g, who, enc, search_train, jobs[gi][2], moves[gi], xi[gi])
+                            if step is not None:
+                                allowance[gi] += step.pop("_s")
+                                step["game"] = game_offset + gi
+                                steps.append(step)
+                                play(gi, step["action"], enc=enc)
+                                continue
+                        waiting.append((gi, who, enc))
                         break
                     if seat == "rules":
                         i = g.baseline()
@@ -424,6 +458,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                 if who in record and seats[who] == "net":
                     step = {"game": game_offset + gi, "seat": who, "enc": enc, "action": i, "logp": float(lp[i]),
                             "value": v}  # fmt: skip
+                    if xi_rng is not None:
+                        step.update(searched=0, pi=None, q_root=None)
                     if label_with is not None:
                         seed_ = (jobs[gi][2] * 1_000_003 + moves[gi]) % 2**64
                         step["played"] = i
@@ -462,6 +498,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
         r.setdefault("moves", moves[gi])
         if "search_ms" in track[gi]:
             r["search_ms"] = track[gi]["search_ms"]
+        if xi_rng is not None:
+            r["xi"] = {**xi[gi], "rss_mb": _rss_mb()}
         r["summary"] = end_summary(games[gi], r, track[gi], max_moves, max_turns)
         if r["summary"]["end_reason"] in ("loop", "move_cap", "turn_cap"):  # loops name themselves
             r["summary"]["last_actions"] = [list(x) for x in last[gi]]
@@ -472,6 +510,56 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                 results[gi]["dropped_steps"] = results[gi].get("dropped_steps", 0) + 1
         steps = [st for st in steps if st["game"] - game_offset not in slow]
     return {"results": results, "steps": steps}
+
+
+def _rss_mb() -> float:
+    """This process's peak resident memory so far, in MB (ru_maxrss: bytes on macOS, KB on Linux)."""
+    import resource
+    import sys
+
+    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(r / (1 << 20) if sys.platform == "darwin" else r / 1024, 1)
+
+
+@dataclass
+class SearchTrain:
+    """Training with lookahead (run_games' search_train): search a `frac` share of the recorded network decisions
+    with `cfg` (a bolt.search.SearchConfig), never those with more than `max_objects` objects (0 = no limit). A
+    search the clock cut off below `min_sims` x cfg.sims gives no policy target."""
+
+    frac: float
+    cfg: object
+    max_objects: int = 256
+    min_sims: float = 0.5
+
+
+def _search_step(net, g, who, enc, st: SearchTrain, job_seed: int, move: int, tally: dict) -> dict | None:
+    """One heads decision: bolt.search.choose on the real game, and the recorded step for it, or None when the
+    search didn't run (the caller samples instead). The step's "_s" is the search's seconds."""
+    t = time.time()
+    seed_ = (job_seed * 1_000_003 + move) % 2**64  # as the "search" seat seeds its moves
+    tally["heads"] += 1
+    i, info = _search.choose(net, g, who, st.cfg, seed_)
+    if not (info.get("searched") and info.get("worlds", 0) > 0 and info.get("sims", 0) > 0):
+        return None
+    visits, prior = info["visits"], info["prior"]
+    n = len(enc["act_kind"])
+    assert len(visits) == n and len(prior) == n, (len(visits), len(prior), n)  # visits[i] is the encoding's move i
+    tally["searched"] += 1
+    tally["panics"] += info["panics"]
+    tally["timed_out"] += bool(info["timed_out"])
+    tally["top95"] += max(prior) >= 0.95
+    tally["ms"].append(round(info["ms"], 2))
+    total = sum(visits)
+    cut = info["timed_out"] and st.cfg.sims is not None and total < st.min_sims * st.cfg.sims
+    if cut:
+        tally["no_target"] += 1
+    return {"seat": who, "enc": enc, "action": i,
+            # the network's own log-probability of the move played (floored, so a zero prior stays finite) and its
+            # value of the root: the row stays in finite_rows and GAE; its advantage is zeroed in the update
+            "logp": math.log(max(prior[i], 1e-30)), "value": float(info["value"]),
+            "searched": 2 if cut else 1, "pi": [0.0] * n if cut else [v / total for v in visits],
+            "q_root": info["q_root"], "_s": time.time() - t}  # fmt: skip
 
 
 def _die_with_parent(parent: int) -> None:
@@ -518,7 +606,7 @@ def _worker(args):
         off = kw.get("game_offset", 0)
         for st in out["steps"]:
             st["game"] -= off
-        arr = to_arrays(out["steps"], out["results"])
+        arr = to_arrays(out["steps"], out["results"], xi=kw.get("search_train") is not None)
         arr["game"] += off
         out = {"results": out["results"], "arrays": arr}
     return out

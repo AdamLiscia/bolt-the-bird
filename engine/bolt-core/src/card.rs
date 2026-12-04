@@ -2935,6 +2935,44 @@ pub struct ZonesExt {
     /// Lae'zel, Vlaakith's Champion: counters you'd put on a creature or planeswalker you control or
     /// on yourself are that many plus one of each kind (`Game::s16_laezel_plus`).
     pub your_counters_plus_one: bool,
+    /// Lane S (Light-Paws, game/lp_s.rs): "Enchanted creature is legendary" (On Serra's Wings).
+    pub enchanted_is_legendary: bool,
+    /// "Prevent all damage that would be dealt by enchanted creature." (Temporal Isolation)
+    pub enchanted_deals_no_damage: bool,
+    /// "Enchanted creature can't attack or block." Its abilities granted to the creature
+    /// (`Activated::granted_to_attached`) still work if the creature lost all abilities (Heliod's
+    /// Punishment: "It loses all abilities and has ...").
+    pub enchanted_cant_attack_or_block: bool,
+    /// "You may cast Aura and Equipment spells as though they had flash." (Sigarda's Aid)
+    pub aura_equipment_flash: bool,
+    /// "You may cast this spell as though it had flash if it targets a commander." (Timely Ward,
+    /// with `Filter::commander_unless_sorcery_timing` on its target)
+    pub flash_if_targets_commander: bool,
+    /// Umbra Mystic: "Auras attached to permanents you control have umbra armor." (read by
+    /// `Game::use_umbra_armor` through `Game::lpt_granted_umbra_armor`, game/lp_t.rs)
+    pub auras_have_umbra_armor: bool,
+    /// Pariah: "All damage that would be dealt to you is dealt to enchanted creature instead."
+    /// (on the Aura; `Game::lp_e_redirect`, game/lp_e.rs)
+    pub damage_to_you_to_enchanted: bool,
+    /// Solid Footing: "As long as enchanted creature has vigilance, it assigns combat damage equal
+    /// to its toughness rather than its power." (on the Aura; `Game::combat_damage_amount`)
+    pub vigilant_enchanted_assigns_by_toughness: bool,
+    /// "As this Aura enters, choose a color. Enchanted creature has protection from the chosen
+    /// color." with what that protection doesn't remove (CR 702.16d's exception): Cho-Manno's
+    /// Blessing, Benevolent Blessing (`Game::lp_e_protection`, game/lp_e.rs). Needs `choose_color`.
+    pub enchanted_protection_from_chosen_color: Option<ProtectionSpares>,
+}
+
+/// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
+/// ([`ZonesExt::enchanted_protection_from_chosen_color`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProtectionSpares {
+    /// "This effect doesn't remove this Aura." (Cho-Manno's Blessing, Flickering Ward, Ward of
+    /// Lights)
+    ThisAura,
+    /// "This effect doesn't remove Auras and Equipment you control that are already attached to
+    /// it." (Benevolent Blessing: those attached when it began, itself included)
+    YoursAlreadyAttached,
 }
 
 impl Keywords {

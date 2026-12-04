@@ -30,6 +30,20 @@ a thread, while iteration N's update runs, so an iteration costs about max(play,
   dropped, never saved; their workers are stopped. The resumed run plays that iteration again, from its own
   seeds and deck draws, on the saved weights (version = the saved iteration, staleness 0), then overlaps
   again. No iteration is lost or counted twice. Checkpoints load the same with the flag on or off.
+
+Training with lookahead (expert iteration, stage 0; ~/bolt-handoff/merger/expert_iteration_design_20261201.md),
+off by default (--search-frac 0: none of it runs, the run is the PPO above byte for byte):
+- --search-frac p: each recorded network decision (multi-choice, at most --max-objects objects) is searched with
+  probability p (bolt.search.choose, --search-sims / --search-worlds / --search-budget-s); the search's pick is
+  played and its visit shares stored as the row's policy target (bolt.play_runner.SearchTrain). Past checkpoints
+  ("opp") and evaluations never search. Decisions the search skips (Mulligan, Bottom, no world kept) sample as usual.
+- Searched rows keep the network's logp of the pick and its root value, so finite_rows and GAE keep them; their
+  advantage is set to 0 after standardization (out of the PPO surrogate) and --distill-coef x the cross-entropy
+  to the visit shares is added (ramped over --distill-ramp iterations). --value-mix mixes the search's root Q into
+  their value target. Rows: distill_coef, searched_share, ce_search, top1_agree, search panics / timeouts / ms,
+  top_prior95_share and worker_rss_mb, appended after the usual keys.
+- --init-state: start from another run's state.pt (weights and Adam moments), counters reset.
+Nothing new is saved: checkpoints and state.pt are unchanged; the new arrays live only within an iteration.
 """
 
 import argparse
@@ -321,7 +335,76 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="train only against itself and its past checkpoints (no rules or smart opponents)",
     )
+    # Training with lookahead (expert iteration, ~/bolt-handoff/merger/expert_iteration_design_20261201.md). Every
+    # flag is off by default, and with --search-frac 0 nothing below runs: the PPO run is unchanged.
+    xi = ap.add_argument_group("training with lookahead (all off by default)")
+    xi.add_argument("--search-frac", type=float, default=0.0,
+                    help="share of the recorded network decisions searched (bolt.search.choose) in training games; "
+                         "the search's pick is played and its visit shares kept as a policy target (0 = off)")  # fmt: skip
+    xi.add_argument("--search-sims", type=int, default=512, help="simulations per searched decision")
+    xi.add_argument("--search-worlds", type=int, default=4, help="determinized worlds per searched decision")
+    xi.add_argument("--search-budget-s", type=float, default=2.0,
+                    help="seconds cap per searched decision (a safety cap on top of --search-sims; 0 = none)")  # fmt: skip
+    xi.add_argument("--distill-coef", type=float, default=0.0,
+                    help="weight of the cross-entropy to the search's visit shares, on searched rows (0 = none)")  # fmt: skip
+    xi.add_argument("--distill-ramp", type=int, default=0,
+                    help="iterations over which --distill-coef ramps up from 0 (iteration i: coef x min(1, i / ramp))")  # fmt: skip
+    xi.add_argument("--value-mix", type=float, default=0.0,
+                    help="searched rows' value target: (1 - mix) x the GAE return + mix x the search's root Q (0 = none)")  # fmt: skip
+    ap.add_argument("--init-state", default=None,
+                    help="a state.pt to start from (weights and optimizer moments; LR replaced by --lr) with the run's "
+                         "counters reset; ignored when the run resumes")  # fmt: skip
     return ap
+
+
+def search_train(a):
+    """bolt.play_runner.SearchTrain for these flags, or None (--search-frac 0: off)."""
+    if not a.search_frac:
+        return None
+    from bolt.play_runner import SearchTrain
+    from bolt.search import SearchConfig
+
+    cfg = SearchConfig(sims=a.search_sims, worlds=a.search_worlds, budget_s=a.search_budget_s or None)
+    return SearchTrain(frac=a.search_frac, cfg=cfg, max_objects=a.max_objects)
+
+
+def distill_coef(a, it: int) -> float:
+    """--distill-coef at iteration it (from 1), ramped up over --distill-ramp iterations."""
+    return a.distill_coef * (min(1.0, it / a.distill_ramp) if a.distill_ramp else 1.0)
+
+
+def xi_targets(arr: dict, adv: np.ndarray, ret: np.ndarray, value_mix: float):
+    """Searched rows (arr["searched"] > 0) leave the PPO surrogate: their advantage, already standardized, is set to
+    0 (the move was the search's, not sampled from the network, so the ratio means nothing). With value_mix their
+    value target becomes (1 - mix) x ret + mix x q_root. Returns new (adv, ret); the inputs are not changed."""
+    s = arr["searched"] > 0
+    adv = np.where(s, 0.0, adv).astype(adv.dtype)
+    if value_mix:
+        q = arr["q_root"]
+        mix = s & np.isfinite(q)
+        ret = np.where(mix, (1 - value_mix) * ret + value_mix * np.nan_to_num(q), ret).astype(ret.dtype)
+    return adv, ret
+
+
+def xi_play_stats(results: list) -> dict:
+    """Per iteration, from run_games' per-game "xi": searched decisions, heads, panics, timeouts, the share of
+    searched decisions whose top prior was >= 0.95, ms per searched decision, peak worker RSS."""
+    t = collections.Counter()
+    ms, rss = [], 0.0
+    for r in results:
+        x = r.get("xi")
+        if not x:
+            continue
+        for k in ("heads", "searched", "no_target", "panics", "timed_out", "top95"):
+            t[k] += x[k]
+        ms += x["ms"]
+        rss = max(rss, x.get("rss_mb", 0.0))
+    n = t["searched"]
+    return {"search_heads": t["heads"], "searched": n, "search_no_target": t["no_target"],
+            "search_panics": t["panics"], "search_timeouts": t["timed_out"],
+            "top_prior95_share": round(t["top95"] / n, 4) if n else None,
+            "search_ms_avg": round(float(np.mean(ms)), 1) if ms else None,
+            "search_ms_p95": round(float(np.percentile(ms, 95)), 1) if ms else None, "worker_rss_mb": rss}  # fmt: skip
 
 
 def main():
@@ -341,10 +424,13 @@ def main():
     net = load_net(ROOT / a.init)
     opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=0.0)
     state = {"iter": 0, "history": [], "evals": [], "past": [], "best": None}
+    xi = search_train(a)
+    resumed = False
     if a.resume and (ck / "state.pt").exists():
         s = torch.load(ck / "state.pt", map_location="cpu", weights_only=False)
         resume_into(net, opt, s, lr=a.lr)
         state = s["state"]
+        resumed = True
         print(f"resumed at iteration {state['iter']}", flush=True)
     # On the farm (BOLT_JOB set by farm.py): power-cut-safe checkpoints on S3 (bolt.jobs), resumed first.
     job = None
@@ -362,7 +448,12 @@ def main():
                     if data is not None:
                         (ck / f).write_bytes(data)
             state["past"] = [f for f in state["past"] if (ck / f).exists()]
+            resumed = True
             print(f"resumed from S3 at iteration {state['iter']}", flush=True)
+    if a.init_state and not resumed:  # weights and Adam moments from another run's state.pt, counters from 0
+        s = torch.load(ROOT / a.init_state, map_location="cpu", weights_only=False)
+        resume_into(net, opt, s, lr=a.lr)
+        print(f"started from {a.init_state} (its iteration {s['state']['iter']}), counters reset", flush=True)
     decks = deck_sets()[0]
     game_log = GameLog(ROOT / "results" / f"games_{a.name}.jsonl", decks)
     # The KL leash's reference: --ref, else the one this run had (resume), else --init; loaded on today's pool
@@ -414,6 +505,7 @@ def main():
         t = time.time()
         rng = random.Random(it)
         parts, won, ends = [], {}, {"error": 0, "timeout": 0}
+        all_results = []  # every game's result, for the lookahead stats (--search-frac)
         dropped_error = 0  # decisions of games an engine error ended, dropped before GAE (run_games)
         loops = 0  # games ended by the per-turn move cap (run_games' TURN_MOVES), counted in timeouts too
         for k, (seats, n) in enumerate(league(a.games, past, self_only=a.self_play)):
@@ -428,10 +520,13 @@ def main():
             chunk = max(1, -(-len(jobs) // (4 * a.workers))) if COMMANDER else 20
             smart = (1, 2, a.smart_ms) if a.smart_ms else (1, 2)
             source = {} if net_source is None else {"net_source": net_source}
+            if xi is not None:
+                source["search_train"] = xi
             r = run_parallel(net if net_source is None else None, jobs, workers=a.workers, chunk=chunk, seats=seats,
                              sample=True, seed=it * 100 + k, smart=smart, record=record, opp_net=opp, compact=True,
                              stop=stop, **source)  # fmt: skip
             game_log.write(it, "opp" if "opp" in seats else "self", pairs, jobs, seats, r["results"])
+            all_results += r["results"]
             part = r["arrays"]
             part["adv"], part["ret"] = gae(part, lam=a.lam)  # per matchup: game numbers restart per call
             parts.append(part)
@@ -448,7 +543,14 @@ def main():
                     dropped_error += x.get("dropped_steps", 0)
                 loops += bool(x.get("loop"))
             beat["t"] = time.time()
-        return concat(parts), won, ends, dropped_error, loops, time.time() - t
+        arr = concat(parts)
+        if xi is not None:
+            # concat keeps only the keys every part has: one part without them would drop the targets silently
+            missing = [k for k in ("pi", "searched", "q_root") if k not in arr]
+            if missing:
+                raise RuntimeError(f"iteration {it}: lookahead arrays {missing} missing after concat")
+            won["_xi"] = xi_play_stats(all_results)
+        return arr, won, ends, dropped_error, loops, time.time() - t
 
     # --overlap-update: iteration it + 1's games play (in a thread, its workers on the newest weights `board` has)
     # while iteration it's update runs. A decision's samples carry the version (= iteration) of the weights that
@@ -509,8 +611,13 @@ def main():
             adv = arr["adv"]
             if n > 1:
                 adv = (adv - adv[keep].mean()) / (adv[keep].std() + 1e-6)
+            ret = arr["ret"]
+            xi_stats = won.pop("_xi", None)
+            beta = distill_coef(a, it) if xi is not None else 0.0
+            if xi is not None:  # searched rows: out of the surrogate (after standardization), value target mixed
+                adv, ret = xi_targets(arr, adv, ret, a.value_mix)
             adv = torch.as_tensor(adv)
-            ret = torch.as_tensor(arr["ret"])
+            ret = torch.as_tensor(ret)
             t1 = time.time()
             net.train()
             sums, steps = (
@@ -527,6 +634,8 @@ def main():
                 },
                 0,
             )
+            if xi is not None:
+                sums.update(ce_search=0.0, top1_agree=0.0)
             kinds: dict = {}  # pending kind -> summed [decisions, entropy, normalized entropy, |ratio - 1|]
             stale = {"staleness": 0.0, "staleness_max": 0, "kl_behav": 0.0, "by_stale": {}}  # --overlap-update
             prng = np.random.default_rng(it)
@@ -562,6 +671,7 @@ def main():
                         on_bad=dump_bad,
                         ent_coef=a.ent_coef,
                         **({} if board is None else {"version": it - 1}),
+                        **({} if xi is None else {"distill_coef": beta}),
                     )
                     skipped += st["bad_groups"] + st["bad_grad"]
                     if skipped > 3:
@@ -597,6 +707,10 @@ def main():
                    **{k: round(v / max(1, steps), 4) for k, v in sums.items()},
                    "by_kind": by_kind_row(kinds),
                    "play_s": round(t1 - t0), "update_s": round(time.time() - t1), "time": time.strftime("%H:%M:%S")}  # fmt: skip
+            if xi is not None:  # appended after the usual keys, as --overlap-update's are
+                row.update({"distill_coef": round(beta, 4), "value_mix": a.value_mix,
+                            "searched_share": round(float((arr["searched"][keep] > 0).mean()), 4) if n else 0.0,
+                            **(xi_stats or {})})  # fmt: skip
             if board is not None:  # its own play time (overlapped), not the wait; the rest appended, keys unchanged
                 versions = collections.Counter(arr["version"][keep].tolist())
                 row["play_s"] = round(play_s)

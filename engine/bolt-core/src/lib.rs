@@ -12,19 +12,21 @@ pub mod mana;
 pub mod rng;
 pub mod rollout;
 
+pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
 pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
 pub use card::{Suppression, TriggerDoubler};
+pub use effect::LpTEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,
 };
 pub use effect::{Dungeon, SubsystemEffect};
 pub use effect::{EmblemKind, LookRest, LookTo, Pick, StaticCondition};
-pub use effect::{OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
+pub use effect::{LpEEffect, LpSEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

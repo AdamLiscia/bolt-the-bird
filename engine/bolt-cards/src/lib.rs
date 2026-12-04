@@ -982,7 +982,10 @@ mod tests {
             .chain(scripts::PG_S13_SCRIPTED)
             .chain(scripts::PG_S15_SCRIPTED)
             .chain(scripts::PG_S16_SCRIPTED)
+            .chain(scripts::PG_LP_S_SCRIPTED)
             .chain(scripts::PG_T7_SCRIPTED)
+            .chain(scripts::PG_LP_T_SCRIPTED)
+            .chain(scripts::PG_LP_E_SCRIPTED)
         {
             let i = t
                 .index_of(name)

@@ -31,8 +31,14 @@ pub mod t8;
 // Lane T, round 9: deferred draws (any draw may stop for dredge or Out of the Tombs): game/t9.rs.
 pub mod t9;
 // Lane S, round 15 (Galadriel): game/s15.rs.
+pub mod lp_s;
 pub mod s15;
 pub mod s16;
+// Lane T (Light-Paws, NL 160): Auras put onto the battlefield, heroic, Flickerform: game/lp_t.rs.
+pub mod lp_t;
+// Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
+// spares its own Aura: game/lp_e.rs.
+pub mod lp_e;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -728,6 +734,13 @@ pub enum Event {
     LifeLost {
         player: PlayerId,
         amount: i32,
+    },
+    /// `player` got `amount` poison counters (CR 122.1f) from `source`: infect or toxic damage, a
+    /// poison effect, or proliferate (12-03: the practice log showed no poison at all).
+    PoisonGained {
+        player: PlayerId,
+        amount: i32,
+        source: Option<ObjId>,
     },
     Lost {
         player: PlayerId,
@@ -1984,6 +1997,18 @@ pub enum Decision {
         more: Vec<(PlayerId, u32)>,
         draw_step: bool,
     },
+    /// Retether, Open the Vaults (lane T, game/lp_t.rs): `Pick` the object the Aura card `aura` (in
+    /// its owner's graveyard; the owner decides) enters attached to (CR 303.4f), among what's
+    /// already on the battlefield (creatures only with `creatures_only`); then the rest of `auras`.
+    /// Once all are chosen, `others` and the Auras (`chosen`: aura, host, host zcc) enter together
+    /// under their owners' control.
+    GraveyardAuraEntersAttachedTo {
+        aura: ObjId,
+        auras: Vec<ObjId>,
+        others: Vec<ObjId>,
+        chosen: Vec<(ObjId, ObjId, u32)>,
+        creatures_only: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2757,6 +2782,8 @@ pub struct Game {
     pub s13: s13::S13State,
     /// Lane S's round-16 state (Nezahal, Titans' Nest, conspire, Faerie Artisans): game/s16.rs.
     pub s16: s16::S16State,
+    /// Lane S's Light-Paws state (Surge of Salvation): game/lp_s.rs.
+    pub lps: lp_s::LpSState,
     /// Lane T (poison): toxic granted until end of turn: (creature, its zcc, turn, N) (Skrelv,
     /// Defector Mite; `Game::toxic_of`).
     pub toxic_until_eot: Vec<(ObjId, u32, u32, u8)>,
@@ -2770,6 +2797,10 @@ pub struct Game {
     pub t8: t8::T8State,
     /// Lane T's round-9 state (deferred draws): game/t9.rs.
     pub t9: t9::T9State,
+    /// Lane T's Light-Paws state (Flickerform's exiled cards): game/lp_t.rs.
+    pub lpt: lp_t::LpTState,
+    /// Lane E (Light-Paws): damage redirection and protection that spares Auras: game/lp_e.rs.
+    pub lp_e: lp_e::LpEState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3172,11 +3203,14 @@ impl Game {
             delayed_returns_plus_counter: Vec::new(),
             s13: s13::S13State::default(),
             s16: s16::S16State::default(),
+            lps: lp_s::LpSState::default(),
             toxic_until_eot: Vec::new(),
             not_blocked_by_color_eot: Vec::new(),
             hexproof_color_pending: None,
             t8: t8::T8State::default(),
             t9: t9::T9State::default(),
+            lpt: lp_t::LpTState::default(),
+            lp_e: lp_e::LpEState::default(),
         }
     }
 
@@ -3790,6 +3824,9 @@ impl Game {
         if t.creature && !t.artifact && self.ygra_food(id) {
             t.artifact = true; // Ygra: "Food artifacts in addition to their other types"
         }
+        if t.creature && !t.legendary && self.lps_enchanted_legendary(id) {
+            t.legendary = true; // On Serra's Wings (game/lp_s.rs)
+        }
         if t.creature && !t.legendary && self.ring_bearer_now(id) {
             t.legendary = true; // the Ring: "Your Ring-bearer is legendary"
         }
@@ -4242,6 +4279,10 @@ impl Game {
                             Scope::YourCreatures => mine && creature,
                             Scope::YourCreatureTokens => mine && creature && self.is_token(id),
                             Scope::YourCreaturesWithToxic => mine && creature && self.toxic_of(id) > 0,
+                            // Guardian's Magemark (lane S, game/lp_s.rs)
+                            Scope::YourEnchantedCreatures => {
+                                mine && creature && self.auras_attached_except(id, None) > 0
+                            }
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
@@ -4512,8 +4553,13 @@ impl Game {
                                     .count(),
                             ),
                             Some(Scale::PerAuraAttachedToIt) => Some(self.auras_attached_to_host_of(src)),
+                            // Kor Spiritdancer (lane S, game/lp_s.rs)
+                            Some(Scale::PerAuraAttachedToThis) => Some(self.auras_attached_except(src, None)),
                             Some(Scale::PerYourAuraAttachedToCreature) => {
                                 Some(self.your_auras_on_creatures(so.controller))
+                            }
+                            Some(Scale::PerAuraOrEquipmentAttachedToIt) => {
+                                Some(self.lpt_auras_and_equipment_on_host_of(src))
                             }
                             _ => None,
                         };
@@ -4551,7 +4597,13 @@ impl Game {
 
     /// Colors `id` has protection from.
     pub fn protection(&self, id: ObjId) -> [bool; 5] {
-        let mut p = [false; 5];
+        self.protection_but(id, None)
+    }
+
+    /// Colors `id` has protection from, leaving out the chosen-color Aura grants that don't remove
+    /// `spare` (an Aura or Equipment attached to it; game/lp_e.rs).
+    fn protection_but(&self, id: ObjId, spare: Option<ObjId>) -> [bool; 5] {
+        let mut p = self.lp_e_protection(id, spare);
         let zcc = self.obj(id).zcc;
         for g in self
             .protection_grants
@@ -4572,6 +4624,12 @@ impl Game {
 
     /// Whether `id` has protection from any of `source`'s colors.
     fn protected_from(&self, id: ObjId, source: ObjId) -> bool {
+        self.protected_from_but(id, source, false)
+    }
+
+    /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
+    /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
+    fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
         // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
         if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
             && self.obj(id).zone == Zone::Battlefield
@@ -4621,7 +4679,7 @@ impl Game {
         if self.colors_of(source).iter().all(|c| !c) && self.colorless_protected(id) {
             return true; // Giver of Runes: protection from colorless (CR 105.2c)
         }
-        let p = self.protection(id);
+        let p = self.protection_but(id, spare.then_some(source));
         self.colors_of(source).iter().zip(p).any(|(c, pr)| *c && pr)
     }
 
@@ -5075,7 +5133,7 @@ impl Game {
         let zcc = self.obj(id).zcc;
         let aura = self.battlefield.iter().copied().find(|&a| {
             self.obj(a).attached_to == Some((id, zcc))
-                && self.def_of(a).umbra_armor
+                && (self.def_of(a).umbra_armor || self.lpt_granted_umbra_armor(a, id))
                 && !self.lost_abilities(a)
         });
         let Some(aura) = aura else { return false };
@@ -5349,7 +5407,8 @@ impl Game {
                 || self.obj(c).zcc != zcc
                 || self.obj(c).controller != p
                 || self.lost_abilities(aura)
-                || self.lost_abilities(c)
+                // Heliod's Punishment's granted ability outlasts its own "loses all abilities".
+                || (self.lost_abilities(c) && !self.def_of(aura).zones.enchanted_cant_attack_or_block)
                 || self.activation_stopped(c)
             {
                 continue;
@@ -6371,6 +6430,19 @@ impl Game {
         }
     }
 
+    /// CR 122.1f: `p` gets `n` poison counters from `source`, logged as `Event::PoisonGained`.
+    pub(crate) fn gain_poison(&mut self, p: PlayerId, n: i32, source: Option<ObjId>) {
+        if n <= 0 {
+            return;
+        }
+        self.players[p].poison += n;
+        self.events.push(Event::PoisonGained {
+            player: p,
+            amount: n,
+            source,
+        });
+    }
+
     /// CR 119.3: losing life, with "whenever an opponent loses life" triggers.
     fn lose_life(&mut self, p: PlayerId, n: i32) {
         if self.life_locked(p) {
@@ -6720,7 +6792,8 @@ impl Game {
         self.life_gained_this_turn[p] += n;
         let before = self.triggered.len();
         self.fire(p, When::YouGainLife, None);
-        // Vizkopa Guildmage: "Whenever you gain life this turn, ..." (delayed, CR 603.7).
+        self.lpt_enchanted_controller_gained_life(p); // Sunbond (lane T)
+                                                      // Vizkopa Guildmage: "Whenever you gain life this turn, ..." (delayed, CR 603.7).
         let turn = self.turn;
         for (w, src, k, who, t) in self.delayed_this_turn.clone() {
             if w == When::YouGainLife && who == p && t == turn {
@@ -7991,7 +8064,8 @@ impl Game {
                 self.fire(c, When::NonartifactPermanentYouControlEnters, None);
             }
             self.fill_triggering(before, id);
-            // Amulet of Vigor: whether it entered tapped is checked with the triggers.
+            self.lps_equipment_entered(c, id); // Sigarda's Aid (game/lp_s.rs)
+                                               // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
             self.entered_pending.push((id, zcc));
         }
@@ -9524,6 +9598,9 @@ impl Game {
         {
             return false; // Squirming Emergence
         }
+        if f.commander_unless_sorcery_timing && !self.lps_commander_target_ok(item, x) {
+            return false; // Timely Ward (game/lp_s.rs)
+        }
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
         }
@@ -9830,8 +9907,9 @@ impl Game {
                 || def.keywords.has(Keywords::FLASH)
                 || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
                 || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
-                || self.colorless_or_artifact_flash(p, c);
-            // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || self.colorless_or_artifact_flash(p, c)
+                || self.lps_flash(p, c); // Sigarda's Aid, Timely Ward (game/lp_s.rs)
+                                         // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -14221,6 +14299,7 @@ impl Game {
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
+                && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, opponent(p))
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
@@ -14249,6 +14328,9 @@ impl Game {
 
     /// Whether `blocker` may block `attacker`, ignoring menace (CR 509.1b, 702.9b, 702.17b).
     fn can_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
+        if self.lps_cant_attack_or_block(blocker) {
+            return false; // Heliod's Punishment (game/lp_s.rs)
+        }
         if self.held_from_blocking(blocker) {
             return false; // There and Back Again
         }
@@ -16897,6 +16979,7 @@ impl Game {
             }
         }
         self.ward_check(&item);
+        self.lpt_heroic(&item); // Hero of Iroas (lane T)
         self.crime_check(&item);
         let instant_or_sorcery = self.types_of(card).instant || self.types_of(card).sorcery;
         let casts_this = self
@@ -19979,6 +20062,13 @@ impl Game {
             Decision::ExiledAuraEntersAttachedTo { aura, .. } => {
                 self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
             }
+            Decision::GraveyardAuraEntersAttachedTo {
+                aura, creatures_only, ..
+            } => self
+                .lpt_aura_hosts(*aura, *creatures_only)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
         }
     }
 
@@ -22630,20 +22720,21 @@ impl Game {
                 let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
-                        let pl = &mut self.players[q];
-                        if pl.poison > 0 {
-                            pl.poison += m;
+                        let src = self.resolving.as_ref().map(|r| r.item.source);
+                        if self.players[q].poison > 0 {
+                            self.gain_poison(q, m, src);
                         }
+                        let pl = &mut self.players[q];
                         if pl.energy > 0 {
                             pl.energy += m.max(0) as u32;
                         }
                         if q == p && (self.players[q].poison > 0 || self.players[q].energy > 0) {
                             // Lae'zel (lane S16): one more of each kind on yourself.
                             let more = self.s16_laezels(p);
-                            let pl = &mut self.players[q];
-                            if pl.poison > 0 {
-                                pl.poison += more;
+                            if self.players[q].poison > 0 {
+                                self.gain_poison(q, more, src);
                             }
+                            let pl = &mut self.players[q];
                             if pl.energy > 0 {
                                 pl.energy += more.max(0) as u32;
                             }
@@ -22689,6 +22780,19 @@ impl Game {
             ) => {
                 chosen.push((aura, x, self.obj(x).zcc));
                 self.exiled_permanents_enter(p, auras, others, chosen);
+            }
+            (
+                Decision::GraveyardAuraEntersAttachedTo {
+                    aura,
+                    auras,
+                    others,
+                    mut chosen,
+                    creatures_only,
+                },
+                Action::Pick(x),
+            ) => {
+                chosen.push((aura, x, self.obj(x).zcc));
+                self.lpt_graveyard_permanents_enter(auras, others, chosen, creatures_only);
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
@@ -25674,7 +25778,7 @@ impl Game {
             Effect::PoisonAmountToOpponent => {
                 let q = opponent(item.controller);
                 let n = self.vorinclex_scale(item.controller, item.amount.max(0)); // lane T
-                self.players[q].poison += n;
+                self.gain_poison(q, n, Some(item.source));
                 self.counters_placed(item.controller, n);
             }
             Effect::SneakAttack => {
@@ -27765,7 +27869,7 @@ impl Game {
             Effect::PoisonCounters { who, n } => {
                 let n = self.vorinclex_scale(item.controller, n); // lane T: Vorinclex
                 for q in self.players_for(item, legal, who) {
-                    self.players[q].poison += n;
+                    self.gain_poison(q, n, Some(item.source));
                     self.counters_placed(item.controller, n);
                 }
             }
@@ -31718,6 +31822,9 @@ impl Game {
             Effect::LaneT8(e) => self.t8_effect(item, legal, e),
             Effect::LaneS15(e) => self.s15_effect(item, legal, e),
             Effect::LaneS16(e) => self.s16_effect(item, legal, e),
+            Effect::LaneLpS(e) => self.lps_effect(item, legal, e),
+            Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
+            Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -32041,8 +32148,8 @@ impl Game {
             }
             Effect::TargetPlayerPoisonUpTo { slot, n } => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    let pl = &mut self.players[q];
-                    pl.poison = pl.poison.max(n);
+                    let more = n - self.players[q].poison;
+                    self.gain_poison(q, more, Some(item.source));
                 }
             }
             Effect::LoseAllAbilities(slot) => {
@@ -35281,7 +35388,8 @@ impl Game {
                     }
                 }
                 self.delayed_end_step_exiled_due(a); // Dragonhawk (game/zones.rs)
-                                                     // CR 513.1: "at the beginning of the end step" triggers.
+                self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
+                                                // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
                     a,
@@ -35619,7 +35727,7 @@ impl Game {
         let defender = opponent(self.active);
         let mut assigned: Vec<(ObjId, Target, i32)> = Vec::new();
         for &a in &combat.attackers {
-            let power = self.power(a);
+            let power = self.combat_damage_amount(a); // power, or toughness (Solid Footing)
             let (az, turn) = (self.obj(a).zcc, self.turn);
             if self.no_combat_damage_from.contains(&(a, az, turn)) {
                 continue; // Master of Cruelties: "assigns no combat damage this combat"
@@ -35669,7 +35777,7 @@ impl Game {
             }
         }
         for &(b, a) in &combat.blocks {
-            let power = self.power(b);
+            let power = self.combat_damage_amount(b); // power, or toughness (Solid Footing)
             if power > 0
                 && self.obj(b).zone == Zone::Battlefield
                 && self.obj(a).zone == Zone::Battlefield
@@ -35682,6 +35790,13 @@ impl Game {
         let events_before = self.events.len();
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
+            // Redirected here too, so damage redirected away from a player isn't combat damage to
+            // that player (commander damage, "deals combat damage to a player"; game/lp_e.rs).
+            let target = if amount > 0 {
+                self.lp_e_redirect(target)
+            } else {
+                target
+            };
             let before = match target {
                 Target::Player(d) => self.players[d].life,
                 Target::Object(_) => 0,
@@ -36136,6 +36251,13 @@ impl Game {
     }
 
     fn deal_damage(&mut self, source: ObjId, target: Target, amount: i32) {
+        // "Is dealt to [a creature] instead" (Pariah, Saving Grace; game/lp_e.rs): first, so
+        // prevention and the rest apply to the new recipient.
+        let target = if amount > 0 {
+            self.lp_e_redirect(target)
+        } else {
+            target
+        };
         // A shield counter: even unpreventable damage is replaced (CR 122.1c).
         if let (true, Target::Object(id)) = (amount > 0, target) {
             if self.use_shield_counter(id) {
@@ -36179,6 +36301,9 @@ impl Game {
                     .contains(&(source, self.obj(source).zcc))
             {
                 return; // Maze of Ith
+            }
+            if self.lps_prevents_damage(source, target) {
+                return; // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
             }
             if let Some((turn, sub)) = self.combat_damage_prevented_except {
                 if self.in_combat_damage && turn == self.turn && !self.has_subtype(source, sub) {
@@ -36323,7 +36448,7 @@ impl Game {
             if toxic > 0 && amount > 0 && self.in_combat_damage {
                 let by = self.obj(source).controller;
                 let toxic = self.vorinclex_scale(by, toxic); // lane T: Vorinclex
-                self.players[p].poison += toxic;
+                self.gain_poison(p, toxic, Some(source));
                 self.counters_placed(by, toxic);
             }
         }
@@ -36333,7 +36458,7 @@ impl Game {
             Target::Player(p) if infect => {
                 let by = self.obj(source).controller;
                 let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
-                self.players[p].poison += amount; // CR 702.90b: poison counters, not life loss
+                self.gain_poison(p, amount, Some(source)); // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
@@ -36675,6 +36800,7 @@ impl Game {
             }
             // CR 704.5m-n: an Aura attached to nothing legal goes to the graveyard; an Equipment
             // becomes unattached.
+            self.lp_e_note_spared(); // Benevolent Blessing (game/lp_e.rs)
             for &id in &self.battlefield.clone() {
                 if let Some((t, z)) = self.obj(id).attached_to {
                     let o = self.obj(t);
@@ -36695,6 +36821,9 @@ impl Game {
                         _ => ty.creature,
                     };
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
+                    // CR 702.16d: protection from it removes it, except where a chosen-color
+                    // protection Aura says its effect doesn't (game/lp_e.rs).
+                    let ok = ok && !self.protected_from_but(t, id, true);
                     if !ok {
                         if self.def_of(id).aura || self.def_of(id).reanimating_aura {
                             dies.push(id);

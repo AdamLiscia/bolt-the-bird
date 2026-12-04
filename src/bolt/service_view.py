@@ -98,6 +98,24 @@ BACKS = {c["name"]: c["back"]["name"] for c in _ROWS if c.get("back")}  # double
 BATTLES = {c["name"] for c in _ROWS if c.get("type_line", "").startswith("Battle")}  # attackable like a planeswalker
 
 
+def mode_text(card_name: str, m: int) -> str | None:
+    """The rules text of a modal spell's mode `m` (0-based): its m-th "•" line, for a plain "Choose one —"
+    card, so a player can tell "Exile all creatures" from the other modes. None where the engine's modes
+    may not follow the bullets (choose two or more, entwine, escalate, spree, split and double-faced cards)."""
+    text = ORACLE.get(card_name, "")
+    if " // " in card_name or "Choose one —" not in text:
+        return None
+    if any(w in text for w in ("Entwine", "Escalate", "Spree", "choose both", "choose one or more")):
+        return None
+    after = text.split("Choose one —", 1)[1].split("\n")
+    bullets = []
+    for line in after[1:] if after and not after[0].strip() else after:
+        if not line.startswith("•"):
+            break
+        bullets.append(line.lstrip("• ").strip())
+    return bullets[m] if 0 <= m < len(bullets) else None
+
+
 def back_image(card_name: str) -> str:
     """Scryfall's image of a double-faced card's back face (the by-name image link with face=back)."""
     import urllib.parse
@@ -311,6 +329,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"AttachAura": "Attach"}.get(d)
         verb = verb or {"AuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"ExiledAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
+        verb = verb or {"GraveyardAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"DiscardThenIfInstantOrSorcery": "Discard"}.get(d)
         verb = verb or {"CreatureFromHandAttackingMaxMv": "Put onto the battlefield attacking:"}.get(d)
         verb = verb or {"PermanentFromHandMaxMv": "Put onto the battlefield:"}.get(d)
@@ -506,7 +525,12 @@ def actions(obs: dict, me: int) -> list[dict]:
                     "SplitPiles",
                 ):
                     objects, names = [oid], [subject]
+        mode = mode_text(names[0], nums[0] if nums else 0) if kind == "CastModal" and names else None
+        if mode:
+            label = f"Cast {names[0]}: {mode}"
         act = {"index": k, "kind": kind, "label": label, "objects": objects, "cards": names}
+        if mode:
+            act["mode_text"] = mode
         if kind == "TargetPlayer":
             act["player"] = a
         elif kind == "TapForMana":

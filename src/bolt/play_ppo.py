@@ -69,7 +69,7 @@ def behaviour_stats(lp_now: torch.Tensor, lp_behaviour: torch.Tensor) -> dict:
 
 
 def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coef=0.5, max_grad=1.0,
-             ret=None, on_bad=None, ent_coef=0.0, version=None) -> dict:  # fmt: skip
+             ret=None, on_bad=None, ent_coef=0.0, version=None, distill_coef=0.0) -> dict:  # fmt: skip
     """One gradient step on the decisions at idx (advantages `adv`, aligned with idx). The value head
     regresses to `ret` (aligned with idx) when given, otherwise to the game result.
 
@@ -82,8 +82,19 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
 
     A group whose loss isn't finite is left out of the step (on_bad(rows, x, parts) is called with it, to dump
     it) and counted in stats["bad_groups"]; a non-finite gradient skips the whole step (stats["bad_grad"]).
-    2026-11-27: one non-finite group in iteration 30 ended cmd_play_1."""
+    2026-11-27: one non-finite group in iteration 30 ended cmd_play_1.
+
+    Training with lookahead (arr has "pi" and "searched", train_ppo_play --search-frac): the stats also carry
+    "ce_search" (cross-entropy of the network's policy against the search's visit shares, averaged over this step's
+    rows with a target, searched == 1), "top1_agree" (share of them whose network argmax is the move the search
+    played) and "searched_rows"; with distill_coef > 0, distill_coef x ce_search is added to the loss. The PPO
+    surrogate of searched rows is masked by the caller (advantage 0, after standardization). Without "pi" in arr
+    nothing changes."""
     n = len(idx)
+    xi = "pi" in arr and "searched" in arr
+    if xi:
+        n_target = int((arr["searched"][idx] == 1).sum())
+        stats_xi = {"ce_search": 0.0, "top1_agree": 0.0, "searched_rows": n_target}
     pos = {int(i): k for k, i in enumerate(idx)}
     total = 0.0
     bad_groups = 0
@@ -125,6 +136,20 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
             lsm = torch.log_softmax(logits, -1)
             ent_bonus = -(lsm.exp() * torch.where(lsm.isfinite(), lsm, torch.zeros_like(lsm))).sum(-1).mean()
             pl = pl - ent_coef * ent_bonus
+        if xi and n_target:
+            ce, agree, k = distill_terms(logits, action, arr, g)
+            if k:
+                if distill_coef:
+                    if not torch.isfinite(ce):
+                        bad_groups += 1
+                        if on_bad is not None:
+                            on_bad(g, x, {"ce_search": float(ce), "logits": logits.detach()})
+                        continue
+                    # weighted so the step adds distill_coef x (the mean CE over its target rows): w x this term
+                    # summed over the groups
+                    pl = pl + distill_coef * ce * k / (n_target * w)
+                stats_xi["ce_search"] += float(ce.detach()) * k / n_target
+                stats_xi["top1_agree"] += agree / n_target
         total = total + w * (pl + value_coef * vl)
         stats["clipped"] += w * st["clipped"]
         stats["kl"] += w * st["kl"]
@@ -160,6 +185,8 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
                     e[1] += d_
         stats["value_mse"] += w * vl.item()
     stats["bad_groups"], stats["bad_grad"] = bad_groups, 0
+    if xi:
+        stats.update(stats_xi)
     stats["by_kind"] = by_kind
     if stale:
         stats["by_stale"] = by_stale
@@ -177,6 +204,26 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
     opt.step()
     stats["loss"] = float(total.detach())
     return stats
+
+
+def distill_terms(logits, action, arr, g):
+    """For the rows at g (one group, `logits` its network output, -inf on padded moves): the mean cross-entropy
+    H(pi, softmax(logits)) over the rows with a search target (searched == 1; pi renormalized after its float16
+    storage), how many of them have the network's argmax at the move played (the search's pick), and how many
+    there are. (tensor 0 and 0, 0 with none.)"""
+    g = np.asarray(g)
+    rows = np.flatnonzero(arr["searched"][g] == 1)
+    if not len(rows):
+        return logits.sum() * 0.0, 0, 0
+    lsm = torch.log_softmax(logits[rows], -1)
+    target = torch.zeros_like(lsm)
+    ao = arr["act_off"]
+    for r, i in enumerate(g[rows]):
+        p = arr["pi"][ao[i] : ao[i + 1]].astype(np.float32)
+        target[r, : len(p)] = torch.as_tensor(p / p.sum())
+    ce = -torch.where(target > 0, target * lsm, torch.zeros_like(lsm)).sum(-1)
+    agree = int((lsm.detach().argmax(-1) == action[rows]).sum())
+    return ce.mean(), agree, len(rows)
 
 
 class WeightBoard:

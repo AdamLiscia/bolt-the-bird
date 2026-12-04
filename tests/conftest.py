@@ -63,3 +63,9 @@ class ValueJudge:
 
     def win_rate(self, deck: torch.Tensor) -> torch.Tensor:
         return torch.sigmoid(deck @ self.values / 40)
+
+
+@pytest.fixture(autouse=True)
+def _game_archive_in_tmp(tmp_path, monkeypatch):
+    """A test's service writes its game archive (bolt.service) under its own tmp dir, never the checkout's logs/."""
+    monkeypatch.setenv("BOLT_GAME_ARCHIVE", str(tmp_path / "game_archive.jsonl"))

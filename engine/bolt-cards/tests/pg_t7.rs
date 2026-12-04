@@ -1402,3 +1402,69 @@ fn ukkima_is_unblockable_and_hits_and_drains_by_its_power_when_it_leaves() {
     assert_eq!(g.players[1].life, 38);
     assert_eq!(g.players[0].life, 42);
 }
+
+/// 12-03 (practice game g_30e15a46c0bb): poison never showed in the game log. Every poison counter
+/// is now an `Event::PoisonGained`; infect combat damage to a player is poison and no life loss,
+/// toxic combat damage is both.
+#[test]
+fn infect_combat_damage_is_poison_only_and_toxic_is_life_loss_and_poison_both_logged() {
+    use bolt_core::Event;
+    // finish_combat, keeping the events `act` returns.
+    let combat = |g: &mut Game, answers: &[Action]| -> Vec<Event> {
+        let mut answers = answers.iter();
+        let mut ev = Vec::new();
+        while g.step != Step::Main2 {
+            let a = match g.pending {
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => *answers.next().expect("an answer"),
+            };
+            ev.extend(act(g, a));
+        }
+        ev
+    };
+    let poison_events = |ev: &[Event]| -> Vec<(usize, i32, Option<ObjId>)> {
+        ev.iter()
+            .filter_map(|e| match *e {
+                Event::PoisonGained {
+                    player,
+                    amount,
+                    source,
+                } => Some((player, amount, source)),
+                _ => None,
+            })
+            .collect()
+    };
+    let lost = |ev: &[Event]| -> i32 {
+        ev.iter()
+            .map(|e| match *e {
+                Event::LifeLost { player: 1, amount } => amount,
+                _ => 0,
+            })
+            .sum()
+    };
+    // Infect: 1 poison, no life lost, no LifeLost event.
+    let mut g = table();
+    let agent = put(&mut g, 0, "Blighted Agent");
+    attack_on(&mut g, 5, 0, &[agent]);
+    let ev = combat(&mut g, &[]);
+    assert_eq!((g.players[1].life, g.players[1].poison), (40, 1), "CR 702.90b");
+    assert_eq!(lost(&ev), 0);
+    assert_eq!(poison_events(&ev), vec![(1, 1, Some(agent))]);
+    // Toxic 1 on a 1-power creature: 1 life lost and 1 poison, both logged.
+    let mut g = table();
+    let priest = put(&mut g, 0, "Venerated Rotpriest");
+    attack_on(&mut g, 5, 0, &[priest]);
+    let ev = combat(&mut g, &[]);
+    assert_eq!((g.players[1].life, g.players[1].poison), (39, 1), "CR 702.164c");
+    assert_eq!(lost(&ev), 1);
+    assert_eq!(poison_events(&ev), vec![(1, 1, Some(priest))]);
+    // Proliferate is logged too: toxic 1, then one more from Bloated Contaminator's trigger.
+    let mut g = table();
+    let c = put(&mut g, 0, "Bloated Contaminator");
+    attack_on(&mut g, 5, 0, &[c]);
+    let ev = combat(&mut g, &PROLIFERATE_OPPONENT);
+    let got = poison_events(&ev);
+    assert_eq!(got.iter().map(|x| x.1).sum::<i32>(), g.players[1].poison);
+    assert_eq!(got.len(), 2, "{got:?}");
+}
