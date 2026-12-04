@@ -25,14 +25,14 @@ from bolt.cmd_decks import format_line  # noqa: E402
 HAND = Path.home() / "bolt-handoff"
 SOURCES = [("playgroup_all.json", 31), ("lowgame_all.json", None)]
 # Decks past a source's cap that are in anyway, by deck_id: Adam's Chulane (2026-11-30, his pick once Prime Speaker
-# Zegana and Progenitor Mimic were done; Kynaios and Tiro, deck 84, stays parked).
+# Zegana and Progenitor Mimic were done).
 # DonSpider's Mimeoplasm (49) and Galadriel (470) (2026-12-02, Adam, each with demo swaps) are in too.
 # 2026-12-04 (Adam, with the Light-Paws engine ff43113): Spr3adsh33t's Light-Paws (160), RuricMo's Saskia (18) and
-# Selvala (378).
-EXTRA = {"playgroup_all.json": (91, 49, 470, 160, 18, 378)}
+# Selvala (378). Then Grande's Kokusho (12, 2026-12-04, Adam).
+EXTRA = {"playgroup_all.json": (91, 49, 470, 160, 18, 378, 12)}
 # Decks written after every source's decks, so the lines already in the file keep their places (a line's place is
 # its deck key in the game logs): decks added once training on the file has started, in the order added.
-AT_END = (49, 470, 160, 18, 378)
+AT_END = (49, 470, 160, 18, 378, 12)
 # A line's label where the default ("Owner: commander up to its first comma") isn't the one the exporters key on.
 LABELS = {18: "RuricMo: Saskia"}
 
