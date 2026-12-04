@@ -353,6 +353,9 @@ def parser() -> argparse.ArgumentParser:
         "fires: a castable counter or interaction with an opponent's spell or ability on the stack, a "
         "castable or activatable piece of the deck's own combo, or an opponent's combo piece on the stack",
     )
+    xi.add_argument("--search-force-per-turn", type=int, default=0,
+                    help="with --search-force: at most this many forced searches per seat per turn, on that turn's "
+                         "first trigger moments (0 = every trigger)")  # fmt: skip
     xi.add_argument("--search-skip-prior", type=float, default=None,
                     help="don't search a sampled decision whose top prior is at least this (e.g. 0.95): it plays as a "
                          "plain PPO row (default: search every sampled decision)")  # fmt: skip
@@ -377,7 +380,8 @@ def search_train(a):
 
     cfg = SearchConfig(sims=a.search_sims, worlds=a.search_worlds, budget_s=a.search_budget_s or None,
                        skip_prior=a.search_skip_prior)  # fmt: skip
-    return SearchTrain(frac=a.search_frac, cfg=cfg, max_objects=a.max_objects, force=a.search_force)
+    return SearchTrain(frac=a.search_frac, cfg=cfg, max_objects=a.max_objects, force=a.search_force,
+                       force_per_turn=a.search_force_per_turn)  # fmt: skip
 
 
 def distill_coef(a, it: int) -> float:
@@ -418,6 +422,7 @@ def xi_play_stats(results: list) -> dict:
             "skipped_prior",
             "forced",
             "forced_extra",
+            "forced_capped",
         ):
             t[k] += x.get(k, 0)
         for k, v in x.get("fired", {}).items():
@@ -435,7 +440,7 @@ def xi_play_stats(results: list) -> dict:
             "search_ms_p95": round(float(np.percentile(ms, 95)), 1) if ms else None, "worker_rss_mb": rss,
             # --search-force: how often each trigger held, searches it forced, those that ran only because of it
             # (the coin said no or skip_prior would have skipped), and their seconds
-            "forced": t["forced"], "forced_extra": t["forced_extra"],
+            "forced": t["forced"], "forced_extra": t["forced_extra"], "forced_capped": t["forced_capped"],
             "forced_s": round(sum(fms) / 1000, 1), "forced_ms_avg": round(float(np.mean(fms)), 1) if fms else None,
             **{k: v for k, v in t.items() if k.startswith("fired_")}}  # fmt: skip
 

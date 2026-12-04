@@ -270,7 +270,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
 
         xi_rng = _random.Random(seed * 7_919 + 17)
         xi = [{"heads": 0, "searched": 0, "no_target": 0, "panics": 0, "timed_out": 0, "top95": 0, "skipped_prior": 0, "ms": [],
-               "forced": 0, "forced_extra": 0, "forced_ms": [], "fired": {k: 0 for k in _combo.TRIGGERS}}
+               "forced": 0, "forced_extra": 0, "forced_ms": [], "fired": {k: 0 for k in _combo.TRIGGERS},
+               "forced_capped": 0, "force_turns": {}}
               for _ in jobs]  # fmt: skip
     record = {i for i, s in enumerate(seats) if s == "net"} if record is None else set(record)
     commander = PLAY_FORMAT == "commander"
@@ -410,7 +411,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                                 (
                                     heads := xi_rng.random() < search_train.frac
                                 )  # always drawn: the same stream as before
-                                | bool(forced := _forced(search_train, obs, who, jobs[gi], xi[gi]))
+                                | bool(forced := _forced_now(search_train, obs, who, jobs[gi], xi[gi], g.turn))
                             )
                         ):
                             step = _search_step(
@@ -510,7 +511,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
         if "search_ms" in track[gi]:
             r["search_ms"] = track[gi]["search_ms"]
         if xi_rng is not None:
-            r["xi"] = {**xi[gi], "rss_mb": _rss_mb()}
+            r["xi"] = {**{k: v for k, v in xi[gi].items() if k != "force_turns"}, "rss_mb": _rss_mb()}
         r["summary"] = end_summary(games[gi], r, track[gi], max_moves, max_turns)
         if r["summary"]["end_reason"] in ("loop", "move_cap", "turn_cap"):  # loops name themselves
             r["summary"]["last_actions"] = [list(x) for x in last[gi]]
@@ -543,6 +544,9 @@ class SearchTrain:
     max_objects: int = 256
     min_sims: float = 0.5
     force: bool = False  # --search-force: bolt.combo_triggers moments always search, skip_prior bypassed
+    # --search-force-per-turn: at most this many forced searches per seat per turn, the turn's first trigger
+    # moments (0 = every trigger). Adam 2026-12-04: once per turn on the Mac pilot.
+    force_per_turn: int = 0
 
 
 def _forced(st: SearchTrain, obs: dict, who: int, job, tally: dict) -> list:
@@ -553,6 +557,23 @@ def _forced(st: SearchTrain, obs: dict, who: int, job, tally: dict) -> list:
     out = _combo.fired(obs, who, own, opp)
     for k in out:
         tally["fired"][k] += 1
+    return out
+
+
+def _forced_now(st: SearchTrain, obs: dict, who: int, job, tally: dict, turn: int) -> list:
+    """_forced, within st.force_per_turn: once `who` has had that many forced searches this turn, its later trigger
+    moments that turn play as ordinary decisions (counted in tally["forced_capped"]; "fired" still counts them all)."""
+    out = _forced(st, obs, who, job, tally)
+    if not out or not st.force_per_turn:
+        return out
+    used = tally.setdefault("force_turns", {})
+    t, n = used.get(who, (None, 0))
+    if t != turn:
+        t, n = turn, 0
+    if n >= st.force_per_turn:
+        tally["forced_capped"] = tally.get("forced_capped", 0) + 1
+        return []
+    used[who] = (t, n + 1)
     return out
 
 

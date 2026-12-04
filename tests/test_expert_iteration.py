@@ -407,3 +407,18 @@ def test_search_force_is_off_by_default_and_counts_its_triggers():
     from bolt.play_runner import SearchTrain
 
     assert SearchTrain(frac=0.2, cfg=None).force is False
+
+
+def test_search_force_per_turn_caps_forced_searches_per_seat_per_turn(monkeypatch):
+    from bolt import play_runner as pr
+
+    monkeypatch.setattr(pr, "_forced", lambda st, obs, who, job, tally: ["counter"])
+    st = pr.SearchTrain(frac=0.2, cfg=None, force=True, force_per_turn=1)
+    tally = {}
+    assert pr._forced_now(st, {}, 0, None, tally, 5) == ["counter"]  # seat 0's first trigger on turn 5
+    assert pr._forced_now(st, {}, 0, None, tally, 5) == []  # its second that turn plays from the net
+    assert pr._forced_now(st, {}, 1, None, tally, 5) == ["counter"]  # the other seat has its own
+    assert pr._forced_now(st, {}, 0, None, tally, 6) == ["counter"]  # a new turn
+    assert tally["forced_capped"] == 1
+    uncapped = pr.SearchTrain(frac=0.2, cfg=None, force=True)
+    assert [pr._forced_now(uncapped, {}, 0, None, {}, 5) for _ in range(3)] == [["counter"]] * 3
