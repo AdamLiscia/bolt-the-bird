@@ -367,33 +367,40 @@ def test_h2h_of_a_network_against_itself_is_exactly_even():
     assert s["score"] == 0.5 and s["se"] == 0.0
 
 
-def test_combo_triggers_fire_on_counters_own_combo_pieces_and_opponent_combo_spells():
-    """--search-force (12-03): the moments that always search."""
+def test_combo_triggers_fire_on_counters_completing_combo_pieces_and_opponent_combo_spells():
+    """--search-force (12-03/04): the moments that always search."""
     be = pytest.importorskip("bolt_engine")
     from bolt import combo_triggers as ct
 
     names = be.card_names("CMD")
     kaalia, master = names.index("Kaalia of the Vast"), names.index("Master of Cruelties")
     fow, bears = names.index("Force of Will"), names.index("Grizzly Bears")
-    own = ct.deck_pieces(([kaalia], [master, bears]))
-    assert {kaalia, master} <= own and bears not in own, "Kaalia + Master of Cruelties is a combo of that deck"
-    assert ct.deck_pieces(([kaalia], [bears])) == frozenset(), "one piece alone is no combo"
+    deck = ([kaalia], [master, bears])
+    own = ct.deck_combos(deck)
+    assert frozenset({kaalia, master}) in own and bears not in ct.deck_pieces(deck)
+    assert ct.deck_combos(([kaalia], [bears])) == (), "one piece alone is no combo"
 
-    def obs(stack=(), field=(), acts=()):
-        return {"battlefield": [{"id": i} for i in field], "stack": list(stack),
+    def obs(stack=(), field=(), acts=(), command=()):
+        return {"battlefield": [{"id": i, "card": c, "controller": p} for i, c, p in field], "stack": list(stack),
+                "players": [{"hand": [], "command": [(950, c, 0) for c in command]}, {"hand": None, "command": []}],
                 "legal_actions": [("PassPriority", -1, -1, -1)] + [(k, 0, 0, -1) for k, _ in acts],
                 "legal_cards": [(-1, -1, -1)] + [(c, -1, -1) for _, c in acts]}  # fmt: skip
 
+    none = ()
     # an opponent's spell on the stack and a castable Force of Will: "counter"
-    assert ct.fired(obs(stack=[(50, bears, 1)], acts=[("Cast", fow)]), 0, frozenset(), frozenset()) == ["counter"]
+    assert ct.fired(obs(stack=[(50, bears, 1)], acts=[("Cast", fow)]), 0, none, none) == ["counter"]
     # Force of Will with nothing of theirs on the stack: nothing; our own spell on the stack: nothing
-    assert ct.fired(obs(acts=[("Cast", fow)]), 0, frozenset(), frozenset()) == []
-    assert ct.fired(obs(stack=[(50, bears, 0)], acts=[("Cast", fow)]), 0, frozenset(), frozenset()) == []
-    # casting a piece of our own combo: "own_combo"
-    assert ct.fired(obs(acts=[("Cast", master)]), 0, own, frozenset()) == ["own_combo"]
-    # their combo piece as a spell on the stack: "opp_combo"; its ability (source on the battlefield) isn't a spell
-    assert ct.fired(obs(stack=[(60, master, 1)]), 0, frozenset(), own) == ["opp_combo"]
-    assert ct.fired(obs(stack=[(60, master, 1)], field=[60]), 0, frozenset(), own) == []
+    assert ct.fired(obs(acts=[("Cast", fow)]), 0, none, none) == []
+    assert ct.fired(obs(stack=[(50, bears, 0)], acts=[("Cast", fow)]), 0, none, none) == []
+    # casting Master of Cruelties with Kaalia in the command zone completes the combo; without Kaalia it doesn't
+    assert ct.fired(obs(acts=[("Cast", master)], command=[kaalia]), 0, own, none) == ["own_combo"]
+    assert ct.fired(obs(acts=[("Cast", master)]), 0, own, none) == []
+    # their Master on the stack with their Kaalia on the battlefield: "opp_combo"; an ability (its source on the
+    # battlefield) isn't a spell; without their Kaalia, nothing
+    theirs = [(70, kaalia, 1)]
+    assert ct.fired(obs(stack=[(60, master, 1)], field=theirs), 0, none, own) == ["opp_combo"]
+    assert ct.fired(obs(stack=[(60, master, 1)], field=theirs + [(60, master, 1)]), 0, none, own) == []
+    assert ct.fired(obs(stack=[(60, master, 1)]), 0, none, own) == []
 
 
 def test_search_force_is_off_by_default_and_counts_its_triggers():

@@ -3,8 +3,12 @@ sure-looking network is most likely wrong, so --search-skip-prior and the --sear
 
 - "counter": an opponent's spell or ability is on the stack and the player to act can cast a counterspell or
   an instant-speed interaction card (oracle "counter target", or an instant / flash card that targets);
-- "own_combo": the player can cast or activate a piece of one of its own deck's combos;
-- "opp_combo": an opponent's spell on the stack is a piece of one of the opponent's deck's combos.
+- "own_combo": the player can cast or activate a piece of one of its own deck's combos whose every other piece is
+  already in its hand, on its battlefield or in its command zone (the move that completes it);
+- "opp_combo": an opponent's spell on the stack is a piece of one of their deck's combos whose every other piece
+  they have on the battlefield or in the command zone.
+12-04: own_combo fired on any castable piece at first (a commander that is a piece fires all game): 6,300 of
+6,625 forced searches in one iteration and 4% timeouts; now completing moves only.
 
 Combos: handoff/cmd/combos.json (Commander Spellbook's complete combos in the playgroup decks); a deck's own are
 those whose every piece is in it (commanders included). Stack entries are (id, card, controller); an ability's id is
@@ -49,27 +53,37 @@ def _data():
 
 
 @lru_cache(maxsize=4096)
-def _pieces(deck: tuple) -> frozenset:
+def _combos(deck: tuple) -> tuple:
     combos, _ = _data()
     have = set(deck)
-    return frozenset(i for c in combos if c <= have for i in c)
+    return tuple(c for c in combos if c <= have)
+
+
+def deck_combos(deck) -> tuple:
+    """`deck`'s own combos, each a frozenset of card numbers (a Commander deck: (commanders, cards))."""
+    if len(deck) == 2 and isinstance(deck[0], list):
+        return _combos(tuple(sorted(set(deck[0]) | set(deck[1]))))
+    return _combos(tuple(sorted(set(deck))))
 
 
 def deck_pieces(deck) -> frozenset:
-    """The card numbers that are pieces of `deck`'s own combos (a Commander deck: (commanders, cards))."""
-    cards = (
-        tuple(sorted(set(deck[0]) | set(deck[1])))
-        if len(deck) == 2 and isinstance(deck[0], list)
-        else tuple(sorted(set(deck)))
-    )
-    return _pieces(cards)
+    """The card numbers that are pieces of `deck`'s own combos."""
+    return frozenset(i for c in deck_combos(deck) for i in c)
 
 
-def fired(obs: dict, me: int, own: frozenset, opp: frozenset) -> list[str]:
-    """Which triggers hold for `me` (to act) at `obs` (its observation)."""
+def _completes(combos: tuple, card, have: set) -> bool:
+    return any(card in c and c - {card} <= have for c in combos)
+
+
+def fired(obs: dict, me: int, own: tuple, opp: tuple) -> list[str]:
+    """Which triggers hold for `me` (to act) at `obs` (its observation); `own` and `opp` are deck_combos."""
     _, inter = _data()
     on_field = {x["id"] for x in obs["battlefield"]}
     theirs = [t for t in obs["stack"] if t[2] != me]
+    pl = obs["players"]
+    mine = {t[1] for t in pl[me]["hand"] or []} | {t[1] for t in pl[me]["command"]}
+    mine |= {x["card"] for x in obs["battlefield"] if x["controller"] == me}
+    them = {x["card"] for x in obs["battlefield"] if x["controller"] != me} | {t[1] for t in pl[1 - me]["command"]}
     acts = [
         (a[0], next((c for c in cs if c >= 0), None))
         for a, cs in zip(obs["legal_actions"], obs["legal_cards"], strict=True)
@@ -77,8 +91,8 @@ def fired(obs: dict, me: int, own: frozenset, opp: frozenset) -> list[str]:
     out = []
     if theirs and any(k.startswith(CAST_OR_ACTIVATE) and c in inter for k, c in acts):
         out.append("counter")
-    if own and any(k.startswith(CAST_OR_ACTIVATE) and c in own for k, c in acts):
+    if own and any(k.startswith(CAST_OR_ACTIVATE) and _completes(own, c, mine) for k, c in acts):
         out.append("own_combo")
-    if opp and any(t[0] not in on_field and t[1] in opp for t in theirs):
+    if opp and any(t[0] not in on_field and _completes(opp, t[1], them) for t in theirs):
         out.append("opp_combo")
     return out

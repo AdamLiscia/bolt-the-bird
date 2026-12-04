@@ -549,7 +549,7 @@ def _forced(st: SearchTrain, obs: dict, who: int, job, tally: dict) -> list:
     """The bolt.combo_triggers that hold for `who` (Commander decks only; [] when --search-force is off)."""
     if not st.force or PLAY_FORMAT != "commander":
         return []
-    own, opp = _combo.deck_pieces(job[who]), _combo.deck_pieces(job[1 - who])
+    own, opp = _combo.deck_combos(job[who]), _combo.deck_combos(job[1 - who])
     out = _combo.fired(obs, who, own, opp)
     for k in out:
         tally["fired"][k] += 1
