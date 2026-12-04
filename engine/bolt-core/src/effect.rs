@@ -3805,6 +3805,8 @@ pub enum Effect {
     /// Lane S's round-16 effects (Nezahal, Titans' Nest, Rally the Galadhrim, Faerie Artisans):
     /// game/s16.rs.
     LaneS16(S16Effect),
+    /// Lane E's effects (Light-Paws, NL 160): game/lp_e.rs.
+    LaneLpE(LpEEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5259,6 +5261,15 @@ pub enum SubsystemEffect {
     /// flip, ...": a lost flip deals the damage and skips the rest of the effects; a won flip goes
     /// on to them (Ral, Monsoon Mage: 1, then "you may exile Ral ...").
     FlipCoinLoseDamageYouElseContinue(i32),
+}
+
+/// Lane E's effects ([`Effect::LaneLpE`]), resolved in game/lp_e.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpEEffect {
+    /// "All damage that would be dealt this turn to you and permanents you control is dealt to
+    /// enchanted creature instead." (Saving Grace's enters trigger: the creature the source Aura
+    /// enchants as it resolves, for the rest of the turn; `LpEState::redirect_this_turn`)
+    RedirectToEnchantedThisTurn,
 }
 
 /// Lane S's round-16 effects ([`Effect::LaneS16`]), resolved in game/s16.rs.

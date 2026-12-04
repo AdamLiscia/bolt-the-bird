@@ -12,6 +12,7 @@ pub mod mana;
 pub mod rng;
 pub mod rollout;
 
+pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
 pub use card::ZonesExt;
 pub use card::{
@@ -24,7 +25,7 @@ pub use effect::{
 };
 pub use effect::{Dungeon, SubsystemEffect};
 pub use effect::{EmblemKind, LookRest, LookTo, Pick, StaticCondition};
-pub use effect::{OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
+pub use effect::{LpEEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
