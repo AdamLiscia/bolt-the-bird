@@ -33,8 +33,13 @@ touches the NL database; NL never imports Bolt code. Star Trek (1v1 Commander) c
 {"ok": true, "api": "v1", "sets": ["FDN"],
  "models": {"drafter": "bot_ppo.pt", "human_drafter": "human_model.pt", "player": "play_v2_ppo3_i850.pt"},
  "features": ["frames", "tokens", "card_id", "human_seats", "wait", "concede", "decision_details"],
- "engine": "bolt-engine 0.1.0", "games_live": 3, "games_limit": 20}
+ "engine": "bolt-engine 0.1.0", "games_live": 3, "games_active": 1, "games_limit": 20}
 ```
+
+`games_live` counts every game in memory (finished ones too, until deleted or idle); `games_active` counts
+those not over and used in the last 30 minutes. The guard (scripts/guard.sh) recycles the service after
+12 hours only once `games_active` is 0 (at the latest after 24 hours), and stopping the service archives
+every game it holds (`why` "shutdown").
 
 `features` lists what this build supports; `decision_details` (pending.choice and the readable
 decision labels) appears only once the engine build that reports decisions is installed.
@@ -252,6 +257,9 @@ to the human's first decision.
 ```
 
 - `version` increases with every action; send it back with `act`.
+- A modal spell's `CastModal` moves (a plain "Choose one —" card) carry `mode_text`, that mode's rules text,
+  and say it in the label: "Cast Merciless Eviction: Exile all creatures." Where the modes can't be read off
+  the bullets (choose two or more, entwine, escalate, spree), the label stays "Cast X (mode N)".
 - `poison` is the seat's poison counters (ten or more loses, CR 704.5c); `corrupted` is true while the
   other seat has three or more (the "Corrupted" ability word).
 - A battle (`battle` true) shows its defense counters in `defense` and its `protector` (a seat). It's attacked

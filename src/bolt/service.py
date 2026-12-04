@@ -12,7 +12,7 @@ import re
 import secrets
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from importlib.metadata import version as pkg_version
 from pathlib import Path
@@ -31,6 +31,10 @@ from bolt.service_view import BACKS, SET, actions, back_image, state
 SETS = [SET]  # one set per process: BOLT_SET (default FDN); the Tarkir service runs on 8767 with TDM
 MAX_TURNS, MAX_MOVES = 200, 20_000
 IDLE_SECONDS = 6 * 3600
+# A game counts as in play (GET /health games_active) if it isn't over and was used this recently. The
+# guard (scripts/guard.sh) waits for none in play before recycling the service: on 2026-12-04 its 12-hour
+# limit killed a practice game mid-turn.
+ACTIVE_SECONDS = 30 * 60
 # Every game that ends, is deleted or idles out leaves its whole log here, one JSON line per game
 # (12-03: a practice game's log went with its DELETE and "what happened?" had no answer). Relative to
 # the serve tree, which serve_set.sh runs from. GET /v1/game/{id}/archive and /v1/archive read it.
@@ -334,7 +338,16 @@ def bot_move(rec, kit: Kit, model_lock: threading.Lock) -> int:
 def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = None) -> FastAPI:
     if not key:
         raise ValueError("a non-empty key is required (BOLT_KEY)")
-    app = FastAPI(title="Bolt service", version="v1")
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        yield
+        # Stopping (SIGTERM from the guard or launchd): archive every game still in memory, so a restart
+        # leaves a record of it (why "shutdown").
+        for gid, rec in list(games.items()):
+            archive(rec, gid, "shutdown")
+
+    app = FastAPI(title="Bolt service", version="v1", lifespan=lifespan)
     # Locks: `lock` for the models and drafts (one request at a time); `games_lock` only for the games
     # dict (create, delete, purge, look up); each game's own `rec["lock"]` while it's read or played, so a
     # bot thinking in one game never holds up another game, /health or /deck/validate.
@@ -435,7 +448,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             features.append("decision_details")
         return {"ok": True, "api": "v1", "sets": SETS, "models": kit.models, "features": features,
                 "engine": f"bolt-engine {pkg_version('bolt-engine')}", "games_live": len(games),
-                "games_limit": max_games}  # fmt: skip
+                "games_active": active_games(), "games_limit": max_games}  # fmt: skip
 
     @router.get("/cards")
     def cards(set: str = "FDN"):  # noqa: A002 (the API's parameter name)
@@ -608,6 +621,10 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             raise ApiError(422, f"a deck needs 40 to 250 cards, got {len(out)}")
         return out
 
+    def active_games() -> int:
+        now = time.time()
+        return sum(1 for r in list(games.values()) if not r.get("archived") and now - r["used"] < ACTIVE_SECONDS)
+
     def purge():  # under games_lock
         now = time.time()
         for gid in [g for g, r in games.items() if now - r["used"] > IDLE_SECONDS]:
@@ -714,7 +731,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
     def archive(rec, gid: str, why: str):
         """Append `rec`'s game to the archive once: both decks, the result, final life and poison, and the
         whole event log as the service kept it (both seats, nothing masked: the archive is read with the
-        service key, after the game). `why`: over, deleted or idle. Never fails the request."""
+        service key, after the game). `why`: over, deleted, idle or shutdown. Never fails the request."""
         if rec.get("archived"):
             return
         rec["archived"] = why

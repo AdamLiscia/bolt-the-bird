@@ -9,6 +9,11 @@
 # Kills everything the command started, and exits 124 (time) or 125 (memory), when either limit
 # is passed. On 2026-11-05 an engine loop that never ended grew two fuzz runs to ~42 GB each and
 # took down a 16 GB laptop; long engine runs go through this.
+#
+# For a Bolt service (BOLT_PORT and BOLT_KEY set, as serve_set.sh does) the time limit waits while any
+# game is in play (GET /health games_active > 0), checked every 30 s, up to GUARD_HARD_S (default twice
+# the limit) for a wedged process: on 2026-12-04 the 12-hour limit killed a practice game mid-turn. The
+# key goes to curl on stdin (-K -), never on a command line.
 set -u
 if [ $# -lt 4 ] || [ "$3" != "--" ]; then
   echo "usage: $0 <seconds> <max-MB> -- <command...>" >&2
@@ -40,7 +45,12 @@ kill_tree() {
   pids=$(tree)
   # shellcheck disable=SC2086
   kill -TERM $pids 2>/dev/null
-  sleep 1
+  # A service archives its games on SIGTERM: give it a few seconds before KILL.
+  for _ in 1 2 3 4 5; do
+    # shellcheck disable=SC2086
+    kill -0 "$root" 2>/dev/null || break
+    sleep 1
+  done
   # shellcheck disable=SC2086
   kill -KILL $pids 2>/dev/null
 }
@@ -60,6 +70,16 @@ graceful_stop() {
 }
 trap 'graceful_stop; exit 143' TERM INT HUP
 
+# How many games the service has in play; empty if it doesn't answer.
+games_active() {
+  printf 'header = "X-Bolt-Key: %s"\n' "${BOLT_KEY:-}" |
+    curl -s -m 5 -K - "http://127.0.0.1:${BOLT_PORT}/health" 2>/dev/null |
+    sed -n 's/.*"games_active": *\([0-9]*\).*/\1/p'
+}
+hard_s=${GUARD_HARD_S:-$((limit_s * 2))}
+next_check=0
+deferred=0
+
 start=$(date +%s)
 active=0
 while kill -0 "$root" 2>/dev/null; do
@@ -78,6 +98,21 @@ while kill -0 "$root" 2>/dev/null; do
     used=$active
   else
     used=$(($(date +%s) - start))
+  fi
+  if [ "$used" -ge "$limit_s" ] && [ -n "${BOLT_PORT:-}" ] && [ "$used" -lt "$hard_s" ]; then
+    now=$(date +%s)
+    if [ "$now" -lt "$next_check" ]; then
+      sleep 1
+      continue
+    fi
+    next_check=$((now + ${GUARD_CHECK_S:-30}))
+    n=$(games_active)
+    if [ -n "$n" ] && [ "$n" -gt 0 ]; then
+      [ "$deferred" = 0 ] && echo "guard: over $limit_s s with $n game(s) in play; waiting for them" >&2
+      deferred=1
+      sleep 1
+      continue
+    fi
   fi
   if [ "$used" -ge "$limit_s" ]; then
     echo "guard: over $limit_s s; killed" >&2
