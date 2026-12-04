@@ -11,6 +11,7 @@ probability and the value estimate. `run_parallel` splits the jobs across worker
 that dies (the engine's rare memory corruption) has its share rerun in a fresh process.
 """
 
+import dataclasses
 import math
 import multiprocessing as mp
 import os
@@ -20,6 +21,7 @@ from dataclasses import dataclass
 import bolt_engine as be
 import torch
 
+from bolt import combo_triggers as _combo
 from bolt import search as _search
 from bolt.play_encoding import KINDS, collate, encode
 
@@ -267,7 +269,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
         import random as _random
 
         xi_rng = _random.Random(seed * 7_919 + 17)
-        xi = [{"heads": 0, "searched": 0, "no_target": 0, "panics": 0, "timed_out": 0, "top95": 0, "skipped_prior": 0, "ms": []}
+        xi = [{"heads": 0, "searched": 0, "no_target": 0, "panics": 0, "timed_out": 0, "top95": 0, "skipped_prior": 0, "ms": [],
+               "forced": 0, "forced_extra": 0, "forced_ms": [], "fired": {k: 0 for k in _combo.TRIGGERS}}
               for _ in jobs]  # fmt: skip
     record = {i for i, s in enumerate(seats) if s == "net"} if record is None else set(record)
     commander = PLAY_FORMAT == "commander"
@@ -403,9 +406,16 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                             and seat == "net"
                             and who in record
                             and len(enc["card"]) <= (search_train.max_objects or len(enc["card"]))
-                            and xi_rng.random() < search_train.frac
+                            and (
+                                (
+                                    heads := xi_rng.random() < search_train.frac
+                                )  # always drawn: the same stream as before
+                                | bool(forced := _forced(search_train, obs, who, jobs[gi], xi[gi]))
+                            )
                         ):
-                            step = _search_step(net, g, who, enc, search_train, jobs[gi][2], moves[gi], xi[gi])
+                            step = _search_step(
+                                net, g, who, enc, search_train, jobs[gi][2], moves[gi], xi[gi], forced, heads
+                            )
                             if step is not None:
                                 allowance[gi] += step.pop("_s")
                                 step["game"] = game_offset + gi
@@ -532,15 +542,41 @@ class SearchTrain:
     cfg: object
     max_objects: int = 256
     min_sims: float = 0.5
+    force: bool = False  # --search-force: bolt.combo_triggers moments always search, skip_prior bypassed
 
 
-def _search_step(net, g, who, enc, st: SearchTrain, job_seed: int, move: int, tally: dict) -> dict | None:
+def _forced(st: SearchTrain, obs: dict, who: int, job, tally: dict) -> list:
+    """The bolt.combo_triggers that hold for `who` (Commander decks only; [] when --search-force is off)."""
+    if not st.force or PLAY_FORMAT != "commander":
+        return []
+    own, opp = _combo.deck_pieces(job[who]), _combo.deck_pieces(job[1 - who])
+    out = _combo.fired(obs, who, own, opp)
+    for k in out:
+        tally["fired"][k] += 1
+    return out
+
+
+def _search_step(
+    net,
+    g,
+    who,
+    enc,
+    st: SearchTrain,
+    job_seed: int,
+    move: int,
+    tally: dict,
+    forced: list | None = None,
+    heads: bool = True,
+) -> dict | None:
     """One heads decision: bolt.search.choose on the real game, and the recorded step for it, or None when the
     search didn't run (the caller samples instead). The step's "_s" is the search's seconds."""
     t = time.time()
     seed_ = (job_seed * 1_000_003 + move) % 2**64  # as the "search" seat seeds its moves
     tally["heads"] += 1
-    i, info = _search.choose(net, g, who, st.cfg, seed_)
+    cfg = st.cfg
+    if forced:  # a combo_triggers moment: search even when the network is sure
+        cfg = dataclasses.replace(cfg, skip_prior=None)
+    i, info = _search.choose(net, g, who, cfg, seed_)
     if not (info.get("searched") and info.get("worlds", 0) > 0 and info.get("sims", 0) > 0):
         # skip_prior: the network was already sure, so the decision samples as a plain PPO row (searched 0)
         tally["skipped_prior"] += info.get("skip") == "prior"
@@ -553,6 +589,12 @@ def _search_step(net, g, who, enc, st: SearchTrain, job_seed: int, move: int, ta
     tally["timed_out"] += bool(info["timed_out"])
     tally["top95"] += max(prior) >= 0.95
     tally["ms"].append(round(info["ms"], 2))
+    if forced:
+        tally["forced"] += 1
+        tally["forced_ms"].append(round(info["ms"], 2))
+        # a search that ran only because of the trigger: the coin said no, or skip_prior would have skipped it
+        sure = st.cfg.skip_prior is not None and max(prior) >= st.cfg.skip_prior
+        tally["forced_extra"] += (not heads) or sure
     total = sum(visits)
     cut = info["timed_out"] and st.cfg.sims is not None and total < st.min_sims * st.cfg.sims
     if cut:

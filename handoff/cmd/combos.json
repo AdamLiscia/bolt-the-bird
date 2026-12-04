@@ -1,0 +1,2768 @@
+{
+"source": "Commander Spellbook find-my-combos via NL's combo cache, 2026-12-03: the complete combos in the 42 playgroup decks",
+"combos": [
+{
+"id": "1089-2353",
+"pieces": [
+"Curiosity",
+"Niv-Mizzet, Parun"
+],
+"infinite": true
+},
+{
+"id": "110-3966",
+"pieces": [
+"Marauding Blight-Priest",
+"Exquisite Blood"
+],
+"infinite": true
+},
+{
+"id": "1110-1908",
+"pieces": [
+"Rionya, Fire Dancer",
+"Terror of the Peaks"
+],
+"infinite": true
+},
+{
+"id": "1110-2136",
+"pieces": [
+"Orthion, Hero of Lavabrink",
+"Terror of the Peaks"
+],
+"infinite": true
+},
+{
+"id": "1170-2585-4761",
+"pieces": [
+"Teferi, Time Raveler",
+"Displacer Kitten",
+"Grim Monolith"
+],
+"infinite": true
+},
+{
+"id": "1170-3363-4761",
+"pieces": [
+"The One Ring",
+"Displacer Kitten",
+"Teferi, Time Raveler"
+],
+"infinite": false
+},
+{
+"id": "1170-4131-4761",
+"pieces": [
+"Teferi, Time Raveler",
+"Displacer Kitten",
+"Basalt Monolith"
+],
+"infinite": true
+},
+{
+"id": "1170-4761-5034",
+"pieces": [
+"Teferi, Time Raveler",
+"Displacer Kitten",
+"Sol Ring"
+],
+"infinite": true
+},
+{
+"id": "1228-3500",
+"pieces": [
+"Goblin Sharpshooter",
+"Basilisk Collar"
+],
+"infinite": false
+},
+{
+"id": "1228-3523",
+"pieces": [
+"Goblin Sharpshooter",
+"Gorgon's Head"
+],
+"infinite": false
+},
+{
+"id": "1270-3899-4050",
+"pieces": [
+"Spawning Pit",
+"Ojer Taq, Deepest Foundation // Temple of Civilization",
+"Phyrexian Altar"
+],
+"infinite": true
+},
+{
+"id": "129-184-4682",
+"pieces": [
+"Faerie Mastermind",
+"Smothering Tithe",
+"Kinnan, Bonder Prodigy"
+],
+"infinite": true
+},
+{
+"id": "129-2816-3990",
+"pieces": [
+"Kinnan, Bonder Prodigy",
+"Incubation Druid",
+"Umbral Mantle"
+],
+"infinite": true
+},
+{
+"id": "129-4131",
+"pieces": [
+"Kinnan, Bonder Prodigy",
+"Basalt Monolith"
+],
+"infinite": true
+},
+{
+"id": "129-4222--140",
+"pieces": [
+"Kinnan, Bonder Prodigy",
+"Freed from the Real"
+],
+"infinite": true
+},
+{
+"id": "1295-3093",
+"pieces": [
+"Tainted Pact",
+"Thassa's Oracle"
+],
+"infinite": false
+},
+{
+"id": "1336-2645",
+"pieces": [
+"Staff of Domination",
+"Heronblade Elite"
+],
+"infinite": true
+},
+{
+"id": "1336-2816",
+"pieces": [
+"Umbral Mantle",
+"Heronblade Elite"
+],
+"infinite": true
+},
+{
+"id": "1336-3750",
+"pieces": [
+"Aggravated Assault",
+"Heronblade Elite"
+],
+"infinite": true
+},
+{
+"id": "1336-5200",
+"pieces": [
+"Sword of the Paruns",
+"Heronblade Elite"
+],
+"infinite": true
+},
+{
+"id": "1355-3750",
+"pieces": [
+"Sanctum Weaver",
+"Aggravated Assault"
+],
+"infinite": true
+},
+{
+"id": "1368-1414-4856",
+"pieces": [
+"Underworld Breach",
+"Lotus Petal",
+"Brain Freeze"
+],
+"infinite": true
+},
+{
+"id": "1368-2706-3518",
+"pieces": [
+"Underworld Breach",
+"Lion's Eye Diamond",
+"Wheel of Fortune"
+],
+"infinite": true
+},
+{
+"id": "1368-3518-4856",
+"pieces": [
+"Underworld Breach",
+"Lion's Eye Diamond",
+"Brain Freeze"
+],
+"infinite": true
+},
+{
+"id": "1376-2645",
+"pieces": [
+"Staff of Domination",
+"Priest of Titania"
+],
+"infinite": true
+},
+{
+"id": "1376-2816",
+"pieces": [
+"Umbral Mantle",
+"Priest of Titania"
+],
+"infinite": true
+},
+{
+"id": "1376-5200",
+"pieces": [
+"Sword of the Paruns",
+"Priest of Titania"
+],
+"infinite": true
+},
+{
+"id": "1385-3000-5670",
+"pieces": [
+"Warren Soultrader",
+"Zulaport Cutthroat",
+"Chatterfang, Squirrel General"
+],
+"infinite": true
+},
+{
+"id": "1409-1563-2564-4231",
+"pieces": [
+"Lonis, Cryptozoologist",
+"Jaheira, Friend of the Forest",
+"Deadeye Navigator",
+"Academy Manufactor"
+],
+"infinite": true
+},
+{
+"id": "1409-1636",
+"pieces": [
+"Intruder Alarm",
+"Deadeye Navigator"
+],
+"infinite": true
+},
+{
+"id": "1409-2557-2564-4231",
+"pieces": [
+"Lonis, Cryptozoologist",
+"Deadeye Navigator",
+"Academy Manufactor",
+"Parallel Lives"
+],
+"infinite": true
+},
+{
+"id": "1409-3542",
+"pieces": [
+"Palinchron",
+"Deadeye Navigator"
+],
+"infinite": true
+},
+{
+"id": "1409-3821",
+"pieces": [
+"Peregrine Drake",
+"Deadeye Navigator"
+],
+"infinite": true
+},
+{
+"id": "1409-6586",
+"pieces": [
+"Vivi Ornitier",
+"Deadeye Navigator"
+],
+"infinite": true
+},
+{
+"id": "1526-2645",
+"pieces": [
+"Staff of Domination",
+"Circle of Dreams Druid"
+],
+"infinite": true
+},
+{
+"id": "1526-2816",
+"pieces": [
+"Umbral Mantle",
+"Circle of Dreams Druid"
+],
+"infinite": true
+},
+{
+"id": "1526-5200",
+"pieces": [
+"Sword of the Paruns",
+"Circle of Dreams Druid"
+],
+"infinite": true
+},
+{
+"id": "1529-1887",
+"pieces": [
+"Vraska, Betrayal's Sting",
+"Vorinclex, Monstrous Raider"
+],
+"infinite": false
+},
+{
+"id": "1548-4897-5147",
+"pieces": [
+"Olivia, Crimson Bride",
+"Port Razer",
+"Goblin Bombardment"
+],
+"infinite": true
+},
+{
+"id": "1561-2384",
+"pieces": [
+"Psychosis Crawler",
+"Peer into the Abyss"
+],
+"infinite": true
+},
+{
+"id": "1561-2498",
+"pieces": [
+"Sheoldred, the Apocalypse",
+"Peer into the Abyss"
+],
+"infinite": true
+},
+{
+"id": "1561-2720",
+"pieces": [
+"Peer into the Abyss",
+"Underworld Dreams"
+],
+"infinite": false
+},
+{
+"id": "1561-3862",
+"pieces": [
+"Orcish Bowmasters",
+"Peer into the Abyss"
+],
+"infinite": true
+},
+{
+"id": "1561-4435",
+"pieces": [
+"Peer into the Abyss",
+"Alhammarret's Archive"
+],
+"infinite": true
+},
+{
+"id": "1561-5165",
+"pieces": [
+"Ob Nixilis, the Hate-Twisted",
+"Peer into the Abyss"
+],
+"infinite": false
+},
+{
+"id": "1580-2034-4871",
+"pieces": [
+"Pitiless Plunderer",
+"Ashnod's Altar",
+"Reassembling Skeleton"
+],
+"infinite": true
+},
+{
+"id": "1580-2842-4871-5670",
+"pieces": [
+"Warren Soultrader",
+"Pitiless Plunderer",
+"Reassembling Skeleton",
+"Blood Artist"
+],
+"infinite": true
+},
+{
+"id": "1580-4050-4871",
+"pieces": [
+"Pitiless Plunderer",
+"Reassembling Skeleton",
+"Phyrexian Altar"
+],
+"infinite": true
+},
+{
+"id": "1580-4871-5670-6578",
+"pieces": [
+"Warren Soultrader",
+"Pitiless Plunderer",
+"Reassembling Skeleton",
+"Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel"
+],
+"infinite": true
+},
+{
+"id": "1636-3314",
+"pieces": [
+"Chulane, Teller of Tales",
+"Intruder Alarm"
+],
+"infinite": true
+},
+{
+"id": "1692-2105",
+"pieces": [
+"Combat Celebrant",
+"Helm of the Host"
+],
+"infinite": true
+},
+{
+"id": "1800-2429",
+"pieces": [
+"Old Gnawbone",
+"Revel in Riches"
+],
+"infinite": false
+},
+{
+"id": "1800-3750",
+"pieces": [
+"Aggravated Assault",
+"Old Gnawbone"
+],
+"infinite": true
+},
+{
+"id": "184-1912-4682",
+"pieces": [
+"Faerie Mastermind",
+"Smothering Tithe",
+"Biomancer's Familiar"
+],
+"infinite": true
+},
+{
+"id": "184-2713-4682",
+"pieces": [
+"Faerie Mastermind",
+"Smothering Tithe",
+"Zirda, the Dawnwaker"
+],
+"infinite": true
+},
+{
+"id": "184-3430-4682",
+"pieces": [
+"Faerie Mastermind",
+"Smothering Tithe",
+"Nyxbloom Ancient"
+],
+"infinite": true
+},
+{
+"id": "1846-3542",
+"pieces": [
+"Palinchron",
+"High Tide"
+],
+"infinite": true
+},
+{
+"id": "1912-3430-4682-5140",
+"pieces": [
+"Kenrith, the Returned King",
+"Smothering Tithe",
+"Nyxbloom Ancient",
+"Biomancer's Familiar"
+],
+"infinite": true
+},
+{
+"id": "1988-2034-3197",
+"pieces": [
+"Blade of the Bloodchief",
+"Herd Baloth",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "1988-2034-4186",
+"pieces": [
+"Blade of the Bloodchief",
+"Scurry Oak",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "1988-3197-5147",
+"pieces": [
+"Blade of the Bloodchief",
+"Herd Baloth",
+"Goblin Bombardment"
+],
+"infinite": true
+},
+{
+"id": "1988-4186-5147",
+"pieces": [
+"Blade of the Bloodchief",
+"Scurry Oak",
+"Goblin Bombardment"
+],
+"infinite": true
+},
+{
+"id": "1988-5641",
+"pieces": [
+"Basking Broodscale",
+"Blade of the Bloodchief"
+],
+"infinite": true
+},
+{
+"id": "2-3771",
+"pieces": [
+"Ancestral Statue",
+"Animar, Soul of Elements"
+],
+"infinite": true
+},
+{
+"id": "2011-2608",
+"pieces": [
+"Najeela, the Blade-Blossom",
+"Derevi, Empyrial Tactician"
+],
+"infinite": true
+},
+{
+"id": "2011-3732",
+"pieces": [
+"Najeela, the Blade-Blossom",
+"Nature's Will"
+],
+"infinite": true
+},
+{
+"id": "2034-2281-3175",
+"pieces": [
+"Saffi Eriksdotter",
+"Sun Titan",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "2034-2281-4681",
+"pieces": [
+"Saffi Eriksdotter",
+"Ashnod's Altar",
+"Karmic Guide"
+],
+"infinite": true
+},
+{
+"id": "2034-2577-4871",
+"pieces": [
+"Gravecrawler",
+"Pitiless Plunderer",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "2034-3175-4681-4812",
+"pieces": [
+"Sun Titan",
+"Karmic Guide",
+"Animate Dead",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "2034-3764-4871",
+"pieces": [
+"Summoning Station",
+"Pitiless Plunderer",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "2034-3899-4772",
+"pieces": [
+"Spawning Pit",
+"Doubling Season",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "2034-4321-5777",
+"pieces": [
+"Camellia, the Seedmiser",
+"Peregrin Took",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "2034-4871-6291",
+"pieces": [
+"Pitiless Plunderer",
+"Ashnod's Altar",
+"Stridehangar Automaton"
+],
+"infinite": true
+},
+{
+"id": "2034-4871-6705",
+"pieces": [
+"Pitiless Plunderer",
+"Ashnod's Altar",
+"Quina, Qu Gourmet"
+],
+"infinite": true
+},
+{
+"id": "2034-5776-5777",
+"pieces": [
+"Ygra, Eater of All",
+"Camellia, the Seedmiser",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "2144-4762",
+"pieces": [
+"Myrkul, Lord of Bones",
+"Devoted Druid"
+],
+"infinite": true
+},
+{
+"id": "215-1322-1376",
+"pieces": [
+"Temur Sabertooth",
+"Concordant Crossroads",
+"Priest of Titania"
+],
+"infinite": true
+},
+{
+"id": "215-1322-1526",
+"pieces": [
+"Temur Sabertooth",
+"Circle of Dreams Druid",
+"Concordant Crossroads"
+],
+"infinite": true
+},
+{
+"id": "215-1336-2635",
+"pieces": [
+"Raggadragga, Goreguts Boss",
+"Temur Sabertooth",
+"Heronblade Elite"
+],
+"infinite": true
+},
+{
+"id": "215-1376-5223",
+"pieces": [
+"Temur Sabertooth",
+"Priest of Titania",
+"Fires of Yavimaya"
+],
+"infinite": true
+},
+{
+"id": "215-1376-5295",
+"pieces": [
+"Temur Sabertooth",
+"Priest of Titania",
+"Thousand-Year Elixir"
+],
+"infinite": true
+},
+{
+"id": "215-1526-1627-1909",
+"pieces": [
+"Temur Sabertooth",
+"Circle of Dreams Druid",
+"Wirewood Symbiote",
+"Llanowar Elves"
+],
+"infinite": true
+},
+{
+"id": "215-1526-1909-4852",
+"pieces": [
+"Temur Sabertooth",
+"Circle of Dreams Druid",
+"Wirewood Symbiote",
+"Elvish Mystic"
+],
+"infinite": true
+},
+{
+"id": "215-1526-5223",
+"pieces": [
+"Temur Sabertooth",
+"Circle of Dreams Druid",
+"Fires of Yavimaya"
+],
+"infinite": true
+},
+{
+"id": "215-1526-5295",
+"pieces": [
+"Temur Sabertooth",
+"Circle of Dreams Druid",
+"Thousand-Year Elixir"
+],
+"infinite": true
+},
+{
+"id": "215-1526-6633",
+"pieces": [
+"Temur Sabertooth",
+"Circle of Dreams Druid",
+"The Fire Crystal"
+],
+"infinite": true
+},
+{
+"id": "215-2436-2635",
+"pieces": [
+"Raggadragga, Goreguts Boss",
+"Temur Sabertooth",
+"Marwyn, the Nurturer"
+],
+"infinite": true
+},
+{
+"id": "215-2557-4231-4634",
+"pieces": [
+"Wavesifter",
+"Academy Manufactor",
+"Temur Sabertooth",
+"Parallel Lives"
+],
+"infinite": true
+},
+{
+"id": "215-2635-3717",
+"pieces": [
+"Raggadragga, Goreguts Boss",
+"Temur Sabertooth",
+"Viridian Joiner"
+],
+"infinite": true
+},
+{
+"id": "215-3430--85--200",
+"pieces": [
+"Temur Sabertooth",
+"Nyxbloom Ancient"
+],
+"infinite": true
+},
+{
+"id": "215-5223-5711",
+"pieces": [
+"Temur Sabertooth",
+"Fanatic of Rhonas",
+"Fires of Yavimaya"
+],
+"infinite": true
+},
+{
+"id": "215-527-1322",
+"pieces": [
+"Temur Sabertooth",
+"Selvala, Heart of the Wilds",
+"Concordant Crossroads"
+],
+"infinite": true
+},
+{
+"id": "215-527-2635",
+"pieces": [
+"Raggadragga, Goreguts Boss",
+"Temur Sabertooth",
+"Selvala, Heart of the Wilds"
+],
+"infinite": true
+},
+{
+"id": "215-527-5223",
+"pieces": [
+"Temur Sabertooth",
+"Selvala, Heart of the Wilds",
+"Fires of Yavimaya"
+],
+"infinite": true
+},
+{
+"id": "215-527-5295",
+"pieces": [
+"Temur Sabertooth",
+"Selvala, Heart of the Wilds",
+"Thousand-Year Elixir"
+],
+"infinite": true
+},
+{
+"id": "215-527-6633",
+"pieces": [
+"Temur Sabertooth",
+"Selvala, Heart of the Wilds",
+"The Fire Crystal"
+],
+"infinite": true
+},
+{
+"id": "215-527-876",
+"pieces": [
+"Temur Sabertooth",
+"Selvala, Heart of the Wilds",
+"Lightning Greaves"
+],
+"infinite": true
+},
+{
+"id": "215-5295-5711",
+"pieces": [
+"Temur Sabertooth",
+"Fanatic of Rhonas",
+"Thousand-Year Elixir"
+],
+"infinite": true
+},
+{
+"id": "215-563-1526-1909",
+"pieces": [
+"Temur Sabertooth",
+"Circle of Dreams Druid",
+"Wirewood Symbiote",
+"Allosaurus Shepherd"
+],
+"infinite": true
+},
+{
+"id": "215-851-4231-4634",
+"pieces": [
+"Adrix and Nev, Twincasters",
+"Wavesifter",
+"Academy Manufactor",
+"Temur Sabertooth"
+],
+"infinite": true
+},
+{
+"id": "224-1671-2248",
+"pieces": [
+"Retreat to Coralhelm",
+"Simic Growth Chamber",
+"Skyshroud Ranger"
+],
+"infinite": true
+},
+{
+"id": "224-1671-3177",
+"pieces": [
+"Retreat to Coralhelm",
+"Simic Growth Chamber",
+"Sakura-Tribe Scout"
+],
+"infinite": true
+},
+{
+"id": "224-2232-2248",
+"pieces": [
+"Retreat to Coralhelm",
+"Cloudstone Curio",
+"Skyshroud Ranger"
+],
+"infinite": true
+},
+{
+"id": "224-2232-3177",
+"pieces": [
+"Retreat to Coralhelm",
+"Cloudstone Curio",
+"Sakura-Tribe Scout"
+],
+"infinite": true
+},
+{
+"id": "224-2248-4270",
+"pieces": [
+"Trade Routes",
+"Retreat to Coralhelm",
+"Skyshroud Ranger"
+],
+"infinite": true
+},
+{
+"id": "224-2248-4300",
+"pieces": [
+"Meloku the Clouded Mirror",
+"Retreat to Coralhelm",
+"Skyshroud Ranger"
+],
+"infinite": true
+},
+{
+"id": "224-3177-4270",
+"pieces": [
+"Trade Routes",
+"Retreat to Coralhelm",
+"Sakura-Tribe Scout"
+],
+"infinite": true
+},
+{
+"id": "224-3177-4300",
+"pieces": [
+"Meloku the Clouded Mirror",
+"Retreat to Coralhelm",
+"Sakura-Tribe Scout"
+],
+"infinite": true
+},
+{
+"id": "2281-2292-3175",
+"pieces": [
+"Saffi Eriksdotter",
+"Sun Titan",
+"Viscera Seer"
+],
+"infinite": true
+},
+{
+"id": "2281-2292-4681",
+"pieces": [
+"Saffi Eriksdotter",
+"Viscera Seer",
+"Karmic Guide"
+],
+"infinite": true
+},
+{
+"id": "2281-2438-3175",
+"pieces": [
+"Saffi Eriksdotter",
+"Sun Titan",
+"Carrion Feeder"
+],
+"infinite": true
+},
+{
+"id": "2281-2438-4681",
+"pieces": [
+"Saffi Eriksdotter",
+"Carrion Feeder",
+"Karmic Guide"
+],
+"infinite": true
+},
+{
+"id": "2281-3175-5256",
+"pieces": [
+"Saffi Eriksdotter",
+"Sun Titan",
+"Altar of Dementia"
+],
+"infinite": true
+},
+{
+"id": "2281-4681-5256",
+"pieces": [
+"Saffi Eriksdotter",
+"Altar of Dementia",
+"Karmic Guide"
+],
+"infinite": true
+},
+{
+"id": "2292-2577-4871",
+"pieces": [
+"Gravecrawler",
+"Pitiless Plunderer",
+"Viscera Seer"
+],
+"infinite": true
+},
+{
+"id": "2292-3764-4871",
+"pieces": [
+"Summoning Station",
+"Pitiless Plunderer",
+"Viscera Seer"
+],
+"infinite": true
+},
+{
+"id": "2292-4089-5011",
+"pieces": [
+"Cavalier of Night",
+"Glasspool Mimic // Glasspool Shore",
+"Viscera Seer"
+],
+"infinite": true
+},
+{
+"id": "2292-4871-6291",
+"pieces": [
+"Pitiless Plunderer",
+"Viscera Seer",
+"Stridehangar Automaton"
+],
+"infinite": true
+},
+{
+"id": "2292-5776-5777",
+"pieces": [
+"Ygra, Eater of All",
+"Camellia, the Seedmiser",
+"Viscera Seer"
+],
+"infinite": true
+},
+{
+"id": "2353-2396",
+"pieces": [
+"Niv-Mizzet, Parun",
+"Ophidian Eye"
+],
+"infinite": true
+},
+{
+"id": "2375-7675-7676",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Riveteers Overlook"
+],
+"infinite": false
+},
+{
+"id": "2397-2908-3821",
+"pieces": [
+"Peregrine Drake",
+"Panharmonicon",
+"Dream Stalker"
+],
+"infinite": true
+},
+{
+"id": "2397-3542",
+"pieces": [
+"Palinchron",
+"Panharmonicon"
+],
+"infinite": true
+},
+{
+"id": "240-1209-4486",
+"pieces": [
+"Atla Palani, Nest Tender",
+"Mirror Entity",
+"Kozilek, Butcher of Truth"
+],
+"infinite": true
+},
+{
+"id": "240-413-643",
+"pieces": [
+"Atla Palani, Nest Tender",
+"Blasting Station",
+"Maskwood Nexus"
+],
+"infinite": true
+},
+{
+"id": "240-4486-5209",
+"pieces": [
+"Atla Palani, Nest Tender",
+"Mirror Entity",
+"Worldspine Wurm"
+],
+"infinite": true
+},
+{
+"id": "240-4486-5229",
+"pieces": [
+"Atla Palani, Nest Tender",
+"Mirror Entity",
+"Ulamog, the Infinite Gyre"
+],
+"infinite": true
+},
+{
+"id": "240-643-2034",
+"pieces": [
+"Atla Palani, Nest Tender",
+"Ashnod's Altar",
+"Maskwood Nexus"
+],
+"infinite": true
+},
+{
+"id": "240-643-4050",
+"pieces": [
+"Atla Palani, Nest Tender",
+"Phyrexian Altar",
+"Maskwood Nexus"
+],
+"infinite": true
+},
+{
+"id": "240-643-5147",
+"pieces": [
+"Atla Palani, Nest Tender",
+"Goblin Bombardment",
+"Maskwood Nexus"
+],
+"infinite": true
+},
+{
+"id": "2436-2645",
+"pieces": [
+"Staff of Domination",
+"Marwyn, the Nurturer"
+],
+"infinite": true
+},
+{
+"id": "2436-2816",
+"pieces": [
+"Umbral Mantle",
+"Marwyn, the Nurturer"
+],
+"infinite": true
+},
+{
+"id": "2436-5200",
+"pieces": [
+"Sword of the Paruns",
+"Marwyn, the Nurturer"
+],
+"infinite": true
+},
+{
+"id": "2438-2577-4871",
+"pieces": [
+"Gravecrawler",
+"Pitiless Plunderer",
+"Carrion Feeder"
+],
+"infinite": true
+},
+{
+"id": "2438-3764-4871",
+"pieces": [
+"Summoning Station",
+"Pitiless Plunderer",
+"Carrion Feeder"
+],
+"infinite": true
+},
+{
+"id": "2438-4871-6291",
+"pieces": [
+"Pitiless Plunderer",
+"Carrion Feeder",
+"Stridehangar Automaton"
+],
+"infinite": true
+},
+{
+"id": "2438-5776-5777",
+"pieces": [
+"Ygra, Eater of All",
+"Camellia, the Seedmiser",
+"Carrion Feeder"
+],
+"infinite": true
+},
+{
+"id": "2443-7675-7676",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Evolving Wilds"
+],
+"infinite": false
+},
+{
+"id": "2498-3260-4691",
+"pieces": [
+"Sheoldred, the Apocalypse",
+"Vilis, Broker of Blood",
+"K'rrik, Son of Yawgmoth"
+],
+"infinite": true
+},
+{
+"id": "252-2034-4871",
+"pieces": [
+"Pitiless Plunderer",
+"Displaced Dinosaurs",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "252-4871-5147",
+"pieces": [
+"Pitiless Plunderer",
+"Displaced Dinosaurs",
+"Goblin Bombardment"
+],
+"infinite": true
+},
+{
+"id": "252-4871-6633",
+"pieces": [
+"Pitiless Plunderer",
+"Displaced Dinosaurs",
+"The Fire Crystal"
+],
+"infinite": true
+},
+{
+"id": "2577-2842-5670",
+"pieces": [
+"Warren Soultrader",
+"Gravecrawler",
+"Blood Artist"
+],
+"infinite": true
+},
+{
+"id": "2577-4050",
+"pieces": [
+"Gravecrawler",
+"Phyrexian Altar"
+],
+"infinite": true
+},
+{
+"id": "2577-5670-6578",
+"pieces": [
+"Warren Soultrader",
+"Gravecrawler",
+"Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel"
+],
+"infinite": true
+},
+{
+"id": "2585-2713",
+"pieces": [
+"Zirda, the Dawnwaker",
+"Grim Monolith"
+],
+"infinite": true
+},
+{
+"id": "2585-3430",
+"pieces": [
+"Grim Monolith",
+"Nyxbloom Ancient"
+],
+"infinite": true
+},
+{
+"id": "2604-5078-5642",
+"pieces": [
+"Sensei's Divining Top",
+"Echoes of Eternity",
+"Ugin, the Ineffable"
+],
+"infinite": true
+},
+{
+"id": "2645-3430-3990",
+"pieces": [
+"Incubation Druid",
+"Staff of Domination",
+"Nyxbloom Ancient"
+],
+"infinite": true
+},
+{
+"id": "2645-3717",
+"pieces": [
+"Staff of Domination",
+"Viridian Joiner"
+],
+"infinite": true
+},
+{
+"id": "2645-4734",
+"pieces": [
+"Staff of Domination",
+"Cradle Clearcutter"
+],
+"infinite": true
+},
+{
+"id": "2645-5168",
+"pieces": [
+"Staff of Domination",
+"Bloom Tender"
+],
+"infinite": true
+},
+{
+"id": "2645-6479",
+"pieces": [
+"Staff of Domination",
+"Rainveil Rejuvenator"
+],
+"infinite": true
+},
+{
+"id": "2645-7488",
+"pieces": [
+"Staff of Domination",
+"Topiary Lecturer"
+],
+"infinite": true
+},
+{
+"id": "2713-4131",
+"pieces": [
+"Zirda, the Dawnwaker",
+"Basalt Monolith"
+],
+"infinite": true
+},
+{
+"id": "2800-3542",
+"pieces": [
+"Palinchron",
+"Mirari's Wake"
+],
+"infinite": true
+},
+{
+"id": "2816-3430-3990",
+"pieces": [
+"Incubation Druid",
+"Umbral Mantle",
+"Nyxbloom Ancient"
+],
+"infinite": true
+},
+{
+"id": "2816-3717",
+"pieces": [
+"Umbral Mantle",
+"Viridian Joiner"
+],
+"infinite": true
+},
+{
+"id": "2816-3990",
+"pieces": [
+"Umbral Mantle",
+"Incubation Druid"
+],
+"infinite": true
+},
+{
+"id": "2816-4734",
+"pieces": [
+"Umbral Mantle",
+"Cradle Clearcutter"
+],
+"infinite": true
+},
+{
+"id": "2816-5711",
+"pieces": [
+"Umbral Mantle",
+"Fanatic of Rhonas"
+],
+"infinite": true
+},
+{
+"id": "2816-7488",
+"pieces": [
+"Umbral Mantle",
+"Topiary Lecturer"
+],
+"infinite": true
+},
+{
+"id": "2836-4400",
+"pieces": [
+"Hermit Druid",
+"Laboratory Maniac"
+],
+"infinite": false
+},
+{
+"id": "2842-3000-5670",
+"pieces": [
+"Warren Soultrader",
+"Blood Artist",
+"Chatterfang, Squirrel General"
+],
+"infinite": true
+},
+{
+"id": "2842-4050-5544",
+"pieces": [
+"Forsaken Miner",
+"Phyrexian Altar",
+"Blood Artist"
+],
+"infinite": true
+},
+{
+"id": "2842-5544-5670",
+"pieces": [
+"Warren Soultrader",
+"Forsaken Miner",
+"Blood Artist"
+],
+"infinite": true
+},
+{
+"id": "2842-5670-6291",
+"pieces": [
+"Warren Soultrader",
+"Blood Artist",
+"Stridehangar Automaton"
+],
+"infinite": true
+},
+{
+"id": "2850-3197",
+"pieces": [
+"Herd Baloth",
+"Ivy Lane Denizen"
+],
+"infinite": true
+},
+{
+"id": "2850-4186",
+"pieces": [
+"Scurry Oak",
+"Ivy Lane Denizen"
+],
+"infinite": true
+},
+{
+"id": "2855-5982",
+"pieces": [
+"Dragon Tempest",
+"Ancient Gold Dragon"
+],
+"infinite": true
+},
+{
+"id": "29-137",
+"pieces": [
+"Kaalia of the Vast",
+"Master of Cruelties"
+],
+"infinite": false
+},
+{
+"id": "2939-3966",
+"pieces": [
+"Defiant Bloodlord",
+"Exquisite Blood"
+],
+"infinite": true
+},
+{
+"id": "300-1973-4761-5261",
+"pieces": [
+"Isochron Scepter",
+"Silence",
+"Seedborn Muse",
+"Teferi, Time Raveler"
+],
+"infinite": false
+},
+{
+"id": "3000-3025-5670",
+"pieces": [
+"Warren Soultrader",
+"Chatterfang, Squirrel General",
+"Bastion of Remembrance"
+],
+"infinite": true
+},
+{
+"id": "3000-3124-5670",
+"pieces": [
+"Chatterfang, Squirrel General",
+"Warren Soultrader",
+"Savra, Queen of the Golgari"
+],
+"infinite": true
+},
+{
+"id": "3000-4231-4321-5776-5777",
+"pieces": [
+"Ygra, Eater of All",
+"Camellia, the Seedmiser",
+"Academy Manufactor",
+"Chatterfang, Squirrel General",
+"Peregrin Took"
+],
+"infinite": true
+},
+{
+"id": "3000-4231-5670",
+"pieces": [
+"Chatterfang, Squirrel General",
+"Warren Soultrader",
+"Academy Manufactor"
+],
+"infinite": true
+},
+{
+"id": "3000-4321-5670",
+"pieces": [
+"Chatterfang, Squirrel General",
+"Warren Soultrader",
+"Peregrin Took"
+],
+"infinite": true
+},
+{
+"id": "3000-4871",
+"pieces": [
+"Chatterfang, Squirrel General",
+"Pitiless Plunderer"
+],
+"infinite": true
+},
+{
+"id": "3000-5670-6634",
+"pieces": [
+"Warren Soultrader",
+"Chatterfang, Squirrel General",
+"Al Bhed Salvagers"
+],
+"infinite": true
+},
+{
+"id": "3025-5670-6705",
+"pieces": [
+"Warren Soultrader",
+"Bastion of Remembrance",
+"Quina, Qu Gourmet"
+],
+"infinite": true
+},
+{
+"id": "314-3966",
+"pieces": [
+"Vito, Thorn of the Dusk Rose",
+"Exquisite Blood"
+],
+"infinite": true
+},
+{
+"id": "314-6191",
+"pieces": [
+"Vito, Thorn of the Dusk Rose",
+"Bloodthirsty Conqueror"
+],
+"infinite": true
+},
+{
+"id": "317-2034-3197",
+"pieces": [
+"Mazirek, Kraul Death Priest",
+"Herd Baloth",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "317-2034-4186",
+"pieces": [
+"Mazirek, Kraul Death Priest",
+"Scurry Oak",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "317-5641",
+"pieces": [
+"Basking Broodscale",
+"Mazirek, Kraul Death Priest"
+],
+"infinite": true
+},
+{
+"id": "3175-4681-4812-5256",
+"pieces": [
+"Sun Titan",
+"Karmic Guide",
+"Animate Dead",
+"Altar of Dementia"
+],
+"infinite": true
+},
+{
+"id": "3259-4897",
+"pieces": [
+"Olivia, Crimson Bride",
+"Breath of Fury"
+],
+"infinite": true
+},
+{
+"id": "326-2522",
+"pieces": [
+"Chain of Smog",
+"Witherbloom Apprentice"
+],
+"infinite": true
+},
+{
+"id": "326-613",
+"pieces": [
+"Professor Onyx",
+"Chain of Smog"
+],
+"infinite": true
+},
+{
+"id": "3318-7675-7676",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Fabled Passage"
+],
+"infinite": false
+},
+{
+"id": "3430-3542",
+"pieces": [
+"Palinchron",
+"Nyxbloom Ancient"
+],
+"infinite": true
+},
+{
+"id": "3430-4131",
+"pieces": [
+"Basalt Monolith",
+"Nyxbloom Ancient"
+],
+"infinite": true
+},
+{
+"id": "3430-4222",
+"pieces": [
+"Nyxbloom Ancient",
+"Freed from the Real"
+],
+"infinite": true
+},
+{
+"id": "3519-3705",
+"pieces": [
+"Food Chain",
+"Squee, the Immortal"
+],
+"infinite": true
+},
+{
+"id": "3542-3593",
+"pieces": [
+"Sneak Attack",
+"Palinchron"
+],
+"infinite": true
+},
+{
+"id": "3542-3771",
+"pieces": [
+"Animar, Soul of Elements",
+"Palinchron"
+],
+"infinite": true
+},
+{
+"id": "3717-5200",
+"pieces": [
+"Sword of the Paruns",
+"Viridian Joiner"
+],
+"infinite": true
+},
+{
+"id": "372-1409",
+"pieces": [
+"Abdel Adrian, Gorion's Ward",
+"Deadeye Navigator"
+],
+"infinite": true
+},
+{
+"id": "3750-4228",
+"pieces": [
+"Aggravated Assault",
+"Bear Umbra"
+],
+"infinite": true
+},
+{
+"id": "3750-5988",
+"pieces": [
+"Cavern-Hoard Dragon",
+"Aggravated Assault"
+],
+"infinite": true
+},
+{
+"id": "3764-4050-4871",
+"pieces": [
+"Summoning Station",
+"Pitiless Plunderer",
+"Phyrexian Altar"
+],
+"infinite": true
+},
+{
+"id": "3764-4321",
+"pieces": [
+"Peregrin Took",
+"Summoning Station"
+],
+"infinite": true
+},
+{
+"id": "3897-7675-7676",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Terramorphic Expanse"
+],
+"infinite": false
+},
+{
+"id": "3966-4740",
+"pieces": [
+"Aetherflux Reservoir",
+"Exquisite Blood"
+],
+"infinite": true
+},
+{
+"id": "3966-4789",
+"pieces": [
+"Exquisite Blood",
+"Cliffhaven Vampire"
+],
+"infinite": true
+},
+{
+"id": "3966-4912",
+"pieces": [
+"Exquisite Blood",
+"Epicure of Blood"
+],
+"infinite": true
+},
+{
+"id": "3966-5755",
+"pieces": [
+"Exquisite Blood",
+"Enduring Tenacity"
+],
+"infinite": true
+},
+{
+"id": "3967-4089-5011",
+"pieces": [
+"Cavalier of Night",
+"Glasspool Mimic // Glasspool Shore",
+"Yahenni, Undying Partisan"
+],
+"infinite": true
+},
+{
+"id": "3990-4019",
+"pieces": [
+"Vigean Graftmage",
+"Incubation Druid"
+],
+"infinite": true
+},
+{
+"id": "3990-4222",
+"pieces": [
+"Incubation Druid",
+"Freed from the Real"
+],
+"infinite": true
+},
+{
+"id": "4019-5168",
+"pieces": [
+"Vigean Graftmage",
+"Bloom Tender"
+],
+"infinite": true
+},
+{
+"id": "4050-4871-6291",
+"pieces": [
+"Pitiless Plunderer",
+"Phyrexian Altar",
+"Stridehangar Automaton"
+],
+"infinite": true
+},
+{
+"id": "4050-5544-6578",
+"pieces": [
+"Forsaken Miner",
+"Phyrexian Altar",
+"Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel"
+],
+"infinite": true
+},
+{
+"id": "4050-5776-5777",
+"pieces": [
+"Ygra, Eater of All",
+"Camellia, the Seedmiser",
+"Phyrexian Altar"
+],
+"infinite": true
+},
+{
+"id": "406-2353",
+"pieces": [
+"Tandem Lookout",
+"Niv-Mizzet, Parun"
+],
+"infinite": true
+},
+{
+"id": "4089-5011-5256",
+"pieces": [
+"Cavalier of Night",
+"Glasspool Mimic // Glasspool Shore",
+"Altar of Dementia"
+],
+"infinite": true
+},
+{
+"id": "4091-4235-5116",
+"pieces": [
+"Rings of Brighthearth",
+"Aphetto Alchemist",
+"Gilded Lotus"
+],
+"infinite": true
+},
+{
+"id": "413-3764-4871",
+"pieces": [
+"Summoning Station",
+"Pitiless Plunderer",
+"Blasting Station"
+],
+"infinite": true
+},
+{
+"id": "413-5776-5777",
+"pieces": [
+"Ygra, Eater of All",
+"Camellia, the Seedmiser",
+"Blasting Station"
+],
+"infinite": true
+},
+{
+"id": "4131-4547",
+"pieces": [
+"Basalt Monolith",
+"Forsaken Monument"
+],
+"infinite": true
+},
+{
+"id": "4201-7675-7676",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Cabaretti Courtyard"
+],
+"infinite": false
+},
+{
+"id": "4222-5168",
+"pieces": [
+"Bloom Tender",
+"Freed from the Real"
+],
+"infinite": true
+},
+{
+"id": "457-1409-2397",
+"pieces": [
+"Urza, Lord High Artificer",
+"Deadeye Navigator",
+"Panharmonicon"
+],
+"infinite": true
+},
+{
+"id": "457-1409-2557",
+"pieces": [
+"Urza, Lord High Artificer",
+"Deadeye Navigator",
+"Parallel Lives"
+],
+"infinite": true
+},
+{
+"id": "457-1409-2564-4231",
+"pieces": [
+"Lonis, Cryptozoologist",
+"Urza, Lord High Artificer",
+"Deadeye Navigator",
+"Academy Manufactor"
+],
+"infinite": true
+},
+{
+"id": "457-1409-4321",
+"pieces": [
+"Urza, Lord High Artificer",
+"Deadeye Navigator",
+"Peregrin Took"
+],
+"infinite": true
+},
+{
+"id": "457-751-2564",
+"pieces": [
+"Lonis, Cryptozoologist",
+"Shrieking Drake",
+"Urza, Lord High Artificer"
+],
+"infinite": true
+},
+{
+"id": "457-851-1409",
+"pieces": [
+"Urza, Lord High Artificer",
+"Deadeye Navigator",
+"Adrix and Nev, Twincasters"
+],
+"infinite": true
+},
+{
+"id": "460-527-539",
+"pieces": [
+"Ashaya, Soul of the Wild",
+"Scryb Ranger",
+"Selvala, Heart of the Wilds"
+],
+"infinite": true
+},
+{
+"id": "460-539-1376",
+"pieces": [
+"Ashaya, Soul of the Wild",
+"Scryb Ranger",
+"Priest of Titania"
+],
+"infinite": true
+},
+{
+"id": "460-539-1526",
+"pieces": [
+"Ashaya, Soul of the Wild",
+"Scryb Ranger",
+"Circle of Dreams Druid"
+],
+"infinite": true
+},
+{
+"id": "460-539-5832",
+"pieces": [
+"Ashaya, Soul of the Wild",
+"Scryb Ranger",
+"Joraga Treespeaker"
+],
+"infinite": true
+},
+{
+"id": "4734-5200",
+"pieces": [
+"Sword of the Paruns",
+"Cradle Clearcutter"
+],
+"infinite": true
+},
+{
+"id": "4740-6191",
+"pieces": [
+"Aetherflux Reservoir",
+"Bloodthirsty Conqueror"
+],
+"infinite": true
+},
+{
+"id": "4772-4871-6705",
+"pieces": [
+"Quina, Qu Gourmet",
+"Pitiless Plunderer",
+"Doubling Season"
+],
+"infinite": true
+},
+{
+"id": "4789-6191",
+"pieces": [
+"Cliffhaven Vampire",
+"Bloodthirsty Conqueror"
+],
+"infinite": true
+},
+{
+"id": "4821-5261",
+"pieces": [
+"Dramatic Reversal",
+"Isochron Scepter"
+],
+"infinite": true
+},
+{
+"id": "4871-5147-6705",
+"pieces": [
+"Pitiless Plunderer",
+"Goblin Bombardment",
+"Quina, Qu Gourmet"
+],
+"infinite": true
+},
+{
+"id": "5078-5642-5705",
+"pieces": [
+"Sensei's Divining Top",
+"Echoes of Eternity",
+"Glaring Fleshraker"
+],
+"infinite": true
+},
+{
+"id": "513--62",
+"pieces": [
+"Hullbreaker Horror"
+],
+"infinite": true
+},
+{
+"id": "513-1003-3652",
+"pieces": [
+"Hullbreaker Horror",
+"Phyrexian Walker",
+"Ornithopter"
+],
+"infinite": true
+},
+{
+"id": "513-1306--47",
+"pieces": [
+"Hullbreaker Horror",
+"Mana Crypt"
+],
+"infinite": true
+},
+{
+"id": "513-1741-3542",
+"pieces": [
+"Hullbreaker Horror",
+"Palinchron",
+"Cloud of Faeries"
+],
+"infinite": true
+},
+{
+"id": "513-1741-3821",
+"pieces": [
+"Hullbreaker Horror",
+"Peregrine Drake",
+"Cloud of Faeries"
+],
+"infinite": true
+},
+{
+"id": "513-3542-3821",
+"pieces": [
+"Hullbreaker Horror",
+"Palinchron",
+"Peregrine Drake"
+],
+"infinite": true
+},
+{
+"id": "513-3771",
+"pieces": [
+"Animar, Soul of Elements",
+"Hullbreaker Horror"
+],
+"infinite": true
+},
+{
+"id": "513-5034--46",
+"pieces": [
+"Hullbreaker Horror",
+"Sol Ring"
+],
+"infinite": true
+},
+{
+"id": "5158-5779",
+"pieces": [
+"Maha, Its Feathers Night",
+"Elesh Norn, Grand Cenobite"
+],
+"infinite": false
+},
+{
+"id": "5168-5200",
+"pieces": [
+"Sword of the Paruns",
+"Bloom Tender"
+],
+"infinite": true
+},
+{
+"id": "5200-6479",
+"pieces": [
+"Sword of the Paruns",
+"Rainveil Rejuvenator"
+],
+"infinite": true
+},
+{
+"id": "5200-7488",
+"pieces": [
+"Sword of the Paruns",
+"Topiary Lecturer"
+],
+"infinite": true
+},
+{
+"id": "5235-7675-7676",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Brokers Hideout"
+],
+"infinite": false
+},
+{
+"id": "527-2645",
+"pieces": [
+"Staff of Domination",
+"Selvala, Heart of the Wilds"
+],
+"infinite": true
+},
+{
+"id": "527-2816",
+"pieces": [
+"Umbral Mantle",
+"Selvala, Heart of the Wilds"
+],
+"infinite": true
+},
+{
+"id": "527-3750",
+"pieces": [
+"Aggravated Assault",
+"Selvala, Heart of the Wilds"
+],
+"infinite": true
+},
+{
+"id": "527-4222",
+"pieces": [
+"Selvala, Heart of the Wilds",
+"Freed from the Real"
+],
+"infinite": true
+},
+{
+"id": "527-5200",
+"pieces": [
+"Sword of the Paruns",
+"Selvala, Heart of the Wilds"
+],
+"infinite": true
+},
+{
+"id": "539-2900",
+"pieces": [
+"Ashaya, Soul of the Wild",
+"Quirion Ranger"
+],
+"infinite": true
+},
+{
+"id": "5544-5670-6578",
+"pieces": [
+"Warren Soultrader",
+"Forsaken Miner",
+"Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel"
+],
+"infinite": true
+},
+{
+"id": "5670-6291-6578",
+"pieces": [
+"Warren Soultrader",
+"Stridehangar Automaton",
+"Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel"
+],
+"infinite": true
+},
+{
+"id": "5670-6634-6705",
+"pieces": [
+"Warren Soultrader",
+"Al Bhed Salvagers",
+"Quina, Qu Gourmet"
+],
+"infinite": true
+},
+{
+"id": "570-2011",
+"pieces": [
+"Najeela, the Blade-Blossom",
+"Faeburrow Elder"
+],
+"infinite": true
+},
+{
+"id": "570-2645",
+"pieces": [
+"Staff of Domination",
+"Faeburrow Elder"
+],
+"infinite": true
+},
+{
+"id": "570-4019",
+"pieces": [
+"Vigean Graftmage",
+"Faeburrow Elder"
+],
+"infinite": true
+},
+{
+"id": "570-4222",
+"pieces": [
+"Faeburrow Elder",
+"Freed from the Real"
+],
+"infinite": true
+},
+{
+"id": "573-1479-4488",
+"pieces": [
+"Kodama of the East Tree",
+"Gruul Turf",
+"Rampaging Baloths"
+],
+"infinite": true
+},
+{
+"id": "5755-6191",
+"pieces": [
+"Enduring Tenacity",
+"Bloodthirsty Conqueror"
+],
+"infinite": true
+},
+{
+"id": "624-3542",
+"pieces": [
+"Palinchron",
+"Phantasmal Image"
+],
+"infinite": true
+},
+{
+"id": "67-2034-2281",
+"pieces": [
+"Saffi Eriksdotter",
+"Reveillark",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "67-2034-4681",
+"pieces": [
+"Karmic Guide",
+"Reveillark",
+"Ashnod's Altar"
+],
+"infinite": true
+},
+{
+"id": "67-2281-2292",
+"pieces": [
+"Saffi Eriksdotter",
+"Reveillark",
+"Viscera Seer"
+],
+"infinite": true
+},
+{
+"id": "67-2281-2438",
+"pieces": [
+"Saffi Eriksdotter",
+"Reveillark",
+"Carrion Feeder"
+],
+"infinite": true
+},
+{
+"id": "67-2281-5256",
+"pieces": [
+"Saffi Eriksdotter",
+"Reveillark",
+"Altar of Dementia"
+],
+"infinite": true
+},
+{
+"id": "67-2292-4681",
+"pieces": [
+"Karmic Guide",
+"Reveillark",
+"Viscera Seer"
+],
+"infinite": true
+},
+{
+"id": "67-2438-4681",
+"pieces": [
+"Karmic Guide",
+"Reveillark",
+"Carrion Feeder"
+],
+"infinite": true
+},
+{
+"id": "67-3967-4681",
+"pieces": [
+"Karmic Guide",
+"Reveillark",
+"Yahenni, Undying Partisan"
+],
+"infinite": true
+},
+{
+"id": "67-4681-5256",
+"pieces": [
+"Karmic Guide",
+"Reveillark",
+"Altar of Dementia"
+],
+"infinite": true
+},
+{
+"id": "67-997-4681",
+"pieces": [
+"Karmic Guide",
+"Reveillark",
+"Woe Strider"
+],
+"infinite": true
+},
+{
+"id": "670-1619-2292-3175-4681",
+"pieces": [
+"Sefris of the Hidden Ways",
+"Radiant Solar",
+"Sun Titan",
+"Karmic Guide",
+"Viscera Seer"
+],
+"infinite": true
+},
+{
+"id": "670-1619-2719-4089",
+"pieces": [
+"Sefris of the Hidden Ways",
+"Radiant Solar",
+"Sakashima of a Thousand Faces",
+"Glasspool Mimic // Glasspool Shore"
+],
+"infinite": true
+},
+{
+"id": "670-1619-3175-3967-4681",
+"pieces": [
+"Sefris of the Hidden Ways",
+"Radiant Solar",
+"Sun Titan",
+"Karmic Guide",
+"Yahenni, Undying Partisan"
+],
+"infinite": true
+},
+{
+"id": "670-1619-3175-4681-5256",
+"pieces": [
+"Sefris of the Hidden Ways",
+"Radiant Solar",
+"Sun Titan",
+"Karmic Guide",
+"Altar of Dementia"
+],
+"infinite": true
+},
+{
+"id": "670-804-1619-2719",
+"pieces": [
+"Sefris of the Hidden Ways",
+"Radiant Solar",
+"Sakashima the Impostor",
+"Sakashima of a Thousand Faces"
+],
+"infinite": true
+},
+{
+"id": "670-804-1619-4089",
+"pieces": [
+"Sefris of the Hidden Ways",
+"Radiant Solar",
+"Sakashima the Impostor",
+"Glasspool Mimic // Glasspool Shore"
+],
+"infinite": true
+},
+{
+"id": "690-3966",
+"pieces": [
+"Sanguine Bond",
+"Exquisite Blood"
+],
+"infinite": true
+},
+{
+"id": "690-6191",
+"pieces": [
+"Sanguine Bond",
+"Bloodthirsty Conqueror"
+],
+"infinite": true
+},
+{
+"id": "742-1295",
+"pieces": [
+"Demonic Consultation",
+"Thassa's Oracle"
+],
+"infinite": false
+},
+{
+"id": "751-2397-3821",
+"pieces": [
+"Peregrine Drake",
+"Shrieking Drake",
+"Panharmonicon"
+],
+"infinite": true
+},
+{
+"id": "751-2564-4231",
+"pieces": [
+"Lonis, Cryptozoologist",
+"Shrieking Drake",
+"Academy Manufactor"
+],
+"infinite": true
+},
+{
+"id": "767-2011",
+"pieces": [
+"Najeela, the Blade-Blossom",
+"Druids' Repository"
+],
+"infinite": true
+},
+{
+"id": "7675-7676-8099",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Prismatic Vista"
+],
+"infinite": false
+},
+{
+"id": "7675-7676-8101",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Wooded Foothills"
+],
+"infinite": false
+},
+{
+"id": "7675-7676-8102",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Windswept Heath"
+],
+"infinite": false
+},
+{
+"id": "7675-7676-8103",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Verdant Catacombs"
+],
+"infinite": false
+},
+{
+"id": "7675-7676-8104",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Misty Rainforest"
+],
+"infinite": false
+},
+{
+"id": "7675-7676-8105",
+"pieces": [
+"Tifa Lockhart",
+"Scale Up",
+"Escape Tunnel"
+],
+"infinite": false
+},
+{
+"id": "778-3750",
+"pieces": [
+"Ancient Copper Dragon",
+"Aggravated Assault"
+],
+"infinite": true
+},
+{
+"id": "81-2645",
+"pieces": [
+"Staff of Domination",
+"Kami of Whispered Hopes"
+],
+"infinite": true
+},
+{
+"id": "81-2816",
+"pieces": [
+"Umbral Mantle",
+"Kami of Whispered Hopes"
+],
+"infinite": true
+},
+{
+"id": "81-3750",
+"pieces": [
+"Aggravated Assault",
+"Kami of Whispered Hopes"
+],
+"infinite": true
+},
+{
+"id": "81-4019",
+"pieces": [
+"Kami of Whispered Hopes",
+"Vigean Graftmage"
+],
+"infinite": true
+},
+{
+"id": "81-4222",
+"pieces": [
+"Kami of Whispered Hopes",
+"Freed from the Real"
+],
+"infinite": true
+},
+{
+"id": "81-5200",
+"pieces": [
+"Sword of the Paruns",
+"Kami of Whispered Hopes"
+],
+"infinite": true
+},
+{
+"id": "851-1409-2564-4231",
+"pieces": [
+"Lonis, Cryptozoologist",
+"Deadeye Navigator",
+"Academy Manufactor",
+"Adrix and Nev, Twincasters"
+],
+"infinite": true
+},
+{
+"id": "864-1987-3821",
+"pieces": [
+"Ghostly Flicker",
+"Peregrine Drake",
+"Eternal Witness"
+],
+"infinite": true
+},
+{
+"id": "864-3647-3821",
+"pieces": [
+"Displace",
+"Eternal Witness",
+"Peregrine Drake"
+],
+"infinite": true
+},
+{
+"id": "92-3966",
+"pieces": [
+"Vizkopa Guildmage",
+"Exquisite Blood"
+],
+"infinite": true
+},
+{
+"id": "92-6191",
+"pieces": [
+"Vizkopa Guildmage",
+"Bloodthirsty Conqueror"
+],
+"infinite": true
+},
+{
+"id": "974-2612-4231",
+"pieces": [
+"Academy Manufactor",
+"Mirkwood Bats",
+"There and Back Again"
+],
+"infinite": true
+},
+{
+"id": "976-2498-3260-4435",
+"pieces": [
+"Sheoldred, the Apocalypse",
+"K'rrik, Son of Yawgmoth",
+"Greed",
+"Alhammarret's Archive"
+],
+"infinite": true
+},
+{
+"id": "978-4762",
+"pieces": [
+"Devoted Druid",
+"Vizier of Remedies"
+],
+"infinite": true
+},
+{
+"id": "985-2604-5078",
+"pieces": [
+"Sensei's Divining Top",
+"Mystic Forge",
+"Ugin, the Ineffable"
+],
+"infinite": true
+},
+{
+"id": "985-5078-5705",
+"pieces": [
+"Sensei's Divining Top",
+"Glaring Fleshraker",
+"Mystic Forge"
+],
+"infinite": true
+},
+{
+"id": "997-2281-3175",
+"pieces": [
+"Saffi Eriksdotter",
+"Sun Titan",
+"Woe Strider"
+],
+"infinite": true
+},
+{
+"id": "997-2281-4681",
+"pieces": [
+"Saffi Eriksdotter",
+"Woe Strider",
+"Karmic Guide"
+],
+"infinite": true
+},
+{
+"id": "997-3764-4871",
+"pieces": [
+"Summoning Station",
+"Pitiless Plunderer",
+"Woe Strider"
+],
+"infinite": true
+},
+{
+"id": "997-5776-5777",
+"pieces": [
+"Ygra, Eater of All",
+"Camellia, the Seedmiser",
+"Woe Strider"
+],
+"infinite": true
+}
+]
+}

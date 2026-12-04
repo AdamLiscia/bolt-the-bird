@@ -346,6 +346,13 @@ def parser() -> argparse.ArgumentParser:
     xi.add_argument("--search-worlds", type=int, default=4, help="determinized worlds per searched decision")
     xi.add_argument("--search-budget-s", type=float, default=2.0,
                     help="seconds cap per searched decision (a safety cap on top of --search-sims; 0 = none)")  # fmt: skip
+    xi.add_argument(
+        "--search-force",
+        action="store_true",
+        help="Commander: always search (skip_prior and the --search-frac coin bypassed) when bolt.combo_triggers "
+        "fires: a castable counter or interaction with an opponent's spell or ability on the stack, a "
+        "castable or activatable piece of the deck's own combo, or an opponent's combo piece on the stack",
+    )
     xi.add_argument("--search-skip-prior", type=float, default=None,
                     help="don't search a sampled decision whose top prior is at least this (e.g. 0.95): it plays as a "
                          "plain PPO row (default: search every sampled decision)")  # fmt: skip
@@ -370,7 +377,7 @@ def search_train(a):
 
     cfg = SearchConfig(sims=a.search_sims, worlds=a.search_worlds, budget_s=a.search_budget_s or None,
                        skip_prior=a.search_skip_prior)  # fmt: skip
-    return SearchTrain(frac=a.search_frac, cfg=cfg, max_objects=a.max_objects)
+    return SearchTrain(frac=a.search_frac, cfg=cfg, max_objects=a.max_objects, force=a.search_force)
 
 
 def distill_coef(a, it: int) -> float:
@@ -396,14 +403,27 @@ def xi_play_stats(results: list) -> dict:
     searched decisions whose top prior was >= 0.95, heads skipped by --search-skip-prior, timeouts as a share of
     the searches run, ms per searched decision, peak worker RSS."""
     t = collections.Counter()
-    ms, rss = [], 0.0
+    ms, fms, rss = [], [], 0.0
     for r in results:
         x = r.get("xi")
         if not x:
             continue
-        for k in ("heads", "searched", "no_target", "panics", "timed_out", "top95", "skipped_prior"):
+        for k in (
+            "heads",
+            "searched",
+            "no_target",
+            "panics",
+            "timed_out",
+            "top95",
+            "skipped_prior",
+            "forced",
+            "forced_extra",
+        ):
             t[k] += x.get(k, 0)
+        for k, v in x.get("fired", {}).items():
+            t["fired_" + k] += v
         ms += x["ms"]
+        fms += x.get("forced_ms", [])
         rss = max(rss, x.get("rss_mb", 0.0))
     n = t["searched"]
     return {"search_heads": t["heads"], "searched": n, "search_no_target": t["no_target"],
@@ -412,7 +432,12 @@ def xi_play_stats(results: list) -> dict:
             "search_timeout_share": round(t["timed_out"] / n, 4) if n else None, "skipped_prior": t["skipped_prior"],
             "top_prior95_share": round(t["top95"] / n, 4) if n else None,
             "search_ms_avg": round(float(np.mean(ms)), 1) if ms else None,
-            "search_ms_p95": round(float(np.percentile(ms, 95)), 1) if ms else None, "worker_rss_mb": rss}  # fmt: skip
+            "search_ms_p95": round(float(np.percentile(ms, 95)), 1) if ms else None, "worker_rss_mb": rss,
+            # --search-force: how often each trigger held, searches it forced, those that ran only because of it
+            # (the coin said no or skip_prior would have skipped), and their seconds
+            "forced": t["forced"], "forced_extra": t["forced_extra"],
+            "forced_s": round(sum(fms) / 1000, 1), "forced_ms_avg": round(float(np.mean(fms)), 1) if fms else None,
+            **{k: v for k, v in t.items() if k.startswith("fired_")}}  # fmt: skip
 
 
 def main():
