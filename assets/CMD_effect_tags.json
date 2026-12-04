@@ -6052,7 +6052,7 @@
 },
 {
 "name": "Benevolent Blessing",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6991,7 +6991,7 @@
 },
 {
 "name": "Cho-Manno's Blessing",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9362,7 +9362,7 @@
 },
 {
 "name": "Flickering Ward",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13503,7 +13503,7 @@
 },
 {
 "name": "Pariah",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14804,8 +14804,10 @@
 },
 {
 "name": "Saving Grace",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Savor the Moment",
@@ -15564,7 +15566,7 @@
 },
 {
 "name": "Solid Footing",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17794,7 +17796,7 @@
 },
 {
 "name": "Ward of Lights",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
