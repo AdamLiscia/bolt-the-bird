@@ -2948,6 +2948,9 @@ pub struct ZonesExt {
     /// "You may cast this spell as though it had flash if it targets a commander." (Timely Ward,
     /// with `Filter::commander_unless_sorcery_timing` on its target)
     pub flash_if_targets_commander: bool,
+    /// Umbra Mystic: "Auras attached to permanents you control have umbra armor." (read by
+    /// `Game::use_umbra_armor` through `Game::lpt_granted_umbra_armor`, game/lp_t.rs)
+    pub auras_have_umbra_armor: bool,
 }
 
 impl Keywords {

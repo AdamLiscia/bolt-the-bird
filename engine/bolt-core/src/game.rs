@@ -34,6 +34,8 @@ pub mod t9;
 pub mod lp_s;
 pub mod s15;
 pub mod s16;
+// Lane T (Light-Paws, NL 160): Auras put onto the battlefield, heroic, Flickerform: game/lp_t.rs.
+pub mod lp_t;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -1992,6 +1994,18 @@ pub enum Decision {
         more: Vec<(PlayerId, u32)>,
         draw_step: bool,
     },
+    /// Retether, Open the Vaults (lane T, game/lp_t.rs): `Pick` the object the Aura card `aura` (in
+    /// its owner's graveyard; the owner decides) enters attached to (CR 303.4f), among what's
+    /// already on the battlefield (creatures only with `creatures_only`); then the rest of `auras`.
+    /// Once all are chosen, `others` and the Auras (`chosen`: aura, host, host zcc) enter together
+    /// under their owners' control.
+    GraveyardAuraEntersAttachedTo {
+        aura: ObjId,
+        auras: Vec<ObjId>,
+        others: Vec<ObjId>,
+        chosen: Vec<(ObjId, ObjId, u32)>,
+        creatures_only: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2780,6 +2794,8 @@ pub struct Game {
     pub t8: t8::T8State,
     /// Lane T's round-9 state (deferred draws): game/t9.rs.
     pub t9: t9::T9State,
+    /// Lane T's Light-Paws state (Flickerform's exiled cards): game/lp_t.rs.
+    pub lpt: lp_t::LpTState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3188,6 +3204,7 @@ impl Game {
             hexproof_color_pending: None,
             t8: t8::T8State::default(),
             t9: t9::T9State::default(),
+            lpt: lp_t::LpTState::default(),
         }
     }
 
@@ -4535,6 +4552,9 @@ impl Game {
                             Some(Scale::PerYourAuraAttachedToCreature) => {
                                 Some(self.your_auras_on_creatures(so.controller))
                             }
+                            Some(Scale::PerAuraOrEquipmentAttachedToIt) => {
+                                Some(self.lpt_auras_and_equipment_on_host_of(src))
+                            }
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -5095,7 +5115,7 @@ impl Game {
         let zcc = self.obj(id).zcc;
         let aura = self.battlefield.iter().copied().find(|&a| {
             self.obj(a).attached_to == Some((id, zcc))
-                && self.def_of(a).umbra_armor
+                && (self.def_of(a).umbra_armor || self.lpt_granted_umbra_armor(a, id))
                 && !self.lost_abilities(a)
         });
         let Some(aura) = aura else { return false };
@@ -6754,7 +6774,8 @@ impl Game {
         self.life_gained_this_turn[p] += n;
         let before = self.triggered.len();
         self.fire(p, When::YouGainLife, None);
-        // Vizkopa Guildmage: "Whenever you gain life this turn, ..." (delayed, CR 603.7).
+        self.lpt_enchanted_controller_gained_life(p); // Sunbond (lane T)
+                                                      // Vizkopa Guildmage: "Whenever you gain life this turn, ..." (delayed, CR 603.7).
         let turn = self.turn;
         for (w, src, k, who, t) in self.delayed_this_turn.clone() {
             if w == When::YouGainLife && who == p && t == turn {
@@ -16940,6 +16961,7 @@ impl Game {
             }
         }
         self.ward_check(&item);
+        self.lpt_heroic(&item); // Hero of Iroas (lane T)
         self.crime_check(&item);
         let instant_or_sorcery = self.types_of(card).instant || self.types_of(card).sorcery;
         let casts_this = self
@@ -20022,6 +20044,13 @@ impl Game {
             Decision::ExiledAuraEntersAttachedTo { aura, .. } => {
                 self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
             }
+            Decision::GraveyardAuraEntersAttachedTo {
+                aura, creatures_only, ..
+            } => self
+                .lpt_aura_hosts(*aura, *creatures_only)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
         }
     }
 
@@ -22733,6 +22762,19 @@ impl Game {
             ) => {
                 chosen.push((aura, x, self.obj(x).zcc));
                 self.exiled_permanents_enter(p, auras, others, chosen);
+            }
+            (
+                Decision::GraveyardAuraEntersAttachedTo {
+                    aura,
+                    auras,
+                    others,
+                    mut chosen,
+                    creatures_only,
+                },
+                Action::Pick(x),
+            ) => {
+                chosen.push((aura, x, self.obj(x).zcc));
+                self.lpt_graveyard_permanents_enter(auras, others, chosen, creatures_only);
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
@@ -31763,6 +31805,7 @@ impl Game {
             Effect::LaneS15(e) => self.s15_effect(item, legal, e),
             Effect::LaneS16(e) => self.s16_effect(item, legal, e),
             Effect::LaneLpS(e) => self.lps_effect(item, legal, e),
+            Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -35326,7 +35369,8 @@ impl Game {
                     }
                 }
                 self.delayed_end_step_exiled_due(a); // Dragonhawk (game/zones.rs)
-                                                     // CR 513.1: "at the beginning of the end step" triggers.
+                self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
+                                                // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
                     a,
