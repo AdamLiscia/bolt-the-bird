@@ -51,8 +51,38 @@ class Clock:
 
 def test_schedule_skips_unchanged_frames_and_holds_turns_and_the_stack(tmp_path):
     r = baked(tmp_path)
-    assert rp.schedule(r["frames"]) == [(0, rp.FIRST_S), (2, rp.FRAME_S), (3, rp.STACK_S), (4, rp.TURN_S),
-                                         (5, rp.FRAME_S)]  # fmt: skip
+    assert rp.schedule(r["frames"]) == [(0, rp.FIRST_S), (2, rp.FRAME_S), (3, rp.CAST_S), (4, rp.TURN_S),
+                                         (5, rp.LETHAL_S)]  # fmt: skip
+
+
+def test_big_moments_hold_longer():
+    def v(life=(40, 40), stack=(), attackers=(), turn=3):
+        x = view(turn, stack=stack)
+        x["view"]["players"] = [{"life": life[0]}, {"life": life[1]}]
+        x["view"]["combat"] = {"attackers": list(attackers), "blocks": []} if attackers else None
+        return x
+
+    base = v()
+    assert rp.hold(base, v(attackers=[7]), False, False, set()) == rp.ATTACK_S
+    assert rp.hold(base, v(life=(40, 35)), False, False, set()) == rp.LIFE_S
+    assert rp.hold(base, v(life=(40, 36)), False, False, set()) == rp.FRAME_S  # 4 life isn't a big moment
+    assert rp.hold(base, v(stack=[{"id": 1, "name": "Shock"}]), False, False, set()) == rp.CAST_S
+    assert rp.hold(base, v(stack=[{"id": 1, "name": "Kokusho"}]), False, False, {"Kokusho"}) == rp.COMMANDER_S
+    assert rp.hold(base, v(life=(0, 40)), False, False, set()) == rp.LETHAL_S
+
+
+def test_speed_scales_the_clock(tmp_path):
+    baked(tmp_path)
+    c = Clock()
+    R = rp.Replays(tmp_path, clock=c)
+    full = R.frame("t1", 0)["replay"]["duration_s"]
+    R.start("t1", 0.5)
+    f = R.frame("t1", 0)["replay"]
+    assert f["speed"] == 0.5 and f["duration_s"] == round(full * 2, 1)
+    c.t += rp.FIRST_S + 0.1  # at half speed the first frame is still up
+    assert R.frame("t1", 0)["version"] == 1
+    R.start("t1", 9)  # clamped
+    assert R.frame("t1", 0)["replay"]["speed"] == 2.0
 
 
 def test_the_shared_clock_walks_the_frames_and_stays_on_the_end(tmp_path):
@@ -104,7 +134,7 @@ def test_the_routes(tmp_path, monkeypatch):
     assert c.get("/v1/replays").status_code == 401
     ls = c.get("/v1/replays", headers=h).json()["replays"]
     assert [x["rid"] for x in ls] == ["t2"] and ls[0]["frames"] == 5
-    assert c.post("/v1/replay/t2/start", headers=h).json()["started"]
+    assert c.post("/v1/replay/t2/start?speed=0.5", headers=h).json()["speed"] == 0.5
     f = c.get("/v1/replay/t2?seat=0", headers=h).json()
     assert f["version"] == 1 and f["replay"]["title"] == "T"
     w = c.get("/v1/replay/t2/wait?version=1&timeout=0", headers=h).json()

@@ -1008,10 +1008,10 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         return {"replays": replays.list()}
 
     @router.post("/replay/{rid}/start")
-    def replay_start(rid: str):
-        """Start (or restart) `rid`'s shared playback clock now."""
+    def replay_start(rid: str, speed: float = 1.0):
+        """Start (or restart) `rid`'s shared playback clock now; `speed` 0.5-2 (0.5: every hold twice as long)."""
         r, sch = replay_or_404(replays.load(rid), rid)
-        replays.start(rid)
+        replays.start(rid, speed)
         return replays.meta(r, sch) | {"started": True}
 
     @router.get("/replay/{rid}")

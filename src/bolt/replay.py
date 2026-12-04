@@ -21,6 +21,13 @@ FRAME_S = 1.0
 TURN_S = 2.5
 STACK_S = 1.6
 FIRST_S = 3.0
+# Big moments hold longer (Adam, 2026-12-04: fast turns are hard to follow on Bolt TV).
+ATTACK_S = 2.5  # attackers declared
+LIFE_S = 2.5  # a player lost 5 or more life (combat damage, a burn spell)
+CAST_S = 2.0  # a new spell on the stack
+COMMANDER_S = 3.5  # a commander cast
+LETHAL_S = 3.5  # a player at 0 life or the game over
+SPEEDS = (0.5, 2.0)
 RID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 HIDDEN_MOVES = {"Bottom": "Puts a card on the bottom", "Pick": "Chooses a card"}
 
@@ -29,25 +36,48 @@ def replay_dir() -> Path:
     return Path(os.environ.get("BOLT_REPLAY_DIR") or Path.home() / "bolt-replays")
 
 
-def schedule(frames: list) -> list[tuple[int, float]]:
+def _lives(v: dict) -> list:
+    return [p.get("life") for p in v["view"].get("players") or []]
+
+
+def hold(prev: dict | None, v: dict, last: bool, turn_changed: bool, commanders: set) -> float:
+    """Seconds frame `v` is shown, after the previously shown frame `prev`: the longest of the holds that apply."""
+    if prev is None:
+        return FIRST_S
+    s = [FRAME_S]
+    if turn_changed:
+        s.append(TURN_S)
+    if v["view"]["stack"]:
+        s.append(STACK_S)
+    old_ids = {x.get("id") for x in prev["view"]["stack"]}
+    new = [x for x in v["view"]["stack"] if x.get("id") not in old_ids]
+    if new:
+        s.append(CAST_S)
+        if any(x.get("name") in commanders for x in new):
+            s.append(COMMANDER_S)
+    combat, before = v["view"].get("combat") or {}, prev["view"].get("combat") or {}
+    if combat.get("attackers") and not before.get("attackers"):
+        s.append(ATTACK_S)
+    a, b = _lives(prev), _lives(v)
+    if len(a) == len(b) and any(x is not None and y is not None and x - y >= 5 for x, y in zip(a, b, strict=True)):
+        s.append(LIFE_S)
+    if last or v.get("over") or any(y is not None and y <= 0 for y in b):
+        s.append(LETHAL_S)
+    return max(s)
+
+
+def schedule(frames: list, commanders: set | None = None) -> list[tuple[int, float]]:
     """(frame index, seconds shown) for the frames worth showing, in order."""
-    out, prev = [], None
+    out, prev_key, prev = [], None, None
     for i, f in enumerate(frames):
         v = f["views"][0]
         key = (json.dumps(v["view"], sort_keys=True), v["turn"])
         last = i == len(frames) - 1
-        if key == prev and not last:
+        if key == prev_key and not last:
             continue
-        if not out:
-            s = FIRST_S
-        elif prev is not None and v["turn"] != prev[1]:
-            s = TURN_S
-        elif v["view"]["stack"]:
-            s = STACK_S
-        else:
-            s = FRAME_S
-        out.append((i, s))
-        prev = key
+        turn_changed = prev is not None and v["turn"] != prev["turn"]
+        out.append((i, hold(prev, v, last, turn_changed, commanders or set())))
+        prev_key, prev = key, v
     return out
 
 
@@ -58,6 +88,7 @@ class Replays:
         self.lock = threading.Lock()
         self.cache: dict[str, tuple[float, dict, list]] = {}  # rid: (file mtime, replay, schedule)
         self.started: dict[str, float] = {}
+        self.speed: dict[str, float] = {}  # rid: playback speed (2: twice as fast), set by POST /start
 
     def dir(self) -> Path:
         return self.folder or replay_dir()
@@ -78,7 +109,11 @@ class Replays:
             if hit and hit[0] == m:
                 return hit[1], hit[2]
         r = json.loads(gzip.decompress(p.read_bytes()))
-        sch = schedule(r["frames"])
+        sch = schedule(
+            r["frames"],
+            {c for cs in r.get("commanders") or [] for c in cs}
+            | {c.split(" // ")[0] for cs in r.get("commanders") or [] for c in cs},
+        )
         with self.lock:
             self.cache[rid] = (m, r, sch)
         return r, sch
@@ -87,8 +122,10 @@ class Replays:
         keys = ("rid", "title", "event", "round", "game", "decks", "commanders", "first", "winner", "result",
                 "end_reason", "turns", "life", "engine", "exact")  # fmt: skip
         out = {k: r.get(k) for k in keys}
+        sp = self.speed.get(r.get("rid"), 1.0)
         out["frames"] = len(sch)
-        out["duration_s"] = round(sum(s for _, s in sch), 1)
+        out["speed"] = sp
+        out["duration_s"] = round(sum(s for _, s in sch) / sp, 1)
         return out
 
     def list(self) -> list[dict]:
@@ -99,8 +136,10 @@ class Replays:
                 out.append(self.meta(*got))
         return out
 
-    def start(self, rid: str) -> float:
+    def start(self, rid: str, speed: float = 1.0) -> float:
+        """Start (or restart) rid's clock now, at `speed` (clamped to 0.5-2; 0.5 is half speed)."""
         with self.lock:
+            self.speed[rid] = min(max(float(speed), SPEEDS[0]), SPEEDS[1])
             self.started[rid] = self.clock()
             return self.started[rid]
 
@@ -108,12 +147,14 @@ class Replays:
         """(index into the schedule, seconds since the start, seconds until the end) on rid's clock."""
         with self.lock:
             t0 = self.started.setdefault(rid, self.clock())
+            sp = self.speed.get(rid, 1.0)
         el = max(0.0, self.clock() - t0)
+        total = sum(x for _, x in sch) / sp
         acc = 0.0
         for k, (_, s) in enumerate(sch):
-            acc += s
+            acc += s / sp
             if el < acc:
-                return k, el, max(0.0, sum(x for _, x in sch) - el)
+                return k, el, max(0.0, total - el)
         return len(sch) - 1, el, 0.0
 
     def frame(self, rid: str, seat: int | None) -> dict | None:
