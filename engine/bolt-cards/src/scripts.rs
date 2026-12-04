@@ -1647,6 +1647,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_s13::script(name))
         .or_else(|| pg_s15::script(name))
         .or_else(|| pg_s16::script(name))
+        .or_else(|| pg_lp_s::script(name))
         .or_else(|| pg_t7::script(name))
 }
 
@@ -1686,6 +1687,9 @@ mod pg_s15;
 pub use pg_s15::PG_S15_SCRIPTED;
 mod pg_s16;
 pub use pg_s16::PG_S16_SCRIPTED;
+// Mac lane S: Light-Paws (NL 160).
+mod pg_lp_s;
+pub use pg_lp_s::PG_LP_S_SCRIPTED;
 // Lane T (Mac), round 7: Patient Zero's poison half.
 mod pg_t7;
 pub use pg_t7::PG_T7_SCRIPTED;
@@ -5386,6 +5390,7 @@ mod one_script_per_card {
             ("pg_s13", PG_S13_SCRIPTED),
             ("pg_s15", PG_S15_SCRIPTED),
             ("pg_s16", PG_S16_SCRIPTED),
+            ("pg_lp_s", PG_LP_S_SCRIPTED),
             ("pg_t7", PG_T7_SCRIPTED),
         ]
     }
