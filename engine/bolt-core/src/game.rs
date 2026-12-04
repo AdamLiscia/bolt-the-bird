@@ -31,6 +31,7 @@ pub mod t8;
 // Lane T, round 9: deferred draws (any draw may stop for dredge or Out of the Tombs): game/t9.rs.
 pub mod t9;
 // Lane S, round 15 (Galadriel): game/s15.rs.
+pub mod lp_s;
 pub mod s15;
 pub mod s16;
 use crate::effect::Dungeon;
@@ -2764,6 +2765,8 @@ pub struct Game {
     pub s13: s13::S13State,
     /// Lane S's round-16 state (Nezahal, Titans' Nest, conspire, Faerie Artisans): game/s16.rs.
     pub s16: s16::S16State,
+    /// Lane S's Light-Paws state (Surge of Salvation): game/lp_s.rs.
+    pub lps: lp_s::LpSState,
     /// Lane T (poison): toxic granted until end of turn: (creature, its zcc, turn, N) (Skrelv,
     /// Defector Mite; `Game::toxic_of`).
     pub toxic_until_eot: Vec<(ObjId, u32, u32, u8)>,
@@ -3179,6 +3182,7 @@ impl Game {
             delayed_returns_plus_counter: Vec::new(),
             s13: s13::S13State::default(),
             s16: s16::S16State::default(),
+            lps: lp_s::LpSState::default(),
             toxic_until_eot: Vec::new(),
             not_blocked_by_color_eot: Vec::new(),
             hexproof_color_pending: None,
@@ -3797,6 +3801,9 @@ impl Game {
         if t.creature && !t.artifact && self.ygra_food(id) {
             t.artifact = true; // Ygra: "Food artifacts in addition to their other types"
         }
+        if t.creature && !t.legendary && self.lps_enchanted_legendary(id) {
+            t.legendary = true; // On Serra's Wings (game/lp_s.rs)
+        }
         if t.creature && !t.legendary && self.ring_bearer_now(id) {
             t.legendary = true; // the Ring: "Your Ring-bearer is legendary"
         }
@@ -4249,6 +4256,10 @@ impl Game {
                             Scope::YourCreatures => mine && creature,
                             Scope::YourCreatureTokens => mine && creature && self.is_token(id),
                             Scope::YourCreaturesWithToxic => mine && creature && self.toxic_of(id) > 0,
+                            // Guardian's Magemark (lane S, game/lp_s.rs)
+                            Scope::YourEnchantedCreatures => {
+                                mine && creature && self.auras_attached_except(id, None) > 0
+                            }
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
@@ -4519,6 +4530,8 @@ impl Game {
                                     .count(),
                             ),
                             Some(Scale::PerAuraAttachedToIt) => Some(self.auras_attached_to_host_of(src)),
+                            // Kor Spiritdancer (lane S, game/lp_s.rs)
+                            Some(Scale::PerAuraAttachedToThis) => Some(self.auras_attached_except(src, None)),
                             Some(Scale::PerYourAuraAttachedToCreature) => {
                                 Some(self.your_auras_on_creatures(so.controller))
                             }
@@ -5356,7 +5369,8 @@ impl Game {
                 || self.obj(c).zcc != zcc
                 || self.obj(c).controller != p
                 || self.lost_abilities(aura)
-                || self.lost_abilities(c)
+                // Heliod's Punishment's granted ability outlasts its own "loses all abilities".
+                || (self.lost_abilities(c) && !self.def_of(aura).zones.enchanted_cant_attack_or_block)
                 || self.activation_stopped(c)
             {
                 continue;
@@ -8011,7 +8025,8 @@ impl Game {
                 self.fire(c, When::NonartifactPermanentYouControlEnters, None);
             }
             self.fill_triggering(before, id);
-            // Amulet of Vigor: whether it entered tapped is checked with the triggers.
+            self.lps_equipment_entered(c, id); // Sigarda's Aid (game/lp_s.rs)
+                                               // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
             self.entered_pending.push((id, zcc));
         }
@@ -9544,6 +9559,9 @@ impl Game {
         {
             return false; // Squirming Emergence
         }
+        if f.commander_unless_sorcery_timing && !self.lps_commander_target_ok(item, x) {
+            return false; // Timely Ward (game/lp_s.rs)
+        }
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
         }
@@ -9850,8 +9868,9 @@ impl Game {
                 || def.keywords.has(Keywords::FLASH)
                 || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
                 || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
-                || self.colorless_or_artifact_flash(p, c);
-            // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || self.colorless_or_artifact_flash(p, c)
+                || self.lps_flash(p, c); // Sigarda's Aid, Timely Ward (game/lp_s.rs)
+                                         // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -14241,6 +14260,7 @@ impl Game {
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
+                && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, opponent(p))
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
@@ -14269,6 +14289,9 @@ impl Game {
 
     /// Whether `blocker` may block `attacker`, ignoring menace (CR 509.1b, 702.9b, 702.17b).
     fn can_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
+        if self.lps_cant_attack_or_block(blocker) {
+            return false; // Heliod's Punishment (game/lp_s.rs)
+        }
         if self.held_from_blocking(blocker) {
             return false; // There and Back Again
         }
@@ -31739,6 +31762,7 @@ impl Game {
             Effect::LaneT8(e) => self.t8_effect(item, legal, e),
             Effect::LaneS15(e) => self.s15_effect(item, legal, e),
             Effect::LaneS16(e) => self.s16_effect(item, legal, e),
+            Effect::LaneLpS(e) => self.lps_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -36200,6 +36224,9 @@ impl Game {
                     .contains(&(source, self.obj(source).zcc))
             {
                 return; // Maze of Ith
+            }
+            if self.lps_prevents_damage(source, target) {
+                return; // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
             }
             if let Some((turn, sub)) = self.combat_damage_prevented_except {
                 if self.in_combat_damage && turn == self.turn && !self.has_subtype(source, sub) {

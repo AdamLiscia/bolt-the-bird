@@ -180,6 +180,10 @@ pub struct Filter {
     /// Creatures with power less than the source's ("target attacking creature with lesser
     /// power": mentor, CR 702.134a; lane S).
     pub power_less_than_source: bool,
+    /// Lane S (Light-Paws): a commander only, unless it's the ability's controller's main phase
+    /// with nothing else on the stack (Timely Ward's "as though it had flash if it targets a
+    /// commander": cast at instant speed, it must target one).
+    pub commander_unless_sorcery_timing: bool,
 }
 
 impl Filter {
@@ -261,6 +265,7 @@ impl Filter {
         plus_counter: false,
         mana_value_at_most_your_graveyard_permanents: false,
         power_less_than_source: false,
+        commander_unless_sorcery_timing: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3805,6 +3810,8 @@ pub enum Effect {
     /// Lane S's round-16 effects (Nezahal, Titans' Nest, Rally the Galadhrim, Faerie Artisans):
     /// game/s16.rs.
     LaneS16(S16Effect),
+    /// Lane S's Light-Paws effects (NL 160, aura voltron): game/lp_s.rs.
+    LaneLpS(LpSEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4011,6 +4018,9 @@ pub enum Scope {
     /// Lane T (poison): creatures you control with toxic, printed or granted until end of turn
     /// (`Game::toxic_of`; Skrelv's Hive).
     YourCreaturesWithToxic,
+    /// Lane S (Light-Paws): creatures you control with an Aura attached ("Creatures you control
+    /// that are enchanted": Guardian's Magemark).
+    YourEnchantedCreatures,
 }
 
 /// What a scaled static ability counts.
@@ -4063,6 +4073,9 @@ pub enum Scale {
     PerAuraAttachedToIt,
     /// Auras you control that are attached to a creature (Sage's Reverie).
     PerYourAuraAttachedToCreature,
+    /// Lane S (Light-Paws): Auras attached to the source itself, anyone's (Kor Spiritdancer: "for
+    /// each Aura attached to it").
+    PerAuraAttachedToThis,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5162,6 +5175,9 @@ pub enum When {
     /// either player, for permanents of both players (Norn's Decree). The attacking player is the
     /// active player (`Who::ActivePlayer`).
     PlayerAttacks,
+    /// Lane S (Light-Paws): whenever an Equipment you control enters; the Equipment fills a
+    /// `triggering` first slot (Sigarda's Aid).
+    LpSEquipmentYouControlEnters,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5385,4 +5401,18 @@ pub enum T8Effect {
     /// Round 9: mill cards equal to the source's kind counters (Out of the Tombs' eon counters;
     /// `Object::kind_counters`).
     MillPerKindCounter,
+}
+
+/// Lane S's Light-Paws effects ([`Effect::LaneLpS`]), resolved in game/lp_s.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpSEffect {
+    /// "Prevent all damage that black and/or red sources would deal to creatures you control this
+    /// turn." (Surge of Salvation)
+    PreventBlackRedToYourCreaturesThisTurn,
+    /// "Remove a task counter from [the source]. Then if it has no task counters on it, destroy
+    /// [it]." (Heliod's Punishment: task counters are its `Object::kind_counters`)
+    RemoveKindCounterThenDestroyIfNone,
+    /// Attach the Equipment or Aura in slot `what` to the creature in slot `to` (Sigarda's Aid:
+    /// "you may attach it to target creature you control").
+    AttachSlotTo { what: u8, to: u8 },
 }

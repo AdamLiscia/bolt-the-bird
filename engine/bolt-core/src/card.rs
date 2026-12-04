@@ -2935,6 +2935,19 @@ pub struct ZonesExt {
     /// Lae'zel, Vlaakith's Champion: counters you'd put on a creature or planeswalker you control or
     /// on yourself are that many plus one of each kind (`Game::s16_laezel_plus`).
     pub your_counters_plus_one: bool,
+    /// Lane S (Light-Paws, game/lp_s.rs): "Enchanted creature is legendary" (On Serra's Wings).
+    pub enchanted_is_legendary: bool,
+    /// "Prevent all damage that would be dealt by enchanted creature." (Temporal Isolation)
+    pub enchanted_deals_no_damage: bool,
+    /// "Enchanted creature can't attack or block." Its abilities granted to the creature
+    /// (`Activated::granted_to_attached`) still work if the creature lost all abilities (Heliod's
+    /// Punishment: "It loses all abilities and has ...").
+    pub enchanted_cant_attack_or_block: bool,
+    /// "You may cast Aura and Equipment spells as though they had flash." (Sigarda's Aid)
+    pub aura_equipment_flash: bool,
+    /// "You may cast this spell as though it had flash if it targets a commander." (Timely Ward,
+    /// with `Filter::commander_unless_sorcery_timing` on its target)
+    pub flash_if_targets_commander: bool,
 }
 
 impl Keywords {
