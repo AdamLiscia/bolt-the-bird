@@ -3815,6 +3815,8 @@ pub enum Effect {
     /// Lane T's Light-Paws effects (Auras put onto the battlefield without being cast, Flickerform,
     /// Sunbond): game/lp_t.rs.
     LaneLpT(LpTEffect),
+    /// Lane E's effects (Light-Paws, NL 160): game/lp_e.rs.
+    LaneLpE(LpEEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5318,6 +5320,15 @@ pub enum LpTEffect {
     /// "Put that many +1/+1 counters on this creature": the trigger's amount, on the creature in
     /// its `extra` (Sunbond's granted ability, from `When::EnchantedControllerGainsLife`).
     CountersAmountOnExtra,
+}
+
+/// Lane E's effects ([`Effect::LaneLpE`]), resolved in game/lp_e.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpEEffect {
+    /// "All damage that would be dealt this turn to you and permanents you control is dealt to
+    /// enchanted creature instead." (Saving Grace's enters trigger: the creature the source Aura
+    /// enchants as it resolves, for the rest of the turn; `LpEState::redirect_this_turn`)
+    RedirectToEnchantedThisTurn,
 }
 
 /// Lane S's round-16 effects ([`Effect::LaneS16`]), resolved in game/s16.rs.

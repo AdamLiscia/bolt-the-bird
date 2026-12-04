@@ -2951,6 +2951,28 @@ pub struct ZonesExt {
     /// Umbra Mystic: "Auras attached to permanents you control have umbra armor." (read by
     /// `Game::use_umbra_armor` through `Game::lpt_granted_umbra_armor`, game/lp_t.rs)
     pub auras_have_umbra_armor: bool,
+    /// Pariah: "All damage that would be dealt to you is dealt to enchanted creature instead."
+    /// (on the Aura; `Game::lp_e_redirect`, game/lp_e.rs)
+    pub damage_to_you_to_enchanted: bool,
+    /// Solid Footing: "As long as enchanted creature has vigilance, it assigns combat damage equal
+    /// to its toughness rather than its power." (on the Aura; `Game::combat_damage_amount`)
+    pub vigilant_enchanted_assigns_by_toughness: bool,
+    /// "As this Aura enters, choose a color. Enchanted creature has protection from the chosen
+    /// color." with what that protection doesn't remove (CR 702.16d's exception): Cho-Manno's
+    /// Blessing, Benevolent Blessing (`Game::lp_e_protection`, game/lp_e.rs). Needs `choose_color`.
+    pub enchanted_protection_from_chosen_color: Option<ProtectionSpares>,
+}
+
+/// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
+/// ([`ZonesExt::enchanted_protection_from_chosen_color`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProtectionSpares {
+    /// "This effect doesn't remove this Aura." (Cho-Manno's Blessing, Flickering Ward, Ward of
+    /// Lights)
+    ThisAura,
+    /// "This effect doesn't remove Auras and Equipment you control that are already attached to
+    /// it." (Benevolent Blessing: those attached when it began, itself included)
+    YoursAlreadyAttached,
 }
 
 impl Keywords {

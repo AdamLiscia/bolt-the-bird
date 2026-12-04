@@ -36,6 +36,9 @@ pub mod s15;
 pub mod s16;
 // Lane T (Light-Paws, NL 160): Auras put onto the battlefield, heroic, Flickerform: game/lp_t.rs.
 pub mod lp_t;
+// Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
+// spares its own Aura: game/lp_e.rs.
+pub mod lp_e;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2796,6 +2799,8 @@ pub struct Game {
     pub t9: t9::T9State,
     /// Lane T's Light-Paws state (Flickerform's exiled cards): game/lp_t.rs.
     pub lpt: lp_t::LpTState,
+    /// Lane E (Light-Paws): damage redirection and protection that spares Auras: game/lp_e.rs.
+    pub lp_e: lp_e::LpEState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3205,6 +3210,7 @@ impl Game {
             t8: t8::T8State::default(),
             t9: t9::T9State::default(),
             lpt: lp_t::LpTState::default(),
+            lp_e: lp_e::LpEState::default(),
         }
     }
 
@@ -4591,7 +4597,13 @@ impl Game {
 
     /// Colors `id` has protection from.
     pub fn protection(&self, id: ObjId) -> [bool; 5] {
-        let mut p = [false; 5];
+        self.protection_but(id, None)
+    }
+
+    /// Colors `id` has protection from, leaving out the chosen-color Aura grants that don't remove
+    /// `spare` (an Aura or Equipment attached to it; game/lp_e.rs).
+    fn protection_but(&self, id: ObjId, spare: Option<ObjId>) -> [bool; 5] {
+        let mut p = self.lp_e_protection(id, spare);
         let zcc = self.obj(id).zcc;
         for g in self
             .protection_grants
@@ -4612,6 +4624,12 @@ impl Game {
 
     /// Whether `id` has protection from any of `source`'s colors.
     fn protected_from(&self, id: ObjId, source: ObjId) -> bool {
+        self.protected_from_but(id, source, false)
+    }
+
+    /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
+    /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
+    fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
         // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
         if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
             && self.obj(id).zone == Zone::Battlefield
@@ -4661,7 +4679,7 @@ impl Game {
         if self.colors_of(source).iter().all(|c| !c) && self.colorless_protected(id) {
             return true; // Giver of Runes: protection from colorless (CR 105.2c)
         }
-        let p = self.protection(id);
+        let p = self.protection_but(id, spare.then_some(source));
         self.colors_of(source).iter().zip(p).any(|(c, pr)| *c && pr)
     }
 
@@ -31806,6 +31824,7 @@ impl Game {
             Effect::LaneS16(e) => self.s16_effect(item, legal, e),
             Effect::LaneLpS(e) => self.lps_effect(item, legal, e),
             Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
+            Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -35708,7 +35727,7 @@ impl Game {
         let defender = opponent(self.active);
         let mut assigned: Vec<(ObjId, Target, i32)> = Vec::new();
         for &a in &combat.attackers {
-            let power = self.power(a);
+            let power = self.combat_damage_amount(a); // power, or toughness (Solid Footing)
             let (az, turn) = (self.obj(a).zcc, self.turn);
             if self.no_combat_damage_from.contains(&(a, az, turn)) {
                 continue; // Master of Cruelties: "assigns no combat damage this combat"
@@ -35758,7 +35777,7 @@ impl Game {
             }
         }
         for &(b, a) in &combat.blocks {
-            let power = self.power(b);
+            let power = self.combat_damage_amount(b); // power, or toughness (Solid Footing)
             if power > 0
                 && self.obj(b).zone == Zone::Battlefield
                 && self.obj(a).zone == Zone::Battlefield
@@ -35771,6 +35790,13 @@ impl Game {
         let events_before = self.events.len();
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
+            // Redirected here too, so damage redirected away from a player isn't combat damage to
+            // that player (commander damage, "deals combat damage to a player"; game/lp_e.rs).
+            let target = if amount > 0 {
+                self.lp_e_redirect(target)
+            } else {
+                target
+            };
             let before = match target {
                 Target::Player(d) => self.players[d].life,
                 Target::Object(_) => 0,
@@ -36225,6 +36251,13 @@ impl Game {
     }
 
     fn deal_damage(&mut self, source: ObjId, target: Target, amount: i32) {
+        // "Is dealt to [a creature] instead" (Pariah, Saving Grace; game/lp_e.rs): first, so
+        // prevention and the rest apply to the new recipient.
+        let target = if amount > 0 {
+            self.lp_e_redirect(target)
+        } else {
+            target
+        };
         // A shield counter: even unpreventable damage is replaced (CR 122.1c).
         if let (true, Target::Object(id)) = (amount > 0, target) {
             if self.use_shield_counter(id) {
@@ -36767,6 +36800,7 @@ impl Game {
             }
             // CR 704.5m-n: an Aura attached to nothing legal goes to the graveyard; an Equipment
             // becomes unattached.
+            self.lp_e_note_spared(); // Benevolent Blessing (game/lp_e.rs)
             for &id in &self.battlefield.clone() {
                 if let Some((t, z)) = self.obj(id).attached_to {
                     let o = self.obj(t);
@@ -36787,6 +36821,9 @@ impl Game {
                         _ => ty.creature,
                     };
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
+                    // CR 702.16d: protection from it removes it, except where a chosen-color
+                    // protection Aura says its effect doesn't (game/lp_e.rs).
+                    let ok = ok && !self.protected_from_but(t, id, true);
                     if !ok {
                         if self.def_of(id).aura || self.def_of(id).reanimating_aura {
                             dies.push(id);
