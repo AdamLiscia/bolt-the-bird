@@ -539,6 +539,18 @@ impl Game {
                     d.set_item("player", *player as i64)?;
                     d.set_item("amount", *amount)?;
                 }
+                PoisonGained {
+                    player,
+                    amount,
+                    source,
+                } => {
+                    d.set_item("kind", "PoisonGained")?;
+                    d.set_item("player", *player as i64)?;
+                    d.set_item("amount", *amount)?;
+                    if let Some(src) = source {
+                        obj(&d, "id", *src)?;
+                    }
+                }
                 Lost { player } => {
                     d.set_item("kind", "Lost")?;
                     d.set_item("player", *player as i64)?;

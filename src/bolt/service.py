@@ -6,6 +6,7 @@ Foundations only. Every request needs the header X-Bolt-Key. Games live in memor
 to Nerd Leagues or any database: NL calls this; this never calls NL.
 """
 
+import json
 import os
 import re
 import secrets
@@ -14,6 +15,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from importlib.metadata import version as pkg_version
+from pathlib import Path
 from typing import Any
 
 import bolt_engine as be
@@ -29,6 +31,10 @@ from bolt.service_view import BACKS, SET, actions, back_image, state
 SETS = [SET]  # one set per process: BOLT_SET (default FDN); the Tarkir service runs on 8767 with TDM
 MAX_TURNS, MAX_MOVES = 200, 20_000
 IDLE_SECONDS = 6 * 3600
+# Every game that ends, is deleted or idles out leaves its whole log here, one JSON line per game
+# (12-03: a practice game's log went with its DELETE and "what happened?" had no answer). Relative to
+# the serve tree, which serve_set.sh runs from. GET /v1/game/{id}/archive and /v1/archive read it.
+ARCHIVE = "logs/game_archive.jsonl"  # BOLT_GAME_ARCHIVE overrides it
 # The smart pilot's time per decision in Commander, in ms: some 1v1 Commander positions took minutes to
 # search in full. Past it, the pilot plays the best move scored so far. FDN and TDM search in full.
 CASUAL_SIZE_SLACK = 2  # strict=False: decks of 98-102 cards are allowed, with a warning
@@ -258,6 +264,8 @@ class GameBody(BaseModel):
     format: str | None = None  # "commander" (docs/api.md, Commander games)
     commander_a: str | list[str] | None = None  # a name, or two for partners
     commander_b: str | list[str] | None = None
+    deck_name_a: str | None = None  # for the game archive only
+    deck_name_b: str | None = None
     starting_life: int = 40
     auto_command_zone: list[bool] = [False, False]  # per seat: always move the commander there
     strict: bool = True  # False (casual tables): a deck within 2 of 100 cards is a warning, not a problem
@@ -323,7 +331,7 @@ def bot_move(rec, kit: Kit, model_lock: threading.Lock) -> int:
         return int(kit.net(collate([encode(g.observation(who), who)]))[0][0].argmax())
 
 
-def create_app(kit: Kit, key: str, max_games: int = 20) -> FastAPI:
+def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = None) -> FastAPI:
     if not key:
         raise ValueError("a non-empty key is required (BOLT_KEY)")
     app = FastAPI(title="Bolt service", version="v1")
@@ -603,7 +611,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20) -> FastAPI:
     def purge():  # under games_lock
         now = time.time()
         for gid in [g for g, r in games.items() if now - r["used"] > IDLE_SECONDS]:
-            games.pop(gid, None)
+            archive(games.pop(gid), gid, "idle")
 
     public = {"Battlefield", "Graveyard", "Stack", "Exile", "Gone"}
     hidden_moves = {"Bottom": "Puts a card on the bottom", "Pick": "Chooses a card"}
@@ -700,6 +708,40 @@ def create_app(kit: Kit, key: str, max_games: int = 20) -> FastAPI:
                 apply(rec, 0 if n == 1 else bot_move(rec, kit, lock), gid)
             snapshot(rec, gid, frames, seat)
 
+    archive_path = Path(archive or os.environ.get("BOLT_GAME_ARCHIVE") or ARCHIVE)
+    archive_lock = threading.Lock()
+
+    def archive(rec, gid: str, why: str):
+        """Append `rec`'s game to the archive once: both decks, the result, final life and poison, and the
+        whole event log as the service kept it (both seats, nothing masked: the archive is read with the
+        service key, after the game). `why`: over, deleted or idle. Never fails the request."""
+        if rec.get("archived"):
+            return
+        rec["archived"] = why
+        try:
+            g = rec["game"]
+            obs = g.observation(0)
+            end = finished(rec)
+            out = {
+                "game_id": gid, "why": why, "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "set": SET,
+                "seed": rec["seed"], "humans": sorted(rec["humans"]), "pilot": rec["pilot"], "turn": g.turn,
+                "moves": rec["moves"], "over": bool(g.is_over() or end), "result": end or g.result(),
+                "end_reason": g.end_reason, "life": [p["life"] for p in obs["players"]],
+                "poison": [g.poison(0), g.poison(1)], "decks": rec.get("decks"),
+                "events": [{k: v for k, v in e.items() if not k.startswith("_")} for e in rec["events"]],
+            }  # fmt: skip
+            line = json.dumps(out, default=str)
+            with archive_lock:
+                archive_path.parent.mkdir(parents=True, exist_ok=True)
+                with archive_path.open("a") as f:
+                    f.write(line + "\n")
+        except Exception as e:  # noqa: BLE001 - losing an archive line must never fail a game request
+            print(f"archive {gid}: {type(e).__name__}: {e}", flush=True)
+
+    def archive_if_over(rec, gid: str):
+        if rec["game"].is_over() or finished(rec) is not None:
+            archive(rec, gid, "over")
+
     def finished(rec) -> dict | None:
         if rec.get("conceded") is not None:
             return {"winner": 1 - rec["conceded"], "outcome": "concede", "conceded": rec["conceded"]}
@@ -791,13 +833,18 @@ def create_app(kit: Kit, key: str, max_games: int = 20) -> FastAPI:
             rec = {"game": game, "human": humans[0], "humans": set(humans),
                    "pilot": body.pilot if len(humans) == 1 else None, "seed": seed, "version": 0, "moves": 0,
                    "events": [], "engine_n": 0, "used": time.time(), "seat_frames": {s: [] for s in humans},
-                   "lock": game_lock}  # fmt: skip
+                   "lock": game_lock, "decks": [
+                       {"name": body.deck_name_a, "commanders": commander_names(body.commander_a) if commander else [],
+                        "cards": [[c.name, c.qty] for c in body.deck_a]},
+                       {"name": body.deck_name_b, "commanders": commander_names(body.commander_b) if commander else [],
+                        "cards": [[c.name, c.qty] for c in body.deck_b]}]}  # fmt: skip
             with games_lock:
                 if len(games) >= max_games:  # another game was made meanwhile
                     raise ApiError(429, "too many games", limit=max_games)
                 games[gid] = rec
             frames = [] if body.frames else None
             advance(rec, gid, frames, humans[0])
+            archive_if_over(rec, gid)
             out = {"game_id": gid, "human_seats": sorted(humans), "state": view(rec, gid)}
             if frames is not None:
                 out["frames"] = trim(frames)
@@ -826,6 +873,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20) -> FastAPI:
             rec["game"].set_manual_mana(body.seat, body.manual)
             rec["version"] += 1
             advance(rec, gid, None, body.seat)
+            archive_if_over(rec, gid)
             return view(rec, gid, body.seat)
 
     @router.post("/game/{gid}/act")
@@ -843,6 +891,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20) -> FastAPI:
             apply(rec, body.action_index, gid)
             snapshot(rec, gid, frames, seat)  # your own move, resolved as far as it goes (lands tapped, spell cast)
             advance(rec, gid, frames, seat)
+            archive_if_over(rec, gid)
             out = view(rec, gid, seat)
             if frames is not None:
                 out["frames"] = trim(frames)
@@ -887,6 +936,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20) -> FastAPI:
                 rec["version"] += 1
                 rec["events"].append({"n": len(rec["events"]), "turn": rec["game"].turn, "kind": "Conceded",
                                       "player": seat})  # fmt: skip
+                archive_if_over(rec, gid)
             return view(rec, gid, seat)
 
     @router.get("/game/{gid}/log")
@@ -898,10 +948,32 @@ def create_app(kit: Kit, key: str, max_games: int = 20) -> FastAPI:
 
     @router.delete("/game/{gid}")
     def end(gid: str):
-        get(gid)
+        with locked(gid) as rec:
+            archive(rec, gid, "deleted")
         with games_lock:
             games.pop(gid, None)
         return {"ok": True}
+
+    def archived_games():
+        """The archive's records, oldest first (a missing file: none)."""
+        if not archive_path.exists():
+            return []
+        with archive_lock, archive_path.open() as f:
+            return [json.loads(x) for x in f if x.strip()]
+
+    @router.get("/game/{gid}/archive")
+    def game_archive(gid: str):
+        """A finished, deleted or idled-out game's archived record (its last one), events included."""
+        hits = [r for r in archived_games() if r["game_id"] == gid]
+        if not hits:
+            raise ApiError(404, "no archived game with that id")
+        return hits[-1]
+
+    @router.get("/archive")
+    def recent_archive(n: int = 10):
+        """The `n` most recent archived games, newest first, without their event logs."""
+        recs = archived_games()[-max(1, min(n, 200)) :][::-1]
+        return {"games": [{k: v for k, v in r.items() if k != "events"} | {"events": len(r["events"])} for r in recs]}
 
     # ---- drafting against bots, and whole bot tables ------------------------------------------
 

@@ -548,3 +548,32 @@ def test_the_smart_pilot_lets_python_run_while_it_thinks():
     assert 0 <= i < len(g.legal_actions())
     assert took < 5, f"a 600 ms search took {took:.1f}s"
     assert gaps and max(gaps) < 0.3, f"Python stalled {max(gaps):.2f}s during the search"
+
+
+def test_finished_and_deleted_games_are_archived_with_their_logs(tmp_path):
+    """12-03 (g_30e15a46c0bb): a deleted game's log was gone for good. Every game that ends or is deleted
+    leaves one archive record: decks, result, final life and poison, and the whole event log."""
+    path = tmp_path / "archive.jsonl"
+    c = TestClient(create_app(load_kit(), key="test-key", max_games=3, archive=str(path)))
+    h = KEY
+    body = {"set": "FDN", "deck_a": deck_of(c, 1), "deck_b": deck_of(c, 2), "human_seat": 0, "pilot": "rules",
+            "seed": 5, "first": 0, "deck_name_a": "Mine", "deck_name_b": "Bolt's"}  # fmt: skip
+    over = c.post("/v1/game", headers=h, json=body).json()["game_id"]
+    c.post(f"/v1/game/{over}/concede", headers=h, json={"seat": 0})
+    left = c.post("/v1/game", headers=h, json=body | {"seed": 6}).json()["game_id"]
+    log = c.get(f"/v1/game/{left}/log?seat=0", headers=h).json()["events"]
+    assert c.get(f"/v1/game/{left}/archive", headers=h).status_code == 404, "still being played"
+    for gid in (over, left):
+        assert c.delete(f"/v1/game/{gid}", headers=h).status_code == 200
+    a = c.get(f"/v1/game/{over}/archive", headers=h).json()
+    assert a["why"] == "over" and a["result"]["outcome"] == "concede" and a["over"]
+    assert [d["name"] for d in a["decks"]] == ["Mine", "Bolt's"] and a["decks"][0]["cards"]
+    assert len(a["life"]) == 2 and a["poison"] == [0, 0]
+    b = c.get(f"/v1/game/{left}/archive", headers=h).json()
+    assert b["why"] == "deleted" and not b["over"]
+    assert len(b["events"]) >= len(log) and [e["n"] for e in b["events"]] == list(range(len(b["events"])))
+    assert all(not k.startswith("_") for e in b["events"] for k in e)
+    recent = c.get("/v1/archive", headers=h).json()["games"]
+    assert [r["game_id"] for r in recent] == [left, over], "newest first, each once"
+    assert isinstance(recent[0]["events"], int)
+    assert c.get("/v1/game/g_000000000000/archive", headers=h).status_code == 404

@@ -729,6 +729,13 @@ pub enum Event {
         player: PlayerId,
         amount: i32,
     },
+    /// `player` got `amount` poison counters (CR 122.1f) from `source`: infect or toxic damage, a
+    /// poison effect, or proliferate (12-03: the practice log showed no poison at all).
+    PoisonGained {
+        player: PlayerId,
+        amount: i32,
+        source: Option<ObjId>,
+    },
     Lost {
         player: PlayerId,
     },
@@ -6369,6 +6376,19 @@ impl Game {
                 self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
             }
         }
+    }
+
+    /// CR 122.1f: `p` gets `n` poison counters from `source`, logged as `Event::PoisonGained`.
+    pub(crate) fn gain_poison(&mut self, p: PlayerId, n: i32, source: Option<ObjId>) {
+        if n <= 0 {
+            return;
+        }
+        self.players[p].poison += n;
+        self.events.push(Event::PoisonGained {
+            player: p,
+            amount: n,
+            source,
+        });
     }
 
     /// CR 119.3: losing life, with "whenever an opponent loses life" triggers.
@@ -22630,20 +22650,21 @@ impl Game {
                 let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
-                        let pl = &mut self.players[q];
-                        if pl.poison > 0 {
-                            pl.poison += m;
+                        let src = self.resolving.as_ref().map(|r| r.item.source);
+                        if self.players[q].poison > 0 {
+                            self.gain_poison(q, m, src);
                         }
+                        let pl = &mut self.players[q];
                         if pl.energy > 0 {
                             pl.energy += m.max(0) as u32;
                         }
                         if q == p && (self.players[q].poison > 0 || self.players[q].energy > 0) {
                             // Lae'zel (lane S16): one more of each kind on yourself.
                             let more = self.s16_laezels(p);
-                            let pl = &mut self.players[q];
-                            if pl.poison > 0 {
-                                pl.poison += more;
+                            if self.players[q].poison > 0 {
+                                self.gain_poison(q, more, src);
                             }
+                            let pl = &mut self.players[q];
                             if pl.energy > 0 {
                                 pl.energy += more.max(0) as u32;
                             }
@@ -25674,7 +25695,7 @@ impl Game {
             Effect::PoisonAmountToOpponent => {
                 let q = opponent(item.controller);
                 let n = self.vorinclex_scale(item.controller, item.amount.max(0)); // lane T
-                self.players[q].poison += n;
+                self.gain_poison(q, n, Some(item.source));
                 self.counters_placed(item.controller, n);
             }
             Effect::SneakAttack => {
@@ -27765,7 +27786,7 @@ impl Game {
             Effect::PoisonCounters { who, n } => {
                 let n = self.vorinclex_scale(item.controller, n); // lane T: Vorinclex
                 for q in self.players_for(item, legal, who) {
-                    self.players[q].poison += n;
+                    self.gain_poison(q, n, Some(item.source));
                     self.counters_placed(item.controller, n);
                 }
             }
@@ -32041,8 +32062,8 @@ impl Game {
             }
             Effect::TargetPlayerPoisonUpTo { slot, n } => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    let pl = &mut self.players[q];
-                    pl.poison = pl.poison.max(n);
+                    let more = n - self.players[q].poison;
+                    self.gain_poison(q, more, Some(item.source));
                 }
             }
             Effect::LoseAllAbilities(slot) => {
@@ -36323,7 +36344,7 @@ impl Game {
             if toxic > 0 && amount > 0 && self.in_combat_damage {
                 let by = self.obj(source).controller;
                 let toxic = self.vorinclex_scale(by, toxic); // lane T: Vorinclex
-                self.players[p].poison += toxic;
+                self.gain_poison(p, toxic, Some(source));
                 self.counters_placed(by, toxic);
             }
         }
@@ -36333,7 +36354,7 @@ impl Game {
             Target::Player(p) if infect => {
                 let by = self.obj(source).controller;
                 let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
-                self.players[p].poison += amount; // CR 702.90b: poison counters, not life loss
+                self.gain_poison(p, amount, Some(source)); // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
