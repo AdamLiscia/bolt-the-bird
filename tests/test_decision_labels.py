@@ -132,6 +132,8 @@ def test_bruna_and_light_paws_attach_auras():
     assert sv._decision_label(glimpse, "Pick", 0, "Hungry Ghoul") == "Attach the Aura to Hungry Ghoul"
     ds9 = {"kind": "ExiledAuraEntersAttachedTo"}
     assert sv._decision_label(ds9, "Pick", 0, "Hungry Ghoul") == "Attach the Aura to Hungry Ghoul"
+    retether = {"kind": "GraveyardAuraEntersAttachedTo"}  # Retether, Open the Vaults (lane T)
+    assert sv._decision_label(retether, "Pick", 0, "Hungry Ghoul") == "Attach the Aura to Hungry Ghoul"
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}

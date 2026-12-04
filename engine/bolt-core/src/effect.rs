@@ -3805,6 +3805,9 @@ pub enum Effect {
     /// Lane S's round-16 effects (Nezahal, Titans' Nest, Rally the Galadhrim, Faerie Artisans):
     /// game/s16.rs.
     LaneS16(S16Effect),
+    /// Lane T's Light-Paws effects (Auras put onto the battlefield without being cast, Flickerform,
+    /// Sunbond): game/lp_t.rs.
+    LaneLpT(LpTEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4063,6 +4066,9 @@ pub enum Scale {
     PerAuraAttachedToIt,
     /// Auras you control that are attached to a creature (Sage's Reverie).
     PerYourAuraAttachedToCreature,
+    /// Auras and Equipment attached to the permanent this is attached to, anyone's, this one
+    /// included (Mantle of the Ancients).
+    PerAuraOrEquipmentAttachedToIt,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5162,6 +5168,15 @@ pub enum When {
     /// either player, for permanents of both players (Norn's Decree). The attacking player is the
     /// active player (`Who::ActivePlayer`).
     PlayerAttacks,
+    /// Lane T (Light-Paws), heroic: "Whenever you cast a spell that targets this creature" (Hero of
+    /// Iroas): fired as a spell its controller casts is put on the stack, once per spell however
+    /// many of its targets this is (`Game::lpt_heroic`, game/lp_t.rs). Copies aren't cast.
+    YouCastSpellTargetingThis,
+    /// Lane T (Light-Paws): an Aura's grant "Enchanted creature has "Whenever you gain life, ...""
+    /// (Sunbond, Light of Promise): on the Aura, fired whenever the enchanted creature's controller
+    /// gains life; that player controls the trigger, the amount is the life gained and `extra` is
+    /// the creature (`Game::lpt_enchanted_controller_gained_life`).
+    EnchantedControllerGainsLife,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5259,6 +5274,34 @@ pub enum SubsystemEffect {
     /// flip, ...": a lost flip deals the damage and skips the rest of the effects; a won flip goes
     /// on to them (Ral, Monsoon Mage: 1, then "you may exile Ral ...").
     FlipCoinLoseDamageYouElseContinue(i32),
+}
+
+/// Lane T's Light-Paws effects ([`Effect::LaneLpT`]), resolved in game/lp_t.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpTEffect {
+    /// "Return each Aura card from your graveyard to the battlefield. Only creatures can be
+    /// enchanted this way." (Retether, with `artifacts_and_enchantments: false, creatures_only:
+    /// true`), or "Return all artifact and enchantment cards from all graveyards to the battlefield
+    /// under their owners' control." (Open the Vaults, `true, false`). Each Aura card's owner picks
+    /// what it enters attached to among what's already on the battlefield
+    /// (`Decision::GraveyardAuraEntersAttachedTo`, CR 303.4f); one that could enchant nothing stays
+    /// in the graveyard (CR 303.4g). Then everything enters at once.
+    ReturnFromGraveyards {
+        artifacts_and_enchantments: bool,
+        creatures_only: bool,
+    },
+    /// "Return [the Aura and/or Equipment cards in every target slot] from your graveyard to the
+    /// battlefield attached to enchanted creature." (Mantle of the Ancients) An Aura that can't
+    /// enchant it stays in the graveyard; an Equipment that can't be attached enters unattached.
+    ReturnSlotsAttachedToEnchanted,
+    /// "Exile enchanted creature and all Auras attached to it. At the beginning of the next end
+    /// step, return that card to the battlefield under its owner's control. If you do, return the
+    /// other cards exiled this way to the battlefield under their owners' control attached to that
+    /// creature." (Flickerform; `LpTState::flickerform`)
+    ExileEnchantedWithAurasReturnAtEnd,
+    /// "Put that many +1/+1 counters on this creature": the trigger's amount, on the creature in
+    /// its `extra` (Sunbond's granted ability, from `When::EnchantedControllerGainsLife`).
+    CountersAmountOnExtra,
 }
 
 /// Lane S's round-16 effects ([`Effect::LaneS16`]), resolved in game/s16.rs.

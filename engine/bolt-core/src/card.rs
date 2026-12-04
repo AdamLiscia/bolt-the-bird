@@ -2935,6 +2935,9 @@ pub struct ZonesExt {
     /// Lae'zel, Vlaakith's Champion: counters you'd put on a creature or planeswalker you control or
     /// on yourself are that many plus one of each kind (`Game::s16_laezel_plus`).
     pub your_counters_plus_one: bool,
+    /// Umbra Mystic: "Auras attached to permanents you control have umbra armor." (read by
+    /// `Game::use_umbra_armor` through `Game::lpt_granted_umbra_armor`, game/lp_t.rs)
+    pub auras_have_umbra_armor: bool,
 }
 
 impl Keywords {
