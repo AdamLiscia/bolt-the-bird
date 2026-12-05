@@ -1651,6 +1651,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_t7::script(name))
         .or_else(|| pg_lp_t::script(name))
         .or_else(|| pg_lp_e::script(name))
+        .or_else(|| pg_lp_k::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1701,6 +1702,9 @@ pub use pg_lp_t::PG_LP_T_SCRIPTED;
 // Lane E (Mac): Light-Paws (NL 160), damage redirection, toughness damage, protection Auras.
 mod pg_lp_e;
 pub use pg_lp_e::PG_LP_E_SCRIPTED;
+// Lane K (Mac): Kynaios and Tiro, Bribery and Selvala's Stampede.
+mod pg_lp_k;
+pub use pg_lp_k::PG_LP_K_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5402,6 +5406,7 @@ mod one_script_per_card {
             ("pg_t7", PG_T7_SCRIPTED),
             ("pg_lp_t", PG_LP_T_SCRIPTED),
             ("pg_lp_e", PG_LP_E_SCRIPTED),
+            ("pg_lp_k", PG_LP_K_SCRIPTED),
         ]
     }
 
