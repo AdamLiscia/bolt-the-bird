@@ -3817,6 +3817,8 @@ pub enum Effect {
     LaneLpT(LpTEffect),
     /// Lane E's effects (Light-Paws, NL 160): game/lp_e.rs.
     LaneLpE(LpEEffect),
+    /// Lane K's effects (Kynaios and Tiro: Bribery, Selvala's Stampede): game/lp_k.rs.
+    LaneLpK(LpKEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5320,6 +5322,22 @@ pub enum LpTEffect {
     /// "Put that many +1/+1 counters on this creature": the trigger's amount, on the creature in
     /// its `extra` (Sunbond's granted ability, from `When::EnchantedControllerGainsLife`).
     CountersAmountOnExtra,
+}
+
+/// Lane K's effects ([`Effect::LaneLpK`]), resolved in game/lp_k.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpKEffect {
+    /// "Search target opponent's library [the player in target slot 0] for a creature card and put
+    /// that card onto the battlefield under your control. Then that player shuffles." (Bribery) The
+    /// caster picks among that library's creature cards, or finds nothing
+    /// (`Decision::SearchOpponentLibraryCreature`, CR 701.19b); the card's owner stays the opponent.
+    SearchTargetOpponentCreatureOntoBattlefield,
+    /// Council's dilemma, wild or free (Selvala's Stampede): each player votes, you first, as
+    /// `Decision::WildOrFreeVote` (mirroring Expropriate's). Reveal cards from the top of your
+    /// library until you reveal a creature card for each wild vote, put those creature cards onto
+    /// the battlefield, then shuffle the rest into your library; then you may put a permanent card
+    /// from your hand onto the battlefield for each free vote (`Decision::PermanentsFromHandUpTo`).
+    WildOrFreeVote,
 }
 
 /// Lane E's effects ([`Effect::LaneLpE`]), resolved in game/lp_e.rs.

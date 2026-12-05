@@ -134,6 +134,12 @@ def test_bruna_and_light_paws_attach_auras():
     assert sv._decision_label(ds9, "Pick", 0, "Hungry Ghoul") == "Attach the Aura to Hungry Ghoul"
     retether = {"kind": "GraveyardAuraEntersAttachedTo"}  # Retether, Open the Vaults (lane T)
     assert sv._decision_label(retether, "Pick", 0, "Hungry Ghoul") == "Attach the Aura to Hungry Ghoul"
+    bribery = {"kind": "SearchOpponentLibraryCreature"}  # Bribery (lane K)
+    assert sv._decision_label(bribery, "Pick", 0, "Shivan Dragon") == "Put onto the battlefield under your control: Shivan Dragon"
+    assert sv._decision_label(bribery, "No", 0, None) == "Find nothing"
+    stampede = {"kind": "WildOrFreeVote"}  # Selvala's Stampede (lane K)
+    assert sv._decision_label(stampede, "Yes", 0, None) == "Vote wild (a creature from the library)"
+    assert sv._decision_label(stampede, "No", 0, None) == "Vote free (a permanent from hand)"
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}

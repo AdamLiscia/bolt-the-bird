@@ -36,6 +36,9 @@ pub mod s15;
 pub mod s16;
 // Lane T (Light-Paws, NL 160): Auras put onto the battlefield, heroic, Flickerform: game/lp_t.rs.
 pub mod lp_t;
+// Lane K (Kynaios and Tiro): searching an opponent's library (Bribery), Selvala's Stampede's
+// council's dilemma: game/lp_k.rs.
+pub mod lp_k;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
@@ -2008,6 +2011,18 @@ pub enum Decision {
         others: Vec<ObjId>,
         chosen: Vec<(ObjId, ObjId, u32)>,
         creatures_only: bool,
+    },
+    /// Bribery (lane K, game/lp_k.rs): `Pick` a creature card in `opponent`'s library to put onto
+    /// the battlefield under your control, or `No` to find nothing (CR 701.19b); then `opponent`
+    /// shuffles.
+    SearchOpponentLibraryCreature { opponent: PlayerId },
+    /// Selvala's Stampede's vote (lane K, game/lp_k.rs): `Yes` for wild, `No` for free; `voter`
+    /// votes, then `next` (if any), as `ExpropriateVote`. `wild` and `free` count the votes so far.
+    WildOrFreeVote {
+        voter: PlayerId,
+        next: Option<PlayerId>,
+        wild: u8,
+        free: u8,
     },
 }
 
@@ -20069,6 +20084,16 @@ impl Game {
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
+            Decision::SearchOpponentLibraryCreature { opponent } => {
+                let mut v: Vec<Action> = self
+                    .lpk_library_creatures(*opponent)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
+            Decision::WildOrFreeVote { .. } => vec![Action::Yes, Action::No],
         }
     }
 
@@ -22794,6 +22819,22 @@ impl Game {
                 chosen.push((aura, x, self.obj(x).zcc));
                 self.lpt_graveyard_permanents_enter(auras, others, chosen, creatures_only);
             }
+            (Decision::SearchOpponentLibraryCreature { opponent }, a) => {
+                let found = match a {
+                    Action::Pick(c) => Some(c),
+                    _ => None,
+                };
+                self.lpk_bribery_found(p, opponent, found);
+            }
+            (
+                Decision::WildOrFreeVote {
+                    voter,
+                    next,
+                    wild,
+                    free,
+                },
+                a,
+            ) => self.lpk_wild_or_free_voted(voter, next, wild, free, a == Action::Yes),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -31825,6 +31866,7 @@ impl Game {
             Effect::LaneLpS(e) => self.lps_effect(item, legal, e),
             Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
+            Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

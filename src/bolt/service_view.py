@@ -330,6 +330,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"AuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"ExiledAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"GraveyardAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
+        verb = verb or {"SearchOpponentLibraryCreature": "Put onto the battlefield under your control:"}.get(d)
         verb = verb or {"DiscardThenIfInstantOrSorcery": "Discard"}.get(d)
         verb = verb or {"CreatureFromHandAttackingMaxMv": "Put onto the battlefield attacking:"}.get(d)
         verb = verb or {"PermanentFromHandMaxMv": "Put onto the battlefield:"}.get(d)
@@ -420,6 +421,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "DiscardLandOrGraveyard": ("Discard a land", f"Don't discard ({subject or 'it'} goes to the graveyard)"),
         "SylvanPayOrTop": (f"Pay 4 life to keep {subject or 'it'}", f"Put {subject or 'it'} on top of your library"),
         "ExpropriateVote": ("Vote time (an extra turn)", "Vote money (a permanent)"),
+        "WildOrFreeVote": ("Vote wild (a creature from the library)", "Vote free (a permanent from hand)"),
         "PayUpkeep": (f"Pay the upkeep {dec.get('cost', '')}", f"Don't pay (sacrifice {subject or src})"),
         "MayShuffle": ("Shuffle your library", "Don't shuffle"),
         "MayTapElseOpponentToken": (f"Tap {subject}", f"Don't tap {subject} (they create a token)"),
@@ -463,6 +465,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["ExileThreeForFood"] = "Don't exile (no more Food)"
     d3_no["SacrificeLandToCopy"] = "Don't sacrifice (no copy)"
     d3_no["SearchDifferentNames"] = "Done searching"
+    d3_no["SearchOpponentLibraryCreature"] = "Find nothing"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:
