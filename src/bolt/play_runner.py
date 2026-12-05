@@ -188,6 +188,51 @@ def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict
     out.update(cards_played=track["cards"], lands_played=[sum(1 for _t, _c, land in x if land) for x in
                track["kinds"]], commander_cast_turn=track["cmd_turn"], commander_casts=track["cmd_casts"],
                max_permanents=track["max_permanents"])  # fmt: skip
+    if "actions" in track:  # the replay record: the game again from its seed, on the same engine and deck file
+        out.update(actions=encode_actions(track["actions"]), life_by_turn=track["life_by_turn"])
+    return out
+
+
+def _life_at_turn(g, track: dict) -> None:
+    """[turn, life 0, life 1] as a new turn begins (one observation a turn), for the replay picker's comebacks."""
+    try:
+        pl = g.observation(0)["players"]
+        track["life_by_turn"].append([g.turn, pl[0]["life"], pl[1]["life"]])
+    except BaseException as e:  # a Rust panic too: the record goes without that turn
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+
+
+_DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
+def encode_actions(actions: list) -> str:
+    """A game's chosen action indices as text: one base-36 digit each when below 36, else "(" + base 36 + ")"."""
+    out = []
+    for i in actions:
+        if 0 <= i < 36:
+            out.append(_DIGITS[i])
+        else:
+            n, d = i, ""
+            while True:
+                n, r = divmod(n, 36)
+                d = _DIGITS[r] + d
+                if not n:
+                    break
+            out.append(f"({d})")
+    return "".join(out)
+
+
+def decode_actions(text: str) -> list:
+    out, k = [], 0
+    while k < len(text):
+        if text[k] == "(":
+            j = text.index(")", k)
+            out.append(int(text[k + 1 : j], 36))
+            k = j + 1
+        else:
+            out.append(int(text[k], 36))
+            k += 1
     return out
 
 
@@ -283,7 +328,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
         games.append(None if gi in skip else new_game(a, b, s, f))
     # what each game did, for the game log: [[turn, card], ...] cast or played per player, and the rest
     track = [{"cards": [[], []], "kinds": [[], []], "cmd_turn": [None, None], "cmd_casts": [0, 0],
-              "max_permanents": [0, 0], "cmd": _commander_cards(g) if g is not None else [set(), set()]}
+              "max_permanents": [0, 0], "cmd": _commander_cards(g) if g is not None else [set(), set()],
+              "actions": [], "life_by_turn": []}
              for g in games]  # fmt: skip
     moves = [0] * len(games)
     results: list = [{"result": "timeout", "turn": 0, "hung": True} if gi in skip else None for gi in range(len(games))]
@@ -351,12 +397,14 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
             if isinstance(e, (KeyboardInterrupt, SystemExit)):
                 raise
         games[gi].step(i)
+        track[gi]["actions"].append(i)  # the replay record (Bolt TV): every chosen index, both seats, in order
         moves[gi] += 1
         if track[gi].get("opening") is None and games[gi].turn >= 1:
             opening_hands(games[gi], track[gi])
         tm = turn_moves[gi]
         if tm[0] != games[gi].turn:
             tm[0], tm[1] = games[gi].turn, 0
+            _life_at_turn(games[gi], track[gi])
         tm[1] += 1
 
     def failed(gi, e) -> None:

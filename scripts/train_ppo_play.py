@@ -99,6 +99,20 @@ def eval_jobs(decks, pairs):
     return [(decks[a], decks[b], 9_000 + i, i % 2) for i, (a, b) in enumerate(eval_pairs(len(decks), pairs))]
 
 
+def engine_commit() -> str | None:
+    """The code's commit (BOLT_ENGINE_COMMIT, else git at ROOT), so a logged game can be replayed on that engine."""
+    if os.environ.get("BOLT_ENGINE_COMMIT"):
+        return os.environ["BOLT_ENGINE_COMMIT"]
+    try:
+        import subprocess
+
+        out = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                             timeout=10)  # fmt: skip
+        return out.stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 class GameLog:
     """One JSON line per game played, appended to results/games_<run>.jsonl (Adam, 2026-11-28): which decks (by
     commander and by line in the deck file), who went first, the seats, the result, its length, and run_games'
@@ -115,6 +129,16 @@ class GameLog:
         except Exception:  # noqa: BLE001 - names are a convenience: without an engine, keys only
             names = []
         self.names = names
+        # What a replay of a logged game needs besides its seed and actions (Bolt TV, 2026-12-04): the engine commit
+        # and the deck file it was played on.
+        self.engine, self.deck_sha = engine_commit(), None
+        if COMMANDER:
+            try:
+                import hashlib
+
+                self.deck_sha = hashlib.sha256(Path(DECKS).read_bytes()).hexdigest()[:16]
+            except OSError:
+                self.deck_sha = None
         # The deck file's line labels ("Adam: Kenrith cEDH" / "Adam: Kenrith casual"): two decks can share a
         # commander, so reports key on these, not on the commander's name (2026-12-01).
         self.labels: list[str] = []
@@ -171,7 +195,8 @@ class GameLog:
                                     "seed": job[2], "first": job[3], "seats": list(seats),
                                     "result": res if res in ("p0", "p1") else "draw", "turn": r.get("turn"),
                                     "moves": r.get("moves"), "timeout": res == "timeout",
-                                    "error": res == "error", **r.get("summary", {})}) + "\n")  # fmt: skip
+                                    "error": res == "error", "engine": self.engine, "deck_file_sha": self.deck_sha,
+                                    **r.get("summary", {})}) + "\n")  # fmt: skip
 
 
 PLAY_SET = os.environ.get("BOLT_PLAY_SET", "FDN").upper()
