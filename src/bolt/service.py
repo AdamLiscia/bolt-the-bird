@@ -26,6 +26,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from bolt.practice import PracticeDraft
+from bolt.replay import Replays
 from bolt.service_view import BACKS, SET, actions, back_image, state
 
 SETS = [SET]  # one set per process: BOLT_SET (default FDN); the Tarkir service runs on 8767 with TDM
@@ -443,7 +444,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
     @router.get("/health")
     def health():
         probe = engine_game([0] * 40, [0] * 40, seed=0).observation(0)  # what the installed engine reports
-        features = ["frames", "tokens", "card_id", "human_seats", "wait", "concede"]
+        features = ["frames", "tokens", "card_id", "human_seats", "wait", "concede", "replays"]
         if "decision" in probe:
             features.append("decision_details")
         return {"ok": True, "api": "v1", "sets": SETS, "models": kit.models, "features": features,
@@ -991,6 +992,51 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         """The `n` most recent archived games, newest first, without their event logs."""
         recs = archived_games()[-max(1, min(n, 200)) :][::-1]
         return {"games": [{k: v for k, v in r.items() if k != "events"} | {"events": len(r["events"])} for r in recs]}
+
+    # ---- replays of finished games, for the stream (bolt.replay) --------------------------------
+
+    replays = Replays()
+
+    def replay_or_404(got, rid: str):
+        if got is None:
+            raise ApiError(404, "no replay with that id", rid=rid)
+        return got
+
+    @router.get("/replays")
+    def replay_list():
+        """Every baked replay: its decks, result, number of shown frames and playback length."""
+        return {"replays": replays.list()}
+
+    @router.post("/replay/{rid}/start")
+    def replay_start(rid: str, speed: float = 1.0):
+        """Start (or restart) `rid`'s shared playback clock now; `speed` 0.5-2 (0.5: every hold twice as long)."""
+        r, sch = replay_or_404(replays.load(rid), rid)
+        replays.start(rid, speed)
+        return replays.meta(r, sch) | {"started": True}
+
+    @router.get("/replay/{rid}")
+    def replay_show(rid: str, seat: int | None = None):
+        """The frame `rid`'s clock is on, as GET /game/{gid}?spectate=true shows a live game (seat: whose hand,
+        default the winner's), plus a `replay` block (title, decks, position, elapsed_s, remaining_s, ended)."""
+        return replay_or_404(replays.frame(rid, seat), rid)
+
+    @router.get("/replay/{rid}/wait")
+    async def replay_wait(rid: str, version: int, timeout: float = 25.0):
+        """Long-poll like /game/{gid}/wait: returns when the replay's frame differs from `version`, or after
+        `timeout`."""
+        import asyncio
+
+        end = time.time() + max(0.0, min(timeout, 30.0))
+        while True:
+            v = replay_or_404(replays.version(rid), rid)
+            if v["version"] != version or v["ended"] or time.time() >= end:
+                return v | {"changed": v["version"] != version}
+            await asyncio.sleep(0.2)
+
+    @router.get("/replay/{rid}/log")
+    def replay_log(rid: str, since: int = 0, seat: int | None = None):
+        """The event log up to the current frame, as /game/{gid}/log gives it to `seat` (default the winner)."""
+        return replay_or_404(replays.log(rid, since, seat), rid)
 
     # ---- drafting against bots, and whole bot tables ------------------------------------------
 
