@@ -6555,8 +6555,10 @@
 },
 {
 "name": "Bribery",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Bridgeworks Battle // Tanglespan Bridgeworks",
@@ -15064,7 +15066,7 @@
 },
 {
 "name": "Selvala's Stampede",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
