@@ -28,13 +28,14 @@ SOURCES = [("playgroup_all.json", 31), ("lowgame_all.json", None)]
 # Zegana and Progenitor Mimic were done).
 # DonSpider's Mimeoplasm (49) and Galadriel (470) (2026-12-02, Adam, each with demo swaps) are in too.
 # 2026-12-04 (Adam, with the Light-Paws engine ff43113): Spr3adsh33t's Light-Paws (160), RuricMo's Saskia (18) and
-# Selvala (378). Then Grande's Kokusho (12, 2026-12-04, Adam).
-EXTRA = {"playgroup_all.json": (91, 49, 470, 160, 18, 378, 12)}
+# Selvala (378). Then Grande's Kokusho (12, 2026-12-04, Adam), and Adam's Kynaios and Tiro (84, unparked
+# 2026-12-04 once Bribery and Selvala's Stampede were scripted, lane K).
+EXTRA = {"playgroup_all.json": (91, 49, 470, 160, 18, 378, 12, 84)}
 # Decks written after every source's decks, so the lines already in the file keep their places (a line's place is
 # its deck key in the game logs): decks added once training on the file has started, in the order added.
-AT_END = (49, 470, 160, 18, 378, 12)
+AT_END = (49, 470, 160, 18, 378, 12, 84)
 # A line's label where the default ("Owner: commander up to its first comma") isn't the one the exporters key on.
-LABELS = {18: "RuricMo: Saskia"}
+LABELS = {18: "RuricMo: Saskia", 84: "Adam: Kynaios and Tiro"}
 
 
 def chosen(d: dict, fname: str, cap: int | None) -> list[dict]:
