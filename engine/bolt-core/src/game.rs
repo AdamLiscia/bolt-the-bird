@@ -39,6 +39,8 @@ pub mod lp_t;
 // Lane K (Kynaios and Tiro): searching an opponent's library (Bribery), Selvala's Stampede's
 // council's dilemma: game/lp_k.rs.
 pub mod lp_k;
+// Lane D (Faerie Tribal, NL 103; Prosper, NL 2346): game/lp_d.rs.
+pub mod lp_d;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
@@ -2816,6 +2818,8 @@ pub struct Game {
     pub lpt: lp_t::LpTState,
     /// Lane E (Light-Paws): damage redirection and protection that spares Auras: game/lp_e.rs.
     pub lp_e: lp_e::LpEState,
+    /// Lane D (Faerie Tribal, Prosper): prowl, impulse-draw variants, Theater of Horrors: game/lp_d.rs.
+    pub lp_d: lp_d::LpDState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3226,6 +3230,7 @@ impl Game {
             t9: t9::T9State::default(),
             lpt: lp_t::LpTState::default(),
             lp_e: lp_e::LpEState::default(),
+            lp_d: lp_d::LpDState::default(),
         }
     }
 
@@ -10718,7 +10723,8 @@ impl Game {
                 }
                 let commander_ok = (!def.alt_cost_needs_commander
                     || self.permanents(p).any(|x| self.is_commander(x)))
-                    && (!def.mana_ext.spectacle || self.life_lost_this_turn[opponent(p)]);
+                    && (!def.mana_ext.spectacle || self.life_lost_this_turn[opponent(p)])
+                    && (!def.mana_ext.prowl || self.lpd_prowl_ok(p, c)); // lane D
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
                     let creatures = self
                         .battlefield
@@ -11151,6 +11157,8 @@ impl Game {
                 cost.generic = cost.generic.saturating_add(n);
             }
         }
+        // Jubilant Skybonder (lane D): "cost {2} more" for each opposing flier it targets.
+        cost.generic = cost.generic.saturating_add(self.lpd_targeted_tax(p, targets));
         cost.generic = cost.generic.saturating_sub(self.obj(c).delve);
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
@@ -16397,6 +16405,9 @@ impl Game {
         self.obj_mut(card).citadel_cast = citadel;
         let pitch_evoked =
             self.def_of(card).mana_ext.evoke_by_pitch && mode.extra.is_some() && !mode.flashback;
+        if mode.alt && self.def_of(card).mana_ext.prowl {
+            self.lpd_prowled(card); // lane D: Latchkey Faerie
+        }
         if (mode.alt || pitch_evoked) && self.def_of(card).mana_ext.evoke {
             // Evoked: remembered for the object it becomes on the battlefield.
             let zcc = self.obj(card).zcc + 1;
@@ -18620,6 +18631,7 @@ impl Game {
                             && d.colors[c as usize]
                             && d.cost.mana_value() <= mv
                     }
+                    SearchFor::ArtifactCreature => d.types.artifact && d.types.creature, // lane D
                 }
             })
             .collect()
@@ -31867,6 +31879,7 @@ impl Game {
             Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
+            Effect::LaneLpD(e) => self.lpd_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

@@ -19,6 +19,7 @@ pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
 pub use card::{Suppression, TriggerDoubler};
+pub use effect::LpDEffect;
 pub use effect::LpKEffect;
 pub use effect::LpTEffect;
 pub use effect::{

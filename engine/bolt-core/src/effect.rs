@@ -3819,6 +3819,8 @@ pub enum Effect {
     LaneLpE(LpEEffect),
     /// Lane K's effects (Kynaios and Tiro: Bribery, Selvala's Stampede): game/lp_k.rs.
     LaneLpK(LpKEffect),
+    /// Lane D's effects (Faerie Tribal, NL 103; Prosper, NL 2346): game/lp_d.rs.
+    LaneLpD(LpDEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3922,6 +3924,8 @@ pub enum SearchFor {
     /// A nonlegendary creature card of this color (WUBRG index) with mana value at most this
     /// (Woodland Bellower: green, 3).
     NonlegendaryColoredCreatureMvAtMost(u8, u32),
+    /// An artifact creature card (Sphinx Summoner; lane D).
+    ArtifactCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5487,4 +5491,26 @@ pub enum LpSEffect {
     /// Attach the Equipment or Aura in slot `what` to the creature in slot `to` (Sigarda's Aid:
     /// "you may attach it to target creature you control").
     AttachSlotTo { what: u8, to: u8 },
+}
+
+/// Lane D's effects ([`Effect::LaneLpD`]), resolved in game/lp_d.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpDEffect {
+    /// "Add {B} for each charge counter on this enchantment." (Black Market: its charge counters are
+    /// `Object::kind_counters`.)
+    AddManaPerKindCounter(crate::Color),
+    /// "You gain N life for each artifact you control." (Filigree Angel)
+    GainLifePerArtifactYouControl(i32),
+    /// "Target player's life total becomes N." (Magister Sphinx: the player in slot 0, CR 119.5)
+    TargetPlayerLifeBecomes(i32),
+    /// "Its controller can't cast spells this turn." (Render Silent: the controller of the spell in
+    /// slot 0, read before it's countered)
+    SlotSpellControllerCantCastThisTurn(u8),
+    /// "If its prowl cost was paid, draw a card." (Latchkey Faerie's enter trigger, checked as it
+    /// resolves: `LpDState::prowled`)
+    DrawIfProwled,
+    /// "Destroy each nonland permanent with mana value X whose controller was dealt combat damage
+    /// by this creature this turn." (Steel Hellkite: X as activated; the player is the opponent
+    /// the source dealt combat damage to this turn, `Game::combat_damaged_player`, two players)
+    DestroyMvXOfPlayersDamagedBySource,
 }
