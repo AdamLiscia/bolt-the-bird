@@ -3894,6 +3894,8 @@ pub enum Effect {
     LaneLpV(LpVEffect),
     /// Lane CL's effects (ninjutsu, must-block, The Aetherspark): game/lp_cl.rs.
     LaneLpCl(LpClEffect),
+    /// Lane NS's effects (Feather, miracle): game/lp_ns.rs.
+    LaneLpNs(LpNsEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5523,6 +5525,19 @@ pub enum When {
     /// Aetherspark's, while it's attached): on the Equipment, once per combat damage step, with
     /// the total combat damage that creature dealt as the amount (`Game::lpcl_combat_damage`).
     LpClEquippedDealsCombatDamageYourTurn,
+    /// Lane NS: "Whenever damage that would be dealt to you is prevented" (Selfless Squire): fired
+    /// for the player the damage would have been dealt to, with the prevented amount as the
+    /// item's amount, by every prevention in `Game::deal_damage` (`Game::lpns_damage_prevented`,
+    /// game/lp_ns.rs; CR 615). Damage to permanents doesn't fire it.
+    DamageToYouPrevented,
+    /// Lane NS: "Whenever you cast a noncreature spell that targets only [this creature]"
+    /// (Feather, Radiant Arbiter): fired as the spell is put on the stack, the spell as `extra`
+    /// (`Game::lpns_spell_cast`). Copies aren't cast.
+    LpNsCastNoncreatureTargetingOnlyThis,
+    /// Lane NS, miracle (CR 702.94a): "When you reveal this card this way": never fired by
+    /// `Game::fire`; put on the stack by `Game::lpns_miracle_answer` when the owner reveals the
+    /// card (in hand) as the first card they drew this turn.
+    LpNsMiracle,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6449,4 +6464,18 @@ pub enum LpClEffect {
     SlotBlocksExtraIfAble(u8),
     /// "Put that many loyalty counters on [the source]." (The Aetherspark), the item's amount.
     LoyaltyCountersAmount,
+}
+
+/// Lane NS's effects ([`Effect::LaneLpNs`]), resolved in game/lp_ns.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpNsEffect {
+    /// Feather, Radiant Arbiter: "you may choose any number of other creatures that spell could
+    /// target and pay {2} for each of those creatures. If you do, for each of those creatures, copy
+    /// that spell. The copy targets that creature." The spell is the trigger's `extra`
+    /// (`Decision::LpNsFeatherCopies`; CR 707.10).
+    FeatherCopies,
+    /// Miracle's trigger (CR 702.94a): "you may cast it by paying [cost] rather than its mana cost"
+    /// if the revealed card (the source) is still in hand: a one-spell cast window offering only
+    /// the miracle cast (`LpNsState::miracle_casts`); passing declines.
+    MiracleCastWindow,
 }

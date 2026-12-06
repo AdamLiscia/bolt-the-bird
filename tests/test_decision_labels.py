@@ -882,3 +882,17 @@ def test_jinnie_fay_keeps_or_replaces_the_tokens():
     assert label(dec, "Mode", 2) == "Create 2 3/1 green Dog tokens with vigilance instead"
     one = {"kind": "LpJnTokensInstead", "n": 1}
     assert label(one, "Mode", 1) == "Create 1 2/2 green Cat token with haste instead"
+
+
+def test_feather_lane_ns():
+    feather = {"kind": "LpNsFeatherCopies", "feather": [3, 1], "chosen": [[4, 1], [5, 1]]}
+    assert sv._decision_label(feather, "Pick", 0, "Grizzly Bears") == "Copy the spell (pay {2}) targeting Grizzly Bears"
+    assert label(feather, "Yes", 0) == "Pay {4}: copy the spell for each chosen creature"
+    assert label(feather, "No", 0) == "Don't copy the spell"
+
+
+def test_miracle_lane_ns(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: {5: "Entreat the Angels"}.get(i, CARDS.get(i, "")))
+    miracle = {"kind": "LpNsMiracleReveal", "card": [7, 5]}
+    assert label(miracle, "Yes", 0) == "Reveal Entreat the Angels (miracle)"
+    assert label(miracle, "No", 0) == "Keep Entreat the Angels hidden"

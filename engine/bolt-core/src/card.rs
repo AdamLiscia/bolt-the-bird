@@ -1382,6 +1382,8 @@ pub struct CardDef {
     pub lp_cl: LpClExt,
     /// Lane JN's pieces (Jinnie Fay), grouped so adding one touches only [`LpJnExt`].
     pub lp_jn: LpJnExt,
+    /// Lane NS's pieces (miracle), grouped so adding one touches only [`LpNsExt`].
+    pub lp_ns: LpNsExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2269,6 +2271,7 @@ impl CardDef {
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
             lp_jn: LpJnExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 
@@ -2616,6 +2619,7 @@ impl CardDef {
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
             lp_jn: LpJnExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 
@@ -2963,6 +2967,7 @@ impl CardDef {
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
             lp_jn: LpJnExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 }
@@ -3344,6 +3349,14 @@ pub struct LpClExt {
     /// "As long as [this] is attached to a creature, [this] can't be attacked" (The Aetherspark):
     /// left out of the attack targets in `Game::legal_actions` (CR 508.1b).
     pub cant_be_attacked_while_attached: bool,
+}
+
+/// A card's lane NS pieces (see [`CardDef::lp_ns`]), read in game/lp_ns.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpNsExt {
+    /// Miracle [cost] (CR 702.94a): revealed as it's drawn, if it's the first card its owner drew
+    /// this turn, its `When::LpNsMiracle` trigger lets them cast it for this cost.
+    pub miracle: Option<ManaCost>,
 }
 
 /// A card's lane O pieces (see [`CardDef::lp_o`]), read in game/lp_o.rs (RuricMo's goad deck).

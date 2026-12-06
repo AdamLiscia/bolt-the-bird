@@ -412,6 +412,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpOPutTwoCounters": "Put two +1/+1 counters on"}.get(d)
         verb = verb or {"LpOChoosePermanentForDamage": "Deal this turn's damage to you and yours to"}.get(d)
         verb = verb or {"LpClAttachEquipment": "Attach to Yuffie:"}.get(d)
+        verb = verb or {"LpNsFeatherCopies": "Copy the spell (pay {2}) targeting"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -480,6 +481,11 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             f"Put {subject or 'it'} into your hand",
         ),
         "LpOSilenceOrSnitch": ("Choose silence (4 damage)", "Choose snitch (8 damage)"),
+        "LpNsMiracleReveal": (f"Reveal {subject or 'it'} (miracle)", f"Keep {subject or 'it'} hidden"),
+        "LpNsFeatherCopies": (
+            f"Pay {{{2 * len(dec.get('chosen') or [])}}}: copy the spell for each chosen creature",
+            "Don't copy the spell",
+        ),
         "LpWSacrificeMoreCreatures": ("Done sacrificing: cast it", "Done sacrificing: cast it"),
         "PayUpkeep": (f"Pay the upkeep {dec.get('cost', '')}", f"Don't pay (sacrifice {subject or src})"),
         "LpGPayLifeUpkeep": (

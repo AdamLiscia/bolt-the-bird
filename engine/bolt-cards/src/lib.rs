@@ -628,6 +628,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         lp_dk: Default::default(),
         lp_cl: Default::default(),
         lp_jn: Default::default(),
+        lp_ns: Default::default(),
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;
@@ -1025,6 +1026,7 @@ mod tests {
             .chain(scripts::PG_LP_DK_SCRIPTED)
             .chain(scripts::PG_LP_CL_SCRIPTED)
             .chain(scripts::PG_LP_JN_SCRIPTED)
+            .chain(scripts::PG_LP_NS_SCRIPTED)
         {
             let i = t
                 .index_of(name)
