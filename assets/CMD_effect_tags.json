@@ -5312,7 +5312,7 @@
 },
 {
 "name": "Ajani Goldmane",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5339,7 +5339,7 @@
 },
 {
 "name": "Ajani, the Greathearted",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6246,7 +6246,7 @@
 },
 {
 "name": "Blind Obedience",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6283,7 +6283,7 @@
 },
 {
 "name": "Blood Baron of Vizkopa",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6321,7 +6321,7 @@
 },
 {
 "name": "Bloodline Keeper // Lord of Lineage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6331,7 +6331,7 @@
 },
 {
 "name": "Bloodlord of Vaasgoth",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6532,9 +6532,8 @@
 },
 {
 "name": "Bred for the Hunt",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -6879,7 +6878,7 @@
 },
 {
 "name": "Champion of Dusk",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -7171,14 +7170,14 @@
 },
 {
 "name": "Coalition Relic",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Coat of Arms",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7358,15 +7357,13 @@
 },
 {
 "name": "Corpsejack Menace",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Corrupted Conscience",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Counterspell",
@@ -7564,7 +7561,7 @@
 },
 {
 "name": "Custodi Soulbinders",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7716,7 +7713,7 @@
 },
 {
 "name": "Darksteel Reactor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8218,7 +8215,7 @@
 },
 {
 "name": "Door of Destinies",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8460,7 +8457,7 @@
 },
 {
 "name": "Edgar Markov",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8596,7 +8593,7 @@
 },
 {
 "name": "Elenda, the Dusk Rose",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8854,9 +8851,8 @@
 },
 {
 "name": "Etchings of the Chosen",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "targets_yours"
 ]
 },
@@ -9103,7 +9099,7 @@
 },
 {
 "name": "Fathom Mage",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -9703,10 +9699,8 @@
 },
 {
 "name": "Ghave, Guru of Spores",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Ghost Quarter",
@@ -10253,7 +10247,7 @@
 },
 {
 "name": "Guul Draz Assassin",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10717,7 +10711,7 @@
 },
 {
 "name": "Immersturm Predator",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10798,10 +10792,8 @@
 },
 {
 "name": "Indulgent Aristocrat",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Inexorable Tide",
@@ -11581,12 +11573,12 @@
 },
 {
 "name": "Legion Lieutenant",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Legion's Landing // Adanto, the First Fort",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12023,10 +12015,8 @@
 },
 {
 "name": "Markov Blademaster",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Marwyn, the Nurturer",
@@ -12059,7 +12049,7 @@
 },
 {
 "name": "Master Biomancer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12857,7 +12847,7 @@
 },
 {
 "name": "New Blood",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12877,7 +12867,7 @@
 },
 {
 "name": "Nighthawk Scavenger",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13070,7 +13060,7 @@
 },
 {
 "name": "Nykthos Paragon",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13186,10 +13176,9 @@
 },
 {
 "name": "Olivia Voldaren",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
-"targets_yours"
+"damage"
 ]
 },
 {
@@ -13431,7 +13420,7 @@
 },
 {
 "name": "Pact of the Serpent",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -13519,7 +13508,7 @@
 },
 {
 "name": "Patron of the Vein",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "targets_opponents"
@@ -13647,10 +13636,8 @@
 },
 {
 "name": "Phyrexian Hydra",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Phyrexian Metamorph",
@@ -13762,7 +13749,7 @@
 },
 {
 "name": "Plaxcaster Frogling",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13835,7 +13822,7 @@
 },
 {
 "name": "Predator Ooze",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13869,7 +13856,7 @@
 },
 {
 "name": "Primal Vigor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14179,7 +14166,7 @@
 },
 {
 "name": "Rally the Ranks",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14432,7 +14419,7 @@
 },
 {
 "name": "Reyhan, Last of the Abzan",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14676,7 +14663,7 @@
 },
 {
 "name": "Sanctum Seeker",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15009,7 +14996,7 @@
 },
 {
 "name": "Sekki, Seasons' Guide",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15176,7 +15163,7 @@
 },
 {
 "name": "Shared Animosity",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15831,9 +15818,9 @@
 },
 {
 "name": "Stensia Masquerade",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"counterspell"
 ]
 },
 {
@@ -15933,7 +15920,7 @@
 },
 {
 "name": "Stromkirk Captain",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16799,7 +16786,7 @@
 },
 {
 "name": "Tithe Drinker",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17326,7 +17313,7 @@
 },
 {
 "name": "Vampire Nocturnus",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17661,7 +17648,7 @@
 },
 {
 "name": "Vona, Butcher of Magan",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -17677,7 +17664,7 @@
 },
 {
 "name": "Vorel of the Hull Clade",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17897,7 +17884,7 @@
 },
 {
 "name": "Welcoming Vampire",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -18331,7 +18318,7 @@
 },
 {
 "name": "Yisan, the Wanderer Bard",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -19327,7 +19314,7 @@
 },
 {
 "name": "Dream Devourer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19503,7 +19490,7 @@
 },
 {
 "name": "Jinnie Fay, Jetmir's Second",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19549,7 +19536,7 @@
 },
 {
 "name": "Katilda, Dawnhart Martyr // Katilda's Rising Dawn",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19704,7 +19691,7 @@
 },
 {
 "name": "Norn's Annex",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -23509,7 +23496,7 @@
 },
 {
 "name": "Fighter Class",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -23602,19 +23589,17 @@
 },
 {
 "name": "The Aetherspark",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw",
+"ramp",
 "targets_yours"
 ]
 },
 {
 "name": "Yuffie, Materia Hunter",
-"source": "text",
-"tags": [
-"targets_yours"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Brisela, Voice of Nightmares",
@@ -23659,7 +23644,7 @@
 },
 {
 "name": "Archangel of Tithes",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -23725,7 +23710,7 @@
 },
 {
 "name": "Entreat the Angels",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -23872,7 +23857,7 @@
 },
 {
 "name": "Feather, Radiant Arbiter",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -23965,7 +23950,7 @@
 },
 {
 "name": "Selfless Squire",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -24958,6 +24943,36 @@
 },
 {
 "name": "Lightning Rager",
+"source": "script",
+"tags": []
+},
+{
+"name": "Avatar",
+"source": "script",
+"tags": []
+},
+{
+"name": "Spirit",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vampire",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vampire",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cat",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dog",
 "source": "script",
 "tags": []
 }
