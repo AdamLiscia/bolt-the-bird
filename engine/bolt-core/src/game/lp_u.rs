@@ -34,6 +34,9 @@ pub struct LpUState {
     /// The number of the turn each player last declared an attacker attacking the other player
     /// (not a planeswalker); 0: never.
     pub attacked_player_turn: [u32; 2],
+    /// Carnelian Orb of Dragonkind: Dragon spells its mana paid for, with the zcc they'll enter with;
+    /// each gains haste until end of turn as it enters.
+    pub eot_haste_from_mana: Vec<(ObjId, u32)>,
 }
 
 impl Game {

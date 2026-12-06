@@ -8483,6 +8483,18 @@ impl Game {
                 self.haste_from_mana.remove(pos);
                 self.obj_mut(id).suspend_haste = true;
             }
+            // Carnelian Orb of Dragonkind (lane U): haste until end of turn.
+            if let Some(pos) = self.lpu.eot_haste_from_mana.iter().position(|&e| e == (id, zcc)) {
+                self.lpu.eot_haste_from_mana.remove(pos);
+                self.until_eot.push(Modifier {
+                    obj: id,
+                    zcc,
+                    power: 0,
+                    toughness: 0,
+                    keywords: Keywords::HASTE,
+                    dies: None,
+                });
+            }
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
@@ -12035,11 +12047,16 @@ impl Game {
         }
         if let PayFor::Spell(c) = spell {
             // Carnelian Orb of Dragonkind (lane U): Dragon creature spells only.
-            let dragon = self.def_of(source).lp_u.dragon_spell_haste
+            // "it gains haste until end of turn": kept apart from Hall of the Bandit Lord's lasting haste.
+            if self.def_of(source).lp_u.dragon_spell_haste
                 && self.def_of(c).types.creature
-                && self.has_subtype(c, "Dragon");
-            if dragon || (self.def_of(source).mana_ext.creature_spell_haste && self.def_of(c).types.creature)
+                && self.has_subtype(c, "Dragon")
             {
+                let zcc = self.obj(c).zcc + 1;
+                self.lpu.eot_haste_from_mana.retain(|e| e.0 != c);
+                self.lpu.eot_haste_from_mana.push((c, zcc));
+            }
+            if self.def_of(source).mana_ext.creature_spell_haste && self.def_of(c).types.creature {
                 let zcc = self.obj(c).zcc + 1;
                 self.haste_from_mana.retain(|e| e.0 != c);
                 self.haste_from_mana.push((c, zcc));

@@ -498,6 +498,13 @@ fn carnelian_orb_gives_a_dragon_it_paid_for_haste() {
     assert!(g.obj(orb).tapped, "its mana paid for the Dragon");
     assert!(g.keywords(shivan).has(Keywords::HASTE));
     assert!(can_attack_with(&mut g, shivan), "the Dragon has haste");
+    // "until end of turn": gone on a later turn.
+    let t = g.turn;
+    advance(&mut g, |g| g.turn != t || g.result.is_some());
+    assert!(
+        !g.keywords(shivan).has(Keywords::HASTE),
+        "the haste ended with the turn"
+    );
 }
 
 #[test]
