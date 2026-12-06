@@ -22050,7 +22050,7 @@
 },
 {
 "name": "Oketra's Monument",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22111,7 +22111,7 @@
 },
 {
 "name": "Pearl Medallion",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22577,10 +22577,8 @@
 },
 {
 "name": "Seraph Sanctuary",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Shared Roots",
@@ -23637,6 +23635,200 @@
 ]
 },
 {
+"name": "Angel of Serenity",
+"source": "script",
+"tags": [
+"removal"
+]
+},
+{
+"name": "Angel of Vitality",
+"source": "script",
+"tags": []
+},
+{
+"name": "Angelic Accord",
+"source": "script",
+"tags": []
+},
+{
+"name": "Angelic Field Marshal",
+"source": "script",
+"tags": []
+},
+{
+"name": "Arch of Orazca",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Archangel of Tithes",
+"source": "text",
+"tags": []
+},
+{
+"name": "Arden Angel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bishop of Wings",
+"source": "script",
+"tags": []
+},
+{
+"name": "Breathkeeper Seraph",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cleansing Nova",
+"source": "script",
+"tags": [
+"removal",
+"wipe"
+]
+},
+{
+"name": "Cosmos Elixir",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Dawnbreak Reclaimer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dismantling Wave",
+"source": "script",
+"tags": [
+"removal",
+"draw",
+"targets_opponents"
+]
+},
+{
+"name": "Emeria Shepherd",
+"source": "script",
+"tags": []
+},
+{
+"name": "Emeria, the Sky Ruin",
+"source": "script",
+"tags": []
+},
+{
+"name": "Endless Atlas",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Entreat the Angels",
+"source": "text",
+"tags": []
+},
+{
+"name": "Griffin Aerie",
+"source": "script",
+"tags": []
+},
+{
+"name": "Heirloom Blade",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Invoke the Divine",
+"source": "script",
+"tags": []
+},
+{
+"name": "Karoo",
+"source": "script",
+"tags": []
+},
+{
+"name": "Keeper of the Accord",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Kindred Boon",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Marble Diamond",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Mazemind Tome",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Righteous Valkyrie",
+"source": "script",
+"tags": []
+},
+{
+"name": "Search for Glory",
+"source": "script",
+"tags": [
+"tutor"
+]
+},
+{
+"name": "Shattered Angel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Speaker of the Heavens",
+"source": "script",
+"tags": []
+},
+{
+"name": "Starnheim Aspirant",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Book of Exalted Deeds",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tome of Legends",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Valkyrie Harbinger",
+"source": "script",
+"tags": []
+},
+{
 "name": "Insect",
 "source": "script",
 "tags": []
@@ -24524,6 +24716,21 @@
 },
 {
 "name": "Rebel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Griffin",
+"source": "script",
+"tags": []
+},
+{
+"name": "Angel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Angel",
 "source": "script",
 "tags": []
 }
