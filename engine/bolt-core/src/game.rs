@@ -39,6 +39,9 @@ pub mod lp_t;
 // Lane K (Kynaios and Tiro): searching an opponent's library (Bribery), Selvala's Stampede's
 // council's dilemma: game/lp_k.rs.
 pub mod lp_k;
+// Lane J (Jetmir, NL 225): go-wide tokens, Marisi's goad and combat lock, Jetmir's thresholds:
+// game/lp_j.rs.
+pub mod lp_j;
 // Lane H (Polukranos, Hail Hydra, NL 130): its hydras, Cleansing Meditation, Ecological
 // Appreciation, Oblivion Ring, Moorland Rescuer: game/lp_h.rs.
 pub mod lp_h;
@@ -4349,6 +4352,8 @@ impl Game {
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
                             // Kodama of the West Tree (lane H, game/lp_h.rs)
                             Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
+                            // Deranged Hermit (lane J, game/lp_j.rs)
+                            Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
                             // so statics don't depend on each other (no FDN static grants flying).
@@ -4492,6 +4497,13 @@ impl Game {
                                 self.outside_commander_identity(so.controller, c)
                             }
                             Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
+                            // Jetmir, Thunderfoot Baloth (lane J, game/lp_j.rs)
+                            Some(StaticCondition::LpJControlCreaturesAtLeast(n)) => {
+                                self.creatures(so.controller).count() >= n as usize
+                            }
+                            Some(StaticCondition::LpJControlCommander) => {
+                                self.lpj_controls_commander(so.controller)
+                            }
                             Some(StaticCondition::OpponentPoisonAtLeast(n)) => {
                                 self.players[opponent(so.controller)].poison >= n as i32
                             }
@@ -6410,6 +6422,7 @@ impl Game {
     fn cant_cast_now(&self, p: PlayerId) -> bool {
         (self.turn > 0 && self.no_more_spells_turn[p] == self.turn)
             || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
+            || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -12889,6 +12902,7 @@ impl Game {
                             && self.attacked_creatures_this_turn.len() >= a.min_attackers_this_turn as usize))
                     || (a.if_card_left_graveyard && !self.graveyard_left_this_turn[p])
                     || (a.if_created_token_this_turn && self.token_created_turn[p] != self.turn)
+                    || (a.lpj_min_total_power > 0 && self.lpj_total_power(p) < a.lpj_min_total_power as i32)
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
@@ -15746,14 +15760,22 @@ impl Game {
                         }
                         let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
                         for (n, w) in whens.into_iter().enumerate() {
-                            if let When::YouAttackWithSubtype(sub) = w {
-                                if attackers.iter().any(|&a| self.has_subtype(a, sub)) {
-                                    let p = self.active;
-                                    self.triggered.push(StackItem {
-                                        kind: StackKind::Trigger(n),
-                                        ..Game::casting(id, p)
-                                    });
+                            // Lane J: Anim Pakal's "one or more non-Gnome creatures" (game/lp_j.rs).
+                            let fires = match w {
+                                When::YouAttackWithSubtype(sub) => {
+                                    attackers.iter().any(|&a| self.has_subtype(a, sub))
                                 }
+                                When::LpJYouAttackWithNonSubtype(sub) => {
+                                    attackers.iter().any(|&a| !self.has_subtype(a, sub))
+                                }
+                                _ => false,
+                            };
+                            if fires {
+                                let p = self.active;
+                                self.triggered.push(StackItem {
+                                    kind: StackKind::Trigger(n),
+                                    ..Game::casting(id, p)
+                                });
                             }
                         }
                     }
@@ -32005,6 +32027,7 @@ impl Game {
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
+            Effect::LaneLpJ(e) => self.lpj_effect(item, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -34323,6 +34346,9 @@ impl Game {
             Some(Condition::ControlCreatureWithCounter) => self.controls_creature_with_counter(controller),
             Some(Condition::CastIt) => self.obj(source).was_cast,
             Some(Condition::LpBDoorUnlocked(k)) => self.door_applies(source, *k), // lane B
+            Some(Condition::LpJControlCreaturesAtLeast(n)) => {
+                self.creatures(controller).count() >= *n as usize
+            } // lane J
             Some(Condition::CastFromHand) => self.obj(source).was_cast && self.obj(source).from_hand,
             Some(Condition::CastPowerBetween(..)) => true, // checked as it triggered
             Some(Condition::ControlLandsAtLeast(n)) => {

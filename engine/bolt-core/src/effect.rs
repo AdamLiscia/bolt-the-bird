@@ -3834,6 +3834,8 @@ pub enum Effect {
     LaneLpB(LpBEffect),
     /// Lane W's effects (Witherbloom, the Balancer, NL 608): game/lp_w.rs.
     LaneLpW(LpWEffect),
+    /// Lane J's effects (Jetmir, Nexus of Revels, NL 225): game/lp_j.rs.
+    LaneLpJ(LpJEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4045,6 +4047,9 @@ pub enum Scope {
     YourEnchantedCreatures,
     /// Lane H: modified creatures you control (Kodama of the West Tree; `Game::lph_is_modified`).
     LpHModifiedYourCreatures,
+    /// Lane J: every creature with this subtype, anyone's, the source too (Deranged Hermit:
+    /// "Squirrel creatures get +1/+1."), by printed creature types as `OtherYourSubtype`.
+    LpJSubtypeCreatures(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -4157,6 +4162,12 @@ pub enum StaticCondition {
     /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
     /// opponent; Skrelv's Hive: 3).
     OpponentPoisonAtLeast(u8),
+    /// Lane J: its controller controls at least this many creatures (Jetmir, Nexus of Revels: 3, 6,
+    /// 9), counted with `Game::creatures`.
+    LpJControlCreaturesAtLeast(u8),
+    /// Lane J: lieutenant, its controller controls their commander (Thunderfoot Baloth), as
+    /// `Condition::ControlCommander`.
+    LpJControlCommander,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -4462,6 +4473,8 @@ pub enum Condition {
     /// only while that door is unlocked (Dusty Parlor, CR 709.5). Always true off the battlefield or
     /// for a card that isn't a Room.
     LpBDoorUnlocked(u8),
+    /// Lane J: you control at least this many creatures (Epic Struggle: twenty).
+    LpJControlCreaturesAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5239,6 +5252,10 @@ pub enum When {
     /// (Eternal Scourge): fired on the permanent as the opponent's spell or ability targets it, once
     /// per spell or ability (`Game::lpw_targeted_by_opponent`, game/lp_w.rs).
     LpWBecomesTargetOfOpponent,
+    /// Lane J: "Whenever you attack with one or more non-[subtype] creatures" (Anim Pakal,
+    /// Thousandth Moon: non-Gnome): once as attackers are declared, if any attacker lacks the
+    /// subtype (the mirror of `YouAttackWithSubtype`).
+    LpJYouAttackWithNonSubtype(&'static str),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5364,6 +5381,27 @@ pub enum LpTEffect {
     /// "Put that many +1/+1 counters on this creature": the trigger's amount, on the creature in
     /// its `extra` (Sunbond's granted ability, from `When::EnchantedControllerGainsLife`).
     CountersAmountOnExtra,
+}
+
+/// Lane J's effects ([`Effect::LaneLpJ`]), resolved in game/lp_j.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpJEffect {
+    /// "... then create X `def` tokens that are tapped and attacking, where X is the number of
+    /// +1/+1 counters on [the source]." (Anim Pakal, Thousandth Moon), the source's last known
+    /// counters if it has left the battlefield. Attacking without being declared (CR 506.3a).
+    CreateTokensAttackingPerSourceCounters { def: usize },
+    /// "Then create a `def` token for each muster counter on this enchantment." (Assemble the
+    /// Legion): the source's own kind of counter (`Object::kind_counters`), last known if it left.
+    CreateTokensPerKindCounter { def: usize },
+    /// "Destroy all nontoken creatures." (Hour of Reckoning)
+    DestroyAllNontokenCreatures,
+    /// "Destroy all creatures. They can't be regenerated. For each creature destroyed this way, its
+    /// controller creates a `def` token." (March of Souls: a 1/1 white Spirit with flying)
+    DestroyAllCreaturesNoRegenTokenPerDestroyed { def: usize },
+    /// "... goad each creature that player controls." (Marisi, Breaker of the Coil, on its "deals
+    /// combat damage to a player" trigger; 1v1: the controller's opponent), until the controller's
+    /// next turn, as `Effect::Goad`.
+    GoadEachCreatureOpponentControls,
 }
 
 /// Lane K's effects ([`Effect::LaneLpK`]), resolved in game/lp_k.rs.
