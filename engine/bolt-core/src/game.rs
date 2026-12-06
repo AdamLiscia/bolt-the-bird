@@ -48,6 +48,8 @@ pub mod lp_w;
 // Lane C (Dakkon Blackblade, NL 475): Delay, Ranger-Captain of Eos, Sevinne's Reclamation, Back to
 // Basics, Cursed Totem, Dress Down, Notion Thief: game/lp_c.rs.
 pub mod lp_c;
+// Lane D (Faerie Tribal, NL 103; Prosper, NL 2346): game/lp_d.rs.
+pub mod lp_d;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
@@ -2866,6 +2868,8 @@ pub struct Game {
     pub lpb: lp_b::LpBState,
     /// Lane C (Dakkon Blackblade): Ranger-Captain of Eos's lock, Notion Thief's draws: game/lp_c.rs.
     pub lp_c: lp_c::LpCState,
+    /// Lane D (Faerie Tribal, Prosper): prowl, impulse-draw variants, Theater of Horrors: game/lp_d.rs.
+    pub lp_d: lp_d::LpDState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3279,6 +3283,7 @@ impl Game {
             lp_e: lp_e::LpEState::default(),
             lpb: lp_b::LpBState::default(),
             lp_c: lp_c::LpCState::default(),
+            lp_d: lp_d::LpDState::default(),
         }
     }
 
@@ -9893,6 +9898,7 @@ impl Game {
                 || own_permission
                 || valgavoth
                 || o.playable.is_some_and(|(q, until)| q == p && turn <= until)
+                || self.lpd_theater_playable(p, c) // lane D: Theater of Horrors
         });
         // Cards an effect lets you cast from your graveyard this turn (Zul Ashur).
         let conduit_ok = self.spells_cast[p] == 0;
@@ -10831,7 +10837,8 @@ impl Game {
                 }
                 let commander_ok = (!def.alt_cost_needs_commander
                     || self.permanents(p).any(|x| self.is_commander(x)))
-                    && (!def.mana_ext.spectacle || self.life_lost_this_turn[opponent(p)]);
+                    && (!def.mana_ext.spectacle || self.life_lost_this_turn[opponent(p)])
+                    && (!def.mana_ext.prowl || self.lpd_prowl_ok(p, c)); // lane D
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
                     let creatures = self
                         .battlefield
@@ -11271,6 +11278,8 @@ impl Game {
                 cost.generic = cost.generic.saturating_add(n);
             }
         }
+        // Jubilant Skybonder (lane D): "cost {2} more" for each opposing flier it targets.
+        cost.generic = cost.generic.saturating_add(self.lpd_targeted_tax(p, targets));
         cost.generic = cost.generic.saturating_sub(self.obj(c).delve);
         // March of Swirling Mist: {2} less for each blue card exiled.
         cost.generic = cost.generic.saturating_sub(self.lpc_exiled_blue_discount(c));
@@ -15255,7 +15264,11 @@ impl Game {
                     self.obj_mut(c).transformed = true; // its land face (CR 712.12)
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
-                self.move_to(c, Zone::Battlefield);
+                if self.lpd_land_played_under_you(p, c) {
+                    self.move_to_under(c, p); // lane D: an opponent's card (Expensive Taste)
+                } else {
+                    self.move_to(c, Zone::Battlefield);
+                }
                 self.players[p].lands_played += 1;
                 self.passes = 0;
                 for q in 0..2 {
@@ -16530,6 +16543,7 @@ impl Game {
         }
         self.played_from_exile(p, card); // Prosper's Pact Boon
         if self.obj(card).zone == Zone::Exile {
+            self.lpd_cast_from_exile(p, card); // lane D: Wild-Magic Sorcerer's "first spell"
             self.fire_with_extra(p, When::YouCastSpellFromExile, card); // Passionate Archaeologist
         }
         let any_graveyard = !mode.flashback && self.casts_from_any_graveyard(p, card); // The Great Work
@@ -16543,6 +16557,9 @@ impl Game {
         self.obj_mut(card).citadel_cast = citadel;
         let pitch_evoked =
             self.def_of(card).mana_ext.evoke_by_pitch && mode.extra.is_some() && !mode.flashback;
+        if mode.alt && self.def_of(card).mana_ext.prowl {
+            self.lpd_prowled(card); // lane D: Latchkey Faerie
+        }
         if (mode.alt || pitch_evoked) && self.def_of(card).mana_ext.evoke {
             // Evoked: remembered for the object it becomes on the battlefield.
             let zcc = self.obj(card).zcc + 1;
@@ -18777,6 +18794,7 @@ impl Game {
                     SearchFor::InstantOrSorceryMvAtMost(mv) => {
                         (d.types.instant || d.types.sorcery) && d.cost.mana_value() <= mv
                     }
+                    SearchFor::ArtifactCreature => d.types.artifact && d.types.creature, // lane D
                 }
             })
             .collect()
@@ -21207,6 +21225,11 @@ impl Game {
                         }
                         LookTo::PlayFromExileThisTurn => {
                             self.obj_mut(c).playable = Some((p, self.turn));
+                        }
+                        LookTo::PlayFromExileAnyColor => {
+                            let until = self.lpd_until_next_turn_end(p); // lane D
+                            self.obj_mut(c).playable = Some((p, until));
+                            self.obj_mut(c).any_color_mana = true;
                         }
                         LookTo::PlayFromExile => {
                             // Until the end of your next turn (CR 611.2c).
@@ -32060,6 +32083,7 @@ impl Game {
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
             Effect::LaneLpC(e) => self.lpc_effect(item, legal, e),
+            Effect::LaneLpD(e) => self.lpd_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -35268,6 +35292,7 @@ impl Game {
     fn enter(&mut self, step: Step) {
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
+        let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
         let omnath: Vec<bool> = (0..2)
             .map(|q| {
                 self.permanents(q)
@@ -35308,6 +35333,7 @@ impl Game {
                 pl.pool.clear();
             }
         }
+        self.lpd_birgi_restore(birgi);
         let a = self.active;
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),

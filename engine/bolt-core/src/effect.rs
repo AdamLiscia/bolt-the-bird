@@ -3837,6 +3837,8 @@ pub enum Effect {
     /// Lane C's effects (Dakkon Blackblade, NL 475: Delay, Ranger-Captain of Eos, Sevinne's
     /// Reclamation): game/lp_c.rs.
     LaneLpC(LpCEffect),
+    /// Lane D's effects (Faerie Tribal, NL 103; Prosper, NL 2346): game/lp_d.rs.
+    LaneLpD(LpDEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3942,6 +3944,8 @@ pub enum SearchFor {
     NonlegendaryColoredCreatureMvAtMost(u8, u32),
     /// Lane C: an instant or sorcery card with mana value at most this (Spellseeker: 2).
     InstantOrSorceryMvAtMost(u32),
+    /// An artifact creature card (Sphinx Summoner; lane D).
+    ArtifactCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4271,6 +4275,9 @@ pub enum LookTo {
     /// Onto the battlefield, with three +1/+1 counters if its mana value is 3 or less (Turntimber
     /// Symbiosis).
     BattlefieldThreeCountersIfMvAtMost3,
+    /// Lane D: may be played until the end of the chooser's next turn, spending mana as though it
+    /// were mana of any color to cast it (You Find Some Prisoners).
+    PlayFromExileAnyColor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5678,4 +5685,64 @@ pub enum LpBEffect {
     /// Put +1/+1 counters equal to the triggering spell's mana value (the trigger's `extra`) on the
     /// creature in `slot`, if one was chosen (Dusty Parlor).
     CountersSlotSpellManaValue(u8),
+}
+
+/// Lane D's effects ([`Effect::LaneLpD`]), resolved in game/lp_d.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpDEffect {
+    /// "Add {B} for each charge counter on this enchantment." (Black Market: its charge counters are
+    /// `Object::kind_counters`.)
+    AddManaPerKindCounter(crate::Color),
+    /// "You gain N life for each artifact you control." (Filigree Angel)
+    GainLifePerArtifactYouControl(i32),
+    /// "Target player's life total becomes N." (Magister Sphinx: the player in slot 0, CR 119.5)
+    TargetPlayerLifeBecomes(i32),
+    /// "Its controller can't cast spells this turn." (Render Silent: the controller of the spell in
+    /// slot 0, read before it's countered)
+    SlotSpellControllerCantCastThisTurn(u8),
+    /// "If its prowl cost was paid, draw a card." (Latchkey Faerie's enter trigger, checked as it
+    /// resolves: `LpDState::prowled`)
+    DrawIfProwled,
+    /// "Destroy each nonland permanent with mana value X whose controller was dealt combat damage
+    /// by this creature this turn." (Steel Hellkite: X as activated; the player is the opponent
+    /// the source dealt combat damage to this turn, `Game::combat_damaged_player`, two players)
+    DestroyMvXOfPlayersDamagedBySource,
+    /// "Add {R}. Until end of turn, you don't lose this mana as steps and phases end." (Birgi, God
+    /// of Storytelling: `LpDState::birgi_red`, kept in `Game::enter`)
+    AddRedUntilEndOfTurn,
+    /// "Exile the top X cards of your library. Until the end of your next turn, you may play those
+    /// cards." (Commune with Lava: X as cast)
+    ExileTopXToPlayUntilNextTurn,
+    /// "Exile the top `n` cards of target opponent's library [slot 0] face down. You may look at and
+    /// play those cards for as long as they remain exiled." (Expensive Taste)
+    ExileTopOfTargetOpponentFaceDownPlayable(u8),
+    /// "[This] deals `amount` damage to each opponent and each creature they control. If this spell
+    /// was cast from exile, it deals `from_exile` damage ... instead." (Delayed Blast Fireball)
+    DamageEachOpponentAndTheirsMoreIfCastFromExile { amount: i32, from_exile: i32 },
+    /// "Each opponent exiles cards from the top of their library until they exile a nonland card.
+    /// You may cast any number of spells from among those nonland cards without paying their mana
+    /// costs." (Fevered Suspicion; a free-cast window like Etali's)
+    OpponentsExileUntilNonlandYouCastFree,
+    /// "Exile all the cards from your hand, then draw that many cards. Until the end of your next
+    /// turn, you may play cards exiled this way." (Hex Magic)
+    ExileHandDrawThatManyPlayUntilNextTurn,
+    /// "Exile target creature [slot]. Until the end of your next turn, you may cast that card and
+    /// you may spend mana as though it were mana of any color to cast that spell." (Hurl Through
+    /// Hell)
+    ExileSlotCastableUntilNextTurnAnyColor(u8),
+    /// "Exile the top `n` cards of your library. Until the end of your next turn, you may play those
+    /// cards. If this spell was cast from a graveyard, you may play cards this way without paying
+    /// their mana costs." (Ignite the Future)
+    ExileTopToPlayUntilNextTurnFreeIfCastFromGraveyard(u8),
+    /// "Exile the top card of your library." as a card exiled with the source (Theater of Horrors:
+    /// `LpDState::theater`, played through `Game::lpd_theater_playable`)
+    ExileTopWithSource,
+    /// Stops the rest of the ability unless the triggering spell (`StackItem::extra`) is the first
+    /// spell its controller cast from exile this turn (Wild-Magic Sorcerer's cascade).
+    StopUnlessFirstSpellCastFromExileThisTurn,
+    /// "Exile the top `n` cards of target opponent's library [slot 0]. Choose one of them. Until the
+    /// end of your next turn, you may play that card, and you may spend mana as though it were mana
+    /// of any color to cast it." (You Find Some Prisoners), as `Decision::LookPick` with
+    /// `LookTo::PlayFromExileAnyColor`.
+    ExileTopOfTargetOpponentChooseOnePlayableAnyColor(u8),
 }

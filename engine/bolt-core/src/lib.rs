@@ -22,6 +22,7 @@ pub use card::{
 pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpBEffect;
 pub use effect::LpCEffect;
+pub use effect::LpDEffect;
 pub use effect::LpHEffect;
 pub use effect::LpKEffect;
 pub use effect::LpTEffect;

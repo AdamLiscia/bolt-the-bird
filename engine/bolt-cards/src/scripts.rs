@@ -1757,6 +1757,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_b::script(name))
         .or_else(|| pg_lp_w::script(name))
         .or_else(|| pg_lp_c::script(name))
+        .or_else(|| pg_lp_d::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1822,6 +1823,9 @@ pub use pg_lp_w::PG_LP_W_SCRIPTED;
 // Lane C (Mac): Dakkon Blackblade (NL 475).
 mod pg_lp_c;
 pub use pg_lp_c::PG_LP_C_SCRIPTED;
+// Lane D (Mac): Faerie Tribal (NL 103) and Prosper (NL 2346).
+mod pg_lp_d;
+pub use pg_lp_d::PG_LP_D_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5528,6 +5532,7 @@ mod one_script_per_card {
             ("pg_lp_b", PG_LP_B_SCRIPTED),
             ("pg_lp_w", PG_LP_W_SCRIPTED),
             ("pg_lp_c", PG_LP_C_SCRIPTED),
+            ("pg_lp_d", PG_LP_D_SCRIPTED),
         ]
     }
 

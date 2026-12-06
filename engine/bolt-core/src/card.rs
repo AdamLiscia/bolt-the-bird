@@ -1758,6 +1758,13 @@ pub struct ManaExt {
     /// from your hand. This spell costs {2} less to cast for each card exiled this way." (March of
     /// Swirling Mist; `Decision::ExileBlueCardsForCost`, game/lp_c.rs)
     pub exile_blue_cards_for_two_less: bool,
+    /// Lane D: prowl (CR 702.76): `alt_cost` is the prowl cost, offered only if you dealt combat
+    /// damage to a player this turn with a creature that shares a creature type with this card
+    /// (Latchkey Faerie: Faerie or Rogue; `Game::lpd_prowl_ok`).
+    pub prowl: bool,
+    /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
+    /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
+    pub your_fliers_targeted_tax: u8,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
