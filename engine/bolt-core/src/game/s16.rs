@@ -22,6 +22,9 @@ pub enum ObjectsCost {
     Activate(usize),
     /// Conspire: the second untapped creature you control sharing a color with the source spell.
     Conspire,
+    /// Lane EC: the creatures to sacrifice for the source spell's alternative cost (Demon of Death's
+    /// Gate: three black creatures, game/lp_ec.rs).
+    LpEcAltSacrifice,
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -169,6 +172,7 @@ impl Game {
                     })
                     .collect()
             }
+            ObjectsCost::LpEcAltSacrifice => self.lpec_alt_sacrifice_options(p, source, chosen),
         }
     }
 
@@ -250,6 +254,7 @@ impl Game {
                 }
                 self.cast(p, source, CastMode::with(chosen[0]));
             }
+            ObjectsCost::LpEcAltSacrifice => self.lpec_cast_sacrificing(p, source, chosen),
         }
     }
 

@@ -786,3 +786,12 @@ def test_skrelvs_color_choice_reads_as_hexproof_and_evasion(monkeypatch):
     dec = {"kind": "ProtectionColor", "source": [5, 9]}
     assert label(dec, "Mode", 2) == "Hexproof from black, unblockable by black"
     assert label({"kind": "ProtectionColor"}, "Mode", 2) == "Protection from black"
+
+
+def test_lane_ec_pips_as_life_amounts():
+    krrik = {"kind": "LpEcPipsAsLife", "phyrexian": False, "options": [0, 1, 2]}
+    assert sv._decision_label(krrik, "Amount", 0, None) == "Pay every {B} pip with mana"
+    assert sv._decision_label(krrik, "Amount", 1, None) == "Pay 2 life for 1 {B} pip"
+    assert sv._decision_label(krrik, "Amount", 2, None) == "Pay 4 life for 2 {B} pips"
+    phy = {"kind": "LpEcPipsAsLife", "phyrexian": True, "options": [0, 1]}
+    assert sv._decision_label(phy, "Amount", 1, None) == "Pay 2 life for 1 Phyrexian pip"

@@ -2221,8 +2221,9 @@ fn krrik_pays_2_life_for_a_black_pip_mana_cant_pay_and_grows_on_black_spells() {
     let mut g = table();
     put(&mut g, 0, "K'rrik, Son of Yawgmoth");
     let nw = hand(&mut g, 0, "Night's Whisper");
-    play(&mut g, nw, false, &[], &[]);
-    assert_eq!(g.players[0].life, 38, "mana first");
+    // Lane EC: mana or 2 life for the {B} is the player's choice (here: mana).
+    play(&mut g, nw, false, &[], &[Action::Amount(0)]);
+    assert_eq!(g.players[0].life, 38, "mana chosen");
 }
 
 #[test]
@@ -4019,7 +4020,7 @@ fn tekuthal_removes_three_picked_counters_for_an_indestructible_counter() {
     for _ in 0..3 {
         act(&mut g, Action::Pick(a));
     }
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: both {U/P} paid with mana
     assert_eq!(g.obj(a).counters, 0);
     assert!(g.keywords(tek).has(Keywords::INDESTRUCTIBLE));
     assert!(g.def_of(tek).proliferate_twice);

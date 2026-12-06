@@ -2431,7 +2431,7 @@ fn spellskite_redirects_a_target_to_itself() {
     act(&mut g, Action::Target(Target::Player(1)));
     act(&mut g, Action::Activate(skite, 0));
     act(&mut g, Action::Target(obj(bolt)));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: {U/P} paid with mana
     assert_eq!(g.players[1].life, 40);
     assert_eq!(g.obj(skite).damage, 3);
 }
@@ -6396,7 +6396,7 @@ fn heliod_returns_an_enchantment_transforms_and_discounts_per_opponent_draw() {
     play(&mut g, heliod, false, &[], &[Action::Target(obj(armor))]);
     assert_eq!(g.obj(armor).zone, Zone::Hand);
     act(&mut g, Action::Activate(heliod, 0));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: {U/P} paid with mana
     assert!(g.obj(heliod).transformed);
     assert!(g.def_of(heliod).grants_flash, "spells as though they had flash");
     // Every land is tapped. The opponent drew a card this turn: Sol Ring costs {0}.
