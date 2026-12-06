@@ -68,6 +68,9 @@ pub mod lp_b;
 pub mod lp_r;
 // Lane N (Phenax mill, NL 65): mill triggers, half-library mills, Tree of Perdition: game/lp_n.rs.
 pub mod lp_n;
+// Lane MILL: every mill goes through `Game::mill`, which applies mill replacements (Bruvac the
+// Grandiloquent): game/lp_mill.rs.
+pub mod lp_mill;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -20717,11 +20720,7 @@ impl Game {
                     .find(|e| e.0 == c)
                     .map_or(0, |e| e.1);
                 self.move_to(c, Zone::Hand);
-                for _ in 0..n {
-                    if let Some(&top) = self.players[player].library.last() {
-                        self.move_to(top, Zone::Graveyard);
-                    }
-                }
+                self.mill(player, n as usize); // dredge mills (CR 702.52a), game/lp_mill.rs
             } else {
                 self.in_draw_step_draw = draw_step;
                 self.draw_now(player);
@@ -22161,11 +22160,8 @@ impl Game {
             }
             (Decision::LetDrawOrMill { player, x }, _) => {
                 let mut total = 0;
-                for _ in 0..x {
-                    if let Some(&c) = self.players[player].library.last() {
-                        total += self.def_of(c).cost.mana_value() as i32;
-                        self.move_to(c, Zone::Graveyard);
-                    }
+                for c in self.mill(player, x as usize) {
+                    total += self.def_of(c).cost.mana_value() as i32;
                 }
                 if total > 0 {
                     self.lose_life(p, total);
@@ -24811,11 +24807,7 @@ impl Game {
             }
             Effect::Mill { who, n } => {
                 for p in self.players_for(item, legal, who) {
-                    for _ in 0..n {
-                        if let Some(&c) = self.players[p].library.last() {
-                            self.move_to(c, Zone::Graveyard);
-                        }
-                    }
+                    self.mill(p, n as usize);
                 }
             }
             Effect::PumpAttached { power, toughness } => {
@@ -24924,11 +24916,7 @@ impl Game {
                     self.obj(src).last_power
                 };
                 for p in self.players_for(item, legal, Who::TargetPlayer(n)) {
-                    for _ in 0..power.max(0) {
-                        if let Some(&c) = self.players[p].library.last() {
-                            self.move_to(c, Zone::Graveyard);
-                        }
-                    }
+                    self.mill(p, power.max(0) as usize);
                 }
             }
             Effect::MayExileFromGraveyard { n, creature_only } => {
@@ -25162,11 +25150,7 @@ impl Game {
             Effect::MillLandsYouControl => {
                 let p = item.controller;
                 let n = self.permanents(p).filter(|&x| self.types_of(x).land).count();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                    }
-                }
+                self.mill(p, n);
             }
             Effect::CountersPerLandCardInGraveyard(slot) => {
                 let n = self.players[item.controller]
@@ -25931,18 +25915,10 @@ impl Game {
             }
             Effect::MillPutCreatures { n, up_to } => {
                 let p = item.controller;
-                let mut milled = Vec::new();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                        if self.obj(c).zone == Zone::Graveyard {
-                            milled.push(c);
-                        }
-                    }
-                }
+                let milled = self.mill(p, n as usize);
                 let cards: Vec<ObjId> = milled
                     .into_iter()
-                    .filter(|&c| self.def_of(c).types.creature)
+                    .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.def_of(c).types.creature)
                     .collect();
                 if !cards.is_empty() && up_to > 0 {
                     self.ask(
@@ -26658,20 +26634,13 @@ impl Game {
             Effect::MillPutCreatureEnchantmentOrLand(n) | Effect::MillReturnCreatureToHand(n) => {
                 let p = item.controller;
                 let to_hand = matches!(e, Effect::MillReturnCreatureToHand(_));
-                let mut milled = Vec::new();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                        if self.obj(c).zone == Zone::Graveyard {
-                            milled.push(c);
-                        }
-                    }
-                }
+                let milled = self.mill(p, n as usize);
                 let cards: Vec<ObjId> = milled
                     .into_iter()
                     .filter(|&c| {
                         let t = self.def_of(c).types;
-                        t.creature || (!to_hand && (t.enchantment || t.land))
+                        self.obj(c).zone == Zone::Graveyard
+                            && (t.creature || (!to_hand && (t.enchantment || t.land)))
                     })
                     .collect();
                 if !cards.is_empty() {
@@ -27915,13 +27884,7 @@ impl Game {
             }
             Effect::CacheGrab { n, food } => {
                 let p = item.controller;
-                let mut milled = Vec::new();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                        milled.push(c);
-                    }
-                }
+                let milled = self.mill(p, n as usize);
                 let cards: Vec<ObjId> = milled
                     .into_iter()
                     .filter(|&c| self.def_of(c).types.is_permanent())
@@ -29795,15 +29758,13 @@ impl Game {
             Effect::TutelageMill(n) => {
                 if let Some(Chosen::Player(q)) = item.targets.get(n as usize).copied() {
                     loop {
-                        // The two are milled together; a card that goes somewhere else instead
-                        // (Progenitus) wasn't milled (CR 701.13), so every repeat shrinks the
-                        // library by two and the loop ends.
-                        let lib = &self.players[q].library;
-                        let top: Vec<ObjId> = lib.iter().rev().take(2).copied().collect();
-                        for &c in &top {
-                            self.move_to(c, Zone::Graveyard);
-                        }
-                        let milled: Vec<ObjId> = top
+                        // The two are milled together (game/lp_mill.rs; four or more past a
+                        // Bruvac); a card that goes somewhere else instead (Progenitus) wasn't
+                        // milled (CR 701.13), so every repeat shrinks the library by two and the
+                        // loop ends. "If two nonland cards that share a color were milled": any two
+                        // of them.
+                        let milled: Vec<ObjId> = self
+                            .mill(q, 2)
                             .into_iter()
                             .filter(|&c| self.obj(c).zone == Zone::Graveyard)
                             .collect();
@@ -29812,7 +29773,9 @@ impl Game {
                             .filter(|&&c| !self.types_of(c).land)
                             .map(|&c| self.colors_of(c))
                             .collect();
-                        let share = nonland.len() == 2 && (0..5).any(|i| nonland[0][i] && nonland[1][i]);
+                        let share = (0..nonland.len()).any(|a| {
+                            (a + 1..nonland.len()).any(|b| (0..5).any(|i| nonland[a][i] && nonland[b][i]))
+                        });
                         if !share || milled.len() < 2 {
                             break;
                         }
@@ -31194,11 +31157,7 @@ impl Game {
             Effect::MillAmount(slot) => {
                 let n = item.amount.max(0);
                 for p in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    for _ in 0..n {
-                        if let Some(&c) = self.players[p].library.last() {
-                            self.move_to(c, Zone::Graveyard);
-                        }
-                    }
+                    self.mill(p, n as usize);
                 }
             }
             Effect::DrainDevotion(colors) => {
@@ -32900,13 +32859,7 @@ impl Game {
             }
             Effect::MillThenMayPayTakeOne { n, mana, life } => {
                 let p = item.controller;
-                let mut cards = Vec::new();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                        cards.push(c);
-                    }
-                }
+                let mut cards = self.mill(p, n as usize);
                 cards.retain(|&c| self.obj(c).zone == Zone::Graveyard);
                 if !cards.is_empty() {
                     let cost = ManaCost {

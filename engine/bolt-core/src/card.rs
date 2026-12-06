@@ -1325,6 +1325,8 @@ pub struct CardDef {
     pub lp_r: LpRExt,
     /// Lane P's pieces (Phenax mill, NL 65), grouped so adding one touches only [`LpPExt`].
     pub lp_p: LpPExt,
+    /// Lane MILL's pieces (mill replacements), grouped so adding one touches only [`LpMillExt`].
+    pub lp_mill: LpMillExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2197,6 +2199,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_mill: LpMillExt::default(),
         }
     }
 
@@ -2532,6 +2535,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_mill: LpMillExt::default(),
         }
     }
 
@@ -2867,6 +2871,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_mill: LpMillExt::default(),
         }
     }
 }
@@ -3152,4 +3157,12 @@ pub struct LpPExt {
     /// anywhere, you may have Lazav become a copy of that card, except ...": read from the card
     /// itself (`Object::printed_def` while it's a copy), so the copy keeps the ability.
     pub lazav: bool,
+}
+
+/// A card's lane MILL pieces (see [`CardDef::lp_mill`]), read in game/lp_mill.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpMillExt {
+    /// "If an opponent would mill one or more cards, they mill twice that many cards instead."
+    /// (Bruvac the Grandiloquent), in `Game::mill_count` (CR 614.1a).
+    pub opponents_mill_doubled: bool,
 }

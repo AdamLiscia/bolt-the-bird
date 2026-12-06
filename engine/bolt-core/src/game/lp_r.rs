@@ -86,11 +86,7 @@ impl Game {
                     self.move_to_under(c, p);
                     self.obj_mut(c).tapped = true; // as `Effect::ReanimateTapped`
                 }
-                for _ in 0..item.x {
-                    if let Some(&top) = self.players[owner].library.last() {
-                        self.move_to(top, Zone::Graveyard);
-                    }
-                }
+                self.mill(owner, item.x as usize); // game/lp_mill.rs
             }
             LpREffect::ReturnAtNextEndStepAsBlackZombie(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {

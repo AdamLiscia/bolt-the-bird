@@ -146,14 +146,9 @@ impl Game {
         }
     }
 
-    /// `q` mills `n` cards (CR 701.13).
+    /// `q` mills `n` cards (CR 701.13), through [`Game::mill`] (game/lp_mill.rs).
     fn lpp_mill(&mut self, q: PlayerId, n: usize) {
-        for _ in 0..n {
-            let Some(&c) = self.players[q].library.last() else {
-                break;
-            };
-            self.move_to(c, Zone::Graveyard);
-        }
+        self.mill(q, n);
     }
 
     /// The cards `Decision::LpPGraveyardPick` offers: in `from`'s graveyard (`None`: every

@@ -101,16 +101,8 @@ impl Game {
 
     /// `p` mills `n` (CR 701.13); the cards that reached the graveyard.
     fn t8_mill(&mut self, p: PlayerId, n: usize) -> Vec<ObjId> {
-        let mut milled = Vec::new();
-        for _ in 0..n {
-            let Some(&c) = self.players[p].library.last() else {
-                break;
-            };
-            self.move_to(c, Zone::Graveyard);
-            if self.obj(c).zone == Zone::Graveyard {
-                milled.push(c);
-            }
-        }
+        let mut milled = self.mill(p, n); // game/lp_mill.rs
+        milled.retain(|&c| self.obj(c).zone == Zone::Graveyard);
         milled
     }
 
