@@ -212,6 +212,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if kind == "Yes":
             return "Done choosing (proliferate)"
     if kind == "Mode":
+        if d == "LpJnTokensInstead" and 0 <= value < 3:  # Jinnie Fay, Jetmir's Second (lane JN)
+            n = dec.get("n", 0)
+            s = "" if n == 1 else "s"
+            return (
+                f"Keep the {n} token{s}",
+                f"Create {n} 2/2 green Cat token{s} with haste instead",
+                f"Create {n} 3/1 green Dog token{s} with vigilance instead",
+            )[value]
         if d == "VividColor" and 0 <= value < 5:
             return f"It counts as {COLORS[value]} (Sanar)"
         if d == "ChooseColor" and 0 <= value < 5:

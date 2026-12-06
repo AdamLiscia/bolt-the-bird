@@ -167,6 +167,10 @@ pub enum ExtraCost {
     DiscardCards(u8),
     /// Sacrifice a creature or enchantment (Vile Mutilator); cast with `Action::CastWith` naming it.
     SacrificeCreatureOrEnchantment,
+    /// "As an additional cost to cast this spell, tap an untapped [subtype] you control." (New
+    /// Blood: Vampire; lane JN, game/lp_jn.rs): cast with `Action::CastWith` naming it; it's tapped
+    /// as the cost is paid and can't also tap for the spell's mana.
+    TapUntappedSubtype(&'static str),
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -1376,6 +1380,8 @@ pub struct CardDef {
     /// Lane CL's pieces (ninjutsu, must-block, The Aetherspark), grouped so adding one touches
     /// only [`LpClExt`].
     pub lp_cl: LpClExt,
+    /// Lane JN's pieces (Jinnie Fay), grouped so adding one touches only [`LpJnExt`].
+    pub lp_jn: LpJnExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2262,6 +2268,7 @@ impl CardDef {
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
+            lp_jn: LpJnExt::default(),
         }
     }
 
@@ -2608,6 +2615,7 @@ impl CardDef {
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
+            lp_jn: LpJnExt::default(),
         }
     }
 
@@ -2954,6 +2962,7 @@ impl CardDef {
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
+            lp_jn: LpJnExt::default(),
         }
     }
 }
@@ -3224,6 +3233,16 @@ pub struct LpBExt {
     /// addition to their other types." (Secret Arcade, a Room's left door: only while it's
     /// unlocked), in `Game::types_of`.
     pub your_permanents_are_enchantments: bool,
+}
+
+/// A card's lane JN pieces (see [`CardDef::lp_jn`]), read in game/lp_jn.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpJnExt {
+    /// "If you would create one or more tokens, you may instead create that many 2/2 green Cat
+    /// creature tokens with haste or that many 3/1 green Dog creature tokens with vigilance."
+    /// (Jinnie Fay, Jetmir's Second): the (Cat, Dog) token definitions, asked as
+    /// `Decision::LpJnTokensInstead` for each token-creation event (CR 614.1a, 616.1).
+    pub tokens_instead_cat_or_dog: Option<(usize, usize)>,
 }
 
 /// A card's lane P pieces (see [`CardDef::lp_p`]), read in game/lp_p.rs.

@@ -871,3 +871,10 @@ def test_yuffie_attach_lane_cl():
     yuffie = {"kind": "LpClAttachEquipment", "to": [7, 2]}  # Yuffie, Materia Hunter (lane CL)
     assert sv._decision_label(yuffie, "Pick", 0, "Buster Sword") == "Attach to Yuffie: Buster Sword"
     assert sv._decision_label(yuffie, "No", 0, None) == "Don't attach an Equipment"
+def test_jinnie_fay_keeps_or_replaces_the_tokens():
+    dec = {"kind": "LpJnTokensInstead", "n": 2}  # Jinnie Fay, Jetmir's Second (lane JN)
+    assert label(dec, "Mode", 0) == "Keep the 2 tokens"
+    assert label(dec, "Mode", 1) == "Create 2 2/2 green Cat tokens with haste instead"
+    assert label(dec, "Mode", 2) == "Create 2 3/1 green Dog tokens with vigilance instead"
+    one = {"kind": "LpJnTokensInstead", "n": 1}
+    assert label(one, "Mode", 1) == "Create 1 2/2 green Cat token with haste instead"

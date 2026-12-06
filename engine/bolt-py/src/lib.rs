@@ -793,6 +793,8 @@ impl Game {
                     }
                     D::Fabricate { n, .. } => e.set_item("x", *n)?,
                     D::LetDrawOrMill { x, .. } => e.set_item("x", *x)?,
+                    // Jinnie Fay: how many tokens the event would create (public).
+                    D::LpJnTokensInstead { tokens, .. } => e.set_item("n", tokens.len())?,
                     _ => {}
                 }
                 d.set_item("decision", e)?;
