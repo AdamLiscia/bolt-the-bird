@@ -267,6 +267,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return "Untap no more lands"
     if kind == "No" and d == "ReturnLandOrSacrifice":
         return f"Sacrifice {src} instead" if src else "Sacrifice it instead"
+    if kind == "Pick" and d == "LpAReturnUntappedOrSacrifice":  # Karoo (lane A)
+        return f"Return {card_name} to your hand"
+    if kind == "No" and d == "LpAReturnUntappedOrSacrifice":
+        return f"Sacrifice {src} instead" if src else "Sacrifice it instead"
     if kind == "Pick":
         verb = {"SacrificeCreatures": "Sacrifice", "SacrificeAnother": "Sacrifice", "Search": "Take",
                 "LookPick": "Take", "KeepOfType": "Keep", "ScryOrder": "Put on top:", "GenesisPick": "Put onto the battlefield:", "PutPicksOntoBattlefield": "Put onto the battlefield:", "LandFromHandTapped": "Put onto the battlefield tapped:",
@@ -376,6 +380,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpFUnattach": "Unattach (tap its creature, indestructible):"}.get(d)
         verb = verb or {"LpFAttachAnyNumber": "Attach", "LpFAttachEach": "Attach it to"}.get(d)
         verb = verb or {"LpFEquipmentFromHand": "Put onto the battlefield:"}.get(d)
+        verb = verb or {"LpAReclaimerTheirs": "Choose (Dawnbreak Reclaimer):", "LpAReclaimerYours": "Choose (Dawnbreak Reclaimer):"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -438,6 +443,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "SylvanPayOrTop": (f"Pay 4 life to keep {subject or 'it'}", f"Put {subject or 'it'} on top of your library"),
         "ExpropriateVote": ("Vote time (an extra turn)", "Vote money (a permanent)"),
         "WildOrFreeVote": ("Vote wild (a creature from the library)", "Vote free (a permanent from hand)"),
+        "LpAReclaimerReturn": ("Return the chosen cards to the battlefield", "Don't return them"),
+        "LpAShepherdToBattlefield": (f"Put {subject or 'it'} onto the battlefield", f"Put {subject or 'it'} into your hand"),
         "LpWSacrificeMoreCreatures": ("Done sacrificing: cast it", "Done sacrificing: cast it"),
         "PayUpkeep": (f"Pay the upkeep {dec.get('cost', '')}", f"Don't pay (sacrifice {subject or src})"),
         "LpGPayLifeUpkeep": (

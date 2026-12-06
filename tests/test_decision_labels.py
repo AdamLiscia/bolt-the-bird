@@ -801,3 +801,23 @@ def test_skrelvs_color_choice_reads_as_hexproof_and_evasion(monkeypatch):
     dec = {"kind": "ProtectionColor", "source": [5, 9]}
     assert label(dec, "Mode", 2) == "Hexproof from black, unblockable by black"
     assert label({"kind": "ProtectionColor"}, "Mode", 2) == "Protection from black"
+
+
+def test_karoo_and_emeria_shepherd_lane_a(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: {4: "Karoo", 5: "Serra Angel"}.get(i, CARDS.get(i, "")))
+    karoo = {"kind": "LpAReturnUntappedOrSacrifice", "source": [9, 4], "sub": "Plains"}
+    assert sv._decision_label(karoo, "Pick", 0, "Plains") == "Return Plains to your hand"
+    assert sv._decision_label(karoo, "No", 0, "") == "Sacrifice Karoo instead"
+    shepherd = {"kind": "LpAShepherdToBattlefield", "card": [7, 5]}
+    assert label(shepherd, "Yes", 0) == "Put Serra Angel onto the battlefield"
+    assert label(shepherd, "No", 0) == "Put Serra Angel into your hand"
+
+
+def test_dawnbreak_reclaimer_lane_a():
+    theirs = {"kind": "LpAReclaimerTheirs", "controller": 0}
+    assert sv._decision_label(theirs, "Pick", 0, "Shivan Dragon") == "Choose (Dawnbreak Reclaimer): Shivan Dragon"
+    yours = {"kind": "LpAReclaimerYours", "controller": 0, "theirs": None}
+    assert sv._decision_label(yours, "Pick", 0, "Grizzly Bears") == "Choose (Dawnbreak Reclaimer): Grizzly Bears"
+    back = {"kind": "LpAReclaimerReturn", "cards": []}
+    assert label(back, "Yes", 0) == "Return the chosen cards to the battlefield"
+    assert label(back, "No", 0) == "Don't return them"

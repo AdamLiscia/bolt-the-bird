@@ -371,7 +371,7 @@ impl Game {
     /// `p` wins the game (as `Effect::WinTheGame`).
     fn s13_win(&mut self, p: PlayerId) {
         let opp = opponent(p);
-        let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+        let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
         if !protected && !self.players[opp].lost {
             self.players[opp].lost = true;
             self.events.push(Event::Lost { player: opp });

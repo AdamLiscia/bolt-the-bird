@@ -72,6 +72,8 @@ pub mod lp_r;
 pub mod lp_n;
 // Lane X (meld: Gisela and Bruna, Titania and Argoth): one permanent made of two cards: game/lp_x.rs.
 pub mod lp_x;
+// Lane A (Adam's Angels, NL 101): game/lp_a.rs.
+pub mod lp_a;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2136,6 +2138,22 @@ pub enum Decision {
     /// Stoneforge Mystic (lane F): `Pick` an Equipment card in your hand to put onto the
     /// battlefield, or `No`.
     LpFEquipmentFromHand,
+    /// Karoo (lane A, game/lp_a.rs): `Pick` an untapped [`sub`] you control to return to its
+    /// owner's hand, or `No` to sacrifice `source`.
+    LpAReturnUntappedOrSacrifice { source: ObjId, sub: &'static str },
+    /// Emeria Shepherd (lane A): `card` is going back from your graveyard; `Yes` puts it onto the
+    /// battlefield instead of into your hand (`No`).
+    LpAShepherdToBattlefield { card: ObjId },
+    /// Dawnbreak Reclaimer (lane A): `Pick` a creature card in `controller`'s opponent's graveyard.
+    LpAReclaimerTheirs { controller: PlayerId },
+    /// Dawnbreak Reclaimer: the opponent `Pick`s a creature card in `controller`'s graveyard
+    /// (`theirs`: the card chosen from theirs).
+    LpAReclaimerYours {
+        controller: PlayerId,
+        theirs: Option<ObjId>,
+    },
+    /// Dawnbreak Reclaimer: `Yes` returns `cards` to the battlefield under their owners' control.
+    LpAReclaimerReturn { cards: Vec<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2950,6 +2968,9 @@ pub struct Game {
     pub lpn: lp_n::LpNState,
     /// Lane X (meld): the melded permanents on the battlefield: game/lp_x.rs.
     pub lpx: lp_x::LpXState,
+    /// Lane A (Adam's Angels): Angel of Serenity's exiles, divinity and enlightened counters:
+    /// game/lp_a.rs.
+    pub lpa: lp_a::LpAState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3370,6 +3391,7 @@ impl Game {
             lpf: lp_f::LpFState::default(),
             lpn: lp_n::LpNState::default(),
             lpx: lp_x::LpXState::default(),
+            lpa: lp_a::LpAState::default(),
         }
     }
 
@@ -4467,6 +4489,10 @@ impl Game {
                             Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
                             // Firion, Halvar (lane F, game/lp_f.rs)
                             Scope::LpFYourEquippedCreatures => mine && creature && self.lpf_equipped(id),
+                            // Kindred Boon (lane A, game/lp_a.rs)
+                            Scope::LpAYourCreaturesWithDivinity => {
+                                mine && creature && self.lpa_has_divinity(id)
+                            }
                             Scope::LpFYourEnchantedOrEquippedCreatures => {
                                 mine && creature && self.lpf_enchanted_or_equipped(id)
                             }
@@ -4628,6 +4654,10 @@ impl Game {
                             }
                             // Cloud, Planet's Champion (lane F, game/lp_f.rs)
                             Some(StaticCondition::LpFSourceEquipped) => self.lpf_equipped(src),
+                            // Righteous Valkyrie (lane A, game/lp_a.rs)
+                            Some(StaticCondition::LpALifeAtLeastStartingPlus(n)) => {
+                                self.players[so.controller].life >= self.starting_life + n
+                            }
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -7008,6 +7038,7 @@ impl Game {
             .permanents(p)
             .filter(|&x| self.def_of(x).life_gain_doubled && !self.lost_abilities(x))
             .count();
+        let n = self.lpa_life_gain_bonus(p, n); // Angel of Vitality (game/lp_a.rs)
         let n = n << k.min(8);
         self.players[p].life += n;
         self.events.push(Event::LifeGained { player: p, amount: n });
@@ -7977,6 +8008,7 @@ impl Game {
                     t.extra = Some(id);
                 }
             }
+            self.lpa_creature_died(id, last_controller); // Breathkeeper Seraph (game/lp_a.rs)
             self.fire(0, When::AnotherCreatureDies, Some(id));
             self.fire(1, When::AnotherCreatureDies, Some(id));
             // Angelic Renewal: "a creature is put into your graveyard from the battlefield" (its owner's).
@@ -8329,7 +8361,8 @@ impl Game {
             self.fill_triggering(before, id);
             self.lps_equipment_entered(c, id); // Sigarda's Aid (game/lp_s.rs)
             self.lpf_equipment_entered(c, id); // Firion (game/lp_f.rs)
-                                               // Amulet of Vigor: whether it entered tapped is checked with the triggers.
+            self.lpa_commander_event(id); // Tome of Legends (game/lp_a.rs)
+                                          // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
             self.entered_pending.push((id, zcc));
         }
@@ -8641,6 +8674,7 @@ impl Game {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
                 self.fire(opponent(controller), When::LandOpponentControlsEnters, None);
+                self.lpa_land_entered(controller, id); // Emeria Shepherd (game/lp_a.rs)
                 if self.resolving.is_some() {
                     // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
                     self.fire(opponent(controller), When::LandEntersUnderOpponentNotPlayed, None);
@@ -9005,7 +9039,7 @@ impl Game {
                     .any(|x| self.def_of(x).win_on_empty_draw && !self.lost_abilities(x))
                 {
                     let opp = opponent(p);
-                    if !self.permanents(opp).any(|c| self.def_of(c).cant_lose) && !self.players[opp].lost {
+                    if !self.permanents(opp).any(|c| self.cant_lose_from(c)) && !self.players[opp].lost {
                         self.players[opp].lost = true;
                         self.events.push(Event::Lost { player: opp });
                         self.result = Some(Outcome::Winner(p));
@@ -9478,7 +9512,11 @@ impl Game {
                         && f.max_mana_value
                             .is_none_or(|m| self.stack_mana_cost(id).mana_value() <= m);
                 }
-                if let Some(creature_only) = f.graveyard {
+                // Angel of Serenity (lane A): a battlefield creature is checked as one below.
+                let graveyard = f
+                    .graveyard
+                    .filter(|_| !(f.lpa_or_battlefield_creature && o.zone == Zone::Battlefield));
+                if let Some(creature_only) = graveyard {
                     let d = self.def_of(id);
                     return o.zone == Zone::Graveyard
                         && (!creature_only || d.types.creature)
@@ -11605,6 +11643,7 @@ impl Game {
             if t.enchantment && mode.mode != Some(OMEN_MODE) {
                 n += e.enchantment_spell_discount as usize;
             }
+            n += self.lpa_spell_discount_from(x, c, creature); // Oketra's Monument (game/lp_a.rs)
             if creature && def.colors[2] {
                 n += e.black_creature_spell_discount as usize;
             }
@@ -13162,6 +13201,7 @@ impl Game {
                     || (a.if_card_left_graveyard && !self.graveyard_left_this_turn[p])
                     || (a.if_created_token_this_turn && self.token_created_turn[p] != self.turn)
                     || (a.lpj_min_total_power > 0 && self.lpj_total_power(p) < a.lpj_min_total_power as i32)
+                    || !self.lpa_activation_ok(a, p, id) // lane A (game/lp_a.rs)
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
@@ -13974,6 +14014,9 @@ impl Game {
             self.obj_mut(id).activated_turn = Some(self.turn);
         }
         self.obj_mut(id).kind_counters -= a.remove_kind_counters;
+        if a.lpa_add_kind_counter {
+            self.lpa_put_kind_counter(id); // Mazemind Tome (game/lp_a.rs)
+        }
         self.obj_mut(id).counters -= a.remove_plus_counters as i32; // Walking Ballista, Karlov
         for _ in 0..a.remove_counters_self {
             self.remove_any_counter(id); // Glen Elendra Guardian, Reaping Willow
@@ -15982,7 +16025,8 @@ impl Game {
                     self.fire_source(e, When::EquippedAttacks);
                 }
                 self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
-                                              // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
+                self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
+                                             // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
                 for q in 0..2 {
                     for any in self.permanents(q).collect::<Vec<_>>() {
                         if self.lost_abilities(any) {
@@ -19072,6 +19116,12 @@ impl Game {
                         (d.types.instant || d.types.sorcery) && d.cost.mana_value() <= mv
                     }
                     SearchFor::ArtifactCreature => d.types.artifact && d.types.creature, // lane D
+                    // Search for Glory (lane A)
+                    SearchFor::LpASnowLegendaryOrSaga => {
+                        (d.types.snow && d.types.is_permanent())
+                            || d.types.legendary
+                            || d.subtypes.iter().any(|s| s == "Saga")
+                    }
                 }
             })
             .collect()
@@ -20589,6 +20639,11 @@ impl Game {
             | Decision::LpFAttachAnyNumber { .. }
             | Decision::LpFAttachEach { .. }
             | Decision::LpFEquipmentFromHand) => self.lpf_answers(p, d),
+            d @ (Decision::LpAReturnUntappedOrSacrifice { .. }
+            | Decision::LpAShepherdToBattlefield { .. }
+            | Decision::LpAReclaimerTheirs { .. }
+            | Decision::LpAReclaimerYours { .. }
+            | Decision::LpAReclaimerReturn { .. }) => self.lpa_answers(p, d),
         }
     }
 
@@ -21392,7 +21447,7 @@ impl Game {
             (Decision::PayOrLoseGame { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
             (Decision::PayOrLoseGame { .. }, _) => {
                 // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
-                if !self.permanents(p).any(|c| self.def_of(c).cant_lose) {
+                if !self.permanents(p).any(|c| self.cant_lose_from(c)) {
                     self.players[p].lost = true;
                 }
             }
@@ -23386,6 +23441,14 @@ impl Game {
                 | Decision::LpFEquipmentFromHand),
                 a,
             ) => self.lpf_decide(p, d, a),
+            (
+                d @ (Decision::LpAReturnUntappedOrSacrifice { .. }
+                | Decision::LpAShepherdToBattlefield { .. }
+                | Decision::LpAReclaimerTheirs { .. }
+                | Decision::LpAReclaimerYours { .. }
+                | Decision::LpAReclaimerReturn { .. }),
+                a,
+            ) => self.lpa_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -28503,7 +28566,7 @@ impl Game {
                 let counters = o.counters + o.stun + o.time_counters as i32;
                 if counters >= n || self.players[p].hand.len() as i32 >= n {
                     let opp = opponent(p);
-                    let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+                    let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
                     if !protected && !self.players[opp].lost {
                         self.players[opp].lost = true;
                         self.events.push(Event::Lost { player: opp });
@@ -29606,7 +29669,7 @@ impl Game {
                 let p = item.controller;
                 let opp = opponent(p);
                 let attacked = self.attacked_creatures_this_turn.contains(&src);
-                let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+                let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
                 if attacked && !protected && !self.players[opp].lost {
                     self.players[opp].lost = true;
                     self.events.push(Event::Lost { player: opp });
@@ -30414,7 +30477,7 @@ impl Game {
             }
             Effect::WinTheGame => {
                 let opp = opponent(item.controller);
-                let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+                let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
                 if !protected && !self.players[opp].lost {
                     self.players[opp].lost = true;
                     self.events.push(Event::Lost { player: opp });
@@ -32421,6 +32484,7 @@ impl Game {
             Effect::LaneLpN(e) => self.lpn_effect(item, legal, e),
             Effect::LaneLpF(e) => self.lpf_effect(item, legal, e),
             Effect::LaneLpX(e) => self.lpx_effect(item, legal, e),
+            Effect::LaneLpA(e) => self.lpa_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -34753,6 +34817,19 @@ impl Game {
                 partner_land,
                 graveyard_lands,
             }) => self.lpx_meld_ready(controller, source, partner, *partner_land, *graveyard_lands), // lane X
+            // Lane A (game/lp_a.rs)
+            Some(Condition::LpALifeGainedThisTurnAtLeast(n)) => self.life_gained_this_turn[controller] >= *n,
+            Some(Condition::LpAActiveOpponentControlsMoreCreatures) => {
+                self.active != controller
+                    && self.creatures(self.active).count() > self.creatures(controller).count()
+            }
+            Some(Condition::LpAActiveOpponentControlsMoreLands) => {
+                let lands = |q| self.permanents(q).filter(|&x| self.types_of(x).land).count();
+                self.active != controller && lands(self.active) > lands(controller)
+            }
+            Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
+                self.lpa_most_lands_with_one_name(controller) >= *n as usize
+            }
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J
@@ -35055,7 +35132,7 @@ impl Game {
         }
         if placed.len() >= 5 {
             let opp = opponent(p);
-            let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+            let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
             if !protected && !self.players[opp].lost {
                 self.players[opp].lost = true;
                 self.events.push(Event::Lost { player: opp });
@@ -36042,7 +36119,8 @@ impl Game {
             }
             Step::Upkeep => {
                 self.lpf_upkeep(); // Firion's token copies (game/lp_f.rs)
-                                   // Nahiri's Resolve: "Return those cards ... at the beginning of your next upkeep."
+                self.lpa_upkeep(a); // Arden Angel (game/lp_a.rs)
+                                    // Nahiri's Resolve: "Return those cards ... at the beginning of your next upkeep."
                 let back: Vec<ObjId> = self
                     .exile
                     .iter()
@@ -37515,7 +37593,7 @@ impl Game {
             for p in 0..2 {
                 let pl = &self.players[p];
                 // "You can't lose the game" (Herald of Eternal Dawn).
-                let protected = self.permanents(p).any(|c| self.def_of(c).cant_lose);
+                let protected = self.permanents(p).any(|c| self.cant_lose_from(c));
                 // CR 704.6c: 21 combat damage from one commander. `commander_damage` is the total from
                 // the opponent's commanders: the same thing when they have only one.
                 let one_commander = self.partners[opponent(p)].is_none();

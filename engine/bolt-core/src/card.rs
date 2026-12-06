@@ -495,6 +495,13 @@ pub struct Activated {
     /// Lane J, formidable: "Activate only if creatures you control have total power N or greater."
     /// (Shaman of Forgotten Ways: 8; 0: no limit), see `Game::lpj_total_power`.
     pub lpj_min_total_power: u8,
+    /// Lane A: "Activate only if ..." for a condition the fields above don't cover (Arch of
+    /// Orazca: the city's blessing; Speaker of the Heavens: 7 life more than your starting life
+    /// total; Endless Atlas: three lands with the same name), checked as `Game::condition_holds`.
+    pub lpa_only_if: Option<crate::effect::Condition>,
+    /// Lane A: "Put a [kind] counter on this artifact" in the cost (Mazemind Tome's page
+    /// counters): one more of the source's kind counters (`Object::kind_counters`).
+    pub lpa_add_kind_counter: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1334,6 +1341,8 @@ pub struct CardDef {
     /// Lane X's pieces (meld: Brisela, Titania, Gaea Incarnate), grouped so adding one touches only
     /// [`LpXExt`].
     pub lp_x: LpXExt,
+    /// Lane A's pieces (Adam's Angels, NL 101), grouped so adding one touches only [`LpAExt`].
+    pub lp_a: LpAExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2211,6 +2220,7 @@ impl CardDef {
             lp_p: LpPExt::default(),
             lp_f: LpFExt::default(),
             lp_x: LpXExt::default(),
+            lp_a: LpAExt::default(),
         }
     }
 
@@ -2548,6 +2558,7 @@ impl CardDef {
             lp_p: LpPExt::default(),
             lp_f: LpFExt::default(),
             lp_x: LpXExt::default(),
+            lp_a: LpAExt::default(),
         }
     }
 
@@ -2885,6 +2896,7 @@ impl CardDef {
             lp_p: LpPExt::default(),
             lp_f: LpFExt::default(),
             lp_x: LpXExt::default(),
+            lp_a: LpAExt::default(),
         }
     }
 }
@@ -3215,4 +3227,19 @@ pub struct LpXExt {
     /// "Your opponents can't cast spells with mana value N or less." (Brisela: 3), in
     /// `Game::priority_actions`, per way of casting for an X spell (`Game::lpx_mv_locked`).
     pub opponents_cant_cast_mv_at_most: Option<u32>,
+}
+
+/// A card's lane A pieces (see [`CardDef::lp_a`]), read in game/lp_a.rs (Adam's Angels, NL 101).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpAExt {
+    /// "If you would gain life, you gain that much life plus 1 instead." (Angel of Vitality), in
+    /// `Game::gain_life` before Alhammarret's Archive's doubling (the player orders replacement
+    /// effects, CR 616.1; adding first is never worse for them).
+    pub life_gain_plus_one: bool,
+    /// "White creature spells you cast cost {N} less to cast." (Oketra's Monument: 1)
+    pub white_creature_spell_discount: u8,
+    /// Breathkeeper Seraph: while paired (soulbond), each of the pair has "When this creature
+    /// dies, you may return it to the battlefield under its owner's control at the beginning of
+    /// your next upkeep." (`When::LpAPairedDies` on this card, `Game::lpa_creature_died`)
+    pub soulbond_dies_return: bool,
 }

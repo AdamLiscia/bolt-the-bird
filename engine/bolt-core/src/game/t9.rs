@@ -114,7 +114,7 @@ impl Game {
         draw_step: bool,
     ) -> bool {
         if self.t9_returnable_creatures(p).is_empty() {
-            if !self.permanents(p).any(|c| self.def_of(c).cant_lose) {
+            if !self.permanents(p).any(|c| self.cant_lose_from(c)) {
                 self.players[p].lost = true;
             }
             return false;

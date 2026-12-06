@@ -201,6 +201,10 @@ pub struct Filter {
     /// (Halvar, God of Battle's "target Aura or Equipment attached to a creature you control"), in
     /// `Game::lpf_target_ok` (game/lp_f.rs).
     pub lpf_attached_to_your_creature: bool,
+    /// Lane A: with `graveyard: Some(true)`, a creature on the battlefield is a legal target too
+    /// ("target creatures from the battlefield and/or creature cards from graveyards": Angel of
+    /// Serenity), checked as a battlefield creature by the rest of the filter.
+    pub lpa_or_battlefield_creature: bool,
 }
 
 impl Filter {
@@ -288,6 +292,7 @@ impl Filter {
         artifact_or_creature_card: false,
         milled_artifact_or_creature_this_turn: false,
         lpf_attached_to_your_creature: false,
+        lpa_or_battlefield_creature: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3866,6 +3871,8 @@ pub enum Effect {
     LaneLpF(LpFEffect),
     /// Lane X's effects (meld: Gisela and Bruna, Titania and Argoth): game/lp_x.rs.
     LaneLpX(LpXEffect),
+    /// Lane A's effects (Adam's Angels, NL 101): game/lp_a.rs.
+    LaneLpA(LpAEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3973,6 +3980,8 @@ pub enum SearchFor {
     InstantOrSorceryMvAtMost(u32),
     /// An artifact creature card (Sphinx Summoner; lane D).
     ArtifactCreature,
+    /// Lane A: a snow permanent card, a legendary card, or a Saga card (Search for Glory).
+    LpASnowLegendaryOrSaga,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4089,6 +4098,9 @@ pub enum Scope {
     /// Lane F: creatures you control that are enchanted or equipped (Halvar, God of Battle): an Aura
     /// or an Equipment attached to it, anyone's (`Game::lpf_enchanted_or_equipped`).
     LpFYourEnchantedOrEquippedCreatures,
+    /// Lane A: creatures you control with a divinity counter on them (Kindred Boon;
+    /// `Game::lpa_has_divinity`).
+    LpAYourCreaturesWithDivinity,
 }
 
 /// What a scaled static ability counts.
@@ -4227,6 +4239,9 @@ pub enum StaticCondition {
     LpGLandCardsInGraveyardAtLeast(u8),
     /// Lane F: the source is equipped (Cloud, Planet's Champion: "as long as Cloud is equipped").
     LpFSourceEquipped,
+    /// Lane A: its controller has at least this much life more than their starting life total
+    /// (Righteous Valkyrie: 7), as `Condition::LifeAtLeastStartingPlus`.
+    LpALifeAtLeastStartingPlus(i32),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -4545,6 +4560,16 @@ pub enum Condition {
         partner_land: bool,
         graveyard_lands: u8,
     },
+    /// Lane A: its controller gained at least this much life this turn (Griffin Aerie: 3, Angelic
+    /// Accord: 4), from `Game::life_gained_this_turn`.
+    LpALifeGainedThisTurnAtLeast(i32),
+    /// Lane A: the active player, an opponent, controls more creatures than you (Keeper of the
+    /// Accord, on "each opponent's end step").
+    LpAActiveOpponentControlsMoreCreatures,
+    /// Lane A: the active player, an opponent, controls more lands than you (Keeper of the Accord).
+    LpAActiveOpponentControlsMoreLands,
+    /// Lane A: you control at least this many lands with the same name (Endless Atlas: three).
+    LpALandsWithSameNameAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5363,6 +5388,21 @@ pub enum When {
     /// Lane F: "Whenever a nontoken Equipment you control enters" (Firion, Wild Rose Warrior); the
     /// Equipment is the item's `extra` (`Game::lpf_equipment_entered`).
     LpFNontokenEquipmentYouControlEnters,
+    /// Lane A: landfall with the land in `extra` ("Whenever a land you control enters ... If that
+    /// land is a Plains": Emeria Shepherd).
+    LpALandYouControlEnters,
+    /// Lane A: "Whenever your commander enters or attacks" (Tome of Legends): a commander the
+    /// trigger's controller owns, entering under anyone's control or attacking.
+    LpAYourCommanderEntersOrAttacks,
+    /// Lane A: "At the beginning of your upkeep, if [this card] is in your graveyard" (Arden Angel),
+    /// fired for the active player's graveyard cards.
+    LpAYourUpkeepInGraveyard,
+    /// Lane A: Breathkeeper Seraph's granted "When this creature dies" (`LpAExt::soulbond_dies_return`),
+    /// on the Seraph's card with the creature that died as `extra`; fired by `Game::lpa_creature_died`.
+    LpAPairedDies,
+    /// Lane A: Breathkeeper Seraph's delayed "at the beginning of your next upkeep" (fired by
+    /// `Game::lpa_upkeep`, the card as `extra` and its graveyard zcc as `amount`).
+    LpAReturnAtYourUpkeep,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -6077,4 +6117,53 @@ pub enum LpXEffect {
     /// "Put `counters` +1/+1 counters on target land you control [slot]. It becomes a 0/0 Elemental
     /// creature with haste. It's still a land." (Titania, Gaea Incarnate: four), permanently.
     AwakenLandHaste { slot: u8, counters: i32 },
+}
+
+/// Lane A's effects ([`Effect::LaneLpA`]), resolved in game/lp_a.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpAEffect {
+    /// Angel of Serenity: "exile up to three other target creatures from the battlefield and/or
+    /// creature cards from graveyards" (slots 0-2), linked to the source (`LpAState::serenity`).
+    SerenityExile,
+    /// Angel of Serenity: "When this creature leaves the battlefield, return the exiled cards to
+    /// their owners' hands."
+    SerenityReturn,
+    /// Cosmos Elixir: "draw a card if your life total is greater than your starting life total.
+    /// Otherwise, you gain `gain` life."
+    DrawIfAboveStartingElseGain { gain: i32 },
+    /// Karoo: "sacrifice it unless you return an untapped [subtype] you control to its owner's
+    /// hand." (`Decision::LpAReturnUntappedOrSacrifice`)
+    ReturnUntappedSubtypeOrSacrifice(&'static str),
+    /// Heirloom Blade: "you may reveal cards from the top of your library until you reveal a
+    /// creature card that shares a creature type with it [the creature that died, `extra`]. Put
+    /// that card into your hand and the rest on the bottom of your library in a random order."
+    RevealUntilSharesTypeWithExtra,
+    /// Emeria Shepherd: return the card in slot 0 from your graveyard to your hand; if the land in
+    /// `extra` is a Plains, you may put it onto the battlefield instead
+    /// (`Decision::LpAShepherdToBattlefield`).
+    ShepherdReturn,
+    /// Kindred Boon: put a divinity counter on the creature in this slot (`LpAState::divinity`).
+    DivinityCounter(u8),
+    /// The Book of Exalted Deeds: "Put an enlightened counter on target Angel [slot]. It gains 'You
+    /// can't lose the game and your opponents can't win the game.'" (`LpAState::enlightened`)
+    Enlighten(u8),
+    /// Arden Angel: "roll a four-sided die. If the result is 1, return [this card] from your
+    /// graveyard to the battlefield."
+    RollD4ReturnSourceOn1,
+    /// You gain life equal to the item's X (Search for Glory: the {S} spent, with
+    /// `CardDef::x_is_snow_spent`).
+    GainLifeX,
+    /// Mazemind Tome: "exile it. If you do, you gain `life` life."
+    ExileSourceThenGain(i32),
+    /// Dawnbreak Reclaimer: "choose a creature card in an opponent's graveyard, then that player
+    /// chooses a creature card in your graveyard. You may return those cards to the battlefield
+    /// under their owners' control." (`Decision::LpAReclaimerTheirs`, `LpAReclaimerYours`,
+    /// `LpAReclaimerReturn`)
+    ReclaimerChoose,
+    /// Breathkeeper Seraph's granted dies trigger: set up the return of the card that died
+    /// (`extra`) at the beginning of the trigger controller's next upkeep (`LpAState::upkeep_returns`).
+    ReturnExtraAtYourNextUpkeep,
+    /// Breathkeeper Seraph's delayed trigger: return the card (`extra`), if it's still the card in
+    /// the graveyard (zcc `amount`), to the battlefield under its owner's control.
+    ReturnExtraUnderOwner,
 }
