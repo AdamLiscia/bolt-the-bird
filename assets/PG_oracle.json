@@ -59079,5 +59079,629 @@
 "loyalty": null,
 "produced_mana": null,
 "collector_number": "256b"
+},
+{
+"name": "Angel of Serenity",
+"mana_cost": "{4}{W}{W}{W}",
+"cmc": 7.0,
+"type_line": "Creature \u2014 Angel",
+"oracle_text": "Flying\nWhen this creature enters, you may exile up to three other target creatures from the battlefield and/or creature cards from graveyards.\nWhen this creature leaves the battlefield, return the exiled cards to their owners' hands.",
+"power": "5",
+"toughness": "6",
+"keywords": [
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "mythic",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "83"
+},
+{
+"name": "Angel of Vitality",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Angel",
+"oracle_text": "Flying\nIf you would gain life, you gain that much life plus 1 instead.\nThis creature gets +2/+2 as long as you have 25 or more life.",
+"power": "2",
+"toughness": "2",
+"keywords": [
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "706"
+},
+{
+"name": "Angelic Accord",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"type_line": "Enchantment",
+"oracle_text": "At the beginning of each end step, if you gained 4 or more life this turn, create a 4/4 white Angel creature token with flying.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "7"
+},
+{
+"name": "Angelic Field Marshal",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Angel",
+"oracle_text": "Flying\nLieutenant \u2014 As long as you control your commander, this creature gets +2/+2 and creatures you control have vigilance.",
+"power": "3",
+"toughness": "3",
+"keywords": [
+"Flying",
+"Lieutenant"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "13"
+},
+{
+"name": "Arch of Orazca",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "Ascend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\n{T}: Add {C}.\n{5}, {T}: Draw a card. Activate only if you have the city's blessing.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Ascend"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": [
+"C"
+],
+"collector_number": "319"
+},
+{
+"name": "Archangel of Tithes",
+"mana_cost": "{1}{W}{W}{W}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Angel",
+"oracle_text": "Flying\nAs long as this creature is untapped, creatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures.\nAs long as this creature is attacking, creatures can't block unless their controller pays {1} for each of those creatures.",
+"power": "3",
+"toughness": "5",
+"keywords": [
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "mythic",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "2"
+},
+{
+"name": "Arden Angel",
+"mana_cost": "{4}{W}{W}",
+"cmc": 6.0,
+"type_line": "Creature \u2014 Angel",
+"oracle_text": "Flying\nAt the beginning of your upkeep, if Arden Angel is in your graveyard, roll a four-sided die. If the result is 1, return Arden Angel from your graveyard to the battlefield.",
+"power": "4",
+"toughness": "4",
+"keywords": [
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "1344"
+},
+{
+"name": "Bishop of Wings",
+"mana_cost": "{W}{W}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Human Cleric",
+"oracle_text": "Whenever an Angel you control enters, you gain 4 life.\nWhenever an Angel you control dies, create a 1/1 white Spirit creature token with flying.",
+"power": "1",
+"toughness": "4",
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "8"
+},
+{
+"name": "Breathkeeper Seraph",
+"mana_cost": "{4}{W}{W}",
+"cmc": 6.0,
+"type_line": "Creature \u2014 Angel",
+"oracle_text": "Flying, soulbond (You may pair this creature with another unpaired creature when either enters. They remain paired for as long as you control both of them.)\nAs long as Breathkeeper Seraph is paired with another creature, each of those creatures has \"When this creature dies, you may return it to the battlefield under its owner's control at the beginning of your next upkeep.\"",
+"power": "4",
+"toughness": "4",
+"keywords": [
+"Flying",
+"Soulbond"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "31"
+},
+{
+"name": "Cleansing Nova",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"type_line": "Sorcery",
+"oracle_text": "Choose one \u2014\n\u2022 Destroy all creatures.\n\u2022 Destroy all artifacts and enchantments.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "124"
+},
+{
+"name": "Cosmos Elixir",
+"mana_cost": "{4}",
+"cmc": 4.0,
+"type_line": "Artifact",
+"oracle_text": "At the beginning of your end step, draw a card if your life total is greater than your starting life total. Otherwise, you gain 2 life.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "237"
+},
+{
+"name": "Dawnbreak Reclaimer",
+"mana_cost": "{4}{W}{W}",
+"cmc": 6.0,
+"type_line": "Creature \u2014 Angel",
+"oracle_text": "Flying\nAt the beginning of your end step, choose a creature card in an opponent's graveyard, then that player chooses a creature card in your graveyard. You may return those cards to the battlefield under their owners' control.",
+"power": "5",
+"toughness": "5",
+"keywords": [
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "24"
+},
+{
+"name": "Dismantling Wave",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "For each opponent, destroy up to one target artifact or enchantment that player controls.\nCycling {6}{W}{W} ({6}{W}{W}, Discard this card: Draw a card.)\nWhen you cycle this card, destroy all artifacts and enchantments.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Cycling"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "129"
+},
+{
+"name": "Emeria Shepherd",
+"mana_cost": "{5}{W}{W}",
+"cmc": 7.0,
+"type_line": "Creature \u2014 Angel",
+"oracle_text": "Flying\nLandfall \u2014 Whenever a land you control enters, you may return target nonland permanent card from your graveyard to your hand. If that land is a Plains, you may return that nonland permanent card to the battlefield instead.",
+"power": "4",
+"toughness": "4",
+"keywords": [
+"Landfall",
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "16"
+},
+{
+"name": "Emeria, the Sky Ruin",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nAt the beginning of your upkeep, if you control seven or more Plains, you may return target creature card from your graveyard to the battlefield.\n{T}: Add {W}.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": [
+"W"
+],
+"collector_number": "368"
+},
+{
+"name": "Endless Atlas",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "{2}, {T}: Draw a card. Activate only if you control three or more lands with the same name.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "947"
+},
+{
+"name": "Entreat the Angels",
+"mana_cost": "{X}{X}{W}{W}{W}",
+"cmc": 3.0,
+"type_line": "Sorcery",
+"oracle_text": "Create X 4/4 white Angel creature tokens with flying.\nMiracle {X}{W}{W} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)",
+"power": null,
+"toughness": null,
+"keywords": [
+"Miracle"
+],
+"colors": [
+"W"
+],
+"rarity": "mythic",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "99"
+},
+{
+"name": "Griffin Aerie",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"type_line": "Enchantment",
+"oracle_text": "At the beginning of your end step, if you gained 3 or more life this turn, create a 2/2 white Griffin creature token with flying.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "22"
+},
+{
+"name": "Heirloom Blade",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact \u2014 Equipment",
+"oracle_text": "Equipped creature gets +3/+1.\nWhenever equipped creature dies, you may reveal cards from the top of your library until you reveal a creature card that shares a creature type with it. Put that card into your hand and the rest on the bottom of your library in a random order.\nEquip {1}",
+"power": null,
+"toughness": null,
+"keywords": [
+"Equip"
+],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "303"
+},
+{
+"name": "Invoke the Divine",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"type_line": "Instant",
+"oracle_text": "Destroy target artifact or enchantment. You gain 4 life.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "common",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "16"
+},
+{
+"name": "Karoo",
+"mana_cost": "",
+"cmc": 0.0,
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, sacrifice it unless you return an untapped Plains you control to its owner's hand.\n{T}: Add {C}{W}.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": [
+"C",
+"W"
+],
+"collector_number": "303"
+},
+{
+"name": "Keeper of the Accord",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"type_line": "Creature \u2014 Human Soldier",
+"oracle_text": "At the beginning of each opponent's end step, if that player controls more creatures than you, create a 1/1 white Soldier creature token.\nAt the beginning of each opponent's end step, if that player controls more lands than you, you may search your library for a basic Plains card, put it onto the battlefield tapped, then shuffle.",
+"power": "3",
+"toughness": "4",
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "70"
+},
+{
+"name": "Kindred Boon",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"type_line": "Enchantment",
+"oracle_text": "As this enchantment enters, choose a creature type.\n{1}{W}: Put a divinity counter on target creature you control of the chosen type.\nEach creature you control with a divinity counter on it has indestructible.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "129"
+},
+{
+"name": "Marble Diamond",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact",
+"oracle_text": "This artifact enters tapped.\n{T}: Add {W}.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [],
+"rarity": "common",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": [
+"W"
+],
+"collector_number": "320"
+},
+{
+"name": "Mazemind Tome",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact \u2014 Book",
+"oracle_text": "{T}, Put a page counter on this artifact: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{2}, {T}, Put a page counter on this artifact: Draw a card.\nWhen there are four or more page counters on this artifact, exile it. If you do, you gain 4 life.",
+"power": null,
+"toughness": null,
+"keywords": [
+"Scry"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "676"
+},
+{
+"name": "Righteous Valkyrie",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Angel Cleric",
+"oracle_text": "Flying\nWhenever another Angel or Cleric you control enters, you gain life equal to that creature's toughness.\nAs long as you have at least 7 life more than your starting life total, creatures you control get +2/+2.",
+"power": "2",
+"toughness": "4",
+"keywords": [
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "246"
+},
+{
+"name": "Search for Glory",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"type_line": "Snow Sorcery",
+"oracle_text": "Search your library for a snow permanent card, a legendary card, or a Saga card, reveal it, put it into your hand, then shuffle. You gain 1 life for each {S} spent to cast this spell. ({S} is mana from a snow source.)",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "27"
+},
+{
+"name": "Shattered Angel",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"type_line": "Creature \u2014 Phyrexian Angel",
+"oracle_text": "Flying\nWhenever a land an opponent controls enters, you may gain 3 life.",
+"power": "3",
+"toughness": "3",
+"keywords": [
+"Flying"
+],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "206"
+},
+{
+"name": "Speaker of the Heavens",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"type_line": "Creature \u2014 Human Cleric",
+"oracle_text": "Vigilance, lifelink (Attacking doesn't cause this creature to tap. Damage dealt by this creature also causes you to gain that much life.)\n{T}: Create a 4/4 white Angel creature token with flying. Activate only if you have at least 7 life more than your starting life total and only as a sorcery.",
+"power": "1",
+"toughness": "1",
+"keywords": [
+"Lifelink",
+"Vigilance"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "102"
+},
+{
+"name": "Starnheim Aspirant",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"type_line": "Creature \u2014 Human Cleric",
+"oracle_text": "Angel spells you cast cost {2} less to cast.",
+"power": "2",
+"toughness": "2",
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "uncommon",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "380"
+},
+{
+"name": "The Book of Exalted Deeds",
+"mana_cost": "{W}{W}{W}",
+"cmc": 3.0,
+"type_line": "Legendary Artifact \u2014 Book",
+"oracle_text": "At the beginning of your end step, if you gained 3 or more life this turn, create a 3/3 white Angel creature token with flying.\n{W}{W}{W}, {T}, Exile The Book of Exalted Deeds: Put an enlightened counter on target Angel. It gains \"You can't lose the game and your opponents can't win the game.\" Activate only as a sorcery.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [
+"W"
+],
+"rarity": "mythic",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "4"
+},
+{
+"name": "Tome of Legends",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"type_line": "Artifact \u2014 Book",
+"oracle_text": "This artifact enters with a page counter on it.\nWhenever your commander enters or attacks, put a page counter on this artifact.\n{1}, {T}, Remove a page counter from this artifact: Draw a card.",
+"power": null,
+"toughness": null,
+"keywords": [],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "223"
+},
+{
+"name": "Valkyrie Harbinger",
+"mana_cost": "{4}{W}{W}",
+"cmc": 6.0,
+"type_line": "Creature \u2014 Angel Cleric",
+"oracle_text": "Flying\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of each end step, if you gained 4 or more life this turn, create a 4/4 white Angel creature token with flying and vigilance.",
+"power": "4",
+"toughness": "5",
+"keywords": [
+"Flying",
+"Lifelink"
+],
+"colors": [
+"W"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "275"
 }
 ]
