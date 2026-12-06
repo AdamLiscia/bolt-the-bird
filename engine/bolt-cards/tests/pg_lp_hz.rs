@@ -152,3 +152,40 @@ fn nuka_cola_makes_food_and_a_tapped_treasure_whenever_you_sacrifice_a_food() {
         "not theirs"
     );
 }
+
+// ---- The Unbeatable Squirrel Girl ----
+
+#[test]
+fn squirrel_girl_makes_a_squirrel_as_she_enters_and_attacks() {
+    let mut g = table();
+    let girl = hand(&mut g, 0, "The Unbeatable Squirrel Girl");
+    act(&mut g, Action::Cast(girl));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(girl).zone, Zone::Battlefield);
+    assert_eq!(tokens(&g, 0, "Squirrel").len(), 1, "enters");
+    let sq = tokens(&g, 0, "Squirrel")[0];
+    assert_eq!((g.power(sq), g.toughness(sq)), (1, 1));
+    g.objects[girl.0 as usize].since_turn = 0;
+    attack_with(&mut g, &[girl]);
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Squirrel").len(), 2, "attacks");
+}
+
+#[test]
+fn squirrel_girl_doubles_your_squirrels_counting_herself_on_resolution() {
+    let mut g = table();
+    let girl = put(&mut g, 0, "The Unbeatable Squirrel Girl"); // no enter trigger: put there
+    put(&mut g, 0, "Squirrel Sovereign"); // a Squirrel
+    put(&mut g, 0, "Grizzly Bears"); // not one
+    let n = ability(&g, girl, |a| a.mana.mana_value() == 4);
+    act(&mut g, Action::Activate(girl, n));
+    assert!(!g.items.is_empty(), "uses the stack");
+    put(&mut g, 0, "Typhoid Rats"); // not a Squirrel
+    put(&mut g, 0, "Mirror Entity"); // a Squirrel too, by the time it resolves
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        tokens(&g, 0, "Squirrel").len(),
+        3,
+        "X = her, the Sovereign and the changeling"
+    );
+}

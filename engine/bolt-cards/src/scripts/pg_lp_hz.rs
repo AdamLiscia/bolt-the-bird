@@ -9,35 +9,27 @@ pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
         "Nuka-Cola Vending Machine" => s(
+            &["{1}, {T}: Create a Food token.", "Whenever you sacrifice a Food, create a tapped Treasure token."],
+            |d, t| {
+                activated(d, "{1}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+                on(d, When::YouSacrificeSubtype("Food"), vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);
+            },
+        ),
+        "The Unbeatable Squirrel Girl" => s(
             &[
-                "{1}, {T}: Create a Food token.",
-                "Whenever you sacrifice a Food, create a tapped Treasure token.",
+                "Do You Like Squirrels? \u{2014} Whenever The Unbeatable Squirrel Girl enters or attacks, create a 1/1 green Squirrel creature token.",
+                "I LOVE Squirrels! \u{2014} {1}{G}{G}{G}: Create X 1/1 green Squirrel creature tokens, where X is the number of Squirrels you control.",
             ],
             |d, t| {
-                activated(
-                    d,
-                    "{1}",
-                    true,
-                    vec![],
-                    vec![Effect::CreateToken {
-                        who: Who::You,
-                        def: t.food,
-                        n: 1,
-                    }],
-                );
-                on(
-                    d,
-                    When::YouSacrificeSubtype("Food"),
-                    vec![],
-                    vec![Effect::CreateTokensTapped {
-                        def: t.treasure,
-                        n: 1,
-                    }],
-                );
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![], vec![Effect::CreateToken { who: Who::You, def: t.squirrel, n: 1 }]);
+                }
+                // X counted as it resolves: every Squirrel you control, her included.
+                activated(d, "{1}{G}{G}{G}", false, vec![], vec![Effect::CreateTokensPerYouControl { def: t.squirrel, sub: "Squirrel" }]);
             },
         ),
         _ => None,
     }
 }
 
-pub const PG_LP_HZ_SCRIPTED: &[&str] = &["Nuka-Cola Vending Machine"];
+pub const PG_LP_HZ_SCRIPTED: &[&str] = &["Nuka-Cola Vending Machine", "The Unbeatable Squirrel Girl"];
