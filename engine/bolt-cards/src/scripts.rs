@@ -1926,6 +1926,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_q::script(name))
         .or_else(|| pg_lp_v::script(name))
         .or_else(|| pg_lp_life::script(name))
+        .or_else(|| pg_lp_mill::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2033,6 +2034,9 @@ pub use pg_lp_v::PG_LP_V_SCRIPTED;
 // Lane LIFE (Mac): "whenever you pay life" (K'rrik, Son of Yawgmoth, NL 99).
 mod pg_lp_life;
 pub use pg_lp_life::PG_LP_LIFE_SCRIPTED;
+// Lane MILL (Mac): Bruvac the Grandiloquent, the mill replacement every mill now goes through.
+mod pg_lp_mill;
+pub use pg_lp_mill::PG_LP_MILL_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5753,6 +5757,7 @@ mod one_script_per_card {
             ("pg_lp_q", PG_LP_Q_SCRIPTED),
             ("pg_lp_v", PG_LP_V_SCRIPTED),
             ("pg_lp_life", PG_LP_LIFE_SCRIPTED),
+            ("pg_lp_mill", PG_LP_MILL_SCRIPTED),
         ]
     }
 

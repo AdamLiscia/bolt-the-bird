@@ -1360,6 +1360,8 @@ pub struct CardDef {
     /// Lane V's pieces (Edgar Markov's Vampires, NL 96), grouped so adding one touches only
     /// [`LpVExt`].
     pub lp_v: LpVExt,
+    /// Lane MILL's pieces (mill replacements), grouped so adding one touches only [`LpMillExt`].
+    pub lp_mill: LpMillExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2242,6 +2244,7 @@ impl CardDef {
             lp_u: LpUExt::default(),
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
+            lp_mill: LpMillExt::default(),
         }
     }
 
@@ -2584,6 +2587,7 @@ impl CardDef {
             lp_u: LpUExt::default(),
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
+            lp_mill: LpMillExt::default(),
         }
     }
 
@@ -2926,6 +2930,7 @@ impl CardDef {
             lp_u: LpUExt::default(),
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
+            lp_mill: LpMillExt::default(),
         }
     }
 }
@@ -3362,4 +3367,10 @@ pub struct LpVActivated {
     /// With `sacrifice_creature`: only a creature of the source's chosen creature type
     /// (`Object::chosen_type`; Etchings of the Chosen).
     pub sacrifice_of_chosen_type: bool,
+/// A card's lane MILL pieces (see [`CardDef::lp_mill`]), read in game/lp_mill.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpMillExt {
+    /// "If an opponent would mill one or more cards, they mill twice that many cards instead."
+    /// (Bruvac the Grandiloquent), in `Game::mill_count` (CR 614.1a).
+    pub opponents_mill_doubled: bool,
 }

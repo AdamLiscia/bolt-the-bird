@@ -140,11 +140,6 @@ impl Game {
     /// Mill cards equal to the source's kind counters (Out of the Tombs' eon counters).
     pub(super) fn t9_mill_per_kind_counter(&mut self, p: PlayerId, src: ObjId) {
         let n = self.obj(src).kind_counters.max(0);
-        for _ in 0..n {
-            let Some(&c) = self.players[p].library.last() else {
-                break;
-            };
-            self.move_to(c, Zone::Graveyard);
-        }
+        self.mill(p, n as usize); // game/lp_mill.rs
     }
 }

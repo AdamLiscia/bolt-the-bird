@@ -166,14 +166,9 @@ impl Game {
             .map(|e| e.2)
     }
 
-    /// `p` mills `n` cards (CR 701.13).
+    /// `p` mills `n` cards (CR 701.13), through [`Game::mill`] (game/lp_mill.rs).
     fn lpn_mill(&mut self, p: PlayerId, n: usize) {
-        for _ in 0..n {
-            let Some(&c) = self.players[p].library.last() else {
-                break;
-            };
-            self.move_to(c, Zone::Graveyard);
-        }
+        self.mill(p, n);
     }
 
     pub(super) fn lpn_effect(&mut self, item: &StackItem, legal: &[bool], e: LpNEffect) {

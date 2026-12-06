@@ -324,16 +324,8 @@ impl Game {
                 }
             }
             S13Effect::MillMayReturnPermanent(n) => {
-                let mut milled = Vec::new();
-                for _ in 0..n {
-                    let Some(&c) = self.players[p].library.last() else {
-                        break;
-                    };
-                    self.move_to(c, Zone::Graveyard);
-                    if self.obj(c).zone == Zone::Graveyard {
-                        milled.push(c);
-                    }
-                }
+                let mut milled = self.mill(p, n as usize); // game/lp_mill.rs
+                milled.retain(|&c| self.obj(c).zone == Zone::Graveyard);
                 if milled.iter().any(|&c| self.def_of(c).types.is_permanent()) {
                     let d = Decision::LookPick {
                         cards: milled,
