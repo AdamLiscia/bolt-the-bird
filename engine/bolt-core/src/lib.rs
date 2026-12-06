@@ -13,6 +13,7 @@ pub mod rng;
 pub mod rollout;
 
 pub use card::LpBExt;
+pub use card::LpPExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
 pub use card::ZonesExt;
@@ -25,6 +26,7 @@ pub use effect::LpCEffect;
 pub use effect::LpDEffect;
 pub use effect::LpHEffect;
 pub use effect::LpKEffect;
+pub use effect::LpPEffect;
 pub use effect::LpTEffect;
 pub use effect::LpWEffect;
 pub use effect::{

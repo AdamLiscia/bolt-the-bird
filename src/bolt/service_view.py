@@ -331,6 +331,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ExiledAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"GraveyardAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"SearchOpponentLibraryCreature": "Put onto the battlefield under your control:"}.get(d)
+        verb = verb or {"LpPGraveyardPick": "Put onto the battlefield under your control:"}.get(d)
         verb = verb or {"LpHAppreciationSearch": "Find (a different name):"}.get(d)
         verb = verb or {"LpHAppreciationOpponentChooses": "Shuffle into their library:"}.get(d)
         verb = verb or {"LpHGenesisPick": "Put onto the battlefield:"}.get(d)

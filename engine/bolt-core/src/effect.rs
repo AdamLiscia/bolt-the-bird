@@ -191,6 +191,9 @@ pub struct Filter {
     /// Lane W: "target loyalty ability of a planeswalker" (Verdant Command, with `abilities`): the
     /// source's topmost ability on the stack must be a loyalty ability (game/lp_w.rs).
     pub loyalty_ability: bool,
+    /// Lane P: graveyard artifact or creature cards put there from their owner's library this turn
+    /// (Captain N'ghathrod; `Game::lpp_milled_artifact_or_creature`, game/lp_p.rs).
+    pub milled_artifact_or_creature_this_turn: bool,
 }
 
 impl Filter {
@@ -275,6 +278,7 @@ impl Filter {
         commander_unless_sorcery_timing: false,
         different_mana_value: false,
         loyalty_ability: false,
+        milled_artifact_or_creature_this_turn: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3839,6 +3843,8 @@ pub enum Effect {
     LaneLpC(LpCEffect),
     /// Lane D's effects (Faerie Tribal, NL 103; Prosper, NL 2346): game/lp_d.rs.
     LaneLpD(LpDEffect),
+    /// Lane P's effects (Phenax mill, NL 65): game/lp_p.rs.
+    LaneLpP(LpPEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4112,6 +4118,8 @@ pub enum Scale {
     /// Auras and Equipment attached to the permanent this is attached to, anyone's, this one
     /// included (Mantle of the Ancients).
     PerAuraOrEquipmentAttachedToIt,
+    /// Lane P: creature cards in all graveyards (Bonehoard, Cruel Somnophage).
+    PerCreatureCardInAllGraveyards,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5251,6 +5259,13 @@ pub enum When {
     /// (Eternal Scourge): fired on the permanent as the opponent's spell or ability targets it, once
     /// per spell or ability (`Game::lpw_targeted_by_opponent`, game/lp_w.rs).
     LpWBecomesTargetOfOpponent,
+    /// Lane P: "Whenever a [subtype] you control deals combat damage to a player" (Captain
+    /// N'ghathrod: Horrors), once for each such creature, the damage it dealt as the amount
+    /// (`Game::lpp_combat_damage_to_player`, game/lp_p.rs).
+    LpPYourSubtypeDealsCombatDamageToPlayer(&'static str),
+    /// Lane P: "Whenever you commit a crime, ... This ability triggers only once each turn."
+    /// (Deepmuck Desperado; `Game::lpp_crime`, game/lp_p.rs).
+    LpPYouCommitCrimeOnceEachTurn,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5745,4 +5760,44 @@ pub enum LpDEffect {
     /// of any color to cast it." (You Find Some Prisoners), as `Decision::LookPick` with
     /// `LookTo::PlayFromExileAnyColor`.
     ExileTopOfTargetOpponentChooseOnePlayableAnyColor(u8),
+}
+
+/// Lane P's effects ([`Effect::LaneLpP`]), resolved in game/lp_p.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPEffect {
+    /// "Each player mills ten cards. For each player, choose a creature or planeswalker card in that
+    /// player's graveyard. Put those cards onto the battlefield under your control. Then each
+    /// creature you control becomes a Phyrexian in addition to its other types." (Breach the
+    /// Multiverse), the choices as `Decision::LpPGraveyardPick`, you first.
+    BreachTheMultiverse,
+    /// "Each player mills two cards. Then you put a creature card from a graveyard onto the
+    /// battlefield under your control." (Extract from Darkness), as `Decision::LpPGraveyardPick`.
+    ExtractFromDarkness,
+    /// `who` mills half their library, rounded up (Fleet Swallower, Maddening Cacophony kicked).
+    MillHalfLibraryRoundedUp(Who),
+    /// "[This] gets +X/-X until end of turn, where X is the number of Islands you control."
+    /// (Charix, the Raging Isle)
+    PlusXMinusXPerIsland,
+    /// "that player mills that many cards": the controller's opponent mills the stack item's amount
+    /// (Captain N'ghathrod's Horror trigger; 1v1, the damaged player is the opponent).
+    OpponentMillsAmount,
+    /// "If this creature is tapped, exile target creature card from a graveyard [slot] and untap
+    /// this creature." (Eater of the Dead)
+    IfTappedExileSlotAndUntap(u8),
+    /// "Exile target creature card from a graveyard [slot]. This creature becomes a copy of that
+    /// card, except it has this ability." (Dimir Doppelganger; with `copy_keeps_abilities` and a
+    /// `copy_only` twin of the ability, as Likeness Looter)
+    ExileSlotBecomeCopy(u8),
+    /// "Whenever a card is put into an opponent's graveyard from anywhere this turn, that player
+    /// loses 1 life." (Duskmantle Guildmage): a delayed trigger for the rest of the turn
+    /// (`LpPState::drains`, fired by `Game::lpp_card_to_graveyard`).
+    CardsToOpponentsGraveyardDrainThisTurn,
+    /// "You may cast [the card in slot] without paying its mana cost. If a spell cast this way would
+    /// be put into a graveyard, exile it instead." (Diluvian Primordial): a one-spell free-cast
+    /// window that reaches the graveyard; the spell is exiled as it leaves the stack.
+    MayCastSlotFreeExiledAfter(u8),
+    /// Lazav, Dimir Mastermind: "you may have Lazav become a copy of that card [`StackItem::extra`],
+    /// except its name is Lazav, Dimir Mastermind, it's legendary in addition to its other types,
+    /// and it has hexproof and this ability."
+    LazavBecomesCopy,
 }
