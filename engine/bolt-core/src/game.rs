@@ -16535,8 +16535,7 @@ impl Game {
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
-                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
-                    // Fighter Class (game/lp_cl.rs).
+                                                   // Fighter Class (game/lp_cl.rs).
                     self.lpcl_attackers_declared();
                     // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -21161,6 +21160,7 @@ impl Game {
             let life = life + u8::from(a == Action::Yes);
             self.lptax_next_pip(attacker, generic, pips, left - 1, life);
             return;
+        }
         if let Decision::LpJnTokensInstead { tokens, cat, dog, .. } = d {
             return self.lpjn_decide(tokens, cat, dog, a); // Jinnie Fay (game/lp_jn.rs)
         }

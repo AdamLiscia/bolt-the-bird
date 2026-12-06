@@ -5516,6 +5516,13 @@ pub enum When {
     /// Lane DK: "Whenever you foretell a card" (Dream Devourer; CR 702.143a), fired for the player
     /// who foretold it, printed foretell or granted (`Game::lpdk_foretold`, game/lp_dk.rs).
     LpDkYouForetell,
+    /// Lane CL: "Whenever a creature you control attacks", once per attacker as it's declared,
+    /// with the attacker in `extra` (Fighter Class; `Game::lpcl_attackers_declared`).
+    LpClCreatureYouControlAttacksExtra,
+    /// Lane CL: "Whenever equipped creature deals combat damage during your turn" (The
+    /// Aetherspark's, while it's attached): on the Equipment, once per combat damage step, with
+    /// the total combat damage that creature dealt as the amount (`Game::lpcl_combat_damage`).
+    LpClEquippedDealsCombatDamageYourTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -5533,13 +5540,6 @@ pub enum LpQEffect {
     /// counters on [this], put it onto the battlefield, then shuffle." (Yisan, the Wanderer Bard;
     /// the verse counter is its kind counter, put on as a cost)
     SearchCreatureMvKindCounters,
-    /// Lane CL: "Whenever a creature you control attacks", once per attacker as it's declared,
-    /// with the attacker in `extra` (Fighter Class; `Game::lpcl_attackers_declared`).
-    LpClCreatureYouControlAttacksExtra,
-    /// Lane CL: "Whenever equipped creature deals combat damage during your turn" (The
-    /// Aetherspark's, while it's attached): on the Equipment, once per combat damage step, with
-    /// the total combat damage that creature dealt as the amount (`Game::lpcl_combat_damage`).
-    LpClEquippedDealsCombatDamageYourTurn,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -6432,6 +6432,8 @@ pub enum LpVEffect {
     /// "Exile it": the card in `extra`, if it's still that card in a graveyard (its zone-change count
     /// is the item's amount; Patron of the Vein).
     ExileExtraFromGraveyard,
+}
+
 /// Lane CL's effects ([`Effect::LaneLpCl`]), resolved in game/lp_cl.rs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LpClEffect {

@@ -923,13 +923,13 @@ pub fn token_defs() -> Vec<CardDef> {
         // 182, lane V: Edgar Markov's "1/1 black Vampire creature token".
         black(token("Vampire", "Vampire", 1, 1, Keywords::NONE)),
         {
-            // 172, lane JN: Jinnie Fay, Jetmir's Second's "2/2 green Cat creature tokens with haste".
+            // 183, lane JN: Jinnie Fay, Jetmir's Second's "2/2 green Cat creature tokens with haste".
             let mut t = token("Cat", "Cat", 2, 2, Keywords::HASTE);
             t.colors = [false, false, false, false, true];
             t
         },
         {
-            // 173, lane JN: Jinnie Fay's "3/1 green Dog creature tokens with vigilance".
+            // 184, lane JN: Jinnie Fay's "3/1 green Dog creature tokens with vigilance".
             let mut t = token("Dog", "Dog", 3, 1, Keywords::VIGILANCE);
             t.colors = [false, false, false, false, true];
             t
@@ -1310,9 +1310,9 @@ pub struct Tokens {
     pub vampire_flying_black: usize,
     /// 182, lane V: Edgar Markov's 1/1 black Vampire.
     pub vampire_black: usize,
-    /// 172, lane JN: Jinnie Fay, Jetmir's Second's 2/2 green Cat with haste.
+    /// 183, lane JN: Jinnie Fay, Jetmir's Second's 2/2 green Cat with haste.
     pub cat_green_haste: usize,
-    /// 173, lane JN: Jinnie Fay, Jetmir's Second's 3/1 green Dog with vigilance.
+    /// 184, lane JN: Jinnie Fay, Jetmir's Second's 3/1 green Dog with vigilance.
     pub dog_green_vigilance: usize,
 }
 
@@ -1502,8 +1502,8 @@ impl Tokens {
             spirit_colorless: base + 180,
             vampire_flying_black: base + 181,
             vampire_black: base + 182,
-            cat_green_haste: base + 172,
-            dog_green_vigilance: base + 173,
+            cat_green_haste: base + 183,
+            dog_green_vigilance: base + 184,
         }
     }
 }
