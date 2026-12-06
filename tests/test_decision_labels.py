@@ -141,7 +141,10 @@ def test_bruna_and_light_paws_attach_auras():
     )
     assert sv._decision_label(bribery, "No", 0, None) == "Find nothing"
     breach = {"kind": "LpPGraveyardPick"}  # Breach the Multiverse, Extract from Darkness (lane P)
-    assert sv._decision_label(breach, "Pick", 0, "Shivan Dragon") == "Put onto the battlefield under your control: Shivan Dragon"
+    assert (
+        sv._decision_label(breach, "Pick", 0, "Shivan Dragon")
+        == "Put onto the battlefield under your control: Shivan Dragon"
+    )
     stampede = {"kind": "WildOrFreeVote"}  # Selvala's Stampede (lane K)
     assert sv._decision_label(stampede, "Yes", 0, None) == "Vote wild (a creature from the library)"
     assert sv._decision_label(stampede, "No", 0, None) == "Vote free (a permanent from hand)"
