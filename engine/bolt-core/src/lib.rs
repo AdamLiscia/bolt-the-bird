@@ -18,6 +18,7 @@ pub use card::LpFExt;
 pub use card::LpOExt;
 pub use card::LpPExt;
 pub use card::LpRExt;
+pub use card::LpUExt;
 pub use card::LpXExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
@@ -40,6 +41,7 @@ pub use effect::LpOEffect;
 pub use effect::LpPEffect;
 pub use effect::LpREffect;
 pub use effect::LpTEffect;
+pub use effect::LpUEffect;
 pub use effect::LpWEffect;
 pub use effect::LpXEffect;
 pub use effect::{

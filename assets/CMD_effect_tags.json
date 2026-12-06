@@ -6168,7 +6168,7 @@
 },
 {
 "name": "Bladewing the Risen",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6750,7 +6750,7 @@
 },
 {
 "name": "Carnelian Orb of Dragonkind",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -8261,7 +8261,7 @@
 },
 {
 "name": "Dragon's Hoard",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -8283,7 +8283,7 @@
 },
 {
 "name": "Dragonlord Dromoka",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8293,7 +8293,7 @@
 },
 {
 "name": "Dragonspeaker Shaman",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8354,7 +8354,7 @@
 },
 {
 "name": "Dromoka, the Eternal",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8589,7 +8589,7 @@
 },
 {
 "name": "Elemental Bond",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -9168,7 +9168,7 @@
 },
 {
 "name": "Fervor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9240,7 +9240,7 @@
 },
 {
 "name": "Finale of Eternity",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -10405,7 +10405,7 @@
 },
 {
 "name": "Hellkite Charger",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10455,7 +10455,7 @@
 },
 {
 "name": "Herald's Horn",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11321,7 +11321,7 @@
 },
 {
 "name": "Kindred Discovery",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -12358,7 +12358,7 @@
 },
 {
 "name": "Mirror of the Forebears",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -12546,7 +12546,7 @@
 },
 {
 "name": "Morophon, the Boundless",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13102,10 +13102,10 @@
 },
 {
 "name": "O-Kagachi, Vengeful Kami",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
-"damage"
+"targets_opponents"
 ]
 },
 {
@@ -14184,7 +14184,7 @@
 },
 {
 "name": "Ramos, Dragon Engine",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -14616,7 +14616,7 @@
 },
 {
 "name": "Ryusei, the Falling Star",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "wipe",
@@ -14816,7 +14816,7 @@
 },
 {
 "name": "Scalelord Reckoner",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "targets_opponents"
@@ -14861,7 +14861,7 @@
 },
 {
 "name": "Scion of the Ur-Dragon",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -15351,7 +15351,7 @@
 },
 {
 "name": "Silumgar, the Drifting Death",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16369,7 +16369,7 @@
 },
 {
 "name": "Temur Ascendancy",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -16604,8 +16604,10 @@
 },
 {
 "name": "The Ur-Dragon",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"draw"
+]
 },
 {
 "name": "The Wind Crystal",
@@ -16755,7 +16757,7 @@
 },
 {
 "name": "Tiamat",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -17022,9 +17024,10 @@
 },
 {
 "name": "Tyrant's Familiar",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"targets_opponents"
 ]
 },
 {

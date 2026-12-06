@@ -210,6 +210,9 @@ pub struct Filter {
     /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
     /// `Game::lpo_target_ok`.
     pub lpo_dealt_damage_to_you_this_turn: bool,
+    /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
+    /// `Game::slot_ok`.
+    pub lpu_toughness_at_most_x: bool,
 }
 
 impl Filter {
@@ -300,6 +303,7 @@ impl Filter {
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
         lpo_dealt_damage_to_you_this_turn: false,
+        lpu_toughness_at_most_x: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3882,6 +3886,8 @@ pub enum Effect {
     LaneLpA(LpAEffect),
     /// Lane O's effects (RuricMo's goad deck, NL 1602): game/lp_o.rs.
     LaneLpO(LpOEffect),
+    /// Lane U's effects (The Ur-Dragon, NL 100): game/lp_u.rs.
+    LaneLpU(LpUEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4110,6 +4116,9 @@ pub enum Scope {
     /// Lane A: creatures you control with a divinity counter on them (Kindred Boon;
     /// `Game::lpa_has_divinity`).
     LpAYourCreaturesWithDivinity,
+    /// Lane U: other creatures you control of the source's chosen creature type, changelings
+    /// included (Morophon, the Boundless).
+    LpUOtherYourCreaturesOfChosenType,
 }
 
 /// What a scaled static ability counts.
@@ -5424,6 +5433,21 @@ pub enum When {
     /// Lane O: "Whenever you're dealt damage" (Darien, King of Kjeldor): the damage as the amount
     /// (`Game::lpo_player_dealt_damage`).
     LpOYoureDealtDamage,
+    /// Lane U: "Whenever a creature you control of the chosen type enters or attacks" (Kindred
+    /// Discovery: the source's `chosen_type`), from `Game::lpu_entered` and
+    /// `Game::lpu_creature_attacks` (game/lp_u.rs).
+    LpUYourCreatureOfChosenTypeEntersOrAttacks,
+    /// Lane U: "Whenever one or more [subtype]s you control attack" (The Ur-Dragon: Dragons): once
+    /// as attackers are declared, the item's amount the number of them (`Game::lpu_attacked`).
+    LpUYourSubtypeAttackCount(&'static str),
+    /// Lane U: "Whenever a [subtype] you control becomes the target of a spell or ability an
+    /// opponent controls" (Scalelord Reckoner: Dragon), once for each such permanent a spell or
+    /// ability targets (`Game::lpu_targeted_by_opponent`).
+    LpUSubtypeYouControlTargetedByOpponent(&'static str),
+    /// Lane U: "Whenever this creature deals combat damage to a player, if that player attacked you
+    /// during their last turn" (O-Kagachi, Vengeful Kami), fired only when the condition holds
+    /// (`Game::lpu_hit_players`).
+    LpUDealsCombatDamageToPlayerWhoAttackedYouLastTurn,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -6255,4 +6279,38 @@ pub enum LpOEffect {
     /// "Cloak the top card of your library." (CR 701.58: manifested, a 2/2 face-down creature
     /// with ward {2}; `LpOState::cloaked`, read by `Game::lpo_cloak_ward`.) Ransom Note.
     CloakTop,
+}
+
+/// Lane U's effects ([`Effect::LaneLpU`]), resolved in game/lp_u.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpUEffect {
+    /// "[Subtype] creatures get +P/+T until end of turn.": every player's (Bladewing the Risen:
+    /// Dragons +1/+1).
+    PumpAllSubtypeEot {
+        sub: &'static str,
+        power: i32,
+        toughness: i32,
+    },
+    /// "Bolster N" (CR 701.39): N +1/+1 counters on a creature with the least toughness among the
+    /// creatures you control, your choice among those tied (`Decision::LpUBolster`).
+    Bolster(i32),
+    /// Stop here unless the top card of your library is a creature card of the source's chosen
+    /// type (Herald's Horn: "look at the top card of your library. If it's a creature card of the
+    /// chosen type, ...").
+    StopUnlessTopIsCreatureOfChosenType,
+    /// Put the top card of your library into your hand (revealed).
+    TopCardToHand,
+    /// Put a +1/+1 counter on the source for each of the colors of the spell in `extra` (Ramos,
+    /// Dragon Engine).
+    CountersSelfPerExtraColors,
+    /// "Until end of turn, this becomes a copy of [the permanent in slot], except it's an artifact
+    /// in addition to its other types." (Mirror of the Forebears)
+    BecomeCopyOfSlotUntilEotArtifact(u8),
+    /// Scion of the Ur-Dragon: search your library for a Dragon permanent card
+    /// (`Decision::LpUScionSearch`) and put it into your graveyard; if you do, the source becomes a
+    /// copy of that card until end of turn. Then shuffle.
+    ScionSearch,
+    /// "If X is N or more, return all creature cards from your graveyard to the battlefield."
+    /// (Finale of Eternity: 10)
+    ReanimateAllIfXAtLeast(u8),
 }

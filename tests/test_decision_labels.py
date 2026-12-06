@@ -198,6 +198,13 @@ def test_bruna_and_light_paws_attach_auras():
     sfm = {"kind": "LpFEquipmentFromHand"}  # Stoneforge Mystic (lane F)
     assert sv._decision_label(sfm, "Pick", 0, "Buster Sword") == "Put onto the battlefield: Buster Sword"
     assert sv._decision_label(sfm, "No", 0, None) == "Put nothing onto the battlefield"
+    bolster = {"kind": "LpUBolster"}  # Dromoka, the Eternal (lane U)
+    assert sv._decision_label(bolster, "Pick", 0, "Llanowar Elves") == "Bolster (put the counters on): Llanowar Elves"
+    scion = {"kind": "LpUScionSearch"}  # Scion of the Ur-Dragon (lane U)
+    assert (
+        sv._decision_label(scion, "Pick", 0, "Shivan Dragon") == "Put into your graveyard (and copy it): Shivan Dragon"
+    )
+    assert sv._decision_label(scion, "No", 0, None) == "Find nothing"
     chasm = {"kind": "LpGPayLifeUpkeep", "life": 4}  # Glacial Chasm (lane G)
     assert sv._decision_label(chasm, "Yes", 0, None) == "Pay the upkeep: 4 life"
     assert sv._decision_label(chasm, "No", 0, None).startswith("Don't pay (sacrifice")

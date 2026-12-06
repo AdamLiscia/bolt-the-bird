@@ -1346,6 +1346,8 @@ pub struct CardDef {
     /// Lane O's pieces (RuricMo's goad deck, NL 1602), grouped so adding one touches only
     /// [`LpOExt`].
     pub lp_o: LpOExt,
+    /// Lane U's pieces (The Ur-Dragon, NL 100), grouped so adding one touches only [`LpUExt`].
+    pub lp_u: LpUExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2225,6 +2227,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_u: LpUExt::default(),
         }
     }
 
@@ -2564,6 +2567,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_u: LpUExt::default(),
         }
     }
 
@@ -2903,6 +2907,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_u: LpUExt::default(),
         }
     }
 }
@@ -3267,4 +3272,18 @@ pub struct LpOExt {
     pub opponents_skip_extra_turns: bool,
     /// "Cast this spell only during combat on an opponent's turn." (Take the Bait)
     pub cast_only_during_opponents_combat: bool,
+}
+
+/// A card's lane U pieces (see [`CardDef::lp_u`]), read in game/lp_u.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpUExt {
+    /// "{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of
+    /// turn." (Carnelian Orb of Dragonkind), as `ManaExt::creature_spell_haste` for Dragons only.
+    pub dragon_spell_haste: bool,
+    /// Eminence: "As long as [this] is in the command zone or on the battlefield, other [subtype]
+    /// spells you cast cost {N} less to cast." (The Ur-Dragon: Dragon, 1)
+    pub eminence_subtype_discount: Option<(&'static str, u8)>,
+    /// "Spells of the chosen type you cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces
+    /// only the amount of colored mana you pay." (Morophon, the Boundless)
+    pub chosen_type_wubrg_discount: bool,
 }
