@@ -81,6 +81,21 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
             d.activated[n].sacrifice_self = true;
         }),
+        "Secret Arcade // Dusty Parlor" => s(
+            &[
+                "Nonland permanents you control and permanent spells you control are enchantments in addition to their other types.",
+                "Split: Whenever you cast an enchantment spell, put a number of +1/+1 counters equal to that spell's mana value on up to one target creature.",
+            ],
+            |d, _| {
+                // A Room (CR 709.5): each door's ability works only while that door is unlocked.
+                d.zones.room = true;
+                d.lp_b.your_permanents_are_enchantments = true;
+                omen(d, Ability::new(vec![], vec![]));
+                let mut parlor = up_to(vec![CREATURE], vec![lane(LpBEffect::CountersSlotSpellManaValue(0))]);
+                parlor.condition = Some(Condition::LpBDoorUnlocked(1));
+                d.triggers.push(Trigger { when: When::YouCastEnchantment, ability: parlor });
+            },
+        ),
         // ---- Y'shtola, Night's Blessed (NL 1367) ----
         "Brainsurge" => s(
             &["Draw four cards, then put two cards from your hand on top of your library in any order."],
@@ -248,6 +263,64 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}{R}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.kobold, n: 1 }]);
             },
         ),
+        "Season of the Burrow" => s(
+            &[
+                "Choose up to five {P} worth of modes. You may choose the same mode more than once.",
+                "{P} \u{2014} Create a 1/1 white Rabbit creature token.",
+                "{P}{P} \u{2014} Exile target nonland permanent. Its controller draws a card.",
+                "{P}{P}{P} \u{2014} Return target permanent card with mana value 3 or less from your graveyard to the battlefield with an indestructible counter on it.",
+            ],
+            |d, t| {
+                // Every multiset of modes worth one to five {P} is one mode (15), as Rootcast
+                // Apprenticeship's. A mode chosen twice has two separate "target" words, so both
+                // may name the same object: neighbouring slots alternate `other` (a no-op for a
+                // sorcery's targets), which keeps `Game::same_word_slots` from joining them.
+                let nonland = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    nonland_permanents: true,
+                    ..Filter::ANY
+                };
+                let card = Filter {
+                    permanent_cards: true,
+                    max_mana_value: Some(3),
+                    ..graveyard_cards(false, Controller::You)
+                };
+                let mut sets = Vec::new();
+                for returns in 0..=1u8 {
+                    for exiles in 0..=2u8 {
+                        for rabbits in 0..=5u8 {
+                            let pips = rabbits + 2 * exiles + 3 * returns;
+                            if pips == 0 || pips > 5 {
+                                continue;
+                            }
+                            let mut targets = Vec::new();
+                            let mut effects = Vec::new();
+                            if rabbits > 0 {
+                                effects.push(Effect::CreateToken { who: Who::You, def: t.rabbit, n: rabbits });
+                            }
+                            for _ in 0..exiles {
+                                let slot = targets.len() as u8;
+                                targets.push(Filter { other: slot % 2 == 1, ..nonland });
+                                // Its controller draws as it's exiled (the draw first: the
+                                // permanent's controller is still known).
+                                effects.push(Effect::Draw { who: Who::ControllerOf(slot), n: 1 });
+                                effects.push(Effect::Exile(slot));
+                            }
+                            for _ in 0..returns {
+                                let slot = targets.len() as u8;
+                                targets.push(Filter { other: slot % 2 == 1, ..card });
+                                let k = Keywords::INDESTRUCTIBLE;
+                                effects.push(Effect::ReturnWith { slot: Some(slot), counters: 0, subtype: None, keywords: k });
+                            }
+                            sets.push(Ability::new(targets, effects));
+                        }
+                    }
+                }
+                modes(d, sets);
+            },
+        ),
         "Springleaf Parade" => s(
             &[
                 "When this enchantment enters, create X 1/1 colorless Shapeshifter creature tokens with changeling.",
@@ -304,6 +377,7 @@ pub const PG_LP_B_SCRIPTED: &[&str] = &[
     "Gauntlets of Light",
     "Linvala, Keeper of Silence",
     "Seal of Cleansing",
+    "Secret Arcade // Dusty Parlor",
     "Brainsurge",
     "Read the Bones",
     "Black Mage's Rod",
@@ -318,6 +392,7 @@ pub const PG_LP_B_SCRIPTED: &[&str] = &[
     "Farmer Cotton",
     "Jolene, the Plunder Queen",
     "Kher Keep",
+    "Season of the Burrow",
     "Springleaf Parade",
     "The Cabbage Merchant",
     "Wildfire Awakener",

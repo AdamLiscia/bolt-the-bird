@@ -3028,4 +3028,8 @@ pub struct LpBExt {
     /// "Creature tokens you control have \"{T}: Add one mana of any color.\"" (Springleaf
     /// Parade), in `Game::single_sources`.
     pub creature_tokens_tap_any_color: bool,
+    /// "Nonland permanents you control and permanent spells you control are enchantments in
+    /// addition to their other types." (Secret Arcade, a Room's left door: only while it's
+    /// unlocked), in `Game::types_of`.
+    pub your_permanents_are_enchantments: bool,
 }

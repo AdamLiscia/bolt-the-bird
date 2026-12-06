@@ -21,6 +21,9 @@ pub struct LpBState {
     /// Y'shtola Rhul: the last turn an additional end step began (so the next end step that turn
     /// isn't "the first end step of the turn").
     pub extra_end_step_turn: u32,
+    /// Secret Arcade has been on the battlefield this game, so `types_of` checks for one (it costs
+    /// nothing in games without it).
+    pub arcade_seen: bool,
 }
 
 impl Game {
@@ -136,6 +139,16 @@ impl Game {
                     }
                 }
             }
+            LpBEffect::CountersSlotSpellManaValue(slot) => {
+                let mv = item.extra.map_or(0, |s| {
+                    self.stack_mana_cost(s).with_x(self.obj(s).x).mana_value() as i32
+                });
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if mv > 0 && self.obj(c).zone == Zone::Battlefield {
+                        self.add_counters(c, mv);
+                    }
+                }
+            }
             LpBEffect::SacrificeFoodToken => {
                 let food = self.permanents(p).find(|&c| {
                     self.is_token(c) && self.has_subtype(c, "Food") && !self.cant_be_sacrificed(c)
@@ -202,6 +215,24 @@ impl Game {
                     && self.obj(a).attached_to == Some((id, o.zcc))
                     && !self.lost_abilities(a)
             })
+    }
+
+    /// Secret Arcade: `id` (whose types so far are `t`) is a nonland permanent or a permanent spell
+    /// whose controller controls a Secret Arcade with its door unlocked. Its abilities aren't
+    /// checked for loss here: that check reads types, which would loop back.
+    pub(super) fn lpb_arcade_enchantment(&self, id: ObjId, t: &Types) -> bool {
+        let o = self.obj(id);
+        let ours = match o.zone {
+            Zone::Battlefield => !t.land,
+            Zone::Stack => t.is_permanent(), // a permanent spell (it may not be listed yet)
+            _ => false,
+        };
+        ours && self.battlefield.iter().any(|&x| {
+            x != id
+                && self.def_of(x).lp_b.your_permanents_are_enchantments
+                && self.obj(x).controller == o.controller
+                && self.door_applies(x, 0)
+        })
     }
 
     /// Springleaf Parade: `id` is a creature token and `p` controls a Parade.

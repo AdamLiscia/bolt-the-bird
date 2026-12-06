@@ -789,3 +789,156 @@ fn wildfire_awakener_makes_x_elementals_that_ping_when_tapped() {
     }
     assert_eq!(g.players[1].life, life - 2, "1 from the trigger, 1 combat damage");
 }
+
+// ---- Secret Arcade // Dusty Parlor ----
+
+#[test]
+fn secret_arcade_makes_your_nonland_permanents_and_permanent_spells_enchantments() {
+    let mut g = table();
+    let bears = ready(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(!g.types_of(bears).enchantment);
+    let room = hand(&mut g, 0, "Secret Arcade // Dusty Parlor");
+    play(&mut g, room, false, &[], &[]);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield, "cast as its left door");
+    assert!(
+        g.types_of(bears).enchantment && g.types_of(bears).creature,
+        "in addition"
+    );
+    assert!(g.types_of(ring).enchantment && g.types_of(ring).artifact);
+    assert!(!g.types_of(theirs).enchantment, "only yours");
+    let land = g.permanents(0).find(|&c| g.def_of(c).name == "Forest").unwrap();
+    assert!(!g.types_of(land).enchantment, "nonland only");
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::Cast(elves));
+    assert!(g.types_of(elves).enchantment, "a permanent spell you control");
+    resolve_all(&mut g, &[]);
+    let opt = hand(&mut g, 0, "Opt");
+    act(&mut g, Action::Cast(opt));
+    assert!(!g.types_of(opt).enchantment, "not an instant");
+    settle(&mut g);
+}
+
+#[test]
+fn dusty_parlor_counts_enchantment_spells_only_while_unlocked() {
+    let mut g = table();
+    for _ in 0..10 {
+        put(&mut g, 0, "Plains");
+    }
+    let bears = ready(&mut g, 0, "Grizzly Bears");
+    let room = hand(&mut g, 0, "Secret Arcade // Dusty Parlor");
+    act(&mut g, Action::CastOmen(room));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield, "cast as its right door");
+    // Arcade locked: a creature spell isn't an enchantment spell, so Dusty Parlor doesn't trigger.
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, elves, false, &[], &[]);
+    assert_eq!(g.obj(bears).counters, 0);
+    // An enchantment spell: counters equal to its mana value on up to one target creature.
+    let seal = hand(&mut g, 0, "Seal of Cleansing");
+    act(&mut g, Action::Cast(seal));
+    resolve_all(&mut g, &[Action::Target(obj(bears))]);
+    assert_eq!(g.obj(bears).counters, 2, "Seal of Cleansing's mana value");
+    // Unlock Secret Arcade: now a creature spell is an enchantment spell too.
+    act(&mut g, Action::Activate(room, bolt_core::ROOM_UNLOCK));
+    resolve_all(&mut g, &[]);
+    let more = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(more));
+    resolve_all(&mut g, &[Action::Target(obj(bears))]);
+    assert_eq!(
+        g.obj(bears).counters,
+        4,
+        "Grizzly Bears, an enchantment spell, mana value 2"
+    );
+}
+
+#[test]
+fn secret_arcade_alone_doesnt_trigger_dusty_parlor() {
+    let mut g = table();
+    for _ in 0..10 {
+        put(&mut g, 0, "Plains");
+    }
+    let bears = ready(&mut g, 0, "Grizzly Bears");
+    let room = hand(&mut g, 0, "Secret Arcade // Dusty Parlor");
+    play(&mut g, room, false, &[], &[]);
+    let seal = hand(&mut g, 0, "Seal of Cleansing");
+    play(&mut g, seal, false, &[], &[]);
+    assert_eq!(g.obj(bears).counters, 0, "the right door is locked");
+}
+
+// ---- Season of the Burrow ----
+
+/// Season of the Burrow's modes, one per multiset of {P} choices worth one to five: (rabbits,
+/// exiles, returns) in the script's order.
+fn season_mode(rabbits: u8, exiles: u8, returns: u8) -> u8 {
+    let mut i = 0;
+    for r in 0..=1u8 {
+        for e in 0..=2u8 {
+            for b in 0..=5u8 {
+                let pips = b + 2 * e + 3 * r;
+                if pips == 0 || pips > 5 {
+                    continue;
+                }
+                if (b, e, r) == (rabbits, exiles, returns) {
+                    return i;
+                }
+                i += 1;
+            }
+        }
+    }
+    panic!("not a mode");
+}
+
+#[test]
+fn season_of_the_burrow_five_rabbits() {
+    let mut g = table();
+    let s = hand(&mut g, 0, "Season of the Burrow");
+    act(&mut g, Action::CastModal(s, season_mode(5, 0, 0)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Rabbit").len(), 5);
+}
+
+#[test]
+fn season_of_the_burrow_exiles_twice_and_makes_a_rabbit() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let hand_before = g.players[1].hand.len();
+    let s = hand(&mut g, 0, "Season of the Burrow");
+    act(&mut g, Action::CastModal(s, season_mode(1, 2, 0)));
+    act(&mut g, Action::Target(obj(ring)));
+    act(&mut g, Action::Target(obj(bears)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert_eq!(g.obj(bears).zone, Zone::Exile);
+    assert_eq!(
+        g.players[1].hand.len(),
+        hand_before + 2,
+        "its controller draws, twice"
+    );
+    assert_eq!(tokens(&g, 0, "Rabbit").len(), 1);
+}
+
+#[test]
+fn season_of_the_burrow_exiles_and_returns_a_permanent_card_with_an_indestructible_counter() {
+    let mut g = table();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let dragon = graveyard(&mut g, 0, "Shivan Dragon");
+    let s = hand(&mut g, 0, "Season of the Burrow");
+    act(&mut g, Action::CastModal(s, season_mode(0, 1, 1)));
+    act(&mut g, Action::Target(obj(ring)));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(dragon))),
+        "mana value 3 or less"
+    );
+    act(&mut g, Action::Target(obj(bears)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert!(
+        g.keywords(bears).has(Keywords::INDESTRUCTIBLE),
+        "an indestructible counter"
+    );
+}

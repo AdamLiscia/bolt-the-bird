@@ -3426,6 +3426,9 @@ impl Game {
         if zone == Zone::Battlefield && !self.defs[def].statics.is_empty() {
             self.static_sources.push(ObjId(self.objects.len() as u32));
         }
+        if zone == Zone::Battlefield && self.defs[def].lp_b.your_permanents_are_enchantments {
+            self.lpb.arcade_seen = true; // Secret Arcade (lane B)
+        }
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
             id,
@@ -3660,6 +3663,9 @@ impl Game {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
                 t.creature = false; // the Theros gods
             }
+        }
+        if self.lpb.arcade_seen && self.lpb_arcade_enchantment(id, &t) {
+            t.enchantment = true; // Secret Arcade (lane B)
         }
         if self.station_is_creature(id) {
             t.creature = true; // Station: an artifact creature at N+ (game/d3.rs)
@@ -7077,6 +7083,9 @@ impl Game {
         // Containment Priest (lane B): a nontoken creature that would enter without being cast is
         // exiled instead, decided before anything reads where it's headed (one already in exile
         // stays there).
+        if to == Zone::Battlefield && self.def_of(id).lp_b.your_permanents_are_enchantments {
+            self.lpb.arcade_seen = true; // Secret Arcade (lane B): types_of looks from now on
+        }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
             if self.obj(id).zone == Zone::Exile {
                 return;
@@ -34210,6 +34219,7 @@ impl Game {
                 .any(|id| id != source && self.has_subtype(id, sub)),
             Some(Condition::ControlCreatureWithCounter) => self.controls_creature_with_counter(controller),
             Some(Condition::CastIt) => self.obj(source).was_cast,
+            Some(Condition::LpBDoorUnlocked(k)) => self.door_applies(source, *k), // lane B
             Some(Condition::CastFromHand) => self.obj(source).was_cast && self.obj(source).from_hand,
             Some(Condition::CastPowerBetween(..)) => true, // checked as it triggered
             Some(Condition::ControlLandsAtLeast(n)) => {

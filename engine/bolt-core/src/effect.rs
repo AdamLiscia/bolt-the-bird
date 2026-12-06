@@ -4443,6 +4443,10 @@ pub enum Condition {
     /// poison counters). 1v1: the active player's opponent, with an attacker attacking them (not
     /// only planeswalkers) (Norn's Decree).
     AttackedPlayerPoisoned,
+    /// Lane B: a Room's door `k` is unlocked (0 left, 1 right), so a door's triggered ability works
+    /// only while that door is unlocked (Dusty Parlor, CR 709.5). Always true off the battlefield or
+    /// for a card that isn't a Room.
+    LpBDoorUnlocked(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5537,4 +5541,7 @@ pub enum LpBEffect {
     DestroyNoRegenTokensPerManaValue { slot: u8, def: usize },
     /// "Sacrifice a Food token." (The Cabbage Merchant): the first Food token you control.
     SacrificeFoodToken,
+    /// Put +1/+1 counters equal to the triggering spell's mana value (the trigger's `extra`) on the
+    /// creature in `slot`, if one was chosen (Dusty Parlor).
+    CountersSlotSpellManaValue(u8),
 }
