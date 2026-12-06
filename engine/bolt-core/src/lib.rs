@@ -15,6 +15,7 @@ pub mod rollout;
 pub use card::LpAExt;
 pub use card::LpBExt;
 pub use card::LpFExt;
+pub use card::LpNsExt;
 pub use card::LpOExt;
 pub use card::LpPExt;
 pub use card::LpRExt;

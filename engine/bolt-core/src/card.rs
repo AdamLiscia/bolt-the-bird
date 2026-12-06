@@ -1346,6 +1346,8 @@ pub struct CardDef {
     /// Lane O's pieces (RuricMo's goad deck, NL 1602), grouped so adding one touches only
     /// [`LpOExt`].
     pub lp_o: LpOExt,
+    /// Lane NS's pieces (miracle), grouped so adding one touches only [`LpNsExt`].
+    pub lp_ns: LpNsExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2225,6 +2227,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 
@@ -2564,6 +2567,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 
@@ -2903,6 +2907,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 }
@@ -3248,6 +3253,14 @@ pub struct LpAExt {
     /// dies, you may return it to the battlefield under its owner's control at the beginning of
     /// your next upkeep." (`When::LpAPairedDies` on this card, `Game::lpa_creature_died`)
     pub soulbond_dies_return: bool,
+}
+
+/// A card's lane NS pieces (see [`CardDef::lp_ns`]), read in game/lp_ns.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpNsExt {
+    /// Miracle [cost] (CR 702.94a): revealed as it's drawn, if it's the first card its owner drew
+    /// this turn, its `When::LpNsMiracle` trigger lets them cast it for this cost.
+    pub miracle: Option<ManaCost>,
 }
 
 /// A card's lane O pieces (see [`CardDef::lp_o`]), read in game/lp_o.rs (RuricMo's goad deck).

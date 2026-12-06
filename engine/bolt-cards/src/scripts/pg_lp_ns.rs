@@ -13,6 +13,15 @@ fn lane(e: LpNsEffect) -> Effect {
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
+        "Entreat the Angels" => s(
+            &["Create X 4/4 white Angel creature tokens with flying.", "Miracle {X}{W}{W}"],
+            |d, t| {
+                spell(d, vec![], vec![Effect::CreateTokensX { def: t.angel_4 }]);
+                // CR 702.94: the reveal and the cast are the owner's choices (game/lp_ns.rs).
+                d.lp_ns.miracle = ManaCost::parse("{X}{W}{W}");
+                on(d, When::LpNsMiracle, vec![], vec![lane(LpNsEffect::MiracleCastWindow)]);
+            },
+        ),
         "Feather, Radiant Arbiter" => s(
             &["Whenever you cast a noncreature spell that targets only Feather, you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. If you do, for each of those creatures, copy that spell. The copy targets that creature."],
             |d, _| {
@@ -35,4 +44,8 @@ pub fn script(name: &str) -> Option<Script> {
     }
 }
 
-pub const PG_LP_NS_SCRIPTED: &[&str] = &["Feather, Radiant Arbiter", "Selfless Squire"];
+pub const PG_LP_NS_SCRIPTED: &[&str] = &[
+    "Entreat the Angels",
+    "Feather, Radiant Arbiter",
+    "Selfless Squire",
+];

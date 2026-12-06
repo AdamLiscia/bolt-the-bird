@@ -10,6 +10,18 @@
 //!   `LpNsState::feather_spells`); as the trigger resolves its controller chooses other creatures
 //!   one at a time and pays {2} for each (`Decision::LpNsFeatherCopies`), and each copy targets its
 //!   creature. Copies of permanent spells become tokens (CR 707.10f, `Game::continue_resolving`).
+//! - Miracle (CR 702.94): `Game::draw_now` reports each draw (`Game::lpns_drew`); a card with
+//!   `LpNsExt::miracle` that is the first card its owner drew this turn waits in
+//!   `LpNsState::miracle_pending`. Before anyone next gets priority (`Game::give_priority`), its
+//!   owner chooses whether to reveal it (`Decision::LpNsMiracleReveal`); revealing puts its
+//!   `When::LpNsMiracle` trigger with the other waiting triggers. As that resolves, if the card is
+//!   still in hand, a one-spell cast window offers only the miracle cast (`Game::cast_modes`,
+//!   paid with the miracle cost in `Game::cast_cost`, {X} chosen with `Decision::ChooseCastX`);
+//!   passing declines. Casting during the resolution ignores timing (CR 702.94a, 608.2g).
+//!   The one simplification: the reveal is asked at the next priority check rather than in the
+//!   middle of the effect that drew the card (no player gets priority in between; if the card has
+//!   left the hand by then, there's nothing to reveal and no trigger, as there would be none to
+//!   cast).
 
 use super::*;
 use crate::effect::LpNsEffect;
@@ -22,6 +34,15 @@ pub struct LpNsState {
     pub feather_spells: Vec<StackItem>,
     /// The spell `Decision::LpNsFeatherCopies` is about.
     pub feather_spell: Option<StackItem>,
+    /// Miracle cards drawn as their owner's first draw of the turn, not yet offered for the reveal:
+    /// (card, its zcc in hand, the turn).
+    pub miracle_pending: Vec<(ObjId, u32, u32)>,
+    /// Revealed miracle cards whose trigger hasn't resolved yet: (card, zcc in hand, turn).
+    pub miracle_revealed: Vec<(ObjId, u32, u32)>,
+    /// Who gets priority once the reveal is answered.
+    pub miracle_then: PlayerId,
+    /// The miracle card open in the current cast window (only its miracle cost is offered).
+    pub miracle_casts: Vec<ObjId>,
 }
 
 impl Game {
@@ -67,7 +88,82 @@ impl Game {
                     },
                 );
             }
+            LpNsEffect::MiracleCastWindow => {
+                let c = item.source;
+                let o = self.obj(c);
+                let (zone, zcc, owner) = (o.zone, o.zcc, o.owner);
+                let revealed = self
+                    .lpns
+                    .miracle_revealed
+                    .iter()
+                    .position(|e| e.0 == c && e.1 == zcc);
+                if let Some(i) = revealed {
+                    self.lpns.miracle_revealed.remove(i);
+                }
+                if zone != Zone::Hand || revealed.is_none() {
+                    return; // it left the hand: nothing to cast
+                }
+                self.lpns.miracle_casts.push(c);
+                self.free_casts.push(c);
+                self.free_caster = owner;
+                self.free_casts_one = true;
+            }
         }
+    }
+
+    /// Miracle (CR 702.94a): `p` just drew `card`. If it's the first card they drew this turn and
+    /// it has miracle, its reveal is offered before anyone next gets priority.
+    pub(super) fn lpns_drew(&mut self, p: PlayerId, card: ObjId) {
+        if self.turn == 0 || self.draws_this_turn[p] != 1 || self.def_of(card).lp_ns.miracle.is_none() {
+            return; // the opening hand isn't drawn "this turn"
+        }
+        let (zcc, turn) = (self.obj(card).zcc, self.turn);
+        self.lpns.miracle_pending.push((card, zcc, turn));
+    }
+
+    /// `give_priority`'s hook: asks the owner of a waiting miracle card, still in their hand,
+    /// whether to reveal it. Returns true if that decision is now pending.
+    pub(super) fn lpns_ask_miracle_reveal(&mut self, then: PlayerId) -> bool {
+        while !self.lpns.miracle_pending.is_empty() {
+            let (c, zcc, turn) = self.lpns.miracle_pending.remove(0);
+            let o = self.obj(c);
+            if o.zone != Zone::Hand || o.zcc != zcc || turn != self.turn {
+                continue;
+            }
+            let owner = o.owner;
+            self.lpns.miracle_then = then;
+            self.ask(owner, Decision::LpNsMiracleReveal { card: c });
+            return true;
+        }
+        false
+    }
+
+    /// `Decision::LpNsMiracleReveal` answered: `Yes` reveals `card`, and its miracle trigger
+    /// (CR 702.94a: "When you reveal this card this way") waits to go on the stack.
+    pub(super) fn lpns_miracle_answer(&mut self, card: ObjId, a: Action) {
+        if a == Action::Yes {
+            let n = self
+                .def_of(card)
+                .triggers
+                .iter()
+                .position(|t| t.when == When::LpNsMiracle);
+            if let Some(n) = n {
+                let (zcc, turn, owner) = (self.obj(card).zcc, self.turn, self.obj(card).owner);
+                self.lpns.miracle_revealed.retain(|e| e.2 == turn);
+                self.lpns.miracle_revealed.push((card, zcc, turn));
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(card, owner)
+                });
+            }
+        }
+        let then = self.lpns.miracle_then;
+        self.give_priority(then);
+    }
+
+    /// Whether casting `c` with `Action::CastAlternative` is its miracle cast with {X} to choose.
+    pub(super) fn lpns_miracle_x(&self, c: ObjId) -> bool {
+        self.lpns.miracle_casts.contains(&c) && self.def_of(c).lp_ns.miracle.is_some_and(|m| m.x > 0)
     }
 
     /// Feather: the spell `item` was just cast (CR 601.2i). If it's a noncreature spell whose
@@ -155,6 +251,7 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::LpNsMiracleReveal { .. } => vec![Action::Yes, Action::No],
             _ => Vec::new(),
         }
     }

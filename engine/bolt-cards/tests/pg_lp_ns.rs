@@ -428,3 +428,115 @@ fn feather_copies_an_aura_into_a_token_attached_to_the_chosen_creature() {
         .permanents(0)
         .any(|x| g.def_of(x).name == "Stoneskin" && g.obj(x).copy_token));
 }
+
+// ---- Miracle (Entreat the Angels) ----
+
+/// `name` on top of `p`'s library.
+fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(p, cid(name), Zone::Library);
+    assert_eq!(g.players[p].library.last(), Some(&c));
+    c
+}
+
+/// Passes (as `advance` does) until a decision is pending or `done`.
+fn until_decision(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    advance(g, |g| {
+        matches!(g.pending, Pending::Decide(_) | Pending::FreeCast(_)) || done(g)
+    });
+}
+
+/// Reveal answered; the trigger resolves into the cast window, where the card is cast for its
+/// miracle cost with X = `x`, and everything resolves.
+fn miracle_cast(g: &mut Game, entreat: ObjId, x: u8) {
+    until_decision(g, |_| false);
+    assert!(matches!(g.pending, Pending::FreeCast(0)), "{:?}", g.pending);
+    assert_eq!(
+        g.legal_actions(),
+        vec![Action::PassPriority, Action::CastAlternative(entreat)],
+        "only the miracle cast"
+    );
+    act(g, Action::CastAlternative(entreat));
+    assert!(matches!(decision(g), Decision::ChooseCastX { card, .. } if card == entreat));
+    act(g, Action::Amount(x));
+    assert_eq!(g.obj(entreat).zone, Zone::Stack);
+    advance(g, |g| g.items.is_empty());
+}
+
+#[test]
+fn entreat_the_angels_miracle_on_the_first_draw_of_your_turn() {
+    let mut g = table();
+    let entreat = on_top(&mut g, 0, "Entreat the Angels");
+    g.start_turn(5, 0);
+    until_decision(&mut g, |_| false);
+    assert_eq!(decision(&g), Decision::LpNsMiracleReveal { card: entreat });
+    assert_eq!(g.step, Step::Draw);
+    act(&mut g, Action::Yes);
+    miracle_cast(&mut g, entreat, 3);
+    assert_eq!(tokens(&g, 0, "Angel").len(), 3, "X 4/4 Angels");
+    let angel = tokens(&g, 0, "Angel")[0];
+    assert_eq!(pt(&g, angel), (4, 4));
+    assert!(g.keywords(angel).has(Keywords::FLYING));
+    assert_eq!(tapped_lands(&g, 0), 5, "{{3}}{{W}}{{W}}: X once, not twice");
+    assert_eq!(g.obj(entreat).zone, Zone::Graveyard);
+}
+
+#[test]
+fn entreat_the_angels_miracle_on_the_first_draw_of_an_opponents_turn() {
+    let mut g = table();
+    let mists = hand(&mut g, 0, "Think Twice");
+    turn(&mut g, 4, 1);
+    let entreat = on_top(&mut g, 0, "Entreat the Angels");
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    act(&mut g, Action::Cast(mists));
+    until_decision(&mut g, |_| false);
+    assert_eq!(decision(&g), Decision::LpNsMiracleReveal { card: entreat });
+    act(&mut g, Action::Yes);
+    miracle_cast(&mut g, entreat, 2);
+    assert_eq!(tokens(&g, 0, "Angel").len(), 2, "a sorcery, cast on their turn");
+}
+
+#[test]
+fn entreat_the_angels_is_no_miracle_on_the_second_draw() {
+    let mut g = table();
+    let mists = hand(&mut g, 0, "Think Twice");
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.step == Step::Main1); // the draw step's draw: a Plains
+    let entreat = on_top(&mut g, 0, "Entreat the Angels");
+    act(&mut g, Action::Cast(mists));
+    advance(&mut g, |g| g.items.is_empty());
+    assert!(g.decision.is_none());
+    assert_eq!(g.obj(entreat).zone, Zone::Hand);
+    assert!(tokens(&g, 0, "Angel").is_empty());
+}
+
+#[test]
+fn entreat_the_angels_stays_in_hand_if_not_revealed() {
+    let mut g = table();
+    let entreat = on_top(&mut g, 0, "Entreat the Angels");
+    g.start_turn(5, 0);
+    until_decision(&mut g, |_| false);
+    assert_eq!(decision(&g), Decision::LpNsMiracleReveal { card: entreat });
+    act(&mut g, Action::No);
+    assert!(g.triggered.is_empty() && g.items.is_empty(), "no trigger");
+    advance(&mut g, |g| g.step == Step::Main1);
+    assert_eq!(g.obj(entreat).zone, Zone::Hand);
+    assert!(tokens(&g, 0, "Angel").is_empty());
+}
+
+#[test]
+fn entreat_the_angels_revealed_but_not_cast_stays_in_hand() {
+    let mut g = table();
+    let entreat = on_top(&mut g, 0, "Entreat the Angels");
+    g.start_turn(5, 0);
+    until_decision(&mut g, |_| false);
+    act(&mut g, Action::Yes);
+    until_decision(&mut g, |_| false);
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    act(&mut g, Action::PassPriority); // declines the miracle cast
+    assert_eq!(g.obj(entreat).zone, Zone::Hand);
+    // Later, its normal cost only: {X}{X}{W}{W}{W}, X = 1.
+    advance(&mut g, |g| g.step == Step::Main1);
+    assert!(!g.legal_actions().contains(&Action::CastAlternative(entreat)));
+    assert!(tokens(&g, 0, "Angel").is_empty());
+}

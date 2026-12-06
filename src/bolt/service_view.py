@@ -457,6 +457,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             f"Put {subject or 'it'} into your hand",
         ),
         "LpOSilenceOrSnitch": ("Choose silence (4 damage)", "Choose snitch (8 damage)"),
+        "LpNsMiracleReveal": (f"Reveal {subject or 'it'} (miracle)", f"Keep {subject or 'it'} hidden"),
         "LpNsFeatherCopies": (
             f"Pay {{{2 * len(dec.get('chosen') or [])}}}: copy the spell for each chosen creature",
             "Don't copy the spell",

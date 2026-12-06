@@ -5435,6 +5435,10 @@ pub enum When {
     /// (Feather, Radiant Arbiter): fired as the spell is put on the stack, the spell as `extra`
     /// (`Game::lpns_spell_cast`). Copies aren't cast.
     LpNsCastNoncreatureTargetingOnlyThis,
+    /// Lane NS, miracle (CR 702.94a): "When you reveal this card this way": never fired by
+    /// `Game::fire`; put on the stack by `Game::lpns_miracle_answer` when the owner reveals the
+    /// card (in hand) as the first card they drew this turn.
+    LpNsMiracle,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -6276,4 +6280,8 @@ pub enum LpNsEffect {
     /// that spell. The copy targets that creature." The spell is the trigger's `extra`
     /// (`Decision::LpNsFeatherCopies`; CR 707.10).
     FeatherCopies,
+    /// Miracle's trigger (CR 702.94a): "you may cast it by paying [cost] rather than its mana cost"
+    /// if the revealed card (the source) is still in hand: a one-spell cast window offering only
+    /// the miracle cast (`LpNsState::miracle_casts`); passing declines.
+    MiracleCastWindow,
 }

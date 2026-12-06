@@ -2180,6 +2180,9 @@ pub enum Decision {
     /// target to copy it for (one at a time, each adding {2} to pay); `Yes` pays {2} for each of
     /// `chosen` and copies the spell once for each, that copy targeting it; `No` copies nothing.
     LpNsFeatherCopies { feather: ObjId, chosen: Vec<ObjId> },
+    /// Miracle (lane NS, CR 702.94a): `card`, the first card its owner drew this turn, is in their
+    /// hand; `Yes` reveals it (its miracle trigger goes on the stack), `No` keeps it hidden.
+    LpNsMiracleReveal { card: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -7156,6 +7159,7 @@ impl Game {
             .flatten()
             .collect();
         pinned.extend(&self.free_casts);
+        pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -9068,6 +9072,7 @@ impl Game {
                 self.drawn_this_turn.retain(|e| e.2 == turn);
                 self.drawn_this_turn.push((card, zcc, turn));
                 self.draws_this_turn[p] += 1;
+                self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 self.fire(p, When::YouDraw, None);
                 self.fire(opponent(p), When::OpponentDraws, None);
                 if !self.in_draw_step_draw {
@@ -10682,6 +10687,16 @@ impl Game {
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
         let def = self.def_of(c);
+        // Miracle (game/lp_ns.rs): in its trigger's cast window, only for its miracle cost.
+        if self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand {
+            return vec![(
+                Action::CastAlternative(c),
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            )];
+        }
         // Madness: in its cast window, only for its madness cost.
         if self.madness_casts.contains(&c) && self.obj(c).zone == Zone::Exile {
             return vec![(
@@ -11230,6 +11245,7 @@ impl Game {
                     def.mana_ext.escape.expect("escape").0.with_x(mode.x)
                 }
                 None if def.mana_ext.madness.is_some() => def.mana_ext.madness.expect("madness"),
+                None if def.lp_ns.miracle.is_some() => def.lp_ns.miracle.expect("miracle").with_x(mode.x),
                 None if Game::phyrexian_pips(def) > 0 => {
                     let mut c = def.cost.with_x(mode.x);
                     for (k, &n) in def.phyrexian.iter().enumerate() {
@@ -15822,6 +15838,15 @@ impl Game {
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
             }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.lpns_miracle_x(c) => {
+                // Miracle {X}: the player's X, as for a modal X spell (CR 601.2b).
+                let max = self.cast_x_max(p);
+                let mode = CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                };
+                self.ask(p, Decision::ChooseCastX { card: c, mode, max });
+            }
             (Pending::Priority(p), Action::CastAlternative(c)) => self.cast(
                 p,
                 c,
@@ -17883,6 +17908,7 @@ impl Game {
         self.free_casts_lands = false;
         self.free_casts_max = 0;
         self.madness_casts.clear();
+        self.lpns.miracle_casts.clear(); // game/lp_ns.rs
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         for c in std::mem::take(&mut self.free_casts_rest_to_graveyard) {
             if self.obj(c).zone == Zone::Exile {
@@ -20707,7 +20733,9 @@ impl Game {
             d @ (Decision::LpOPutTwoCounters { .. }
             | Decision::LpOChoosePermanentForDamage
             | Decision::LpOSilenceOrSnitch { .. }) => self.lpo_answers(p, d),
-            d @ Decision::LpNsFeatherCopies { .. } => self.lpns_answers(p, d),
+            d @ (Decision::LpNsFeatherCopies { .. } | Decision::LpNsMiracleReveal { .. }) => {
+                self.lpns_answers(p, d)
+            }
         }
     }
 
@@ -21259,6 +21287,10 @@ impl Game {
             self.obj_mut(*card).transformed = m == 1;
             self.resync_static_source(*card);
             self.give_priority(p);
+            return;
+        }
+        if let Decision::LpNsMiracleReveal { card } = d {
+            self.lpns_miracle_answer(card, a); // miracle (game/lp_ns.rs)
             return;
         }
         if let (Decision::Riot { card }, Action::Mode(m)) = (&d, a) {
@@ -35610,6 +35642,10 @@ impl Game {
                     return;
                 }
             }
+        }
+        // Miracle (game/lp_ns.rs): the reveal, before the triggers go on the stack.
+        if !self.is_over() && self.lpns_ask_miracle_reveal(p) {
+            return;
         }
         if self.is_over() || !self.put_triggers_on_stack(p) {
             return;
