@@ -23441,6 +23441,190 @@
 ]
 },
 {
+"name": "Akiri, Fearless Voyager",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Ardenn, Intrepid Archaeologist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bruenor Battlehammer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bureau Headmaster",
+"source": "script",
+"tags": []
+},
+{
+"name": "Buster Sword",
+"source": "script",
+"tags": [
+"draw",
+"targets_yours"
+]
+},
+{
+"name": "Cid, Freeflier Pilot",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cloud, Ex-SOLDIER",
+"source": "script",
+"tags": [
+"draw",
+"targets_yours"
+]
+},
+{
+"name": "Cloud, Midgar Mercenary",
+"source": "script",
+"tags": [
+"tutor"
+]
+},
+{
+"name": "Cloud, Planet's Champion",
+"source": "script",
+"tags": []
+},
+{
+"name": "Codsworth, Handy Helper",
+"source": "script",
+"tags": [
+"ramp",
+"targets_yours"
+]
+},
+{
+"name": "Danitha Capashen, Paragon",
+"source": "script",
+"tags": []
+},
+{
+"name": "Excalibur, Sword of Eden",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Fighter Class",
+"source": "text",
+"tags": [
+"tutor"
+]
+},
+{
+"name": "Firion, Wild Rose Warrior",
+"source": "script",
+"tags": []
+},
+{
+"name": "Forge Anew",
+"source": "script",
+"tags": []
+},
+{
+"name": "Halvar, God of Battle // Sword of the Realms",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Hammer of Nazahn",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Hexplate Wallbreaker",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Inventory Management",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kellan, the Fae-Blooded // Birthright Boon",
+"source": "script",
+"tags": [
+"tutor"
+]
+},
+{
+"name": "Loxodon Warhammer",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Nahiri, Forged in Fury",
+"source": "script",
+"tags": []
+},
+{
+"name": "Puresteel Paladin",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Red XIII, Proud Warrior",
+"source": "script",
+"tags": []
+},
+{
+"name": "Starting Town",
+"source": "script",
+"tags": []
+},
+{
+"name": "Steelshaper's Gift",
+"source": "script",
+"tags": [
+"tutor"
+]
+},
+{
+"name": "Stoneforge Mystic",
+"source": "script",
+"tags": [
+"tutor"
+]
+},
+{
+"name": "The Aetherspark",
+"source": "text",
+"tags": [
+"damage",
+"draw",
+"targets_yours"
+]
+},
+{
+"name": "Yuffie, Materia Hunter",
+"source": "text",
+"tags": [
+"targets_yours"
+]
+},
+{
 "name": "Insect",
 "source": "script",
 "tags": []
@@ -24323,6 +24507,11 @@
 },
 {
 "name": "Zombie Mutant",
+"source": "script",
+"tags": []
+},
+{
+"name": "Rebel",
 "source": "script",
 "tags": []
 }
