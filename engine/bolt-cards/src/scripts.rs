@@ -832,6 +832,15 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        {
+            // 168, lane R: Gild's Gold, "an artifact with \"Sacrifice this token: Add one mana of
+            // any color.\"" (CR 111.10s): a Treasure's mana ability without the {T}.
+            let mut t = treasure();
+            t.name = "Gold".to_string();
+            t.subtypes = vec!["Gold".to_string()];
+            t.mana_ext.sac_mana_no_tap = true;
+            t
+        },
     ]
 }
 
@@ -1177,6 +1186,8 @@ pub struct Tokens {
     pub soldier_rw_haste: usize,
     /// 167, lane J: Anim Pakal's 1/1 colorless Gnome artifact creature.
     pub gnome: usize,
+    /// 168, lane R: Gild's Gold (an artifact: "Sacrifice this token: Add one mana of any color.").
+    pub gold: usize,
 }
 
 impl Tokens {
@@ -1350,6 +1361,7 @@ impl Tokens {
             pilot: base + 165,
             soldier_rw_haste: base + 166,
             gnome: base + 167,
+            gold: base + 168,
         }
     }
 }
@@ -1778,6 +1790,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_c::script(name))
         .or_else(|| pg_lp_d::script(name))
         .or_else(|| pg_lp_j::script(name))
+        .or_else(|| pg_lp_r::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1849,6 +1862,9 @@ pub use pg_lp_d::PG_LP_D_SCRIPTED;
 // Lane J (Mac): Jetmir, Nexus of Revels (NL 225).
 mod pg_lp_j;
 pub use pg_lp_j::PG_LP_J_SCRIPTED;
+// Lane R (Mac): K'rrik, Son of Yawgmoth (NL 99).
+mod pg_lp_r;
+pub use pg_lp_r::PG_LP_R_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5557,6 +5573,7 @@ mod one_script_per_card {
             ("pg_lp_c", PG_LP_C_SCRIPTED),
             ("pg_lp_d", PG_LP_D_SCRIPTED),
             ("pg_lp_j", PG_LP_J_SCRIPTED),
+            ("pg_lp_r", PG_LP_R_SCRIPTED),
         ]
     }
 
