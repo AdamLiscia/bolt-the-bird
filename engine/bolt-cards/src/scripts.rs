@@ -851,6 +851,18 @@ pub fn token_defs() -> Vec<CardDef> {
         black(token("Horror", "Horror", 1, 1, Keywords::NONE)),
         // 171, lane N: Screeching Scorchbeast's "2/2 black Zombie Mutant creature tokens".
         black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
+        {
+            // 172, lane JN: Jinnie Fay, Jetmir's Second's "2/2 green Cat creature tokens with haste".
+            let mut t = token("Cat", "Cat", 2, 2, Keywords::HASTE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
+        {
+            // 173, lane JN: Jinnie Fay's "3/1 green Dog creature tokens with vigilance".
+            let mut t = token("Dog", "Dog", 3, 1, Keywords::VIGILANCE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
     ]
 }
 
@@ -1204,6 +1216,10 @@ pub struct Tokens {
     pub horror_black: usize,
     /// 171, lane N: Screeching Scorchbeast's 2/2 black Zombie Mutant.
     pub zombie_mutant: usize,
+    /// 172, lane JN: Jinnie Fay, Jetmir's Second's 2/2 green Cat with haste.
+    pub cat_green_haste: usize,
+    /// 173, lane JN: Jinnie Fay, Jetmir's Second's 3/1 green Dog with vigilance.
+    pub dog_green_vigilance: usize,
 }
 
 impl Tokens {
@@ -1381,6 +1397,8 @@ impl Tokens {
             elemental_5_3_green: base + 169,
             horror_black: base + 170,
             zombie_mutant: base + 171,
+            cat_green_haste: base + 172,
+            dog_green_vigilance: base + 173,
         }
     }
 }
@@ -1813,6 +1831,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_g::script(name))
         .or_else(|| pg_lp_p::script(name))
         .or_else(|| pg_lp_n::script(name))
+        .or_else(|| pg_lp_jn::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1896,6 +1915,10 @@ pub use pg_lp_p::PG_LP_P_SCRIPTED;
 // Lane N (Mac): Phenax mill (NL 65), lane N's half.
 mod pg_lp_n;
 pub use pg_lp_n::PG_LP_N_SCRIPTED;
+// Lane JN (Mac): Jinnie Fay, Jetmir's Second (Baylen NL 427, Jetmir NL 225) and New Blood
+// (Vampires NL 96).
+mod pg_lp_jn;
+pub use pg_lp_jn::PG_LP_JN_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5608,6 +5631,7 @@ mod one_script_per_card {
             ("pg_lp_g", PG_LP_G_SCRIPTED),
             ("pg_lp_p", PG_LP_P_SCRIPTED),
             ("pg_lp_n", PG_LP_N_SCRIPTED),
+            ("pg_lp_jn", PG_LP_JN_SCRIPTED),
         ]
     }
 

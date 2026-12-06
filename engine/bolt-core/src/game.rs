@@ -68,6 +68,9 @@ pub mod lp_b;
 pub mod lp_r;
 // Lane N (Phenax mill, NL 65): mill triggers, half-library mills, Tree of Perdition: game/lp_n.rs.
 pub mod lp_n;
+// Lane JN (Jinnie Fay, New Blood): Jinnie Fay's token replacement, tapping a Vampire as an
+// additional cost: game/lp_jn.rs.
+pub mod lp_jn;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2119,6 +2122,16 @@ pub enum Decision {
         chosen: Vec<ObjId>,
         breach: bool,
     },
+    /// Jinnie Fay, Jetmir's Second (lane JN, game/lp_jn.rs; CR 614.1a, 616.1): `player` would
+    /// create `tokens` (one token-creation event, after every other replacement). `Mode(0)` keeps
+    /// them, `Mode(1)` creates that many `cat` tokens (2/2 green Cat with haste) instead, `Mode(2)`
+    /// that many `dog` tokens (3/1 green Dog with vigilance).
+    LpJnTokensInstead {
+        player: PlayerId,
+        tokens: Vec<ObjId>,
+        cat: usize,
+        dog: usize,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2929,6 +2942,9 @@ pub struct Game {
     /// Lane N (Phenax mill): cards milled since triggers were last put on the stack, Tree of
     /// Perdition's toughness: game/lp_n.rs.
     pub lpn: lp_n::LpNState,
+    /// Lane JN (Jinnie Fay): tokens held until their controller answers Jinnie Fay's question:
+    /// game/lp_jn.rs.
+    pub lpjn: lp_jn::LpJnState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3347,6 +3363,7 @@ impl Game {
             lpg: lp_g::LpGState::default(),
             lpp: lp_p::LpPState::default(),
             lpn: lp_n::LpNState::default(),
+            lpjn: lp_jn::LpJnState::default(),
         }
     }
 
@@ -7642,6 +7659,10 @@ impl Game {
     }
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
+        // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
+        if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
+            return;
+        }
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
         self.suppress_zone_triggers(before, id, from, to);
@@ -10705,6 +10726,7 @@ impl Game {
                 })
                 .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect(),
+            Some(ExtraCost::TapUntappedSubtype(sub)) => self.lpjn_tap_subtype_options(p, c, sub),
             Some(ExtraCost::SacrificeCreatureOrEnchantment) => self
                 .permanents(p)
                 .filter(|&x| {
@@ -11642,6 +11664,7 @@ impl Game {
         let d = self.def_of(c);
         mode.extra
             .filter(|_| mode.flashback && (d.harmonize || self.obj(c).harmonize_eot))
+            .or_else(|| self.lpjn_tapped_for_cost(c, mode.extra)) // New Blood (game/lp_jn.rs)
     }
 
     /// The [`crate::card::AltCostExt`] a cast in `mode` pays that taps creatures, if any.
@@ -16820,7 +16843,8 @@ impl Game {
         // Harmonize: the creature tapped to lower the cost can't also tap for mana to pay it.
         let harmonized = item
             .extra
-            .filter(|_| item.flashback && (self.def_of(card).harmonize || self.obj(card).harmonize_eot));
+            .filter(|_| item.flashback && (self.def_of(card).harmonize || self.obj(card).harmonize_eot))
+            .or_else(|| self.lpjn_tapped_for_cost(card, item.extra)); // New Blood: tapped, not sacrificed
         self.snow_paid = 0;
         self.colorless_paid = 0;
         self.paid_now.clear();
@@ -18224,6 +18248,9 @@ impl Game {
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
+            if self.lpjn_ask() {
+                continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
+            }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -18238,7 +18265,10 @@ impl Game {
             let def = self.obj(source).def;
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
+            // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
+            self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
+            self.lpjn.not_created = false;
             if self.def_of(id).aura {
                 if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
                     self.obj_mut(id).attached_to = Some((t, z));
@@ -18873,6 +18903,9 @@ impl Game {
     }
 
     fn ask(&mut self, p: PlayerId, d: Decision) {
+        if self.lpjn_stashes(p, &d) {
+            return; // asked once Jinnie Fay's question about held tokens is answered (game/lp_jn.rs)
+        }
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
         }
@@ -20476,6 +20509,7 @@ impl Game {
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
+            Decision::LpJnTokensInstead { .. } => self.lpjn_answers(),
         }
     }
 
@@ -20487,6 +20521,9 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if let Decision::LpJnTokensInstead { tokens, cat, dog, .. } = d {
+            return self.lpjn_decide(tokens, cat, dog, a); // Jinnie Fay (game/lp_jn.rs)
+        }
         if let Decision::AssignAsThoughUnblocked {
             card,
             rest,
@@ -35261,6 +35298,9 @@ impl Game {
 
     /// State-based actions run before any player would receive priority (CR 117.5, 704.3).
     fn give_priority(&mut self, p: PlayerId) {
+        if self.lpjn_ask_before_priority(p) {
+            return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
