@@ -3857,6 +3857,8 @@ pub enum Effect {
     LaneLpP(LpPEffect),
     /// Lane N's effects (Phenax mill, NL 65): game/lp_n.rs.
     LaneLpN(LpNEffect),
+    /// Lane V's effects (Edgar Markov's Vampires, NL 96): game/lp_v.rs.
+    LaneLpV(LpVEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4075,6 +4077,8 @@ pub enum Scope {
     /// Lane J: every creature with this subtype, anyone's, the source too (Deranged Hermit:
     /// "Squirrel creatures get +1/+1."), by printed creature types as `OtherYourSubtype`.
     LpJSubtypeCreatures(&'static str),
+    /// Lane V: each creature, anyone's (Coat of Arms).
+    LpVEachCreature,
 }
 
 /// What a scaled static ability counts.
@@ -4142,6 +4146,9 @@ pub enum Scale {
     LpNCardsInChosenPlayersGraveyard,
     /// Lane N: Crabs, Oozes, and/or Horrors you control, this one included (Uchuulon).
     LpNCrabsOozesHorrorsYouControl,
+    /// Lane V: per other creature on the battlefield that shares a creature type with the creature
+    /// it applies to (Coat of Arms), see `Game::lpv_shares_creature_type`.
+    LpVPerOtherCreatureSharingTypeWithIt,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -4205,6 +4212,11 @@ pub enum StaticCondition {
     /// Lane G: there are at least this many land cards in its controller's graveyard (Elvish
     /// Reclaimer: three).
     LpGLandCardsInGraveyardAtLeast(u8),
+    /// Lane V: its controller has at least the first life and an opponent has at most the second
+    /// (Blood Baron of Vizkopa: 30 and 10).
+    LpVLifeAtLeastOpponentAtMost(i32, i32),
+    /// Lane V: the top card of its controller's library is black (Vampire Nocturnus).
+    LpVTopOfLibraryBlack,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5320,6 +5332,31 @@ pub enum When {
     /// for each attacker an opponent declares (two players: every attack is at you or yours); the
     /// attacker is the item's `extra` (`Game::lpn_creature_attacks`).
     LpNCreatureAttacksYou,
+    /// Lane V: "Whenever you cast a spell of the chosen type" (Door of Destinies: the source's
+    /// `Object::chosen_type`, any spell with that creature type), from `Game::lpv_spell_cast`.
+    LpVYouCastSpellOfChosenType,
+    /// Lane V: "Whenever you cast a [subtype] creature spell" (Bloodlord of Vaasgoth: Vampire), the
+    /// spell in `extra`, from `Game::lpv_spell_cast`.
+    LpVYouCastSubtypeCreatureSpell(&'static str),
+    /// Lane V, eminence: "Whenever you cast another [subtype] spell, if [this] is in the command
+    /// zone or on the battlefield" (Edgar Markov: Vampire), fired from the command zone (its owner)
+    /// and the battlefield (its controller) by `Game::lpv_spell_cast`.
+    LpVEminenceYouCastAnotherSubtype(&'static str),
+    /// Lane V: "Whenever a creature you control attacks" with that attacker in `extra` (Shared
+    /// Animosity), once per attacker, from `Game::lpv_attackers_declared`.
+    LpVCreatureYouControlAttacksIt,
+    /// Lane V: "Whenever a [subtype] you control deals combat damage to a player", that creature in
+    /// `extra` ("put a +1/+1 counter on it": Stensia Masquerade, Vampire), from
+    /// `Game::lpv_combat_damage_to_player`.
+    LpVYourSubtypeDealsCombatDamageToPlayerIt(&'static str),
+    /// Lane V: "Whenever one or more other creatures you control with power N or less enter ...
+    /// This ability triggers only once each turn." (Welcoming Vampire: 2), from `Game::lpv_entered`.
+    LpVOtherCreaturesPowerAtMostEnterOnceEachTurn(i32),
+    /// Lane V: "Whenever a creature an opponent controls dies" with that card in `extra` and its
+    /// zone-change count in the graveyard as the amount, not a target slot, so the ability still
+    /// resolves when a token has ceased to exist (Patron of the Vein), from
+    /// `Game::lpv_opponent_creature_died`.
+    LpVOpponentCreatureDiesIt,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5975,4 +6012,31 @@ pub enum LpPEffect {
     /// except its name is Lazav, Dimir Mastermind, it's legendary in addition to its other types,
     /// and it has hexproof and this ability."
     LazavBecomesCopy,
+}
+
+/// Lane V's effects ([`Effect::LaneLpV`]), resolved in game/lp_v.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpVEffect {
+    /// "[The spell in `extra`] gains bloodthirst N." (Bloodlord of Vaasgoth: 3): if that spell
+    /// becomes a permanent, it enters with N +1/+1 counters if an opponent was dealt damage this
+    /// turn (each instance applies on its own, CR 702.54c).
+    GrantBloodthirstToExtra(u8),
+    /// Eminence's token (Edgar Markov): if the source is still in the command zone or on the
+    /// battlefield (the intervening "if", CR 603.4), its controller creates a `def` token.
+    EminenceToken { def: usize },
+    /// "That creature becomes a [subtype] in addition to its other types" for the creature in
+    /// `slot`, for as long as it stays on the battlefield (Olivia Voldaren: Vampire).
+    SlotBecomesSubtypes(u8, &'static [&'static str]),
+    /// Shared Animosity: the attacker in `extra` gets +1/+0 until end of turn for each other
+    /// attacking creature that shares a creature type with it (counted on resolution).
+    PumpExtraPerOtherAttackerSharingType,
+    /// "Put a +1/+1 counter on it": the creature in `extra` (Stensia Masquerade).
+    CounterOnExtra,
+    /// Pact of the Serpent: "Choose a creature type. Target player [slot 0] draws X cards and loses
+    /// X life, where X is the number of creatures they control of the chosen type." The caster
+    /// names the type (`Decision::LpVPactCreatureType`).
+    ChooseTypeTargetDrawsAndLosesPerCreature,
+    /// "Exile it": the card in `extra`, if it's still that card in a graveyard (its zone-change count
+    /// is the item's amount; Patron of the Vein).
+    ExileExtraFromGraveyard,
 }

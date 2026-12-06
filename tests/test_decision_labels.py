@@ -786,3 +786,9 @@ def test_skrelvs_color_choice_reads_as_hexproof_and_evasion(monkeypatch):
     dec = {"kind": "ProtectionColor", "source": [5, 9]}
     assert label(dec, "Mode", 2) == "Hexproof from black, unblockable by black"
     assert label({"kind": "ProtectionColor"}, "Mode", 2) == "Protection from black"
+
+
+def test_pact_of_the_serpent_names_the_type():
+    pact = {"kind": "LpVPactCreatureType", "options": ["Elf", "Vampire"]}  # Pact of the Serpent (lane V)
+    assert label(pact, "Mode", 1) == "Pact of the Serpent: choose Vampire"
+    assert label(pact, "Mode", 0) == "Pact of the Serpent: choose Elf"

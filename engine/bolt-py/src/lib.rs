@@ -630,6 +630,8 @@ impl Game {
                         e.set_item("card", one(*card))?;
                         e.set_item("options", options.clone())?;
                     }
+                    // Pact of the Serpent (lane V): the creature types it may name.
+                    D::LpVPactCreatureType { options, .. } => e.set_item("options", options.clone())?,
                     D::Surveil { cards } | D::Scry { cards, .. } if mine => {
                         e.set_item("cards", objs(cards))?
                     }

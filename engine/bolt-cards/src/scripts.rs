@@ -851,6 +851,11 @@ pub fn token_defs() -> Vec<CardDef> {
         black(token("Horror", "Horror", 1, 1, Keywords::NONE)),
         // 171, lane N: Screeching Scorchbeast's "2/2 black Zombie Mutant creature tokens".
         black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
+        // 188, lane V (its reserved block 188..195; position 172 until the merger renumbers):
+        // Bloodline Keeper's "2/2 black Vampire creature token with flying".
+        black(token("Vampire", "Vampire", 2, 2, Keywords::FLYING)),
+        // 189, lane V (position 173): Edgar Markov's "1/1 black Vampire creature token".
+        black(token("Vampire", "Vampire", 1, 1, Keywords::NONE)),
     ]
 }
 
@@ -1204,6 +1209,10 @@ pub struct Tokens {
     pub horror_black: usize,
     /// 171, lane N: Screeching Scorchbeast's 2/2 black Zombie Mutant.
     pub zombie_mutant: usize,
+    /// 188, lane V: Bloodline Keeper's 2/2 black Vampire with flying.
+    pub vampire_flying_black: usize,
+    /// 189, lane V: Edgar Markov's 1/1 black Vampire.
+    pub vampire_black: usize,
 }
 
 impl Tokens {
@@ -1381,6 +1390,9 @@ impl Tokens {
             elemental_5_3_green: base + 169,
             horror_black: base + 170,
             zombie_mutant: base + 171,
+            // Lane V's 188 and 189, at positions 172 and 173 on lp-v (the merger renumbers).
+            vampire_flying_black: base + 172,
+            vampire_black: base + 173,
         }
     }
 }
@@ -1813,6 +1825,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_g::script(name))
         .or_else(|| pg_lp_p::script(name))
         .or_else(|| pg_lp_n::script(name))
+        .or_else(|| pg_lp_v::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1896,6 +1909,9 @@ pub use pg_lp_p::PG_LP_P_SCRIPTED;
 // Lane N (Mac): Phenax mill (NL 65), lane N's half.
 mod pg_lp_n;
 pub use pg_lp_n::PG_LP_N_SCRIPTED;
+// Lane V (Mac): Edgar Markov's Vampires (NL 96).
+mod pg_lp_v;
+pub use pg_lp_v::PG_LP_V_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5608,6 +5624,7 @@ mod one_script_per_card {
             ("pg_lp_g", PG_LP_G_SCRIPTED),
             ("pg_lp_p", PG_LP_P_SCRIPTED),
             ("pg_lp_n", PG_LP_N_SCRIPTED),
+            ("pg_lp_v", PG_LP_V_SCRIPTED),
         ]
     }
 
