@@ -819,6 +819,19 @@ pub fn token_defs() -> Vec<CardDef> {
             t.zones.crews_as_power_plus = 2;
             t
         },
+        {
+            // 166, lane J: Assemble the Legion's "1/1 red and white Soldier creature token with
+            // haste".
+            let mut t = token("Soldier", "Soldier", 1, 1, Keywords::HASTE);
+            t.colors = [true, false, false, true, false];
+            t
+        },
+        {
+            // 167, lane J: Anim Pakal's "1/1 colorless Gnome artifact creature token".
+            let mut t = token("Gnome", "Gnome", 1, 1, Keywords::NONE);
+            t.types.artifact = true;
+            t
+        },
     ]
 }
 
@@ -1160,6 +1173,10 @@ pub struct Tokens {
     pub thrull: usize,
     /// 165, lane W: Defend the Rider's 1/1 colorless Pilot (crews as though its power were 2 greater).
     pub pilot: usize,
+    /// 166, lane J: Assemble the Legion's 1/1 red and white Soldier with haste.
+    pub soldier_rw_haste: usize,
+    /// 167, lane J: Anim Pakal's 1/1 colorless Gnome artifact creature.
+    pub gnome: usize,
 }
 
 impl Tokens {
@@ -1331,6 +1348,8 @@ impl Tokens {
             elemental_tapped_ping: base + 163,
             thrull: base + 164,
             pilot: base + 165,
+            soldier_rw_haste: base + 166,
+            gnome: base + 167,
         }
     }
 }
@@ -1758,6 +1777,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_w::script(name))
         .or_else(|| pg_lp_c::script(name))
         .or_else(|| pg_lp_d::script(name))
+        .or_else(|| pg_lp_j::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1826,6 +1846,9 @@ pub use pg_lp_c::PG_LP_C_SCRIPTED;
 // Lane D (Mac): Faerie Tribal (NL 103) and Prosper (NL 2346).
 mod pg_lp_d;
 pub use pg_lp_d::PG_LP_D_SCRIPTED;
+// Lane J (Mac): Jetmir, Nexus of Revels (NL 225).
+mod pg_lp_j;
+pub use pg_lp_j::PG_LP_J_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5533,6 +5556,7 @@ mod one_script_per_card {
             ("pg_lp_w", PG_LP_W_SCRIPTED),
             ("pg_lp_c", PG_LP_C_SCRIPTED),
             ("pg_lp_d", PG_LP_D_SCRIPTED),
+            ("pg_lp_j", PG_LP_J_SCRIPTED),
         ]
     }
 

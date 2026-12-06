@@ -489,6 +489,9 @@ pub struct Activated {
     /// "Exile a card from your graveyard" in the cost (Titans' Nest), the card named with
     /// `Action::ActivateWith`.
     pub exile_graveyard_card: bool,
+    /// Lane J, formidable: "Activate only if creatures you control have total power N or greater."
+    /// (Shaman of Forgotten Ways: 8; 0: no limit), see `Game::lpj_total_power`.
+    pub lpj_min_total_power: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -3019,6 +3022,9 @@ pub struct ZonesExt {
     /// `Action::CastWith` names one, `Decision::LpWSacrificeMoreCreatures` picks the rest; the spell's
     /// X records how many (its own cost has no {X}).
     pub sacrifice_any_number_for_copies: bool,
+    /// Lane J: "Your opponents can't cast spells during combat." (Marisi, Breaker of the Coil), in
+    /// `Game::cant_cast_now` through `Game::lpj_cant_cast_in_combat`.
+    pub lpj_opponents_cant_cast_during_combat: bool,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
