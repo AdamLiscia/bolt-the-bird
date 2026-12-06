@@ -907,6 +907,16 @@ pub fn token_defs() -> Vec<CardDef> {
             );
             t
         },
+        {
+            // 179, lane Q: Ajani Goldmane's "white Avatar creature token. It has \"This token's
+            // power and toughness are each equal to your life total.\"" (a 0/0 with the CDA).
+            let mut t = token("Avatar", "Avatar", 0, 0, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t.lp_q.pt_controller_life = true;
+            t
+        },
+        // 180, lane Q: Sekki, Seasons' Guide's "1/1 colorless Spirit creature tokens".
+        token("Spirit", "Spirit", 1, 1, Keywords::NONE),
     ]
 }
 
@@ -1275,6 +1285,10 @@ pub struct Tokens {
     /// 178, lane O: Rite of the Raging Storm's Lightning Rager (5/1 red Elemental, trample, haste,
     /// sacrificed at the beginning of the end step).
     pub lightning_rager: usize,
+    /// 179, lane Q: Ajani Goldmane's white Avatar, power and toughness equal to your life total.
+    pub avatar_life: usize,
+    /// 180, lane Q: Sekki, Seasons' Guide's 1/1 colorless Spirit.
+    pub spirit_colorless: usize,
 }
 
 impl Tokens {
@@ -1459,6 +1473,8 @@ impl Tokens {
             construct_6_12: base + 176,
             ogre_3: base + 177,
             lightning_rager: base + 178,
+            avatar_life: base + 179,
+            spirit_colorless: base + 180,
         }
     }
 }
@@ -1896,6 +1912,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_a::script(name))
         .or_else(|| pg_lp_o::script(name))
         .or_else(|| pg_lp_u::script(name))
+        .or_else(|| pg_lp_q::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1994,6 +2011,9 @@ pub use pg_lp_o::PG_LP_O_SCRIPTED;
 // Lane U (Mac): The Ur-Dragon (NL 100), Adam's Dragons.
 mod pg_lp_u;
 pub use pg_lp_u::PG_LP_U_SCRIPTED;
+// Lane Q (Mac): Counter Proliferation (Atraxa, NL 102).
+mod pg_lp_q;
+pub use pg_lp_q::PG_LP_Q_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5711,6 +5731,7 @@ mod one_script_per_card {
             ("pg_lp_a", PG_LP_A_SCRIPTED),
             ("pg_lp_o", PG_LP_O_SCRIPTED),
             ("pg_lp_u", PG_LP_U_SCRIPTED),
+            ("pg_lp_q", PG_LP_Q_SCRIPTED),
         ]
     }
 
