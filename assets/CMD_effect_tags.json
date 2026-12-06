@@ -6246,7 +6246,7 @@
 },
 {
 "name": "Blind Obedience",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6283,7 +6283,7 @@
 },
 {
 "name": "Blood Baron of Vizkopa",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6321,7 +6321,7 @@
 },
 {
 "name": "Bloodline Keeper // Lord of Lineage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6331,7 +6331,7 @@
 },
 {
 "name": "Bloodlord of Vaasgoth",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6879,7 +6879,7 @@
 },
 {
 "name": "Champion of Dusk",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -7178,7 +7178,7 @@
 },
 {
 "name": "Coat of Arms",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8220,7 +8220,7 @@
 },
 {
 "name": "Door of Destinies",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8462,7 +8462,7 @@
 },
 {
 "name": "Edgar Markov",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8598,7 +8598,7 @@
 },
 {
 "name": "Elenda, the Dusk Rose",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8856,9 +8856,8 @@
 },
 {
 "name": "Etchings of the Chosen",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "targets_yours"
 ]
 },
@@ -10255,7 +10254,7 @@
 },
 {
 "name": "Guul Draz Assassin",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10719,7 +10718,7 @@
 },
 {
 "name": "Immersturm Predator",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10800,10 +10799,8 @@
 },
 {
 "name": "Indulgent Aristocrat",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Inexorable Tide",
@@ -11583,12 +11580,12 @@
 },
 {
 "name": "Legion Lieutenant",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Legion's Landing // Adanto, the First Fort",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12025,10 +12022,8 @@
 },
 {
 "name": "Markov Blademaster",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Marwyn, the Nurturer",
@@ -12882,7 +12877,7 @@
 },
 {
 "name": "Nighthawk Scavenger",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13191,10 +13186,9 @@
 },
 {
 "name": "Olivia Voldaren",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
-"targets_yours"
+"damage"
 ]
 },
 {
@@ -13436,7 +13430,7 @@
 },
 {
 "name": "Pact of the Serpent",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -13524,7 +13518,7 @@
 },
 {
 "name": "Patron of the Vein",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "targets_opponents"
@@ -14186,7 +14180,7 @@
 },
 {
 "name": "Rally the Ranks",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14683,7 +14677,7 @@
 },
 {
 "name": "Sanctum Seeker",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15183,7 +15177,7 @@
 },
 {
 "name": "Shared Animosity",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15838,9 +15832,9 @@
 },
 {
 "name": "Stensia Masquerade",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"counterspell"
 ]
 },
 {
@@ -15940,7 +15934,7 @@
 },
 {
 "name": "Stromkirk Captain",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16804,7 +16798,7 @@
 },
 {
 "name": "Tithe Drinker",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17330,7 +17324,7 @@
 },
 {
 "name": "Vampire Nocturnus",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17665,7 +17659,7 @@
 },
 {
 "name": "Vona, Butcher of Magan",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -17901,7 +17895,7 @@
 },
 {
 "name": "Welcoming Vampire",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -24323,6 +24317,16 @@
 },
 {
 "name": "Zombie Mutant",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vampire",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vampire",
 "source": "script",
 "tags": []
 }
