@@ -689,6 +689,17 @@ impl Game {
                     }
                     D::PayWardDiscard { against } => e.set_item("card", one(*against))?,
                     D::EnterAsCopy { card } => e.set_item("card", one(*card))?,
+                    // Lane EC: K'rrik's {B} or Phyrexian pips paid with life; `options` the counts.
+                    D::LpEcPipsAsLife {
+                        card,
+                        phyrexian,
+                        options,
+                    } => {
+                        e.set_item("card", one(*card))?;
+                        e.set_item("phyrexian", *phyrexian)?;
+                        let counts: Vec<u32> = options.iter().map(|&k| k as u32).collect();
+                        e.set_item("options", counts)?;
+                    }
                     D::ChooseDelve { card, max, .. } => {
                         e.set_item("card", one(*card))?;
                         e.set_item("max", *max)?;

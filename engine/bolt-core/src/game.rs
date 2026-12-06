@@ -89,6 +89,9 @@ pub mod lp_q;
 pub mod lp_hs;
 // Lane LIFE (Font of Agonies, NL 99): paying life as one event, `Game::pay_life`: game/lp_life.rs.
 pub mod lp_life;
+// Lane EC (engine-wide): the player, not the engine, chooses mana or life for each K'rrik {B} and
+// Phyrexian pip, and Demon of Death's Gate's sacrifices: game/lp_ec.rs.
+pub mod lp_ec;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2195,6 +2198,16 @@ pub enum Decision {
     /// Pact of the Serpent (lane V, game/lp_v.rs): `Mode(i)` names `options[i]`; then `player`
     /// draws X cards and loses X life, X the creatures they control of that type.
     LpVPactCreatureType { player: PlayerId, options: Vec<String> },
+    /// Lane EC (game/lp_ec.rs), as `card`'s spell or ability cost is paid (CR 601.2f-h, 602.2b):
+    /// `Amount(k)` pays `k` of its mana symbols with 2 life each and the rest with mana. With
+    /// `phyrexian`, its Phyrexian pips (CR 107.4f); otherwise its {B}, with K'rrik, Son of
+    /// Yawgmoth's "For each {B} in a cost, you may pay 2 life rather than pay that mana."
+    /// `options`: the counts that can be paid (asked only with two or more).
+    LpEcPipsAsLife {
+        card: ObjId,
+        phyrexian: bool,
+        options: Vec<u8>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2970,6 +2983,8 @@ pub struct Game {
     pub s16: s16::S16State,
     /// Lane S's Light-Paws state (Surge of Salvation): game/lp_s.rs.
     pub lps: lp_s::LpSState,
+    /// Lane EC's state (cost choices made before a payment resumes): game/lp_ec.rs.
+    pub(crate) lp_ec: lp_ec::LpEcState,
     /// Lane T (poison): toxic granted until end of turn: (creature, its zcc, turn, N) (Skrelv,
     /// Defector Mite; `Game::toxic_of`).
     pub toxic_until_eot: Vec<(ObjId, u32, u32, u8)>,
@@ -3426,6 +3441,7 @@ impl Game {
             s13: s13::S13State::default(),
             s16: s16::S16State::default(),
             lps: lp_s::LpSState::default(),
+            lp_ec: lp_ec::LpEcState::default(),
             toxic_until_eot: Vec::new(),
             not_blocked_by_color_eot: Vec::new(),
             hexproof_color_pending: None,
@@ -12045,9 +12061,15 @@ impl Game {
             }
         }
         let cost = &after_chain;
-        // K'rrik: {B} that mana can't pay are paid with 2 life each.
+        // K'rrik: the {B} the player chose to pay with 2 life each (`Decision::LpEcPipsAsLife`,
+        // game/lp_ec.rs); else (nothing to choose) the {B} that mana can't pay.
         let mut with_life = *cost;
-        if !self.can_pay_mana(p, cost, exclude, spell) {
+        if let Some(k) = self.lpec_take_black_life(p, cost, exclude, spell) {
+            if k > 0 {
+                self.pay_life(p, 2 * k as i32);
+                with_life.colored[2] -= k;
+            }
+        } else if !self.can_pay_mana(p, cost, exclude, spell) {
             if let Some(k) = self.black_pips_as_life(p, cost, exclude, spell) {
                 self.pay_life(p, 2 * k as i32);
                 with_life.colored[2] -= k;
@@ -13815,6 +13837,11 @@ impl Game {
             item.x = self.def_of(v).cost.mana_value().min(255) as u8; // Kozilek: "with mana value X"
         }
         if self.is_mana_ability(id, n) {
+            if self.lpec_may_ask(p, id, n)
+                && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, 0, &item, true))
+            {
+                return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+            }
             self.pay_activation(p, id, n, victim, 0);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
@@ -13824,6 +13851,11 @@ impl Game {
         }
         self.passes = 0;
         if self.activated_of(id, n).ability.targets.is_empty() {
+            if self.lpec_may_ask(p, id, n)
+                && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, 0, &item, false))
+            {
+                return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+            }
             self.pay_activation(p, id, n, victim, 0);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
@@ -13853,6 +13885,11 @@ impl Game {
             ..Game::casting(id, p)
         };
         if self.is_mana_ability(id, n) {
+            if self.lpec_may_ask(p, id, n)
+                && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, x, &item, true))
+            {
+                return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+            }
             self.pay_activation(p, id, n, victim, x);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
@@ -13863,6 +13900,11 @@ impl Game {
         self.passes = 0;
         let a = &self.activated_of(id, n).ability;
         if a.targets.is_empty() || (a.targets_exactly_x && x == 0) {
+            if self.lpec_may_ask(p, id, n)
+                && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, x, &item, false))
+            {
+                return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+            }
             self.pay_activation(p, id, n, victim, x);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
@@ -13903,7 +13945,20 @@ impl Game {
         if self.players[p].life >= life + a.life {
             (c, life)
         } else {
-            (a.mana, 0)
+            // Fewer pips with life and the rest with mana (CR 107.4f: each pip is its own choice),
+            // where that is the only way to pay: the legality check's cheapest mix.
+            (1..pips)
+                .rev()
+                .map(|k| {
+                    (
+                        Game::lpec_without_phyrexian(&a.mana, &a.phyrexian, k),
+                        2 * k as i32,
+                    )
+                })
+                .find(|(c, l)| {
+                    self.players[p].life >= l + a.life && self.can_pay_for(p, c, exclude, PayFor::Ability(id))
+                })
+                .unwrap_or((a.mana, 0))
         }
     }
 
@@ -13916,15 +13971,21 @@ impl Game {
         self.activated_snapshots.push((id, n, a));
     }
 
-    fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
-        if !self.is_mana_ability(id, n) {
-            self.fire_you_activate(p, id);
-        }
-        let a = self.activated_of(id, n).clone();
-        if n >= self.def_of(id).activated.len() {
-            self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
-            self.activated_snapshots.push((id, n, a.clone()));
-        }
+    /// The mana an activation of ability `n` of `id` (`a`) costs, as `pay_activation` pays it:
+    /// (the cost, the object that can't also pay it, the source its mana is spent on, the life its
+    /// Phyrexian pips cost). `phy`: how many Phyrexian pips the player chose to pay with 2 life each
+    /// (CR 107.4f, game/lp_ec.rs); `None` keeps the engine's old rule (mana when the printed cost is
+    /// payable, else every pip with life).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn activation_bill(
+        &self,
+        p: PlayerId,
+        id: ObjId,
+        a: &Activated,
+        victim: Option<ObjId>,
+        x: u8,
+        phy: Option<u8>,
+    ) -> (ManaCost, Option<ObjId>, ObjId, i32) {
         let uses_self = a.tap || a.sacrifice_self;
         // A sacrificed token (a Treasure) can't also pay the mana.
         let exclude = if uses_self {
@@ -13937,8 +13998,6 @@ impl Game {
                     || a.sacrifice_artifact_or_creature
             })
         };
-        // Mana first: a creature can tap for mana and then be sacrificed for the same cost
-        // (CR 602.2b). The fuzzer found the reverse order failing.
         let mut cost = a.mana.with_x(x);
         if a.less_per_legendary_creature {
             cost.generic = cost.generic.saturating_sub(self.legendary_creatures(p));
@@ -13947,12 +14006,25 @@ impl Game {
             cost = a.mana;
             cost.generic = cost.generic.saturating_sub(x);
         }
-        let (cheaper, life) = self.phyrexian_activation_cost(p, &a, exclude, id);
-        if life > 0 && a.mana.x == 0 {
-            cost = cheaper; // Phyrexian pips paid with life
+        let mut life = 0;
+        match phy {
+            Some(k) if a.mana.x == 0 => {
+                cost = Game::lpec_without_phyrexian(&cost, &a.phyrexian, k);
+                life = 2 * k as i32;
+            }
+            Some(_) => {}
+            None => {
+                let (cheaper, l) = self.phyrexian_activation_cost(p, a, exclude, id);
+                if l > 0 && a.mana.x == 0 {
+                    cost = cheaper; // Phyrexian pips paid with life
+                    life = l;
+                }
+            }
         }
         // Zirda; creatures' abilities' discounts (an Equipment's or Aura's granted ability is the
-        // creature's); Chromatic Orrery.
+        // creature's); Chromatic Orrery. The same creature is the source the mana is spent on
+        // (Umbral Mantle's "{3}, {Q}": Castle Garenbrig's mana pays it, as `granted_activations`
+        // offers).
         let cost_source = match self.obj(id).attached_to {
             Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
             _ => id,
@@ -13961,6 +14033,30 @@ impl Game {
         // Lane F's equip costs (game/lp_f.rs), for the chosen target.
         let cost = self.lpf_equip_cost(p, id, &a, cost, self.lpf.equip_target);
         self.lpf_equip_paid(p, id, &a);
+        let cost = self.s13_ability_cost(p, cost_source, a, cost, true);
+        (cost, exclude, cost_source, life)
+    }
+
+    fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
+        if !self.is_mana_ability(id, n) {
+            self.fire_you_activate(p, id);
+        }
+        let a = self.activated_of(id, n).clone();
+        if n >= self.def_of(id).activated.len() {
+            self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
+            self.activated_snapshots.push((id, n, a.clone()));
+        }
+        // Mana first: a creature can tap for mana and then be sacrificed for the same cost
+        // (CR 602.2b). The fuzzer found the reverse order failing.
+        // Phyrexian pips: the number the player chose to pay with life (game/lp_ec.rs), if asked.
+        let phy = match self.lp_ec.phyrexian_life {
+            Some((s, k, life)) if s == id && k == n => {
+                self.lp_ec.phyrexian_life = None;
+                Some(life)
+            }
+            _ => None,
+        };
+        let (cost, exclude, source, life) = self.activation_bill(p, id, &a, victim, x, phy);
         // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
         // for the mana.
         if let Some(v) =
@@ -13968,17 +14064,12 @@ impl Game {
         {
             self.become_tapped(v);
         }
-        // An ability an Equipment or Aura grants is the creature's own (Umbral Mantle's "{3}, {Q}"):
-        // mana for creatures' abilities (Castle Garenbrig) pays it, as `granted_activations` offers.
-        let source = match self.obj(id).attached_to {
-            Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
-            _ => id,
-        };
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
+        self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the activation back
         }
-        if life > 0 && a.mana.x == 0 {
+        if life > 0 {
             self.pay_life(p, life);
         }
         if a.forage {
@@ -15914,6 +16005,11 @@ impl Game {
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
             }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.lpec_alt_asks(p, c) => {
+                // Demon of Death's Gate, Sephara, Gush: the player picks the creatures to sacrifice
+                // or tap and the lands to return first (game/lp_ec.rs).
+                self.lpec_alt_begin(p, c);
+            }
             (Pending::Priority(p), Action::CastAlternative(c)) => self.cast(
                 p,
                 c,
@@ -17078,7 +17174,27 @@ impl Game {
         }
     }
 
+    /// Terror of the Peaks: the life a spell's targets add to its cost ("cost an additional 3 life"
+    /// for each target its controller's opponent's Terror controls).
+    fn targeted_life_tax(&self, item: &StackItem) -> i32 {
+        let p = item.controller;
+        item.targets
+            .iter()
+            .filter_map(|t| match *t {
+                Chosen::Object(x, _)
+                    if self.obj(x).zone == Zone::Battlefield && self.obj(x).controller != p =>
+                {
+                    Some(self.def_of(x).targeted_life_tax)
+                }
+                _ => None,
+            })
+            .sum()
+    }
+
     fn finish_cast(&mut self, item: StackItem) {
+        if self.lpec_ask_spell_pips(&item) {
+            return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
+        }
         let (p, card) = (item.controller, item.source);
         let flashback_cast = item.flashback;
         let sorcery_now = p == self.active
@@ -17089,18 +17205,7 @@ impl Game {
             self.flash_casts.push((card, zcc));
         }
         // Terror of the Peaks: "cost an additional 3 life" for each of its controller's such targets.
-        let tax: i32 = item
-            .targets
-            .iter()
-            .filter_map(|t| match *t {
-                Chosen::Object(x, _)
-                    if self.obj(x).zone == Zone::Battlefield && self.obj(x).controller != p =>
-                {
-                    Some(self.def_of(x).targeted_life_tax)
-                }
-                _ => None,
-            })
-            .sum();
+        let tax = self.targeted_life_tax(&item);
         if tax > 0 {
             self.pay_life(p, tax);
         }
@@ -17134,11 +17239,13 @@ impl Game {
         // Sephara: tap the creatures for the alternative cost first, so none of them also taps
         // for its mana.
         if let Some(alt) = self.alt_ext_tapping(card, mode) {
-            for t in self.alt_ext_taps(p, &alt) {
+            let taps = self.alt_ext_taps(p, &alt);
+            for t in self.lpec_alt_list(p, card, 1, taps) {
                 self.become_tapped(t);
             }
         }
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
+        self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the cast back
         }
@@ -17177,9 +17284,11 @@ impl Game {
             self.escaped.retain(|e| e.0 != card);
             self.escaped.push((card, zcc));
         } else if let (true, Some(alt)) = (item.alt, self.def_of(card).mana_ext.alt_cost_ext) {
-            // Demon of Death's Gate: the life and sacrifices (the engine picks). Sephara's taps
-            // were paid before its mana.
-            let (sac, _) = self.alt_ext_creatures(p, &alt);
+            // Demon of Death's Gate: the life and the sacrifices the player picked
+            // (`ObjectsCost::LpEcAltSacrifice`, game/lp_ec.rs). Sephara's taps (also picked) were
+            // paid before its mana.
+            let all = self.alt_ext_creatures(p, &alt).0;
+            let sac = self.lpec_alt_list(p, card, 0, all);
             if alt.life > 0 {
                 self.pay_life(p, alt.life);
             }
@@ -17191,9 +17300,11 @@ impl Game {
                 self.sacrificed(v, p);
             }
             // Gush, Thwart: return the Islands (after the mana, so they could tap for it first).
-            for r in self.alt_ext_returns(p, &alt) {
+            let returns = self.alt_ext_returns(p, &alt);
+            for r in self.lpec_alt_list(p, card, 2, returns) {
                 self.move_to(r, Zone::Hand);
             }
+            self.lp_ec.alt_chosen = None; // used up (game/lp_ec.rs)
         } else if item.alt
             && self.def_of(card).alt_cost.is_none()
             && self.def_of(card).warp.is_none()
@@ -18051,6 +18162,21 @@ impl Game {
                     Some(&Chosen::Object(t, _)) => Some(t),
                     _ => None,
                 };
+                if self.lpec_may_ask(c.item.controller, c.item.source, n) {
+                    let mut r = lp_ec::AbilityResume::new(
+                        c.item.controller,
+                        c.item.source,
+                        n,
+                        victim,
+                        c.item.x,
+                        &c.item,
+                        false,
+                    );
+                    (r.then, r.checks) = (c.then, true);
+                    if self.lpec_ask_activation_pips(r) {
+                        return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+                    }
+                }
                 self.pay_activation(c.item.controller, c.item.source, n, victim, c.item.x);
                 self.lpf.equip_target = None;
                 if self.pay_failed.is_some() {
@@ -20813,6 +20939,7 @@ impl Game {
             Decision::LpVPactCreatureType { options, .. } => {
                 (0..options.len() as u8).map(Action::Mode).collect()
             }
+            Decision::LpEcPipsAsLife { options, .. } => options.iter().map(|&k| Action::Amount(k)).collect(),
         }
     }
 
@@ -20824,6 +20951,10 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if let (Decision::LpEcPipsAsLife { card, phyrexian, .. }, Action::Amount(k)) = (&d, a) {
+            let (card, phyrexian) = (*card, *phyrexian);
+            return self.lpec_pips_answered(card, phyrexian, k);
+        }
         if let Decision::AssignAsThoughUnblocked {
             card,
             rest,

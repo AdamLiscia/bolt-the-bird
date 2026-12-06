@@ -846,3 +846,10 @@ def test_pact_of_the_serpent_names_the_type():
     pact = {"kind": "LpVPactCreatureType", "options": ["Elf", "Vampire"]}  # Pact of the Serpent (lane V)
     assert label(pact, "Mode", 1) == "Pact of the Serpent: choose Vampire"
     assert label(pact, "Mode", 0) == "Pact of the Serpent: choose Elf"
+def test_lane_ec_pips_as_life_amounts():
+    krrik = {"kind": "LpEcPipsAsLife", "phyrexian": False, "options": [0, 1, 2]}
+    assert sv._decision_label(krrik, "Amount", 0, None) == "Pay every {B} pip with mana"
+    assert sv._decision_label(krrik, "Amount", 1, None) == "Pay 2 life for 1 {B} pip"
+    assert sv._decision_label(krrik, "Amount", 2, None) == "Pay 4 life for 2 {B} pips"
+    phy = {"kind": "LpEcPipsAsLife", "phyrexian": True, "options": [0, 1]}
+    assert sv._decision_label(phy, "Amount", 1, None) == "Pay 2 life for 1 Phyrexian pip"

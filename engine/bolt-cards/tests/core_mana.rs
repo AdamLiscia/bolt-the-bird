@@ -1539,9 +1539,13 @@ fn alternative_cost_returns_lands_tapped_ones_first() {
     let c = g.add_card(0, 25, Zone::Hand);
     let n = g.players[0].hand.len();
     act(&mut g, Action::CastAlternative(c));
+    // Lane EC: the player picks the two (here the tapped one and the first).
+    act(&mut g, Action::Pick(swamps[2]));
+    act(&mut g, Action::Pick(swamps[0]));
     settle(&mut g);
     assert_eq!(g.obj(c).zone, Zone::Graveyard);
     assert_eq!(g.obj(swamps[2]).zone, Zone::Hand, "the tapped one");
+    assert_eq!(g.obj(swamps[0]).zone, Zone::Hand, "picked");
     assert_eq!(g.permanents(0).count(), 1);
     assert_eq!(g.players[0].hand.len(), n - 1 + 2 + 2, "two Swamps and two cards");
 }

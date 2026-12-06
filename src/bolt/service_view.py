@@ -176,6 +176,12 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "ChooseKickCount":
             times = "once" if value == 1 else f"{value} times"
             return f"Kick {card} {times}" if card else f"Kick {times}"
+        if d == "LpEcPipsAsLife":  # lane EC: K'rrik's {B} or Phyrexian pips, mana or 2 life each
+            pip = "Phyrexian" if dec.get("phyrexian") else "{B}"
+            if value == 0:
+                return f"Pay every {pip} pip with mana" + (f" ({card})" if card else "")
+            word = "pip" if value == 1 else "pips"
+            return f"Pay {2 * value} life for {value} {pip} {word}" + (f" ({card})" if card else "")
         if d == "PayAnyAmountForTokens":
             return f"Pay {value} mana ({value} Squirrels)" if value else "Pay nothing"
         return None

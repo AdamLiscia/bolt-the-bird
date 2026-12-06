@@ -153,7 +153,15 @@ fn granted_toxic_adds_to_printed_toxic_and_ends_with_the_turn() {
     g.start_turn(5, 0);
     advance(&mut g, |g| g.step == Step::Main1);
     act(&mut g, Action::Activate(skrelv, 0));
-    resolve_all(&mut g, &[Action::Target(obj(contaminator)), Action::Mode(2)]);
+    // Lane EC: {W/P} paid with mana.
+    resolve_all(
+        &mut g,
+        &[
+            Action::Target(obj(contaminator)),
+            Action::Amount(0),
+            Action::Mode(2),
+        ],
+    );
     assert_eq!(g.toxic_of(contaminator), 2, "toxic 1 printed + toxic 1 granted");
     g.start_turn(7, 0);
     advance(&mut g, |g| g.step == Step::Main1);
@@ -501,7 +509,7 @@ fn skrelv_cant_block_and_grants_toxic_hexproof_and_evasion_from_a_color() {
         "another creature"
     );
     act(&mut g, Action::Target(obj(lions)));
-    resolve_all(&mut g, &[Action::Mode(2)]); // black
+    resolve_all(&mut g, &[Action::Amount(0), Action::Mode(2)]); // {W/P} with mana (lane EC); black
     assert_eq!(g.toxic_of(lions), 1);
     assert!(
         g.protection_grants.iter().all(|e| e.0 != lions),

@@ -678,7 +678,7 @@ fn polukranos_transforms_at_sorcery_speed() {
     assert_eq!(g.power(pk), 4);
     assert!(g.keywords(pk).has(Keywords::REACH));
     act(&mut g, Action::Activate(pk, 0));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: {W/P} paid with mana
     assert!(g.obj(pk).transformed);
     assert_eq!(g.def_of(pk).name, "Polukranos, Engine of Ruin");
     assert_eq!((g.power(pk), g.toughness(pk)), (6, 6));
