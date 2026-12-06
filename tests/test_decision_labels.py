@@ -160,6 +160,14 @@ def test_bruna_and_light_paws_attach_auras():
     march = {"kind": "ExileBlueCardsForCost"}  # March of Swirling Mist (lane C)
     assert sv._decision_label(march, "Pick", 0, "Opt") == "Exile for {2} less: Opt"
     assert sv._decision_label(march, "No", 0, None) == "Done exiling blue cards"
+    realms = {"kind": "LpGRealmsSearch"}  # Realms Uncharted (lane G)
+    assert sv._decision_label(realms, "Pick", 0, "Forest") == "Find (a different name): Forest"
+    assert sv._decision_label(realms, "No", 0, None) == "Done searching"
+    realms_bin = {"kind": "LpGRealmsOpponentChooses"}
+    assert sv._decision_label(realms_bin, "Pick", 0, "Forest") == "Put into their graveyard: Forest"
+    chasm = {"kind": "LpGPayLifeUpkeep", "life": 4}  # Glacial Chasm (lane G)
+    assert sv._decision_label(chasm, "Yes", 0, None) == "Pay the upkeep: 4 life"
+    assert sv._decision_label(chasm, "No", 0, None).startswith("Don't pay (sacrifice")
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}

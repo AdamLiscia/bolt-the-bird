@@ -819,6 +819,12 @@ pub fn token_defs() -> Vec<CardDef> {
             t.zones.crews_as_power_plus = 2;
             t
         },
+        {
+            // 166, lane G: Titania, Protector of Argoth's "5/3 green Elemental creature token".
+            let mut t = token("Elemental", "Elemental", 5, 3, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
     ]
 }
 
@@ -1160,6 +1166,8 @@ pub struct Tokens {
     pub thrull: usize,
     /// 165, lane W: Defend the Rider's 1/1 colorless Pilot (crews as though its power were 2 greater).
     pub pilot: usize,
+    /// 166, lane G: Titania, Protector of Argoth's 5/3 green Elemental.
+    pub elemental_5_3_green: usize,
 }
 
 impl Tokens {
@@ -1331,6 +1339,7 @@ impl Tokens {
             elemental_tapped_ping: base + 163,
             thrull: base + 164,
             pilot: base + 165,
+            elemental_5_3_green: base + 166,
         }
     }
 }
@@ -1757,6 +1766,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_b::script(name))
         .or_else(|| pg_lp_w::script(name))
         .or_else(|| pg_lp_c::script(name))
+        .or_else(|| pg_lp_g::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1822,6 +1832,9 @@ pub use pg_lp_w::PG_LP_W_SCRIPTED;
 // Lane C (Mac): Dakkon Blackblade (NL 475).
 mod pg_lp_c;
 pub use pg_lp_c::PG_LP_C_SCRIPTED;
+// Lane G (Mac): The Gitrog Monster (NL 305).
+mod pg_lp_g;
+pub use pg_lp_g::PG_LP_G_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5528,6 +5541,7 @@ mod one_script_per_card {
             ("pg_lp_b", PG_LP_B_SCRIPTED),
             ("pg_lp_w", PG_LP_W_SCRIPTED),
             ("pg_lp_c", PG_LP_C_SCRIPTED),
+            ("pg_lp_g", PG_LP_G_SCRIPTED),
         ]
     }
 

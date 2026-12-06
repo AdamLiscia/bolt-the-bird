@@ -3837,6 +3837,8 @@ pub enum Effect {
     /// Lane C's effects (Dakkon Blackblade, NL 475: Delay, Ranger-Captain of Eos, Sevinne's
     /// Reclamation): game/lp_c.rs.
     LaneLpC(LpCEffect),
+    /// Lane G's effects (The Gitrog Monster, NL 305): game/lp_g.rs.
+    LaneLpG(LpGEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4162,6 +4164,9 @@ pub enum StaticCondition {
     /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
     /// opponent; Skrelv's Hive: 3).
     OpponentPoisonAtLeast(u8),
+    /// Lane G: there are at least this many land cards in its controller's graveyard (Elvish
+    /// Reclaimer: three).
+    LpGLandCardsInGraveyardAtLeast(u8),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5244,6 +5249,10 @@ pub enum When {
     /// (Eternal Scourge): fired on the permanent as the opponent's spell or ability targets it, once
     /// per spell or ability (`Game::lpw_targeted_by_opponent`, game/lp_w.rs).
     LpWBecomesTargetOfOpponent,
+    /// Lane G: "Whenever a land you control is put into a graveyard from the battlefield" (Titania,
+    /// Protector of Argoth), fired for the land's last controller in `Game::zone_triggers_once`, once
+    /// per land.
+    LpGLandYouControlToGraveyardFromBattlefield,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5678,4 +5687,33 @@ pub enum LpBEffect {
     /// Put +1/+1 counters equal to the triggering spell's mana value (the trigger's `extra`) on the
     /// creature in `slot`, if one was chosen (Dusty Parlor).
     CountersSlotSpellManaValue(u8),
+}
+
+/// Lane G's effects ([`Effect::LaneLpG`]), resolved in game/lp_g.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpGEffect {
+    /// "Destroy each nonland permanent with mana value 2 or less. Add {B} or {G} for each permanent
+    /// destroyed this way." (Culling Ritual): each mana is one that can be either color.
+    CullingRitual,
+    /// Cumulative upkeep—Pay `n` life (Glacial Chasm: 2): an age counter, then pay `n` life for each
+    /// or sacrifice the source, as `Decision::LpGPayLifeUpkeep` (paying only with that much life,
+    /// CR 119.4).
+    CumulativeUpkeepPayLife(i32),
+    /// Nissa, Resurgent Animist's landfall after its mana: "Then if this is the second time this
+    /// ability has resolved this turn, reveal cards from the top of your library until you reveal an
+    /// Elf or Elemental card. Put that card into your hand and the rest on the bottom of your library
+    /// in a random order." (counted on the source as `DrawIfSecondResolutionThisTurn` does)
+    NissaSecondResolutionReveal,
+    /// "Search your library for up to four land cards with different names and reveal them. An
+    /// opponent chooses two of those cards. Put the chosen cards into your graveyard and the rest
+    /// into your hand. Then shuffle." (Realms Uncharted), as `Decision::LpGRealmsSearch` then
+    /// `Decision::LpGRealmsOpponentChooses`.
+    RealmsUncharted,
+    /// "Add one mana of any type the sacrificed land could produce." (Squandered Resources, with
+    /// `Activated::victim_in_extra`): one mana that can be any type the land in `extra` could
+    /// produce (CR 106.7), read from the card in the graveyard.
+    AddManaSacrificedLandCouldProduce,
+    /// "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\"" (Rain of Filth),
+    /// `LpGState::rain_of_filth`, granted in `Game::borrowed_activated`.
+    LandsGainSacrificeForBlackThisTurn,
 }

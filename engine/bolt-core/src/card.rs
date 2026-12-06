@@ -3012,6 +3012,15 @@ pub struct ZonesExt {
     /// `Action::CastWith` names one, `Decision::LpWSacrificeMoreCreatures` picks the rest; the spell's
     /// X records how many (its own cost has no {X}).
     pub sacrifice_any_number_for_copies: bool,
+    /// Lane G: dredge N on the card itself (CR 702.52; Life from the Loam: 3), offered in a graveyard
+    /// by `Game::dredge_options` with The Necrobloom's.
+    pub lpg_dredge: u8,
+    /// Lane G: "Creatures you control can't attack." (Glacial Chasm; with an empty static, read in
+    /// `Game::attack_candidates` through `Game::lpg_creatures_cant_attack`, game/lp_g.rs)
+    pub lpg_your_creatures_cant_attack: bool,
+    /// Lane G: "Prevent all damage that would be dealt to you." (Glacial Chasm; with an empty
+    /// static, read in `deal_damage` through `Game::lpg_damage_to_you_prevented`, game/lp_g.rs)
+    pub lpg_prevent_damage_to_you: bool,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

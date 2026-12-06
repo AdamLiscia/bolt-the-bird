@@ -48,6 +48,9 @@ pub mod lp_w;
 // Lane C (Dakkon Blackblade, NL 475): Delay, Ranger-Captain of Eos, Sevinne's Reclamation, Back to
 // Basics, Cursed Totem, Dress Down, Notion Thief: game/lp_c.rs.
 pub mod lp_c;
+// Lane G (The Gitrog Monster, NL 305): Culling Ritual, Glacial Chasm, Life from the Loam's dredge,
+// Nissa, Rain of Filth, Realms Uncharted, Squandered Resources, Titania's land trigger: game/lp_g.rs.
+pub mod lp_g;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
@@ -2068,6 +2071,19 @@ pub enum Decision {
         mode: CastMode,
         chosen: Vec<ObjId>,
     },
+    /// Glacial Chasm's cumulative upkeep (lane G, game/lp_g.rs): `Yes` pays `life` life (offered only
+    /// with at least that much, CR 119.4), `No` sacrifices `source`.
+    LpGPayLifeUpkeep { life: i32, source: ObjId },
+    /// Realms Uncharted (lane G): `Pick` a land card in your library whose name differs from each
+    /// `found` one, or `No` to stop searching (at most four).
+    LpGRealmsSearch { found: Vec<ObjId> },
+    /// Realms Uncharted (lane G): the caster's opponent `Pick`s one of `found` (two in all; `chosen`
+    /// so far). The chosen go to the caster's graveyard, the rest to their hand.
+    LpGRealmsOpponentChooses {
+        caster: PlayerId,
+        found: Vec<ObjId>,
+        chosen: Vec<ObjId>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2866,6 +2882,8 @@ pub struct Game {
     pub lpb: lp_b::LpBState,
     /// Lane C (Dakkon Blackblade): Ranger-Captain of Eos's lock, Notion Thief's draws: game/lp_c.rs.
     pub lp_c: lp_c::LpCState,
+    /// Lane G (The Gitrog Monster): Rain of Filth's granted ability: game/lp_g.rs.
+    pub lpg: lp_g::LpGState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3279,6 +3297,7 @@ impl Game {
             lp_e: lp_e::LpEState::default(),
             lpb: lp_b::LpBState::default(),
             lp_c: lp_c::LpCState::default(),
+            lpg: lp_g::LpGState::default(),
         }
     }
 
@@ -4042,6 +4061,7 @@ impl Game {
             .into_iter()
             .flat_map(move |c| self.def_of(c).activated.iter())
             .chain(unique)
+            .chain(self.lpg_granted_activated(id)) // Rain of Filth (game/lp_g.rs)
     }
 
     /// Activated abilities its own card lends a copy that keeps them (`Activated::copy_only`).
@@ -4509,6 +4529,9 @@ impl Game {
                             Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
                             Some(StaticCondition::OpponentPoisonAtLeast(n)) => {
                                 self.players[opponent(so.controller)].poison >= n as i32
+                            }
+                            Some(StaticCondition::LpGLandCardsInGraveyardAtLeast(n)) => {
+                                self.lpg_land_cards_in_graveyard(so.controller) >= n as usize
                             }
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
@@ -8125,6 +8148,14 @@ impl Game {
                 }
             }
         }
+        if dies && self.types_of(id).land {
+            // Titania, Protector of Argoth (game/lp_g.rs): one trigger per land.
+            self.fire(
+                last_controller,
+                When::LpGLandYouControlToGraveyardFromBattlefield,
+                None,
+            );
+        }
         if dies && (artifact || self.types_of(id).creature) {
             self.fire(
                 last_controller,
@@ -10850,7 +10881,7 @@ impl Game {
                 }
                 let buyback = def.buyback_sacrifice.is_some_and(|(sub, n)| {
                     self.permanents(p)
-                        .filter(|&x| self.has_subtype(x, sub) && !self.cant_be_sacrificed(x))
+                        .filter(|&x| self.lpg_buyback_victim(x, sub) && !self.cant_be_sacrificed(x))
                         .count()
                         >= n as usize
                 });
@@ -12774,6 +12805,8 @@ impl Game {
                 | Effect::LaneS15(crate::effect::S15Effect::AddPerOtherCreature(_))
                 // Lane S: Titans' Nest.
                 | Effect::LaneS16(crate::effect::S16Effect::AddColorlessForColoredSpells)
+                // Lane G: Squandered Resources.
+                | Effect::LaneLpG(crate::effect::LpGEffect::AddManaSacrificedLandCouldProduce)
         )
     }
 
@@ -14449,6 +14482,7 @@ impl Game {
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
+                && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, opponent(p))
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
@@ -16683,7 +16717,7 @@ impl Game {
         if let (true, Some((sub, n))) = (item.kicked, self.def_of(card).buyback_sacrifice) {
             let mut victims: Vec<ObjId> = self
                 .permanents(p)
-                .filter(|&x| self.has_subtype(x, sub) && !self.cant_be_sacrificed(x))
+                .filter(|&x| self.lpg_buyback_victim(x, sub) && !self.cant_be_sacrificed(x))
                 .collect();
             victims.sort_by_key(|&x| !self.obj(x).tapped);
             for v in victims.into_iter().take(n as usize) {
@@ -18516,6 +18550,14 @@ impl Game {
     /// number, offered only when `p`'s library has at least that many cards (The Necrobloom: land
     /// cards, dredge 2).
     fn dredge_options(&self, p: PlayerId) -> Vec<(ObjId, u8)> {
+        // Dredge on the card itself (lane G: Life from the Loam), with The Necrobloom's.
+        let mut v = self.necrobloom_dredge_options(p);
+        v.extend(self.lpg_own_dredge_options(p));
+        v
+    }
+
+    /// The Necrobloom's dredge options (`dredge_options` before lane G).
+    fn necrobloom_dredge_options(&self, p: PlayerId) -> Vec<(ObjId, u8)> {
         let Some(n) = self
             .permanents(p)
             .filter(|&x| !self.lost_abilities(x))
@@ -20267,6 +20309,9 @@ impl Game {
             Decision::ExileBlueCardsForCost { card, mode, chosen } => {
                 self.lpc_exile_blue_answers(p, *card, *mode, chosen)
             }
+            d @ (Decision::LpGPayLifeUpkeep { .. }
+            | Decision::LpGRealmsSearch { .. }
+            | Decision::LpGRealmsOpponentChooses { .. }) => self.lpg_answers(p, d),
         }
     }
 
@@ -23024,6 +23069,12 @@ impl Game {
                 | Decision::LpHRescuerPick { .. }),
                 a,
             ) => self.lph_decide(p, d, a),
+            (
+                d @ (Decision::LpGPayLifeUpkeep { .. }
+                | Decision::LpGRealmsSearch { .. }
+                | Decision::LpGRealmsOpponentChooses { .. }),
+                a,
+            ) => self.lpg_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32060,6 +32111,7 @@ impl Game {
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
             Effect::LaneLpC(e) => self.lpc_effect(item, legal, e),
+            Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -36567,6 +36619,9 @@ impl Game {
             if let Target::Player(p) = target {
                 if self.damage_to_player_prevented_turn[p] == Some(self.turn) {
                     return; // Riot Control
+                }
+                if amount > 0 && self.lpg_damage_to_you_prevented(p) {
+                    return; // Glacial Chasm (game/lp_g.rs)
                 }
             }
         }
