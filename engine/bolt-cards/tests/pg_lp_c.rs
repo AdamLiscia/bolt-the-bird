@@ -513,3 +513,97 @@ fn spellseeker_finds_an_instant_or_sorcery_with_mana_value_two_or_less() {
     resolve_all(&mut g, &[Action::Pick(whisper)]);
     assert_eq!(g.obj(whisper).zone, Zone::Hand);
 }
+
+// ---- March of Swirling Mist ----
+
+fn phased_out(g: &Game, x: ObjId) -> bool {
+    g.phased_out.iter().any(|e| e.0 == x)
+}
+
+/// Targets `targets` for the spell being cast, then stops choosing (the "up to" slots).
+fn target_then_stop(g: &mut Game, targets: &[ObjId]) {
+    for &t in targets {
+        act(g, Action::Target(obj(t)));
+    }
+    if matches!(g.pending, Pending::ChooseTarget(_)) && g.legal_actions().contains(&Action::No) {
+        act(g, Action::No);
+    }
+}
+
+fn tapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
+        .count()
+}
+
+#[test]
+fn march_of_swirling_mist_phases_out_up_to_x_creatures_until_their_untap_step() {
+    let mut g = table();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let c = put(&mut g, 1, "Grizzly Bears");
+    let march = hand(&mut g, 0, "March of Swirling Mist");
+    act(&mut g, Action::CastX(march, 2));
+    act(&mut g, Action::Target(obj(a)));
+    act(&mut g, Action::Target(obj(b)));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(c))),
+        "no more than X targets"
+    );
+    target_then_stop(&mut g, &[]);
+    resolve_all(&mut g, &[]);
+    assert_eq!(tapped_lands(&g, 0), 3, "X + U with X = 2, no blue cards to exile");
+    assert!(phased_out(&g, a) && phased_out(&g, b));
+    assert!(!phased_out(&g, c));
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
+    assert!(
+        !phased_out(&g, a) && !phased_out(&g, b),
+        "phased in at their controller's untap step"
+    );
+    assert_eq!(g.obj(a).zone, Zone::Battlefield);
+}
+
+#[test]
+fn march_of_swirling_mist_exiles_blue_cards_for_two_less_each() {
+    let mut g = table();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let opt1 = hand(&mut g, 0, "Opt");
+    let opt2 = hand(&mut g, 0, "Opt");
+    let bolt = hand(&mut g, 0, "Lightning Bolt"); // red: not offered
+    let march = hand(&mut g, 0, "March of Swirling Mist");
+    // 25 lands: X up to 24 from mana alone, 28 with both Opts exiled.
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastX(march, 28)));
+    assert!(!legal.contains(&Action::CastX(march, 29)));
+    act(&mut g, Action::CastX(march, 4));
+    assert!(matches!(
+        decision(&g),
+        Decision::ExileBlueCardsForCost { card, .. } if card == march
+    ));
+    assert_eq!(picks(&g), sorted(vec![opt1, opt2]), "blue cards only");
+    assert!(g.legal_actions().contains(&Action::No), "exiling is optional");
+    act(&mut g, Action::Pick(opt1));
+    assert_eq!(picks(&g), vec![opt2]);
+    act(&mut g, Action::Pick(opt2));
+    target_then_stop(&mut g, &[a, b]);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(opt1).zone, Zone::Exile);
+    assert_eq!(g.obj(opt2).zone, Zone::Exile);
+    assert_eq!(g.obj(bolt).zone, Zone::Hand);
+    assert_eq!(tapped_lands(&g, 0), 1, "4 + U less 4: only U paid");
+    assert!(phased_out(&g, a) && phased_out(&g, b));
+}
+
+#[test]
+fn march_of_swirling_mist_needs_the_blue_cards_it_is_priced_with() {
+    // X beyond the mana: stopping early isn't offered while the rest can't be paid.
+    let mut g = table();
+    let opt1 = hand(&mut g, 0, "Opt");
+    hand(&mut g, 0, "Opt");
+    let march = hand(&mut g, 0, "March of Swirling Mist");
+    act(&mut g, Action::CastX(march, 26));
+    assert!(!g.legal_actions().contains(&Action::No), "26 + U with 25 lands");
+    act(&mut g, Action::Pick(opt1));
+    assert!(g.legal_actions().contains(&Action::No), "24 + U now");
+}

@@ -13,6 +13,10 @@
 //!   included.
 //! - Dress Down (`ManaExt::creatures_lose_all_abilities`): in `lost_abilities`, for creatures.
 //! - Notion Thief (`ManaExt::steals_opponents_extra_draws`): a draw replacement in `draw_now`.
+//! - March of Swirling Mist (`ManaExt::exile_blue_cards_for_two_less`): as it's cast, the caster
+//!   picks blue cards from their hand one at a time (`Decision::ExileBlueCardsForCost`), {2} less
+//!   each; they're exiled as the cast finishes (where delve's cards are). Its X choices count every
+//!   blue card it could exile.
 //!
 //! The static cards carry an empty static so they're among `Game::static_sources`, which keeps the
 //! checks cheap (as Kormus Bell).
@@ -30,6 +34,9 @@ pub struct LpCState {
     pub thief_chain: Vec<PlayerId>,
     /// The turn whose draw step's first draw has been made (Notion Thief's exception).
     pub draw_step_first_turn: u32,
+    /// March of Swirling Mist: (the spell being cast, the blue cards from its caster's hand to
+    /// exile as its additional cost), until the cast finishes.
+    pub exiled_blue: Vec<(ObjId, Vec<ObjId>)>,
 }
 
 impl Game {
@@ -145,5 +152,106 @@ impl Game {
         self.draw_now(q);
         self.lp_c.thief_chain.pop();
         true
+    }
+
+    /// March of Swirling Mist: the blue cards in `p`'s hand other than `card`.
+    fn lpc_blue_in_hand(&self, p: PlayerId, card: ObjId) -> Vec<ObjId> {
+        self.players[p]
+            .hand
+            .iter()
+            .copied()
+            .filter(|&x| x != card && self.colors_of(x)[1])
+            .collect()
+    }
+
+    /// The most generic mana exiling blue cards could pay for `card` (two per blue card in hand):
+    /// for pricing its cast choices.
+    pub(super) fn lpc_blue_discount_available(&self, p: PlayerId, card: ObjId) -> u8 {
+        if !self.def_of(card).mana_ext.exile_blue_cards_for_two_less || self.obj(card).zone != Zone::Hand {
+            return 0;
+        }
+        (self.lpc_blue_in_hand(p, card).len() * 2).min(255) as u8
+    }
+
+    /// The generic mana the blue cards chosen for `card`'s cast pay.
+    pub(super) fn lpc_exiled_blue_discount(&self, card: ObjId) -> u8 {
+        self.lp_c
+            .exiled_blue
+            .iter()
+            .find(|e| e.0 == card)
+            .map_or(0, |e| (e.1.len() * 2).min(255) as u8)
+    }
+
+    /// As `card` is cast: offer to exile blue cards when it has the cost and some generic mana to
+    /// pay (returns true: asked).
+    pub(super) fn lpc_offer_exile_blue(&mut self, p: PlayerId, card: ObjId, mode: CastMode) -> bool {
+        if self.lpc_blue_discount_available(p, card) == 0 {
+            return false;
+        }
+        self.lp_c.exiled_blue.retain(|e| e.0 != card);
+        let chosen = Vec::new();
+        if self.lpc_exile_blue_answers(p, card, mode, &chosen) == [Action::No] {
+            return false;
+        }
+        self.ask(p, Decision::ExileBlueCardsForCost { card, mode, chosen });
+        true
+    }
+
+    /// The answers to `Decision::ExileBlueCardsForCost`: another blue card while it still saves
+    /// generic mana, and stopping once the rest can be paid.
+    pub(super) fn lpc_exile_blue_answers(
+        &self,
+        p: PlayerId,
+        card: ObjId,
+        mode: CastMode,
+        chosen: &[ObjId],
+    ) -> Vec<Action> {
+        let mut cost = self.spell_cost(p, card, mode, &[]);
+        cost.generic = cost.generic.saturating_sub((chosen.len() * 2).min(255) as u8);
+        let mut v: Vec<Action> = Vec::new();
+        if cost.generic > 0 {
+            v.extend(
+                self.lpc_blue_in_hand(p, card)
+                    .into_iter()
+                    .filter(|x| !chosen.contains(x))
+                    .map(Action::Pick),
+            );
+        }
+        if v.is_empty() || self.can_pay_for(p, &cost, None, pay_for_spell(card, mode.mode)) {
+            v.push(Action::No);
+        }
+        v
+    }
+
+    pub(super) fn lpc_exile_blue_answered(
+        &mut self,
+        p: PlayerId,
+        card: ObjId,
+        mode: CastMode,
+        mut chosen: Vec<ObjId>,
+        a: Action,
+    ) {
+        if let Action::Pick(x) = a {
+            chosen.push(x);
+            if self.lpc_exile_blue_answers(p, card, mode, &chosen) != [Action::No] {
+                self.ask(p, Decision::ExileBlueCardsForCost { card, mode, chosen });
+                return;
+            }
+        }
+        self.lp_c.exiled_blue.push((card, chosen));
+        self.cast_now(p, card, mode);
+    }
+
+    /// The cast of `card` finished: exile the blue cards chosen for it.
+    pub(super) fn lpc_exile_chosen_blue(&mut self, card: ObjId) {
+        let Some(i) = self.lp_c.exiled_blue.iter().position(|e| e.0 == card) else {
+            return;
+        };
+        let (_, cards) = self.lp_c.exiled_blue.remove(i);
+        for x in cards {
+            if self.obj(x).zone == Zone::Hand {
+                self.move_to(x, Zone::Exile);
+            }
+        }
     }
 }

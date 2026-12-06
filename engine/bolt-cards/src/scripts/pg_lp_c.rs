@@ -71,6 +71,21 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EndStep { your_turn_only: false }, vec![], vec![Effect::SacrificeSource]);
             },
         ),
+        "March of Swirling Mist" => s(
+            &[
+                "As an additional cost to cast this spell, you may exile any number of blue cards from your hand. This spell costs {2} less to cast for each card exiled this way.",
+                "Up to X target creatures phase out.",
+            ],
+            |d, _| {
+                d.mana_ext.exile_blue_cards_for_two_less = true;
+                // "Up to X": the slots past X aren't legal (as Kozilek's Command's).
+                const UP_TO: u8 = 10;
+                let creature = Filter { up_to_x: true, ..CREATURE };
+                let effects = (0..UP_TO).map(Effect::PhaseOutSlot).collect();
+                spell(d, vec![creature; UP_TO as usize], effects);
+                d.spell.as_mut().expect("just set").min_targets = Some(0);
+            },
+        ),
         "Notion Thief" => s(
             &["If an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card."],
             |d, _| d.mana_ext.steals_opponents_extra_draws = true,
@@ -132,6 +147,7 @@ pub const PG_LP_C_SCRIPTED: &[&str] = &[
     "Cursed Totem",
     "Delay",
     "Dress Down",
+    "March of Swirling Mist",
     "Notion Thief",
     "Ranger-Captain of Eos",
     "Sevinne's Reclamation",

@@ -2027,6 +2027,14 @@ pub enum Decision {
         wild: u8,
         free: u8,
     },
+    /// March of Swirling Mist (lane C, game/lp_c.rs), as `card` is cast with `mode`: `Pick` a blue
+    /// card in your hand to exile as an additional cost ({2} less each; `chosen` so far), or `No`
+    /// to stop and pay the rest.
+    ExileBlueCardsForCost {
+        card: ObjId,
+        mode: CastMode,
+        chosen: Vec<ObjId>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -10365,7 +10373,9 @@ impl Game {
         if def.cost.x > 0 && !from_graveyard && def.modes.is_empty() {
             // One mode per affordable X (capped by the mana available, convoke's creatures included).
             let convoke = self.convoke_sources(p, None, PayFor::Spell(c)).len();
-            let max = (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke).min(30) as u8;
+            let blue = self.lpc_blue_discount_available(p, c) as usize; // March of Swirling Mist
+            let max =
+                (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue).min(30) as u8;
             return (0..=max)
                 .map(|x| {
                     (
@@ -11176,6 +11186,8 @@ impl Game {
             }
         }
         cost.generic = cost.generic.saturating_sub(self.obj(c).delve);
+        // March of Swirling Mist: {2} less for each blue card exiled.
+        cost.generic = cost.generic.saturating_sub(self.lpc_exiled_blue_discount(c));
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();
@@ -11446,6 +11458,9 @@ impl Game {
         }
         let mut cost = self.spell_cost(p, c, mode, &[]);
         cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
+        cost.generic = cost
+            .generic
+            .saturating_sub(self.lpc_blue_discount_available(p, c));
         let exclude = self.harmonize_creature(c, mode);
         let target_priced = matches!(
             self.def_of(c).reduction,
@@ -16185,6 +16200,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.lpc_offer_exile_blue(p, card, mode) {
+            return; // March of Swirling Mist (game/lp_c.rs)
+        }
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {
             let generic = self.spell_cost(p, card, mode, &[]).generic;
@@ -16668,6 +16686,8 @@ impl Game {
         if delved > 0 {
             self.exile_for_delve(p, card, delved);
         }
+        // March of Swirling Mist (game/lp_c.rs): the blue cards exiled as its additional cost.
+        self.lpc_exile_chosen_blue(card);
         // Feed the Cycle: foraged by exiling the named graveyard card and two more.
         let foraged = matches!(self.def_of(card).extra_cost, Some(ExtraCost::ForageOrPay(_)))
             && !item.flashback
@@ -20121,6 +20141,9 @@ impl Game {
                 v
             }
             Decision::WildOrFreeVote { .. } => vec![Action::Yes, Action::No],
+            Decision::ExileBlueCardsForCost { card, mode, chosen } => {
+                self.lpc_exile_blue_answers(p, *card, *mode, chosen)
+            }
         }
     }
 
@@ -20246,6 +20269,10 @@ impl Game {
                 self.give_priority(self.active);
             }
             return;
+        }
+        if let Decision::ExileBlueCardsForCost { card, mode, chosen } = &d {
+            let (card, mode, chosen) = (*card, *mode, chosen.clone());
+            return self.lpc_exile_blue_answered(p, card, mode, chosen, a);
         }
         if let (Decision::ChooseDelve { card, mode, .. }, Action::Amount(n)) = (&d, a) {
             let (card, mode) = (*card, *mode);

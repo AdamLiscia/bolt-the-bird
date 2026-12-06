@@ -1749,6 +1749,10 @@ pub struct ManaExt {
     /// draw steps, instead that player skips that draw and you draw a card." (Notion Thief,
     /// game/lp_c.rs)
     pub steals_opponents_extra_draws: bool,
+    /// Lane C: "As an additional cost to cast this spell, you may exile any number of blue cards
+    /// from your hand. This spell costs {2} less to cast for each card exiled this way." (March of
+    /// Swirling Mist; `Decision::ExileBlueCardsForCost`, game/lp_c.rs)
+    pub exile_blue_cards_for_two_less: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
