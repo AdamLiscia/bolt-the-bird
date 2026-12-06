@@ -42,6 +42,9 @@ pub mod lp_k;
 // Lane J (Jetmir, NL 225): go-wide tokens, Marisi's goad and combat lock, Jetmir's thresholds:
 // game/lp_j.rs.
 pub mod lp_j;
+// Lane P (Phenax mill, NL 65): Breach the Multiverse, Body Double, Lazav, Duskmantle Guildmage's
+// drain, Captain N'ghathrod, Diluvian Primordial's free cast: game/lp_p.rs.
+pub mod lp_p;
 // Lane H (Polukranos, Hail Hydra, NL 130): its hydras, Cleansing Meditation, Ecological
 // Appreciation, Oblivion Ring, Moorland Rescuer: game/lp_h.rs.
 pub mod lp_h;
@@ -2103,6 +2106,17 @@ pub enum Decision {
         found: Vec<ObjId>,
         chosen: Vec<ObjId>,
     },
+    /// Breach the Multiverse and Extract from Darkness (lane P, game/lp_p.rs): `Pick` a card in
+    /// `from`'s graveyard (`None`: any graveyard) to put onto the battlefield under your control: a
+    /// creature card, or with `breach` a creature or planeswalker card. Then `next`'s graveyard is
+    /// chosen from, if any; then the `chosen` cards enter together (and with `breach`, each creature
+    /// you control becomes a Phyrexian).
+    LpPGraveyardPick {
+        from: Option<PlayerId>,
+        next: Option<PlayerId>,
+        chosen: Vec<ObjId>,
+        breach: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2907,6 +2921,9 @@ pub struct Game {
     pub lpr: lp_r::LpRState,
     /// Lane G (The Gitrog Monster): Rain of Filth's granted ability: game/lp_g.rs.
     pub lpg: lp_g::LpGState,
+    /// Lane P (Phenax mill): Duskmantle Guildmage's drains this turn, Diluvian Primordial's free
+    /// casts, own-trigger numbering: game/lp_p.rs.
+    pub lpp: lp_p::LpPState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3323,6 +3340,7 @@ impl Game {
             lp_d: lp_d::LpDState::default(),
             lpr: lp_r::LpRState::default(),
             lpg: lp_g::LpGState::default(),
+            lpp: lp_p::LpPState::default(),
         }
     }
 
@@ -4697,6 +4715,10 @@ impl Game {
                             }
                             Some(Scale::PerAuraOrEquipmentAttachedToIt) => {
                                 Some(self.lpt_auras_and_equipment_on_host_of(src))
+                            }
+                            // Bonehoard, Cruel Somnophage (lane P, game/lp_p.rs)
+                            Some(Scale::PerCreatureCardInAllGraveyards) => {
+                                Some(self.lpp_creature_cards_in_graveyards())
                             }
                             _ => None,
                         };
@@ -7708,6 +7730,7 @@ impl Game {
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             let owner = self.obj(id).owner;
             self.fire(opponent(owner), When::CardToOpponentsGraveyard, None);
+            self.lpp_card_to_graveyard(id); // Duskmantle Guildmage's drain, Lazav (lane P)
             if from != Zone::Battlefield && self.def_of(id).types.creature {
                 self.fire(0, When::CreatureCardToGraveyardNotFromBattlefield, None);
                 self.fire(1, When::CreatureCardToGraveyardNotFromBattlefield, None);
@@ -9373,7 +9396,9 @@ impl Game {
                             || (o.graveyard_turn == self.turn && o.graveyard_from_battlefield))
                         && f.max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
-                        && (!f.nonland_cards || !d.types.land);
+                        && (!f.nonland_cards || !d.types.land)
+                        // Captain N'ghathrod (lane P)
+                        && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
                 if o.zone != Zone::Battlefield {
                     return false;
@@ -11350,6 +11375,8 @@ impl Game {
         }
         // Jubilant Skybonder (lane D): "cost {2} more" for each opposing flier it targets.
         cost.generic = cost.generic.saturating_add(self.lpd_targeted_tax(p, targets));
+        // Charix, the Raging Isle (lane P): "cost {2} more" for each targeted Charix.
+        cost.generic = cost.generic.saturating_add(self.lpp_targeted_tax(p, targets));
         cost.generic = cost.generic.saturating_sub(self.obj(c).delve);
         // March of Swirling Mist: {2} less for each blue card exiled.
         cost.generic = cost.generic.saturating_sub(self.lpc_exiled_blue_discount(c));
@@ -16641,6 +16668,8 @@ impl Game {
             self.fire_with_extra(p, When::YouCastSpellFromExile, card); // Passionate Archaeologist
         }
         let any_graveyard = !mode.flashback && self.casts_from_any_graveyard(p, card); // The Great Work
+                                                                                       // Diluvian Primordial (lane P): a spell cast this way is exiled instead of going to a graveyard.
+        let any_graveyard = self.lpp_cast_exiles(card) || any_graveyard;
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
@@ -17806,6 +17835,7 @@ impl Game {
             return;
         }
         self.fire(p, When::YouCommitCrime, None);
+        self.lpp_crime(p); // Deepmuck Desperado (lane P)
         for g in self.players[p].graveyard.clone() {
             let whens: Vec<When> = self.def_of(g).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
@@ -18333,6 +18363,11 @@ impl Game {
             }
             if r.acts {
                 self.events.push(Event::Resolved { card: source });
+            }
+            // Body Double: a copy of any creature card in a graveyard (game/lp_p.rs).
+            if r.acts && self.lpp_body_double_asks(source) {
+                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
+                return;
             }
             // The Mimeoplasm: exile two creature cards from graveyards (game/s13.rs).
             if r.acts && self.s13_mimeoplasm_asks(source) {
@@ -19122,6 +19157,17 @@ impl Game {
             }
             Decision::EnterAsCopy { card } if self.s13_is_mimeoplasm(*card) => {
                 self.s13_mimeoplasm_options(*card)
+            }
+            Decision::EnterAsCopy { card }
+                if self.def_of(*card).lp_p.enters_as_copy_of_graveyard_creature =>
+            {
+                let mut v: Vec<Action> = self
+                    .lpp_creature_cards_in_graveyards_list()
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
             }
             Decision::EnterAsCopy { card } => {
                 let mut v: Vec<Action> = self
@@ -20394,6 +20440,11 @@ impl Game {
             d @ (Decision::LpGPayLifeUpkeep { .. }
             | Decision::LpGRealmsSearch { .. }
             | Decision::LpGRealmsOpponentChooses { .. }) => self.lpg_answers(p, d),
+            Decision::LpPGraveyardPick { from, breach, .. } => self
+                .lpp_graveyard_options(*from, *breach)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
         }
     }
 
@@ -23172,6 +23223,18 @@ impl Game {
                 | Decision::LpGRealmsOpponentChooses { .. }),
                 a,
             ) => self.lpg_decide(p, d, a),
+            (
+                Decision::LpPGraveyardPick {
+                    next,
+                    mut chosen,
+                    breach,
+                    ..
+                },
+                Action::Pick(c),
+            ) => {
+                chosen.push(c);
+                self.lpp_graveyard_pick_next(p, next, chosen, breach);
+            }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32212,6 +32275,7 @@ impl Game {
             Effect::LaneLpJ(e) => self.lpj_effect(item, e),
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
+            Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -36402,6 +36466,7 @@ impl Game {
             // The Ring's "whenever your Ring-bearer deals combat damage to a player" (d4's).
             self.ring_bearer_dealt_combat_damage(a);
             self.subtypes_creature_dealt_combat_damage_to_player(a);
+            self.lpp_combat_damage_to_player(a, amount); // Captain N'ghathrod (lane P)
         }
         for p in 0..2 {
             let tramplers: i32 = hit_player

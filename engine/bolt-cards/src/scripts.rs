@@ -1801,6 +1801,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_j::script(name))
         .or_else(|| pg_lp_r::script(name))
         .or_else(|| pg_lp_g::script(name))
+        .or_else(|| pg_lp_p::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1878,6 +1879,9 @@ pub use pg_lp_r::PG_LP_R_SCRIPTED;
 // Lane G (Mac): The Gitrog Monster (NL 305).
 mod pg_lp_g;
 pub use pg_lp_g::PG_LP_G_SCRIPTED;
+// Lane P (Mac): Phenax mill (NL 65), half of it.
+mod pg_lp_p;
+pub use pg_lp_p::PG_LP_P_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5588,6 +5592,7 @@ mod one_script_per_card {
             ("pg_lp_j", PG_LP_J_SCRIPTED),
             ("pg_lp_r", PG_LP_R_SCRIPTED),
             ("pg_lp_g", PG_LP_G_SCRIPTED),
+            ("pg_lp_p", PG_LP_P_SCRIPTED),
         ]
     }
 

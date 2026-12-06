@@ -1323,6 +1323,8 @@ pub struct CardDef {
     pub lp_b: LpBExt,
     /// Lane R's pieces (K'rrik, Son of Yawgmoth), grouped so adding one touches only [`LpRExt`].
     pub lp_r: LpRExt,
+    /// Lane P's pieces (Phenax mill, NL 65), grouped so adding one touches only [`LpPExt`].
+    pub lp_p: LpPExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2194,6 +2196,7 @@ impl CardDef {
             creature_type_choices: &[],
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
+            lp_p: LpPExt::default(),
         }
     }
 
@@ -2528,6 +2531,7 @@ impl CardDef {
             creature_type_choices: &[],
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
+            lp_p: LpPExt::default(),
         }
     }
 
@@ -2862,6 +2866,7 @@ impl CardDef {
             creature_type_choices: &[],
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
+            lp_p: LpPExt::default(),
         }
     }
 }
@@ -3127,4 +3132,19 @@ pub struct LpBExt {
     /// addition to their other types." (Secret Arcade, a Room's left door: only while it's
     /// unlocked), in `Game::types_of`.
     pub your_permanents_are_enchantments: bool,
+}
+
+/// A card's lane P pieces (see [`CardDef::lp_p`]), read in game/lp_p.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpPExt {
+    /// "You may have this creature enter as a copy of any creature card in a graveyard." (Body
+    /// Double), asked as it resolves, as `Decision::EnterAsCopy` (`Game::lpp_body_double_asks`).
+    pub enters_as_copy_of_graveyard_creature: bool,
+    /// "Spells your opponents cast that target [this] cost {N} more to cast." (Charix, the Raging
+    /// Isle), in `Game::lpp_targeted_tax`.
+    pub targeted_tax: u8,
+    /// Lazav, Dimir Mastermind's "Whenever a creature card is put into an opponent's graveyard from
+    /// anywhere, you may have Lazav become a copy of that card, except ...": read from the card
+    /// itself (`Object::printed_def` while it's a copy), so the copy keeps the ability.
+    pub lazav: bool,
 }
