@@ -853,74 +853,20 @@ pub fn token_defs() -> Vec<CardDef> {
         black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
         // 172, lane F: For Mirrodin!'s "2/2 red Rebel creature token" (Hexplate Wallbreaker).
         red(token("Rebel", "Rebel", 2, 2, Keywords::NONE)),
-        // 173: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 173", "Placeholder", 0, 0, Keywords::NONE),
-        // 174: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 174", "Placeholder", 0, 0, Keywords::NONE),
-        // 175: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 175", "Placeholder", 0, 0, Keywords::NONE),
-        // 176: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 176", "Placeholder", 0, 0, Keywords::NONE),
-        // 177: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 177", "Placeholder", 0, 0, Keywords::NONE),
-        // 178: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 178", "Placeholder", 0, 0, Keywords::NONE),
-        // 179: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 179", "Placeholder", 0, 0, Keywords::NONE),
-        // 180: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 180", "Placeholder", 0, 0, Keywords::NONE),
-        // 181: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 181", "Placeholder", 0, 0, Keywords::NONE),
-        // 182: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 182", "Placeholder", 0, 0, Keywords::NONE),
-        // 183: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 183", "Placeholder", 0, 0, Keywords::NONE),
-        // 184: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 184", "Placeholder", 0, 0, Keywords::NONE),
-        // 185: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 185", "Placeholder", 0, 0, Keywords::NONE),
-        // 186: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 186", "Placeholder", 0, 0, Keywords::NONE),
-        // 187: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 187", "Placeholder", 0, 0, Keywords::NONE),
-        // 188: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 188", "Placeholder", 0, 0, Keywords::NONE),
-        // 189: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 189", "Placeholder", 0, 0, Keywords::NONE),
-        // 190: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 190", "Placeholder", 0, 0, Keywords::NONE),
-        // 191: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 191", "Placeholder", 0, 0, Keywords::NONE),
-        // 192: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 192", "Placeholder", 0, 0, Keywords::NONE),
-        // 193: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 193", "Placeholder", 0, 0, Keywords::NONE),
-        // 194: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 194", "Placeholder", 0, 0, Keywords::NONE),
-        // 195: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 195", "Placeholder", 0, 0, Keywords::NONE),
-        // 196: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 196", "Placeholder", 0, 0, Keywords::NONE),
-        // 197: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 197", "Placeholder", 0, 0, Keywords::NONE),
-        // 198: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 198", "Placeholder", 0, 0, Keywords::NONE),
-        // 199: held for other lanes (173-199), a placeholder until their tokens land.
-        token("Placeholder 199", "Placeholder", 0, 0, Keywords::NONE),
         {
-            // 200, lane A: Griffin Aerie's "2/2 white Griffin creature token with flying".
+            // 173, lane A: Griffin Aerie's "2/2 white Griffin creature token with flying".
             let mut t = token("Griffin", "Griffin", 2, 2, Keywords::FLYING);
             t.colors = [true, false, false, false, false];
             t
         },
         {
-            // 201, lane A: The Book of Exalted Deeds' "3/3 white Angel creature token with flying".
+            // 174, lane A: The Book of Exalted Deeds' "3/3 white Angel creature token with flying".
             let mut t = token("Angel", "Angel", 3, 3, Keywords::FLYING);
             t.colors = [true, false, false, false, false];
             t
         },
         {
-            // 202, lane A: Valkyrie Harbinger's "4/4 white Angel creature token with flying and
+            // 175, lane A: Valkyrie Harbinger's "4/4 white Angel creature token with flying and
             // vigilance".
             let mut t = token("Angel", "Angel", 4, 4, Keywords::FLYING.with(Keywords::VIGILANCE));
             t.colors = [true, false, false, false, false];
@@ -1281,65 +1227,11 @@ pub struct Tokens {
     pub zombie_mutant: usize,
     /// 172, lane F: For Mirrodin!'s 2/2 red Rebel (Hexplate Wallbreaker).
     pub rebel: usize,
-    /// 173: held for other lanes (173-199), a placeholder.
-    pub placeholder_173: usize,
-    /// 174: held for other lanes (173-199), a placeholder.
-    pub placeholder_174: usize,
-    /// 175: held for other lanes (173-199), a placeholder.
-    pub placeholder_175: usize,
-    /// 176: held for other lanes (173-199), a placeholder.
-    pub placeholder_176: usize,
-    /// 177: held for other lanes (173-199), a placeholder.
-    pub placeholder_177: usize,
-    /// 178: held for other lanes (173-199), a placeholder.
-    pub placeholder_178: usize,
-    /// 179: held for other lanes (173-199), a placeholder.
-    pub placeholder_179: usize,
-    /// 180: held for other lanes (173-199), a placeholder.
-    pub placeholder_180: usize,
-    /// 181: held for other lanes (173-199), a placeholder.
-    pub placeholder_181: usize,
-    /// 182: held for other lanes (173-199), a placeholder.
-    pub placeholder_182: usize,
-    /// 183: held for other lanes (173-199), a placeholder.
-    pub placeholder_183: usize,
-    /// 184: held for other lanes (173-199), a placeholder.
-    pub placeholder_184: usize,
-    /// 185: held for other lanes (173-199), a placeholder.
-    pub placeholder_185: usize,
-    /// 186: held for other lanes (173-199), a placeholder.
-    pub placeholder_186: usize,
-    /// 187: held for other lanes (173-199), a placeholder.
-    pub placeholder_187: usize,
-    /// 188: held for other lanes (173-199), a placeholder.
-    pub placeholder_188: usize,
-    /// 189: held for other lanes (173-199), a placeholder.
-    pub placeholder_189: usize,
-    /// 190: held for other lanes (173-199), a placeholder.
-    pub placeholder_190: usize,
-    /// 191: held for other lanes (173-199), a placeholder.
-    pub placeholder_191: usize,
-    /// 192: held for other lanes (173-199), a placeholder.
-    pub placeholder_192: usize,
-    /// 193: held for other lanes (173-199), a placeholder.
-    pub placeholder_193: usize,
-    /// 194: held for other lanes (173-199), a placeholder.
-    pub placeholder_194: usize,
-    /// 195: held for other lanes (173-199), a placeholder.
-    pub placeholder_195: usize,
-    /// 196: held for other lanes (173-199), a placeholder.
-    pub placeholder_196: usize,
-    /// 197: held for other lanes (173-199), a placeholder.
-    pub placeholder_197: usize,
-    /// 198: held for other lanes (173-199), a placeholder.
-    pub placeholder_198: usize,
-    /// 199: held for other lanes (173-199), a placeholder.
-    pub placeholder_199: usize,
-    /// 200, lane A: Griffin Aerie's 2/2 white Griffin with flying.
+    /// 173, lane A: Griffin Aerie's 2/2 white Griffin with flying.
     pub griffin_flying: usize,
-    /// 201, lane A: The Book of Exalted Deeds' 3/3 white Angel with flying.
+    /// 174, lane A: The Book of Exalted Deeds' 3/3 white Angel with flying.
     pub angel_3: usize,
-    /// 202, lane A: Valkyrie Harbinger's 4/4 white Angel with flying and vigilance.
+    /// 175, lane A: Valkyrie Harbinger's 4/4 white Angel with flying and vigilance.
     pub angel_4_vigilance: usize,
 }
 
@@ -1519,36 +1411,9 @@ impl Tokens {
             horror_black: base + 170,
             zombie_mutant: base + 171,
             rebel: base + 172,
-            placeholder_173: base + 173,
-            placeholder_174: base + 174,
-            placeholder_175: base + 175,
-            placeholder_176: base + 176,
-            placeholder_177: base + 177,
-            placeholder_178: base + 178,
-            placeholder_179: base + 179,
-            placeholder_180: base + 180,
-            placeholder_181: base + 181,
-            placeholder_182: base + 182,
-            placeholder_183: base + 183,
-            placeholder_184: base + 184,
-            placeholder_185: base + 185,
-            placeholder_186: base + 186,
-            placeholder_187: base + 187,
-            placeholder_188: base + 188,
-            placeholder_189: base + 189,
-            placeholder_190: base + 190,
-            placeholder_191: base + 191,
-            placeholder_192: base + 192,
-            placeholder_193: base + 193,
-            placeholder_194: base + 194,
-            placeholder_195: base + 195,
-            placeholder_196: base + 196,
-            placeholder_197: base + 197,
-            placeholder_198: base + 198,
-            placeholder_199: base + 199,
-            griffin_flying: base + 200,
-            angel_3: base + 201,
-            angel_4_vigilance: base + 202,
+            griffin_flying: base + 173,
+            angel_3: base + 174,
+            angel_4_vigilance: base + 175,
         }
     }
 }
