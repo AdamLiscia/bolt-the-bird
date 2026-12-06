@@ -339,6 +339,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ExileBlueCardsForCost": "Exile for {2} less:"}.get(d)
         verb = verb or {"LpGRealmsSearch": "Find (a different name):"}.get(d)
         verb = verb or {"LpGRealmsOpponentChooses": "Put into their graveyard:"}.get(d)
+        verb = verb or {"LpUBolster": "Bolster (put the counters on):"}.get(d)
+        verb = verb or {"LpUScionSearch": "Put into your graveyard (and copy it):"}.get(d)
         verb = verb or {"DiscardThenIfInstantOrSorcery": "Discard"}.get(d)
         verb = verb or {"CreatureFromHandAttackingMaxMv": "Put onto the battlefield attacking:"}.get(d)
         verb = verb or {"PermanentFromHandMaxMv": "Put onto the battlefield:"}.get(d)
@@ -491,6 +493,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["LpRCountersLifelinkUpToOne"] = "No creature"
     d3_no["LpRReturnCreatureCardsUpTo"] = "Done returning"
     d3_no["LpGRealmsSearch"] = "Done searching"
+    d3_no["LpUScionSearch"] = "Find nothing"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

@@ -15,6 +15,7 @@ pub mod rollout;
 pub use card::LpBExt;
 pub use card::LpPExt;
 pub use card::LpRExt;
+pub use card::LpUExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
 pub use card::ZonesExt;
@@ -33,6 +34,7 @@ pub use effect::LpNEffect;
 pub use effect::LpPEffect;
 pub use effect::LpREffect;
 pub use effect::LpTEffect;
+pub use effect::LpUEffect;
 pub use effect::LpWEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,

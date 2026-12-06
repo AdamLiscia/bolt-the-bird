@@ -68,6 +68,8 @@ pub mod lp_b;
 pub mod lp_r;
 // Lane N (Phenax mill, NL 65): mill triggers, half-library mills, Tree of Perdition: game/lp_n.rs.
 pub mod lp_n;
+// Lane U (The Ur-Dragon, NL 100): game/lp_u.rs.
+pub mod lp_u;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2119,6 +2121,13 @@ pub enum Decision {
         chosen: Vec<ObjId>,
         breach: bool,
     },
+    /// Bolster (lane U, game/lp_u.rs): `Pick` one of `tied` (the creatures you control with the
+    /// least toughness) to put `n` +1/+1 counters on.
+    LpUBolster { tied: Vec<ObjId>, n: i32 },
+    /// Scion of the Ur-Dragon (lane U, game/lp_u.rs): `Pick` a Dragon permanent card in your
+    /// library to put into your graveyard (the source becomes a copy of it until end of turn), or
+    /// `No` to find nothing; then shuffle.
+    LpUScionSearch,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2929,6 +2938,9 @@ pub struct Game {
     /// Lane N (Phenax mill): cards milled since triggers were last put on the stack, Tree of
     /// Perdition's toughness: game/lp_n.rs.
     pub lpn: lp_n::LpNState,
+    /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
+    /// player (O-Kagachi): game/lp_u.rs.
+    pub lpu: lp_u::LpUState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3347,6 +3359,7 @@ impl Game {
             lpg: lp_g::LpGState::default(),
             lpp: lp_p::LpPState::default(),
             lpn: lp_n::LpNState::default(),
+            lpu: lp_u::LpUState::default(),
         }
     }
 
@@ -4442,6 +4455,10 @@ impl Game {
                             Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
                             // Deranged Hermit (lane J, game/lp_j.rs)
                             Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
+                            // Morophon (lane U, game/lp_u.rs)
+                            Scope::LpUOtherYourCreaturesOfChosenType => {
+                                mine && creature && src != id && self.lpu_of_chosen_type(src, id)
+                            }
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
                             // so statics don't depend on each other (no FDN static grants flying).
@@ -8742,6 +8759,7 @@ impl Game {
                 }
             }
             self.chosen_type_permanent_entered(id); // Dawn-Blessed Pennant (game/d3.rs)
+            self.lpu_entered(id); // Kindred Discovery (lane U, game/lp_u.rs)
             self.nontoken_subtype_entered(id); // Lathliss (game/d3.rs)
         }
         if from == Zone::Battlefield {
@@ -9834,6 +9852,9 @@ impl Game {
         }
         if f.mana_value_at_most_x && self.def_of(x).cost.mana_value() > item.x as u32 {
             return false;
+        }
+        if f.lpu_toughness_at_most_x && self.toughness(x) > item.x as i32 {
+            return false; // Finale of Eternity (lane U)
         }
         if f.mana_value_at_most_your_graveyard_permanents
             && self.def_of(x).cost.mana_value() > self.s13_graveyard_permanents(item.controller)
@@ -11381,6 +11402,8 @@ impl Game {
             less.saturating_add(discount + second + battle)
                 .saturating_add(ext),
         );
+        // The Ur-Dragon's eminence, Morophon (lane U, game/lp_u.rs).
+        self.lpu_spell_discount(p, c, mode, &mut cost);
         // Ugin, the Ineffable: "Colorless spells you cast cost {2} less to cast."
         if !self.colors_of(c).iter().any(|&k| k) {
             let ugin: u8 = self
@@ -12011,7 +12034,12 @@ impl Game {
             }
         }
         if let PayFor::Spell(c) = spell {
-            if self.def_of(source).mana_ext.creature_spell_haste && self.def_of(c).types.creature {
+            // Carnelian Orb of Dragonkind (lane U): Dragon creature spells only.
+            let dragon = self.def_of(source).lp_u.dragon_spell_haste
+                && self.def_of(c).types.creature
+                && self.has_subtype(c, "Dragon");
+            if dragon || (self.def_of(source).mana_ext.creature_spell_haste && self.def_of(c).types.creature)
+            {
                 let zcc = self.obj(c).zcc + 1;
                 self.haste_from_mana.retain(|e| e.0 != c);
                 self.haste_from_mana.push((c, zcc));
@@ -12077,6 +12105,7 @@ impl Game {
                 || d.any_color_for_legendary
                 || d.plaza_mana
                 || d.mana_ext.creature_spell_haste
+                || d.lp_u.dragon_spell_haste
             {
                 continue;
             }
@@ -15804,6 +15833,8 @@ impl Game {
                 }
                 // Riddlekeeper (lane N, game/lp_n.rs).
                 self.lpn_creature_attacks(c);
+                // Kindred Discovery, O-Kagachi (lane U, game/lp_u.rs).
+                self.lpu_creature_attacks(c);
                 // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
                 // by the attacker's controller.
                 let granters: Vec<(ObjId, usize)> = self
@@ -15965,6 +15996,8 @@ impl Game {
                     for _ in 0..n {
                         self.fire(self.active, When::CreatureYouControlAttacks, None);
                     }
+                    // The Ur-Dragon (lane U, game/lp_u.rs).
+                    self.lpu_attacked();
                     // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for a in attackers {
@@ -17884,6 +17917,7 @@ impl Game {
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
         self.lpw_targeted_by_opponent(item); // Eternal Scourge (lane W)
+        self.lpu_targeted_by_opponent(item); // Scalelord Reckoner (lane U)
                                              // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
         if matches!(item.kind, StackKind::Spell | StackKind::SpellCopy) {
             let mut seen = Vec::new();
@@ -20476,6 +20510,7 @@ impl Game {
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
+            d @ (Decision::LpUBolster { .. } | Decision::LpUScionSearch) => self.lpu_answers(p, d),
         }
     }
 
@@ -23266,6 +23301,7 @@ impl Game {
                 chosen.push(c);
                 self.lpp_graveyard_pick_next(p, next, chosen, breach);
             }
+            (d @ (Decision::LpUBolster { .. } | Decision::LpUScionSearch), a) => self.lpu_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32299,6 +32335,7 @@ impl Game {
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
             Effect::LaneLpN(e) => self.lpn_effect(item, legal, e),
+            Effect::LaneLpU(e) => self.lpu_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -35509,6 +35546,7 @@ impl Game {
         let active = self.active;
         self.until_your_next_turn.retain(|e| e.3 != active);
         self.s13_turn_began(active);
+        self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
             active: self.active,
@@ -36526,6 +36564,7 @@ impl Game {
                 t.amount = amount;
             }
         }
+        self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);

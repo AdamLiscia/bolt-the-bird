@@ -183,6 +183,13 @@ def test_bruna_and_light_paws_attach_auras():
     assert sv._decision_label(realms, "No", 0, None) == "Done searching"
     realms_bin = {"kind": "LpGRealmsOpponentChooses"}
     assert sv._decision_label(realms_bin, "Pick", 0, "Forest") == "Put into their graveyard: Forest"
+    bolster = {"kind": "LpUBolster"}  # Dromoka, the Eternal (lane U)
+    assert sv._decision_label(bolster, "Pick", 0, "Llanowar Elves") == "Bolster (put the counters on): Llanowar Elves"
+    scion = {"kind": "LpUScionSearch"}  # Scion of the Ur-Dragon (lane U)
+    assert (
+        sv._decision_label(scion, "Pick", 0, "Shivan Dragon") == "Put into your graveyard (and copy it): Shivan Dragon"
+    )
+    assert sv._decision_label(scion, "No", 0, None) == "Find nothing"
     chasm = {"kind": "LpGPayLifeUpkeep", "life": 4}  # Glacial Chasm (lane G)
     assert sv._decision_label(chasm, "Yes", 0, None) == "Pay the upkeep: 4 life"
     assert sv._decision_label(chasm, "No", 0, None).startswith("Don't pay (sacrifice")
