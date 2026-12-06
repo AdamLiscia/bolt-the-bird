@@ -1362,6 +1362,9 @@ pub struct CardDef {
     pub lp_v: LpVExt,
     /// Lane MILL's pieces (mill replacements), grouped so adding one touches only [`LpMillExt`].
     pub lp_mill: LpMillExt,
+    /// Lane TAX's attack and block taxes (Norn's Annex, Archangel of Tithes), grouped so adding
+    /// one touches only [`LpTaxExt`]; read in game/lp_tax.rs.
+    pub lp_tax: LpTaxExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2245,6 +2248,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            lp_tax: LpTaxExt::default(),
         }
     }
 
@@ -2588,6 +2592,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            lp_tax: LpTaxExt::default(),
         }
     }
 
@@ -2931,6 +2936,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            lp_tax: LpTaxExt::default(),
         }
     }
 }
@@ -3261,6 +3267,24 @@ pub struct LpXExt {
     /// "Your opponents can't cast spells with mana value N or less." (Brisela: 3), in
     /// `Game::priority_actions`, per way of casting for an X spell (`Game::lpx_mv_locked`).
     pub opponents_cant_cast_mv_at_most: Option<u32>,
+}
+
+/// A card's attack and block taxes from lane TAX (see [`CardDef::lp_tax`]), read in game/lp_tax.rs.
+/// Each adds to the cost of declaring attackers (CR 508.1d, 508.1g-h) or blockers (CR 509.1c-d)
+/// alongside `CardDef::attack_tax` (Ghostly Prison, Propaganda, Sphere of Safety).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpTaxExt {
+    /// "Creatures can't attack you or planeswalkers you control unless their controller pays
+    /// {W/P} for each of those creatures." (Norn's Annex: 1). Each {W/P} is paid with {W} or 2
+    /// life, the attacking player's choice (CR 107.4f).
+    pub attack_tax_phyrexian_white: u8,
+    /// "As long as this creature is untapped, creatures can't attack you or planeswalkers you
+    /// control unless their controller pays {N} for each of those creatures." (Archangel of
+    /// Tithes: 1)
+    pub attack_tax_while_untapped: u8,
+    /// "As long as this creature is attacking, creatures can't block unless their controller pays
+    /// {N} for each of those creatures." (Archangel of Tithes: 1)
+    pub block_tax_while_attacking: u8,
 }
 
 /// A card's lane A pieces (see [`CardDef::lp_a`]), read in game/lp_a.rs (Adam's Angels, NL 101).

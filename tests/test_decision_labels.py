@@ -853,3 +853,8 @@ def test_lane_ec_pips_as_life_amounts():
     assert sv._decision_label(krrik, "Amount", 2, None) == "Pay 4 life for 2 {B} pips"
     phy = {"kind": "LpEcPipsAsLife", "phyrexian": True, "options": [0, 1]}
     assert sv._decision_label(phy, "Amount", 1, None) == "Pay 2 life for 1 Phyrexian pip"
+def test_norns_annex_phyrexian_attack_tax_lane_tax(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: {5: "Serra Angel"}.get(i, CARDS.get(i, "")))
+    pip = {"kind": "LpTaxPhyrexianPip", "attacker": [7, 5], "generic": 0, "pips": 1, "left": 1, "life": 0}
+    assert label(pip, "Yes", 0) == "Pay 2 life for {W/P} to attack with Serra Angel"
+    assert label(pip, "No", 0) == "Pay {W} for {W/P} to attack with Serra Angel"
