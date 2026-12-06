@@ -5495,7 +5495,7 @@
 },
 {
 "name": "Anim Pakal, Thousandth Moon",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5723,7 +5723,7 @@
 },
 {
 "name": "Assemble the Legion",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5841,10 +5841,8 @@
 },
 {
 "name": "Awakening Zone",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Azami, Lady of Scrolls",
@@ -7503,10 +7501,8 @@
 },
 {
 "name": "Cryptolith Rite",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Crystal Vein",
@@ -7949,7 +7945,7 @@
 },
 {
 "name": "Deranged Hermit",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8778,7 +8774,7 @@
 },
 {
 "name": "Epic Struggle",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9864,7 +9860,7 @@
 },
 {
 "name": "Glare of Subdual",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10593,7 +10589,7 @@
 },
 {
 "name": "Hour of Reckoning",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "wipe"
@@ -11060,7 +11056,7 @@
 },
 {
 "name": "Jetmir, Nexus of Revels",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12008,7 +12004,7 @@
 },
 {
 "name": "March of Souls",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "wipe"
@@ -12033,10 +12029,8 @@
 },
 {
 "name": "Marisi, Breaker of the Coil",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Markov Blademaster",
@@ -15180,7 +15174,7 @@
 },
 {
 "name": "Shaman of Forgotten Ways",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -16768,7 +16762,7 @@
 },
 {
 "name": "Thunderfoot Baloth",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17244,7 +17238,7 @@
 },
 {
 "name": "Urabrask the Hidden",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -24309,6 +24303,16 @@
 },
 {
 "name": "Pilot",
+"source": "script",
+"tags": []
+},
+{
+"name": "Soldier",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gnome",
 "source": "script",
 "tags": []
 }
