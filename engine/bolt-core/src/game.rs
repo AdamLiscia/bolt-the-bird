@@ -64,6 +64,9 @@ pub mod lp_g;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
+// Lane O (RuricMo's goad deck, NL 1602): suspect, lasting goad, attack restrictions, damage
+// doubling, redirection and prevention: game/lp_o.rs.
+pub mod lp_o;
 // Lane B (Sythis, Y'shtola, Baylen): game/lp_b.rs.
 pub mod lp_b;
 // Lane R (K'rrik, Son of Yawgmoth, NL 99): game/lp_r.rs.
@@ -2154,6 +2157,22 @@ pub enum Decision {
     },
     /// Dawnbreak Reclaimer: `Yes` returns `cards` to the battlefield under their owners' control.
     LpAReclaimerReturn { cards: Vec<ObjId> },
+    /// Agitator Ant, Orzhov Advokist (lane O, game/lp_o.rs): `voter` `Pick`s a creature they
+    /// control to put two +1/+1 counters on, or `No`; then `next` (if any) is asked. With `goad`,
+    /// the creature is goaded (by `controller`); otherwise, if `voter` isn't `controller`, their
+    /// creatures can't attack `controller` until `controller`'s next turn.
+    LpOPutTwoCounters {
+        controller: PlayerId,
+        voter: PlayerId,
+        next: Option<PlayerId>,
+        goad: bool,
+    },
+    /// Gideon's Sacrifice (lane O): `Pick` a creature or planeswalker you control; damage that
+    /// would be dealt this turn to you and your permanents is dealt to it instead.
+    LpOChoosePermanentForDamage,
+    /// Prisoner's Dilemma (lane O): the opponent of `caster` chooses `Yes` for silence (4 damage)
+    /// or `No` for snitch (8 damage), dealt by `card`.
+    LpOSilenceOrSnitch { caster: PlayerId, card: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2971,6 +2990,8 @@ pub struct Game {
     /// Lane A (Adam's Angels): Angel of Serenity's exiles, divinity and enlightened counters:
     /// game/lp_a.rs.
     pub lpa: lp_a::LpAState,
+    /// Lane O (RuricMo's goad deck): suspect, lasting goad, damage pieces: game/lp_o.rs.
+    pub lpo: lp_o::LpOState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3392,6 +3413,7 @@ impl Game {
             lpn: lp_n::LpNState::default(),
             lpx: lp_x::LpXState::default(),
             lpa: lp_a::LpAState::default(),
+            lpo: lp_o::LpOState::default(),
         }
     }
 
@@ -3514,8 +3536,8 @@ impl Game {
                 && self.def_of(x).goads_enchanted
                 && !self.lost_abilities(x)
         });
-        if aura {
-            return true;
+        if aura || self.lpo_goaded(id) {
+            return true; // lane O: Hot Pursuit, Immortal Obligation (game/lp_o.rs)
         }
         self.goaded
             .iter()
@@ -4341,6 +4363,9 @@ impl Game {
         if self.treasure_form(id) {
             return s == "Treasure"; // Vraska's -2: its only subtype
         }
+        if let Some(has) = self.lpo_spirit_detective(id, s) {
+            return has; // Otherworldly Escort: "It's a Spirit Detective." (game/lp_o.rs)
+        }
         let o = self.obj(id);
         if let Some(only) = o.subtype_override {
             return only == s;
@@ -4658,6 +4683,10 @@ impl Game {
                             Some(StaticCondition::LpALifeAtLeastStartingPlus(n)) => {
                                 self.players[so.controller].life >= self.starting_life + n
                             }
+                            // Anya, Merciless Angel (lane O, game/lp_o.rs)
+                            Some(StaticCondition::LpOOpponentBelowHalfStartingLife) => {
+                                self.lpo_opponent_below_half(so.controller)
+                            }
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -4817,6 +4846,12 @@ impl Game {
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
         let k = self.keywords_lost_to_effects(id, self.keywords_inner(id));
+        // Lane O: a suspected creature has menace (CR 701.60c; game/lp_o.rs).
+        let k = if self.lpo_suspected(id) {
+            k.with(Keywords::MENACE)
+        } else {
+            k
+        };
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -8675,6 +8710,7 @@ impl Game {
                 self.fire(controller, When::LandYouControlEnters, None);
                 self.fire(opponent(controller), When::LandOpponentControlsEnters, None);
                 self.lpa_land_entered(controller, id); // Emeria Shepherd (game/lp_a.rs)
+                self.lpo_land_entered(controller); // Smuggler's Share (game/lp_o.rs)
                 if self.resolving.is_some() {
                     // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
                     self.fire(opponent(controller), When::LandEntersUnderOpponentNotPlayed, None);
@@ -9956,6 +9992,9 @@ impl Game {
         if f.lpf_attached_to_your_creature && !self.lpf_target_ok(item.controller, x) {
             return false; // Halvar, God of Battle (game/lp_f.rs)
         }
+        if !self.lpo_target_ok(f, item.controller, x) {
+            return false; // Labyrinth of Skophos, Otherworldly Escort (game/lp_o.rs)
+        }
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
         }
@@ -10290,6 +10329,9 @@ impl Game {
             );
             if def.cast_only_during_your_combat && !(p == self.active && in_combat) {
                 continue; // Savage Beating
+            }
+            if def.lp_o.cast_only_during_opponents_combat && !(p != self.active && in_combat) {
+                continue; // Take the Bait
             }
             if def.cast_only_during_your_end_step && !(p == self.active && self.step == Step::End) {
                 continue; // Necrologia
@@ -14733,6 +14775,7 @@ impl Game {
                 && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, opponent(p))
+                && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
                 // (for the player, or for a planeswalker when there is one).
                 && (self.attack_tax_payable(p, false)
@@ -14767,6 +14810,9 @@ impl Game {
         }
         if self.lph_blocker_limit_reached(blocker, attacker) {
             return false; // Hungering Hydra (game/lp_h.rs)
+        }
+        if self.lpo_cant_block(blocker, attacker) {
+            return false; // suspected; Immortal Obligation's duty counter (game/lp_o.rs)
         }
         if self.protected_from(attacker, blocker) {
             return false; // CR 702.16f
@@ -15920,7 +15966,8 @@ impl Game {
                 for x in auras {
                     self.fire_source(x, When::EnchantedAttacks);
                 }
-                // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
+                self.lpo_attacker_declared(c); // Vengeful Ancestor (game/lp_o.rs)
+                                               // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
                 let mut watchers: Vec<(ObjId, usize)> = Vec::new();
                 for &x in &self.battlefield {
                     if self.lost_abilities(x) {
@@ -16076,7 +16123,8 @@ impl Game {
                     // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire(opponent(self.active), When::PlayerAttacks, None);
-                    // Hermes: "Whenever you attack with one or more Birds".
+                    self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
+                                                 // Hermes: "Whenever you attack with one or more Birds".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for id in self.permanents(self.active).collect::<Vec<_>>() {
                         if self.lost_abilities(id) {
@@ -18162,7 +18210,8 @@ impl Game {
                     .filter(|&a| self.obj(a).attached_to == Some((id, zcc)) && !self.lost_abilities(a))
                     .filter_map(|a| self.def_of(a).enchanted_ward)
                     .collect();
-                for cost in granted.into_iter().chain(self.lpf_granted_ward(id)) {
+                let cloak = self.lpo_cloak_ward(id); // Ransom Note's cloak (game/lp_o.rs)
+                for cost in granted.into_iter().chain(self.lpf_granted_ward(id)).chain(cloak) {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
                         kind: StackKind::Ward {
@@ -20644,6 +20693,9 @@ impl Game {
             | Decision::LpAReclaimerTheirs { .. }
             | Decision::LpAReclaimerYours { .. }
             | Decision::LpAReclaimerReturn { .. }) => self.lpa_answers(p, d),
+            d @ (Decision::LpOPutTwoCounters { .. }
+            | Decision::LpOChoosePermanentForDamage
+            | Decision::LpOSilenceOrSnitch { .. }) => self.lpo_answers(p, d),
         }
     }
 
@@ -23449,6 +23501,12 @@ impl Game {
                 | Decision::LpAReclaimerReturn { .. }),
                 a,
             ) => self.lpa_decide(p, d, a),
+            (
+                d @ (Decision::LpOPutTwoCounters { .. }
+                | Decision::LpOChoosePermanentForDamage
+                | Decision::LpOSilenceOrSnitch { .. }),
+                a,
+            ) => self.lpo_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32485,6 +32543,7 @@ impl Game {
             Effect::LaneLpF(e) => self.lpf_effect(item, legal, e),
             Effect::LaneLpX(e) => self.lpx_effect(item, legal, e),
             Effect::LaneLpA(e) => self.lpa_effect(item, legal, e),
+            Effect::LaneLpO(e) => self.lpo_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -35706,6 +35765,7 @@ impl Game {
         self.turn += 1;
         // CR 500.7: an extra turn is inserted; afterward the normal order resumes with the player
         // who would have been next (an opponent's gifted turn doesn't replace their own).
+        self.lpo_skip_extra_turns(); // Trouble in Pairs (game/lp_o.rs)
         self.in_extra_turn = !self.extra_turns.is_empty();
         self.active = match self.extra_turns.pop() {
             Some(q) => {
@@ -36952,7 +37012,11 @@ impl Game {
             .permanents(c)
             .filter(|&x| self.def_of(x).triples_your_damage && !self.lost_abilities(x))
             .count() as u32;
-        neriv * violence * 3i32.pow(fiery.min(10)) * self.opponent_damage_doubling(source, target)
+        neriv
+            * violence
+            * 3i32.pow(fiery.min(10))
+            * self.opponent_damage_doubling(source, target)
+            * self.lpo_duo_doubling(target) // Fiendish Duo (game/lp_o.rs)
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
@@ -36975,7 +37039,7 @@ impl Game {
         // "Is dealt to [a creature] instead" (Pariah, Saving Grace; game/lp_e.rs): first, so
         // prevention and the rest apply to the new recipient.
         let target = if amount > 0 {
-            self.lp_e_redirect(target)
+            self.lpo_redirect(self.lp_e_redirect(target)) // lane O: Gideon's Sacrifice
         } else {
             target
         };
@@ -37025,6 +37089,9 @@ impl Game {
             }
             if self.lps_prevents_damage(source, target) {
                 return; // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
+            }
+            if amount > 0 && self.lpo_prevents(source, target, amount) {
+                return; // Take the Bait, Comeuppance (game/lp_o.rs)
             }
             if let Some((turn, sub)) = self.combat_damage_prevented_except {
                 if self.in_combat_damage && turn == self.turn && !self.has_subtype(source, sub) {
@@ -37205,6 +37272,9 @@ impl Game {
                         (turn, if t == turn { total } else { 0 } + amount);
                 }
                 self.lose_life(p, amount);
+                if amount > 0 {
+                    self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
+                }
                 let controller = self.obj(source).controller;
                 if amount >= 5 {
                     self.fire(controller, When::YourSourceDealsFiveOrMoreToPlayer, None);

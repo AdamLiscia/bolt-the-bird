@@ -821,3 +821,14 @@ def test_dawnbreak_reclaimer_lane_a():
     back = {"kind": "LpAReclaimerReturn", "cards": []}
     assert label(back, "Yes", 0) == "Return the chosen cards to the battlefield"
     assert label(back, "No", 0) == "Don't return them"
+
+
+def test_goad_deck_lane_o():
+    ant = {"kind": "LpOPutTwoCounters", "controller": 0, "voter": 1, "next": None, "goad": True}
+    assert sv._decision_label(ant, "Pick", 0, "Grizzly Bears") == "Put two +1/+1 counters on Grizzly Bears"
+    assert sv._decision_label(ant, "No", 0, "") == "Don't put counters on a creature"
+    gideon = {"kind": "LpOChoosePermanentForDamage"}
+    assert sv._decision_label(gideon, "Pick", 0, "Grizzly Bears") == "Deal this turn's damage to you and yours to Grizzly Bears"
+    dilemma = {"kind": "LpOSilenceOrSnitch", "caster": 0, "card": [3, 1]}
+    assert label(dilemma, "Yes", 0) == "Choose silence (4 damage)"
+    assert label(dilemma, "No", 0) == "Choose snitch (8 damage)"

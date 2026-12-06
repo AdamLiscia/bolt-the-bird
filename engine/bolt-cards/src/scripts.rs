@@ -926,6 +926,41 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [true, false, false, false, false];
             t
         },
+        {
+            // 203, lane O: Ancient Stone Idol's "6/12 colorless Construct artifact creature token
+            // with trample".
+            let mut t = token("Construct", "Construct", 6, 12, Keywords::TRAMPLE);
+            t.types.artifact = true;
+            t
+        },
+        {
+            // 204, lane O: Kazuul, Tyrant of the Cliffs' "3/3 red Ogre creature token".
+            let mut t = token("Ogre", "Ogre", 3, 3, Keywords::NONE);
+            t.colors = [false, false, false, true, false];
+            t
+        },
+        {
+            // 205, lane O: Rite of the Raging Storm's "5/1 red Elemental creature token named
+            // Lightning Rager. It has trample, haste, and "At the beginning of the end step,
+            // sacrifice this token.""
+            let mut t = token(
+                "Lightning Rager",
+                "Elemental",
+                5,
+                1,
+                Keywords::TRAMPLE.with(Keywords::HASTE),
+            );
+            t.colors = [false, false, false, true, false];
+            on(
+                &mut t,
+                When::EndStep {
+                    your_turn_only: false,
+                },
+                vec![],
+                vec![Effect::SacrificeSource],
+            );
+            t
+        },
     ]
 }
 
@@ -1341,6 +1376,13 @@ pub struct Tokens {
     pub angel_3: usize,
     /// 202, lane A: Valkyrie Harbinger's 4/4 white Angel with flying and vigilance.
     pub angel_4_vigilance: usize,
+    /// 203, lane O: Ancient Stone Idol's 6/12 colorless Construct artifact with trample.
+    pub construct_6_12: usize,
+    /// 204, lane O: Kazuul's 3/3 red Ogre.
+    pub ogre_3: usize,
+    /// 205, lane O: Rite of the Raging Storm's Lightning Rager (5/1 red Elemental, trample, haste,
+    /// sacrificed at the beginning of the end step).
+    pub lightning_rager: usize,
 }
 
 impl Tokens {
@@ -1549,6 +1591,9 @@ impl Tokens {
             griffin_flying: base + 200,
             angel_3: base + 201,
             angel_4_vigilance: base + 202,
+            construct_6_12: base + 203,
+            ogre_3: base + 204,
+            lightning_rager: base + 205,
         }
     }
 }
@@ -1984,6 +2029,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_f::script(name))
         .or_else(|| pg_lp_x::script(name))
         .or_else(|| pg_lp_a::script(name))
+        .or_else(|| pg_lp_o::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2076,6 +2122,9 @@ pub use pg_lp_x::PG_LP_X_SCRIPTED;
 // Lane A (Mac): Adam's Angels (NL 101, Giada, Font of Hope).
 mod pg_lp_a;
 pub use pg_lp_a::PG_LP_A_SCRIPTED;
+// Lane O (Mac): RuricMo's goad deck (NL 1602, Nelly Borca, Impulsive Accuser).
+mod pg_lp_o;
+pub use pg_lp_o::PG_LP_O_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5791,6 +5840,7 @@ mod one_script_per_card {
             ("pg_lp_f", PG_LP_F_SCRIPTED),
             ("pg_lp_x", PG_LP_X_SCRIPTED),
             ("pg_lp_a", PG_LP_A_SCRIPTED),
+            ("pg_lp_o", PG_LP_O_SCRIPTED),
         ]
     }
 

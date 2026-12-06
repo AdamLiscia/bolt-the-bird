@@ -1343,6 +1343,9 @@ pub struct CardDef {
     pub lp_x: LpXExt,
     /// Lane A's pieces (Adam's Angels, NL 101), grouped so adding one touches only [`LpAExt`].
     pub lp_a: LpAExt,
+    /// Lane O's pieces (RuricMo's goad deck, NL 1602), grouped so adding one touches only
+    /// [`LpOExt`].
+    pub lp_o: LpOExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2221,6 +2224,7 @@ impl CardDef {
             lp_f: LpFExt::default(),
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
+            lp_o: LpOExt::default(),
         }
     }
 
@@ -2559,6 +2563,7 @@ impl CardDef {
             lp_f: LpFExt::default(),
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
+            lp_o: LpOExt::default(),
         }
     }
 
@@ -2897,6 +2902,7 @@ impl CardDef {
             lp_f: LpFExt::default(),
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
+            lp_o: LpOExt::default(),
         }
     }
 }
@@ -3242,4 +3248,23 @@ pub struct LpAExt {
     /// dies, you may return it to the battlefield under its owner's control at the beginning of
     /// your next upkeep." (`When::LpAPairedDies` on this card, `Game::lpa_creature_died`)
     pub soulbond_dies_return: bool,
+}
+
+/// A card's lane O pieces (see [`CardDef::lp_o`]), read in game/lp_o.rs (RuricMo's goad deck).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpOExt {
+    /// "If a source would deal damage to an opponent, it deals double that damage to that player
+    /// instead." (Fiendish Duo: any source, the player only), in `Game::damage_doubling`.
+    pub doubles_any_damage_to_opponents: bool,
+    /// "Enchanted creature ... can't attack you or planeswalkers you control." (Vow of Duty, Vow
+    /// of Lightning), in `Game::attack_candidates`.
+    pub enchanted_cant_attack_you: bool,
+    /// "Creatures named [this] can't attack you or planeswalkers you control." (Rite of the
+    /// Raging Storm: Lightning Rager)
+    pub named_cant_attack_you: Option<&'static str>,
+    /// "If an opponent would begin an extra turn, that player skips that turn instead." (Trouble
+    /// in Pairs), in `Game::begin_next_turn`.
+    pub opponents_skip_extra_turns: bool,
+    /// "Cast this spell only during combat on an opponent's turn." (Take the Bait)
+    pub cast_only_during_opponents_combat: bool,
 }

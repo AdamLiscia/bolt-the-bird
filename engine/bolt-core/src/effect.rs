@@ -205,6 +205,11 @@ pub struct Filter {
     /// ("target creatures from the battlefield and/or creature cards from graveyards": Angel of
     /// Serenity), checked as a battlefield creature by the rest of the filter.
     pub lpa_or_battlefield_creature: bool,
+    /// Lane O: attacking or blocking creatures only (Labyrinth of Skophos), `Game::lpo_target_ok`.
+    pub lpo_attacking_or_blocking: bool,
+    /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
+    /// `Game::lpo_target_ok`.
+    pub lpo_dealt_damage_to_you_this_turn: bool,
 }
 
 impl Filter {
@@ -293,6 +298,8 @@ impl Filter {
         milled_artifact_or_creature_this_turn: false,
         lpf_attached_to_your_creature: false,
         lpa_or_battlefield_creature: false,
+        lpo_attacking_or_blocking: false,
+        lpo_dealt_damage_to_you_this_turn: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3873,6 +3880,8 @@ pub enum Effect {
     LaneLpX(LpXEffect),
     /// Lane A's effects (Adam's Angels, NL 101): game/lp_a.rs.
     LaneLpA(LpAEffect),
+    /// Lane O's effects (RuricMo's goad deck, NL 1602): game/lp_o.rs.
+    LaneLpO(LpOEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4242,6 +4251,9 @@ pub enum StaticCondition {
     /// Lane A: its controller has at least this much life more than their starting life total
     /// (Righteous Valkyrie: 7), as `Condition::LifeAtLeastStartingPlus`.
     LpALifeAtLeastStartingPlus(i32),
+    /// Lane O: an opponent's life total is less than half their starting life total (Anya,
+    /// Merciless Angel; two players: the opponent).
+    LpOOpponentBelowHalfStartingLife,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5403,6 +5415,15 @@ pub enum When {
     /// Lane A: Breathkeeper Seraph's delayed "at the beginning of your next upkeep" (fired by
     /// `Game::lpa_upkeep`, the card as `extra` and its graveyard zcc as `amount`).
     LpAReturnAtYourUpkeep,
+    /// Lane O: "Whenever a goaded creature attacks" (Vengeful Ancestor), either player's: the
+    /// attacker in `extra` (`Game::lpo_attacker_declared`).
+    LpOGoadedCreatureAttacks,
+    /// Lane O: "Whenever enchanted player is attacked" (Curse of Opulence), once per combat as
+    /// attackers are declared (`Game::lpo_attacks_declared`).
+    LpOEnchantedPlayerAttacked,
+    /// Lane O: "Whenever you're dealt damage" (Darien, King of Kjeldor): the damage as the amount
+    /// (`Game::lpo_player_dealt_damage`).
+    LpOYoureDealtDamage,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -6166,4 +6187,72 @@ pub enum LpAEffect {
     /// Breathkeeper Seraph's delayed trigger: return the card (`extra`), if it's still the card in
     /// the graveyard (zcc `amount`), to the battlefield under its owner's control.
     ReturnExtraUnderOwner,
+}
+
+/// Lane O's effects ([`Effect::LaneLpO`]), resolved in game/lp_o.rs (RuricMo's goad deck, NL 1602).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpOEffect {
+    /// "Suspect target creature [slot]." (CR 701.60: it has menace and can't block for as long as
+    /// it's suspected; `LpOState::suspected`.)
+    Suspect(u8),
+    /// "Then goad all suspected creatures." (Nelly Borca): each suspected creature on the
+    /// battlefield is goaded until your next turn.
+    GoadAllSuspected,
+    /// Hot Pursuit's enters trigger: suspect the creature in `slot`; as long as the source remains
+    /// on the battlefield, that creature is also goaded (`LpOState::goaded_while`).
+    SuspectAndGoadWhileSource(u8),
+    /// "Each player may put two +1/+1 counters on a creature they control", you first
+    /// (`Decision::LpOPutTwoCounters`); with `goad`, each creature that got counters this way is
+    /// goaded (Agitator Ant), otherwise the creatures of each player who did can't attack you or
+    /// planeswalkers you control until your next turn (Orzhov Advokist).
+    EachPlayerMayPutTwoCounters { goad: bool },
+    /// Havoc Eater: goad the creature in `slot` (if any), then put X +1/+1 counters on the source,
+    /// X that creature's power.
+    GoadSlotCountersEqualPower(u8),
+    /// "Put a double strike counter on [the creature in `slot`], then goad [it]." (Spectacular
+    /// Showdown)
+    DoubleStrikeCounterAndGoad(u8),
+    /// Spectacular Showdown overloaded: a double strike counter on each creature, then goad each.
+    DoubleStrikeCounterAndGoadEach,
+    /// "Destroy all creatures that aren't enchanted. They can't be regenerated." (Winds of Rath)
+    DestroyAllUnenchantedNoRegen,
+    /// "Remove [the creature in `slot`] from combat." (Labyrinth of Skophos; CR 506.4)
+    RemoveFromCombat(u8),
+    /// "Exile enchanted creature." (Redemption Arc)
+    ExileEnchanted,
+    /// Vengeful Ancestor: the goaded attacker (`extra`) deals 1 damage to its controller.
+    ExtraDealsOneToItsController,
+    /// Gideon's Sacrifice: choose a creature or planeswalker you control
+    /// (`Decision::LpOChoosePermanentForDamage`); all damage that would be dealt this turn to you
+    /// and permanents you control is dealt to it instead (if it's still on the battlefield).
+    RedirectToChosenThisTurn,
+    /// Immortal Obligation: return the creature card in `slot` from an opponent's graveyard to the
+    /// battlefield under its owner's control with a duty counter on it (`LpOState::duty`).
+    ReturnWithDutyCounter(u8),
+    /// Prisoner's Dilemma: the opponent secretly chooses silence or snitch
+    /// (`Decision::LpOSilenceOrSnitch`): silence 4 damage, snitch 8 (two players: "each
+    /// opponent" is that one).
+    PrisonersDilemma,
+    /// Take the Bait: prevent all combat damage that would be dealt this turn to you and
+    /// planeswalkers you control; untap all attacking creatures and goad them.
+    PreventCombatDamageUntapGoadAttackers,
+    /// Comeuppance: prevent all damage that would be dealt this turn to you and planeswalkers you
+    /// control by sources you don't control; the source spell deals the prevented damage to a
+    /// creature source, or to a noncreature source's controller (`LpOState::comeuppance`).
+    Comeuppance,
+    /// Otherworldly Escort's dies trigger: if the card (the source) wasn't a Spirit, return it to
+    /// the battlefield under its owner's control with four charge counters, a Spirit Detective.
+    ReturnAsSpiritDetective,
+    /// Smuggler's Share: draw a card for each opponent who drew two or more cards this turn, then
+    /// create a Treasure (`def`) for each opponent who had two or more lands enter under their
+    /// control this turn.
+    SmugglersShare { def: usize },
+    /// Curse of Opulence: you create a token (`def`, a Gold), and so does the attacking player if
+    /// they're your opponent.
+    GoldForYouAndAttackingOpponent { def: usize },
+    /// Frontier Warmonger: the attacking creatures you control gain `keywords` until end of turn.
+    GrantYourAttackersEot(crate::Keywords),
+    /// "Cloak the top card of your library." (CR 701.58: manifested, a 2/2 face-down creature
+    /// with ward {2}; `LpOState::cloaked`, read by `Game::lpo_cloak_ward`.) Ransom Note.
+    CloakTop,
 }
