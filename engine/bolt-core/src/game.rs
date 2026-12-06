@@ -35480,7 +35480,8 @@ impl Game {
                 }
                 self.delayed_end_step_exiled_due(a); // Dragonhawk (game/zones.rs)
                 self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
-                                                // CR 513.1: "at the beginning of the end step" triggers.
+                self.lph_end_step_counters(); // Protean Hydra (game/lp_h.rs)
+                                              // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
                     a,
@@ -36428,6 +36429,9 @@ impl Game {
             if self.in_combat_damage && self.combat_damage_prevented.contains(&(id, zcc)) {
                 return;
             }
+            if amount > 0 && self.lph_protean_prevents(id, amount) {
+                return; // Protean Hydra (game/lp_h.rs)
+            }
             // Vigor: damage to another creature you control becomes +1/+1 counters.
             let controller = self.obj(id).controller;
             if amount > 0
@@ -36757,7 +36761,8 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
-        // Shield Broker: control while it has a shield counter.
+        self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
+                                  // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {
             let mut keep = Vec::new();
             for e in std::mem::take(&mut self.control_while_shielded) {

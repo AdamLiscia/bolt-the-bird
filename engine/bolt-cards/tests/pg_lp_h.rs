@@ -735,3 +735,135 @@ fn polukranos_reborn_front_face_has_no_dies_trigger() {
     cast(&mut g, 0, "Doom Blade", &[obj(pk)], &[]);
     assert!(hydra_tokens(&g, 0).is_empty());
 }
+
+// ---- Primordial Hydra ----
+
+#[test]
+fn primordial_hydra_doubles_its_counters_each_upkeep_and_tramples_at_ten() {
+    let mut g = table();
+    let hydra = with_counters(&mut g, 0, "Primordial Hydra", 3);
+    assert!(!g.keywords(hydra).has(Keywords::TRAMPLE));
+    let turn = g.turn;
+    advance(&mut g, |g| {
+        g.turn > turn && g.active == 1 && g.step == Step::Main1
+    });
+    assert_eq!(g.obj(hydra).counters, 3, "your upkeep only");
+    advance(&mut g, |g| g.active == 0 && g.step == Step::Draw);
+    assert_eq!(g.obj(hydra).counters, 6);
+    assert!(!g.keywords(hydra).has(Keywords::TRAMPLE), "six counters");
+    g.objects[hydra.0 as usize].counters = 10;
+    assert!(g.keywords(hydra).has(Keywords::TRAMPLE), "ten or more");
+}
+
+#[test]
+fn primordial_hydra_enters_with_x_counters() {
+    let mut g = table();
+    let hydra = cast_x(&mut g, "Primordial Hydra", 3, &[]);
+    assert_eq!(g.obj(hydra).counters, 3);
+    assert_eq!(g.power(hydra), 3);
+}
+
+// ---- Protean Hydra ----
+
+#[test]
+fn protean_hydra_prevents_damage_by_losing_counters_and_regrows_two_each_at_end_step() {
+    let mut g = table();
+    let hydra = cast_x(&mut g, "Protean Hydra", 5, &[]);
+    assert_eq!(g.obj(hydra).counters, 5);
+    cast(&mut g, 0, "Lightning Bolt", &[obj(hydra)], &[]);
+    assert_eq!(zone(&g, hydra), Zone::Battlefield);
+    assert_eq!(g.obj(hydra).damage, 0, "the damage is prevented");
+    assert_eq!(g.obj(hydra).counters, 2, "three counters removed");
+    advance(&mut g, |g| g.step == Step::Cleanup || g.active == 1);
+    assert_eq!(
+        g.obj(hydra).counters,
+        8,
+        "two for each counter removed, at the end step"
+    );
+    let turn = g.turn;
+    advance(&mut g, |g| {
+        g.turn > turn && g.active == 0 && g.step == Step::Main1
+    });
+    assert_eq!(g.obj(hydra).counters, 8, "once");
+}
+
+#[test]
+fn protean_hydra_regrows_counters_removed_any_way() {
+    let mut g = table();
+    let hydra = with_counters(&mut g, 0, "Protean Hydra", 3);
+    act(&mut g, Action::PassPriority); // seen with three
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    g.objects[hydra.0 as usize].counters = 1; // two removed by something else
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(g.obj(hydra).counters, 5);
+}
+
+#[test]
+fn protean_hydra_dies_when_damage_takes_its_last_counters() {
+    let mut g = table();
+    let hydra = with_counters(&mut g, 0, "Protean Hydra", 2);
+    cast(&mut g, 0, "Lightning Bolt", &[obj(hydra)], &[]);
+    assert_eq!(zone(&g, hydra), Zone::Graveyard, "a 0/0 with no counters left");
+}
+
+// ---- Radiant Grove ----
+
+#[test]
+fn radiant_grove_enters_tapped_and_taps_for_green_or_white() {
+    let mut g = table();
+    let grove = hand(&mut g, 0, "Radiant Grove");
+    act(&mut g, Action::PlayLand(grove));
+    assert_eq!(zone(&g, grove), Zone::Battlefield);
+    assert!(g.obj(grove).tapped);
+    let mana = g.def_of(grove).mana.expect("a mana ability");
+    assert_eq!(mana.colors, [true, false, false, false, true], "{{G}} or {{W}}");
+    assert!(!mana.colorless);
+}
+
+// ---- Steelbane Hydra ----
+
+#[test]
+fn steelbane_hydra_removes_a_counter_to_destroy_an_artifact_or_enchantment() {
+    let mut g = table();
+    let hydra = with_counters(&mut g, 0, "Steelbane Hydra", 2);
+    let sol = put(&mut g, 1, "Sol Ring");
+    let arena = put(&mut g, 1, "Phyrexian Arena");
+    let bears = ready(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(hydra, 0));
+    assert!(!g.legal_actions().contains(&Action::Target(obj(bears))));
+    act(&mut g, Action::Target(obj(sol)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(zone(&g, sol), Zone::Graveyard);
+    assert_eq!(g.obj(hydra).counters, 1);
+    act(&mut g, Action::Activate(hydra, 0));
+    act(&mut g, Action::Target(obj(arena)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(zone(&g, arena), Zone::Graveyard);
+    assert_eq!(zone(&g, hydra), Zone::Graveyard, "its last counter: a 0/0");
+}
+
+// ---- The Wind Crystal ----
+
+#[test]
+fn the_wind_crystal_discounts_white_spells_and_doubles_life_gain() {
+    let mut g = table();
+    let crystal = ready(&mut g, 0, "The Wind Crystal");
+    let bears = ready(&mut g, 0, "Grizzly Bears");
+    let tapped = tapped_lands(&g, 0);
+    cast(&mut g, 0, "Wrath of God", &[], &[]);
+    assert_eq!(tapped_lands(&g, 0), tapped + 3, "{{2}}{{W}}{{W}} for three");
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    let bears = ready(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(crystal, 0));
+    resolve_all(&mut g, &[]);
+    assert!(g.obj(crystal).tapped);
+    assert!(g.keywords(bears).has(Keywords::FLYING));
+    assert!(g.keywords(bears).has(Keywords::LIFELINK));
+    let (mine, theirs) = (g.players[0].life, g.players[1].life);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].life, theirs - 2);
+    assert_eq!(g.players[0].life, mine + 4, "lifelink's 2, doubled");
+}

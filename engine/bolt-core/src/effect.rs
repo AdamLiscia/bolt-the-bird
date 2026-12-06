@@ -5215,6 +5215,9 @@ pub enum When {
     /// a back face's dies trigger, kept on the front face (a card that leaves the battlefield is
     /// front face up, CR 711.8) and fired by `Game::lph_after_zone_change`.
     LpHDiedTransformed,
+    /// Lane H: "Whenever a +1/+1 counter is removed from this creature" (Protean Hydra): noticed by
+    /// `Game::lph_protean_watch` at each state-based check, the counters removed since as the amount.
+    LpHPlusCountersRemoved,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5393,6 +5396,11 @@ pub enum LpHEffect {
     ORingReturn,
     /// "Destroy all nonland permanents." (Ondu Inversion)
     DestroyAllNonland,
+    /// Protean Hydra's "Whenever a +1/+1 counter is removed from this creature, put two +1/+1
+    /// counters on it at the beginning of the next end step.": the trigger's amount is the counters
+    /// removed at once (one trigger for them all), so `2 * amount` counters are due
+    /// (`LpHState::end_step_counters`).
+    TwoCountersPerRemovedAtNextEndStep,
 }
 
 /// Lane E's effects ([`Effect::LaneLpE`]), resolved in game/lp_e.rs.

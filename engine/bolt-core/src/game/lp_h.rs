@@ -20,6 +20,10 @@
 //! - Polukranos, Engine of Ruin's dies trigger: other nontoken Hydras
 //!   (`When::LpHAnotherNontokenHydraYouControlDies`) and its own death while transformed
 //!   (`When::LpHDiedTransformed`, on the front face, fired once the card is front face up again).
+//! - Protean Hydra: its prevention (`ZonesExt::lph_protean`, `Game::lph_protean_prevents` in
+//!   `deal_damage`), "whenever a +1/+1 counter is removed" (`Game::lph_protean_watch`, polled at
+//!   each state-based check, so every way counters go, costs and -1/-1 counters included, is seen)
+//!   and its delayed counters (`LpHState::end_step_counters`, at the next end step).
 
 use super::*;
 use crate::effect::LpHEffect;
@@ -32,6 +36,11 @@ pub struct LpHState {
     /// Oblivion Ring: (source, the source's zcc while it was the permanent whose enters trigger
     /// exiled the card, the exiled card, its zcc in exile).
     pub oring: Vec<(ObjId, u32, ObjId, u32)>,
+    /// Protean Hydra: the +1/+1 counters last seen on each one (object, zcc, counters).
+    pub protean_seen: Vec<(ObjId, u32, i32)>,
+    /// Protean Hydra's delayed counters: (creature, zcc, counters, the turn they were set up,
+    /// whether that was during that turn's end step: then the next turn's end step).
+    pub end_step_counters: Vec<(ObjId, u32, i32, u32, bool)>,
 }
 
 impl Game {
@@ -149,6 +158,15 @@ impl Game {
                     .collect();
                 for x in doomed {
                     self.destroy(x);
+                }
+            }
+            LpHEffect::TwoCountersPerRemovedAtNextEndStep => {
+                if item.amount > 0 && self.obj(src).zone == Zone::Battlefield {
+                    let (zcc, turn) = (self.obj(src).zcc, self.turn);
+                    let late = matches!(self.step, Step::End | Step::Cleanup);
+                    self.lph
+                        .end_step_counters
+                        .push((src, zcc, 2 * item.amount, turn, late));
                 }
             }
             LpHEffect::GenesisHydraReveal => {
@@ -457,5 +475,64 @@ impl Game {
                 .combat
                 .as_ref()
                 .is_some_and(|c| c.blockers_of(attacker).any(|b| b != blocker))
+    }
+
+    /// Protean Hydra's prevention: damage that would be dealt to it is prevented and that many
+    /// +1/+1 counters are removed (as many as it has). Whether `id` has the ability.
+    pub(super) fn lph_protean_prevents(&mut self, id: ObjId, amount: i32) -> bool {
+        if !self.def_of(id).zones.lph_protean
+            || self.lost_abilities(id)
+            || self.obj(id).zone != Zone::Battlefield
+        {
+            return false;
+        }
+        let n = amount.min(self.obj(id).counters.max(0));
+        self.obj_mut(id).counters -= n;
+        true
+    }
+
+    /// Protean Hydra: compares each one's +1/+1 counters with the last look, firing its
+    /// `When::LpHPlusCountersRemoved` triggers with the number removed since.
+    pub(super) fn lph_protean_watch(&mut self) {
+        let hydras: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).zones.lph_protean)
+            .collect();
+        if hydras.is_empty() && self.lph.protean_seen.is_empty() {
+            return;
+        }
+        let seen = std::mem::take(&mut self.lph.protean_seen);
+        for x in hydras {
+            let (zcc, now) = (self.obj(x).zcc, self.obj(x).counters);
+            let before = seen.iter().find(|e| e.0 == x && e.1 == zcc).map(|e| e.2);
+            let removed = before.map_or(0, |b| b.max(0) - now.max(0));
+            if removed > 0 && !self.lost_abilities(x) {
+                let first = self.triggered.len();
+                self.fire_source(x, When::LpHPlusCountersRemoved);
+                for t in &mut self.triggered[first..] {
+                    t.amount = removed;
+                }
+            }
+            self.lph.protean_seen.push((x, zcc, now));
+        }
+    }
+
+    /// At the beginning of the end step: Protean Hydra's delayed counters that are due.
+    pub(super) fn lph_end_step_counters(&mut self) {
+        if self.lph.end_step_counters.is_empty() {
+            return;
+        }
+        let turn = self.turn;
+        let (due, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lph.end_step_counters)
+            .into_iter()
+            .partition(|e| e.3 < turn || (e.3 == turn && !e.4));
+        self.lph.end_step_counters = wait;
+        for (c, zcc, n, _, _) in due {
+            if self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == zcc {
+                self.add_counters(c, n);
+            }
+        }
     }
 }

@@ -158,6 +158,61 @@ pub fn script(name: &str) -> Option<Script> {
                 on(b, When::LpHAnotherNontokenHydraYouControlDies, vec![], hydras);
             },
         ),
+        "Primordial Hydra" => s(
+            &[
+                "This creature enters with X +1/+1 counters on it.",
+                "At the beginning of your upkeep, double the number of +1/+1 counters on this creature.",
+                "This creature has trample as long as it has ten or more +1/+1 counters on it.",
+            ],
+            |d, _| {
+                d.enters_with_x_counters = true;
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::DoubleCountersSelf]);
+                static_on(d, Scope::This, false, Keywords::TRAMPLE);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::CountersAtLeast(10));
+            },
+        ),
+        "Protean Hydra" => s(
+            &[
+                "This creature enters with X +1/+1 counters on it.",
+                "If damage would be dealt to this creature, prevent that damage and remove that many +1/+1 counters from it.",
+                "Whenever a +1/+1 counter is removed from this creature, put two +1/+1 counters on it at the beginning of the next end step.",
+            ],
+            |d, _| {
+                d.enters_with_x_counters = true;
+                d.zones.lph_protean = true;
+                let later = Effect::LaneLpH(LpHEffect::TwoCountersPerRemovedAtNextEndStep);
+                on(d, When::LpHPlusCountersRemoved, vec![], vec![later]);
+            },
+        ),
+        "Radiant Grove" => s(&["This land enters tapped."], |d, _| {
+            // Its mana ability is its land types' (Forest Plains), the reminder text.
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Green, Color::White]));
+        }),
+        "Steelbane Hydra" => s(
+            &[
+                "This creature enters with X +1/+1 counters on it.",
+                "{2}{G}, Remove a +1/+1 counter from this creature: Destroy target artifact or enchantment.",
+            ],
+            |d, _| {
+                d.enters_with_x_counters = true;
+                let n = activated(d, "{2}{G}", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+                d.activated[n].remove_plus_counters = 1;
+            },
+        ),
+        "The Wind Crystal" => s(
+            &[
+                "White spells you cast cost {1} less to cast.",
+                "If you would gain life, you gain twice that much life instead.",
+                "{4}{W}{W}, {T}: Creatures you control gain flying and lifelink until end of turn.",
+            ],
+            |d, _| {
+                d.mana_ext.colored_spell_discount = Some(([true, false, false, false, false], 1));
+                d.life_gain_doubled = true;
+                let grant = Effect::GrantAll { who: Who::You, keywords: Keywords::FLYING.with(Keywords::LIFELINK) };
+                activated(d, "{4}{W}{W}", true, vec![], vec![grant]);
+            },
+        ),
         _ => None,
     }
 }
@@ -177,4 +232,9 @@ pub const PG_LP_H_SCRIPTED: &[&str] = &[
     "Oblivion Ring",
     "Ondu Inversion // Ondu Skyruins",
     "Polukranos Reborn // Polukranos, Engine of Ruin",
+    "Primordial Hydra",
+    "Protean Hydra",
+    "Radiant Grove",
+    "Steelbane Hydra",
+    "The Wind Crystal",
 ];
