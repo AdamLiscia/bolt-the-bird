@@ -1384,6 +1384,8 @@ pub struct CardDef {
     pub lp_jn: LpJnExt,
     /// Lane NS's pieces (miracle), grouped so adding one touches only [`LpNsExt`].
     pub lp_ns: LpNsExt,
+    /// Lane HZ's pieces (Thornvault Forager), grouped so adding one touches only [`LpHzExt`].
+    pub lp_hz: LpHzExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2272,6 +2274,7 @@ impl CardDef {
             lp_cl: LpClExt::default(),
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
+            lp_hz: LpHzExt::default(),
         }
     }
 
@@ -2620,6 +2623,7 @@ impl CardDef {
             lp_cl: LpClExt::default(),
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
+            lp_hz: LpHzExt::default(),
         }
     }
 
@@ -2968,6 +2972,7 @@ impl CardDef {
             lp_cl: LpClExt::default(),
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
+            lp_hz: LpHzExt::default(),
         }
     }
 }
@@ -3248,6 +3253,16 @@ pub struct LpJnExt {
     /// (Jinnie Fay, Jetmir's Second): the (Cat, Dog) token definitions, asked as
     /// `Decision::LpJnTokensInstead` for each token-creation event (CR 614.1a, 616.1).
     pub tokens_instead_cat_or_dog: Option<(usize, usize)>,
+}
+
+/// A card's lane HZ pieces (see [`CardDef::lp_hz`]), read in game/lp_hz.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpHzExt {
+    /// Its abilities' forage costs (CR 701.61a: exile three cards from your graveyard or sacrifice
+    /// a Food) are paid with what the player names (Thornvault Forager): `Action::ActivateWith`
+    /// names a Food to sacrifice or the first of three graveyard cards to exile, and
+    /// `Decision::PayWithObjects` picks the other two. Without it the engine picks (`Game::forage`).
+    pub forage_named: bool,
 }
 
 /// A card's lane P pieces (see [`CardDef::lp_p`]), read in game/lp_p.rs.

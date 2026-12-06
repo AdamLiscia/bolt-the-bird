@@ -21,6 +21,22 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![], vec![drain]);
             },
         ),
+        "Thornvault Forager" => s(
+            &[
+                "{T}: Add {G}.",
+                "{T}, Forage: Add two mana in any combination of colors.",
+                "{3}{G}, {T}: Search your library for a Squirrel card, reveal it, put it into your hand, then shuffle.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                // Two mana of any color, each spent as the player chooses (as Lotus Petal's). The
+                // player names the Food or the three graveyard cards (`LpHzExt::forage_named`).
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaAnyColor, Effect::AddManaAnyColor]);
+                d.activated[n].forage = true;
+                d.lp_hz.forage_named = true;
+                activated(d, "{3}{G}", true, vec![], vec![search(SearchFor::Subtype("Squirrel"), SearchTo::Hand)]);
+            },
+        ),
         "Nuka-Cola Vending Machine" => s(
             &["{1}, {T}: Create a Food token.", "Whenever you sacrifice a Food, create a tapped Treasure token."],
             |d, t| {
@@ -47,6 +63,7 @@ pub fn script(name: &str) -> Option<Script> {
 
 pub const PG_LP_HZ_SCRIPTED: &[&str] = &[
     "Valley Rotcaller",
+    "Thornvault Forager",
     "Nuka-Cola Vending Machine",
     "The Unbeatable Squirrel Girl",
 ];

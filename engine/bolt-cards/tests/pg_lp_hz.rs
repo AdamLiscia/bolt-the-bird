@@ -150,6 +150,190 @@ fn valley_rotcaller_counts_as_the_trigger_resolves() {
     assert_eq!(g.players[0].life, me + 2);
 }
 
+// ---- Thornvault Forager ----
+
+fn forager_mana_ability(g: &Game, f: ObjId) -> usize {
+    ability(g, f, |a| a.forage)
+}
+
+#[test]
+fn thornvault_forager_taps_for_green() {
+    let mut g = table();
+    let f = put(&mut g, 0, "Thornvault Forager");
+    assert!(g.def_of(f).mana.is_some_and(|m| m.colors[4]), "{{T}}: Add {{G}}");
+}
+
+#[test]
+fn thornvault_forager_forage_offers_each_food_and_each_graveyard_card_to_the_player() {
+    let mut g = table();
+    let f = put(&mut g, 0, "Thornvault Forager");
+    let n = forager_mana_ability(&g, f);
+    // Nothing to forage with: not offered.
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::ActivateWith(x, k, _) | Action::Activate(x, k) if *x == f && *k == n)));
+    let a = graveyard(&mut g, 0, "Grizzly Bears");
+    let b = graveyard(&mut g, 0, "Typhoid Rats");
+    // Two graveyard cards: still not enough.
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|x| matches!(x, Action::ActivateWith(y, k, _) if *y == f && *k == n)));
+    let c = graveyard(&mut g, 0, "Burglar Rat");
+    let nuka = put(&mut g, 0, "Nuka-Cola Vending Machine");
+    let make = ability(&g, nuka, |a| !a.forage);
+    act(&mut g, Action::Activate(nuka, make));
+    resolve_all(&mut g, &[]);
+    let food = tokens(&g, 0, "Food")[0];
+    let mut offered: Vec<ObjId> = g
+        .legal_actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            Action::ActivateWith(y, k, v) if y == f && k == n => Some(v),
+            _ => None,
+        })
+        .collect();
+    offered.sort();
+    let mut want = vec![food, a, b, c];
+    want.sort();
+    assert_eq!(offered, want, "the Food, or any of the graveyard cards first");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(f, n)),
+        "never the engine's pick"
+    );
+}
+
+#[test]
+fn thornvault_forager_forage_by_sacrificing_the_named_food_adds_two_mana_of_any_colors() {
+    let mut g = table();
+    let f = put(&mut g, 0, "Thornvault Forager");
+    let n = forager_mana_ability(&g, f);
+    let gy: Vec<ObjId> = ["Grizzly Bears", "Typhoid Rats", "Burglar Rat"]
+        .iter()
+        .map(|c| graveyard(&mut g, 0, c))
+        .collect();
+    let nuka = put(&mut g, 0, "Nuka-Cola Vending Machine");
+    let make = ability(&g, nuka, |a| !a.forage);
+    act(&mut g, Action::Activate(nuka, make));
+    resolve_all(&mut g, &[]);
+    let food = tokens(&g, 0, "Food")[0];
+    let pool = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(f, n, food));
+    assert!(g.obj(f).tapped, "{{T}}");
+    assert_ne!(g.obj(food).zone, Zone::Battlefield, "the Food is sacrificed");
+    assert!(
+        gy.iter().all(|&c| g.obj(c).zone == Zone::Graveyard),
+        "the graveyard is untouched"
+    );
+    assert_eq!(
+        g.players[0].pool.len(),
+        pool + 2,
+        "two mana, at once (a mana ability)"
+    );
+    for m in &g.players[0].pool[pool..] {
+        assert_eq!(
+            m.colors, [true; 5],
+            "each of any color, the player's when it's spent"
+        );
+    }
+    // Nuka-Cola: "Whenever you sacrifice a Food, create a tapped Treasure token."
+    resolve_all(&mut g, &[]);
+    let t = tokens(&g, 0, "Treasure");
+    assert_eq!(t.len(), 1);
+    assert!(g.obj(t[0]).tapped, "tapped");
+}
+
+#[test]
+fn thornvault_forager_forage_exiles_the_three_graveyard_cards_the_player_picks() {
+    let mut g = table();
+    let f = put(&mut g, 0, "Thornvault Forager");
+    let n = forager_mana_ability(&g, f);
+    let gy: Vec<ObjId> = [
+        "Grizzly Bears",
+        "Typhoid Rats",
+        "Burglar Rat",
+        "Squirrel Sovereign",
+    ]
+    .iter()
+    .map(|c| graveyard(&mut g, 0, c))
+    .collect();
+    let pool = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(f, n, gy[3]));
+    let Decision::PayWithObjects { chosen, need, .. } = decision(&g) else {
+        panic!("not the cost's question: {:?}", g.decision)
+    };
+    assert_eq!((chosen, need), (vec![gy[3]], 3));
+    let mut opts = g.legal_actions();
+    opts.sort_by_key(|a| format!("{a:?}"));
+    let mut want = vec![
+        Action::Pick(gy[0]),
+        Action::Pick(gy[1]),
+        Action::Pick(gy[2]),
+        Action::No,
+    ];
+    want.sort_by_key(|a| format!("{a:?}"));
+    assert_eq!(opts, want, "any of the others, or don't pay");
+    act(&mut g, Action::Pick(gy[1]));
+    act(&mut g, Action::Pick(gy[0]));
+    for &c in &[gy[3], gy[1], gy[0]] {
+        assert_eq!(g.obj(c).zone, Zone::Exile, "the named three are exiled");
+    }
+    assert_eq!(g.obj(gy[2]).zone, Zone::Graveyard, "the unnamed one stays");
+    assert!(g.obj(f).tapped);
+    assert_eq!(g.players[0].pool.len(), pool + 2, "two mana");
+    assert_eq!(g.pending, Pending::Priority(0));
+}
+
+#[test]
+fn thornvault_forager_forage_declined_midway_pays_nothing() {
+    let mut g = table();
+    let f = put(&mut g, 0, "Thornvault Forager");
+    let n = forager_mana_ability(&g, f);
+    let gy: Vec<ObjId> = ["Grizzly Bears", "Typhoid Rats", "Burglar Rat"]
+        .iter()
+        .map(|c| graveyard(&mut g, 0, c))
+        .collect();
+    let pool = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(f, n, gy[0]));
+    act(&mut g, Action::Pick(gy[1]));
+    act(&mut g, Action::No);
+    assert!(
+        gy.iter().all(|&c| g.obj(c).zone == Zone::Graveyard),
+        "nothing exiled"
+    );
+    assert!(!g.obj(f).tapped, "not tapped");
+    assert_eq!(g.players[0].pool.len(), pool, "no mana");
+    assert_eq!(g.pending, Pending::Priority(0));
+}
+
+#[test]
+fn thornvault_forager_searches_for_a_squirrel_card_the_player_picks() {
+    let mut g = table();
+    let f = put(&mut g, 0, "Thornvault Forager");
+    let n = ability(&g, f, |a| !a.forage && a.mana.mana_value() == 4);
+    let sq = library_card(&mut g, 0, "Squirrel Sovereign");
+    let girl = library_card(&mut g, 0, "The Unbeatable Squirrel Girl");
+    let bears = library_card(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(f, n));
+    assert!(g.obj(f).tapped);
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    let Decision::Search { .. } = decision(&g) else {
+        panic!("not a search: {:?}", g.decision)
+    };
+    let opts = g.legal_actions();
+    assert!(
+        opts.contains(&Action::Pick(sq)) && opts.contains(&Action::Pick(girl)),
+        "Squirrel cards"
+    );
+    assert!(!opts.contains(&Action::Pick(bears)), "not a Bear");
+    assert!(opts.contains(&Action::No), "may find nothing");
+    act(&mut g, Action::Pick(girl));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(girl).zone, Zone::Hand, "to hand");
+    assert_eq!(g.obj(sq).zone, Zone::Library);
+}
+
 // ---- Nuka-Cola Vending Machine ----
 
 #[test]

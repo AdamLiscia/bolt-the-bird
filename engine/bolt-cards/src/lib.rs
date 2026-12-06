@@ -629,6 +629,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         lp_cl: Default::default(),
         lp_jn: Default::default(),
         lp_ns: Default::default(),
+        lp_hz: Default::default(),
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;

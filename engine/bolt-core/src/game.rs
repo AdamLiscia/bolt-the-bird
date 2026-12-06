@@ -13906,6 +13906,9 @@ impl Game {
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
+                } else if self.lphz_forage_named(id, a) {
+                    // Thornvault Forager: the Food or the graveyard cards named (game/lp_hz.rs).
+                    v.extend(self.lphz_forage_actions(p, id, n));
                 } else {
                     v.push(Action::Activate(id, n));
                 }
@@ -14215,7 +14218,9 @@ impl Game {
         if life > 0 {
             self.pay_life(p, life);
         }
-        if a.forage {
+        if self.lphz_forage_named(id, &a) {
+            self.lphz_pay_forage(p, victim); // Thornvault Forager: the player's named Food or cards
+        } else if a.forage {
             self.forage(p, id); // Camellia: "{2}, Forage:"
         }
         if a.life_per_commander_color {
@@ -16466,7 +16471,18 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
-                if a.discard_cards > 1 {
+                if self.lphz_forage_needs_more(id, n, victim) {
+                    // Thornvault Forager: the other two graveyard cards to exile (game/lp_hz.rs).
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need: 3,
+                        },
+                    );
+                } else if a.discard_cards > 1 {
                     // Nezahal: "Discard three cards", the rest picked one at a time.
                     let need = a.discard_cards;
                     self.ask(
