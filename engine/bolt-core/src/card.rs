@@ -3405,6 +3405,8 @@ pub struct LpMillExt {
     /// "If an opponent would mill one or more cards, they mill twice that many cards instead."
     /// (Bruvac the Grandiloquent), in `Game::mill_count` (CR 614.1a).
     pub opponents_mill_doubled: bool,
+}
+
 /// A card's lane DK pieces (see [`CardDef::lp_dk`]), read in game/lp_dk.rs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LpDkExt {

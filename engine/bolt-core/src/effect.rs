@@ -5511,6 +5511,9 @@ pub enum When {
     /// life (CR 119.4, 118.3c), with the life paid as the amount (`Game::pay_life`, game/lp_life.rs).
     /// Losing life that isn't paid doesn't fire it.
     YouPayLife,
+    /// Lane DK: "Whenever you foretell a card" (Dream Devourer; CR 702.143a), fired for the player
+    /// who foretold it, printed foretell or granted (`Game::lpdk_foretold`, game/lp_dk.rs).
+    LpDkYouForetell,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -5528,9 +5531,6 @@ pub enum LpQEffect {
     /// counters on [this], put it onto the battlefield, then shuffle." (Yisan, the Wanderer Bard;
     /// the verse counter is its kind counter, put on as a cost)
     SearchCreatureMvKindCounters,
-    /// Lane DK: "Whenever you foretell a card" (Dream Devourer; CR 702.143a), fired for the player
-    /// who foretold it, printed foretell or granted (`Game::lpdk_foretold`, game/lp_dk.rs).
-    LpDkYouForetell,
 }
 
 #[derive(Clone, Debug, PartialEq)]

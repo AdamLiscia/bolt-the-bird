@@ -14,15 +14,15 @@ pub mod rollout;
 
 pub use card::LpAExt;
 pub use card::LpBExt;
+pub use card::LpDkExt;
 pub use card::LpFExt;
 pub use card::LpMillExt;
 pub use card::LpOExt;
-pub use card::LpDkExt;
 pub use card::LpPExt;
 pub use card::LpQExt;
 pub use card::LpRExt;
-pub use card::LpUExt;
 pub use card::LpTaxExt;
+pub use card::LpUExt;
 pub use card::LpXExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;

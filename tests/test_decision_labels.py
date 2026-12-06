@@ -845,10 +845,14 @@ def test_goad_deck_lane_o():
     dilemma = {"kind": "LpOSilenceOrSnitch", "caster": 0, "card": [3, 1]}
     assert label(dilemma, "Yes", 0) == "Choose silence (4 damage)"
     assert label(dilemma, "No", 0) == "Choose snitch (8 damage)"
+
+
 def test_pact_of_the_serpent_names_the_type():
     pact = {"kind": "LpVPactCreatureType", "options": ["Elf", "Vampire"]}  # Pact of the Serpent (lane V)
     assert label(pact, "Mode", 1) == "Pact of the Serpent: choose Vampire"
     assert label(pact, "Mode", 0) == "Pact of the Serpent: choose Elf"
+
+
 def test_lane_ec_pips_as_life_amounts():
     krrik = {"kind": "LpEcPipsAsLife", "phyrexian": False, "options": [0, 1, 2]}
     assert sv._decision_label(krrik, "Amount", 0, None) == "Pay every {B} pip with mana"
@@ -856,6 +860,8 @@ def test_lane_ec_pips_as_life_amounts():
     assert sv._decision_label(krrik, "Amount", 2, None) == "Pay 4 life for 2 {B} pips"
     phy = {"kind": "LpEcPipsAsLife", "phyrexian": True, "options": [0, 1]}
     assert sv._decision_label(phy, "Amount", 1, None) == "Pay 2 life for 1 Phyrexian pip"
+
+
 def test_norns_annex_phyrexian_attack_tax_lane_tax(monkeypatch):
     monkeypatch.setattr(sv, "name", lambda i: {5: "Serra Angel"}.get(i, CARDS.get(i, "")))
     pip = {"kind": "LpTaxPhyrexianPip", "attacker": [7, 5], "generic": 0, "pips": 1, "left": 1, "life": 0}
