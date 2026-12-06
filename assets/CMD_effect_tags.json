@@ -5920,7 +5920,7 @@
 },
 {
 "name": "Baleful Strix",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -13074,10 +13074,8 @@
 },
 {
 "name": "Notion Thief",
-"source": "text",
-"tags": [
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Noxious Revival",
@@ -15701,7 +15699,7 @@
 },
 {
 "name": "Spellseeker",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -19103,7 +19101,7 @@
 },
 {
 "name": "Aether Spellbomb",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "draw"
@@ -19159,7 +19157,7 @@
 },
 {
 "name": "Back to Basics",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19313,7 +19311,7 @@
 },
 {
 "name": "Cursed Totem",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19335,8 +19333,9 @@
 },
 {
 "name": "Delay",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
 "counterspell"
 ]
 },
@@ -19354,7 +19353,7 @@
 },
 {
 "name": "Dress Down",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -19686,7 +19685,7 @@
 },
 {
 "name": "March of Swirling Mist",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19758,7 +19757,7 @@
 },
 {
 "name": "Ranger-Captain of Eos",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -19872,7 +19871,7 @@
 },
 {
 "name": "Sevinne's Reclamation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19892,7 +19891,7 @@
 },
 {
 "name": "Snapcaster Mage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
