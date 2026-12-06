@@ -3367,6 +3367,8 @@ pub struct LpVActivated {
     /// With `sacrifice_creature`: only a creature of the source's chosen creature type
     /// (`Object::chosen_type`; Etchings of the Chosen).
     pub sacrifice_of_chosen_type: bool,
+}
+
 /// A card's lane MILL pieces (see [`CardDef::lp_mill`]), read in game/lp_mill.rs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LpMillExt {

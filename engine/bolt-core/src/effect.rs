@@ -5504,6 +5504,10 @@ pub enum When {
     /// resolves when a token has ceased to exist (Patron of the Vein), from
     /// `Game::lpv_opponent_creature_died`.
     LpVOpponentCreatureDiesIt,
+    /// Lane LIFE: "Whenever you pay life" (Font of Agonies): once for each payment of more than 0
+    /// life (CR 119.4, 118.3c), with the life paid as the amount (`Game::pay_life`, game/lp_life.rs).
+    /// Losing life that isn't paid doesn't fire it.
+    YouPayLife,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -5521,10 +5525,6 @@ pub enum LpQEffect {
     /// counters on [this], put it onto the battlefield, then shuffle." (Yisan, the Wanderer Bard;
     /// the verse counter is its kind counter, put on as a cost)
     SearchCreatureMvKindCounters,
-    /// Lane LIFE: "Whenever you pay life" (Font of Agonies): once for each payment of more than 0
-    /// life (CR 119.4, 118.3c), with the life paid as the amount (`Game::pay_life`, game/lp_life.rs).
-    /// Losing life that isn't paid doesn't fire it.
-    YouPayLife,
 }
 
 #[derive(Clone, Debug, PartialEq)]

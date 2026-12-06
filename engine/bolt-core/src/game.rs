@@ -14032,11 +14032,9 @@ impl Game {
             Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
             _ => id,
         };
-        let cost = self.s13_ability_cost(p, cost_source, &a, cost, true);
-        // Lane F's equip costs (game/lp_f.rs), for the chosen target.
-        let cost = self.lpf_equip_cost(p, id, &a, cost, self.lpf.equip_target);
-        self.lpf_equip_paid(p, id, &a);
         let cost = self.s13_ability_cost(p, cost_source, a, cost, true);
+        // Lane F's equip costs (game/lp_f.rs), for the chosen target.
+        let cost = self.lpf_equip_cost(p, id, a, cost, self.lpf.equip_target);
         (cost, exclude, cost_source, life)
     }
 
@@ -14060,8 +14058,9 @@ impl Game {
             _ => None,
         };
         let (cost, exclude, source, life) = self.activation_bill(p, id, &a, victim, x, phy);
-        // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
-        // for the mana.
+        self.lpf_equip_paid(p, id, &a); // lane F: the first-equip-free bookkeeping
+                                        // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
+                                        // for the mana.
         if let Some(v) =
             victim.filter(|&v| a.tap_named_permanent.is_some() && self.obj(v).zone == Zone::Battlefield)
         {
