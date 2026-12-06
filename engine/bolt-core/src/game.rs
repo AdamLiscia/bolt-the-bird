@@ -45,6 +45,8 @@ pub mod lp_j;
 // Lane P (Phenax mill, NL 65): Breach the Multiverse, Body Double, Lazav, Duskmantle Guildmage's
 // drain, Captain N'ghathrod, Diluvian Primordial's free cast: game/lp_p.rs.
 pub mod lp_p;
+// Lane F (Cloud Strife, NL 398): equip costs, attaching, equipment triggers: game/lp_f.rs.
+pub mod lp_f;
 // Lane H (Polukranos, Hail Hydra, NL 130): its hydras, Cleansing Meditation, Ecological
 // Appreciation, Oblivion Ring, Moorland Rescuer: game/lp_h.rs.
 pub mod lp_h;
@@ -2119,6 +2121,19 @@ pub enum Decision {
         chosen: Vec<ObjId>,
         breach: bool,
     },
+    /// Akiri, Fearless Voyager (lane F, game/lp_f.rs): `Pick` an Equipment attached to a creature
+    /// you control to unattach (that creature is tapped and gains indestructible until end of
+    /// turn), or `No`.
+    LpFUnattach,
+    /// Ardenn, Intrepid Archaeologist (lane F): `Pick` an Aura or Equipment you control to attach
+    /// to `to`, or `No` to stop.
+    LpFAttachAnyNumber { to: Chosen },
+    /// Inventory Management (lane F): `Pick` a creature you control to attach `what` (an Aura or
+    /// Equipment you control) to, or `No`; then the same for each of `rest`.
+    LpFAttachEach { what: ObjId, rest: Vec<ObjId> },
+    /// Stoneforge Mystic (lane F): `Pick` an Equipment card in your hand to put onto the
+    /// battlefield, or `No`.
+    LpFEquipmentFromHand,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2926,6 +2941,8 @@ pub struct Game {
     /// Lane P (Phenax mill): Duskmantle Guildmage's drains this turn, Diluvian Primordial's free
     /// casts, own-trigger numbering: game/lp_p.rs.
     pub lpp: lp_p::LpPState,
+    /// Lane F (Cloud Strife): equips this turn, turns begun, Firion's copies: game/lp_f.rs.
+    pub lpf: lp_f::LpFState,
     /// Lane N (Phenax mill): cards milled since triggers were last put on the stack, Tree of
     /// Perdition's toughness: game/lp_n.rs.
     pub lpn: lp_n::LpNState,
@@ -3346,6 +3363,7 @@ impl Game {
             lpr: lp_r::LpRState::default(),
             lpg: lp_g::LpGState::default(),
             lpp: lp_p::LpPState::default(),
+            lpf: lp_f::LpFState::default(),
             lpn: lp_n::LpNState::default(),
         }
     }
@@ -4442,6 +4460,11 @@ impl Game {
                             Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
                             // Deranged Hermit (lane J, game/lp_j.rs)
                             Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
+                            // Firion, Halvar (lane F, game/lp_f.rs)
+                            Scope::LpFYourEquippedCreatures => mine && creature && self.lpf_equipped(id),
+                            Scope::LpFYourEnchantedOrEquippedCreatures => {
+                                mine && creature && self.lpf_enchanted_or_equipped(id)
+                            }
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
                             // so statics don't depend on each other (no FDN static grants flying).
@@ -4598,6 +4621,8 @@ impl Game {
                             Some(StaticCondition::LpGLandCardsInGraveyardAtLeast(n)) => {
                                 self.lpg_land_cards_in_graveyard(so.controller) >= n as usize
                             }
+                            // Cloud, Planet's Champion (lane F, game/lp_f.rs)
+                            Some(StaticCondition::LpFSourceEquipped) => self.lpf_equipped(src),
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -4738,6 +4763,11 @@ impl Game {
                                 | Scale::LpNCardsInChosenPlayersGraveyard
                                 | Scale::LpNCrabsOozesHorrorsYouControl),
                             ) => Some(self.lpn_scale(sc, src)),
+                            // Bruenor, Kellan (lane F, game/lp_f.rs)
+                            Some(
+                                sc @ (Scale::LpFEquipmentAttachedToIt
+                                | Scale::LpFAuraOrEquipmentAttachedToThis),
+                            ) => Some(self.lpf_scale(sc, src, id)),
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -7923,7 +7953,8 @@ impl Game {
                 .collect();
             for e in gear {
                 self.fire_source(e, When::EquippedDies);
-                // Pattern of Rebirth: "that creature's controller", as it died.
+                self.lpf_equipped_died(e, id); // Sword of the Realms (game/lp_f.rs)
+                                               // Pattern of Rebirth: "that creature's controller", as it died.
                 let before = self.triggered.len();
                 self.fire_source(e, When::EnchantedCreatureDies);
                 for t in &mut self.triggered[before..] {
@@ -8282,6 +8313,7 @@ impl Game {
             }
             self.fill_triggering(before, id);
             self.lps_equipment_entered(c, id); // Sigarda's Aid (game/lp_s.rs)
+            self.lpf_equipment_entered(c, id); // Firion (game/lp_f.rs)
                                                // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
             self.entered_pending.push((id, zcc));
@@ -8326,6 +8358,8 @@ impl Game {
                 || few_basics
                 || many_lands
                 || self.mana_ext_enters_tapped(id, controller_now)
+                || self.lpf_enters_tapped(id, controller_now)
+            // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;
             }
@@ -9141,6 +9175,29 @@ impl Game {
                         });
                     }
                 }
+                // Lane F's equip costs (Cloud, Planet's Champion's discount depends on the target):
+                // only targets that leave it affordable (game/lp_f.rs).
+                if let (false, StackKind::Activated(n)) = (c.cast, c.item.kind) {
+                    let a = self.activated_of(c.item.source, n);
+                    let who = c.item.controller;
+                    if self.lpf_is_equip(c.item.source, a) && self.lpf_equip_cost_by_target(who) {
+                        let src = c.item.source;
+                        let uses_self = a.tap || a.sacrifice_self;
+                        let printed = self
+                            .phyrexian_activation_cost(who, a, uses_self.then_some(src), src)
+                            .0;
+                        let base = self.s13_ability_cost(who, src, a, printed, true);
+                        options.retain(|&t| match t {
+                            Target::Object(x) => self.can_pay_for(
+                                who,
+                                &self.lpf_equip_cost(who, src, a, base, Some(x)),
+                                uses_self.then_some(src),
+                                PayFor::Ability(src),
+                            ),
+                            Target::Player(_) => true,
+                        });
+                    }
+                }
                 // A cost reduction that depends on the target: only offer targets you can afford.
                 // (CR 601.2f: the total cost is locked in after targets: Dragon's Prey's {2} more for
                 // a Dragon too.)
@@ -9842,6 +9899,9 @@ impl Game {
         }
         if f.commander_unless_sorcery_timing && !self.lps_commander_target_ok(item, x) {
             return false; // Timely Ward (game/lp_s.rs)
+        }
+        if f.lpf_attached_to_your_creature && !self.lpf_target_ok(item.controller, x) {
+            return false; // Halvar, God of Battle (game/lp_f.rs)
         }
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
@@ -11304,6 +11364,8 @@ impl Game {
                     0
                 }
             }
+            // Excalibur, Sword of Eden (lane F, game/lp_f.rs)
+            Some(Reduction::LpFHistoricManaValue) => self.lpf_historic_mana_value(p).min(255) as u8,
             None => 0,
         };
         let discount: u8 = if def.types.instant || def.types.sorcery {
@@ -11465,6 +11527,8 @@ impl Game {
             }
             let e = &self.def_of(x).mana_ext;
             n += e.spell_discount_all as usize;
+            // Bureau Headmaster, Cid, Danitha (lane F, game/lp_f.rs)
+            n += self.lpf_spell_discount_from(x, c, mode.mode == Some(OMEN_MODE));
             if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
             }
@@ -12069,6 +12133,7 @@ impl Game {
             let d = self.def_of(id);
             if seen.contains(&id)
                 || d.mana_only_for_subtype.is_some()
+                || d.lp_f.mana_only_aura_equipment
                 || d.any_color_for_chosen_type
                 || d.mana_ext.any_color_for_subtype_creature.is_some()
                 || d.mana_only_for_creatures
@@ -12276,6 +12341,7 @@ impl Game {
             .into_iter()
             .filter(|s| Some(s.0) != exclude)
             .filter(|s| self.lpr_mana_may_pay(s.0, spell)) // Throne of Eldraine (game/lp_r.rs)
+            .filter(|s| self.lpf_mana_may_pay(s.0, spell)) // Codsworth (game/lp_f.rs)
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
                     || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
@@ -13007,7 +13073,8 @@ impl Game {
                 let sorcery_ok = !a.sorcery
                     || (p == self.active
                         && matches!(self.step, Step::Main1 | Step::Main2)
-                        && self.items.is_empty());
+                        && self.items.is_empty())
+                    || self.lpf_instant_equip(p, id, a); // Forge Anew (game/lp_f.rs)
                 if (a.tap && !self.can_tap(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
@@ -13072,7 +13139,8 @@ impl Game {
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
-                        &self.s13_ability_cost(
+                        // Lane F's equip costs (game/lp_f.rs), for the best target.
+                        &self.lpf_equip_cost(p, id, a, self.s13_ability_cost(
                             p,
                             id,
                             a,
@@ -13091,7 +13159,7 @@ impl Game {
                                     .0
                             },
                             true,
-                        ),
+                        ), None),
                         uses_self.then_some(id),
                         PayFor::Ability(id),
                     )
@@ -13684,6 +13752,9 @@ impl Game {
             _ => id,
         };
         let cost = self.s13_ability_cost(p, cost_source, &a, cost, true);
+        // Lane F's equip costs (game/lp_f.rs), for the chosen target.
+        let cost = self.lpf_equip_cost(p, id, &a, cost, self.lpf.equip_target);
+        self.lpf_equip_paid(p, id, &a);
         // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
         // for the mana.
         if let Some(v) =
@@ -15884,7 +15955,8 @@ impl Game {
                 for e in gear {
                     self.fire_source(e, When::EquippedAttacks);
                 }
-                // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
+                self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
+                                              // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
                 for q in 0..2 {
                     for any in self.permanents(q).collect::<Vec<_>>() {
                         if self.lost_abilities(any) {
@@ -15949,6 +16021,10 @@ impl Game {
                                 }
                                 When::LpJYouAttackWithNonSubtype(sub) => {
                                     attackers.iter().any(|&a| !self.has_subtype(a, sub))
+                                }
+                                // Akiri (lane F, game/lp_f.rs)
+                                When::LpFYouAttackPlayerWithEquipped => {
+                                    self.lpf_attacks_player_with_equipped(&attackers)
                                 }
                                 _ => false,
                             };
@@ -17743,7 +17819,13 @@ impl Game {
                         c.item.x = self.colors_of(t).iter().filter(|&&b| b).count() as u8;
                     }
                 }
+                // Lane F: the equip ability's target, for its cost (game/lp_f.rs).
+                self.lpf.equip_target = match c.item.targets.first() {
+                    Some(&Chosen::Object(t, _)) => Some(t),
+                    _ => None,
+                };
                 self.pay_activation(c.item.controller, c.item.source, n, victim, c.item.x);
+                self.lpf.equip_target = None;
                 if self.pay_failed.is_some() {
                     return; // unpayable: `apply` rolls it back
                 }
@@ -18010,7 +18092,8 @@ impl Game {
                     .filter(|&a| self.obj(a).attached_to == Some((id, zcc)) && !self.lost_abilities(a))
                     .filter_map(|a| self.def_of(a).enchanted_ward)
                     .collect();
-                for cost in granted {
+                for cost in granted.into_iter().chain(self.lpf_granted_ward(id)) {
+                    // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
                         kind: StackKind::Ward {
                             cost,
@@ -20476,6 +20559,10 @@ impl Game {
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
+            d @ (Decision::LpFUnattach
+            | Decision::LpFAttachAnyNumber { .. }
+            | Decision::LpFAttachEach { .. }
+            | Decision::LpFEquipmentFromHand) => self.lpf_answers(p, d),
         }
     }
 
@@ -23266,6 +23353,13 @@ impl Game {
                 chosen.push(c);
                 self.lpp_graveyard_pick_next(p, next, chosen, breach);
             }
+            (
+                d @ (Decision::LpFUnattach
+                | Decision::LpFAttachAnyNumber { .. }
+                | Decision::LpFAttachEach { .. }
+                | Decision::LpFEquipmentFromHand),
+                a,
+            ) => self.lpf_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32299,6 +32393,7 @@ impl Game {
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
             Effect::LaneLpN(e) => self.lpn_effect(item, legal, e),
+            Effect::LaneLpF(e) => self.lpf_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -35180,6 +35275,11 @@ impl Game {
                                 let zone = self.obj(s).zone;
                                 !self.colors_of(s).iter().any(|&c| c) && (zone == Zone::Stack || s != d)
                             }
+                            // Cloud, Midgar Mercenary (lane F, game/lp_f.rs)
+                            TriggerDoubler::LpFSelfOrItsEquipmentWhileEquipped => {
+                                self.lpf_equipped(d)
+                                    && (s == d || self.obj(s).attached_to.is_some_and(|(a, _)| a == d))
+                            }
                         }
                 })
                 .count();
@@ -35509,6 +35609,7 @@ impl Game {
         let active = self.active;
         self.until_your_next_turn.retain(|e| e.3 != active);
         self.s13_turn_began(active);
+        self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
             active: self.active,
@@ -35908,7 +36009,8 @@ impl Game {
                 self.give_priority(a);
             }
             Step::Upkeep => {
-                // Nahiri's Resolve: "Return those cards ... at the beginning of your next upkeep."
+                self.lpf_upkeep(); // Firion's token copies (game/lp_f.rs)
+                                   // Nahiri's Resolve: "Return those cards ... at the beginning of your next upkeep."
                 let back: Vec<ObjId> = self
                     .exile
                     .iter()

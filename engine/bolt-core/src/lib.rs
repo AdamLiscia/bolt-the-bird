@@ -13,6 +13,7 @@ pub mod rng;
 pub mod rollout;
 
 pub use card::LpBExt;
+pub use card::LpFExt;
 pub use card::LpPExt;
 pub use card::LpRExt;
 pub use card::ProtectionSpares;
@@ -25,6 +26,7 @@ pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpBEffect;
 pub use effect::LpCEffect;
 pub use effect::LpDEffect;
+pub use effect::LpFEffect;
 pub use effect::LpGEffect;
 pub use effect::LpHEffect;
 pub use effect::LpJEffect;

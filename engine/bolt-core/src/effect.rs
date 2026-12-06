@@ -197,6 +197,10 @@ pub struct Filter {
     /// Lane P: graveyard artifact or creature cards put there from their owner's library this turn
     /// (Captain N'ghathrod; `Game::lpp_milled_artifact_or_creature`, game/lp_p.rs).
     pub milled_artifact_or_creature_this_turn: bool,
+    /// Lane F: an Aura or Equipment attached to a creature the ability's controller controls
+    /// (Halvar, God of Battle's "target Aura or Equipment attached to a creature you control"), in
+    /// `Game::lpf_target_ok` (game/lp_f.rs).
+    pub lpf_attached_to_your_creature: bool,
 }
 
 impl Filter {
@@ -283,6 +287,7 @@ impl Filter {
         loyalty_ability: false,
         artifact_or_creature_card: false,
         milled_artifact_or_creature_this_turn: false,
+        lpf_attached_to_your_creature: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3857,6 +3862,8 @@ pub enum Effect {
     LaneLpP(LpPEffect),
     /// Lane N's effects (Phenax mill, NL 65): game/lp_n.rs.
     LaneLpN(LpNEffect),
+    /// Lane F's effects (Cloud Strife equipment, NL 398): game/lp_f.rs.
+    LaneLpF(LpFEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4075,6 +4082,11 @@ pub enum Scope {
     /// Lane J: every creature with this subtype, anyone's, the source too (Deranged Hermit:
     /// "Squirrel creatures get +1/+1."), by printed creature types as `OtherYourSubtype`.
     LpJSubtypeCreatures(&'static str),
+    /// Lane F: equipped creatures you control (Firion, Wild Rose Warrior), `Game::lpf_equipped`.
+    LpFYourEquippedCreatures,
+    /// Lane F: creatures you control that are enchanted or equipped (Halvar, God of Battle): an Aura
+    /// or an Equipment attached to it, anyone's (`Game::lpf_enchanted_or_equipped`).
+    LpFYourEnchantedOrEquippedCreatures,
 }
 
 /// What a scaled static ability counts.
@@ -4142,6 +4154,12 @@ pub enum Scale {
     LpNCardsInChosenPlayersGraveyard,
     /// Lane N: Crabs, Oozes, and/or Horrors you control, this one included (Uchuulon).
     LpNCrabsOozesHorrorsYouControl,
+    /// Lane F: Equipment attached to the creature the static applies to (Bruenor Battlehammer:
+    /// "Each creature you control gets +2/+0 for each Equipment attached to it.").
+    LpFEquipmentAttachedToIt,
+    /// Lane F: Auras and Equipment attached to the source itself, anyone's (Kellan, the
+    /// Fae-Blooded: "for each Aura and Equipment attached to Kellan").
+    LpFAuraOrEquipmentAttachedToThis,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -4205,6 +4223,8 @@ pub enum StaticCondition {
     /// Lane G: there are at least this many land cards in its controller's graveyard (Elvish
     /// Reclaimer: three).
     LpGLandCardsInGraveyardAtLeast(u8),
+    /// Lane F: the source is equipped (Cloud, Planet's Champion: "as long as Cloud is equipped").
+    LpFSourceEquipped,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5320,6 +5340,19 @@ pub enum When {
     /// for each attacker an opponent declares (two players: every attack is at you or yours); the
     /// attacker is the item's `extra` (`Game::lpn_creature_attacks`).
     LpNCreatureAttacksYou,
+    /// Lane F: "Whenever you attack a player with one or more equipped creatures" (Akiri, Fearless
+    /// Voyager): once, as attackers are declared, if an equipped attacker attacks a player (not a
+    /// planeswalker).
+    LpFYouAttackPlayerWithEquipped,
+    /// Lane F: "Whenever an equipped creature you control attacks" (Nahiri, Forged in Fury): once
+    /// per such attacker, the attacker the item's `extra` (`Game::lpf_creature_attacks`).
+    LpFEquippedYouControlAttacks,
+    /// Lane F: "Whenever equipped creature dies" with the creature that died as the item's `extra`
+    /// (Sword of the Realms: "return it to its owner's hand"; `Game::lpf_equipped_died`).
+    LpFEquippedDies,
+    /// Lane F: "Whenever a nontoken Equipment you control enters" (Firion, Wild Rose Warrior); the
+    /// Equipment is the item's `extra` (`Game::lpf_equipment_entered`).
+    LpFNontokenEquipmentYouControlEnters,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5975,4 +6008,46 @@ pub enum LpPEffect {
     /// except its name is Lazav, Dimir Mastermind, it's legendary in addition to its other types,
     /// and it has hexproof and this ability."
     LazavBecomesCopy,
+}
+
+/// Lane F's effects ([`Effect::LaneLpF`]), resolved in game/lp_f.rs (Cloud Strife equipment, NL 398).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpFEffect {
+    /// Attach the Equipment in `slot` (if it's still yours and the source is still a creature on
+    /// the battlefield) to the source (Cloud, Ex-SOLDIER: "attach up to one target Equipment you
+    /// control to it").
+    AttachSlotToSource(u8),
+    /// "draw a card for each equipped attacking creature you control." (Cloud, Ex-SOLDIER)
+    DrawPerEquippedAttacker,
+    /// "Then if [the source] has power 7 or greater, create two Treasure tokens [`def`]." (Cloud,
+    /// Ex-SOLDIER; its power as it last existed if it left)
+    TwoTokensIfSourcePowerSevenOrMore { def: usize },
+    /// Akiri, Fearless Voyager: "You may unattach an Equipment from a creature you control. If you
+    /// do, tap that creature and it gains indestructible until end of turn." (`Decision::LpFUnattach`)
+    UnattachEquipmentTapIndestructible,
+    /// Ardenn, Intrepid Archaeologist: "you may attach any number of Auras and Equipment you control
+    /// to target permanent or player [slot]" (`Decision::LpFAttachAnyNumber`).
+    AttachAnyNumberToSlot(u8),
+    /// Inventory Management: "For each Aura and Equipment you control, you may attach it to a
+    /// creature you control." (`Decision::LpFAttachEach`)
+    AttachEachToYourCreature,
+    /// Attach the Aura or Equipment in slot `what` to the creature in slot `to`, if it legally can
+    /// (an Equipment: a creature; an Aura: what it could enchant) (Codsworth, Halvar).
+    AttachSlotTo { what: u8, to: u8 },
+    /// Buster Sword (after its draw): "then you may cast a spell from your hand with mana value less
+    /// than or equal to that damage [the item's amount] without paying its mana cost."
+    CastFromHandFreeMvAtMostAmount,
+    /// Sword of the Realms: "return it [the creature that died, the item's `extra`] to its owner's
+    /// hand."
+    ReturnExtraToOwnersHand,
+    /// Nahiri, Forged in Fury: "exile the top card of your library. You may play that card this
+    /// turn. You may cast Equipment spells this way without paying their mana costs."
+    ExileTopPlayableEquipmentFree,
+    /// Stoneforge Mystic: "You may put an Equipment card from your hand onto the battlefield."
+    /// (`Decision::LpFEquipmentFromHand`)
+    MayPutEquipmentFromHand,
+    /// Firion, Wild Rose Warrior: "create a token that's a copy of it [the item's `extra`], except
+    /// it has "This Equipment's equip abilities cost {2} less to activate." Sacrifice that token
+    /// at the beginning of the next upkeep."
+    FirionCopy,
 }

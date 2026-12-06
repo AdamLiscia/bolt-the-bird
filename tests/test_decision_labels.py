@@ -180,6 +180,21 @@ def test_bruna_and_light_paws_attach_auras():
     assert sv._decision_label(realms, "No", 0, None) == "Done searching"
     realms_bin = {"kind": "LpGRealmsOpponentChooses"}
     assert sv._decision_label(realms_bin, "Pick", 0, "Forest") == "Put into their graveyard: Forest"
+    akiri = {"kind": "LpFUnattach"}  # Akiri, Fearless Voyager (lane F)
+    assert (
+        sv._decision_label(akiri, "Pick", 0, "Buster Sword")
+        == "Unattach (tap its creature, indestructible): Buster Sword"
+    )
+    assert sv._decision_label(akiri, "No", 0, None) == "Don't unattach"
+    ardenn = {"kind": "LpFAttachAnyNumber"}  # Ardenn, Intrepid Archaeologist (lane F)
+    assert sv._decision_label(ardenn, "Pick", 0, "Buster Sword") == "Attach Buster Sword"
+    assert sv._decision_label(ardenn, "No", 0, None) == "Done attaching"
+    inventory = {"kind": "LpFAttachEach"}  # Inventory Management (lane F)
+    assert sv._decision_label(inventory, "Pick", 0, "Grizzly Bears") == "Attach it to Grizzly Bears"
+    assert sv._decision_label(inventory, "No", 0, None) == "Don't attach it"
+    sfm = {"kind": "LpFEquipmentFromHand"}  # Stoneforge Mystic (lane F)
+    assert sv._decision_label(sfm, "Pick", 0, "Buster Sword") == "Put onto the battlefield: Buster Sword"
+    assert sv._decision_label(sfm, "No", 0, None) == "Put nothing onto the battlefield"
     chasm = {"kind": "LpGPayLifeUpkeep", "life": 4}  # Glacial Chasm (lane G)
     assert sv._decision_label(chasm, "Yes", 0, None) == "Pay the upkeep: 4 life"
     assert sv._decision_label(chasm, "No", 0, None).startswith("Don't pay (sacrifice")

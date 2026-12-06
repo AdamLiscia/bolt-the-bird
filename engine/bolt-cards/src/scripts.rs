@@ -851,6 +851,8 @@ pub fn token_defs() -> Vec<CardDef> {
         black(token("Horror", "Horror", 1, 1, Keywords::NONE)),
         // 171, lane N: Screeching Scorchbeast's "2/2 black Zombie Mutant creature tokens".
         black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
+        // 172, lane F: For Mirrodin!'s "2/2 red Rebel creature token" (Hexplate Wallbreaker).
+        red(token("Rebel", "Rebel", 2, 2, Keywords::NONE)),
     ]
 }
 
@@ -1204,6 +1206,8 @@ pub struct Tokens {
     pub horror_black: usize,
     /// 171, lane N: Screeching Scorchbeast's 2/2 black Zombie Mutant.
     pub zombie_mutant: usize,
+    /// 172, lane F: For Mirrodin!'s 2/2 red Rebel (Hexplate Wallbreaker).
+    pub rebel: usize,
 }
 
 impl Tokens {
@@ -1381,6 +1385,7 @@ impl Tokens {
             elemental_5_3_green: base + 169,
             horror_black: base + 170,
             zombie_mutant: base + 171,
+            rebel: base + 172,
         }
     }
 }
@@ -1813,6 +1818,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_g::script(name))
         .or_else(|| pg_lp_p::script(name))
         .or_else(|| pg_lp_n::script(name))
+        .or_else(|| pg_lp_f::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1896,6 +1902,9 @@ pub use pg_lp_p::PG_LP_P_SCRIPTED;
 // Lane N (Mac): Phenax mill (NL 65), lane N's half.
 mod pg_lp_n;
 pub use pg_lp_n::PG_LP_N_SCRIPTED;
+// Lane F (Mac): Cloud Strife (NL 398), equipment voltron.
+mod pg_lp_f;
+pub use pg_lp_f::PG_LP_F_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5608,6 +5617,7 @@ mod one_script_per_card {
             ("pg_lp_g", PG_LP_G_SCRIPTED),
             ("pg_lp_p", PG_LP_P_SCRIPTED),
             ("pg_lp_n", PG_LP_N_SCRIPTED),
+            ("pg_lp_f", PG_LP_F_SCRIPTED),
         ]
     }
 

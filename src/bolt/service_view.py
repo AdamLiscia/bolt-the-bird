@@ -373,6 +373,9 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpRReturnCreatureCardsUpTo": "Return to your hand:"}.get(d)
         verb = verb or {"LpRPutExiledCreature": "Put onto the battlefield under your control:"}.get(d)
         verb = verb or {"LpRSacrificeSwamp": "Sacrifice (for Lake of the Dead):"}.get(d)
+        verb = verb or {"LpFUnattach": "Unattach (tap its creature, indestructible):"}.get(d)
+        verb = verb or {"LpFAttachAnyNumber": "Attach", "LpFAttachEach": "Attach it to"}.get(d)
+        verb = verb or {"LpFEquipmentFromHand": "Put onto the battlefield:"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -491,6 +494,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["LpRCountersLifelinkUpToOne"] = "No creature"
     d3_no["LpRReturnCreatureCardsUpTo"] = "Done returning"
     d3_no["LpGRealmsSearch"] = "Done searching"
+    d3_no["LpFUnattach"] = "Don't unattach"
+    d3_no["LpFAttachAnyNumber"] = "Done attaching"
+    d3_no["LpFAttachEach"] = "Don't attach it"
+    d3_no["LpFEquipmentFromHand"] = "Put nothing onto the battlefield"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

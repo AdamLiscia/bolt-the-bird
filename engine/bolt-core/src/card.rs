@@ -225,6 +225,9 @@ pub enum Reduction {
     /// Lane W: "This spell costs {N} less to cast if an opponent controls no basic lands." (Hagra
     /// Mauling: 1)
     IfOpponentControlsNoBasicLand(u8),
+    /// Lane F: "This spell costs {X} less to cast, where X is the total mana value of historic
+    /// permanents you control." (Excalibur, Sword of Eden; artifacts, legendaries and Sagas)
+    LpFHistoricManaValue,
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -1325,6 +1328,9 @@ pub struct CardDef {
     pub lp_r: LpRExt,
     /// Lane P's pieces (Phenax mill, NL 65), grouped so adding one touches only [`LpPExt`].
     pub lp_p: LpPExt,
+    /// Lane F's pieces (Cloud Strife equipment, NL 398), grouped so adding one touches only
+    /// [`LpFExt`].
+    pub lp_f: LpFExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1828,6 +1834,9 @@ pub enum TriggerDoubler {
     /// "a colorless spell you control or another colorless permanent you control" (Echoes of
     /// Eternity).
     ColorlessSpellOrOtherColorlessPermanent,
+    /// Lane F: "As long as [this] is equipped, if a triggered ability of [this] or an Equipment
+    /// attached to it triggers, that ability triggers an additional time." (Cloud, Midgar Mercenary)
+    LpFSelfOrItsEquipmentWhileEquipped,
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).
@@ -2197,6 +2206,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_f: LpFExt::default(),
         }
     }
 
@@ -2532,6 +2542,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_f: LpFExt::default(),
         }
     }
 
@@ -2867,6 +2878,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_f: LpFExt::default(),
         }
     }
 }
@@ -3152,4 +3164,38 @@ pub struct LpPExt {
     /// anywhere, you may have Lazav become a copy of that card, except ...": read from the card
     /// itself (`Object::printed_def` while it's a copy), so the copy keeps the ability.
     pub lazav: bool,
+}
+
+/// A card's lane F pieces (see [`CardDef::lp_f`]), read in game/lp_f.rs (Cloud Strife equipment).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpFExt {
+    /// "[Subtype] spells you cast cost {1} less to cast", for any of these subtypes, once per spell
+    /// (Bureau Headmaster: Equipment; Cid: Equipment and Vehicle; Danitha: Aura and Equipment).
+    pub spell_discount_subtypes: &'static [&'static str],
+    /// "Equip abilities you activate cost {N} less to activate." (Bureau Headmaster: 1)
+    pub equip_discount: u8,
+    /// With `equip_discount_class_level`: the discount applies only while the Class is at least
+    /// this level (Fighter Class: level 2).
+    pub equip_discount_class_level: u8,
+    /// "Equip abilities you activate that target [this] cost {N} less to activate." (Cloud,
+    /// Planet's Champion: 2)
+    pub equip_discount_targeting_self: u8,
+    /// "You may pay {0} rather than pay the equip cost of the first equip ability you activate each
+    /// turn." (Bruenor Battlehammer). The engine always takes the {0}.
+    pub first_equip_free_each_turn: bool,
+    /// The same, "during each of your turns" (Forge Anew).
+    pub first_equip_free_your_turn: bool,
+    /// "During your turn, you may activate equip abilities any time you could cast an instant."
+    /// (Forge Anew)
+    pub instant_equip_your_turn: bool,
+    /// "Metalcraft — Equipment you control have equip {0} as long as you control three or more
+    /// artifacts." (Puresteel Paladin)
+    pub metalcraft_equip_zero: bool,
+    /// "Commanders you control have ward {N}." (Codsworth, Handy Helper: 2)
+    pub commanders_ward: u8,
+    /// Its mana can be spent only to cast Aura and/or Equipment spells (Codsworth).
+    pub mana_only_aura_equipment: bool,
+    /// "This land enters tapped unless it's your first, second, or third turn of the game."
+    /// (Starting Town)
+    pub enters_tapped_after_third_turn: bool,
 }
