@@ -3826,5 +3826,7 @@
  "Steelshaper's Gift": "https://api.scryfall.com/cards/named?exact=Steelshaper%27s+Gift&format=image&version=normal",
  "Stoneforge Mystic": "https://api.scryfall.com/cards/named?exact=Stoneforge+Mystic&format=image&version=normal",
  "The Aetherspark": "https://api.scryfall.com/cards/named?exact=The+Aetherspark&format=image&version=normal",
- "Yuffie, Materia Hunter": "https://api.scryfall.com/cards/named?exact=Yuffie%2C+Materia+Hunter&format=image&version=normal"
+ "Yuffie, Materia Hunter": "https://api.scryfall.com/cards/named?exact=Yuffie%2C+Materia+Hunter&format=image&version=normal",
+ "Brisela, Voice of Nightmares": "https://api.scryfall.com/cards/named?exact=Brisela%2C+Voice+of+Nightmares&format=image&version=normal",
+ "Titania, Gaea Incarnate": "https://api.scryfall.com/cards/named?exact=Titania%2C+Gaea+Incarnate&format=image&version=normal"
 }

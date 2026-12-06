@@ -30814,5 +30814,21 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Brisela, Voice of Nightmares",
+  "color": "",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Titania, Gaea Incarnate",
+  "color": "G",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
  }
 ]

@@ -74802,5 +74802,49 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "65"
+ },
+ {
+  "name": "Brisela, Voice of Nightmares",
+  "mana_cost": "",
+  "cmc": 11.0,
+  "type_line": "Legendary Creature \u2014 Eldrazi Angel",
+  "oracle_text": "Flying, first strike, vigilance, lifelink\nYour opponents can't cast spells with mana value 3 or less.",
+  "power": "9",
+  "toughness": "10",
+  "keywords": [
+   "Flying",
+   "Lifelink",
+   "Vigilance",
+   "First strike"
+  ],
+  "colors": [],
+  "rarity": "mythic",
+  "layout": "meld",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "14b"
+ },
+ {
+  "name": "Titania, Gaea Incarnate",
+  "mana_cost": "",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Elemental Avatar",
+  "oracle_text": "Reach, vigilance, trample, haste\nTitania's power and toughness are each equal to the number of lands you control.\nWhen Titania enters, return all land cards from your graveyard to the battlefield tapped.\n{3}{G}: Put four +1/+1 counters on target land you control. It becomes a 0/0 Elemental creature with haste. It's still a land.",
+  "power": "*",
+  "toughness": "*",
+  "keywords": [
+   "Reach",
+   "Vigilance",
+   "Haste",
+   "Trample"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "mythic",
+  "layout": "meld",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "256b"
  }
 ]
