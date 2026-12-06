@@ -39,6 +39,9 @@ pub mod lp_t;
 // Lane K (Kynaios and Tiro): searching an opponent's library (Bribery), Selvala's Stampede's
 // council's dilemma: game/lp_k.rs.
 pub mod lp_k;
+// Lane C (Dakkon Blackblade, NL 475): Delay, Ranger-Captain of Eos, Sevinne's Reclamation, Back to
+// Basics, Cursed Totem, Dress Down, Notion Thief: game/lp_c.rs.
+pub mod lp_c;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
@@ -2816,6 +2819,8 @@ pub struct Game {
     pub lpt: lp_t::LpTState,
     /// Lane E (Light-Paws): damage redirection and protection that spares Auras: game/lp_e.rs.
     pub lp_e: lp_e::LpEState,
+    /// Lane C (Dakkon Blackblade): Ranger-Captain of Eos's lock, Notion Thief's draws: game/lp_c.rs.
+    pub lp_c: lp_c::LpCState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3226,6 +3231,7 @@ impl Game {
             t9: t9::T9State::default(),
             lpt: lp_t::LpTState::default(),
             lp_e: lp_e::LpEState::default(),
+            lp_c: lp_c::LpCState::default(),
         }
     }
 
@@ -4069,7 +4075,8 @@ impl Game {
         self.obj(id).zone == Zone::Battlefield
             && (self.ability_loss(id).is_some()
                 || self.blood_mooned(id)
-                || self.type_changes(id).any(|c| c.lose_abilities))
+                || self.type_changes(id).any(|c| c.lose_abilities)
+                || self.lpc_dressed_down(id))
     }
 
     /// Whether it lost its abilities only to a resolved effect (Abigale), not to an Aura or Blood
@@ -5922,6 +5929,9 @@ impl Game {
                 .any(|&x| self.def_of(x).stops_artifact_abilities && !self.lost_abilities(x))
         {
             return true; // Collector Ouphe
+        }
+        if t.creature && self.lpc_creature_abilities_stopped() {
+            return true; // Cursed Totem (game/lp_c.rs)
         }
         (t.artifact || t.creature || t.planeswalker)
             && self
@@ -8593,7 +8603,12 @@ impl Game {
             self.obj(id).controller
         };
         let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
+        // Dress Down (game/lp_c.rs): a creature entering or leaving has no abilities to trigger.
+        let dressed = (enters || from == Zone::Battlefield) && self.lpc_dressed_down(id);
         for (n, when) in whens.into_iter().enumerate() {
+            if dressed {
+                break;
+            }
             let own_death = ((when == When::CreatureYouControlDies
                 || matches!(when, When::ThisOrAnotherYouControlDiesWithSubtype(_)))
                 && dies
@@ -8680,6 +8695,11 @@ impl Game {
                 .permanents(opponent(p))
                 .any(|x| self.def_of(x).opponents_draw_at_most_one && !self.lost_abilities(x))
         {
+            return;
+        }
+        // Notion Thief (game/lp_c.rs): an opponent's draw other than their draw step's first is
+        // skipped, and its controller draws instead.
+        if self.lpc_thief_takes_draw(p) {
             return;
         }
         // Words of War: "The next time you would draw a card this turn, ... deals 2 damage instead."
@@ -10295,6 +10315,10 @@ impl Game {
                 .iter()
                 .any(|&x| self.def_of(x).teeg_lock && !self.lost_abilities(x))
         {
+            return Vec::new();
+        }
+        // Ranger-Captain of Eos: "Your opponents can't cast noncreature spells this turn."
+        if !def.types.creature && self.lpc_noncreature_locked(p) {
             return Vec::new();
         }
         // Lavinia: an opponent's noncreature spells with mana value above their land count.
@@ -18619,6 +18643,9 @@ impl Game {
                             && !d.types.legendary
                             && d.colors[c as usize]
                             && d.cost.mana_value() <= mv
+                    }
+                    SearchFor::InstantOrSorceryMvAtMost(mv) => {
+                        (d.types.instant || d.types.sorcery) && d.cost.mana_value() <= mv
                     }
                 }
             })
@@ -31867,6 +31894,7 @@ impl Game {
             Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
+            Effect::LaneLpC(e) => self.lpc_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -35166,7 +35194,10 @@ impl Game {
                         // "It doesn't untap during its controller's next untap step."
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                         self.obj_mut(id).stun -= 1; // CR 122.1d: a stun counter is removed instead
-                    } else if !self.def_of(id).doesnt_untap && !self.enchanted_doesnt_untap(id) {
+                    } else if !self.def_of(id).doesnt_untap
+                        && !self.enchanted_doesnt_untap(id)
+                        && !self.lpc_nonbasic_land_stays_tapped(id)
+                    {
                         let was_tapped = self.obj(id).tapped;
                         self.obj_mut(id).tapped = false;
                         if was_tapped {

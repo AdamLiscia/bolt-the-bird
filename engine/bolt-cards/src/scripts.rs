@@ -1652,6 +1652,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_t::script(name))
         .or_else(|| pg_lp_e::script(name))
         .or_else(|| pg_lp_k::script(name))
+        .or_else(|| pg_lp_c::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1705,6 +1706,9 @@ pub use pg_lp_e::PG_LP_E_SCRIPTED;
 // Lane K (Mac): Kynaios and Tiro, Bribery and Selvala's Stampede.
 mod pg_lp_k;
 pub use pg_lp_k::PG_LP_K_SCRIPTED;
+// Lane C (Mac): Dakkon Blackblade (NL 475).
+mod pg_lp_c;
+pub use pg_lp_c::PG_LP_C_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5407,6 +5411,7 @@ mod one_script_per_card {
             ("pg_lp_t", PG_LP_T_SCRIPTED),
             ("pg_lp_e", PG_LP_E_SCRIPTED),
             ("pg_lp_k", PG_LP_K_SCRIPTED),
+            ("pg_lp_c", PG_LP_C_SCRIPTED),
         ]
     }
 
