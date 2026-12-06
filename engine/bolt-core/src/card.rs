@@ -3019,6 +3019,11 @@ pub struct ZonesExt {
     /// `Action::CastWith` names one, `Decision::LpWSacrificeMoreCreatures` picks the rest; the spell's
     /// X records how many (its own cost has no {X}).
     pub sacrifice_any_number_for_copies: bool,
+    /// Lane N: "X can't be 0." (Mind Grind), in `Game::x_castable`.
+    pub lpn_x_cant_be_zero: bool,
+    /// Lane N: "Creatures you control have \"...\"" (Phenax, God of Deception), in
+    /// `Game::borrowed_activated`: each creature its controller controls has these abilities.
+    pub lpn_creatures_you_control_have: Vec<Activated>,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

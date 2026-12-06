@@ -819,6 +819,10 @@ pub fn token_defs() -> Vec<CardDef> {
             t.zones.crews_as_power_plus = 2;
             t
         },
+        // 166, lane N: Zellix, Sanity Flayer's "1/1 black Horror creature token".
+        black(token("Horror", "Horror", 1, 1, Keywords::NONE)),
+        // 167, lane N: Screeching Scorchbeast's "2/2 black Zombie Mutant creature tokens".
+        black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
     ]
 }
 
@@ -1160,6 +1164,10 @@ pub struct Tokens {
     pub thrull: usize,
     /// 165, lane W: Defend the Rider's 1/1 colorless Pilot (crews as though its power were 2 greater).
     pub pilot: usize,
+    /// 166, lane N: Zellix, Sanity Flayer's 1/1 black Horror.
+    pub horror_black: usize,
+    /// 167, lane N: Screeching Scorchbeast's 2/2 black Zombie Mutant.
+    pub zombie_mutant: usize,
 }
 
 impl Tokens {
@@ -1331,6 +1339,8 @@ impl Tokens {
             elemental_tapped_ping: base + 163,
             thrull: base + 164,
             pilot: base + 165,
+            horror_black: base + 166,
+            zombie_mutant: base + 167,
         }
     }
 }
@@ -1758,6 +1768,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_w::script(name))
         .or_else(|| pg_lp_c::script(name))
         .or_else(|| pg_lp_d::script(name))
+        .or_else(|| pg_lp_n::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1826,6 +1837,9 @@ pub use pg_lp_c::PG_LP_C_SCRIPTED;
 // Lane D (Mac): Faerie Tribal (NL 103) and Prosper (NL 2346).
 mod pg_lp_d;
 pub use pg_lp_d::PG_LP_D_SCRIPTED;
+// Lane N (Mac): Phenax mill (NL 65), lane N's half.
+mod pg_lp_n;
+pub use pg_lp_n::PG_LP_N_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5533,6 +5547,7 @@ mod one_script_per_card {
             ("pg_lp_w", PG_LP_W_SCRIPTED),
             ("pg_lp_c", PG_LP_C_SCRIPTED),
             ("pg_lp_d", PG_LP_D_SCRIPTED),
+            ("pg_lp_n", PG_LP_N_SCRIPTED),
         ]
     }
 

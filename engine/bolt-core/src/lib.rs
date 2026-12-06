@@ -25,6 +25,7 @@ pub use effect::LpCEffect;
 pub use effect::LpDEffect;
 pub use effect::LpHEffect;
 pub use effect::LpKEffect;
+pub use effect::LpNEffect;
 pub use effect::LpTEffect;
 pub use effect::LpWEffect;
 pub use effect::{
