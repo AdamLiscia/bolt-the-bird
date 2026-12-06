@@ -7117,7 +7117,7 @@
 },
 {
 "name": "Cleansing Meditation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8463,7 +8463,7 @@
 },
 {
 "name": "Ecological Appreciation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9618,8 +9618,12 @@
 },
 {
 "name": "Gargos, Vicious Watcher",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal",
+"damage",
+"targets_opponents"
+]
 },
 {
 "name": "Gatebreaker Ram",
@@ -9680,7 +9684,7 @@
 },
 {
 "name": "Genesis Hydra",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10093,7 +10097,7 @@
 },
 {
 "name": "Grand Crescendo",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10624,7 +10628,7 @@
 },
 {
 "name": "Hungering Hydra",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10639,15 +10643,13 @@
 },
 {
 "name": "Hydra Broodmaster",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Hydra Omnivore",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Hydroid Krasis",
@@ -11384,9 +11386,8 @@
 },
 {
 "name": "Kodama of the West Tree",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "ramp"
 ]
 },
@@ -12418,7 +12419,7 @@
 },
 {
 "name": "Mistcutter Hydra",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12533,7 +12534,7 @@
 },
 {
 "name": "Moorland Rescuer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13164,8 +13165,10 @@
 },
 {
 "name": "Oblivion Ring",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Odric, Master Tactician",
@@ -13271,7 +13274,7 @@
 },
 {
 "name": "Ondu Inversion // Ondu Skyruins",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "wipe"
@@ -13816,7 +13819,7 @@
 },
 {
 "name": "Polukranos Reborn // Polukranos, Engine of Ruin",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13906,7 +13909,7 @@
 },
 {
 "name": "Primordial Hydra",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14015,7 +14018,7 @@
 },
 {
 "name": "Protean Hydra",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14108,10 +14111,8 @@
 },
 {
 "name": "Radiant Grove",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Radiant Solar",
@@ -15859,7 +15860,7 @@
 },
 {
 "name": "Steelbane Hydra",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16646,7 +16647,7 @@
 },
 {
 "name": "The Wind Crystal",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -24265,6 +24266,21 @@
 },
 {
 "name": "Cat Beast",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hydra",
+"source": "script",
+"tags": []
+},
+{
+"name": "Phyrexian Hydra",
+"source": "script",
+"tags": []
+},
+{
+"name": "Phyrexian Hydra",
 "source": "script",
 "tags": []
 }
