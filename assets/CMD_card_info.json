@@ -30580,5 +30580,816 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Akiri, Fearless Voyager",
+  "color": "WR",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Ardenn, Intrepid Archaeologist",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Bruenor Battlehammer",
+  "color": "WR",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Bureau Headmaster",
+  "color": "WR",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Buster Sword",
+  "color": "",
+  "rarity": "mythic",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Cid, Freeflier Pilot",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Cloud, Ex-SOLDIER",
+  "color": "WRG",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Cloud, Midgar Mercenary",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Cloud, Planet's Champion",
+  "color": "WR",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Codsworth, Handy Helper",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Danitha Capashen, Paragon",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Excalibur, Sword of Eden",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Fighter Class",
+  "color": "WR",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Firion, Wild Rose Warrior",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Forge Anew",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Halvar, God of Battle // Sword of the Realms",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Hammer of Nazahn",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Hexplate Wallbreaker",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Inventory Management",
+  "color": "WR",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Kellan, the Fae-Blooded // Birthright Boon",
+  "color": "R",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Loxodon Warhammer",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Nahiri, Forged in Fury",
+  "color": "WR",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Puresteel Paladin",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Red XIII, Proud Warrior",
+  "color": "RG",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Starting Town",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Steelshaper's Gift",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Stoneforge Mystic",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "The Aetherspark",
+  "color": "",
+  "rarity": "mythic",
+  "types": [
+   "Artifact",
+   "Planeswalker"
+  ]
+ },
+ {
+  "name": "Yuffie, Materia Hunter",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Brisela, Voice of Nightmares",
+  "color": "",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Titania, Gaea Incarnate",
+  "color": "G",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Angel of Serenity",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Angel of Vitality",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Angelic Accord",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Angelic Field Marshal",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Arch of Orazca",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Archangel of Tithes",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Arden Angel",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Bishop of Wings",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Breathkeeper Seraph",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Cleansing Nova",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Cosmos Elixir",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Dawnbreak Reclaimer",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Dismantling Wave",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Emeria Shepherd",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Emeria, the Sky Ruin",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Endless Atlas",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Entreat the Angels",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Griffin Aerie",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Heirloom Blade",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Invoke the Divine",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Karoo",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Keeper of the Accord",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Kindred Boon",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Marble Diamond",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Mazemind Tome",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Righteous Valkyrie",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Search for Glory",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Shattered Angel",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Speaker of the Heavens",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Starnheim Aspirant",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "The Book of Exalted Deeds",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Tome of Legends",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Valkyrie Harbinger",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Access Tunnel",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Ancient Stone Idol",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Anya, Merciless Angel",
+  "color": "WR",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Bloodthirsty Blade",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Boros Reckoner",
+  "color": "WR",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Brash Taunter",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Comeuppance",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Darien, King of Kjeldor",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Feather, Radiant Arbiter",
+  "color": "WR",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Fiendish Duo",
+  "color": "R",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Gideon's Sacrifice",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Havoc Eater",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Hot Pursuit",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Immortal Obligation",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Kazuul, Tyrant of the Cliffs",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Labyrinth of Skophos",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Mob Verdict",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Needle Spires",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Orzhov Advokist",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Otherworldly Escort",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Ransom Note",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Redemption Arc",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Rite of the Raging Storm",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Scavenger Grounds",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Selfless Squire",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Slayers' Stronghold",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Smuggler's Share",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Soul Snare",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Spectacular Showdown",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Stalking Leonin",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Take the Bait",
+  "color": "WR",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Throne of the High City",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Trouble in Pairs",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Vow of Duty",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Vow of Lightning",
+  "color": "R",
+  "rarity": "uncommon",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Wall of Omens",
+  "color": "W",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Winds of Rath",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
  }
 ]

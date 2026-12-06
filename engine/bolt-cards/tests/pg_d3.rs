@@ -2431,7 +2431,7 @@ fn spellskite_redirects_a_target_to_itself() {
     act(&mut g, Action::Target(Target::Player(1)));
     act(&mut g, Action::Activate(skite, 0));
     act(&mut g, Action::Target(obj(bolt)));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: {U/P} paid with mana
     assert_eq!(g.players[1].life, 40);
     assert_eq!(g.obj(skite).damage, 3);
 }
@@ -3703,7 +3703,13 @@ fn ensnare_taps_all_creatures_for_two_islands() {
     let islands = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Island").count();
     let before = islands(&g);
     act(&mut g, Action::CastAlternative(e));
-    resolve_all(&mut g, &[]);
+    // Lane EC: the player picks the two Islands.
+    let two: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.def_of(x).name == "Island")
+        .take(2)
+        .collect();
+    resolve_all(&mut g, &[Action::Pick(two[0]), Action::Pick(two[1])]);
     assert!(g.obj(elves).tapped && g.obj(angel).tapped);
     assert_eq!(islands(&g), before - 2);
 }
@@ -6396,7 +6402,7 @@ fn heliod_returns_an_enchantment_transforms_and_discounts_per_opponent_draw() {
     play(&mut g, heliod, false, &[], &[Action::Target(obj(armor))]);
     assert_eq!(g.obj(armor).zone, Zone::Hand);
     act(&mut g, Action::Activate(heliod, 0));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: {U/P} paid with mana
     assert!(g.obj(heliod).transformed);
     assert!(g.def_of(heliod).grants_flash, "spells as though they had flash");
     // Every land is tapped. The opponent drew a card this turn: Sol Ring costs {0}.
@@ -6498,7 +6504,8 @@ fn fracturing_gust_destroys_artifacts_and_enchantments_and_gains_two_each() {
     put(&mut g, 0, "Blind Obedience");
     let life = g.players[0].life;
     let gust = hand(&mut g, 0, "Fracturing Gust");
-    play(&mut g, gust, false, &[], &[]);
+    // Blind Obedience has extort (lane V): decline paying it.
+    play(&mut g, gust, false, &[], &[Action::No]);
     assert_eq!(g.players[0].life, life + 6);
     let left = |p| {
         g.permanents(p)

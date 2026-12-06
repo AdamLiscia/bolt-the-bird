@@ -63,6 +63,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c} from your graveyard (Yawgmoth's Will)"
     if kind == "CastFromGraveyardAs" and n == 7:  # DISSIDENT_CAST: from exile, removing counters
         return f"Cast {c} from exile (Dawnhand Dissident, removing three counters)"
+    if kind == "CastFromGraveyardAs" and n == 8:  # DISTURB_CAST: its back face, for its disturb cost
+        return f"Cast {c.split(' // ', 1)[-1]} from your graveyard with disturb"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",
@@ -176,6 +178,12 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "ChooseKickCount":
             times = "once" if value == 1 else f"{value} times"
             return f"Kick {card} {times}" if card else f"Kick {times}"
+        if d == "LpEcPipsAsLife":  # lane EC: K'rrik's {B} or Phyrexian pips, mana or 2 life each
+            pip = "Phyrexian" if dec.get("phyrexian") else "{B}"
+            if value == 0:
+                return f"Pay every {pip} pip with mana" + (f" ({card})" if card else "")
+            word = "pip" if value == 1 else "pips"
+            return f"Pay {2 * value} life for {value} {pip} {word}" + (f" ({card})" if card else "")
         if d == "PayAnyAmountForTokens":
             return f"Pay {value} mana ({value} Squirrels)" if value else "Pay nothing"
         return None
@@ -204,6 +212,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if kind == "Yes":
             return "Done choosing (proliferate)"
     if kind == "Mode":
+        if d == "LpJnTokensInstead" and 0 <= value < 3:  # Jinnie Fay, Jetmir's Second (lane JN)
+            n = dec.get("n", 0)
+            s = "" if n == 1 else "s"
+            return (
+                f"Keep the {n} token{s}",
+                f"Create {n} 2/2 green Cat token{s} with haste instead",
+                f"Create {n} 3/1 green Dog token{s} with vigilance instead",
+            )[value]
         if d == "VividColor" and 0 <= value < 5:
             return f"It counts as {COLORS[value]} (Sanar)"
         if d == "ChooseColor" and 0 <= value < 5:
@@ -212,6 +228,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"{src}: choose {LAND_TYPES[value]}"
         if d == "ChooseCreatureType" and 0 <= value < len(dec.get("options", [])):
             return f"{src}: choose {dec['options'][value]}"
+        if d == "LpVPactCreatureType" and 0 <= value < len(dec.get("options", [])):
+            return f"Pact of the Serpent: choose {dec['options'][value]}"
         if d == "ReanimateAllOfType" and 0 <= value < len(dec.get("options", [])):
             return f"Return all {dec['options'][value]} creature cards from your graveyard"
         if d == "KindredSummonsType" and 0 <= value < len(dec.get("options", [])):
@@ -267,6 +285,15 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return "Untap no more lands"
     if kind == "No" and d == "ReturnLandOrSacrifice":
         return f"Sacrifice {src} instead" if src else "Sacrifice it instead"
+    if kind == "Pick" and d == "LpAReturnUntappedOrSacrifice":  # Karoo (lane A)
+        return f"Return {card_name} to your hand"
+    if kind == "No" and d == "LpAReturnUntappedOrSacrifice":
+        return f"Sacrifice {src} instead" if src else "Sacrifice it instead"
+    if kind == "No" and d == "LpOPutTwoCounters":  # Agitator Ant, Orzhov Advokist (lane O)
+        return "Don't put counters on a creature"
+    if d == "LpTaxPhyrexianPip" and kind in ("Yes", "No"):  # Norn's Annex (lane TAX)
+        who = f" to attack with {name(dec['attacker'][1])}" if dec.get("attacker") else ""
+        return f"Pay 2 life for {{W/P}}{who}" if kind == "Yes" else f"Pay {{W}} for {{W/P}}{who}"
     if kind == "Pick":
         verb = {"SacrificeCreatures": "Sacrifice", "SacrificeAnother": "Sacrifice", "Search": "Take",
                 "LookPick": "Take", "KeepOfType": "Keep", "ScryOrder": "Put on top:", "GenesisPick": "Put onto the battlefield:", "PutPicksOntoBattlefield": "Put onto the battlefield:", "LandFromHandTapped": "Put onto the battlefield tapped:",
@@ -331,6 +358,16 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ExiledAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"GraveyardAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"SearchOpponentLibraryCreature": "Put onto the battlefield under your control:"}.get(d)
+        verb = verb or {"LpPGraveyardPick": "Put onto the battlefield under your control:"}.get(d)
+        verb = verb or {"LpHAppreciationSearch": "Find (a different name):"}.get(d)
+        verb = verb or {"LpHAppreciationOpponentChooses": "Shuffle into their library:"}.get(d)
+        verb = verb or {"LpHGenesisPick": "Put onto the battlefield:"}.get(d)
+        verb = verb or {"LpHRescuerPick": "Return to the battlefield:"}.get(d)
+        verb = verb or {"ExileBlueCardsForCost": "Exile for {2} less:"}.get(d)
+        verb = verb or {"LpGRealmsSearch": "Find (a different name):"}.get(d)
+        verb = verb or {"LpGRealmsOpponentChooses": "Put into their graveyard:"}.get(d)
+        verb = verb or {"LpUBolster": "Bolster (put the counters on):"}.get(d)
+        verb = verb or {"LpUScionSearch": "Put into your graveyard (and copy it):"}.get(d)
         verb = verb or {"DiscardThenIfInstantOrSorcery": "Discard"}.get(d)
         verb = verb or {"CreatureFromHandAttackingMaxMv": "Put onto the battlefield attacking:"}.get(d)
         verb = verb or {"PermanentFromHandMaxMv": "Put onto the battlefield:"}.get(d)
@@ -360,6 +397,22 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"BlightCreature": f"Blight {dec.get('n', 1)} (-1/-1 counters on):"}.get(d)
         verb = verb or {"UpkeepGainLandsOrSacrifice": "Gain control of (cumulative upkeep):"}.get(d)
         verb = verb or {"Devour": "Devour (sacrifice):"}.get(d)
+        verb = verb or {"LpWSacrificeMoreCreatures": "Also sacrifice (one more copy):"}.get(d)
+        verb = verb or {"LpRCountersLifelinkUpToOne": "Two +1/+1 counters and lifelink on"}.get(d)
+        verb = verb or {"LpRReturnCreatureCardsUpTo": "Return to your hand:"}.get(d)
+        verb = verb or {"LpRPutExiledCreature": "Put onto the battlefield under your control:"}.get(d)
+        verb = verb or {"LpRSacrificeSwamp": "Sacrifice (for Lake of the Dead):"}.get(d)
+        verb = verb or {"LpFUnattach": "Unattach (tap its creature, indestructible):"}.get(d)
+        verb = verb or {"LpFAttachAnyNumber": "Attach", "LpFAttachEach": "Attach it to"}.get(d)
+        verb = verb or {"LpFEquipmentFromHand": "Put onto the battlefield:"}.get(d)
+        verb = verb or {
+            "LpAReclaimerTheirs": "Choose (Dawnbreak Reclaimer):",
+            "LpAReclaimerYours": "Choose (Dawnbreak Reclaimer):",
+        }.get(d)
+        verb = verb or {"LpOPutTwoCounters": "Put two +1/+1 counters on"}.get(d)
+        verb = verb or {"LpOChoosePermanentForDamage": "Deal this turn's damage to you and yours to"}.get(d)
+        verb = verb or {"LpClAttachEquipment": "Attach to Yuffie:"}.get(d)
+        verb = verb or {"LpNsFeatherCopies": "Copy the spell (pay {2}) targeting"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -422,7 +475,23 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "SylvanPayOrTop": (f"Pay 4 life to keep {subject or 'it'}", f"Put {subject or 'it'} on top of your library"),
         "ExpropriateVote": ("Vote time (an extra turn)", "Vote money (a permanent)"),
         "WildOrFreeVote": ("Vote wild (a creature from the library)", "Vote free (a permanent from hand)"),
+        "LpAReclaimerReturn": ("Return the chosen cards to the battlefield", "Don't return them"),
+        "LpAShepherdToBattlefield": (
+            f"Put {subject or 'it'} onto the battlefield",
+            f"Put {subject or 'it'} into your hand",
+        ),
+        "LpOSilenceOrSnitch": ("Choose silence (4 damage)", "Choose snitch (8 damage)"),
+        "LpNsMiracleReveal": (f"Reveal {subject or 'it'} (miracle)", f"Keep {subject or 'it'} hidden"),
+        "LpNsFeatherCopies": (
+            f"Pay {{{2 * len(dec.get('chosen') or [])}}}: copy the spell for each chosen creature",
+            "Don't copy the spell",
+        ),
+        "LpWSacrificeMoreCreatures": ("Done sacrificing: cast it", "Done sacrificing: cast it"),
         "PayUpkeep": (f"Pay the upkeep {dec.get('cost', '')}", f"Don't pay (sacrifice {subject or src})"),
+        "LpGPayLifeUpkeep": (
+            f"Pay the upkeep: {dec.get('life', 0)} life",
+            f"Don't pay (sacrifice {subject or src or 'it'})",
+        ),
         "MayShuffle": ("Shuffle your library", "Don't shuffle"),
         "MayTapElseOpponentToken": (f"Tap {subject}", f"Don't tap {subject} (they create a token)"),
         "MayDrawCard": (f"Draw a card ({src})", "Don't draw"),
@@ -466,6 +535,19 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["SacrificeLandToCopy"] = "Don't sacrifice (no copy)"
     d3_no["SearchDifferentNames"] = "Done searching"
     d3_no["SearchOpponentLibraryCreature"] = "Find nothing"
+    d3_no["LpHAppreciationSearch"] = "Done searching"
+    d3_no["LpHGenesisPick"] = "Put nothing onto the battlefield"
+    d3_no["LpHRescuerPick"] = "Done choosing"
+    d3_no["ExileBlueCardsForCost"] = "Done exiling blue cards"
+    d3_no["LpRCountersLifelinkUpToOne"] = "No creature"
+    d3_no["LpRReturnCreatureCardsUpTo"] = "Done returning"
+    d3_no["LpGRealmsSearch"] = "Done searching"
+    d3_no["LpFUnattach"] = "Don't unattach"
+    d3_no["LpFAttachAnyNumber"] = "Done attaching"
+    d3_no["LpFAttachEach"] = "Don't attach it"
+    d3_no["LpFEquipmentFromHand"] = "Put nothing onto the battlefield"
+    d3_no["LpUScionSearch"] = "Find nothing"
+    d3_no["LpClAttachEquipment"] = "Don't attach an Equipment"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

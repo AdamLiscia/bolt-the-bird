@@ -2084,6 +2084,7 @@ fn eldritch_evolution_and_birthing_pod_climb_mana_values() {
     let study = g.add_card(0, cid("Grim Guardian"), Zone::Library); // 3
     let four = g.add_card(0, cid("Eidolon of Blossoms"), Zone::Library); // 4
     act(&mut g, Action::ActivateWith(pod, 0, witness));
+    act(&mut g, Action::Amount(0)); // lane EC: {G/P} paid with mana
     pass_until_asked(&mut g);
     let legal = g.legal_actions();
     assert!(legal.contains(&Action::Pick(four)));
@@ -2243,7 +2244,7 @@ fn mondrak_doubles_tokens_and_gains_an_indestructible_counter() {
     assert_eq!(pegs.len(), 2);
     let ring = put(&mut g, 0, "Sol Ring");
     act(&mut g, Action::ActivateWith(mondrak, 0, ring));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: both {W/P} paid with mana
     assert!(g.keywords(mondrak).has(Keywords::INDESTRUCTIBLE));
     assert_eq!(g.obj(ring).zone, Zone::Graveyard);
     assert_eq!(

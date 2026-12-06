@@ -630,6 +630,8 @@ impl Game {
                         e.set_item("card", one(*card))?;
                         e.set_item("options", options.clone())?;
                     }
+                    // Pact of the Serpent (lane V): the creature types it may name.
+                    D::LpVPactCreatureType { options, .. } => e.set_item("options", options.clone())?,
                     D::Surveil { cards } | D::Scry { cards, .. } if mine => {
                         e.set_item("cards", objs(cards))?
                     }
@@ -687,6 +689,17 @@ impl Game {
                     }
                     D::PayWardDiscard { against } => e.set_item("card", one(*against))?,
                     D::EnterAsCopy { card } => e.set_item("card", one(*card))?,
+                    // Lane EC: K'rrik's {B} or Phyrexian pips paid with life; `options` the counts.
+                    D::LpEcPipsAsLife {
+                        card,
+                        phyrexian,
+                        options,
+                    } => {
+                        e.set_item("card", one(*card))?;
+                        e.set_item("phyrexian", *phyrexian)?;
+                        let counts: Vec<u32> = options.iter().map(|&k| k as u32).collect();
+                        e.set_item("options", counts)?;
+                    }
                     D::ChooseDelve { card, max, .. } => {
                         e.set_item("card", one(*card))?;
                         e.set_item("max", *max)?;
@@ -780,6 +793,8 @@ impl Game {
                     }
                     D::Fabricate { n, .. } => e.set_item("x", *n)?,
                     D::LetDrawOrMill { x, .. } => e.set_item("x", *x)?,
+                    // Jinnie Fay: how many tokens the event would create (public).
+                    D::LpJnTokensInstead { tokens, .. } => e.set_item("n", tokens.len())?,
                     _ => {}
                 }
                 d.set_item("decision", e)?;

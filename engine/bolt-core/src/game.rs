@@ -39,9 +39,75 @@ pub mod lp_t;
 // Lane K (Kynaios and Tiro): searching an opponent's library (Bribery), Selvala's Stampede's
 // council's dilemma: game/lp_k.rs.
 pub mod lp_k;
+// Lane J (Jetmir, NL 225): go-wide tokens, Marisi's goad and combat lock, Jetmir's thresholds:
+// game/lp_j.rs.
+pub mod lp_j;
+// Lane P (Phenax mill, NL 65): Breach the Multiverse, Body Double, Lazav, Duskmantle Guildmage's
+// drain, Captain N'ghathrod, Diluvian Primordial's free cast: game/lp_p.rs.
+pub mod lp_p;
+// Lane F (Cloud Strife, NL 398): equip costs, attaching, equipment triggers: game/lp_f.rs.
+pub mod lp_f;
+// Lane V (Edgar Markov's Vampires, NL 96): bloodthirst, eminence, chosen-type and shared-type
+// statics and triggers, Pact of the Serpent's type choice: game/lp_v.rs.
+pub mod lp_v;
+// Lane H (Polukranos, Hail Hydra, NL 130): its hydras, Cleansing Meditation, Ecological
+// Appreciation, Oblivion Ring, Moorland Rescuer: game/lp_h.rs.
+pub mod lp_h;
+// Lane W (Witherbloom, the Balancer, NL 608): one-sided wraths, Agadeem's Awakening's different
+// mana values, Eternal Scourge, Verdant Command's loyalty-ability target: game/lp_w.rs.
+pub mod lp_w;
+// Lane C (Dakkon Blackblade, NL 475): Delay, Ranger-Captain of Eos, Sevinne's Reclamation, Back to
+// Basics, Cursed Totem, Dress Down, Notion Thief: game/lp_c.rs.
+pub mod lp_c;
+// Lane D (Faerie Tribal, NL 103; Prosper, NL 2346): game/lp_d.rs.
+pub mod lp_d;
+// Lane G (The Gitrog Monster, NL 305): Culling Ritual, Glacial Chasm, Life from the Loam's dredge,
+// Nissa, Rain of Filth, Realms Uncharted, Squandered Resources, Titania's land trigger: game/lp_g.rs.
+pub mod lp_g;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
+// Lane O (RuricMo's goad deck, NL 1602): suspect, lasting goad, attack restrictions, damage
+// doubling, redirection and prevention: game/lp_o.rs.
+pub mod lp_o;
+// Lane CL (Cloud Strife's parked cards): ninjutsu, "blocks it this combat if able", The
+// Aetherspark's attack restriction and loyalty from combat damage: game/lp_cl.rs.
+pub mod lp_cl;
+// Lane NS (parked Nelly and Angels cards): damage to a player prevented, Feather's copies, miracle:
+// game/lp_ns.rs.
+pub mod lp_ns;
+// Lane B (Sythis, Y'shtola, Baylen): game/lp_b.rs.
+pub mod lp_b;
+// Lane R (K'rrik, Son of Yawgmoth, NL 99): game/lp_r.rs.
+pub mod lp_r;
+// Lane N (Phenax mill, NL 65): mill triggers, half-library mills, Tree of Perdition: game/lp_n.rs.
+pub mod lp_n;
+// Lane X (meld: Gisela and Bruna, Titania and Argoth): one permanent made of two cards: game/lp_x.rs.
+pub mod lp_x;
+// Lane A (Adam's Angels, NL 101): game/lp_a.rs.
+pub mod lp_a;
+// Lane U (The Ur-Dragon, NL 100): game/lp_u.rs.
+pub mod lp_u;
+// Lane Q (Counter Proliferation, NL 102): counter and token replacement, damage replacement,
+// Predator Ooze, Reyhan, Darksteel Reactor: game/lp_q.rs.
+pub mod lp_q;
+// Lane HS: the counter replacements for the +1/+1 counters a permanent enters with: game/lp_hs.rs.
+pub mod lp_hs;
+// Lane LIFE (Font of Agonies, NL 99): paying life as one event, `Game::pay_life`: game/lp_life.rs.
+pub mod lp_life;
+// Lane EC (engine-wide): the player, not the engine, chooses mana or life for each K'rrik {B} and
+// Phyrexian pip, and Demon of Death's Gate's sacrifices: game/lp_ec.rs.
+pub mod lp_ec;
+// Lane MILL: every mill goes through `Game::mill`, which applies mill replacements (Bruvac the
+// Grandiloquent): game/lp_mill.rs.
+pub mod lp_mill;
+// Lane TAX (attack and block taxes: Norn's Annex's {W/P}, Archangel of Tithes): game/lp_tax.rs.
+pub mod lp_tax;
+// Lane DK (engine-wide): disturb (Katilda) and granted foretell (Dream Devourer): game/lp_dk.rs.
+pub mod lp_dk;
+// Lane JN (Jinnie Fay, New Blood): Jinnie Fay's token replacement, tapping a Vampire as an
+// additional cost: game/lp_jn.rs.
+pub mod lp_jn;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2024,6 +2090,172 @@ pub enum Decision {
         wild: u8,
         free: u8,
     },
+    /// Ecological Appreciation (lane H, game/lp_h.rs): `Pick` a creature card in your library or
+    /// graveyard with mana value `x` or less whose name differs from each `found` one, or `No` to
+    /// stop searching (at most four).
+    LpHAppreciationSearch { source: ObjId, x: u8, found: Vec<ObjId> },
+    /// Ecological Appreciation (lane H): the caster's opponent `Pick`s one of `found` (two in all;
+    /// `chosen` so far). The chosen are shuffled into the caster's library, the rest enter the
+    /// battlefield.
+    LpHAppreciationOpponentChooses {
+        caster: PlayerId,
+        found: Vec<ObjId>,
+        chosen: Vec<ObjId>,
+    },
+    /// Genesis Hydra (lane H): `Pick` a nonland permanent card with mana value `x` or less among
+    /// the revealed `cards` to put onto the battlefield, or `No`; then the library is shuffled.
+    LpHGenesisPick { cards: Vec<ObjId>, x: u8 },
+    /// Moorland Rescuer (lane H): `Pick` another creature card in your graveyard with power `left`
+    /// or less (`chosen` so far), or `No` to stop; the chosen then enter together.
+    LpHRescuerPick {
+        source: ObjId,
+        left: i32,
+        chosen: Vec<ObjId>,
+    },
+    /// Plumb the Forbidden (lane W, game/lp_w.rs): cast with `chosen` sacrificed for its additional
+    /// cost so far; `Pick` another creature you control to sacrifice too, or `Yes` to cast it now.
+    LpWSacrificeMoreCreatures { card: ObjId, chosen: Vec<ObjId> },
+    /// March of Swirling Mist (lane C, game/lp_c.rs), as `card` is cast with `mode`: `Pick` a blue
+    /// card in your hand to exile as an additional cost ({2} less each; `chosen` so far), or `No`
+    /// to stop and pay the rest.
+    ExileBlueCardsForCost {
+        card: ObjId,
+        mode: CastMode,
+        chosen: Vec<ObjId>,
+    },
+    /// Gix's Command's first mode (lane R, game/lp_r.rs): `Pick` up to one creature (any, not
+    /// targeted) to get two +1/+1 counters and lifelink until end of turn, or `No`.
+    LpRCountersLifelinkUpToOne,
+    /// Gix's Command's third mode (lane R): `Pick` a creature card in your graveyard to return to
+    /// your hand (not targeted), or `No` to stop; `left` more may be chosen after this one.
+    LpRReturnCreatureCardsUpTo { left: u8 },
+    /// Lord of the Void (lane R): `Pick` a creature card among the exiled `cards` to put onto the
+    /// battlefield under your control (one must be chosen).
+    LpRPutExiledCreature { cards: Vec<ObjId> },
+    /// Lake of the Dead (lane R), played: `Pick` a Swamp you control to sacrifice so `card` enters
+    /// (one must be chosen while you control one).
+    LpRSacrificeSwamp { card: ObjId },
+    /// Glacial Chasm's cumulative upkeep (lane G, game/lp_g.rs): `Yes` pays `life` life (offered only
+    /// with at least that much, CR 119.4), `No` sacrifices `source`.
+    LpGPayLifeUpkeep { life: i32, source: ObjId },
+    /// Realms Uncharted (lane G): `Pick` a land card in your library whose name differs from each
+    /// `found` one, or `No` to stop searching (at most four).
+    LpGRealmsSearch { found: Vec<ObjId> },
+    /// Realms Uncharted (lane G): the caster's opponent `Pick`s one of `found` (two in all; `chosen`
+    /// so far). The chosen go to the caster's graveyard, the rest to their hand.
+    LpGRealmsOpponentChooses {
+        caster: PlayerId,
+        found: Vec<ObjId>,
+        chosen: Vec<ObjId>,
+    },
+    /// Breach the Multiverse and Extract from Darkness (lane P, game/lp_p.rs): `Pick` a card in
+    /// `from`'s graveyard (`None`: any graveyard) to put onto the battlefield under your control: a
+    /// creature card, or with `breach` a creature or planeswalker card. Then `next`'s graveyard is
+    /// chosen from, if any; then the `chosen` cards enter together (and with `breach`, each creature
+    /// you control becomes a Phyrexian).
+    LpPGraveyardPick {
+        from: Option<PlayerId>,
+        next: Option<PlayerId>,
+        chosen: Vec<ObjId>,
+        breach: bool,
+    },
+    /// Akiri, Fearless Voyager (lane F, game/lp_f.rs): `Pick` an Equipment attached to a creature
+    /// you control to unattach (that creature is tapped and gains indestructible until end of
+    /// turn), or `No`.
+    LpFUnattach,
+    /// Ardenn, Intrepid Archaeologist (lane F): `Pick` an Aura or Equipment you control to attach
+    /// to `to`, or `No` to stop.
+    LpFAttachAnyNumber { to: Chosen },
+    /// Inventory Management (lane F): `Pick` a creature you control to attach `what` (an Aura or
+    /// Equipment you control) to, or `No`; then the same for each of `rest`.
+    LpFAttachEach { what: ObjId, rest: Vec<ObjId> },
+    /// Stoneforge Mystic (lane F): `Pick` an Equipment card in your hand to put onto the
+    /// battlefield, or `No`.
+    LpFEquipmentFromHand,
+    /// Karoo (lane A, game/lp_a.rs): `Pick` an untapped [`sub`] you control to return to its
+    /// owner's hand, or `No` to sacrifice `source`.
+    LpAReturnUntappedOrSacrifice { source: ObjId, sub: &'static str },
+    /// Emeria Shepherd (lane A): `card` is going back from your graveyard; `Yes` puts it onto the
+    /// battlefield instead of into your hand (`No`).
+    LpAShepherdToBattlefield { card: ObjId },
+    /// Dawnbreak Reclaimer (lane A): `Pick` a creature card in `controller`'s opponent's graveyard.
+    LpAReclaimerTheirs { controller: PlayerId },
+    /// Dawnbreak Reclaimer: the opponent `Pick`s a creature card in `controller`'s graveyard
+    /// (`theirs`: the card chosen from theirs).
+    LpAReclaimerYours {
+        controller: PlayerId,
+        theirs: Option<ObjId>,
+    },
+    /// Dawnbreak Reclaimer: `Yes` returns `cards` to the battlefield under their owners' control.
+    LpAReclaimerReturn { cards: Vec<ObjId> },
+    /// Agitator Ant, Orzhov Advokist (lane O, game/lp_o.rs): `voter` `Pick`s a creature they
+    /// control to put two +1/+1 counters on, or `No`; then `next` (if any) is asked. With `goad`,
+    /// the creature is goaded (by `controller`); otherwise, if `voter` isn't `controller`, their
+    /// creatures can't attack `controller` until `controller`'s next turn.
+    LpOPutTwoCounters {
+        controller: PlayerId,
+        voter: PlayerId,
+        next: Option<PlayerId>,
+        goad: bool,
+    },
+    /// Gideon's Sacrifice (lane O): `Pick` a creature or planeswalker you control; damage that
+    /// would be dealt this turn to you and your permanents is dealt to it instead.
+    LpOChoosePermanentForDamage,
+    /// Prisoner's Dilemma (lane O): the opponent of `caster` chooses `Yes` for silence (4 damage)
+    /// or `No` for snitch (8 damage), dealt by `card`.
+    LpOSilenceOrSnitch { caster: PlayerId, card: ObjId },
+    /// Bolster (lane U, game/lp_u.rs): `Pick` one of `tied` (the creatures you control with the
+    /// least toughness) to put `n` +1/+1 counters on.
+    LpUBolster { tied: Vec<ObjId>, n: i32 },
+    /// Scion of the Ur-Dragon (lane U, game/lp_u.rs): `Pick` a Dragon permanent card in your
+    /// library to put into your graveyard (the source becomes a copy of it until end of turn), or
+    /// `No` to find nothing; then shuffle.
+    LpUScionSearch,
+    /// Pact of the Serpent (lane V, game/lp_v.rs): `Mode(i)` names `options[i]`; then `player`
+    /// draws X cards and loses X life, X the creatures they control of that type.
+    LpVPactCreatureType { player: PlayerId, options: Vec<String> },
+    /// Lane EC (game/lp_ec.rs), as `card`'s spell or ability cost is paid (CR 601.2f-h, 602.2b):
+    /// `Amount(k)` pays `k` of its mana symbols with 2 life each and the rest with mana. With
+    /// `phyrexian`, its Phyrexian pips (CR 107.4f); otherwise its {B}, with K'rrik, Son of
+    /// Yawgmoth's "For each {B} in a cost, you may pay 2 life rather than pay that mana."
+    /// `options`: the counts that can be paid (asked only with two or more).
+    LpEcPipsAsLife {
+        card: ObjId,
+        phyrexian: bool,
+        options: Vec<u8>,
+    },
+    /// An attack tax with Phyrexian pips (Norn's Annex, lane TAX, game/lp_tax.rs; CR 107.4f,
+    /// 508.1g-h): `attacker` is being declared and its tax is `generic` plus `pips` {W/P}. `Yes`
+    /// pays the next {W/P} with 2 life, `No` pays it with {W}; `left` pips are still to choose
+    /// (this one included), `life` of the earlier ones were paid with life. Asked only when both
+    /// are possible; then the whole tax is paid and the attacker declared.
+    LpTaxPhyrexianPip {
+        attacker: ObjId,
+        generic: u8,
+        pips: u8,
+        left: u8,
+        life: u8,
+    },
+    /// Yuffie, Materia Hunter (lane CL, game/lp_cl.rs): `Pick` an Equipment you control to attach
+    /// to `to`, or `No`.
+    LpClAttachEquipment { to: ObjId },
+    /// Jinnie Fay, Jetmir's Second (lane JN, game/lp_jn.rs; CR 614.1a, 616.1): `player` would
+    /// create `tokens` (one token-creation event, after every other replacement). `Mode(0)` keeps
+    /// them, `Mode(1)` creates that many `cat` tokens (2/2 green Cat with haste) instead, `Mode(2)`
+    /// that many `dog` tokens (3/1 green Dog with vigilance).
+    LpJnTokensInstead {
+        player: PlayerId,
+        tokens: Vec<ObjId>,
+        cat: usize,
+        dog: usize,
+    },
+    /// Feather, Radiant Arbiter (lane NS, game/lp_ns.rs): `Pick` another creature the spell could
+    /// target to copy it for (one at a time, each adding {2} to pay); `Yes` pays {2} for each of
+    /// `chosen` and copies the spell once for each, that copy targeting it; `No` copies nothing.
+    LpNsFeatherCopies { feather: ObjId, chosen: Vec<ObjId> },
+    /// Miracle (lane NS, CR 702.94a): `card`, the first card its owner drew this turn, is in their
+    /// hand; `Yes` reveals it (its miracle trigger goes on the stack), `No` keeps it hidden.
+    LpNsMiracleReveal { card: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2070,6 +2302,9 @@ pub enum FaceDownSlot {
     Foretell,
     /// Manifested, or exiled face down: any card.
     Any,
+    /// Foretold while a Dream Devourer has been seen: a card with foretell, or any nonland card
+    /// (CR 702.143a; game/lp_dk.rs).
+    ForetellOrNonland,
 }
 
 impl FaceDownSlot {
@@ -2078,6 +2313,7 @@ impl FaceDownSlot {
             FaceDownSlot::Morph => d.morph.is_some(),
             FaceDownSlot::Foretell => d.mana_ext.foretell.is_some(),
             FaceDownSlot::Any => true,
+            FaceDownSlot::ForetellOrNonland => d.mana_ext.foretell.is_some() || !d.types.land,
         }
     }
 }
@@ -2799,6 +3035,8 @@ pub struct Game {
     pub s16: s16::S16State,
     /// Lane S's Light-Paws state (Surge of Salvation): game/lp_s.rs.
     pub lps: lp_s::LpSState,
+    /// Lane EC's state (cost choices made before a payment resumes): game/lp_ec.rs.
+    pub(crate) lp_ec: lp_ec::LpEcState,
     /// Lane T (poison): toxic granted until end of turn: (creature, its zcc, turn, N) (Skrelv,
     /// Defector Mite; `Game::toxic_of`).
     pub toxic_until_eot: Vec<(ObjId, u32, u32, u8)>,
@@ -2814,8 +3052,53 @@ pub struct Game {
     pub t9: t9::T9State,
     /// Lane T's Light-Paws state (Flickerform's exiled cards): game/lp_t.rs.
     pub lpt: lp_t::LpTState,
+    /// Lane H's state (monstrous permanents, Oblivion Ring's exiled cards): game/lp_h.rs.
+    pub lph: lp_h::LpHState,
     /// Lane E (Light-Paws): damage redirection and protection that spares Auras: game/lp_e.rs.
     pub lp_e: lp_e::LpEState,
+    /// Lane B's state (Y'shtola Rhul's additional end step): game/lp_b.rs.
+    pub lpb: lp_b::LpBState,
+    /// Lane C (Dakkon Blackblade): Ranger-Captain of Eos's lock, Notion Thief's draws: game/lp_c.rs.
+    pub lp_c: lp_c::LpCState,
+    /// Lane D (Faerie Tribal, Prosper): prowl, impulse-draw variants, Theater of Horrors: game/lp_d.rs.
+    pub lp_d: lp_d::LpDState,
+    /// Lane R's state (Grave Betrayal's returns): game/lp_r.rs.
+    pub lpr: lp_r::LpRState,
+    /// Lane G (The Gitrog Monster): Rain of Filth's granted ability: game/lp_g.rs.
+    pub lpg: lp_g::LpGState,
+    /// Lane P (Phenax mill): Duskmantle Guildmage's drains this turn, Diluvian Primordial's free
+    /// casts, own-trigger numbering: game/lp_p.rs.
+    pub lpp: lp_p::LpPState,
+    /// Lane F (Cloud Strife): equips this turn, turns begun, Firion's copies: game/lp_f.rs.
+    pub lpf: lp_f::LpFState,
+    /// Lane N (Phenax mill): cards milled since triggers were last put on the stack, Tree of
+    /// Perdition's toughness: game/lp_n.rs.
+    pub lpn: lp_n::LpNState,
+    /// Lane X (meld): the melded permanents on the battlefield: game/lp_x.rs.
+    pub lpx: lp_x::LpXState,
+    /// Lane A (Adam's Angels): Angel of Serenity's exiles, divinity and enlightened counters:
+    /// game/lp_a.rs.
+    pub lpa: lp_a::LpAState,
+    /// Lane O (RuricMo's goad deck): suspect, lasting goad, damage pieces: game/lp_o.rs.
+    pub lpo: lp_o::LpOState,
+    /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
+    /// player (O-Kagachi): game/lp_u.rs.
+    pub lpu: lp_u::LpUState,
+    /// Lane Q (Counter Proliferation): Predator Ooze's damaged creatures: game/lp_q.rs.
+    pub lpq: lp_q::LpQState,
+    /// Lane V (Edgar Markov's Vampires): bloodthirst granted to spells: game/lp_v.rs.
+    pub lpv: lp_v::LpVState,
+    /// Lane HS: the entering permanent whose "plus one" replacements were applied: game/lp_hs.rs.
+    pub lphs: lp_hs::LpHsState,
+    /// Lane DK (disturb, granted foretell): which of its flags have been seen: game/lp_dk.rs.
+    pub lpdk: lp_dk::LpDkState,
+    /// Lane CL: ninjutsu, must-block requirements: game/lp_cl.rs.
+    pub lpcl: lp_cl::LpClState,
+    /// Lane JN (Jinnie Fay): tokens held until their controller answers Jinnie Fay's question:
+    /// game/lp_jn.rs.
+    pub lpjn: lp_jn::LpJnState,
+    /// Lane NS: Feather's copies and miracle reveals: game/lp_ns.rs.
+    pub lpns: lp_ns::LpNsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2830,6 +3113,10 @@ pub const YAWGMOTH_CAST: u8 = 6;
 /// Dissident's permission (`ManaExt::cast_exiled_creatures_removing_counters`): from exile, not the
 /// graveyard.
 pub const DISSIDENT_CAST: u8 = 7;
+
+/// `Action::CastFromGraveyardAs`'s second number for a card cast transformed from its owner's
+/// graveyard for its disturb cost (CR 702.146a; game/lp_dk.rs).
+pub const DISTURB_CAST: u8 = 8;
 
 pub fn opponent(p: PlayerId) -> PlayerId {
     1 - p
@@ -3219,13 +3506,34 @@ impl Game {
             s13: s13::S13State::default(),
             s16: s16::S16State::default(),
             lps: lp_s::LpSState::default(),
+            lp_ec: lp_ec::LpEcState::default(),
             toxic_until_eot: Vec::new(),
             not_blocked_by_color_eot: Vec::new(),
             hexproof_color_pending: None,
             t8: t8::T8State::default(),
             t9: t9::T9State::default(),
             lpt: lp_t::LpTState::default(),
+            lph: lp_h::LpHState::default(),
             lp_e: lp_e::LpEState::default(),
+            lpb: lp_b::LpBState::default(),
+            lp_c: lp_c::LpCState::default(),
+            lp_d: lp_d::LpDState::default(),
+            lpr: lp_r::LpRState::default(),
+            lpg: lp_g::LpGState::default(),
+            lpp: lp_p::LpPState::default(),
+            lpf: lp_f::LpFState::default(),
+            lpn: lp_n::LpNState::default(),
+            lpx: lp_x::LpXState::default(),
+            lpa: lp_a::LpAState::default(),
+            lpo: lp_o::LpOState::default(),
+            lpu: lp_u::LpUState::default(),
+            lpq: lp_q::LpQState::default(),
+            lpv: lp_v::LpVState::default(),
+            lphs: lp_hs::LpHsState::default(),
+            lpdk: lp_dk::LpDkState::default(),
+            lpcl: lp_cl::LpClState::default(),
+            lpjn: lp_jn::LpJnState::default(),
+            lpns: lp_ns::LpNsState::default(),
         }
     }
 
@@ -3348,8 +3656,8 @@ impl Game {
                 && self.def_of(x).goads_enchanted
                 && !self.lost_abilities(x)
         });
-        if aura {
-            return true;
+        if aura || self.lpo_goaded(id) {
+            return true; // lane O: Hot Pursuit, Immortal Obligation (game/lp_o.rs)
         }
         self.goaded
             .iter()
@@ -3420,6 +3728,12 @@ impl Game {
         }
         if zone == Zone::Battlefield && !self.defs[def].statics.is_empty() {
             self.static_sources.push(ObjId(self.objects.len() as u32));
+        }
+        if zone == Zone::Battlefield && self.defs[def].lp_b.your_permanents_are_enchantments {
+            self.lpb.arcade_seen = true; // Secret Arcade (lane B)
+        }
+        if zone == Zone::Battlefield {
+            self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
         }
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
@@ -3655,6 +3969,9 @@ impl Game {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
                 t.creature = false; // the Theros gods
             }
+        }
+        if self.lpb.arcade_seen && self.lpb_arcade_enchantment(id, &t) {
+            t.enchantment = true; // Secret Arcade (lane B)
         }
         if self.station_is_creature(id) {
             t.creature = true; // Station: an artifact creature at N+ (game/d3.rs)
@@ -3959,6 +4276,13 @@ impl Game {
             .flat_map(move |x| {
                 let d = self.def_of(x);
                 let from_lands = d.lands_you_control_have.iter().filter(move |_| land);
+                // Phenax, God of Deception: "Creatures you control have ..." (lane N).
+                let from_lands = from_lands.chain(
+                    d.zones
+                        .lpn_creatures_you_control_have
+                        .iter()
+                        .filter(move |_| creature),
+                );
                 // Any permanent of the subtype (Gourmand's Talent: noncreature artifacts that are Foods).
                 let from_subtype = d
                     .subtype_you_control_has
@@ -3983,6 +4307,7 @@ impl Game {
             .into_iter()
             .flat_map(move |c| self.def_of(c).activated.iter())
             .chain(unique)
+            .chain(self.lpg_granted_activated(id)) // Rain of Filth (game/lp_g.rs)
     }
 
     /// Activated abilities its own card lends a copy that keeps them (`Activated::copy_only`).
@@ -4069,7 +4394,8 @@ impl Game {
         self.obj(id).zone == Zone::Battlefield
             && (self.ability_loss(id).is_some()
                 || self.blood_mooned(id)
-                || self.type_changes(id).any(|c| c.lose_abilities))
+                || self.type_changes(id).any(|c| c.lose_abilities)
+                || self.lpc_dressed_down(id))
     }
 
     /// Whether it lost its abilities only to a resolved effect (Abigale), not to an Aura or Blood
@@ -4160,6 +4486,9 @@ impl Game {
         if self.treasure_form(id) {
             return s == "Treasure"; // Vraska's -2: its only subtype
         }
+        if let Some(has) = self.lpo_spirit_detective(id, s) {
+            return has; // Otherworldly Escort: "It's a Spirit Detective." (game/lp_o.rs)
+        }
         let o = self.obj(id);
         if let Some(only) = o.subtype_override {
             return only == s;
@@ -4199,6 +4528,9 @@ impl Game {
         if creature_type {
             if let Some(only) = self.attached_creature_type(id) {
                 return s == only; // Noggle the Mind: "loses all other creature types"
+            }
+            if self.lpb_equipped_subtype(id, s) {
+                return true; // Black Mage's Rod (lane B)
             }
             if self.maskwood_every_type(id) {
                 return true; // Maskwood Nexus
@@ -4299,6 +4631,23 @@ impl Game {
                                 mine && creature && self.auras_attached_except(id, None) > 0
                             }
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
+                            // Kodama of the West Tree (lane H, game/lp_h.rs)
+                            Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
+                            // Deranged Hermit (lane J, game/lp_j.rs)
+                            Scope::LpJSubtypeCreatures(sub) => creature && self.has_base_subtype(id, sub),
+                            // Firion, Halvar (lane F, game/lp_f.rs)
+                            Scope::LpFYourEquippedCreatures => mine && creature && self.lpf_equipped(id),
+                            // Kindred Boon (lane A, game/lp_a.rs)
+                            Scope::LpAYourCreaturesWithDivinity => {
+                                mine && creature && self.lpa_has_divinity(id)
+                            }
+                            Scope::LpFYourEnchantedOrEquippedCreatures => {
+                                mine && creature && self.lpf_enchanted_or_equipped(id)
+                            }
+                            // Morophon (lane U, game/lp_u.rs)
+                            Scope::LpUOtherYourCreaturesOfChosenType => {
+                                mine && creature && src != id && self.lpu_of_chosen_type(src, id)
+                            }
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
                             // so statics don't depend on each other (no FDN static grants flying).
@@ -4370,6 +4719,7 @@ impl Game {
                             Scope::YourCreaturesWithManaAbility => {
                                 mine && creature && Game::has_mana_ability(self.def_of(id))
                             }
+                            Scope::LpVEachCreature => creature, // Coat of Arms (lane V)
                         };
                         let condition_ok = match s.condition {
                             None => true,
@@ -4442,9 +4792,34 @@ impl Game {
                                 self.outside_commander_identity(so.controller, c)
                             }
                             Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
+                            // Jetmir, Thunderfoot Baloth (lane J, game/lp_j.rs)
+                            Some(StaticCondition::LpJControlCreaturesAtLeast(n)) => {
+                                self.creatures(so.controller).count() >= n as usize
+                            }
+                            Some(StaticCondition::LpJControlCommander) => {
+                                self.lpj_controls_commander(so.controller)
+                            }
                             Some(StaticCondition::OpponentPoisonAtLeast(n)) => {
                                 self.players[opponent(so.controller)].poison >= n as i32
                             }
+                            Some(StaticCondition::LpGLandCardsInGraveyardAtLeast(n)) => {
+                                self.lpg_land_cards_in_graveyard(so.controller) >= n as usize
+                            }
+                            // Cloud, Planet's Champion (lane F, game/lp_f.rs)
+                            Some(StaticCondition::LpFSourceEquipped) => self.lpf_equipped(src),
+                            // Righteous Valkyrie (lane A, game/lp_a.rs)
+                            Some(StaticCondition::LpALifeAtLeastStartingPlus(n)) => {
+                                self.players[so.controller].life >= self.starting_life + n
+                            }
+                            // Anya, Merciless Angel (lane O, game/lp_o.rs)
+                            Some(StaticCondition::LpOOpponentBelowHalfStartingLife) => {
+                                self.lpo_opponent_below_half(so.controller)
+                            }
+                            // Blood Baron of Vizkopa, Vampire Nocturnus (lane V, game/lp_v.rs)
+                            Some(
+                                c @ (StaticCondition::LpVLifeAtLeastOpponentAtMost(..)
+                                | StaticCondition::LpVTopOfLibraryBlack),
+                            ) => self.lpv_condition(c, so.controller),
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -4576,6 +4951,28 @@ impl Game {
                             Some(Scale::PerAuraOrEquipmentAttachedToIt) => {
                                 Some(self.lpt_auras_and_equipment_on_host_of(src))
                             }
+                            // Bonehoard, Cruel Somnophage (lane P, game/lp_p.rs)
+                            Some(Scale::PerCreatureCardInAllGraveyards) => {
+                                Some(self.lpp_creature_cards_in_graveyards())
+                            }
+                            Some(
+                                sc @ (Scale::LpNCreatureCardsInAllGraveyards
+                                | Scale::LpNCardsInChosenPlayersGraveyard
+                                | Scale::LpNCrabsOozesHorrorsYouControl),
+                            ) => Some(self.lpn_scale(sc, src)),
+                            // Bruenor, Kellan (lane F, game/lp_f.rs)
+                            Some(
+                                sc @ (Scale::LpFEquipmentAttachedToIt
+                                | Scale::LpFAuraOrEquipmentAttachedToThis),
+                            ) => Some(self.lpf_scale(sc, src, id)),
+                            // Coat of Arms (lane V, game/lp_v.rs)
+                            Some(Scale::LpVPerOtherCreatureSharingTypeWithIt) => {
+                                Some(self.lpv_others_sharing_type(id))
+                            }
+                            // Katilda (lane DK, game/lp_dk.rs)
+                            Some(Scale::LpDkSpiritsOrEnchantmentsYouControl) => {
+                                Some(self.lpdk_spirits_or_enchantments(src))
+                            }
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -4590,6 +4987,12 @@ impl Game {
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
         let k = self.keywords_lost_to_effects(id, self.keywords_inner(id));
+        // Lane O: a suspected creature has menace (CR 701.60c; game/lp_o.rs).
+        let k = if self.lpo_suspected(id) {
+            k.with(Keywords::MENACE)
+        } else {
+            k
+        };
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -4690,6 +5093,9 @@ impl Game {
         }
         if self.attached_type_protected(id, source) {
             return true; // Unquestioned Authority: protection from creatures
+        }
+        if self.lpdk_aura_subtype_protected(id, source) {
+            return true; // Katilda's Rising Dawn: protection from Vampires (game/lp_dk.rs)
         }
         if self.colors_of(source).iter().all(|c| !c) && self.colorless_protected(id) {
             return true; // Giver of Runes: protection from colorless (CR 105.2c)
@@ -4917,7 +5323,7 @@ impl Game {
             .max()
             .unwrap_or(0);
         if x > 0 {
-            self.add_counters(id, x);
+            self.enter_add_counters(id, x);
         }
     }
 
@@ -5198,6 +5604,9 @@ impl Game {
             let life = self.players[opponent(self.obj(id).controller)].life.max(0);
             b += (life + 1) / 2;
         }
+        if d.lp_q.pt_controller_life {
+            b += self.players[self.obj(id).controller].life; // Ajani Goldmane's Avatar (lane Q)
+        }
         if d.mana_ext.pt_per_land_controlled_not_owned {
             // Herald of Leshrac: lands you control but don't own.
             let p = self.obj(id).controller;
@@ -5220,6 +5629,8 @@ impl Game {
     /// Base power and toughness: printed, or set by becoming a creature or a stage.
     fn base_pt(&self, id: ObjId) -> (i32, i32) {
         let (p, t) = self.base_pt_set(id);
+        // Tree of Perdition's exchange (game/lp_n.rs).
+        let t = self.lpn_set_toughness(id).unwrap_or(t);
         // Maha: "Creatures your opponents control have base toughness 1."
         let o = self.obj(id);
         if o.zone == Zone::Battlefield
@@ -5305,6 +5716,7 @@ impl Game {
                 .filter(|_| !self.loses_abilities_only(id))
                 .map_or(self.base_pt(id).0, |pt| pt.0)
             + self.opponents_graveyard_bonus(id)
+            + self.lpv_power_bonus(id) // Nighthawk Scavenger (lane V)
             + self.obj(id).counters
             + self.modifiers(id).map(|m| m.power).sum::<i32>()
             + self.statics_on(id).map(|s| s.power).sum::<i32>()
@@ -5903,6 +6315,9 @@ impl Game {
         if self.obj(id).zone != Zone::Battlefield {
             return false;
         }
+        if self.lpb_activation_stopped(id) {
+            return true; // Linvala, Keeper of Silence (lane B)
+        }
         let zcc = self.obj(id).zcc;
         if self.battlefield.iter().any(|&a| {
             self.obj(a).attached_to == Some((id, zcc))
@@ -5923,6 +6338,9 @@ impl Game {
         {
             return true; // Collector Ouphe
         }
+        if t.creature && self.lpc_creature_abilities_stopped() {
+            return true; // Cursed Totem (game/lp_c.rs)
+        }
         (t.artifact || t.creature || t.planeswalker)
             && self
                 .battlefield
@@ -5933,6 +6351,8 @@ impl Game {
     /// "Whenever one or more cards leave your graveyard during your turn" triggers, once for the cards
     /// that left since triggers were last put on the stack.
     fn flush_graveyard_leaves(&mut self) {
+        // Lane N: nonland cards / creature cards milled (game/lp_n.rs).
+        self.lpn_flush_milled();
         // "Whenever a permanent you control enters tapped" (Amulet of Vigor).
         for (id, zcc) in std::mem::take(&mut self.entered_pending) {
             let o = self.obj(id);
@@ -6357,6 +6777,7 @@ impl Game {
     fn cant_cast_now(&self, p: PlayerId) -> bool {
         (self.turn > 0 && self.no_more_spells_turn[p] == self.turn)
             || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
+            || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -6800,6 +7221,7 @@ impl Game {
             .permanents(p)
             .filter(|&x| self.def_of(x).life_gain_doubled && !self.lost_abilities(x))
             .count();
+        let n = self.lpa_life_gain_bonus(p, n); // Angel of Vitality (game/lp_a.rs)
         let n = n << k.min(8);
         self.players[p].life += n;
         self.events.push(Event::LifeGained { player: p, amount: n });
@@ -6872,6 +7294,7 @@ impl Game {
             .flatten()
             .collect();
         pinned.extend(&self.free_casts);
+        pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -6966,7 +7389,7 @@ impl Game {
                     }
                     FaceDownSlot::Any
                 }
-                Zone::Exile if o.owner != viewer && foretold(id) => FaceDownSlot::Foretell,
+                Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 _ => continue,
             };
             out.push((id, slot));
@@ -7063,6 +7486,23 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        // Containment Priest (lane B): a nontoken creature that would enter without being cast is
+        // exiled instead, decided before anything reads where it's headed (one already in exile
+        // stays there).
+        if to == Zone::Battlefield && self.def_of(id).lp_b.your_permanents_are_enchantments {
+            self.lpb.arcade_seen = true; // Secret Arcade (lane B): types_of looks from now on
+        }
+        if to == Zone::Battlefield {
+            self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
+        }
+        let to = if to == Zone::Battlefield && self.lpb_contained(id) {
+            if self.obj(id).zone == Zone::Exile {
+                return;
+            }
+            Zone::Exile
+        } else {
+            to
+        };
         // `move_to_under`'s controller, consumed here so a nested move (an Aura's creature being
         // sacrificed) never sees it.
         let enter_under = self.enter_under.take().filter(|_| to == Zone::Battlefield);
@@ -7110,6 +7550,11 @@ impl Game {
         if to == Zone::Graveyard && !self.is_token(id) && self.yawgmoth_now(owner) {
             to = Zone::Exile;
         }
+        // A disturb card's back face (Katilda's Rising Dawn): "If [this] would be put into a
+        // graveyard from anywhere, exile it instead." (CR 614.1a; game/lp_dk.rs)
+        if to == Zone::Graveyard && self.lpdk_exiled_instead(id) {
+            to = Zone::Exile;
+        }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
         let gisa = if from_battlefield_creature_dies(self, id, to) {
             let c = self.obj(id).controller;
@@ -7143,6 +7588,9 @@ impl Game {
             to = Zone::Exile;
         }
         let mut shuffle = false;
+        // Meld (lane X): where a melded permanent's other card follows it if this card is a
+        // commander that goes to the command zone instead (each card is its own, CR 903.9).
+        let lpx_uncommanded = to;
         // CR 903.9: a commander that would go to a graveyard, exile, a hand or a library goes to the
         // command zone instead. (The owner may choose; always choosing it is what players do.)
         let choose_later = self.commander_choice && matches!(to, Zone::Graveyard | Zone::Exile);
@@ -7254,6 +7702,9 @@ impl Game {
             }
             if from == Zone::Library && self.def_of(id).types.land {
                 self.lands_milled_pending[owner] = true;
+            }
+            if from == Zone::Library {
+                self.lpn_milled(id, owner); // lane N's mill triggers (game/lp_n.rs)
             }
             if self.def_of(id).types.creature {
                 self.creature_cards_to_graveyard_pending[owner] = true;
@@ -7409,6 +7860,12 @@ impl Game {
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
             self.obj_mut(id).bestowed = false;
         }
+        // Meld (lane X): a melded permanent that left is two cards again, both put where it went
+        // (game/lp_x.rs). Nothing to do in a game without one.
+        if from == Zone::Battlefield && to != Zone::Battlefield && !self.lpx.melded.is_empty() {
+            let follow = if to == Zone::Command { lpx_uncommanded } else { to };
+            self.lpx_left_battlefield(id, follow);
+        }
     }
 
     /// CR 603.6a, 603.6c, 603.10a: enters and dies triggers.
@@ -7452,8 +7909,15 @@ impl Game {
     }
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
+        // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
+        if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
+            return;
+        }
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
+        if from == Zone::Battlefield && to == Zone::Command {
+            self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
+        }
         self.suppress_zone_triggers(before, id, from, to);
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
@@ -7565,7 +8029,9 @@ impl Game {
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             let owner = self.obj(id).owner;
             self.fire(opponent(owner), When::CardToOpponentsGraveyard, None);
-            if from != Zone::Battlefield && self.def_of(id).types.creature {
+            self.lpp_card_to_graveyard(id); // Duskmantle Guildmage's drain, Lazav (lane P)
+                                            // A melded permanent's other card comes from the battlefield too (lane X: from `Gone`).
+            if from != Zone::Battlefield && from != Zone::Gone && self.def_of(id).types.creature {
                 self.fire(0, When::CreatureCardToGraveyardNotFromBattlefield, None);
                 self.fire(1, When::CreatureCardToGraveyardNotFromBattlefield, None);
             }
@@ -7732,7 +8198,8 @@ impl Game {
                 .collect();
             for e in gear {
                 self.fire_source(e, When::EquippedDies);
-                // Pattern of Rebirth: "that creature's controller", as it died.
+                self.lpf_equipped_died(e, id); // Sword of the Realms (game/lp_f.rs)
+                                               // Pattern of Rebirth: "that creature's controller", as it died.
                 let before = self.triggered.len();
                 self.fire_source(e, When::EnchantedCreatureDies);
                 for t in &mut self.triggered[before..] {
@@ -7740,6 +8207,7 @@ impl Game {
                     t.extra = Some(id);
                 }
             }
+            self.lpa_creature_died(id, last_controller); // Breathkeeper Seraph (game/lp_a.rs)
             self.fire(0, When::AnotherCreatureDies, Some(id));
             self.fire(1, When::AnotherCreatureDies, Some(id));
             // Angelic Renewal: "a creature is put into your graveyard from the battlefield" (its owner's).
@@ -7886,10 +8354,15 @@ impl Game {
                 }
             }
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
+            let before = self.triggered.len();
             self.fire(opponent(last_controller), When::OpponentCreatureDies, None);
+            self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
+            self.lpv_opponent_creature_died(id, last_controller); // Patron of the Vein (lane V)
             self.fire(last_controller, When::AnotherCreatureYouControlDies, Some(id));
-            // "this creature or another [subtype] you control": as it last existed. (Its own
-            // death is collected with its other own triggers below.)
+            self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
+            self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
+                                                                 // "this creature or another [subtype] you control": as it last existed. (Its own
+                                                                 // death is collected with its other own triggers below.)
             let last_subs = self.obj(id).last_subtypes.clone();
             let had =
                 |g: &Game, s: &str| g.def_of(id).subtypes.iter().any(|x| x == s) || last_subs.contains(&s);
@@ -8039,6 +8512,14 @@ impl Game {
                 }
             }
         }
+        if dies && self.types_of(id).land {
+            // Titania, Protector of Argoth (game/lp_g.rs): one trigger per land.
+            self.fire(
+                last_controller,
+                When::LpGLandYouControlToGraveyardFromBattlefield,
+                None,
+            );
+        }
         if dies && (artifact || self.types_of(id).creature) {
             self.fire(
                 last_controller,
@@ -8080,7 +8561,9 @@ impl Game {
             }
             self.fill_triggering(before, id);
             self.lps_equipment_entered(c, id); // Sigarda's Aid (game/lp_s.rs)
-                                               // Amulet of Vigor: whether it entered tapped is checked with the triggers.
+            self.lpf_equipment_entered(c, id); // Firion (game/lp_f.rs)
+            self.lpa_commander_event(id); // Tome of Legends (game/lp_a.rs)
+                                          // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
             self.entered_pending.push((id, zcc));
         }
@@ -8124,6 +8607,8 @@ impl Game {
                 || few_basics
                 || many_lands
                 || self.mana_ext_enters_tapped(id, controller_now)
+                || self.lpf_enters_tapped(id, controller_now)
+            // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;
             }
@@ -8189,7 +8674,7 @@ impl Game {
             }
             if def.enters_with_x_counters {
                 let x = self.obj(id).x as i32;
-                self.add_counters(id, x);
+                self.enter_add_counters(id, x);
             }
             if def.zones.enters_with_greatest_other_power_counters {
                 self.enter_with_greatest_other_power(id); // Prime Speaker Zegana
@@ -8203,7 +8688,7 @@ impl Game {
             {
                 let n = self.sacrifice_enter_counters.remove(pos).3;
                 if n > 0 {
-                    self.add_counters(id, n);
+                    self.enter_add_counters(id, n);
                 }
             }
             // "This creature escapes with N +1/+1 counters on it."
@@ -8213,7 +8698,7 @@ impl Game {
                 self.entered_escaped.retain(|e| e.0 != id);
                 self.entered_escaped.push((id, zcc));
                 let n = def.mana_ext.escape.map_or(0, |e| e.2);
-                self.add_counters(id, n);
+                self.enter_add_counters(id, n);
             }
             // Metallic Mimic: another creature of its chosen type enters with an additional counter.
             if def.types.creature {
@@ -8232,7 +8717,7 @@ impl Game {
                     })
                     .count() as i32;
                 if n > 0 {
-                    self.add_counters(id, n);
+                    self.enter_add_counters(id, n);
                 }
             }
             // Rhythm of the Wild: riot for a nontoken creature entering under its controller, however
@@ -8257,18 +8742,35 @@ impl Game {
                 .sum();
             if extra > 0 {
                 self.spell_enters_with_counters.retain(|e| e.0 != id);
-                self.add_counters(id, extra);
+                self.enter_add_counters(id, extra);
             }
-            // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
+            self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
+                                  // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
             if let Some(pos) = self.haste_from_mana.iter().position(|&e| e == (id, zcc)) {
                 self.haste_from_mana.remove(pos);
                 self.obj_mut(id).suspend_haste = true;
+            }
+            // Carnelian Orb of Dragonkind (lane U): haste until end of turn.
+            if let Some(pos) = self.lpu.eot_haste_from_mana.iter().position(|&e| e == (id, zcc)) {
+                self.lpu.eot_haste_from_mana.remove(pos);
+                self.until_eot.push(Modifier {
+                    obj: id,
+                    zcc,
+                    power: 0,
+                    toughness: 0,
+                    keywords: Keywords::HASTE,
+                    dies: None,
+                });
             }
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
                 let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
                 self.obj_mut(id).kind_counters += x;
+            }
+            // Lane R: "enters with a divinity counter on it if you cast it from your hand." (Myojin)
+            if def.lp_r.enters_with_kind_counter_if_cast_from_hand {
+                self.lpr_enters_with_kind_counter_if_cast_from_hand(id, from);
             }
             // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
             if def.mana_ext.enters_with_x_kind_counters {
@@ -8295,7 +8797,7 @@ impl Game {
                     .map(|&c| self.def_of(c).cost.mana_value())
                     .max()
                     .unwrap_or(0);
-                self.add_counters(id, mv as i32);
+                self.enter_add_counters(id, mv as i32);
             }
             // Giada: each other Angel you control enters with a counter per Angel already there.
             let controller = self.obj(id).controller;
@@ -8343,14 +8845,15 @@ impl Game {
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
-            let bonus = bonus + flat + non + chauffeur + arwen;
-            let bonus = if bonus > 0 {
-                bonus + self.s16_laezel_plus(controller, id) // Lae'zel (game/s16.rs)
+            let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
+            let bonus = bonus + flat + non + chauffeur + arwen + lpq;
+            // Every counter replacement, Lae'zel's included (game/lp_hs.rs).
+            let n = if bonus > 0 {
+                self.enter_plus_counters(id, bonus)
             } else {
-                bonus
+                0
             };
-            if bonus > 0 {
-                let n = bonus * self.doubling(controller) * self.creature_counter_doubling(id);
+            if n > 0 {
                 self.obj_mut(id).counters += n;
                 self.counters_placed(controller, n);
                 self.counter_put_on(id); // CR 122.6: entering with counters counts
@@ -8373,8 +8876,8 @@ impl Game {
                     Condition::HadRevival => false,
                     _ => false,
                 };
-                if yes {
-                    let n = n * self.doubling(controller) * self.creature_counter_doubling(id);
+                let n = if yes { self.enter_plus_counters(id, n) } else { 0 }; // game/lp_hs.rs
+                if n > 0 {
                     self.obj_mut(id).counters += n;
                     self.counters_placed(controller, n);
                     self.counter_put_on(id);
@@ -8386,6 +8889,8 @@ impl Game {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
                 self.fire(opponent(controller), When::LandOpponentControlsEnters, None);
+                self.lpa_land_entered(controller, id); // Emeria Shepherd (game/lp_a.rs)
+                self.lpo_land_entered(controller); // Smuggler's Share (game/lp_o.rs)
                 if self.resolving.is_some() {
                     // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
                     self.fire(opponent(controller), When::LandEntersUnderOpponentNotPlayed, None);
@@ -8536,6 +9041,7 @@ impl Game {
                 }
             }
             self.chosen_type_permanent_entered(id); // Dawn-Blessed Pennant (game/d3.rs)
+            self.lpu_entered(id); // Kindred Discovery (lane U, game/lp_u.rs)
             self.nontoken_subtype_entered(id); // Lathliss (game/d3.rs)
         }
         if from == Zone::Battlefield {
@@ -8593,7 +9099,12 @@ impl Game {
             self.obj(id).controller
         };
         let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
+        // Dress Down (game/lp_c.rs): a creature entering or leaving has no abilities to trigger.
+        let dressed = (enters || from == Zone::Battlefield) && self.lpc_dressed_down(id);
         for (n, when) in whens.into_iter().enumerate() {
+            if dressed {
+                break;
+            }
             let own_death = ((when == When::CreatureYouControlDies
                 || matches!(when, When::ThisOrAnotherYouControlDiesWithSubtype(_)))
                 && dies
@@ -8658,6 +9169,9 @@ impl Game {
                 self.obj_mut(id).transformed = false;
                 self.triggered
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+                if dies {
+                    self.lph_died_transformed(id, last_controller); // Polukranos (game/lp_h.rs)
+                }
             }
         }
     }
@@ -8680,6 +9194,11 @@ impl Game {
                 .permanents(opponent(p))
                 .any(|x| self.def_of(x).opponents_draw_at_most_one && !self.lost_abilities(x))
         {
+            return;
+        }
+        // Notion Thief (game/lp_c.rs): an opponent's draw other than their draw step's first is
+        // skipped, and its controller draws instead.
+        if self.lpc_thief_takes_draw(p) {
             return;
         }
         // Words of War: "The next time you would draw a card this turn, ... deals 2 damage instead."
@@ -8720,6 +9239,7 @@ impl Game {
                 self.drawn_this_turn.retain(|e| e.2 == turn);
                 self.drawn_this_turn.push((card, zcc, turn));
                 self.draws_this_turn[p] += 1;
+                self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 self.fire(p, When::YouDraw, None);
                 self.fire(opponent(p), When::OpponentDraws, None);
                 if !self.in_draw_step_draw {
@@ -8737,7 +9257,7 @@ impl Game {
                     .any(|x| self.def_of(x).win_on_empty_draw && !self.lost_abilities(x))
                 {
                     let opp = opponent(p);
-                    if !self.permanents(opp).any(|c| self.def_of(c).cant_lose) && !self.players[opp].lost {
+                    if !self.permanents(opp).any(|c| self.cant_lose_from(c)) && !self.players[opp].lost {
                         self.players[opp].lost = true;
                         self.events.push(Event::Lost { player: opp });
                         self.result = Some(Outcome::Winner(p));
@@ -8805,6 +9325,7 @@ impl Game {
                 let walkers: Vec<ObjId> = self
                     .permanents(opponent(p))
                     .filter(|&w| self.types_of(w).planeswalker)
+                    .filter(|&w| !self.lpcl_cant_be_attacked(w)) // The Aetherspark (game/lp_cl.rs)
                     .collect();
                 // CR 310: a battle can be attacked by anyone but its protector (a Siege's
                 // controller and its allies; 1v1, the battles you control).
@@ -8830,9 +9351,12 @@ impl Game {
                 }
                 // CR 508.1d: creatures that attack each combat if able must be declared.
                 let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
-                if !self
-                    .attack_candidates(p)
-                    .any(|c| self.def_of(c).must_attack || forced || self.is_goaded(c))
+                // CR 508.1d: no player is required to pay an attack tax to meet a requirement
+                // (game/lp_tax.rs).
+                if !self.lptax_attack_free(p, &walkers, &battles)
+                    || !self
+                        .attack_candidates(p)
+                        .any(|c| self.def_of(c).must_attack || forced || self.is_goaded(c))
                 {
                     v.push(Action::FinishAttacks);
                 }
@@ -8922,6 +9446,29 @@ impl Game {
                         });
                     }
                 }
+                // Lane F's equip costs (Cloud, Planet's Champion's discount depends on the target):
+                // only targets that leave it affordable (game/lp_f.rs).
+                if let (false, StackKind::Activated(n)) = (c.cast, c.item.kind) {
+                    let a = self.activated_of(c.item.source, n);
+                    let who = c.item.controller;
+                    if self.lpf_is_equip(c.item.source, a) && self.lpf_equip_cost_by_target(who) {
+                        let src = c.item.source;
+                        let uses_self = a.tap || a.sacrifice_self;
+                        let printed = self
+                            .phyrexian_activation_cost(who, a, uses_self.then_some(src), src)
+                            .0;
+                        let base = self.s13_ability_cost(who, src, a, printed, true);
+                        options.retain(|&t| match t {
+                            Target::Object(x) => self.can_pay_for(
+                                who,
+                                &self.lpf_equip_cost(who, src, a, base, Some(x)),
+                                uses_self.then_some(src),
+                                PayFor::Ability(src),
+                            ),
+                            Target::Player(_) => true,
+                        });
+                    }
+                }
                 // A cost reduction that depends on the target: only offer targets you can afford.
                 // (CR 601.2f: the total cost is locked in after targets: Dragon's Prey's {2} more for
                 // a Dragon too.)
@@ -8990,7 +9537,17 @@ impl Game {
         if k == usize::from(fight_now) && self.soulbond_granted_of(id).is_some() {
             return soulbond_flicker_ability();
         }
+        // Dream Devourer's granted foretell, after those (game/lp_dk.rs).
+        let soulbond_now = self.soulbond_granted_of(id).is_some();
+        if k == usize::from(fight_now) + usize::from(soulbond_now) {
+            if let Some(a) = self.lpdk_granted_foretell_of(id) {
+                return a;
+            }
+        }
         // Its source changed since it was activated: the granted ability it was.
+        if let Some(a) = self.lpdk_granted_foretell_was(id, n) {
+            return a;
+        }
         if self.granted_fight.iter().any(|e| e.0 == id) {
             granted_fight_ability()
         } else {
@@ -9187,7 +9744,11 @@ impl Game {
                         && f.max_mana_value
                             .is_none_or(|m| self.stack_mana_cost(id).mana_value() <= m);
                 }
-                if let Some(creature_only) = f.graveyard {
+                // Angel of Serenity (lane A): a battlefield creature is checked as one below.
+                let graveyard = f
+                    .graveyard
+                    .filter(|_| !(f.lpa_or_battlefield_creature && o.zone == Zone::Battlefield));
+                if let Some(creature_only) = graveyard {
                     let d = self.def_of(id);
                     return o.zone == Zone::Graveyard
                         && (!creature_only || d.types.creature)
@@ -9202,7 +9763,9 @@ impl Game {
                             || (o.graveyard_turn == self.turn && o.graveyard_from_battlefield))
                         && f.max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
-                        && (!f.nonland_cards || !d.types.land);
+                        && (!f.nonland_cards || !d.types.land)
+                        // Captain N'ghathrod (lane P)
+                        && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
                 if o.zone != Zone::Battlefield {
                     return false;
@@ -9261,6 +9824,9 @@ impl Game {
     /// The filter restrictions lane d3 added (color, nonartifact, spell mana value and types, what a
     /// spell or ability targets). Each is off by default, so filters without them pass.
     fn filter_extras_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
+        if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
+            return false; // Verdant Command (game/lp_w.rs)
+        }
         if f.land_cards && !self.types_of(id).land {
             return false; // Deathrite Shaman
         }
@@ -9579,6 +10145,9 @@ impl Game {
         if f.mana_value_is_x && self.def_of(x).cost.mana_value() != item.x as u32 {
             return false;
         }
+        if f.artifact_or_creature_card && !(self.types_of(x).artifact || self.types_of(x).creature) {
+            return false; // lane R: Geth, Lord of the Vault
+        }
         if f.attached_to_first_target {
             let Some(&Chosen::Object(c, zcc)) = item.targets.first() else {
                 return false;
@@ -9608,6 +10177,9 @@ impl Game {
         if f.mana_value_at_most_x && self.def_of(x).cost.mana_value() > item.x as u32 {
             return false;
         }
+        if f.lpu_toughness_at_most_x && self.toughness(x) > item.x as i32 {
+            return false; // Finale of Eternity (lane U)
+        }
         if f.mana_value_at_most_your_graveyard_permanents
             && self.def_of(x).cost.mana_value() > self.s13_graveyard_permanents(item.controller)
         {
@@ -9616,8 +10188,17 @@ impl Game {
         if f.commander_unless_sorcery_timing && !self.lps_commander_target_ok(item, x) {
             return false; // Timely Ward (game/lp_s.rs)
         }
+        if f.lpf_attached_to_your_creature && !self.lpf_target_ok(item.controller, x) {
+            return false; // Halvar, God of Battle (game/lp_f.rs)
+        }
+        if !self.lpo_target_ok(f, item.controller, x) {
+            return false; // Labyrinth of Skophos, Otherworldly Escort (game/lp_o.rs)
+        }
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
+        }
+        if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
+            return false; // Agadeem's Awakening (game/lp_w.rs)
         }
         if f.up_to_x {
             // While choosing, `t` isn't among the targets yet; on resolution it is.
@@ -9645,7 +10226,9 @@ impl Game {
         if item.source_zcc.is_none() {
             item.source_zcc = Some(self.obj(item.source).zcc);
         }
-        if let (StackKind::Trigger(n), Some(_)) = (item.kind, self.obj(item.source).printed_def) {
+        // A melded permanent's trigger too (lane X): it's its card's own again once it leaves.
+        let snapshot = self.obj(item.source).printed_def.is_some() || self.lpx_is_melded(item.source);
+        if let (StackKind::Trigger(n), true) = (item.kind, snapshot) {
             if let Some(t) = self.def_of(item.source).triggers.get(n) {
                 let (src, zcc, a) = (item.source, self.obj(item.source).zcc, t.ability.clone());
                 self.trigger_snapshots.retain(|e| !(e.0 == src && e.2 == n));
@@ -9776,8 +10359,10 @@ impl Game {
                 .plotted
                 .is_some_and(|(t, zcc)| zcc == o.zcc && t < turn && o.owner == p && sorcery_timing);
             // Squee, the Immortal: its owner may cast it from exile (game/zones.rs).
-            let own_permission = o.owner == p && self.def_of(c).zones.cast_from_graveyard_or_exile;
-            // Valgavoth: a land, or a spell whose mana value you can pay in life.
+            let own_permission = o.owner == p
+                && (self.def_of(c).zones.cast_from_graveyard_or_exile
+                    || self.def_of(c).zones.cast_from_exile); // Eternal Scourge (lane W)
+                                                              // Valgavoth: a land, or a spell whose mana value you can pay in life.
             let valgavoth = self.valgavoth_exiled(p, c)
                 && (self.def_of(c).types.land
                     || self.players[p].life >= self.def_of(c).cost.mana_value() as i32);
@@ -9786,6 +10371,7 @@ impl Game {
                 || own_permission
                 || valgavoth
                 || o.playable.is_some_and(|(q, until)| q == p && turn <= until)
+                || self.lpd_theater_playable(p, c) // lane D: Theater of Horrors
         });
         // Cards an effect lets you cast from your graveyard this turn (Zul Ashur).
         let conduit_ok = self.spells_cast[p] == 0;
@@ -9943,11 +10529,19 @@ impl Game {
             if def.cast_only_during_your_combat && !(p == self.active && in_combat) {
                 continue; // Savage Beating
             }
+            if def.lp_o.cast_only_during_opponents_combat && !(p != self.active && in_combat) {
+                continue; // Take the Bait
+            }
             if def.cast_only_during_your_end_step && !(p == self.active && self.step == Step::End) {
                 continue; // Necrologia
             }
             if def.cost.mana_value().is_multiple_of(2) && self.even_locked(p) {
                 continue; // Void Winnower: the printed mana value (an X spell's X isn't counted yet)
+            }
+            // Lane X: a meld card's back half is never cast (CR 712.4c); Brisela's lock (an X
+            // spell's is checked per X below).
+            if def.lp_x.meld_result || (def.cost.x == 0 && self.lpx_mv_locked(p, def.cost.mana_value())) {
+                continue;
             }
             if def.cast_only_during_opponents_declare_blockers
                 && !(p != self.active && self.step == Step::DeclareBlockers)
@@ -9990,6 +10584,10 @@ impl Game {
                 }
                 if warp_only && !matches!(action, Action::CastAlternative(_)) {
                     continue;
+                }
+                let x_mv = def.cost.mana_value() + mode.x as u32 * def.cost.x as u32;
+                if def.cost.x > 0 && self.lpx_mv_locked(p, x_mv) {
+                    continue; // Brisela (lane X): an X spell's mana value on the stack (CR 202.3e)
                 }
                 if per_mode && !self.mode_can_target(p, c, mode) {
                     continue;
@@ -10059,6 +10657,10 @@ impl Game {
                     v.push(Action::CastFromGraveyardAs(c, YAWGMOTH_CAST));
                 }
             }
+        }
+        // Disturb (CR 702.146a): cast transformed from your graveyard (game/lp_dk.rs).
+        if !cant_cast {
+            self.lpdk_disturb_actions(p, sorcery_timing, &mut v);
         }
         // Cast from the graveyard by removing counters from your creatures.
         let available: i32 = self.creatures(p).map(|c| self.removable_counters(c)).sum();
@@ -10273,6 +10875,16 @@ impl Game {
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
         let def = self.def_of(c);
+        // Miracle (game/lp_ns.rs): in its trigger's cast window, only for its miracle cost.
+        if self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand {
+            return vec![(
+                Action::CastAlternative(c),
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            )];
+        }
         // Madness: in its cast window, only for its madness cost.
         if self.madness_casts.contains(&c) && self.obj(c).zone == Zone::Exile {
             return vec![(
@@ -10295,6 +10907,10 @@ impl Game {
                 .iter()
                 .any(|&x| self.def_of(x).teeg_lock && !self.lost_abilities(x))
         {
+            return Vec::new();
+        }
+        // Ranger-Captain of Eos: "Your opponents can't cast noncreature spells this turn."
+        if !def.types.creature && self.lpc_noncreature_locked(p) {
             return Vec::new();
         }
         // Lavinia: an opponent's noncreature spells with mana value above their land count.
@@ -10341,8 +10957,11 @@ impl Game {
         if def.cost.x > 0 && !from_graveyard && def.modes.is_empty() {
             // One mode per affordable X (capped by the mana available, convoke's creatures included).
             let convoke = self.convoke_sources(p, None, PayFor::Spell(c)).len();
-            let max = (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke).min(30) as u8;
-            return (0..=max)
+            let blue = self.lpc_blue_discount_available(p, c) as usize; // March of Swirling Mist
+            let max =
+                (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue).min(30) as u8;
+            let min = def.zones.lpn_x_cant_be_zero as u8; // "X can't be 0." (Mind Grind, lane N)
+            return (min..=max)
                 .map(|x| {
                     (
                         Action::CastX(c, x),
@@ -10465,6 +11084,7 @@ impl Game {
                 })
                 .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect(),
+            Some(ExtraCost::TapUntappedSubtype(sub)) => self.lpjn_tap_subtype_options(p, c, sub),
             Some(ExtraCost::SacrificeCreatureOrEnchantment) => self
                 .permanents(p)
                 .filter(|&x| {
@@ -10718,7 +11338,8 @@ impl Game {
                 }
                 let commander_ok = (!def.alt_cost_needs_commander
                     || self.permanents(p).any(|x| self.is_commander(x)))
-                    && (!def.mana_ext.spectacle || self.life_lost_this_turn[opponent(p)]);
+                    && (!def.mana_ext.spectacle || self.life_lost_this_turn[opponent(p)])
+                    && (!def.mana_ext.prowl || self.lpd_prowl_ok(p, c)); // lane D
                 if let (Some((_, needed)), true) = (def.alt_cost, commander_ok) {
                     let creatures = self
                         .battlefield
@@ -10737,7 +11358,7 @@ impl Game {
                 }
                 let buyback = def.buyback_sacrifice.is_some_and(|(sub, n)| {
                     self.permanents(p)
-                        .filter(|&x| self.has_subtype(x, sub) && !self.cant_be_sacrificed(x))
+                        .filter(|&x| self.lpg_buyback_victim(x, sub) && !self.cant_be_sacrificed(x))
                         .count()
                         >= n as usize
                 });
@@ -10813,6 +11434,7 @@ impl Game {
                     def.mana_ext.escape.expect("escape").0.with_x(mode.x)
                 }
                 None if def.mana_ext.madness.is_some() => def.mana_ext.madness.expect("madness"),
+                None if def.lp_ns.miracle.is_some() => def.lp_ns.miracle.expect("miracle").with_x(mode.x),
                 None if Game::phyrexian_pips(def) > 0 => {
                     let mut c = def.cost.with_x(mode.x);
                     for (k, &n) in def.phyrexian.iter().enumerate() {
@@ -10848,6 +11470,10 @@ impl Game {
             left.with_x(mode.x) // a split card's left half
         } else if let (Some(f), true) = (def.mana_ext.foretell, self.foretold_cast(c)) {
             f.with_x(mode.x) // foretold: its foretell cost
+        } else if let Some(f) = self.lpdk_disturb_cost(c) {
+            f.with_x(mode.x) // cast with disturb (CR 702.146a; game/lp_dk.rs)
+        } else if let Some(f) = self.lpdk_granted_foretell_cost(c, mode.x) {
+            f // foretold with Dream Devourer's granted foretell (game/lp_dk.rs)
         } else {
             def.cost.with_x(mode.x)
         };
@@ -10908,6 +11534,13 @@ impl Game {
             Some(Reduction::IfYouControl(sub, n)) => {
                 let yes = self.permanents(p).any(|x| self.has_subtype(x, sub));
                 if yes {
+                    *n
+                } else {
+                    0
+                }
+            }
+            Some(Reduction::IfOpponentControlsNoBasicLand(n)) => {
+                if self.lpw_opponent_controls_no_basic_land(p) {
                     *n
                 } else {
                     0
@@ -11056,6 +11689,8 @@ impl Game {
                     0
                 }
             }
+            // Excalibur, Sword of Eden (lane F, game/lp_f.rs)
+            Some(Reduction::LpFHistoricManaValue) => self.lpf_historic_mana_value(p).min(255) as u8,
             None => 0,
         };
         let discount: u8 = if def.types.instant || def.types.sorcery {
@@ -11133,6 +11768,8 @@ impl Game {
             less.saturating_add(discount + second + battle)
                 .saturating_add(ext),
         );
+        // The Ur-Dragon's eminence, Morophon (lane U, game/lp_u.rs).
+        self.lpu_spell_discount(p, c, mode, &mut cost);
         // Ugin, the Ineffable: "Colorless spells you cast cost {2} less to cast."
         if !self.colors_of(c).iter().any(|&k| k) {
             let ugin: u8 = self
@@ -11151,7 +11788,13 @@ impl Game {
                 cost.generic = cost.generic.saturating_add(n);
             }
         }
+        // Jubilant Skybonder (lane D): "cost {2} more" for each opposing flier it targets.
+        cost.generic = cost.generic.saturating_add(self.lpd_targeted_tax(p, targets));
+        // Charix, the Raging Isle (lane P): "cost {2} more" for each targeted Charix.
+        cost.generic = cost.generic.saturating_add(self.lpp_targeted_tax(p, targets));
         cost.generic = cost.generic.saturating_sub(self.obj(c).delve);
+        // March of Swirling Mist: {2} less for each blue card exiled.
+        cost.generic = cost.generic.saturating_sub(self.lpc_exiled_blue_discount(c));
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();
@@ -11211,6 +11854,8 @@ impl Game {
             }
             let e = &self.def_of(x).mana_ext;
             n += e.spell_discount_all as usize;
+            // Bureau Headmaster, Cid, Danitha (lane F, game/lp_f.rs)
+            n += self.lpf_spell_discount_from(x, c, mode.mode == Some(OMEN_MODE));
             if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
             }
@@ -11261,6 +11906,7 @@ impl Game {
             if t.enchantment && mode.mode != Some(OMEN_MODE) {
                 n += e.enchantment_spell_discount as usize;
             }
+            n += self.lpa_spell_discount_from(x, c, creature); // Oketra's Monument (game/lp_a.rs)
             if creature && def.colors[2] {
                 n += e.black_creature_spell_discount as usize;
             }
@@ -11276,6 +11922,12 @@ impl Game {
                 && e.instant_sorcery_discount_per_creature_token
             {
                 n += self.creatures(p).filter(|&k| self.is_token(k)).count();
+            }
+            // Witherbloom, the Balancer (lane W): instants and sorceries have affinity for creatures.
+            if (t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room))
+                && self.def_of(x).zones.instant_sorcery_affinity_for_creatures
+            {
+                n += self.creatures(p).count();
             }
             // Fortune Teller's Talent: "Spells you cast from anywhere other than your hand cost {2}
             // less to cast."
@@ -11312,6 +11964,9 @@ impl Game {
     /// on X (Kozilek's Command) has a legal choice at it. `Decision::ChooseCastX`'s answers, and
     /// what a modal X spell's offer checks (`some_x_castable`), so the two can't drift.
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
+        if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
+            return false; // "X can't be 0." (Mind Grind, lane N)
+        }
         if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
             return false;
         }
@@ -11379,6 +12034,7 @@ impl Game {
         let d = self.def_of(c);
         mode.extra
             .filter(|_| mode.flashback && (d.harmonize || self.obj(c).harmonize_eot))
+            .or_else(|| self.lpjn_tapped_for_cost(c, mode.extra)) // New Blood (game/lp_jn.rs)
     }
 
     /// The [`crate::card::AltCostExt`] a cast in `mode` pays that taps creatures, if any.
@@ -11422,6 +12078,9 @@ impl Game {
         }
         let mut cost = self.spell_cost(p, c, mode, &[]);
         cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
+        cost.generic = cost
+            .generic
+            .saturating_sub(self.lpc_blue_discount_available(p, c));
         let exclude = self.harmonize_creature(c, mode);
         let target_priced = matches!(
             self.def_of(c).reduction,
@@ -11530,11 +12189,17 @@ impl Game {
             }
         }
         let cost = &after_chain;
-        // K'rrik: {B} that mana can't pay are paid with 2 life each.
+        // K'rrik: the {B} the player chose to pay with 2 life each (`Decision::LpEcPipsAsLife`,
+        // game/lp_ec.rs); else (nothing to choose) the {B} that mana can't pay.
         let mut with_life = *cost;
-        if !self.can_pay_mana(p, cost, exclude, spell) {
+        if let Some(k) = self.lpec_take_black_life(p, cost, exclude, spell) {
+            if k > 0 {
+                self.pay_life(p, 2 * k as i32);
+                with_life.colored[2] -= k;
+            }
+        } else if !self.can_pay_mana(p, cost, exclude, spell) {
             if let Some(k) = self.black_pips_as_life(p, cost, exclude, spell) {
-                self.lose_life(p, 2 * k as i32);
+                self.pay_life(p, 2 * k as i32);
                 with_life.colored[2] -= k;
             }
         }
@@ -11571,7 +12236,7 @@ impl Game {
                         self.note_path_mana(id, spell);
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
-                            self.lose_life(p, life_cost); // Mana Confluence
+                            self.pay_life(p, life_cost); // Mana Confluence
                         }
                         if self.def_of(id).mana_ext.counter_mana_no_tap {
                             let o = self.obj_mut(id);
@@ -11659,7 +12324,7 @@ impl Game {
         }
         for land in pained {
             if self.def_of(land).mana_ext.colored_life_cost {
-                self.lose_life(p, 1); // Spire of Industry: "Pay 1 life"
+                self.pay_life(p, 1); // Spire of Industry: "Pay 1 life"
             } else if self.def_of(land).mana_ext.colored_removes_kind_counter {
                 let o = self.obj_mut(land);
                 o.kind_counters = (o.kind_counters - 1).max(0); // Tendo Ice Bridge
@@ -11702,7 +12367,7 @@ impl Game {
             }
             let life_cost = self.def_of(id).mana_ext.mana_life_cost;
             if life_cost > 0 && !self.obj(id).tapped {
-                self.lose_life(p, life_cost); // Mana Confluence: "Pay 1 life"
+                self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
             }
             // Forbidden Orchard: once for the tap, not for each mana it makes.
             let first_unit = !self.obj(id).tapped;
@@ -11745,6 +12410,16 @@ impl Game {
             }
         }
         if let PayFor::Spell(c) = spell {
+            // Carnelian Orb of Dragonkind (lane U): Dragon creature spells only.
+            // "it gains haste until end of turn": kept apart from Hall of the Bandit Lord's lasting haste.
+            if self.def_of(source).lp_u.dragon_spell_haste
+                && self.def_of(c).types.creature
+                && self.has_subtype(c, "Dragon")
+            {
+                let zcc = self.obj(c).zcc + 1;
+                self.lpu.eot_haste_from_mana.retain(|e| e.0 != c);
+                self.lpu.eot_haste_from_mana.push((c, zcc));
+            }
             if self.def_of(source).mana_ext.creature_spell_haste && self.def_of(c).types.creature {
                 let zcc = self.obj(c).zcc + 1;
                 self.haste_from_mana.retain(|e| e.0 != c);
@@ -11803,13 +12478,16 @@ impl Game {
             let d = self.def_of(id);
             if seen.contains(&id)
                 || d.mana_only_for_subtype.is_some()
+                || d.lp_f.mana_only_aura_equipment
                 || d.any_color_for_chosen_type
                 || d.mana_ext.any_color_for_subtype_creature.is_some()
                 || d.mana_only_for_creatures
+                || d.lp_r.mana_only_monocolored_chosen_color
                 || d.any_color_for_dragon_or_omen
                 || d.any_color_for_legendary
                 || d.plaza_mana
                 || d.mana_ext.creature_spell_haste
+                || d.lp_u.dragon_spell_haste
             {
                 continue;
             }
@@ -11944,7 +12622,7 @@ impl Game {
             self.deal_damage(id, Target::Player(p), 1);
         }
         if self.def_of(id).mana_ext.colored_life_cost && c != 5 {
-            self.lose_life(p, 1); // Spire of Industry
+            self.pay_life(p, 1); // Spire of Industry
         }
         if self.def_of(id).mana_ext.colored_removes_kind_counter && c != 5 {
             let o = self.obj_mut(id);
@@ -11963,7 +12641,7 @@ impl Game {
         }
         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
         if life_cost > 0 && !self.obj(id).tapped {
-            self.lose_life(p, life_cost); // Mana Confluence: "Pay 1 life"
+            self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
         }
         if self.def_of(id).mana_ext.counter_mana_no_tap {
             let o = self.obj_mut(id);
@@ -12008,6 +12686,8 @@ impl Game {
             .untapped_sources(p)
             .into_iter()
             .filter(|s| Some(s.0) != exclude)
+            .filter(|s| self.lpr_mana_may_pay(s.0, spell)) // Throne of Eldraine (game/lp_r.rs)
+            .filter(|s| self.lpf_mana_may_pay(s.0, spell)) // Codsworth (game/lp_f.rs)
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
                     || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
@@ -12092,6 +12772,7 @@ impl Game {
                     (id, m)
                 }
             })
+            .filter_map(|(id, m)| self.lpr_chosen_color_only(id, m, spell)) // Throne of Eldraine
             .chain(self.convoke_sources(p, exclude, spell))
             .chain(self.eldrazi_temple_extra(p, exclude, spell))
             .collect();
@@ -12643,6 +13324,8 @@ impl Game {
                 | Effect::LaneS15(crate::effect::S15Effect::AddPerOtherCreature(_))
                 // Lane S: Titans' Nest.
                 | Effect::LaneS16(crate::effect::S16Effect::AddColorlessForColoredSpells)
+                // Lane G: Squandered Resources.
+                | Effect::LaneLpG(crate::effect::LpGEffect::AddManaSacrificedLandCouldProduce)
         )
     }
 
@@ -12692,6 +13375,7 @@ impl Game {
                 .chain(self.borrowed_activated(id))
                 .chain(self.granted_fight_of(id))
                 .chain(self.soulbond_granted_of(id))
+                .chain(self.lpdk_granted_foretell_of(id)) // Dream Devourer (game/lp_dk.rs)
                 .enumerate()
                 .filter(|_| !self.obj(id).face_down)
             {
@@ -12723,7 +13407,13 @@ impl Game {
                 {
                     continue;
                 }
-                if (a.from_hand_discard || a.plot || a.foretell || a.forecast || a.from_hand_exile) != in_hand
+                if (a.from_hand_discard
+                    || a.plot
+                    || a.foretell
+                    || a.forecast
+                    || a.from_hand_exile
+                    || a.lpcl_ninjutsu)
+                    != in_hand
                     || (!in_hand && a.from_graveyard != in_graveyard)
                     || a.from_command_zone != in_command
                     || (!in_graveyard && self.lost_abilities(id))
@@ -12736,7 +13426,8 @@ impl Game {
                 let sorcery_ok = !a.sorcery
                     || (p == self.active
                         && matches!(self.step, Step::Main1 | Step::Main2)
-                        && self.items.is_empty());
+                        && self.items.is_empty())
+                    || self.lpf_instant_equip(p, id, a); // Forge Anew (game/lp_f.rs)
                 if (a.tap && !self.can_tap(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
@@ -12797,10 +13488,14 @@ impl Game {
                             && self.attacked_creatures_this_turn.len() >= a.min_attackers_this_turn as usize))
                     || (a.if_card_left_graveyard && !self.graveyard_left_this_turn[p])
                     || (a.if_created_token_this_turn && self.token_created_turn[p] != self.turn)
+                    || (a.lpj_min_total_power > 0 && self.lpj_total_power(p) < a.lpj_min_total_power as i32)
+                    || !self.lpa_activation_ok(a, p, id) // lane A (game/lp_a.rs)
+                    || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
-                        &self.s13_ability_cost(
+                        // Lane F's equip costs (game/lp_f.rs), for the best target.
+                        &self.lpf_equip_cost(p, id, a, self.s13_ability_cost(
                             p,
                             id,
                             a,
@@ -12819,7 +13514,7 @@ impl Game {
                                     .0
                             },
                             true,
-                        ),
+                        ), None),
                         uses_self.then_some(id),
                         PayFor::Ability(id),
                     )
@@ -12834,6 +13529,12 @@ impl Game {
                             &a.ability,
                         ))
                 {
+                    continue;
+                }
+                if a.lpcl_ninjutsu {
+                    // Ninjutsu (game/lp_cl.rs): one way to activate it per unblocked attacker to return.
+                    let back = self.lpcl_ninjutsu_returns(p);
+                    v.extend(back.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
                 if a.sacrifice_mv_x {
@@ -13023,6 +13724,13 @@ impl Game {
                             .filter(|&c| self.def_of(c).types.land)
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
+                } else if a.lpq_remove_plus_counter_from_yours {
+                    // Ghave (lane Q): any creature you control with a +1/+1 counter, the source too.
+                    v.extend(
+                        self.creatures(p)
+                            .filter(|&c| self.obj(c).counters > 0)
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if a.blight > 0 {
                     // Blight N (Dawnhand Dissident): any creature you control, the source too.
                     v.extend(self.creatures(p).map(|c| Action::ActivateWith(id, n, c)));
@@ -13073,7 +13781,7 @@ impl Game {
                     // Saddle N (CR 702.171a): any number of other untapped creatures with total power
                     // N or more, as a sorcery; the rest picked with `Decision::CrewTap`, as crew.
                     let riders: Vec<ObjId> = self.crew_candidates(p, id, &[]);
-                    let total: i32 = riders.iter().map(|&c| self.power(c).max(0)).sum();
+                    let total: i32 = riders.iter().map(|&c| self.crew_power(c)).sum();
                     if total >= a.saddle as i32 {
                         v.extend(riders.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     }
@@ -13082,7 +13790,7 @@ impl Game {
                     // or more (summoning sickness doesn't matter). The one named first; more are
                     // picked with `Decision::CrewTap` if it isn't enough alone.
                     let crew: Vec<ObjId> = self.crew_candidates(p, id, &[]);
-                    let total: i32 = crew.iter().map(|&c| self.power(c).max(0)).sum();
+                    let total: i32 = crew.iter().map(|&c| self.crew_power(c)).sum();
                     if total >= a.crew as i32 {
                         v.extend(crew.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     }
@@ -13142,6 +13850,7 @@ impl Game {
                     v.extend(
                         self.creatures(p)
                             .filter(|&c| !self.cant_be_sacrificed(c))
+                            .filter(|&c| self.lpv_sacrifice_ok(id, &a.lp_v, c)) // lane V: Etchings
                             .filter(|&c| {
                                 a.sacrifice_creature_color_or_artifact.is_none_or(|k| {
                                     self.colors_of(c)[k as usize] || self.types_of(c).artifact
@@ -13269,6 +13978,11 @@ impl Game {
             item.x = self.def_of(v).cost.mana_value().min(255) as u8; // Kozilek: "with mana value X"
         }
         if self.is_mana_ability(id, n) {
+            if self.lpec_may_ask(p, id, n)
+                && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, 0, &item, true))
+            {
+                return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+            }
             self.pay_activation(p, id, n, victim, 0);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
@@ -13278,6 +13992,11 @@ impl Game {
         }
         self.passes = 0;
         if self.activated_of(id, n).ability.targets.is_empty() {
+            if self.lpec_may_ask(p, id, n)
+                && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, 0, &item, false))
+            {
+                return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+            }
             self.pay_activation(p, id, n, victim, 0);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
@@ -13307,6 +14026,11 @@ impl Game {
             ..Game::casting(id, p)
         };
         if self.is_mana_ability(id, n) {
+            if self.lpec_may_ask(p, id, n)
+                && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, x, &item, true))
+            {
+                return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+            }
             self.pay_activation(p, id, n, victim, x);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
@@ -13317,6 +14041,11 @@ impl Game {
         self.passes = 0;
         let a = &self.activated_of(id, n).ability;
         if a.targets.is_empty() || (a.targets_exactly_x && x == 0) {
+            if self.lpec_may_ask(p, id, n)
+                && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, x, &item, false))
+            {
+                return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+            }
             self.pay_activation(p, id, n, victim, x);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
@@ -13357,7 +14086,20 @@ impl Game {
         if self.players[p].life >= life + a.life {
             (c, life)
         } else {
-            (a.mana, 0)
+            // Fewer pips with life and the rest with mana (CR 107.4f: each pip is its own choice),
+            // where that is the only way to pay: the legality check's cheapest mix.
+            (1..pips)
+                .rev()
+                .map(|k| {
+                    (
+                        Game::lpec_without_phyrexian(&a.mana, &a.phyrexian, k),
+                        2 * k as i32,
+                    )
+                })
+                .find(|(c, l)| {
+                    self.players[p].life >= l + a.life && self.can_pay_for(p, c, exclude, PayFor::Ability(id))
+                })
+                .unwrap_or((a.mana, 0))
         }
     }
 
@@ -13370,15 +14112,21 @@ impl Game {
         self.activated_snapshots.push((id, n, a));
     }
 
-    fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
-        if !self.is_mana_ability(id, n) {
-            self.fire_you_activate(p, id);
-        }
-        let a = self.activated_of(id, n).clone();
-        if n >= self.def_of(id).activated.len() {
-            self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
-            self.activated_snapshots.push((id, n, a.clone()));
-        }
+    /// The mana an activation of ability `n` of `id` (`a`) costs, as `pay_activation` pays it:
+    /// (the cost, the object that can't also pay it, the source its mana is spent on, the life its
+    /// Phyrexian pips cost). `phy`: how many Phyrexian pips the player chose to pay with 2 life each
+    /// (CR 107.4f, game/lp_ec.rs); `None` keeps the engine's old rule (mana when the printed cost is
+    /// payable, else every pip with life).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn activation_bill(
+        &self,
+        p: PlayerId,
+        id: ObjId,
+        a: &Activated,
+        victim: Option<ObjId>,
+        x: u8,
+        phy: Option<u8>,
+    ) -> (ManaCost, Option<ObjId>, ObjId, i32) {
         let uses_self = a.tap || a.sacrifice_self;
         // A sacrificed token (a Treasure) can't also pay the mana.
         let exclude = if uses_self {
@@ -13391,8 +14139,6 @@ impl Game {
                     || a.sacrifice_artifact_or_creature
             })
         };
-        // Mana first: a creature can tap for mana and then be sacrificed for the same cost
-        // (CR 602.2b). The fuzzer found the reverse order failing.
         let mut cost = a.mana.with_x(x);
         if a.less_per_legendary_creature {
             cost.generic = cost.generic.saturating_sub(self.legendary_creatures(p));
@@ -13401,43 +14147,77 @@ impl Game {
             cost = a.mana;
             cost.generic = cost.generic.saturating_sub(x);
         }
-        let (cheaper, life) = self.phyrexian_activation_cost(p, &a, exclude, id);
-        if life > 0 && a.mana.x == 0 {
-            cost = cheaper; // Phyrexian pips paid with life
+        let mut life = 0;
+        match phy {
+            Some(k) if a.mana.x == 0 => {
+                cost = Game::lpec_without_phyrexian(&cost, &a.phyrexian, k);
+                life = 2 * k as i32;
+            }
+            Some(_) => {}
+            None => {
+                let (cheaper, l) = self.phyrexian_activation_cost(p, a, exclude, id);
+                if l > 0 && a.mana.x == 0 {
+                    cost = cheaper; // Phyrexian pips paid with life
+                    life = l;
+                }
+            }
         }
         // Zirda; creatures' abilities' discounts (an Equipment's or Aura's granted ability is the
-        // creature's); Chromatic Orrery.
+        // creature's); Chromatic Orrery. The same creature is the source the mana is spent on
+        // (Umbral Mantle's "{3}, {Q}": Castle Garenbrig's mana pays it, as `granted_activations`
+        // offers).
         let cost_source = match self.obj(id).attached_to {
             Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
             _ => id,
         };
-        let cost = self.s13_ability_cost(p, cost_source, &a, cost, true);
-        // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
-        // for the mana.
+        let cost = self.s13_ability_cost(p, cost_source, a, cost, true);
+        // Lane F's equip costs (game/lp_f.rs), for the chosen target.
+        let cost = self.lpf_equip_cost(p, id, a, cost, self.lpf.equip_target);
+        (cost, exclude, cost_source, life)
+    }
+
+    fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
+        if !self.is_mana_ability(id, n) {
+            self.fire_you_activate(p, id);
+        }
+        let a = self.activated_of(id, n).clone();
+        if n >= self.def_of(id).activated.len() {
+            self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
+            self.activated_snapshots.push((id, n, a.clone()));
+        }
+        // Mana first: a creature can tap for mana and then be sacrificed for the same cost
+        // (CR 602.2b). The fuzzer found the reverse order failing.
+        // Phyrexian pips: the number the player chose to pay with life (game/lp_ec.rs), if asked.
+        let phy = match self.lp_ec.phyrexian_life {
+            Some((s, k, life)) if s == id && k == n => {
+                self.lp_ec.phyrexian_life = None;
+                Some(life)
+            }
+            _ => None,
+        };
+        let (cost, exclude, source, life) = self.activation_bill(p, id, &a, victim, x, phy);
+        self.lpf_equip_paid(p, id, &a); // lane F: the first-equip-free bookkeeping
+                                        // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
+                                        // for the mana.
         if let Some(v) =
             victim.filter(|&v| a.tap_named_permanent.is_some() && self.obj(v).zone == Zone::Battlefield)
         {
             self.become_tapped(v);
         }
-        // An ability an Equipment or Aura grants is the creature's own (Umbral Mantle's "{3}, {Q}"):
-        // mana for creatures' abilities (Castle Garenbrig) pays it, as `granted_activations` offers.
-        let source = match self.obj(id).attached_to {
-            Some((c, z)) if a.granted_to_attached && self.obj(c).zcc == z => c,
-            _ => id,
-        };
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
+        self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the activation back
         }
-        if life > 0 && a.mana.x == 0 {
-            self.lose_life(p, life);
+        if life > 0 {
+            self.pay_life(p, life);
         }
         if a.forage {
             self.forage(p, id); // Camellia: "{2}, Forage:"
         }
         if a.life_per_commander_color {
             let n = self.commander_color_count(p);
-            self.lose_life(p, n); // War Room
+            self.pay_life(p, n); // War Room
         }
         if let Some(v) = victim {
             if a.sacrifice_subtype.is_some() && a.sacrifice_subtype_count > 1 {
@@ -13494,6 +14274,10 @@ impl Game {
                 if self.obj(v).zone == Zone::Battlefield {
                     self.obj_mut(v).counters -= a.blight as i32; // -1/-1 counters
                 }
+            } else if a.lpq_remove_plus_counter_from_yours {
+                if self.obj(v).zone == Zone::Battlefield && self.obj(v).counters > 0 {
+                    self.obj_mut(v).counters -= 1; // Ghave (lane Q)
+                }
             } else if a.tap_named_permanent.is_some() {
                 // Earthcraft, The Shire, Urza: tapped before the mana, above.
             } else if a.return_land || a.return_own_subtype.is_some() {
@@ -13536,6 +14320,8 @@ impl Game {
                         self.move_to(x, Zone::Graveyard);
                     }
                 }
+            } else if a.lpcl_ninjutsu {
+                self.lpcl_pay_ninjutsu(id, v); // return the unblocked attacker (game/lp_cl.rs)
             } else if self.obj(v).zone == Zone::Battlefield {
                 self.move_to(v, Zone::Graveyard);
                 self.sacrificed(v, p);
@@ -13589,10 +14375,10 @@ impl Game {
             }
         }
         if a.life > 0 {
-            self.lose_life(p, a.life);
+            self.pay_life(p, a.life);
         }
         if a.life_x && x > 0 {
-            self.lose_life(p, x as i32);
+            self.pay_life(p, x as i32);
         }
         if a.tap {
             self.become_tapped(id);
@@ -13605,6 +14391,9 @@ impl Game {
             self.obj_mut(id).activated_turn = Some(self.turn);
         }
         self.obj_mut(id).kind_counters -= a.remove_kind_counters;
+        if a.lpa_add_kind_counter {
+            self.lpa_put_kind_counter(id); // Mazemind Tome (game/lp_a.rs)
+        }
         self.obj_mut(id).counters -= a.remove_plus_counters as i32; // Walking Ballista, Karlov
         for _ in 0..a.remove_counters_self {
             self.remove_any_counter(id); // Glen Elendra Guardian, Reaping Willow
@@ -13659,6 +14448,7 @@ impl Game {
             let zcc = self.obj(id).zcc;
             self.foretold.retain(|e| e.0 != id);
             self.foretold.push((id, zcc));
+            self.lpdk_foretold(p); // "Whenever you foretell a card" (game/lp_dk.rs)
         }
     }
 
@@ -14225,6 +15015,9 @@ impl Game {
                 {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Enduring Vitality
                 }
+                if d.mana.is_none() && self.lpb_token_taps_any_color(p, id) {
+                    return Some((id, ManaSource::of(&crate::Color::ALL))); // Springleaf Parade
+                }
                 if d.mana.is_none()
                     && self.is_token(id)
                     && self
@@ -14315,14 +15108,191 @@ impl Game {
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
+                && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, opponent(p))
+                && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
                 // (for the player, or for a planeswalker when there is one).
                 && (self.attack_tax_payable(p, false)
                     || (self.permanents(opponent(p)).any(|w| self.types_of(w).planeswalker)
                         && self.attack_tax_payable(p, true)))
         })
+    }
+
+    /// Declares `c` an attacker once its attack tax is paid (CR 508.1f onward): taps it, adds it
+    /// to combat and puts its attack triggers on the stack. `Action::Attack` and the Phyrexian
+    /// attack-tax decision (game/lp_tax.rs) both end here.
+    pub(super) fn declare_attacker(&mut self, c: ObjId) {
+        // CR 508.1f: attacking taps the creature unless it has vigilance.
+        if !self.keywords(c).has(Keywords::VIGILANCE) {
+            self.become_tapped(c);
+        }
+        self.combat.as_mut().expect("in combat").attackers.push(c);
+        self.attacked_this_turn[self.active] = true;
+        // Martial Impetus: "Whenever enchanted creature attacks".
+        let zcc = self.obj(c).zcc;
+        let auras: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.obj(x).attached_to == Some((c, zcc)))
+            .collect();
+        for x in auras {
+            self.fire_source(x, When::EnchantedAttacks);
+        }
+        self.lpo_attacker_declared(c); // Vengeful Ancestor (game/lp_o.rs)
+                                       // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
+        let mut watchers: Vec<(ObjId, usize)> = Vec::new();
+        for &x in &self.battlefield {
+            if self.lost_abilities(x) {
+                continue;
+            }
+            for (n, tr) in self.def_of(x).triggers.iter().enumerate() {
+                if let When::CreatureOfSubtypeAttacks(sub) = tr.when {
+                    if self.has_subtype(c, sub) {
+                        watchers.push((x, n));
+                    }
+                }
+            }
+        }
+        for (x, n) in watchers {
+            let q = self.obj(x).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(c),
+                ..Game::casting(x, q)
+            });
+        }
+        // Riddlekeeper (lane N, game/lp_n.rs).
+        self.lpn_creature_attacks(c);
+        // Kindred Discovery, O-Kagachi (lane U, game/lp_u.rs).
+        self.lpu_creature_attacks(c);
+        // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
+        // by the attacker's controller.
+        let granters: Vec<(ObjId, usize)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| x != c && !self.lost_abilities(x))
+            .flat_map(|x| {
+                self.def_of(x)
+                    .triggers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, tr)| tr.when == When::OtherCreatureAttacksGranted)
+                    .map(move |(n, _)| (x, n))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let attacker_controller = self.obj(c).controller;
+        for (x, n) in granters {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(c),
+                ..Game::casting(x, attacker_controller)
+            });
+        }
+        let turn = self.turn;
+        let (t, n) = self.obj(c).attacks_turn;
+        self.obj_mut(c).attacks_turn = (turn, if t == turn { n.saturating_add(1) } else { 1 });
+        if !self.attacked_creatures_this_turn.contains(&c) {
+            self.attacked_creatures_this_turn.push(c);
+        }
+        if self.is_decayed(c) {
+            self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
+        }
+        let before = self.triggered.len();
+        // CR 508.3a: "whenever this creature attacks".
+        let whens: Vec<When> = self.def_of(c).triggers.iter().map(|tr| tr.when).collect();
+        for (n, w) in whens.into_iter().enumerate() {
+            if w == When::Attacks {
+                self.triggered.push(StackItem {
+                    source: c,
+                    controller: self.active,
+                    kind: StackKind::Trigger(n),
+                    targets: Vec::new(),
+                    kicked: false,
+                    flashback: false,
+                    extra: None,
+                    mode: None,
+                    amount: 0,
+                    alt: false,
+                    x: 0,
+                    division: Vec::new(),
+                    source_zcc: None,
+                });
+            }
+        }
+        let zcc_now = self.obj(c).zcc;
+        for (g, z, src, n, t) in self.granted_attack.clone() {
+            if g == c && z == zcc_now && t == turn {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(c),
+                    ..Game::casting(src, self.active)
+                });
+            }
+        }
+        if self.obj(c).attacks_turn == (turn, 1) {
+            self.fire_source(c, When::AttacksFirstTimeEachTurn);
+        }
+        // "Whenever equipped creature attacks".
+        let zcc = self.obj(c).zcc;
+        let gear: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
+            .collect();
+        for e in gear {
+            self.fire_source(e, When::EquippedAttacks);
+        }
+        self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
+        self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
+
+        // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
+        for q in 0..2 {
+            for any in self.permanents(q).collect::<Vec<_>>() {
+                if self.lost_abilities(any) {
+                    continue;
+                }
+                let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
+                for (n, w) in whens.into_iter().enumerate() {
+                    if let When::SubtypeAttacks(sub) = w {
+                        if self.has_subtype(c, sub) {
+                            let before = self.triggered.len();
+                            self.triggered.push(StackItem {
+                                kind: StackKind::Trigger(n),
+                                ..Game::casting(any, q)
+                            });
+                            self.fill_triggering(before, c);
+                        }
+                    }
+                }
+            }
+        }
+        // "Whenever a [subtype] you control attacks" (Utvara Hellkite): the attacker in slot 0.
+        let q = self.obj(c).controller;
+        for any in self.permanents(q).collect::<Vec<_>>() {
+            if self.lost_abilities(any) {
+                continue;
+            }
+            let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if let When::SubtypeYouControlAttacks(sub) = w {
+                    if self.has_subtype(c, sub) {
+                        let before = self.triggered.len();
+                        self.triggered.push(StackItem {
+                            kind: StackKind::Trigger(n),
+                            ..Game::casting(any, q)
+                        });
+                        self.fill_triggering(before, c);
+                    }
+                }
+            }
+        }
+        self.attack_triggers_again(before);
     }
 
     /// The defending player's attack tax on one more attacker, as a cost (0 when there's none).
@@ -14338,6 +15308,11 @@ impl Game {
 
     fn attack_tax_payable(&self, p: PlayerId, at_planeswalker: bool) -> bool {
         let cost = self.attack_tax_cost(p, at_planeswalker);
+        let pips = self.lptax_attack_pips(p, at_planeswalker);
+        if pips > 0 {
+            // Norn's Annex's {W/P} (game/lp_tax.rs).
+            return self.lptax_pips_payable(p, cost.generic, 0, 0, pips);
+        }
         cost.generic == 0 || self.can_pay(p, &cost, None)
     }
 
@@ -14348,6 +15323,12 @@ impl Game {
         }
         if self.held_from_blocking(blocker) {
             return false; // There and Back Again
+        }
+        if self.lph_blocker_limit_reached(blocker, attacker) {
+            return false; // Hungering Hydra (game/lp_h.rs)
+        }
+        if self.lpo_cant_block(blocker, attacker) {
+            return false; // suspected; Immortal Obligation's duty counter (game/lp_o.rs)
         }
         if self.protected_from(attacker, blocker) {
             return false; // CR 702.16f
@@ -14851,7 +15832,12 @@ impl Game {
             .collect();
         let mut v = Vec::new();
         let past_cap = self.block_resets_this_step() >= MAX_BLOCK_RESETS;
+        // Archangel of Tithes: one more blocker only if the block tax stays payable (game/lp_tax.rs).
+        let taxed_out = !self.lptax_blocks_payable(combat, &combat.blocks, 1);
         for &a in &combat.attackers {
+            if taxed_out {
+                break;
+            }
             let able: Vec<ObjId> = free.iter().copied().filter(|&b| self.can_block(b, a)).collect();
             // CR 702.111b: menace needs two or more blockers. Only offer the first block if a second
             // blocker is available.
@@ -14899,6 +15885,8 @@ impl Game {
                 if !combat.attackers.contains(&attacker)
                     || !free(blocker)
                     || !self.can_block(blocker, attacker)
+                    || !self.lptax_blocks_payable(combat, &combat.blocks, 1)
+                // game/lp_tax.rs
                 {
                     return false;
                 }
@@ -14940,13 +15928,22 @@ impl Game {
         menace.max(own)
     }
 
+    /// Whether the blocks in `combat` are a legal declaration: `blocks_are_legal_base`, and as many
+    /// "blocks it this combat if able" requirements obeyed as can be (CR 509.1c; game/lp_cl.rs).
     fn blocks_are_legal(&self, combat: &Combat) -> bool {
+        self.blocks_are_legal_base(combat) && self.lpcl_requirements_met(combat)
+    }
+
+    /// Menace and "N or more" blockers (CR 702.111b), and lured attackers ("must be blocked if
+    /// able").
+    pub(super) fn blocks_are_legal_base(&self, combat: &Combat) -> bool {
         let menace_ok = combat.attackers.iter().all(|&a| {
             let n = combat.blockers_of(a).count();
             n == 0 || n >= self.min_blockers(a)
         });
         let lure_ok = combat.attackers.iter().all(|&a| !self.lure_unmet(combat, a));
-        menace_ok && lure_ok
+        // Archangel of Tithes: the block tax for these blockers must be payable (game/lp_tax.rs).
+        menace_ok && lure_ok && self.lptax_blocks_payable(combat, &combat.blocks, 0)
     }
 
     /// "Must be blocked if able" (Anzrag): attacker `a` is lured, unblocked in `combat`, and enough
@@ -14960,6 +15957,8 @@ impl Game {
             .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn);
         let min = self.min_blockers(a);
         lured
+            // CR 509.1c: no player is required to pay a block tax to meet a requirement.
+            && self.lptax_block_tax(combat) == 0
             && combat.blockers_of(a).count() == 0
             && (min == 1 || !self.silent_arbiter())
             && self
@@ -14982,11 +15981,25 @@ impl Game {
     /// 702.111b; a lured attacker, "must be blocked if able") gets the ones it needs from `p`'s free
     /// creatures, each blocking one attacker. A matching (augmenting paths); see `MAX_BLOCK_RESETS`.
     fn blocks_completable(&self, p: PlayerId, combat: &Combat, blocks: &[(ObjId, ObjId)]) -> bool {
+        if self.lpcl_has_requirements(combat) {
+            return self.lpcl_blocks_completable(p, combat, blocks); // Fighter Class (game/lp_cl.rs)
+        }
+        self.blocks_completable_base(p, combat, blocks)
+    }
+
+    /// `blocks_completable` without "blocks it this combat if able" requirements (game/lp_cl.rs
+    /// adds them).
+    pub(super) fn blocks_completable_base(
+        &self,
+        p: PlayerId,
+        combat: &Combat,
+        blocks: &[(ObjId, ObjId)],
+    ) -> bool {
         let trial = Combat {
             blocks: blocks.to_vec(),
             ..combat.clone()
         };
-        if self.blocks_are_legal(&trial) {
+        if self.blocks_are_legal_base(&trial) {
             return true;
         }
         let mut slots = Vec::new();
@@ -15008,10 +16021,12 @@ impl Game {
             .filter(|&b| !self.obj(b).tapped && !trial.is_blocking(b))
             .collect();
         let mut matched: Vec<Option<usize>> = vec![None; free.len()];
-        (0..slots.len()).all(|s| {
-            let mut seen = vec![false; free.len()];
-            self.block_slot_augment(s, &slots, &free, &mut matched, &mut seen)
-        })
+        // Archangel of Tithes: the blockers still needed must be paid for too (game/lp_tax.rs).
+        self.lptax_blocks_payable(combat, blocks, slots.len() as u32)
+            && (0..slots.len()).all(|s| {
+                let mut seen = vec![false; free.len()];
+                self.block_slot_augment(s, &slots, &free, &mut matched, &mut seen)
+            })
     }
 
     /// One augmenting-path step of `blocks_completable`'s matching: a free creature for slot `s`
@@ -15108,6 +16123,15 @@ impl Game {
                 self.played_from_exile(p, c); // Prosper's Pact Boon
                 self.play_scorched_ruins(p, c, from_window);
             }
+            (Pending::Priority(p), Action::PlayLand(c)) if self.def_of(c).lp_r.enters_sacrificing_a_swamp => {
+                // Lake of the Dead (game/lp_r.rs): as Scorched Ruins.
+                let from_window = matches!(self.pending, Pending::FreeCast(_));
+                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
+                    self.graveyard_types_used[p][3] = true; // Muldrotha's land
+                }
+                self.played_from_exile(p, c); // Prosper's Pact Boon
+                self.lpr_play_lake(p, c, from_window);
+            }
             (Pending::Priority(p), Action::PlayLand(c)) => {
                 // Evercoat Ursine's window: the land play is the one card it allows.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
@@ -15118,7 +16142,11 @@ impl Game {
                     self.obj_mut(c).transformed = true; // its land face (CR 712.12)
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
-                self.move_to(c, Zone::Battlefield);
+                if self.lpd_land_played_under_you(p, c) {
+                    self.move_to_under(c, p); // lane D: an opponent's card (Expensive Taste)
+                } else {
+                    self.move_to(c, Zone::Battlefield);
+                }
                 self.players[p].lands_played += 1;
                 self.passes = 0;
                 for q in 0..2 {
@@ -15176,6 +16204,9 @@ impl Game {
                 // Dawnhand Dissident: the player picks the counters, then it's cast.
                 let need = self.dissident_cast_counters(p, c);
                 self.ask_remove_counters_for_cast(p, c, Vec::new(), need);
+            }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISTURB_CAST)) => {
+                self.lpdk_cast_disturbed(p, c); // disturb (CR 702.146a; game/lp_dk.rs)
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
@@ -15266,6 +16297,12 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::CastWith(c, x))
+                if self.def_of(c).zones.sacrifice_any_number_for_copies =>
+            {
+                // Plumb the Forbidden: more creatures are picked next (game/lp_w.rs).
+                self.lpw_sacrifice_more(p, c, vec![x]);
+            }
             (Pending::Priority(p), Action::CastWith(c, x)) if self.s16_conspires(c) => {
                 // Conspire: the second creature is picked next.
                 self.ask(
@@ -15327,6 +16364,20 @@ impl Game {
             ),
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
+            }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.lpec_alt_asks(p, c) => {
+                // Demon of Death's Gate, Sephara, Gush: the player picks the creatures to sacrifice
+                // or tap and the lands to return first (game/lp_ec.rs).
+                self.lpec_alt_begin(p, c);
+            }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.lpns_miracle_x(c) => {
+                // Miracle {X}: the player's X, as for a modal X spell (CR 601.2b).
+                let max = self.cast_x_max(p);
+                let mode = CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                };
+                self.ask(p, Decision::ChooseCastX { card: c, mode, max });
             }
             (Pending::Priority(p), Action::CastAlternative(c)) => self.cast(
                 p,
@@ -15437,7 +16488,7 @@ impl Game {
                             need,
                         },
                     );
-                } else if crew > 0 && self.power(victim).max(0) < crew {
+                } else if crew > 0 && self.crew_power(victim) < crew {
                     // Crew with more than one creature: pick the rest first (CR 702.122a).
                     let chosen = vec![victim];
                     self.ask(
@@ -15462,170 +16513,16 @@ impl Game {
             (Pending::DeclareAttackers(_), Action::Attack(c)) => {
                 // CR 508.1g: pay the attack tax (Sphere of Safety, Ghostly Prison) as it's declared.
                 let tax = self.attack_tax_cost(self.active, self.attacking_planeswalker);
-                if tax.generic > 0 {
-                    self.pay_mana(self.active, &tax, None);
-                }
-                // CR 508.1f: attacking taps the creature unless it has vigilance.
-                if !self.keywords(c).has(Keywords::VIGILANCE) {
-                    self.become_tapped(c);
-                }
-                self.combat.as_mut().expect("in combat").attackers.push(c);
-                self.attacked_this_turn[self.active] = true;
-                // Martial Impetus: "Whenever enchanted creature attacks".
-                let zcc = self.obj(c).zcc;
-                let auras: Vec<ObjId> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&x| self.obj(x).attached_to == Some((c, zcc)))
-                    .collect();
-                for x in auras {
-                    self.fire_source(x, When::EnchantedAttacks);
-                }
-                // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
-                let mut watchers: Vec<(ObjId, usize)> = Vec::new();
-                for &x in &self.battlefield {
-                    if self.lost_abilities(x) {
-                        continue;
+                let pips = self.lptax_attack_pips(self.active, self.attacking_planeswalker);
+                if pips > 0 {
+                    // Norn's Annex: {W} or 2 life for each {W/P}, the player's choice (game/lp_tax.rs).
+                    self.lptax_next_pip(c, tax.generic, pips, pips, 0);
+                } else {
+                    if tax.generic > 0 {
+                        self.pay_mana(self.active, &tax, None);
                     }
-                    for (n, tr) in self.def_of(x).triggers.iter().enumerate() {
-                        if let When::CreatureOfSubtypeAttacks(sub) = tr.when {
-                            if self.has_subtype(c, sub) {
-                                watchers.push((x, n));
-                            }
-                        }
-                    }
+                    self.declare_attacker(c);
                 }
-                for (x, n) in watchers {
-                    let q = self.obj(x).controller;
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        extra: Some(c),
-                        ..Game::casting(x, q)
-                    });
-                }
-                // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
-                // by the attacker's controller.
-                let granters: Vec<(ObjId, usize)> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&x| x != c && !self.lost_abilities(x))
-                    .flat_map(|x| {
-                        self.def_of(x)
-                            .triggers
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, tr)| tr.when == When::OtherCreatureAttacksGranted)
-                            .map(move |(n, _)| (x, n))
-                            .collect::<Vec<_>>()
-                    })
-                    .collect();
-                let attacker_controller = self.obj(c).controller;
-                for (x, n) in granters {
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        extra: Some(c),
-                        ..Game::casting(x, attacker_controller)
-                    });
-                }
-                let turn = self.turn;
-                let (t, n) = self.obj(c).attacks_turn;
-                self.obj_mut(c).attacks_turn = (turn, if t == turn { n.saturating_add(1) } else { 1 });
-                if !self.attacked_creatures_this_turn.contains(&c) {
-                    self.attacked_creatures_this_turn.push(c);
-                }
-                if self.is_decayed(c) {
-                    self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
-                }
-                let before = self.triggered.len();
-                // CR 508.3a: "whenever this creature attacks".
-                let whens: Vec<When> = self.def_of(c).triggers.iter().map(|tr| tr.when).collect();
-                for (n, w) in whens.into_iter().enumerate() {
-                    if w == When::Attacks {
-                        self.triggered.push(StackItem {
-                            source: c,
-                            controller: self.active,
-                            kind: StackKind::Trigger(n),
-                            targets: Vec::new(),
-                            kicked: false,
-                            flashback: false,
-                            extra: None,
-                            mode: None,
-                            amount: 0,
-                            alt: false,
-                            x: 0,
-                            division: Vec::new(),
-                            source_zcc: None,
-                        });
-                    }
-                }
-                let zcc_now = self.obj(c).zcc;
-                for (g, z, src, n, t) in self.granted_attack.clone() {
-                    if g == c && z == zcc_now && t == turn {
-                        self.triggered.push(StackItem {
-                            kind: StackKind::Trigger(n),
-                            extra: Some(c),
-                            ..Game::casting(src, self.active)
-                        });
-                    }
-                }
-                if self.obj(c).attacks_turn == (turn, 1) {
-                    self.fire_source(c, When::AttacksFirstTimeEachTurn);
-                }
-                // "Whenever equipped creature attacks".
-                let zcc = self.obj(c).zcc;
-                let gear: Vec<ObjId> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
-                    .collect();
-                for e in gear {
-                    self.fire_source(e, When::EquippedAttacks);
-                }
-                // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
-                for q in 0..2 {
-                    for any in self.permanents(q).collect::<Vec<_>>() {
-                        if self.lost_abilities(any) {
-                            continue;
-                        }
-                        let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
-                        for (n, w) in whens.into_iter().enumerate() {
-                            if let When::SubtypeAttacks(sub) = w {
-                                if self.has_subtype(c, sub) {
-                                    let before = self.triggered.len();
-                                    self.triggered.push(StackItem {
-                                        kind: StackKind::Trigger(n),
-                                        ..Game::casting(any, q)
-                                    });
-                                    self.fill_triggering(before, c);
-                                }
-                            }
-                        }
-                    }
-                }
-                // "Whenever a [subtype] you control attacks" (Utvara Hellkite): the attacker in slot 0.
-                let q = self.obj(c).controller;
-                for any in self.permanents(q).collect::<Vec<_>>() {
-                    if self.lost_abilities(any) {
-                        continue;
-                    }
-                    let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
-                    for (n, w) in whens.into_iter().enumerate() {
-                        if let When::SubtypeYouControlAttacks(sub) = w {
-                            if self.has_subtype(c, sub) {
-                                let before = self.triggered.len();
-                                self.triggered.push(StackItem {
-                                    kind: StackKind::Trigger(n),
-                                    ..Game::casting(any, q)
-                                });
-                                self.fill_triggering(before, c);
-                            }
-                        }
-                    }
-                }
-                self.attack_triggers_again(before);
             }
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
@@ -15634,7 +16531,8 @@ impl Game {
                     // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire(opponent(self.active), When::PlayerAttacks, None);
-                    // Hermes: "Whenever you attack with one or more Birds".
+                    self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
+                                                 // Hermes: "Whenever you attack with one or more Birds".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for id in self.permanents(self.active).collect::<Vec<_>>() {
                         if self.lost_abilities(id) {
@@ -15642,14 +16540,26 @@ impl Game {
                         }
                         let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
                         for (n, w) in whens.into_iter().enumerate() {
-                            if let When::YouAttackWithSubtype(sub) = w {
-                                if attackers.iter().any(|&a| self.has_subtype(a, sub)) {
-                                    let p = self.active;
-                                    self.triggered.push(StackItem {
-                                        kind: StackKind::Trigger(n),
-                                        ..Game::casting(id, p)
-                                    });
+                            // Lane J: Anim Pakal's "one or more non-Gnome creatures" (game/lp_j.rs).
+                            let fires = match w {
+                                When::YouAttackWithSubtype(sub) => {
+                                    attackers.iter().any(|&a| self.has_subtype(a, sub))
                                 }
+                                When::LpJYouAttackWithNonSubtype(sub) => {
+                                    attackers.iter().any(|&a| !self.has_subtype(a, sub))
+                                }
+                                // Akiri (lane F, game/lp_f.rs)
+                                When::LpFYouAttackPlayerWithEquipped => {
+                                    self.lpf_attacks_player_with_equipped(&attackers)
+                                }
+                                _ => false,
+                            };
+                            if fires {
+                                let p = self.active;
+                                self.triggered.push(StackItem {
+                                    kind: StackKind::Trigger(n),
+                                    ..Game::casting(id, p)
+                                });
                             }
                         }
                     }
@@ -15657,6 +16567,11 @@ impl Game {
                     for _ in 0..n {
                         self.fire(self.active, When::CreatureYouControlAttacks, None);
                     }
+                    // The Ur-Dragon (lane U, game/lp_u.rs).
+                    self.lpu_attacked();
+                    self.lpv_attackers_declared(); // lane V: Shared Animosity
+                                                   // Fighter Class (game/lp_cl.rs).
+                    self.lpcl_attackers_declared();
                     // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for a in attackers {
@@ -15712,7 +16627,9 @@ impl Game {
                 let n = self.block_resets_this_step();
                 self.block_resets = (self.turn, self.combats_this_turn, n.saturating_add(1));
             }
-            (Pending::DeclareBlockers(_), Action::FinishBlocks) => {
+            (Pending::DeclareBlockers(p), Action::FinishBlocks) => {
+                // CR 509.1d: pay the block tax (Archangel of Tithes) as blockers are declared.
+                self.lptax_pay_block_tax(p);
                 let blockers: Vec<ObjId> = self
                     .combat
                     .as_ref()
@@ -15896,6 +16813,7 @@ impl Game {
             && a.return_own_subtype.is_none()
             && !a.forage
             && a.blight == 0
+            && !a.lpq_remove_plus_counter_from_yours
     }
 
     /// Whether `action` activates a free ability already activated [`MAX_FREE_ACTIVATIONS`] times
@@ -16118,6 +17036,9 @@ impl Game {
         }
         o.def = of;
         self.resync_static_source(id); // the copied statics (CR 707.2)
+        if self.obj(id).zone == Zone::Battlefield {
+            self.lpdk_note_entering(of); // a copy of Dream Devourer (lane DK)
+        }
     }
 
     /// `id` changed face in place (transformed, turned face up, became or stopped being a copy):
@@ -16161,6 +17082,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.lpc_offer_exile_blue(p, card, mode) {
+            return; // March of Swirling Mist (game/lp_c.rs)
+        }
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {
             let generic = self.spell_cost(p, card, mode, &[]).generic;
@@ -16384,9 +17308,12 @@ impl Game {
         }
         self.played_from_exile(p, card); // Prosper's Pact Boon
         if self.obj(card).zone == Zone::Exile {
+            self.lpd_cast_from_exile(p, card); // lane D: Wild-Magic Sorcerer's "first spell"
             self.fire_with_extra(p, When::YouCastSpellFromExile, card); // Passionate Archaeologist
         }
         let any_graveyard = !mode.flashback && self.casts_from_any_graveyard(p, card); // The Great Work
+                                                                                       // Diluvian Primordial (lane P): a spell cast this way is exiled instead of going to a graveyard.
+        let any_graveyard = self.lpp_cast_exiles(card) || any_graveyard;
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
@@ -16397,6 +17324,9 @@ impl Game {
         self.obj_mut(card).citadel_cast = citadel;
         let pitch_evoked =
             self.def_of(card).mana_ext.evoke_by_pitch && mode.extra.is_some() && !mode.flashback;
+        if mode.alt && self.def_of(card).mana_ext.prowl {
+            self.lpd_prowled(card); // lane D: Latchkey Faerie
+        }
         if (mode.alt || pitch_evoked) && self.def_of(card).mana_ext.evoke {
             // Evoked: remembered for the object it becomes on the battlefield.
             let zcc = self.obj(card).zcc + 1;
@@ -16406,6 +17336,7 @@ impl Game {
         self.obj_mut(card).controller = p;
         self.obj_mut(card).kicked = mode.kicked;
         self.obj_mut(card).x = mode.x;
+        let amount = self.lpw_cast_amount(p, card); // Lifestream's Blessing (lane W)
         let item = StackItem {
             source: card,
             controller: p,
@@ -16415,7 +17346,7 @@ impl Game {
             flashback: mode.flashback,
             extra: mode.extra,
             mode: mode.mode,
-            amount: 0,
+            amount,
             alt: mode.alt,
             x: mode.x,
             division: Vec::new(),
@@ -16458,7 +17389,27 @@ impl Game {
         }
     }
 
+    /// Terror of the Peaks: the life a spell's targets add to its cost ("cost an additional 3 life"
+    /// for each target its controller's opponent's Terror controls).
+    fn targeted_life_tax(&self, item: &StackItem) -> i32 {
+        let p = item.controller;
+        item.targets
+            .iter()
+            .filter_map(|t| match *t {
+                Chosen::Object(x, _)
+                    if self.obj(x).zone == Zone::Battlefield && self.obj(x).controller != p =>
+                {
+                    Some(self.def_of(x).targeted_life_tax)
+                }
+                _ => None,
+            })
+            .sum()
+    }
+
     fn finish_cast(&mut self, item: StackItem) {
+        if self.lpec_ask_spell_pips(&item) {
+            return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
+        }
         let (p, card) = (item.controller, item.source);
         let flashback_cast = item.flashback;
         let sorcery_now = p == self.active
@@ -16469,20 +17420,9 @@ impl Game {
             self.flash_casts.push((card, zcc));
         }
         // Terror of the Peaks: "cost an additional 3 life" for each of its controller's such targets.
-        let tax: i32 = item
-            .targets
-            .iter()
-            .filter_map(|t| match *t {
-                Chosen::Object(x, _)
-                    if self.obj(x).zone == Zone::Battlefield && self.obj(x).controller != p =>
-                {
-                    Some(self.def_of(x).targeted_life_tax)
-                }
-                _ => None,
-            })
-            .sum();
+        let tax = self.targeted_life_tax(&item);
         if tax > 0 {
-            self.lose_life(p, tax);
+            self.pay_life(p, tax);
         }
         if self.turn > 0 && self.obj(card).conduit_turn == self.turn {
             self.obj_mut(card).conduit_turn = 0;
@@ -16502,7 +17442,8 @@ impl Game {
         // Harmonize: the creature tapped to lower the cost can't also tap for mana to pay it.
         let harmonized = item
             .extra
-            .filter(|_| item.flashback && (self.def_of(card).harmonize || self.obj(card).harmonize_eot));
+            .filter(|_| item.flashback && (self.def_of(card).harmonize || self.obj(card).harmonize_eot))
+            .or_else(|| self.lpjn_tapped_for_cost(card, item.extra)); // New Blood: tapped, not sacrificed
         self.snow_paid = 0;
         self.colorless_paid = 0;
         self.paid_now.clear();
@@ -16514,16 +17455,18 @@ impl Game {
         // Sephara: tap the creatures for the alternative cost first, so none of them also taps
         // for its mana.
         if let Some(alt) = self.alt_ext_tapping(card, mode) {
-            for t in self.alt_ext_taps(p, &alt) {
+            let taps = self.alt_ext_taps(p, &alt);
+            for t in self.lpec_alt_list(p, card, 1, taps) {
                 self.become_tapped(t);
             }
         }
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
+        self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the cast back
         }
         if self.def_of(card).mana_ext.pay_x_life && item.x > 0 {
-            self.lose_life(p, item.x as i32); // "As an additional cost ..., pay X life."
+            self.pay_life(p, item.x as i32); // "As an additional cost ..., pay X life."
         }
         let mut item = item;
         if item.alt && self.def_of(card).morph.is_some() {
@@ -16536,7 +17479,7 @@ impl Game {
         if let (true, Some((sub, n))) = (item.kicked, self.def_of(card).buyback_sacrifice) {
             let mut victims: Vec<ObjId> = self
                 .permanents(p)
-                .filter(|&x| self.has_subtype(x, sub) && !self.cant_be_sacrificed(x))
+                .filter(|&x| self.lpg_buyback_victim(x, sub) && !self.cant_be_sacrificed(x))
                 .collect();
             victims.sort_by_key(|&x| !self.obj(x).tapped);
             for v in victims.into_iter().take(n as usize) {
@@ -16557,11 +17500,13 @@ impl Game {
             self.escaped.retain(|e| e.0 != card);
             self.escaped.push((card, zcc));
         } else if let (true, Some(alt)) = (item.alt, self.def_of(card).mana_ext.alt_cost_ext) {
-            // Demon of Death's Gate: the life and sacrifices (the engine picks). Sephara's taps
-            // were paid before its mana.
-            let (sac, _) = self.alt_ext_creatures(p, &alt);
+            // Demon of Death's Gate: the life and the sacrifices the player picked
+            // (`ObjectsCost::LpEcAltSacrifice`, game/lp_ec.rs). Sephara's taps (also picked) were
+            // paid before its mana.
+            let all = self.alt_ext_creatures(p, &alt).0;
+            let sac = self.lpec_alt_list(p, card, 0, all);
             if alt.life > 0 {
-                self.lose_life(p, alt.life);
+                self.pay_life(p, alt.life);
             }
             if alt.opponent_gains > 0 {
                 self.gain_life(opponent(p), alt.opponent_gains); // Invigorate
@@ -16571,9 +17516,11 @@ impl Game {
                 self.sacrificed(v, p);
             }
             // Gush, Thwart: return the Islands (after the mana, so they could tap for it first).
-            for r in self.alt_ext_returns(p, &alt) {
+            let returns = self.alt_ext_returns(p, &alt);
+            for r in self.lpec_alt_list(p, card, 2, returns) {
                 self.move_to(r, Zone::Hand);
             }
+            self.lp_ec.alt_chosen = None; // used up (game/lp_ec.rs)
         } else if item.alt
             && self.def_of(card).alt_cost.is_none()
             && self.def_of(card).warp.is_none()
@@ -16584,7 +17531,7 @@ impl Game {
         {
             let pips: u8 = Game::phyrexian_pips(self.def_of(card));
             // Phyrexian pips paid with life, or Defiler of Vigor's optional additional cost.
-            self.lose_life(p, if pips > 0 { 2 * pips as i32 } else { 2 });
+            self.pay_life(p, if pips > 0 { 2 * pips as i32 } else { 2 });
             if pips > 0 && self.def_of(card).mana_ext.compleated {
                 // Compleated: remembered for the permanent it becomes.
                 let zcc = self.obj(card).zcc + 1;
@@ -16593,7 +17540,7 @@ impl Game {
             }
         }
         if item.alt && self.def_of(card).warp.is_some() && self.def_of(card).mana_ext.warp_life > 0 {
-            self.lose_life(p, self.def_of(card).mana_ext.warp_life); // Timeline Culler's warp
+            self.pay_life(p, self.def_of(card).mana_ext.warp_life); // Timeline Culler's warp
         }
         if self.types_of(card).is_permanent() && self.def_of(card).colors[4] {
             self.fire(p, When::YouCastGreenPermanent, None);
@@ -16638,12 +17585,14 @@ impl Game {
         if std::mem::take(&mut self.obj_mut(card).citadel_cast) {
             // Bolas's Citadel: life equal to its mana value instead of its mana cost.
             let mv = self.def_of(card).cost.mana_value() as i32;
-            self.lose_life(p, mv);
+            self.pay_life(p, mv);
         }
         let delved = std::mem::take(&mut self.obj_mut(card).delve);
         if delved > 0 {
             self.exile_for_delve(p, card, delved);
         }
+        // March of Swirling Mist (game/lp_c.rs): the blue cards exiled as its additional cost.
+        self.lpc_exile_chosen_blue(card);
         // Feed the Cycle: foraged by exiling the named graveyard card and two more.
         let foraged = matches!(self.def_of(card).extra_cost, Some(ExtraCost::ForageOrPay(_)))
             && !item.flashback
@@ -16671,7 +17620,7 @@ impl Game {
             _ => 0,
         };
         if triumph > 0 {
-            self.lose_life(p, triumph);
+            self.pay_life(p, triumph);
         }
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
@@ -16692,7 +17641,7 @@ impl Game {
                 (self.def_of(card).mana_ext.pitch_with_life, item.flashback)
             {
                 self.move_to(x, Zone::Exile); // Force of Will: exiled, and the life paid
-                self.lose_life(p, life);
+                self.pay_life(p, life);
             } else if self.obj(x).zone != Zone::Graveyard {
                 let sacrifice = self.obj(x).zone == Zone::Battlefield; // else a discarded card
                 self.move_to(x, Zone::Graveyard);
@@ -16943,7 +17892,8 @@ impl Game {
         self.firing_spell = Some(card);
         self.fire(p, When::YouCast, None);
         self.firing_spell = None;
-        // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
+        self.lpv_spell_cast(p, card); // lane V: Door of Destinies, eminence, Bloodlord
+                                      // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
         while i < self.triggered.len() {
@@ -16995,6 +17945,7 @@ impl Game {
         }
         self.ward_check(&item);
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
+        self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
         self.crime_check(&item);
         let instant_or_sorcery = self.types_of(card).instant || self.types_of(card).sorcery;
         let casts_this = self
@@ -17358,6 +18309,7 @@ impl Game {
         self.free_casts_lands = false;
         self.free_casts_max = 0;
         self.madness_casts.clear();
+        self.lpns.miracle_casts.clear(); // game/lp_ns.rs
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         for c in std::mem::take(&mut self.free_casts_rest_to_graveyard) {
             if self.obj(c).zone == Zone::Exile {
@@ -17423,7 +18375,28 @@ impl Game {
                         c.item.x = self.colors_of(t).iter().filter(|&&b| b).count() as u8;
                     }
                 }
+                // Lane F: the equip ability's target, for its cost (game/lp_f.rs).
+                self.lpf.equip_target = match c.item.targets.first() {
+                    Some(&Chosen::Object(t, _)) => Some(t),
+                    _ => None,
+                };
+                if self.lpec_may_ask(c.item.controller, c.item.source, n) {
+                    let mut r = lp_ec::AbilityResume::new(
+                        c.item.controller,
+                        c.item.source,
+                        n,
+                        victim,
+                        c.item.x,
+                        &c.item,
+                        false,
+                    );
+                    (r.then, r.checks) = (c.then, true);
+                    if self.lpec_ask_activation_pips(r) {
+                        return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
+                    }
+                }
                 self.pay_activation(c.item.controller, c.item.source, n, victim, c.item.x);
+                self.lpf.equip_target = None;
                 if self.pay_failed.is_some() {
                     return; // unpayable: `apply` rolls it back
                 }
@@ -17494,6 +18467,7 @@ impl Game {
         if n <= 0 || !self.types_of(id).creature {
             return;
         }
+        self.lpq_plus_counters_put(id, n); // Fathom Mage (game/lp_q.rs)
         let controller = self.obj(id).controller;
         let before = self.triggered.len();
         self.fire(controller, When::PlusCountersOnYourCreature, None);
@@ -17546,6 +18520,7 @@ impl Game {
             return;
         }
         self.fire(p, When::YouCommitCrime, None);
+        self.lpp_crime(p); // Deepmuck Desperado (lane P)
         for g in self.players[p].graveyard.clone() {
             let whens: Vec<When> = self.def_of(g).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
@@ -17562,7 +18537,9 @@ impl Game {
     /// CR 702.21a: whenever a permanent with ward becomes the target of a spell or ability an
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
-        // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
+        self.lpw_targeted_by_opponent(item); // Eternal Scourge (lane W)
+        self.lpu_targeted_by_opponent(item); // Scalelord Reckoner (lane U)
+                                             // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
         if matches!(item.kind, StackKind::Spell | StackKind::SpellCopy) {
             let mut seen = Vec::new();
             for &t in &item.targets {
@@ -17688,7 +18665,9 @@ impl Game {
                     .filter(|&a| self.obj(a).attached_to == Some((id, zcc)) && !self.lost_abilities(a))
                     .filter_map(|a| self.def_of(a).enchanted_ward)
                     .collect();
-                for cost in granted {
+                let cloak = self.lpo_cloak_ward(id); // Ransom Note's cloak (game/lp_o.rs)
+                for cost in granted.into_iter().chain(self.lpf_granted_ward(id)).chain(cloak) {
+                    // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
                         kind: StackKind::Ward {
                             cost,
@@ -17902,6 +18881,9 @@ impl Game {
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
+            if self.lpjn_ask() {
+                continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
+            }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -17916,7 +18898,10 @@ impl Game {
             let def = self.obj(source).def;
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
+            // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
+            self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
+            self.lpjn.not_created = false;
             if self.def_of(id).aura {
                 if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
                     self.obj_mut(id).attached_to = Some((t, z));
@@ -18060,7 +19045,11 @@ impl Game {
                     self.obj_mut(source).sacrifice_at_end = true;
                 }
             } else if self.obj(source).zone == Zone::Stack {
-                if r.acts && r.item.kicked && self.def_of(source).buyback_sacrifice.is_some() {
+                if r.acts
+                    && r.item.kicked
+                    && (self.def_of(source).buyback_sacrifice.is_some()
+                        || self.def_of(source).zones.buyback_mana)
+                {
                     self.move_to(source, Zone::Hand); // buyback
                 } else if !self.exile_with_dream_counter(source) {
                     self.leave_stack(source, r.item.flashback);
@@ -18068,6 +19057,11 @@ impl Game {
             }
             if r.acts {
                 self.events.push(Event::Resolved { card: source });
+            }
+            // Body Double: a copy of any creature card in a graveyard (game/lp_p.rs).
+            if r.acts && self.lpp_body_double_asks(source) {
+                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
+                return;
             }
             // The Mimeoplasm: exile two creature cards from graveyards (game/s13.rs).
             if r.acts && self.s13_mimeoplasm_asks(source) {
@@ -18234,23 +19228,25 @@ impl Game {
     }
 
     fn add_counters(&mut self, id: ObjId, n: i32) {
+        self.put_plus_counters(id, n, false);
+    }
+
+    /// `add_counters` for the +1/+1 counters `id` enters with (CR 614.1c, 122.6): the same
+    /// replacements, as one event however many enter-with effects add to it (game/lp_hs.rs).
+    fn enter_add_counters(&mut self, id: ObjId, n: i32) {
+        self.put_plus_counters(id, n, true);
+    }
+
+    fn put_plus_counters(&mut self, id: ObjId, n: i32, entering: bool) {
         if n <= 0 || self.obj(id).zone != Zone::Battlefield || self.cant_have_counters(id) {
             return;
         }
-        // Replacements in the order the controller would pick (CR 616.1): Hardened Scales' "that
-        // many plus one" on a creature you control first, then each doubler.
-        let plus = if self.types_of(id).creature {
-            self.permanents(self.obj(id).controller)
-                .filter(|&x| self.def_of(x).counters_plus_one && !self.lost_abilities(x))
-                .count() as i32
+        // Every replacement, in the order `plus_counter_replacements` documents (game/lp_hs.rs).
+        let n = if entering {
+            self.enter_plus_counters(id, n)
         } else {
-            0
+            self.plus_counter_replacements(id, n, self.counter_putter(self.obj(id).controller), true)
         };
-        // Lae'zel (lane S16): "that many plus one" on a creature or planeswalker the putter controls.
-        let plus = plus + self.s16_laezel_plus(self.counter_putter(self.obj(id).controller), id);
-        let n = (n + plus) * self.doubling(self.obj(id).controller) * self.creature_counter_doubling(id);
-        // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
-        let n = self.vorinclex_scale(self.counter_putter(self.obj(id).controller), n);
         if n <= 0 {
             return;
         }
@@ -18354,7 +19350,7 @@ impl Game {
     /// offered).
     fn crew_candidates(&self, p: PlayerId, source: ObjId, chosen: &[ObjId]) -> Vec<ObjId> {
         self.creatures(p)
-            .filter(|&c| c != source && !self.obj(c).tapped && !chosen.contains(&c) && self.power(c) > 0)
+            .filter(|&c| c != source && !self.obj(c).tapped && !chosen.contains(&c) && self.crew_power(c) > 0)
             .collect()
     }
 
@@ -18362,6 +19358,14 @@ impl Game {
     /// number, offered only when `p`'s library has at least that many cards (The Necrobloom: land
     /// cards, dredge 2).
     fn dredge_options(&self, p: PlayerId) -> Vec<(ObjId, u8)> {
+        // Dredge on the card itself (lane G: Life from the Loam), with The Necrobloom's.
+        let mut v = self.necrobloom_dredge_options(p);
+        v.extend(self.lpg_own_dredge_options(p));
+        v
+    }
+
+    /// The Necrobloom's dredge options (`dredge_options` before lane G).
+    fn necrobloom_dredge_options(&self, p: PlayerId) -> Vec<(ObjId, u8)> {
         let Some(n) = self
             .permanents(p)
             .filter(|&x| !self.lost_abilities(x))
@@ -18534,6 +19538,9 @@ impl Game {
     }
 
     fn ask(&mut self, p: PlayerId, d: Decision) {
+        if self.lpjn_stashes(p, &d) {
+            return; // asked once Jinnie Fay's question about held tokens is answered (game/lp_jn.rs)
+        }
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
         }
@@ -18619,6 +19626,16 @@ impl Game {
                             && !d.types.legendary
                             && d.colors[c as usize]
                             && d.cost.mana_value() <= mv
+                    }
+                    SearchFor::InstantOrSorceryMvAtMost(mv) => {
+                        (d.types.instant || d.types.sorcery) && d.cost.mana_value() <= mv
+                    }
+                    SearchFor::ArtifactCreature => d.types.artifact && d.types.creature, // lane D
+                    // Search for Glory (lane A)
+                    SearchFor::LpASnowLegendaryOrSaga => {
+                        (d.types.snow && d.types.is_permanent())
+                            || d.types.legendary
+                            || d.subtypes.iter().any(|s| s == "Saga")
                     }
                 }
             })
@@ -18769,7 +19786,7 @@ impl Game {
             Decision::CrewTap { source, n, chosen } => {
                 let a = self.activated_of(*source, *n);
                 let need = a.crew.max(a.saddle) as i32;
-                let have: i32 = chosen.iter().map(|&c| self.power(c).max(0)).sum();
+                let have: i32 = chosen.iter().map(|&c| self.crew_power(c)).sum();
                 let mut v: Vec<Action> = self
                     .crew_candidates(p, *source, chosen)
                     .into_iter()
@@ -18845,6 +19862,17 @@ impl Game {
             }
             Decision::EnterAsCopy { card } if self.s13_is_mimeoplasm(*card) => {
                 self.s13_mimeoplasm_options(*card)
+            }
+            Decision::EnterAsCopy { card }
+                if self.def_of(*card).lp_p.enters_as_copy_of_graveyard_creature =>
+            {
+                let mut v: Vec<Action> = self
+                    .lpp_creature_cards_in_graveyards_list()
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
             }
             Decision::EnterAsCopy { card } => {
                 let mut v: Vec<Action> = self
@@ -20094,6 +21122,57 @@ impl Game {
                 v
             }
             Decision::WildOrFreeVote { .. } => vec![Action::Yes, Action::No],
+            d @ (Decision::LpHAppreciationSearch { .. }
+            | Decision::LpHAppreciationOpponentChooses { .. }
+            | Decision::LpHGenesisPick { .. }
+            | Decision::LpHRescuerPick { .. }) => self.lph_answers(d),
+            Decision::LpWSacrificeMoreCreatures { card, chosen } => {
+                let mut v: Vec<Action> = self
+                    .lpw_more_creatures(p, *card, chosen)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::Yes);
+                v
+            }
+            Decision::ExileBlueCardsForCost { card, mode, chosen } => {
+                self.lpc_exile_blue_answers(p, *card, *mode, chosen)
+            }
+            d @ (Decision::LpRCountersLifelinkUpToOne
+            | Decision::LpRReturnCreatureCardsUpTo { .. }
+            | Decision::LpRPutExiledCreature { .. }
+            | Decision::LpRSacrificeSwamp { .. }) => self.lpr_answers(p, d),
+            d @ (Decision::LpGPayLifeUpkeep { .. }
+            | Decision::LpGRealmsSearch { .. }
+            | Decision::LpGRealmsOpponentChooses { .. }) => self.lpg_answers(p, d),
+            Decision::LpPGraveyardPick { from, breach, .. } => self
+                .lpp_graveyard_options(*from, *breach)
+                .into_iter()
+                .map(Action::Pick)
+                .collect(),
+            d @ (Decision::LpFUnattach
+            | Decision::LpFAttachAnyNumber { .. }
+            | Decision::LpFAttachEach { .. }
+            | Decision::LpFEquipmentFromHand) => self.lpf_answers(p, d),
+            d @ (Decision::LpAReturnUntappedOrSacrifice { .. }
+            | Decision::LpAShepherdToBattlefield { .. }
+            | Decision::LpAReclaimerTheirs { .. }
+            | Decision::LpAReclaimerYours { .. }
+            | Decision::LpAReclaimerReturn { .. }) => self.lpa_answers(p, d),
+            d @ (Decision::LpOPutTwoCounters { .. }
+            | Decision::LpOChoosePermanentForDamage
+            | Decision::LpOSilenceOrSnitch { .. }) => self.lpo_answers(p, d),
+            d @ (Decision::LpUBolster { .. } | Decision::LpUScionSearch) => self.lpu_answers(p, d),
+            Decision::LpVPactCreatureType { options, .. } => {
+                (0..options.len() as u8).map(Action::Mode).collect()
+            }
+            Decision::LpEcPipsAsLife { options, .. } => options.iter().map(|&k| Action::Amount(k)).collect(),
+            Decision::LpTaxPhyrexianPip { .. } => vec![Action::Yes, Action::No],
+            d @ Decision::LpClAttachEquipment { .. } => self.lpcl_answers(p, d),
+            Decision::LpJnTokensInstead { .. } => self.lpjn_answers(),
+            d @ (Decision::LpNsFeatherCopies { .. } | Decision::LpNsMiracleReveal { .. }) => {
+                self.lpns_answers(p, d)
+            }
         }
     }
 
@@ -20105,6 +21184,26 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if let (Decision::LpEcPipsAsLife { card, phyrexian, .. }, Action::Amount(k)) = (&d, a) {
+            let (card, phyrexian) = (*card, *phyrexian);
+            return self.lpec_pips_answered(card, phyrexian, k);
+        }
+        if let Decision::LpTaxPhyrexianPip {
+            attacker,
+            generic,
+            pips,
+            left,
+            life,
+        } = d
+        {
+            // Declaring an attacker, not resolving anything (game/lp_tax.rs).
+            let life = life + u8::from(a == Action::Yes);
+            self.lptax_next_pip(attacker, generic, pips, left - 1, life);
+            return;
+        }
+        if let Decision::LpJnTokensInstead { tokens, cat, dog, .. } = d {
+            return self.lpjn_decide(tokens, cat, dog, a); // Jinnie Fay (game/lp_jn.rs)
+        }
         if let Decision::AssignAsThoughUnblocked {
             card,
             rest,
@@ -20220,6 +21319,10 @@ impl Game {
             }
             return;
         }
+        if let Decision::ExileBlueCardsForCost { card, mode, chosen } = &d {
+            let (card, mode, chosen) = (*card, *mode, chosen.clone());
+            return self.lpc_exile_blue_answered(p, card, mode, chosen, a);
+        }
         if let (Decision::ChooseDelve { card, mode, .. }, Action::Amount(n)) = (&d, a) {
             let (card, mode) = (*card, *mode);
             self.obj_mut(card).delve = n;
@@ -20331,11 +21434,7 @@ impl Game {
                     .find(|e| e.0 == c)
                     .map_or(0, |e| e.1);
                 self.move_to(c, Zone::Hand);
-                for _ in 0..n {
-                    if let Some(&top) = self.players[player].library.last() {
-                        self.move_to(top, Zone::Graveyard);
-                    }
-                }
+                self.mill(player, n as usize); // dredge mills (CR 702.52a), game/lp_mill.rs
             } else {
                 self.in_draw_step_draw = draw_step;
                 self.draw_now(player);
@@ -20376,6 +21475,11 @@ impl Game {
                 }
                 _ => self.give_priority(p), // cancelled: nothing was removed
             }
+            return;
+        }
+        if let Decision::LpWSacrificeMoreCreatures { card, chosen } = d.clone() {
+            // Plumb the Forbidden (lane W): answered before it's cast, not while resolving.
+            self.lpw_sacrifice_more_answered(p, card, chosen, a);
             return;
         }
         if let Decision::DiscardCardsForCost {
@@ -20573,6 +21677,10 @@ impl Game {
             self.scorched_ruins_answer(p, card, first, a);
             return;
         }
+        if let Decision::LpRSacrificeSwamp { card } = d {
+            self.lpr_lake_answer(p, card, a); // Lake of the Dead (game/lp_r.rs)
+            return;
+        }
         if let Decision::DiscardLandOrGraveyard { card } = d {
             if self.obj(card).zone == Zone::Stack {
                 match a {
@@ -20594,7 +21702,7 @@ impl Game {
         if let Decision::ShockLand { card } = d {
             if a == Action::Yes {
                 let life = self.def_of(card).zones.shock_life;
-                self.lose_life(p, if life > 0 { life } else { 2 });
+                self.pay_life(p, if life > 0 { life } else { 2 });
             } else {
                 self.obj_mut(card).tapped = true;
             }
@@ -20632,6 +21740,10 @@ impl Game {
             self.obj_mut(*card).transformed = m == 1;
             self.resync_static_source(*card);
             self.give_priority(p);
+            return;
+        }
+        if let Decision::LpNsMiracleReveal { card } = d {
+            self.lpns_miracle_answer(card, a); // miracle (game/lp_ns.rs)
             return;
         }
         if let (Decision::Riot { card }, Action::Mode(m)) = (&d, a) {
@@ -20884,7 +21996,7 @@ impl Game {
             (Decision::PayOrLoseGame { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
             (Decision::PayOrLoseGame { .. }, _) => {
                 // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
-                if !self.permanents(p).any(|c| self.def_of(c).cant_lose) {
+                if !self.permanents(p).any(|c| self.cant_lose_from(c)) {
                     self.players[p].lost = true;
                 }
             }
@@ -20953,7 +22065,7 @@ impl Game {
                 self.lose_life(p, n);
             }
             (Decision::PayWardLife { life, .. }, Action::Yes) => {
-                self.lose_life(p, life);
+                self.pay_life(p, life);
             }
             (Decision::PayWardLife { against, .. }, Action::No) => self.counter_from(against),
             (Decision::PayWardDiscard { .. }, Action::Discard(c)) => self.move_to(c, Zone::Graveyard),
@@ -21025,6 +22137,11 @@ impl Game {
                         }
                         LookTo::PlayFromExileThisTurn => {
                             self.obj_mut(c).playable = Some((p, self.turn));
+                        }
+                        LookTo::PlayFromExileAnyColor => {
+                            let until = self.lpd_until_next_turn_end(p); // lane D
+                            self.obj_mut(c).playable = Some((p, until));
+                            self.obj_mut(c).any_color_mana = true;
                         }
                         LookTo::PlayFromExile => {
                             // Until the end of your next turn (CR 611.2c).
@@ -21761,11 +22878,8 @@ impl Game {
             }
             (Decision::LetDrawOrMill { player, x }, _) => {
                 let mut total = 0;
-                for _ in 0..x {
-                    if let Some(&c) = self.players[player].library.last() {
-                        total += self.def_of(c).cost.mana_value() as i32;
-                        self.move_to(c, Zone::Graveyard);
-                    }
+                for c in self.mill(player, x as usize) {
+                    total += self.def_of(c).cost.mana_value() as i32;
                 }
                 if total > 0 {
                     self.lose_life(p, total);
@@ -22053,7 +23167,7 @@ impl Game {
                 a,
             ) => {
                 if a == Action::Yes {
-                    self.lose_life(p, 4);
+                    self.pay_life(p, 4);
                 } else if self.obj(card).zone == Zone::Hand {
                     self.move_to(card, Zone::Library); // on top
                 }
@@ -22482,13 +23596,13 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
-            (Decision::MayPayLife { life }, Action::Yes) => self.lose_life(p, life),
+            (Decision::MayPayLife { life }, Action::Yes) => self.pay_life(p, life),
             (Decision::MayPayLife { .. }, Action::No) => {
                 self.resolving.as_mut().expect("resolving").remaining.clear();
             }
             (Decision::MayPayManaAndLife { cost, life, cards }, Action::Yes) => {
                 self.pay_mana(p, &cost, None);
-                self.lose_life(p, life);
+                self.pay_life(p, life);
                 self.take_milled_card(p, cards);
             }
             (Decision::MayPayManaAndLife { .. }, Action::No) => {}
@@ -22835,6 +23949,64 @@ impl Game {
                 },
                 a,
             ) => self.lpk_wild_or_free_voted(voter, next, wild, free, a == Action::Yes),
+            (
+                d @ (Decision::LpHAppreciationSearch { .. }
+                | Decision::LpHAppreciationOpponentChooses { .. }
+                | Decision::LpHGenesisPick { .. }
+                | Decision::LpHRescuerPick { .. }),
+                a,
+            ) => self.lph_decide(p, d, a),
+            (
+                d @ (Decision::LpRCountersLifelinkUpToOne
+                | Decision::LpRReturnCreatureCardsUpTo { .. }
+                | Decision::LpRPutExiledCreature { .. }),
+                a,
+            ) => self.lpr_decide(p, d, a),
+            (
+                d @ (Decision::LpGPayLifeUpkeep { .. }
+                | Decision::LpGRealmsSearch { .. }
+                | Decision::LpGRealmsOpponentChooses { .. }),
+                a,
+            ) => self.lpg_decide(p, d, a),
+            (
+                Decision::LpPGraveyardPick {
+                    next,
+                    mut chosen,
+                    breach,
+                    ..
+                },
+                Action::Pick(c),
+            ) => {
+                chosen.push(c);
+                self.lpp_graveyard_pick_next(p, next, chosen, breach);
+            }
+            (
+                d @ (Decision::LpFUnattach
+                | Decision::LpFAttachAnyNumber { .. }
+                | Decision::LpFAttachEach { .. }
+                | Decision::LpFEquipmentFromHand),
+                a,
+            ) => self.lpf_decide(p, d, a),
+            (
+                d @ (Decision::LpAReturnUntappedOrSacrifice { .. }
+                | Decision::LpAShepherdToBattlefield { .. }
+                | Decision::LpAReclaimerTheirs { .. }
+                | Decision::LpAReclaimerYours { .. }
+                | Decision::LpAReclaimerReturn { .. }),
+                a,
+            ) => self.lpa_decide(p, d, a),
+            (
+                d @ (Decision::LpOPutTwoCounters { .. }
+                | Decision::LpOChoosePermanentForDamage
+                | Decision::LpOSilenceOrSnitch { .. }),
+                a,
+            ) => self.lpo_decide(p, d, a),
+            (d @ (Decision::LpUBolster { .. } | Decision::LpUScionSearch), a) => self.lpu_decide(p, d, a),
+            (Decision::LpVPactCreatureType { player, options }, Action::Mode(i)) => {
+                self.lpv_pact_type_chosen(player, options.get(i as usize).map(String::as_str))
+            }
+            (d @ Decision::LpClAttachEquipment { .. }, a) => self.lpcl_decide(p, d, a),
+            (d @ Decision::LpNsFeatherCopies { .. }, a) => self.lpns_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -23524,7 +24696,8 @@ impl Game {
                         0
                     }
             })
-            .sum()
+            .sum::<u32>()
+            + self.lptax_attack_generic(defender) // Archangel of Tithes (game/lp_tax.rs)
     }
 
     /// Professor Onyx's −8: the next of `left` more rounds for `p` (asked only with a card in hand).
@@ -24380,11 +25553,7 @@ impl Game {
             }
             Effect::Mill { who, n } => {
                 for p in self.players_for(item, legal, who) {
-                    for _ in 0..n {
-                        if let Some(&c) = self.players[p].library.last() {
-                            self.move_to(c, Zone::Graveyard);
-                        }
-                    }
+                    self.mill(p, n as usize);
                 }
             }
             Effect::PumpAttached { power, toughness } => {
@@ -24493,11 +25662,7 @@ impl Game {
                     self.obj(src).last_power
                 };
                 for p in self.players_for(item, legal, Who::TargetPlayer(n)) {
-                    for _ in 0..power.max(0) {
-                        if let Some(&c) = self.players[p].library.last() {
-                            self.move_to(c, Zone::Graveyard);
-                        }
-                    }
+                    self.mill(p, power.max(0) as usize);
                 }
             }
             Effect::MayExileFromGraveyard { n, creature_only } => {
@@ -24731,11 +25896,7 @@ impl Game {
             Effect::MillLandsYouControl => {
                 let p = item.controller;
                 let n = self.permanents(p).filter(|&x| self.types_of(x).land).count();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                    }
-                }
+                self.mill(p, n);
             }
             Effect::CountersPerLandCardInGraveyard(slot) => {
                 let n = self.players[item.controller]
@@ -25500,18 +26661,10 @@ impl Game {
             }
             Effect::MillPutCreatures { n, up_to } => {
                 let p = item.controller;
-                let mut milled = Vec::new();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                        if self.obj(c).zone == Zone::Graveyard {
-                            milled.push(c);
-                        }
-                    }
-                }
+                let milled = self.mill(p, n as usize);
                 let cards: Vec<ObjId> = milled
                     .into_iter()
-                    .filter(|&c| self.def_of(c).types.creature)
+                    .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.def_of(c).types.creature)
                     .collect();
                 if !cards.is_empty() && up_to > 0 {
                     self.ask(
@@ -26227,20 +27380,13 @@ impl Game {
             Effect::MillPutCreatureEnchantmentOrLand(n) | Effect::MillReturnCreatureToHand(n) => {
                 let p = item.controller;
                 let to_hand = matches!(e, Effect::MillReturnCreatureToHand(_));
-                let mut milled = Vec::new();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                        if self.obj(c).zone == Zone::Graveyard {
-                            milled.push(c);
-                        }
-                    }
-                }
+                let milled = self.mill(p, n as usize);
                 let cards: Vec<ObjId> = milled
                     .into_iter()
                     .filter(|&c| {
                         let t = self.def_of(c).types;
-                        t.creature || (!to_hand && (t.enchantment || t.land))
+                        self.obj(c).zone == Zone::Graveyard
+                            && (t.creature || (!to_hand && (t.enchantment || t.land)))
                     })
                     .collect();
                 if !cards.is_empty() {
@@ -27484,13 +28630,7 @@ impl Game {
             }
             Effect::CacheGrab { n, food } => {
                 let p = item.controller;
-                let mut milled = Vec::new();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                        milled.push(c);
-                    }
-                }
+                let milled = self.mill(p, n as usize);
                 let cards: Vec<ObjId> = milled
                     .into_iter()
                     .filter(|&c| self.def_of(c).types.is_permanent())
@@ -27952,7 +29092,7 @@ impl Game {
                 let counters = o.counters + o.stun + o.time_counters as i32;
                 if counters >= n || self.players[p].hand.len() as i32 >= n {
                     let opp = opponent(p);
-                    let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+                    let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
                     if !protected && !self.players[opp].lost {
                         self.players[opp].lost = true;
                         self.events.push(Event::Lost { player: opp });
@@ -29055,7 +30195,7 @@ impl Game {
                 let p = item.controller;
                 let opp = opponent(p);
                 let attacked = self.attacked_creatures_this_turn.contains(&src);
-                let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+                let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
                 if attacked && !protected && !self.players[opp].lost {
                     self.players[opp].lost = true;
                     self.events.push(Event::Lost { player: opp });
@@ -29364,15 +30504,13 @@ impl Game {
             Effect::TutelageMill(n) => {
                 if let Some(Chosen::Player(q)) = item.targets.get(n as usize).copied() {
                     loop {
-                        // The two are milled together; a card that goes somewhere else instead
-                        // (Progenitus) wasn't milled (CR 701.13), so every repeat shrinks the
-                        // library by two and the loop ends.
-                        let lib = &self.players[q].library;
-                        let top: Vec<ObjId> = lib.iter().rev().take(2).copied().collect();
-                        for &c in &top {
-                            self.move_to(c, Zone::Graveyard);
-                        }
-                        let milled: Vec<ObjId> = top
+                        // The two are milled together (game/lp_mill.rs; four or more past a
+                        // Bruvac); a card that goes somewhere else instead (Progenitus) wasn't
+                        // milled (CR 701.13), so every repeat shrinks the library by two and the
+                        // loop ends. "If two nonland cards that share a color were milled": any two
+                        // of them.
+                        let milled: Vec<ObjId> = self
+                            .mill(q, 2)
                             .into_iter()
                             .filter(|&c| self.obj(c).zone == Zone::Graveyard)
                             .collect();
@@ -29381,7 +30519,9 @@ impl Game {
                             .filter(|&&c| !self.types_of(c).land)
                             .map(|&c| self.colors_of(c))
                             .collect();
-                        let share = nonland.len() == 2 && (0..5).any(|i| nonland[0][i] && nonland[1][i]);
+                        let share = (0..nonland.len()).any(|a| {
+                            (a + 1..nonland.len()).any(|b| (0..5).any(|i| nonland[a][i] && nonland[b][i]))
+                        });
                         if !share || milled.len() < 2 {
                             break;
                         }
@@ -29863,7 +31003,7 @@ impl Game {
             }
             Effect::WinTheGame => {
                 let opp = opponent(item.controller);
-                let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+                let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
                 if !protected && !self.players[opp].lost {
                     self.players[opp].lost = true;
                     self.events.push(Event::Lost { player: opp });
@@ -30763,11 +31903,7 @@ impl Game {
             Effect::MillAmount(slot) => {
                 let n = item.amount.max(0);
                 for p in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    for _ in 0..n {
-                        if let Some(&c) = self.players[p].library.last() {
-                            self.move_to(c, Zone::Graveyard);
-                        }
-                    }
+                    self.mill(p, n as usize);
                 }
             }
             Effect::DrainDevotion(colors) => {
@@ -31867,6 +33003,25 @@ impl Game {
             Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
+            Effect::LaneLpN(e) => self.lpn_effect(item, legal, e),
+            Effect::LaneLpF(e) => self.lpf_effect(item, legal, e),
+            Effect::LaneLpX(e) => self.lpx_effect(item, legal, e),
+            Effect::LaneLpA(e) => self.lpa_effect(item, legal, e),
+            Effect::LaneLpO(e) => self.lpo_effect(item, legal, e),
+            Effect::LaneLpU(e) => self.lpu_effect(item, legal, e),
+            Effect::LaneLpQ(e) => self.lpq_effect(item, legal, e),
+            Effect::LaneLpV(e) => self.lpv_effect(item, legal, e),
+            Effect::LaneLpCl(e) => self.lpcl_effect(item, legal, e),
+            Effect::LaneLpNs(e) => self.lpns_effect(item, legal, e),
+            Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
+            Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
+            Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
+            Effect::LaneLpC(e) => self.lpc_effect(item, legal, e),
+            Effect::LaneLpD(e) => self.lpd_effect(item, legal, e),
+            Effect::LaneLpJ(e) => self.lpj_effect(item, e),
+            Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
+            Effect::LaneLpG(e) => self.lpg_effect(item, e),
+            Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -32459,13 +33614,7 @@ impl Game {
             }
             Effect::MillThenMayPayTakeOne { n, mana, life } => {
                 let p = item.controller;
-                let mut cards = Vec::new();
-                for _ in 0..n {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Graveyard);
-                        cards.push(c);
-                    }
-                }
+                let mut cards = self.mill(p, n as usize);
                 cards.retain(|&c| self.obj(c).zone == Zone::Graveyard);
                 if !cards.is_empty() {
                     let cost = ManaCost {
@@ -34184,6 +35333,28 @@ impl Game {
                 .any(|id| id != source && self.has_subtype(id, sub)),
             Some(Condition::ControlCreatureWithCounter) => self.controls_creature_with_counter(controller),
             Some(Condition::CastIt) => self.obj(source).was_cast,
+            Some(Condition::LpBDoorUnlocked(k)) => self.door_applies(source, *k), // lane B
+            Some(Condition::LpXMeldReady {
+                partner,
+                partner_land,
+                graveyard_lands,
+            }) => self.lpx_meld_ready(controller, source, partner, *partner_land, *graveyard_lands), // lane X
+            // Lane A (game/lp_a.rs)
+            Some(Condition::LpALifeGainedThisTurnAtLeast(n)) => self.life_gained_this_turn[controller] >= *n,
+            Some(Condition::LpAActiveOpponentControlsMoreCreatures) => {
+                self.active != controller
+                    && self.creatures(self.active).count() > self.creatures(controller).count()
+            }
+            Some(Condition::LpAActiveOpponentControlsMoreLands) => {
+                let lands = |q| self.permanents(q).filter(|&x| self.types_of(x).land).count();
+                self.active != controller && lands(self.active) > lands(controller)
+            }
+            Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
+                self.lpa_most_lands_with_one_name(controller) >= *n as usize
+            }
+            Some(Condition::LpJControlCreaturesAtLeast(n)) => {
+                self.creatures(controller).count() >= *n as usize
+            } // lane J
             Some(Condition::CastFromHand) => self.obj(source).was_cast && self.obj(source).from_hand,
             Some(Condition::CastPowerBetween(..)) => true, // checked as it triggered
             Some(Condition::ControlLandsAtLeast(n)) => {
@@ -34333,8 +35504,13 @@ impl Game {
     fn endure_token(&mut self, p: PlayerId, n: u8, spirit: usize) {
         self.create_token(p, spirit);
         for id in self.last_created.clone() {
-            self.obj_mut(id).counters += n as i32;
-            self.counters_placed(p, n as i32);
+            // It enters with them (CR 122.6): the counter replacements apply (game/lp_hs.rs).
+            let n = self.enter_plus_counters(id, n as i32);
+            if n <= 0 {
+                continue;
+            }
+            self.obj_mut(id).counters += n;
+            self.counters_placed(p, n);
             self.counter_put_on(id);
         }
     }
@@ -34455,7 +35631,8 @@ impl Game {
             .filter(|&x| self.def_of(x).doubles_tokens && !self.lost_abilities(x))
             .count();
         let eot = usize::from(self.turn > 0 && self.tokens_doubled_turn[p] == self.turn);
-        self.doubling(p) << (n + eot).min(10)
+        (self.doubling(p) << (n + eot).min(10)) * self.lpq_primal_vigor_doubling()
+        // Primal Vigor (game/lp_q.rs)
     }
 
     /// Puts a card on top of its owner's library.
@@ -34483,7 +35660,7 @@ impl Game {
         }
         if placed.len() >= 5 {
             let opp = opponent(p);
-            let protected = self.permanents(opp).any(|c| self.def_of(c).cant_lose);
+            let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
             if !protected && !self.players[opp].lost {
                 self.players[opp].lost = true;
                 self.events.push(Event::Lost { player: opp });
@@ -34550,7 +35727,7 @@ impl Game {
             .permanents(self.obj(id).controller)
             .filter(|&x| self.def_of(x).doubles_plus_counters_on_your_creatures && !self.lost_abilities(x))
             .count();
-        1 << n.min(10)
+        (1 << n.min(10)) * self.lpq_primal_vigor_doubling() // Primal Vigor (game/lp_q.rs)
     }
 
     fn doubling(&self, p: PlayerId) -> i32 {
@@ -34639,6 +35816,7 @@ impl Game {
     fn has_infect(&self, id: ObjId) -> bool {
         let (zcc, turn) = (self.obj(id).zcc, self.turn);
         (self.def_of(id).infect && !self.lost_abilities(id))
+            || self.lpq_enchanted_infect(id) // Corrupted Conscience (game/lp_q.rs)
             || self
                 .infect_until_eot
                 .iter()
@@ -34735,6 +35913,11 @@ impl Game {
                                 let zone = self.obj(s).zone;
                                 !self.colors_of(s).iter().any(|&c| c) && (zone == Zone::Stack || s != d)
                             }
+                            // Cloud, Midgar Mercenary (lane F, game/lp_f.rs)
+                            TriggerDoubler::LpFSelfOrItsEquipmentWhileEquipped => {
+                                self.lpf_equipped(d)
+                                    && (s == d || self.obj(s).attached_to.is_some_and(|(a, _)| a == d))
+                            }
                         }
                 })
                 .count();
@@ -34816,6 +35999,9 @@ impl Game {
 
     /// State-based actions run before any player would receive priority (CR 117.5, 704.3).
     fn give_priority(&mut self, p: PlayerId) {
+        if self.lpjn_ask_before_priority(p) {
+            return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
@@ -34883,6 +36069,10 @@ impl Game {
                     return;
                 }
             }
+        }
+        // Miracle (game/lp_ns.rs): the reveal, before the triggers go on the stack.
+        if !self.is_over() && self.lpns_ask_miracle_reveal(p) {
+            return;
         }
         if self.is_over() || !self.put_triggers_on_stack(p) {
             return;
@@ -34990,7 +36180,13 @@ impl Game {
                 Step::BeginCombat
             }
             Step::Main2 => self.extra_main_resume.take().unwrap_or(Step::End),
-            Step::End => Step::Cleanup,
+            Step::End => {
+                if self.lpb_take_extra_end_step() {
+                    Step::End // Y'shtola Rhul (lane B): an additional end step
+                } else {
+                    Step::Cleanup
+                }
+            }
             Step::Cleanup if self.cleanup_again => {
                 self.cleanup_again = false;
                 Step::Cleanup // CR 514.3a: another cleanup step
@@ -35046,6 +36242,7 @@ impl Game {
         self.turn += 1;
         // CR 500.7: an extra turn is inserted; afterward the normal order resumes with the player
         // who would have been next (an opponent's gifted turn doesn't replace their own).
+        self.lpo_skip_extra_turns(); // Trouble in Pairs (game/lp_o.rs)
         self.in_extra_turn = !self.extra_turns.is_empty();
         self.active = match self.extra_turns.pop() {
             Some(q) => {
@@ -35058,6 +36255,8 @@ impl Game {
         let active = self.active;
         self.until_your_next_turn.retain(|e| e.3 != active);
         self.s13_turn_began(active);
+        self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
+        self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
             active: self.active,
@@ -35068,6 +36267,7 @@ impl Game {
     fn enter(&mut self, step: Step) {
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
+        let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
         let omnath: Vec<bool> = (0..2)
             .map(|q| {
                 self.permanents(q)
@@ -35108,6 +36308,7 @@ impl Game {
                 pl.pool.clear();
             }
         }
+        self.lpd_birgi_restore(birgi);
         let a = self.active;
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),
@@ -35166,7 +36367,10 @@ impl Game {
                         // "It doesn't untap during its controller's next untap step."
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                         self.obj_mut(id).stun -= 1; // CR 122.1d: a stun counter is removed instead
-                    } else if !self.def_of(id).doesnt_untap && !self.enchanted_doesnt_untap(id) {
+                    } else if !self.def_of(id).doesnt_untap
+                        && !self.enchanted_doesnt_untap(id)
+                        && !self.lpc_nonbasic_land_stays_tapped(id)
+                    {
                         let was_tapped = self.obj(id).tapped;
                         self.obj_mut(id).tapped = false;
                         if was_tapped {
@@ -35431,7 +36635,9 @@ impl Game {
                 }
                 self.delayed_end_step_exiled_due(a); // Dragonhawk (game/zones.rs)
                 self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
-                                                // CR 513.1: "at the beginning of the end step" triggers.
+                self.lph_end_step_counters(); // Protean Hydra (game/lp_h.rs)
+                self.lpr_end_step_returns(); // Grave Betrayal (game/lp_r.rs)
+                                             // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
                     a,
@@ -35450,7 +36656,9 @@ impl Game {
                 self.give_priority(a);
             }
             Step::Upkeep => {
-                // Nahiri's Resolve: "Return those cards ... at the beginning of your next upkeep."
+                self.lpf_upkeep(); // Firion's token copies (game/lp_f.rs)
+                self.lpa_upkeep(a); // Arden Angel (game/lp_a.rs)
+                                    // Nahiri's Resolve: "Return those cards ... at the beginning of your next upkeep."
                 let back: Vec<ObjId> = self
                     .exile
                     .iter()
@@ -35921,6 +37129,8 @@ impl Game {
             self.fire_deals_damage_amount(source, amount);
         }
         self.equipped_hit_creatures(events_before);
+        // The Aetherspark (game/lp_cl.rs).
+        self.lpcl_combat_damage(events_before);
         // "Whenever a creature you control deals combat damage during your turn": once per creature
         // per step, with the total it dealt (CR 510.3a).
         let active = self.active;
@@ -35962,6 +37172,7 @@ impl Game {
                 );
             }
         }
+        self.lpq_plus_counter_hits(&hit_player); // Bred for the Hunt (game/lp_q.rs)
         let mut hitters: Vec<PlayerId> = hit_player.iter().map(|&(a, _)| self.obj(a).controller).collect();
         hitters.sort_unstable();
         hitters.dedup();
@@ -36019,6 +37230,14 @@ impl Game {
                 t.amount = amount; // "that many" (Necropolis Regent)
             }
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayer, None);
+            if self.lph_is_modified(a) {
+                // Kodama of the West Tree (game/lp_h.rs)
+                self.fire(
+                    controller,
+                    When::LpHModifiedYourCreatureDealsCombatDamageToPlayer,
+                    None,
+                );
+            }
             if self.is_token(a) {
                 self.fire(controller, When::YourCreatureTokenDealsCombatDamageToPlayer, None);
             }
@@ -36032,6 +37251,8 @@ impl Game {
             // The Ring's "whenever your Ring-bearer deals combat damage to a player" (d4's).
             self.ring_bearer_dealt_combat_damage(a);
             self.subtypes_creature_dealt_combat_damage_to_player(a);
+            self.lpp_combat_damage_to_player(a, amount); // Captain N'ghathrod (lane P)
+            self.lpv_combat_damage_to_player(a); // Stensia Masquerade (lane V)
         }
         for p in 0..2 {
             let tramplers: i32 = hit_player
@@ -36059,6 +37280,7 @@ impl Game {
                 t.amount = amount;
             }
         }
+        self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
@@ -36273,7 +37495,11 @@ impl Game {
             .permanents(c)
             .filter(|&x| self.def_of(x).triples_your_damage && !self.lost_abilities(x))
             .count() as u32;
-        neriv * violence * 3i32.pow(fiery.min(10)) * self.opponent_damage_doubling(source, target)
+        neriv
+            * violence
+            * 3i32.pow(fiery.min(10))
+            * self.opponent_damage_doubling(source, target)
+            * self.lpo_duo_doubling(target) // Fiendish Duo (game/lp_o.rs)
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
@@ -36296,7 +37522,7 @@ impl Game {
         // "Is dealt to [a creature] instead" (Pariah, Saving Grace; game/lp_e.rs): first, so
         // prevention and the rest apply to the new recipient.
         let target = if amount > 0 {
-            self.lp_e_redirect(target)
+            self.lpo_redirect(self.lp_e_redirect(target)) // lane O: Gideon's Sacrifice
         } else {
             target
         };
@@ -36318,7 +37544,7 @@ impl Game {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
             {
-                return; // The One Ring, Morningtide's Light
+                return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }
             let turn = self.turn;
             let shield = self
@@ -36330,37 +37556,49 @@ impl Game {
                 for _ in 0..amount {
                     self.create_token(q, def);
                 }
-                return;
+                return self.lpns_damage_prevented(target, amount); // Inkshield
             }
         }
         if !unpreventable {
             if self.in_combat_damage && self.combat_damage_prevented_turn == Some(self.turn) {
-                return; // Spore Frog
+                return self.lpns_damage_prevented(target, amount); // Spore Frog, Fog
             }
             if self.in_combat_damage
                 && self
                     .combat_damage_by_prevented
                     .contains(&(source, self.obj(source).zcc))
             {
-                return; // Maze of Ith
+                return self.lpns_damage_prevented(target, amount); // Maze of Ith
             }
             if self.lps_prevents_damage(source, target) {
-                return; // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
+                // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
+                return self.lpns_damage_prevented(target, amount);
+            }
+            if amount > 0 && self.lpo_prevents(source, target, amount) {
+                // Take the Bait, Comeuppance (game/lp_o.rs)
+                return self.lpns_damage_prevented(target, amount);
             }
             if let Some((turn, sub)) = self.combat_damage_prevented_except {
                 if self.in_combat_damage && turn == self.turn && !self.has_subtype(source, sub) {
-                    return; // Arachnogenesis: only Spiders deal combat damage
+                    // Arachnogenesis: only Spiders deal combat damage
+                    return self.lpns_damage_prevented(target, amount);
                 }
             }
             if let Target::Player(p) = target {
                 if self.damage_to_player_prevented_turn[p] == Some(self.turn) {
-                    return; // Riot Control
+                    // Riot Control, Selfless Squire
+                    return self.lpns_damage_prevented(target, amount);
+                }
+                if amount > 0 && self.lpg_damage_to_you_prevented(p) {
+                    // Glacial Chasm (game/lp_g.rs)
+                    return self.lpns_damage_prevented(target, amount);
                 }
             }
         }
         if let (false, Target::Player(q)) = (unpreventable, target) {
             if self.protects_from_chosen_type(q, source) {
-                return; // Serra's Emissary: damage to you from that card type is prevented
+                // Serra's Emissary: damage to you from that card type is prevented
+                return self.lpns_damage_prevented(target, amount);
             }
         }
         if let (false, Target::Object(id)) = (unpreventable, target) {
@@ -36370,6 +37608,12 @@ impl Game {
             let zcc = self.obj(id).zcc;
             if self.in_combat_damage && self.combat_damage_prevented.contains(&(id, zcc)) {
                 return;
+            }
+            if amount > 0 && self.lph_protean_prevents(id, amount) {
+                return; // Protean Hydra (game/lp_h.rs)
+            }
+            if amount > 0 && self.lpq_damage_replaced(id, amount) {
+                return; // Phyrexian Hydra, Sekki (game/lp_q.rs)
             }
             // Vigor: damage to another creature you control becomes +1/+1 counters.
             let controller = self.obj(id).controller;
@@ -36415,11 +37659,15 @@ impl Game {
         } else {
             self.prevent_damage_replacements(target, amount)
         };
+        if before_prevention > amount.max(0) {
+            // Gisela's half (CR 615.7): only the prevented part (game/lp_ns.rs).
+            self.lpns_damage_prevented(target, before_prevention - amount.max(0));
+        }
         if amount <= 0 && before_prevention > 0 {
             return; // all of it prevented (Gisela, Eiganjo Castle)
         }
         if self.t8_damage_becomes_mill(target, amount, unpreventable) {
-            return; // Angel of Suffering
+            return self.lpns_damage_prevented(target, amount); // Angel of Suffering
         }
         if let Target::Player(p) = target {
             let turn = self.turn;
@@ -36438,7 +37686,7 @@ impl Game {
                         ..Game::casting(card, p)
                     });
                 }
-                return;
+                return self.lpns_damage_prevented(target, amount);
             }
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {
@@ -36520,6 +37768,9 @@ impl Game {
                         (turn, if t == turn { total } else { 0 } + amount);
                 }
                 self.lose_life(p, amount);
+                if amount > 0 {
+                    self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
+                }
                 let controller = self.obj(source).controller;
                 if amount >= 5 {
                     self.fire(controller, When::YourSourceDealsFiveOrMoreToPlayer, None);
@@ -36636,6 +37887,10 @@ impl Game {
                     }
                 }
             }
+            // Lane R: wither (Midnight Banshee), -1/-1 counters on a creature (game/lp_r.rs).
+            Target::Object(id) if self.types_of(id).creature && self.lpr_wither(source) => {
+                self.lpr_wither_damage(source, id, amount, k.has(Keywords::DEATHTOUCH));
+            }
             Target::Object(id) if self.types_of(id).battle && !self.types_of(id).creature => {
                 // CR 120.3: damage to a battle removes that many defense counters; removing the
                 // last one defeats it (a Siege's "When it's defeated").
@@ -36676,6 +37931,9 @@ impl Game {
             self.fire_deals_damage_amount(source, amount);
         }
         if let Target::Object(id) = target {
+            if amount > 0 {
+                self.lpq_damage_dealt(source, id); // Predator Ooze (game/lp_q.rs)
+            }
             // Briarbridge Patrol, outside combat (combat damage is batched in `combat_damage`).
             if amount > 0
                 && !self.in_combat_damage
@@ -36700,7 +37958,12 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
-        // Shield Broker: control while it has a shield counter.
+        if !self.lpx.library_follow.is_empty() {
+            self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
+        }
+        self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
+        self.lpq_state_triggers(); // Darksteel Reactor (game/lp_q.rs)
+                                   // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {
             let mut keep = Vec::new();
             for e in std::mem::take(&mut self.control_while_shielded) {
@@ -36900,7 +38163,7 @@ impl Game {
             for p in 0..2 {
                 let pl = &self.players[p];
                 // "You can't lose the game" (Herald of Eternal Dawn).
-                let protected = self.permanents(p).any(|c| self.def_of(c).cant_lose);
+                let protected = self.permanents(p).any(|c| self.cant_lose_from(c));
                 // CR 704.6c: 21 combat damage from one commander. `commander_damage` is the total from
                 // the opponent's commanders: the same thing when they have only one.
                 let one_commander = self.partners[opponent(p)].is_none();

@@ -749,6 +749,191 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [true, false, false, false, false];
             t
         },
+        {
+            // 156, lane H: Hydra Broodmaster's "X/X green Hydra creature token" (0/0, its P/T set
+            // from X).
+            let mut t = token("Hydra", "Hydra", 0, 0, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
+        {
+            // 157, lane H: Polukranos, Engine of Ruin's "3/3 green and white Phyrexian Hydra
+            // creature token with reach".
+            let mut t = token("Phyrexian Hydra", "Phyrexian Hydra", 3, 3, Keywords::REACH);
+            t.colors = [true, false, false, false, true];
+            t
+        },
+        {
+            // 158, lane H: Polukranos, Engine of Ruin's "3/3 green and white Phyrexian Hydra
+            // creature token with lifelink".
+            let mut t = token("Phyrexian Hydra", "Phyrexian Hydra", 3, 3, Keywords::LIFELINK);
+            t.colors = [true, false, false, false, true];
+            t
+        },
+        {
+            // 159, lane B: Circle of Power's "0/1 black Wizard creature token with 'Whenever you
+            // cast a noncreature spell, this token deals 1 damage to each opponent.'"
+            let mut t = black(token("Wizard", "Wizard", 0, 1, Keywords::NONE));
+            let ping = damage(1, Recipient::EachOpponent);
+            on(&mut t, When::YouCastNoncreature, vec![], vec![ping]);
+            t
+        },
+        {
+            // 160, lane B: incubate's Incubator, an artifact with "{2}: Transform this token." Its
+            // back face is a 0/0 Phyrexian artifact creature (CR 701.53).
+            let mut d = artifact_token("Incubator");
+            activated(&mut d, "{2}", false, vec![], vec![Effect::TransformSelf]);
+            let mut back = token("Phyrexian Token", "Phyrexian", 0, 0, Keywords::NONE);
+            back.types.artifact = true;
+            d.back = Some(Box::new(back));
+            d
+        },
+        // 161, lane B: Kher Keep's "0/1 red Kobold creature token named Kobolds of Kher Keep".
+        red(token("Kobolds of Kher Keep", "Kobold", 0, 1, Keywords::NONE)),
+        {
+            // 162, lane B: Farmer Cotton's "1/1 white Halfling creature token".
+            let mut t = token("Halfling", "Halfling", 1, 1, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t
+        },
+        {
+            // 163, lane B: Wildfire Awakener's "1/1 red Elemental creature token with 'Whenever this
+            // token becomes tapped, it deals 1 damage to target player.'"
+            let mut t = red(token("Elemental", "Elemental", 1, 1, Keywords::NONE));
+            on(
+                &mut t,
+                When::BecomesTapped,
+                vec![Filter::PLAYER],
+                vec![damage(1, Recipient::Target(0))],
+            );
+            t
+        },
+        {
+            // 164, lane W: Szat's Will's "0/1 black Thrull creature token".
+            black(token("Thrull", "Thrull", 0, 1, Keywords::NONE))
+        },
+        {
+            // 165, lane W: Defend the Rider's "1/1 colorless Pilot creature token with "This token
+            // saddles Mounts and crews Vehicles as though its power were 2 greater."".
+            let mut t = token("Pilot", "Pilot", 1, 1, Keywords::NONE);
+            t.zones.crews_as_power_plus = 2;
+            t
+        },
+        {
+            // 166, lane J: Assemble the Legion's "1/1 red and white Soldier creature token with
+            // haste".
+            let mut t = token("Soldier", "Soldier", 1, 1, Keywords::HASTE);
+            t.colors = [true, false, false, true, false];
+            t
+        },
+        {
+            // 167, lane J: Anim Pakal's "1/1 colorless Gnome artifact creature token".
+            let mut t = token("Gnome", "Gnome", 1, 1, Keywords::NONE);
+            t.types.artifact = true;
+            t
+        },
+        {
+            // 168, lane R: Gild's Gold, "an artifact with \"Sacrifice this token: Add one mana of
+            // any color.\"" (CR 111.10s): a Treasure's mana ability without the {T}.
+            let mut t = treasure();
+            t.name = "Gold".to_string();
+            t.subtypes = vec!["Gold".to_string()];
+            t.mana_ext.sac_mana_no_tap = true;
+            t
+        },
+        {
+            // 169, lane G: Titania, Protector of Argoth's "5/3 green Elemental creature token".
+            let mut t = token("Elemental", "Elemental", 5, 3, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
+        // 170, lane N: Zellix, Sanity Flayer's "1/1 black Horror creature token".
+        black(token("Horror", "Horror", 1, 1, Keywords::NONE)),
+        // 171, lane N: Screeching Scorchbeast's "2/2 black Zombie Mutant creature tokens".
+        black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
+        // 172, lane F: For Mirrodin!'s "2/2 red Rebel creature token" (Hexplate Wallbreaker).
+        red(token("Rebel", "Rebel", 2, 2, Keywords::NONE)),
+        {
+            // 173, lane A: Griffin Aerie's "2/2 white Griffin creature token with flying".
+            let mut t = token("Griffin", "Griffin", 2, 2, Keywords::FLYING);
+            t.colors = [true, false, false, false, false];
+            t
+        },
+        {
+            // 174, lane A: The Book of Exalted Deeds' "3/3 white Angel creature token with flying".
+            let mut t = token("Angel", "Angel", 3, 3, Keywords::FLYING);
+            t.colors = [true, false, false, false, false];
+            t
+        },
+        {
+            // 175, lane A: Valkyrie Harbinger's "4/4 white Angel creature token with flying and
+            // vigilance".
+            let mut t = token("Angel", "Angel", 4, 4, Keywords::FLYING.with(Keywords::VIGILANCE));
+            t.colors = [true, false, false, false, false];
+            t
+        },
+        {
+            // 176, lane O: Ancient Stone Idol's "6/12 colorless Construct artifact creature token
+            // with trample".
+            let mut t = token("Construct", "Construct", 6, 12, Keywords::TRAMPLE);
+            t.types.artifact = true;
+            t
+        },
+        {
+            // 177, lane O: Kazuul, Tyrant of the Cliffs' "3/3 red Ogre creature token".
+            let mut t = token("Ogre", "Ogre", 3, 3, Keywords::NONE);
+            t.colors = [false, false, false, true, false];
+            t
+        },
+        {
+            // 178, lane O: Rite of the Raging Storm's "5/1 red Elemental creature token named
+            // Lightning Rager. It has trample, haste, and "At the beginning of the end step,
+            // sacrifice this token.""
+            let mut t = token(
+                "Lightning Rager",
+                "Elemental",
+                5,
+                1,
+                Keywords::TRAMPLE.with(Keywords::HASTE),
+            );
+            t.colors = [false, false, false, true, false];
+            on(
+                &mut t,
+                When::EndStep {
+                    your_turn_only: false,
+                },
+                vec![],
+                vec![Effect::SacrificeSource],
+            );
+            t
+        },
+        {
+            // 179, lane Q: Ajani Goldmane's "white Avatar creature token. It has \"This token's
+            // power and toughness are each equal to your life total.\"" (a 0/0 with the CDA).
+            let mut t = token("Avatar", "Avatar", 0, 0, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t.lp_q.pt_controller_life = true;
+            t
+        },
+        // 180, lane Q: Sekki, Seasons' Guide's "1/1 colorless Spirit creature tokens".
+        token("Spirit", "Spirit", 1, 1, Keywords::NONE),
+        // 181, lane V:
+        // Bloodline Keeper's "2/2 black Vampire creature token with flying".
+        black(token("Vampire", "Vampire", 2, 2, Keywords::FLYING)),
+        // 182, lane V: Edgar Markov's "1/1 black Vampire creature token".
+        black(token("Vampire", "Vampire", 1, 1, Keywords::NONE)),
+        {
+            // 183, lane JN: Jinnie Fay, Jetmir's Second's "2/2 green Cat creature tokens with haste".
+            let mut t = token("Cat", "Cat", 2, 2, Keywords::HASTE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
+        {
+            // 184, lane JN: Jinnie Fay's "3/1 green Dog creature tokens with vigilance".
+            let mut t = token("Dog", "Dog", 3, 1, Keywords::VIGILANCE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
     ]
 }
 
@@ -1069,6 +1254,66 @@ pub struct Tokens {
     pub cleric_enchantment: usize,
     /// 155, lane S: Felidar Retreat's 2/2 white Cat Beast.
     pub cat_beast: usize,
+    /// 156, lane H: Hydra Broodmaster's X/X green Hydra (printed 0/0).
+    pub hydra_x: usize,
+    /// 157, lane H: Polukranos, Engine of Ruin's 3/3 green and white Phyrexian Hydra with reach.
+    pub phyrexian_hydra_reach: usize,
+    /// 158, lane H: Polukranos, Engine of Ruin's 3/3 green and white Phyrexian Hydra with lifelink.
+    pub phyrexian_hydra_lifelink: usize,
+    /// 159, lane B: the 0/1 black Wizard that pings each opponent when you cast a noncreature spell
+    /// (Circle of Power, Cornered by Black Mages, Transpose).
+    pub wizard_ping: usize,
+    /// 160, lane B: incubate's Incubator artifact (transforms into a 0/0 Phyrexian artifact creature).
+    pub incubator: usize,
+    /// 161, lane B: Kher Keep's 0/1 red Kobold named Kobolds of Kher Keep.
+    pub kobold: usize,
+    /// 162, lane B: Farmer Cotton's 1/1 white Halfling.
+    pub halfling: usize,
+    /// 163, lane B: Wildfire Awakener's 1/1 red Elemental that pings a player when it becomes tapped.
+    pub elemental_tapped_ping: usize,
+    /// 164, lane W: Szat's Will's 0/1 black Thrull.
+    pub thrull: usize,
+    /// 165, lane W: Defend the Rider's 1/1 colorless Pilot (crews as though its power were 2 greater).
+    pub pilot: usize,
+    /// 166, lane J: Assemble the Legion's 1/1 red and white Soldier with haste.
+    pub soldier_rw_haste: usize,
+    /// 167, lane J: Anim Pakal's 1/1 colorless Gnome artifact creature.
+    pub gnome: usize,
+    /// 168, lane R: Gild's Gold (an artifact: "Sacrifice this token: Add one mana of any color.").
+    pub gold: usize,
+    /// 169, lane G: Titania, Protector of Argoth's 5/3 green Elemental.
+    pub elemental_5_3_green: usize,
+    /// 170, lane N: Zellix, Sanity Flayer's 1/1 black Horror.
+    pub horror_black: usize,
+    /// 171, lane N: Screeching Scorchbeast's 2/2 black Zombie Mutant.
+    pub zombie_mutant: usize,
+    /// 172, lane F: For Mirrodin!'s 2/2 red Rebel (Hexplate Wallbreaker).
+    pub rebel: usize,
+    /// 173, lane A: Griffin Aerie's 2/2 white Griffin with flying.
+    pub griffin_flying: usize,
+    /// 174, lane A: The Book of Exalted Deeds' 3/3 white Angel with flying.
+    pub angel_3: usize,
+    /// 175, lane A: Valkyrie Harbinger's 4/4 white Angel with flying and vigilance.
+    pub angel_4_vigilance: usize,
+    /// 176, lane O: Ancient Stone Idol's 6/12 colorless Construct artifact with trample.
+    pub construct_6_12: usize,
+    /// 177, lane O: Kazuul's 3/3 red Ogre.
+    pub ogre_3: usize,
+    /// 178, lane O: Rite of the Raging Storm's Lightning Rager (5/1 red Elemental, trample, haste,
+    /// sacrificed at the beginning of the end step).
+    pub lightning_rager: usize,
+    /// 179, lane Q: Ajani Goldmane's white Avatar, power and toughness equal to your life total.
+    pub avatar_life: usize,
+    /// 180, lane Q: Sekki, Seasons' Guide's 1/1 colorless Spirit.
+    pub spirit_colorless: usize,
+    /// 181, lane V: Bloodline Keeper's 2/2 black Vampire with flying.
+    pub vampire_flying_black: usize,
+    /// 182, lane V: Edgar Markov's 1/1 black Vampire.
+    pub vampire_black: usize,
+    /// 183, lane JN: Jinnie Fay, Jetmir's Second's 2/2 green Cat with haste.
+    pub cat_green_haste: usize,
+    /// 184, lane JN: Jinnie Fay, Jetmir's Second's 3/1 green Dog with vigilance.
+    pub dog_green_vigilance: usize,
 }
 
 impl Tokens {
@@ -1230,6 +1475,35 @@ impl Tokens {
             phyrexian_mite: base + 153,
             cleric_enchantment: base + 154,
             cat_beast: base + 155,
+            hydra_x: base + 156,
+            phyrexian_hydra_reach: base + 157,
+            phyrexian_hydra_lifelink: base + 158,
+            wizard_ping: base + 159,
+            incubator: base + 160,
+            kobold: base + 161,
+            halfling: base + 162,
+            elemental_tapped_ping: base + 163,
+            thrull: base + 164,
+            pilot: base + 165,
+            soldier_rw_haste: base + 166,
+            gnome: base + 167,
+            gold: base + 168,
+            elemental_5_3_green: base + 169,
+            horror_black: base + 170,
+            zombie_mutant: base + 171,
+            rebel: base + 172,
+            griffin_flying: base + 173,
+            angel_3: base + 174,
+            angel_4_vigilance: base + 175,
+            construct_6_12: base + 176,
+            ogre_3: base + 177,
+            lightning_rager: base + 178,
+            avatar_life: base + 179,
+            spirit_colorless: base + 180,
+            vampire_flying_black: base + 181,
+            vampire_black: base + 182,
+            cat_green_haste: base + 183,
+            dog_green_vigilance: base + 184,
         }
     }
 }
@@ -1652,6 +1926,30 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_t::script(name))
         .or_else(|| pg_lp_e::script(name))
         .or_else(|| pg_lp_k::script(name))
+        .or_else(|| pg_lp_h::script(name))
+        .or_else(|| pg_lp_b::script(name))
+        .or_else(|| pg_lp_w::script(name))
+        .or_else(|| pg_lp_c::script(name))
+        .or_else(|| pg_lp_d::script(name))
+        .or_else(|| pg_lp_j::script(name))
+        .or_else(|| pg_lp_r::script(name))
+        .or_else(|| pg_lp_g::script(name))
+        .or_else(|| pg_lp_p::script(name))
+        .or_else(|| pg_lp_n::script(name))
+        .or_else(|| pg_lp_f::script(name))
+        .or_else(|| pg_lp_x::script(name))
+        .or_else(|| pg_lp_a::script(name))
+        .or_else(|| pg_lp_o::script(name))
+        .or_else(|| pg_lp_u::script(name))
+        .or_else(|| pg_lp_q::script(name))
+        .or_else(|| pg_lp_v::script(name))
+        .or_else(|| pg_lp_life::script(name))
+        .or_else(|| pg_lp_mill::script(name))
+        .or_else(|| pg_lp_tax::script(name))
+        .or_else(|| pg_lp_dk::script(name))
+        .or_else(|| pg_lp_cl::script(name))
+        .or_else(|| pg_lp_jn::script(name))
+        .or_else(|| pg_lp_ns::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1705,6 +2003,79 @@ pub use pg_lp_e::PG_LP_E_SCRIPTED;
 // Lane K (Mac): Kynaios and Tiro, Bribery and Selvala's Stampede.
 mod pg_lp_k;
 pub use pg_lp_k::PG_LP_K_SCRIPTED;
+// Lane H (Mac): Polukranos, Hail Hydra (NL 130).
+mod pg_lp_h;
+pub use pg_lp_h::PG_LP_H_SCRIPTED;
+// Lane B (Mac): Sythis (NL 2293), Y'shtola (NL 1367), Baylen (NL 427).
+mod pg_lp_b;
+pub use pg_lp_b::PG_LP_B_SCRIPTED;
+// Lane W (Mac): Witherbloom, the Balancer (NL 608), RuricMo's creatures-are-friends-and-food deck.
+mod pg_lp_w;
+pub use pg_lp_w::PG_LP_W_SCRIPTED;
+// Lane C (Mac): Dakkon Blackblade (NL 475).
+mod pg_lp_c;
+pub use pg_lp_c::PG_LP_C_SCRIPTED;
+// Lane D (Mac): Faerie Tribal (NL 103) and Prosper (NL 2346).
+mod pg_lp_d;
+pub use pg_lp_d::PG_LP_D_SCRIPTED;
+// Lane J (Mac): Jetmir, Nexus of Revels (NL 225).
+mod pg_lp_j;
+pub use pg_lp_j::PG_LP_J_SCRIPTED;
+// Lane R (Mac): K'rrik, Son of Yawgmoth (NL 99).
+mod pg_lp_r;
+pub use pg_lp_r::PG_LP_R_SCRIPTED;
+// Lane G (Mac): The Gitrog Monster (NL 305).
+mod pg_lp_g;
+pub use pg_lp_g::PG_LP_G_SCRIPTED;
+// Lane P (Mac): Phenax mill (NL 65), half of it.
+mod pg_lp_p;
+pub use pg_lp_p::PG_LP_P_SCRIPTED;
+// Lane N (Mac): Phenax mill (NL 65), lane N's half.
+mod pg_lp_n;
+pub use pg_lp_n::PG_LP_N_SCRIPTED;
+// Lane F (Mac): Cloud Strife (NL 398), equipment voltron.
+mod pg_lp_f;
+pub use pg_lp_f::PG_LP_F_SCRIPTED;
+// Lane X (Mac): meld (Gisela and Bruna, Titania and Argoth), for Sythis (NL 2293) and Gitrog (NL 305).
+mod pg_lp_x;
+pub use pg_lp_x::PG_LP_X_SCRIPTED;
+// Lane A (Mac): Adam's Angels (NL 101, Giada, Font of Hope).
+mod pg_lp_a;
+pub use pg_lp_a::PG_LP_A_SCRIPTED;
+// Lane O (Mac): RuricMo's goad deck (NL 1602, Nelly Borca, Impulsive Accuser).
+mod pg_lp_o;
+pub use pg_lp_o::PG_LP_O_SCRIPTED;
+// Lane U (Mac): The Ur-Dragon (NL 100), Adam's Dragons.
+mod pg_lp_u;
+pub use pg_lp_u::PG_LP_U_SCRIPTED;
+// Lane Q (Mac): Counter Proliferation (Atraxa, NL 102).
+mod pg_lp_q;
+pub use pg_lp_q::PG_LP_Q_SCRIPTED;
+// Lane V (Mac): Edgar Markov's Vampires (NL 96).
+mod pg_lp_v;
+pub use pg_lp_v::PG_LP_V_SCRIPTED;
+// Lane LIFE (Mac): "whenever you pay life" (K'rrik, Son of Yawgmoth, NL 99).
+mod pg_lp_life;
+pub use pg_lp_life::PG_LP_LIFE_SCRIPTED;
+// Lane MILL (Mac): Bruvac the Grandiloquent, the mill replacement every mill now goes through.
+mod pg_lp_mill;
+pub use pg_lp_mill::PG_LP_MILL_SCRIPTED;
+// Lane TAX (Mac): attack and block taxes (Norn's Annex for NL 103, Archangel of Tithes for NL 101).
+mod pg_lp_tax;
+pub use pg_lp_tax::PG_LP_TAX_SCRIPTED;
+// Lane DK (Mac, engine-wide): disturb (Katilda) and granted foretell (Dream Devourer).
+mod pg_lp_dk;
+pub use pg_lp_dk::PG_LP_DK_SCRIPTED;
+// Lane CL (Mac): Cloud Strife's parked cards (ninjutsu, must-block, The Aetherspark).
+mod pg_lp_cl;
+pub use pg_lp_cl::PG_LP_CL_SCRIPTED;
+// Lane JN (Mac): Jinnie Fay, Jetmir's Second (Baylen NL 427, Jetmir NL 225) and New Blood
+// (Vampires NL 96).
+mod pg_lp_jn;
+pub use pg_lp_jn::PG_LP_JN_SCRIPTED;
+// Lane NS (Mac): parked cards needing an engine-wide mechanism (Selfless Squire, Feather, miracle).
+mod pg_lp_ns;
+pub use pg_lp_ns::PG_LP_NS_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5407,6 +5778,30 @@ mod one_script_per_card {
             ("pg_lp_t", PG_LP_T_SCRIPTED),
             ("pg_lp_e", PG_LP_E_SCRIPTED),
             ("pg_lp_k", PG_LP_K_SCRIPTED),
+            ("pg_lp_h", PG_LP_H_SCRIPTED),
+            ("pg_lp_b", PG_LP_B_SCRIPTED),
+            ("pg_lp_w", PG_LP_W_SCRIPTED),
+            ("pg_lp_c", PG_LP_C_SCRIPTED),
+            ("pg_lp_d", PG_LP_D_SCRIPTED),
+            ("pg_lp_j", PG_LP_J_SCRIPTED),
+            ("pg_lp_r", PG_LP_R_SCRIPTED),
+            ("pg_lp_g", PG_LP_G_SCRIPTED),
+            ("pg_lp_p", PG_LP_P_SCRIPTED),
+            ("pg_lp_n", PG_LP_N_SCRIPTED),
+            ("pg_lp_f", PG_LP_F_SCRIPTED),
+            ("pg_lp_x", PG_LP_X_SCRIPTED),
+            ("pg_lp_a", PG_LP_A_SCRIPTED),
+            ("pg_lp_o", PG_LP_O_SCRIPTED),
+            ("pg_lp_u", PG_LP_U_SCRIPTED),
+            ("pg_lp_q", PG_LP_Q_SCRIPTED),
+            ("pg_lp_v", PG_LP_V_SCRIPTED),
+            ("pg_lp_life", PG_LP_LIFE_SCRIPTED),
+            ("pg_lp_mill", PG_LP_MILL_SCRIPTED),
+            ("pg_lp_tax", PG_LP_TAX_SCRIPTED),
+            ("pg_lp_dk", PG_LP_DK_SCRIPTED),
+            ("pg_lp_cl", PG_LP_CL_SCRIPTED),
+            ("pg_lp_jn", PG_LP_JN_SCRIPTED),
+            ("pg_lp_ns", PG_LP_NS_SCRIPTED),
         ]
     }
 

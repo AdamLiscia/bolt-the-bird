@@ -12,15 +12,50 @@ pub mod mana;
 pub mod rng;
 pub mod rollout;
 
+pub use card::LpAExt;
+pub use card::LpBExt;
+pub use card::LpClExt;
+pub use card::LpDkExt;
+pub use card::LpFExt;
+pub use card::LpJnExt;
+pub use card::LpMillExt;
+pub use card::LpNsExt;
+pub use card::LpOExt;
+pub use card::LpPExt;
+pub use card::LpQExt;
+pub use card::LpRExt;
+pub use card::LpTaxExt;
+pub use card::LpUExt;
+pub use card::LpXExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
 pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
+pub use card::{LpVActivated, LpVExt};
 pub use card::{Suppression, TriggerDoubler};
+pub use effect::LpAEffect;
+pub use effect::LpBEffect;
+pub use effect::LpCEffect;
+pub use effect::LpClEffect;
+pub use effect::LpDEffect;
+pub use effect::LpFEffect;
+pub use effect::LpGEffect;
+pub use effect::LpHEffect;
+pub use effect::LpJEffect;
 pub use effect::LpKEffect;
+pub use effect::LpNEffect;
+pub use effect::LpNsEffect;
+pub use effect::LpOEffect;
+pub use effect::LpPEffect;
+pub use effect::LpQEffect;
+pub use effect::LpREffect;
 pub use effect::LpTEffect;
+pub use effect::LpUEffect;
+pub use effect::LpVEffect;
+pub use effect::LpWEffect;
+pub use effect::LpXEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,

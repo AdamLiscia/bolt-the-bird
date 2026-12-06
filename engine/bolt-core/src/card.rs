@@ -167,6 +167,10 @@ pub enum ExtraCost {
     DiscardCards(u8),
     /// Sacrifice a creature or enchantment (Vile Mutilator); cast with `Action::CastWith` naming it.
     SacrificeCreatureOrEnchantment,
+    /// "As an additional cost to cast this spell, tap an untapped [subtype] you control." (New
+    /// Blood: Vampire; lane JN, game/lp_jn.rs): cast with `Action::CastWith` naming it; it's tapped
+    /// as the cost is paid and can't also tap for the spell's mana.
+    TapUntappedSubtype(&'static str),
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -222,6 +226,12 @@ pub enum Reduction {
     /// "This spell costs {N} less to cast if an opponent controls a [color] permanent." (Oakhame
     /// Adversary: green (WUBRG 4), 2)
     IfOpponentControlsColor(u8, u8),
+    /// Lane W: "This spell costs {N} less to cast if an opponent controls no basic lands." (Hagra
+    /// Mauling: 1)
+    IfOpponentControlsNoBasicLand(u8),
+    /// Lane F: "This spell costs {X} less to cast, where X is the total mana value of historic
+    /// permanents you control." (Excalibur, Sword of Eden; artifacts, legendaries and Sagas)
+    LpFHistoricManaValue,
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -480,12 +490,33 @@ pub struct Activated {
     /// "Blight N" in the cost (Dawnhand Dissident: 1, 2): N -1/-1 counters on a creature you control
     /// (the source too), the player naming it with `Action::ActivateWith`.
     pub blight: u8,
+    /// Lane Q: "Remove a +1/+1 counter from a creature you control" in the cost (Ghave, Guru of
+    /// Spores): any creature you control with one (the source too), the player naming it with
+    /// `Action::ActivateWith`.
+    pub lpq_remove_plus_counter_from_yours: bool,
     /// "Discard N cards" in the cost (Nezahal, Primal Tide: 3): `Action::ActivateWith` names the
     /// first card, `Decision::PayWithObjects` picks the rest (game/s16.rs).
     pub discard_cards: u8,
     /// "Exile a card from your graveyard" in the cost (Titans' Nest), the card named with
     /// `Action::ActivateWith`.
     pub exile_graveyard_card: bool,
+    /// Lane J, formidable: "Activate only if creatures you control have total power N or greater."
+    /// (Shaman of Forgotten Ways: 8; 0: no limit), see `Game::lpj_total_power`.
+    pub lpj_min_total_power: u8,
+    /// Lane A: "Activate only if ..." for a condition the fields above don't cover (Arch of
+    /// Orazca: the city's blessing; Speaker of the Heavens: 7 life more than your starting life
+    /// total; Endless Atlas: three lands with the same name), checked as `Game::condition_holds`.
+    pub lpa_only_if: Option<crate::effect::Condition>,
+    /// Lane A: "Put a [kind] counter on this artifact" in the cost (Mazemind Tome's page
+    /// counters): one more of the source's kind counters (`Object::kind_counters`).
+    pub lpa_add_kind_counter: bool,
+    /// Lane V's activation restrictions and costs (game/lp_v.rs), all off by default.
+    pub lp_v: LpVActivated,
+    /// Lane CL, ninjutsu (CR 702.49): "[cost], Return an unblocked attacker you control to hand:
+    /// Put this card onto the battlefield from your hand tapped and attacking." Activated from
+    /// hand once blockers are declared, as `Action::ActivateWith` naming the attacker returned
+    /// (the player's choice); see game/lp_cl.rs.
+    pub lpcl_ninjutsu: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1313,6 +1344,46 @@ pub struct CardDef {
     pub copy_adds_changeling: bool,
     /// With `choose_creature_type`: the only types it may name (Dawn-Blessed Pennant); empty: any.
     pub creature_type_choices: &'static [&'static str],
+    /// Lane B's pieces (Sythis, Y'shtola, Baylen), grouped so adding one touches only [`LpBExt`].
+    pub lp_b: LpBExt,
+    /// Lane R's pieces (K'rrik, Son of Yawgmoth), grouped so adding one touches only [`LpRExt`].
+    pub lp_r: LpRExt,
+    /// Lane P's pieces (Phenax mill, NL 65), grouped so adding one touches only [`LpPExt`].
+    pub lp_p: LpPExt,
+    /// Lane F's pieces (Cloud Strife equipment, NL 398), grouped so adding one touches only
+    /// [`LpFExt`].
+    pub lp_f: LpFExt,
+    /// Lane X's pieces (meld: Brisela, Titania, Gaea Incarnate), grouped so adding one touches only
+    /// [`LpXExt`].
+    pub lp_x: LpXExt,
+    /// Lane A's pieces (Adam's Angels, NL 101), grouped so adding one touches only [`LpAExt`].
+    pub lp_a: LpAExt,
+    /// Lane O's pieces (RuricMo's goad deck, NL 1602), grouped so adding one touches only
+    /// [`LpOExt`].
+    pub lp_o: LpOExt,
+    /// Lane U's pieces (The Ur-Dragon, NL 100), grouped so adding one touches only [`LpUExt`].
+    pub lp_u: LpUExt,
+    /// Lane Q's pieces (Counter Proliferation, NL 102), grouped so adding one touches only
+    /// [`LpQExt`].
+    pub lp_q: LpQExt,
+    /// Lane V's pieces (Edgar Markov's Vampires, NL 96), grouped so adding one touches only
+    /// [`LpVExt`].
+    pub lp_v: LpVExt,
+    /// Lane MILL's pieces (mill replacements), grouped so adding one touches only [`LpMillExt`].
+    pub lp_mill: LpMillExt,
+    /// Lane TAX's attack and block taxes (Norn's Annex, Archangel of Tithes), grouped so adding
+    /// one touches only [`LpTaxExt`]; read in game/lp_tax.rs.
+    pub lp_tax: LpTaxExt,
+    /// Lane DK's pieces (disturb, granted foretell), grouped so adding one touches only
+    /// [`LpDkExt`].
+    pub lp_dk: LpDkExt,
+    /// Lane CL's pieces (ninjutsu, must-block, The Aetherspark), grouped so adding one touches
+    /// only [`LpClExt`].
+    pub lp_cl: LpClExt,
+    /// Lane JN's pieces (Jinnie Fay), grouped so adding one touches only [`LpJnExt`].
+    pub lp_jn: LpJnExt,
+    /// Lane NS's pieces (miracle), grouped so adding one touches only [`LpNsExt`].
+    pub lp_ns: LpNsExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1737,6 +1808,29 @@ pub struct ManaExt {
     /// creature card from your graveyard to the battlefield. If you can't, you lose the game." (Out
     /// of the Tombs, game/t9.rs)
     pub empty_library_draw_returns_creature: bool,
+    /// Lane C: "Nonbasic lands don't untap during their controllers' untap steps." (Back to
+    /// Basics; give it an empty static too, so it's among the static sources; game/lp_c.rs)
+    pub nonbasic_lands_dont_untap: bool,
+    /// Lane C: "Activated abilities of creatures can't be activated." (Cursed Totem; with an empty
+    /// static, game/lp_c.rs)
+    pub stops_creature_abilities: bool,
+    /// Lane C: "Creatures lose all abilities." (Dress Down; with an empty static, game/lp_c.rs)
+    pub creatures_lose_all_abilities: bool,
+    /// Lane C: "If an opponent would draw a card except the first one they draw in each of their
+    /// draw steps, instead that player skips that draw and you draw a card." (Notion Thief,
+    /// game/lp_c.rs)
+    pub steals_opponents_extra_draws: bool,
+    /// Lane C: "As an additional cost to cast this spell, you may exile any number of blue cards
+    /// from your hand. This spell costs {2} less to cast for each card exiled this way." (March of
+    /// Swirling Mist; `Decision::ExileBlueCardsForCost`, game/lp_c.rs)
+    pub exile_blue_cards_for_two_less: bool,
+    /// Lane D: prowl (CR 702.76): `alt_cost` is the prowl cost, offered only if you dealt combat
+    /// damage to a player this turn with a creature that shares a creature type with this card
+    /// (Latchkey Faerie: Faerie or Rogue; `Game::lpd_prowl_ok`).
+    pub prowl: bool,
+    /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
+    /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
+    pub your_fliers_targeted_tax: u8,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -1793,6 +1887,9 @@ pub enum TriggerDoubler {
     /// "a colorless spell you control or another colorless permanent you control" (Echoes of
     /// Eternity).
     ColorlessSpellOrOtherColorlessPermanent,
+    /// Lane F: "As long as [this] is equipped, if a triggered ability of [this] or an Equipment
+    /// attached to it triggers, that ability triggers an additional time." (Cloud, Midgar Mercenary)
+    LpFSelfOrItsEquipmentWhileEquipped,
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).
@@ -2159,6 +2256,22 @@ impl CardDef {
             others_hexproof_from_own_colors: false,
             copy_adds_changeling: false,
             creature_type_choices: &[],
+            lp_b: LpBExt::default(),
+            lp_r: LpRExt::default(),
+            lp_p: LpPExt::default(),
+            lp_f: LpFExt::default(),
+            lp_x: LpXExt::default(),
+            lp_a: LpAExt::default(),
+            lp_o: LpOExt::default(),
+            lp_u: LpUExt::default(),
+            lp_q: LpQExt::default(),
+            lp_v: LpVExt::default(),
+            lp_mill: LpMillExt::default(),
+            lp_tax: LpTaxExt::default(),
+            lp_dk: LpDkExt::default(),
+            lp_cl: LpClExt::default(),
+            lp_jn: LpJnExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 
@@ -2491,6 +2604,22 @@ impl CardDef {
             others_hexproof_from_own_colors: false,
             copy_adds_changeling: false,
             creature_type_choices: &[],
+            lp_b: LpBExt::default(),
+            lp_r: LpRExt::default(),
+            lp_p: LpPExt::default(),
+            lp_f: LpFExt::default(),
+            lp_x: LpXExt::default(),
+            lp_a: LpAExt::default(),
+            lp_o: LpOExt::default(),
+            lp_u: LpUExt::default(),
+            lp_q: LpQExt::default(),
+            lp_v: LpVExt::default(),
+            lp_mill: LpMillExt::default(),
+            lp_tax: LpTaxExt::default(),
+            lp_dk: LpDkExt::default(),
+            lp_cl: LpClExt::default(),
+            lp_jn: LpJnExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 
@@ -2823,6 +2952,22 @@ impl CardDef {
             others_hexproof_from_own_colors: false,
             copy_adds_changeling: false,
             creature_type_choices: &[],
+            lp_b: LpBExt::default(),
+            lp_r: LpRExt::default(),
+            lp_p: LpPExt::default(),
+            lp_f: LpFExt::default(),
+            lp_x: LpXExt::default(),
+            lp_a: LpAExt::default(),
+            lp_o: LpOExt::default(),
+            lp_u: LpUExt::default(),
+            lp_q: LpQExt::default(),
+            lp_v: LpVExt::default(),
+            lp_mill: LpMillExt::default(),
+            lp_tax: LpTaxExt::default(),
+            lp_dk: LpDkExt::default(),
+            lp_cl: LpClExt::default(),
+            lp_jn: LpJnExt::default(),
+            lp_ns: LpNsExt::default(),
         }
     }
 }
@@ -2961,6 +3106,50 @@ pub struct ZonesExt {
     /// color." with what that protection doesn't remove (CR 702.16d's exception): Cho-Manno's
     /// Blessing, Benevolent Blessing (`Game::lp_e_protection`, game/lp_e.rs). Needs `choose_color`.
     pub enchanted_protection_from_chosen_color: Option<ProtectionSpares>,
+    /// Lane H: "This creature can't be blocked by more than one creature." (Hungering Hydra; read
+    /// by `Game::can_block` through `Game::lph_blocker_limit_reached`, game/lp_h.rs)
+    pub lph_max_one_blocker: bool,
+    /// Lane H: "If damage would be dealt to this creature, prevent that damage and remove that many
+    /// +1/+1 counters from it." (Protean Hydra; `Game::lph_protean_prevents`, called from
+    /// `deal_damage` with the other preventions)
+    pub lph_protean: bool,
+    /// Lane W (game/lp_w.rs): "You may cast this card from exile." (Eternal Scourge): its owner may
+    /// cast it from exile with its normal timing and cost.
+    pub cast_from_exile: bool,
+    /// Lane W: "Instant and sorcery spells you cast have affinity for creatures." (Witherbloom, the
+    /// Balancer): each costs {1} less for each creature you control, once per such permanent.
+    pub instant_sorcery_affinity_for_creatures: bool,
+    /// Lane W: the spell's amount is the greatest power among creatures its caster controls as it's
+    /// cast (Lifestream's Blessing's "as you cast this spell"; `Game::cast_now`).
+    pub amount_greatest_power_on_cast: bool,
+    /// Lane W: buyback for mana (CR 702.27; Sprout Swarm): `kicker` is the buyback cost, and a spell
+    /// cast kicked goes to its owner's hand as it resolves.
+    pub buyback_mana: bool,
+    /// Lane W: "This token saddles Mounts and crews Vehicles as though its power were N greater."
+    /// (Defend the Rider's Pilot: 2), in `Game::crew_power`.
+    pub crews_as_power_plus: i32,
+    /// Lane W: "As an additional cost to cast this spell, you may sacrifice one or more creatures."
+    /// (Plumb the Forbidden, with `ExtraCost::Casualty(0)` offering the first one): after
+    /// `Action::CastWith` names one, `Decision::LpWSacrificeMoreCreatures` picks the rest; the spell's
+    /// X records how many (its own cost has no {X}).
+    pub sacrifice_any_number_for_copies: bool,
+    /// Lane J: "Your opponents can't cast spells during combat." (Marisi, Breaker of the Coil), in
+    /// `Game::cant_cast_now` through `Game::lpj_cant_cast_in_combat`.
+    pub lpj_opponents_cant_cast_during_combat: bool,
+    /// Lane G: dredge N on the card itself (CR 702.52; Life from the Loam: 3), offered in a graveyard
+    /// by `Game::dredge_options` with The Necrobloom's.
+    pub lpg_dredge: u8,
+    /// Lane G: "Creatures you control can't attack." (Glacial Chasm; with an empty static, read in
+    /// `Game::attack_candidates` through `Game::lpg_creatures_cant_attack`, game/lp_g.rs)
+    pub lpg_your_creatures_cant_attack: bool,
+    /// Lane G: "Prevent all damage that would be dealt to you." (Glacial Chasm; with an empty
+    /// static, read in `deal_damage` through `Game::lpg_damage_to_you_prevented`, game/lp_g.rs)
+    pub lpg_prevent_damage_to_you: bool,
+    /// Lane N: "X can't be 0." (Mind Grind), in `Game::x_castable`.
+    pub lpn_x_cant_be_zero: bool,
+    /// Lane N: "Creatures you control have \"...\"" (Phenax, God of Deception), in
+    /// `Game::borrowed_activated`: each creature its controller controls has these abilities.
+    pub lpn_creatures_you_control_have: Vec<Activated>,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
@@ -3003,4 +3192,285 @@ mod tests {
         assert!(b.basic && b.land);
         assert!(!Types::parse("Instant").is_permanent());
     }
+}
+
+/// A card's lane R pieces (see [`CardDef::lp_r`]), read in game/lp_r.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpRExt {
+    /// "This creature enters with a [kind] counter on it if you cast it from your hand." (Myojin of
+    /// Night's Reach: a divinity counter, as `Object::kind_counters`), in `Game::zone_triggers_once`.
+    pub enters_with_kind_counter_if_cast_from_hand: bool,
+    /// Wither (CR 702.80): damage it deals to creatures is dealt as -1/-1 counters (Midnight
+    /// Banshee), in `Game::deal_damage`.
+    pub wither: bool,
+    /// "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the
+    /// battlefield. If you don't, put it into its owner's graveyard." (Lake of the Dead): as it is
+    /// played (as Scorched Ruins), `Decision::LpRSacrificeSwamp`; without a Swamp it goes to the
+    /// graveyard.
+    pub enters_sacrificing_a_swamp: bool,
+    /// With `mana_of_chosen_color`: "Spend this mana only to cast monocolored spells of that color."
+    /// (Throne of Eldraine), in `Game::payment_sources`; its sources stay automatic.
+    pub mana_only_monocolored_chosen_color: bool,
+    /// With `choose_color`: "Spend only mana of the chosen color to activate this ability." (Throne of
+    /// Eldraine's one ability with a mana cost), in `Game::payment_sources`.
+    pub abilities_chosen_color_mana_only: bool,
+}
+
+/// A card's lane B pieces (see [`CardDef::lp_b`]), read in game/lp_b.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpBExt {
+    /// "Activated abilities of creatures your opponents control can't be activated." (Linvala,
+    /// Keeper of Silence), in `Game::activation_stopped`.
+    pub opponents_creature_abilities_stopped: bool,
+    /// An Aura's "Enchanted creature ... assigns combat damage equal to its toughness rather than
+    /// its power." (Gauntlets of Light), in `Game::combat_damage_amount`.
+    pub enchanted_assigns_by_toughness: bool,
+    /// "If a nontoken creature would enter and it wasn't cast, exile it instead." (Containment
+    /// Priest), in `Game::move_to`.
+    pub exiles_uncast_creatures: bool,
+    /// An Equipment's "Equipped creature ... is a [subtype] in addition to its other types."
+    /// (Black Mage's Rod: Wizard), in `Game::has_subtype`.
+    pub equipped_subtype: Option<&'static str>,
+    /// "Creature tokens you control have \"{T}: Add one mana of any color.\"" (Springleaf
+    /// Parade), in `Game::single_sources`.
+    pub creature_tokens_tap_any_color: bool,
+    /// "Nonland permanents you control and permanent spells you control are enchantments in
+    /// addition to their other types." (Secret Arcade, a Room's left door: only while it's
+    /// unlocked), in `Game::types_of`.
+    pub your_permanents_are_enchantments: bool,
+}
+
+/// A card's lane JN pieces (see [`CardDef::lp_jn`]), read in game/lp_jn.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpJnExt {
+    /// "If you would create one or more tokens, you may instead create that many 2/2 green Cat
+    /// creature tokens with haste or that many 3/1 green Dog creature tokens with vigilance."
+    /// (Jinnie Fay, Jetmir's Second): the (Cat, Dog) token definitions, asked as
+    /// `Decision::LpJnTokensInstead` for each token-creation event (CR 614.1a, 616.1).
+    pub tokens_instead_cat_or_dog: Option<(usize, usize)>,
+}
+
+/// A card's lane P pieces (see [`CardDef::lp_p`]), read in game/lp_p.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpPExt {
+    /// "You may have this creature enter as a copy of any creature card in a graveyard." (Body
+    /// Double), asked as it resolves, as `Decision::EnterAsCopy` (`Game::lpp_body_double_asks`).
+    pub enters_as_copy_of_graveyard_creature: bool,
+    /// "Spells your opponents cast that target [this] cost {N} more to cast." (Charix, the Raging
+    /// Isle), in `Game::lpp_targeted_tax`.
+    pub targeted_tax: u8,
+    /// Lazav, Dimir Mastermind's "Whenever a creature card is put into an opponent's graveyard from
+    /// anywhere, you may have Lazav become a copy of that card, except ...": read from the card
+    /// itself (`Object::printed_def` while it's a copy), so the copy keeps the ability.
+    pub lazav: bool,
+}
+
+/// A card's lane F pieces (see [`CardDef::lp_f`]), read in game/lp_f.rs (Cloud Strife equipment).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpFExt {
+    /// "[Subtype] spells you cast cost {1} less to cast", for any of these subtypes, once per spell
+    /// (Bureau Headmaster: Equipment; Cid: Equipment and Vehicle; Danitha: Aura and Equipment).
+    pub spell_discount_subtypes: &'static [&'static str],
+    /// "Equip abilities you activate cost {N} less to activate." (Bureau Headmaster: 1)
+    pub equip_discount: u8,
+    /// With `equip_discount_class_level`: the discount applies only while the Class is at least
+    /// this level (Fighter Class: level 2).
+    pub equip_discount_class_level: u8,
+    /// "Equip abilities you activate that target [this] cost {N} less to activate." (Cloud,
+    /// Planet's Champion: 2)
+    pub equip_discount_targeting_self: u8,
+    /// "You may pay {0} rather than pay the equip cost of the first equip ability you activate each
+    /// turn." (Bruenor Battlehammer). The engine always takes the {0}.
+    pub first_equip_free_each_turn: bool,
+    /// The same, "during each of your turns" (Forge Anew).
+    pub first_equip_free_your_turn: bool,
+    /// "During your turn, you may activate equip abilities any time you could cast an instant."
+    /// (Forge Anew)
+    pub instant_equip_your_turn: bool,
+    /// "Metalcraft — Equipment you control have equip {0} as long as you control three or more
+    /// artifacts." (Puresteel Paladin)
+    pub metalcraft_equip_zero: bool,
+    /// "Commanders you control have ward {N}." (Codsworth, Handy Helper: 2)
+    pub commanders_ward: u8,
+    /// Its mana can be spent only to cast Aura and/or Equipment spells (Codsworth).
+    pub mana_only_aura_equipment: bool,
+    /// "This land enters tapped unless it's your first, second, or third turn of the game."
+    /// (Starting Town)
+    pub enters_tapped_after_third_turn: bool,
+}
+
+/// A card's lane X pieces (see [`CardDef::lp_x`]), read in game/lp_x.rs (meld).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpXExt {
+    /// A meld card's back half (Brisela, Voice of Nightmares; Titania, Gaea Incarnate): it exists only
+    /// as a melded permanent, so it can't be cast (CR 712.4c); in `Game::priority_actions`.
+    pub meld_result: bool,
+    /// "Your opponents can't cast spells with mana value N or less." (Brisela: 3), in
+    /// `Game::priority_actions`, per way of casting for an X spell (`Game::lpx_mv_locked`).
+    pub opponents_cant_cast_mv_at_most: Option<u32>,
+}
+
+/// A card's attack and block taxes from lane TAX (see [`CardDef::lp_tax`]), read in game/lp_tax.rs.
+/// Each adds to the cost of declaring attackers (CR 508.1d, 508.1g-h) or blockers (CR 509.1c-d)
+/// alongside `CardDef::attack_tax` (Ghostly Prison, Propaganda, Sphere of Safety).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpTaxExt {
+    /// "Creatures can't attack you or planeswalkers you control unless their controller pays
+    /// {W/P} for each of those creatures." (Norn's Annex: 1). Each {W/P} is paid with {W} or 2
+    /// life, the attacking player's choice (CR 107.4f).
+    pub attack_tax_phyrexian_white: u8,
+    /// "As long as this creature is untapped, creatures can't attack you or planeswalkers you
+    /// control unless their controller pays {N} for each of those creatures." (Archangel of
+    /// Tithes: 1)
+    pub attack_tax_while_untapped: u8,
+    /// "As long as this creature is attacking, creatures can't block unless their controller pays
+    /// {N} for each of those creatures." (Archangel of Tithes: 1)
+    pub block_tax_while_attacking: u8,
+}
+
+/// A card's lane A pieces (see [`CardDef::lp_a`]), read in game/lp_a.rs (Adam's Angels, NL 101).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpAExt {
+    /// "If you would gain life, you gain that much life plus 1 instead." (Angel of Vitality), in
+    /// `Game::gain_life` before Alhammarret's Archive's doubling (the player orders replacement
+    /// effects, CR 616.1; adding first is never worse for them).
+    pub life_gain_plus_one: bool,
+    /// "White creature spells you cast cost {N} less to cast." (Oketra's Monument: 1)
+    pub white_creature_spell_discount: u8,
+    /// Breathkeeper Seraph: while paired (soulbond), each of the pair has "When this creature
+    /// dies, you may return it to the battlefield under its owner's control at the beginning of
+    /// your next upkeep." (`When::LpAPairedDies` on this card, `Game::lpa_creature_died`)
+    pub soulbond_dies_return: bool,
+}
+
+/// A card's lane CL pieces (see [`CardDef::lp_cl`]), read in game/lp_cl.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpClExt {
+    /// "As long as [this] is attached to a creature, [this] can't be attacked" (The Aetherspark):
+    /// left out of the attack targets in `Game::legal_actions` (CR 508.1b).
+    pub cant_be_attacked_while_attached: bool,
+}
+
+/// A card's lane NS pieces (see [`CardDef::lp_ns`]), read in game/lp_ns.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpNsExt {
+    /// Miracle [cost] (CR 702.94a): revealed as it's drawn, if it's the first card its owner drew
+    /// this turn, its `When::LpNsMiracle` trigger lets them cast it for this cost.
+    pub miracle: Option<ManaCost>,
+}
+
+/// A card's lane O pieces (see [`CardDef::lp_o`]), read in game/lp_o.rs (RuricMo's goad deck).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpOExt {
+    /// "If a source would deal damage to an opponent, it deals double that damage to that player
+    /// instead." (Fiendish Duo: any source, the player only), in `Game::damage_doubling`.
+    pub doubles_any_damage_to_opponents: bool,
+    /// "Enchanted creature ... can't attack you or planeswalkers you control." (Vow of Duty, Vow
+    /// of Lightning), in `Game::attack_candidates`.
+    pub enchanted_cant_attack_you: bool,
+    /// "Creatures named [this] can't attack you or planeswalkers you control." (Rite of the
+    /// Raging Storm: Lightning Rager)
+    pub named_cant_attack_you: Option<&'static str>,
+    /// "If an opponent would begin an extra turn, that player skips that turn instead." (Trouble
+    /// in Pairs), in `Game::begin_next_turn`.
+    pub opponents_skip_extra_turns: bool,
+    /// "Cast this spell only during combat on an opponent's turn." (Take the Bait)
+    pub cast_only_during_opponents_combat: bool,
+}
+
+/// A card's lane U pieces (see [`CardDef::lp_u`]), read in game/lp_u.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpUExt {
+    /// "{T}: Add {R}. If that mana is spent on a Dragon creature spell, it gains haste until end of
+    /// turn." (Carnelian Orb of Dragonkind), as `ManaExt::creature_spell_haste` for Dragons only.
+    pub dragon_spell_haste: bool,
+    /// Eminence: "As long as [this] is in the command zone or on the battlefield, other [subtype]
+    /// spells you cast cost {N} less to cast." (The Ur-Dragon: Dragon, 1)
+    pub eminence_subtype_discount: Option<(&'static str, u8)>,
+    /// "Spells of the chosen type you cast cost {W}{U}{B}{R}{G} less to cast. This effect reduces
+    /// only the amount of colored mana you pay." (Morophon, the Boundless)
+    pub chosen_type_wubrg_discount: bool,
+}
+
+/// A card's lane Q pieces (see [`CardDef::lp_q`]), read in game/lp_q.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpQExt {
+    /// Primal Vigor: "If one or more tokens would be created, twice that many of those tokens are
+    /// created instead. If one or more +1/+1 counters would be put on a creature, twice that many
+    /// +1/+1 counters are put on that creature instead." (anyone's tokens and creatures), in
+    /// `Game::token_doubling` and `Game::creature_counter_doubling`.
+    pub doubles_all_tokens_and_creature_counters: bool,
+    /// Master Biomancer: "Each other creature you control enters with a number of additional +1/+1
+    /// counters on it equal to this creature's power and as a Mutant in addition to its other
+    /// types." (`Game::lpq_enter_bonus`)
+    pub others_enter_with_power_counters_as_mutant: bool,
+    /// Custodi Soulbinders: "This creature enters with X +1/+1 counters on it, where X is the number
+    /// of other creatures on the battlefield." (`Game::lpq_enter_bonus`)
+    pub enters_with_other_creatures_counters: bool,
+    /// Phyrexian Hydra: "If damage would be dealt to this creature, prevent that damage. Put a -1/-1
+    /// counter on this creature for each 1 damage prevented this way." (`Game::lpq_damage_replaced`)
+    pub damage_becomes_minus_counters: bool,
+    /// Sekki, Seasons' Guide: "If damage would be dealt to [this], prevent that damage, remove that
+    /// many +1/+1 counters from [it], and create that many [token]s." (`Game::lpq_damage_replaced`)
+    pub damage_removes_counters_makes_tokens: Option<usize>,
+    /// Ajani Goldmane's Avatar: "This token's power and toughness are each equal to your life
+    /// total." (a characteristic-defining ability on a 0/0, in `Game::opponents_graveyard_bonus`)
+    pub pt_controller_life: bool,
+    /// Corrupted Conscience: "Enchanted creature has infect." (on the Aura, in `Game::has_infect`)
+    pub enchanted_has_infect: bool,
+    /// Predator Ooze: remember the creatures it deals damage to this turn, for
+    /// `When::LpQCreatureDealtDamageByThisDies` (`LpQState::damaged`).
+    pub tracks_creatures_damaged: bool,
+    /// Darksteel Reactor: "When this artifact has N or more charge counters on it" (its kind
+    /// counters; `When::LpQKindCountersAtLeast`).
+    pub state_trigger_kind_counters: i32,
+}
+
+/// A card's lane V pieces (see [`CardDef::lp_v`]), read in game/lp_v.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpVExt {
+    /// Bloodthirst N (CR 702.54): "If an opponent was dealt damage this turn, this creature enters
+    /// with N +1/+1 counters on it." (Bloodlord of Vaasgoth: 3)
+    pub bloodthirst: u8,
+    /// Nighthawk Scavenger: "This creature's power is equal to 1 plus the number of card types
+    /// among cards in your opponents' graveyards." Read in `Game::power` (`Game::lpv_power_bonus`).
+    pub power_one_plus_opponents_graveyard_types: bool,
+}
+
+/// An activated ability's lane V restrictions and costs (see [`Activated::lp_v`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LpVActivated {
+    /// "Activate only if you control N or more [subtype]s." (Bloodline Keeper: five Vampires)
+    pub min_subtype: Option<(&'static str, u8)>,
+    /// Activatable only while the source has at most this many kind counters (a leveler's LEVEL
+    /// 2-3 ability: 3). 0: no limit.
+    pub max_kind_counters: u8,
+    /// With `sacrifice_creature`: only a creature of the source's chosen creature type
+    /// (`Object::chosen_type`; Etchings of the Chosen).
+    pub sacrifice_of_chosen_type: bool,
+}
+
+/// A card's lane MILL pieces (see [`CardDef::lp_mill`]), read in game/lp_mill.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpMillExt {
+    /// "If an opponent would mill one or more cards, they mill twice that many cards instead."
+    /// (Bruvac the Grandiloquent), in `Game::mill_count` (CR 614.1a).
+    pub opponents_mill_doubled: bool,
+}
+
+/// A card's lane DK pieces (see [`CardDef::lp_dk`]), read in game/lp_dk.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpDkExt {
+    /// Disturb (CR 702.146a): "You may cast this card transformed from your graveyard by paying
+    /// [cost] rather than its mana cost." On the front face; the back face is the spell.
+    pub disturb: Option<ManaCost>,
+    /// "If this would be put into a graveyard from anywhere, exile it instead." (a disturb card's
+    /// back face, Katilda's Rising Dawn), in `Game::move_to`.
+    pub exile_instead_of_graveyard: bool,
+    /// An Aura's "Enchanted creature has ... protection from [subtype]" (Katilda's Rising Dawn:
+    /// Vampire), in `Game::protected_from_but`.
+    pub grants_protection_from_subtype: Option<&'static str>,
+    /// "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to
+    /// its mana cost reduced by {2}." (Dream Devourer, CR 702.143).
+    pub grants_foretell: bool,
 }

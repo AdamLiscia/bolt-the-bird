@@ -1490,7 +1490,7 @@ fn rona_untaps_on_legendary_casts_transforms_and_takes_a_land_from_the_damagers_
     play(&mut g, squee, false, &[], &[]);
     assert!(!g.obj(rona).tapped, "a legendary spell untaps Rona");
     act(&mut g, Action::Activate(rona, 1));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: {B/P} paid with mana
     assert!(g.obj(rona).transformed);
     assert_eq!(g.def_of(rona).name, "Rona, Tolarian Obliterator");
     // Player 0's own Lightning Bolt: its controller (player 0) exiles a card at random, and the

@@ -140,9 +140,74 @@ def test_bruna_and_light_paws_attach_auras():
         == "Put onto the battlefield under your control: Shivan Dragon"
     )
     assert sv._decision_label(bribery, "No", 0, None) == "Find nothing"
+    breach = {"kind": "LpPGraveyardPick"}  # Breach the Multiverse, Extract from Darkness (lane P)
+    assert (
+        sv._decision_label(breach, "Pick", 0, "Shivan Dragon")
+        == "Put onto the battlefield under your control: Shivan Dragon"
+    )
     stampede = {"kind": "WildOrFreeVote"}  # Selvala's Stampede (lane K)
     assert sv._decision_label(stampede, "Yes", 0, None) == "Vote wild (a creature from the library)"
     assert sv._decision_label(stampede, "No", 0, None) == "Vote free (a permanent from hand)"
+    appreciation = {"kind": "LpHAppreciationSearch"}  # Ecological Appreciation (lane H)
+    assert sv._decision_label(appreciation, "Pick", 0, "Grizzly Bears") == "Find (a different name): Grizzly Bears"
+    assert sv._decision_label(appreciation, "No", 0, None) == "Done searching"
+    chooses = {"kind": "LpHAppreciationOpponentChooses"}
+    assert sv._decision_label(chooses, "Pick", 0, "Grizzly Bears") == "Shuffle into their library: Grizzly Bears"
+    genesis = {"kind": "LpHGenesisPick"}  # Genesis Hydra (lane H)
+    assert sv._decision_label(genesis, "Pick", 0, "Sol Ring") == "Put onto the battlefield: Sol Ring"
+    assert sv._decision_label(genesis, "No", 0, None) == "Put nothing onto the battlefield"
+    rescuer = {"kind": "LpHRescuerPick"}  # Moorland Rescuer (lane H)
+    assert sv._decision_label(rescuer, "Pick", 0, "Grizzly Bears") == "Return to the battlefield: Grizzly Bears"
+    assert sv._decision_label(rescuer, "No", 0, None) == "Done choosing"
+    plumb = {"kind": "LpWSacrificeMoreCreatures"}  # Plumb the Forbidden (lane W)
+    assert sv._decision_label(plumb, "Pick", 0, "Grizzly Bears") == "Also sacrifice (one more copy): Grizzly Bears"
+    assert sv._decision_label(plumb, "Yes", 0, None) == "Done sacrificing: cast it"
+    march = {"kind": "ExileBlueCardsForCost"}  # March of Swirling Mist (lane C)
+    assert sv._decision_label(march, "Pick", 0, "Opt") == "Exile for {2} less: Opt"
+    assert sv._decision_label(march, "No", 0, None) == "Done exiling blue cards"
+    gix = {"kind": "LpRCountersLifelinkUpToOne"}  # Gix's Command (lane R)
+    assert sv._decision_label(gix, "Pick", 0, "Grizzly Bears") == "Two +1/+1 counters and lifelink on Grizzly Bears"
+    assert sv._decision_label(gix, "No", 0, None) == "No creature"
+    gix_cards = {"kind": "LpRReturnCreatureCardsUpTo", "left": 1}
+    assert sv._decision_label(gix_cards, "Pick", 0, "Grizzly Bears") == "Return to your hand: Grizzly Bears"
+    assert sv._decision_label(gix_cards, "No", 0, None) == "Done returning"
+    lord = {"kind": "LpRPutExiledCreature"}  # Lord of the Void (lane R)
+    assert (
+        sv._decision_label(lord, "Pick", 0, "Shivan Dragon")
+        == "Put onto the battlefield under your control: Shivan Dragon"
+    )
+    lake = {"kind": "LpRSacrificeSwamp"}  # Lake of the Dead (lane R)
+    assert sv._decision_label(lake, "Pick", 0, "Swamp") == "Sacrifice (for Lake of the Dead): Swamp"
+    realms = {"kind": "LpGRealmsSearch"}  # Realms Uncharted (lane G)
+    assert sv._decision_label(realms, "Pick", 0, "Forest") == "Find (a different name): Forest"
+    assert sv._decision_label(realms, "No", 0, None) == "Done searching"
+    realms_bin = {"kind": "LpGRealmsOpponentChooses"}
+    assert sv._decision_label(realms_bin, "Pick", 0, "Forest") == "Put into their graveyard: Forest"
+    akiri = {"kind": "LpFUnattach"}  # Akiri, Fearless Voyager (lane F)
+    assert (
+        sv._decision_label(akiri, "Pick", 0, "Buster Sword")
+        == "Unattach (tap its creature, indestructible): Buster Sword"
+    )
+    assert sv._decision_label(akiri, "No", 0, None) == "Don't unattach"
+    ardenn = {"kind": "LpFAttachAnyNumber"}  # Ardenn, Intrepid Archaeologist (lane F)
+    assert sv._decision_label(ardenn, "Pick", 0, "Buster Sword") == "Attach Buster Sword"
+    assert sv._decision_label(ardenn, "No", 0, None) == "Done attaching"
+    inventory = {"kind": "LpFAttachEach"}  # Inventory Management (lane F)
+    assert sv._decision_label(inventory, "Pick", 0, "Grizzly Bears") == "Attach it to Grizzly Bears"
+    assert sv._decision_label(inventory, "No", 0, None) == "Don't attach it"
+    sfm = {"kind": "LpFEquipmentFromHand"}  # Stoneforge Mystic (lane F)
+    assert sv._decision_label(sfm, "Pick", 0, "Buster Sword") == "Put onto the battlefield: Buster Sword"
+    assert sv._decision_label(sfm, "No", 0, None) == "Put nothing onto the battlefield"
+    bolster = {"kind": "LpUBolster"}  # Dromoka, the Eternal (lane U)
+    assert sv._decision_label(bolster, "Pick", 0, "Llanowar Elves") == "Bolster (put the counters on): Llanowar Elves"
+    scion = {"kind": "LpUScionSearch"}  # Scion of the Ur-Dragon (lane U)
+    assert (
+        sv._decision_label(scion, "Pick", 0, "Shivan Dragon") == "Put into your graveyard (and copy it): Shivan Dragon"
+    )
+    assert sv._decision_label(scion, "No", 0, None) == "Find nothing"
+    chasm = {"kind": "LpGPayLifeUpkeep", "life": 4}  # Glacial Chasm (lane G)
+    assert sv._decision_label(chasm, "Yes", 0, None) == "Pay the upkeep: 4 life"
+    assert sv._decision_label(chasm, "No", 0, None).startswith("Don't pay (sacrifice")
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}
@@ -298,6 +363,9 @@ def test_karadors_graveyard_cast_is_named():
     assert yawgmoth == "Cast Llanowar Elves from your graveyard (Yawgmoth's Will)"
     dissident = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (7,), 0, (0, 7, -1))
     assert dissident == "Cast Llanowar Elves from exile (Dawnhand Dissident, removing three counters)"
+    katilda = "Katilda, Dawnhart Martyr // Katilda's Rising Dawn"  # disturb (lane DK)
+    disturb = sv._label("CastFromGraveyardAs", [katilda], (8,), 0, (0, 8, -1))
+    assert disturb == "Cast Katilda's Rising Dawn from your graveyard with disturb"
 
 
 def test_currency_converter_returns_an_exiled_card():
@@ -743,3 +811,88 @@ def test_skrelvs_color_choice_reads_as_hexproof_and_evasion(monkeypatch):
     dec = {"kind": "ProtectionColor", "source": [5, 9]}
     assert label(dec, "Mode", 2) == "Hexproof from black, unblockable by black"
     assert label({"kind": "ProtectionColor"}, "Mode", 2) == "Protection from black"
+
+
+def test_karoo_and_emeria_shepherd_lane_a(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: {4: "Karoo", 5: "Serra Angel"}.get(i, CARDS.get(i, "")))
+    karoo = {"kind": "LpAReturnUntappedOrSacrifice", "source": [9, 4], "sub": "Plains"}
+    assert sv._decision_label(karoo, "Pick", 0, "Plains") == "Return Plains to your hand"
+    assert sv._decision_label(karoo, "No", 0, "") == "Sacrifice Karoo instead"
+    shepherd = {"kind": "LpAShepherdToBattlefield", "card": [7, 5]}
+    assert label(shepherd, "Yes", 0) == "Put Serra Angel onto the battlefield"
+    assert label(shepherd, "No", 0) == "Put Serra Angel into your hand"
+
+
+def test_dawnbreak_reclaimer_lane_a():
+    theirs = {"kind": "LpAReclaimerTheirs", "controller": 0}
+    assert sv._decision_label(theirs, "Pick", 0, "Shivan Dragon") == "Choose (Dawnbreak Reclaimer): Shivan Dragon"
+    yours = {"kind": "LpAReclaimerYours", "controller": 0, "theirs": None}
+    assert sv._decision_label(yours, "Pick", 0, "Grizzly Bears") == "Choose (Dawnbreak Reclaimer): Grizzly Bears"
+    back = {"kind": "LpAReclaimerReturn", "cards": []}
+    assert label(back, "Yes", 0) == "Return the chosen cards to the battlefield"
+    assert label(back, "No", 0) == "Don't return them"
+
+
+def test_goad_deck_lane_o():
+    ant = {"kind": "LpOPutTwoCounters", "controller": 0, "voter": 1, "next": None, "goad": True}
+    assert sv._decision_label(ant, "Pick", 0, "Grizzly Bears") == "Put two +1/+1 counters on Grizzly Bears"
+    assert sv._decision_label(ant, "No", 0, "") == "Don't put counters on a creature"
+    gideon = {"kind": "LpOChoosePermanentForDamage"}
+    assert (
+        sv._decision_label(gideon, "Pick", 0, "Grizzly Bears")
+        == "Deal this turn's damage to you and yours to Grizzly Bears"
+    )
+    dilemma = {"kind": "LpOSilenceOrSnitch", "caster": 0, "card": [3, 1]}
+    assert label(dilemma, "Yes", 0) == "Choose silence (4 damage)"
+    assert label(dilemma, "No", 0) == "Choose snitch (8 damage)"
+
+
+def test_pact_of_the_serpent_names_the_type():
+    pact = {"kind": "LpVPactCreatureType", "options": ["Elf", "Vampire"]}  # Pact of the Serpent (lane V)
+    assert label(pact, "Mode", 1) == "Pact of the Serpent: choose Vampire"
+    assert label(pact, "Mode", 0) == "Pact of the Serpent: choose Elf"
+
+
+def test_lane_ec_pips_as_life_amounts():
+    krrik = {"kind": "LpEcPipsAsLife", "phyrexian": False, "options": [0, 1, 2]}
+    assert sv._decision_label(krrik, "Amount", 0, None) == "Pay every {B} pip with mana"
+    assert sv._decision_label(krrik, "Amount", 1, None) == "Pay 2 life for 1 {B} pip"
+    assert sv._decision_label(krrik, "Amount", 2, None) == "Pay 4 life for 2 {B} pips"
+    phy = {"kind": "LpEcPipsAsLife", "phyrexian": True, "options": [0, 1]}
+    assert sv._decision_label(phy, "Amount", 1, None) == "Pay 2 life for 1 Phyrexian pip"
+
+
+def test_norns_annex_phyrexian_attack_tax_lane_tax(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: {5: "Serra Angel"}.get(i, CARDS.get(i, "")))
+    pip = {"kind": "LpTaxPhyrexianPip", "attacker": [7, 5], "generic": 0, "pips": 1, "left": 1, "life": 0}
+    assert label(pip, "Yes", 0) == "Pay 2 life for {W/P} to attack with Serra Angel"
+    assert label(pip, "No", 0) == "Pay {W} for {W/P} to attack with Serra Angel"
+
+
+def test_yuffie_attach_lane_cl():
+    yuffie = {"kind": "LpClAttachEquipment", "to": [7, 2]}  # Yuffie, Materia Hunter (lane CL)
+    assert sv._decision_label(yuffie, "Pick", 0, "Buster Sword") == "Attach to Yuffie: Buster Sword"
+    assert sv._decision_label(yuffie, "No", 0, None) == "Don't attach an Equipment"
+
+
+def test_jinnie_fay_keeps_or_replaces_the_tokens():
+    dec = {"kind": "LpJnTokensInstead", "n": 2}  # Jinnie Fay, Jetmir's Second (lane JN)
+    assert label(dec, "Mode", 0) == "Keep the 2 tokens"
+    assert label(dec, "Mode", 1) == "Create 2 2/2 green Cat tokens with haste instead"
+    assert label(dec, "Mode", 2) == "Create 2 3/1 green Dog tokens with vigilance instead"
+    one = {"kind": "LpJnTokensInstead", "n": 1}
+    assert label(one, "Mode", 1) == "Create 1 2/2 green Cat token with haste instead"
+
+
+def test_feather_lane_ns():
+    feather = {"kind": "LpNsFeatherCopies", "feather": [3, 1], "chosen": [[4, 1], [5, 1]]}
+    assert sv._decision_label(feather, "Pick", 0, "Grizzly Bears") == "Copy the spell (pay {2}) targeting Grizzly Bears"
+    assert label(feather, "Yes", 0) == "Pay {4}: copy the spell for each chosen creature"
+    assert label(feather, "No", 0) == "Don't copy the spell"
+
+
+def test_miracle_lane_ns(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: {5: "Entreat the Angels"}.get(i, CARDS.get(i, "")))
+    miracle = {"kind": "LpNsMiracleReveal", "card": [7, 5]}
+    assert label(miracle, "Yes", 0) == "Reveal Entreat the Angels (miracle)"
+    assert label(miracle, "No", 0) == "Keep Entreat the Angels hidden"

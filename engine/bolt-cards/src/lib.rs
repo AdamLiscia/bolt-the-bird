@@ -613,6 +613,22 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         others_hexproof_from_own_colors: false,
         copy_adds_changeling: false,
         creature_type_choices: &[],
+        lp_b: Default::default(),
+        lp_r: Default::default(),
+        lp_p: Default::default(),
+        lp_f: Default::default(),
+        lp_x: Default::default(),
+        lp_a: Default::default(),
+        lp_o: Default::default(),
+        lp_u: Default::default(),
+        lp_q: Default::default(),
+        lp_v: Default::default(),
+        lp_mill: Default::default(),
+        lp_tax: Default::default(),
+        lp_dk: Default::default(),
+        lp_cl: Default::default(),
+        lp_jn: Default::default(),
+        lp_ns: Default::default(),
     };
     def.color_identity = color_identity(o);
     def.phyrexian = phyrexian;
@@ -987,6 +1003,30 @@ mod tests {
             .chain(scripts::PG_LP_T_SCRIPTED)
             .chain(scripts::PG_LP_E_SCRIPTED)
             .chain(scripts::PG_LP_K_SCRIPTED)
+            .chain(scripts::PG_LP_H_SCRIPTED)
+            .chain(scripts::PG_LP_B_SCRIPTED)
+            .chain(scripts::PG_LP_W_SCRIPTED)
+            .chain(scripts::PG_LP_C_SCRIPTED)
+            .chain(scripts::PG_LP_D_SCRIPTED)
+            .chain(scripts::PG_LP_J_SCRIPTED)
+            .chain(scripts::PG_LP_R_SCRIPTED)
+            .chain(scripts::PG_LP_G_SCRIPTED)
+            .chain(scripts::PG_LP_P_SCRIPTED)
+            .chain(scripts::PG_LP_N_SCRIPTED)
+            .chain(scripts::PG_LP_F_SCRIPTED)
+            .chain(scripts::PG_LP_X_SCRIPTED)
+            .chain(scripts::PG_LP_A_SCRIPTED)
+            .chain(scripts::PG_LP_O_SCRIPTED)
+            .chain(scripts::PG_LP_U_SCRIPTED)
+            .chain(scripts::PG_LP_Q_SCRIPTED)
+            .chain(scripts::PG_LP_V_SCRIPTED)
+            .chain(scripts::PG_LP_LIFE_SCRIPTED)
+            .chain(scripts::PG_LP_MILL_SCRIPTED)
+            .chain(scripts::PG_LP_TAX_SCRIPTED)
+            .chain(scripts::PG_LP_DK_SCRIPTED)
+            .chain(scripts::PG_LP_CL_SCRIPTED)
+            .chain(scripts::PG_LP_JN_SCRIPTED)
+            .chain(scripts::PG_LP_NS_SCRIPTED)
         {
             let i = t
                 .index_of(name)
