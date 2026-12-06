@@ -15214,7 +15214,7 @@
 },
 {
 "name": "Sharuum the Hegemon",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15837,7 +15837,7 @@
 },
 {
 "name": "Steel Hellkite",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19187,7 +19187,7 @@
 },
 {
 "name": "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -19202,7 +19202,7 @@
 },
 {
 "name": "Black Market",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -19276,7 +19276,7 @@
 },
 {
 "name": "Commune with Lava",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19326,9 +19326,10 @@
 },
 {
 "name": "Decadent Dragon // Expensive Taste",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp"
+"ramp",
+"targets_opponents"
 ]
 },
 {
@@ -19341,7 +19342,7 @@
 },
 {
 "name": "Delayed Blast Fireball",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -19377,7 +19378,7 @@
 },
 {
 "name": "Ethersworn Adjudicator",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -19403,8 +19404,11 @@
 },
 {
 "name": "Fevered Suspicion",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Fiend Hunter",
@@ -19413,7 +19417,7 @@
 },
 {
 "name": "Filigree Angel",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19492,12 +19496,14 @@
 },
 {
 "name": "Hex Magic",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Hurl Through Hell",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -19509,7 +19515,7 @@
 },
 {
 "name": "Ignite the Future",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19538,7 +19544,7 @@
 },
 {
 "name": "Jubilant Skybonder",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19599,7 +19605,7 @@
 },
 {
 "name": "Latchkey Faerie",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -19670,7 +19676,7 @@
 },
 {
 "name": "Magister Sphinx",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19752,7 +19758,7 @@
 },
 {
 "name": "Platinum Angel",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19783,7 +19789,7 @@
 },
 {
 "name": "Reckless Impulse",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19807,7 +19813,7 @@
 },
 {
 "name": "Render Silent",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
@@ -19906,7 +19912,7 @@
 },
 {
 "name": "Sphinx Summoner",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -19996,9 +20002,10 @@
 },
 {
 "name": "Theater of Horrors",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"targets_opponents"
 ]
 },
 {
@@ -20083,7 +20090,7 @@
 },
 {
 "name": "Wild-Magic Sorcerer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20107,7 +20114,7 @@
 },
 {
 "name": "Wrenn's Resolve",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20127,8 +20134,10 @@
 },
 {
 "name": "You Find Some Prisoners",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Wastes",
