@@ -4,10 +4,23 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::LpHzEffect;
+
+fn lane(e: LpHzEffect) -> Effect {
+    Effect::LaneLpHz(e)
+}
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
+        "Valley Rotcaller" => s(
+            &["Whenever this creature attacks, each opponent loses X life and you gain X life, where X is the number of other Squirrels, Bats, Lizards, and Rats you control."],
+            |d, _| {
+                // X counted as it resolves; a permanent with two of the types counts once.
+                let drain = lane(LpHzEffect::OpponentsLoseYouGainPerOtherYourSubtypes(&["Squirrel", "Bat", "Lizard", "Rat"]));
+                on(d, When::Attacks, vec![], vec![drain]);
+            },
+        ),
         "Nuka-Cola Vending Machine" => s(
             &["{1}, {T}: Create a Food token.", "Whenever you sacrifice a Food, create a tapped Treasure token."],
             |d, t| {
@@ -32,4 +45,8 @@ pub fn script(name: &str) -> Option<Script> {
     }
 }
 
-pub const PG_LP_HZ_SCRIPTED: &[&str] = &["Nuka-Cola Vending Machine", "The Unbeatable Squirrel Girl"];
+pub const PG_LP_HZ_SCRIPTED: &[&str] = &[
+    "Valley Rotcaller",
+    "Nuka-Cola Vending Machine",
+    "The Unbeatable Squirrel Girl",
+];

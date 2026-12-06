@@ -108,6 +108,9 @@ pub mod lp_dk;
 // Lane JN (Jinnie Fay, New Blood): Jinnie Fay's token replacement, tapping a Vampire as an
 // additional cost: game/lp_jn.rs.
 pub mod lp_jn;
+// Lane HZ (Adam's Hazel, NL 3546): Valley Rotcaller's drain, Thornvault Forager's forage named by
+// the player: game/lp_hz.rs.
+pub mod lp_hz;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -33013,6 +33016,7 @@ impl Game {
             Effect::LaneLpV(e) => self.lpv_effect(item, legal, e),
             Effect::LaneLpCl(e) => self.lpcl_effect(item, legal, e),
             Effect::LaneLpNs(e) => self.lpns_effect(item, legal, e),
+            Effect::LaneLpHz(e) => self.lphz_effect(item, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),

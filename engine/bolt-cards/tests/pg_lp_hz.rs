@@ -117,6 +117,39 @@ fn every_lane_lp_hz_card_is_supported() {
     }
 }
 
+// ---- Valley Rotcaller ----
+
+#[test]
+fn valley_rotcaller_has_menace_and_drains_per_other_squirrel_bat_lizard_rat() {
+    let mut g = table();
+    let rot = put(&mut g, 0, "Valley Rotcaller");
+    assert!(g.keywords(rot).has(Keywords::MENACE), "menace");
+    put(&mut g, 0, "Squirrel Sovereign"); // a Squirrel
+    put(&mut g, 0, "Typhoid Rats"); // a Rat
+    put(&mut g, 0, "Mirror Entity"); // changeling: every type, counted once
+    put(&mut g, 0, "Grizzly Bears"); // a Bear: not counted
+    put(&mut g, 1, "Burglar Rat"); // the opponent's Rat: not counted
+    let (me, opp) = (g.players[0].life, g.players[1].life);
+    attack_with(&mut g, &[rot]);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, opp - 3, "each opponent loses X = 3");
+    assert_eq!(g.players[0].life, me + 3, "you gain X = 3");
+}
+
+#[test]
+fn valley_rotcaller_counts_as_the_trigger_resolves() {
+    let mut g = table();
+    let rot = put(&mut g, 0, "Valley Rotcaller");
+    let (me, opp) = (g.players[0].life, g.players[1].life);
+    attack_with(&mut g, &[rot]);
+    assert!(!g.items.is_empty(), "the trigger waits on the stack");
+    put(&mut g, 0, "Typhoid Rats"); // arrives before it resolves
+    put(&mut g, 0, "Mirkwood Bats");
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].life, opp - 2, "X = 2, counted on resolution");
+    assert_eq!(g.players[0].life, me + 2);
+}
+
 // ---- Nuka-Cola Vending Machine ----
 
 #[test]

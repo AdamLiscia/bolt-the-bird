@@ -43,6 +43,7 @@ pub use effect::LpDEffect;
 pub use effect::LpFEffect;
 pub use effect::LpGEffect;
 pub use effect::LpHEffect;
+pub use effect::LpHzEffect;
 pub use effect::LpJEffect;
 pub use effect::LpKEffect;
 pub use effect::LpNEffect;
