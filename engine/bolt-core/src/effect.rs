@@ -3864,6 +3864,8 @@ pub enum Effect {
     LaneLpN(LpNEffect),
     /// Lane F's effects (Cloud Strife equipment, NL 398): game/lp_f.rs.
     LaneLpF(LpFEffect),
+    /// Lane X's effects (meld: Gisela and Bruna, Titania and Argoth): game/lp_x.rs.
+    LaneLpX(LpXEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4535,6 +4537,14 @@ pub enum Condition {
     LpBDoorUnlocked(u8),
     /// Lane J: you control at least this many creatures (Epic Struggle: twenty).
     LpJControlCreaturesAtLeast(u8),
+    /// Lane X (meld): "if [there are `graveyard_lands` or more land cards in your graveyard and] you
+    /// both own and control [the source] and a [creature, or land if `partner_land`] named
+    /// `partner`" (Gisela, the Broken Blade; Titania, Voice of Gaea): `Game::lpx_meld_ready`.
+    LpXMeldReady {
+        partner: &'static str,
+        partner_land: bool,
+        graveyard_lands: u8,
+    },
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6050,4 +6060,21 @@ pub enum LpFEffect {
     /// it has "This Equipment's equip abilities cost {2} less to activate." Sacrifice that token
     /// at the beginning of the next upkeep."
     FirionCopy,
+}
+
+/// Lane X's effects ([`Effect::LaneLpX`]), resolved in game/lp_x.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpXEffect {
+    /// "... you both own and control [the source] and a [creature, or land if `partner_land`] named
+    /// `partner`, exile them, then meld them into `into`." (CR 701.42): checked again as it
+    /// resolves; if either isn't exiled, neither is melded (CR 701.42c). The melded permanent is one
+    /// object (`Game::lpx_meld`).
+    Meld {
+        partner: &'static str,
+        partner_land: bool,
+        into: &'static str,
+    },
+    /// "Put `counters` +1/+1 counters on target land you control [slot]. It becomes a 0/0 Elemental
+    /// creature with haste. It's still a land." (Titania, Gaea Incarnate: four), permanently.
+    AwakenLandHaste { slot: u8, counters: i32 },
 }

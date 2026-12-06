@@ -70,6 +70,8 @@ pub mod lp_b;
 pub mod lp_r;
 // Lane N (Phenax mill, NL 65): mill triggers, half-library mills, Tree of Perdition: game/lp_n.rs.
 pub mod lp_n;
+// Lane X (meld: Gisela and Bruna, Titania and Argoth): one permanent made of two cards: game/lp_x.rs.
+pub mod lp_x;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2946,6 +2948,8 @@ pub struct Game {
     /// Lane N (Phenax mill): cards milled since triggers were last put on the stack, Tree of
     /// Perdition's toughness: game/lp_n.rs.
     pub lpn: lp_n::LpNState,
+    /// Lane X (meld): the melded permanents on the battlefield: game/lp_x.rs.
+    pub lpx: lp_x::LpXState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3365,6 +3369,7 @@ impl Game {
             lpp: lp_p::LpPState::default(),
             lpf: lp_f::LpFState::default(),
             lpn: lp_n::LpNState::default(),
+            lpx: lp_x::LpXState::default(),
         }
     }
 
@@ -7360,6 +7365,9 @@ impl Game {
             to = Zone::Exile;
         }
         let mut shuffle = false;
+        // Meld (lane X): where a melded permanent's other card follows it if this card is a
+        // commander that goes to the command zone instead (each card is its own, CR 903.9).
+        let lpx_uncommanded = to;
         // CR 903.9: a commander that would go to a graveyard, exile, a hand or a library goes to the
         // command zone instead. (The owner may choose; always choosing it is what players do.)
         let choose_later = self.commander_choice && matches!(to, Zone::Graveyard | Zone::Exile);
@@ -7629,6 +7637,12 @@ impl Game {
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
             self.obj_mut(id).bestowed = false;
         }
+        // Meld (lane X): a melded permanent that left is two cards again, both put where it went
+        // (game/lp_x.rs). Nothing to do in a game without one.
+        if from == Zone::Battlefield && to != Zone::Battlefield && !self.lpx.melded.is_empty() {
+            let follow = if to == Zone::Command { lpx_uncommanded } else { to };
+            self.lpx_left_battlefield(id, follow);
+        }
     }
 
     /// CR 603.6a, 603.6c, 603.10a: enters and dies triggers.
@@ -7786,7 +7800,8 @@ impl Game {
             let owner = self.obj(id).owner;
             self.fire(opponent(owner), When::CardToOpponentsGraveyard, None);
             self.lpp_card_to_graveyard(id); // Duskmantle Guildmage's drain, Lazav (lane P)
-            if from != Zone::Battlefield && self.def_of(id).types.creature {
+                                            // A melded permanent's other card comes from the battlefield too (lane X: from `Gone`).
+            if from != Zone::Battlefield && from != Zone::Gone && self.def_of(id).types.creature {
                 self.fire(0, When::CreatureCardToGraveyardNotFromBattlefield, None);
                 self.fire(1, When::CreatureCardToGraveyardNotFromBattlefield, None);
             }
@@ -9935,7 +9950,9 @@ impl Game {
         if item.source_zcc.is_none() {
             item.source_zcc = Some(self.obj(item.source).zcc);
         }
-        if let (StackKind::Trigger(n), Some(_)) = (item.kind, self.obj(item.source).printed_def) {
+        // A melded permanent's trigger too (lane X): it's its card's own again once it leaves.
+        let snapshot = self.obj(item.source).printed_def.is_some() || self.lpx_is_melded(item.source);
+        if let (StackKind::Trigger(n), true) = (item.kind, snapshot) {
             if let Some(t) = self.def_of(item.source).triggers.get(n) {
                 let (src, zcc, a) = (item.source, self.obj(item.source).zcc, t.ability.clone());
                 self.trigger_snapshots.retain(|e| !(e.0 == src && e.2 == n));
@@ -10242,6 +10259,11 @@ impl Game {
             if def.cost.mana_value().is_multiple_of(2) && self.even_locked(p) {
                 continue; // Void Winnower: the printed mana value (an X spell's X isn't counted yet)
             }
+            // Lane X: a meld card's back half is never cast (CR 712.4c); Brisela's lock (an X
+            // spell's is checked per X below).
+            if def.lp_x.meld_result || (def.cost.x == 0 && self.lpx_mv_locked(p, def.cost.mana_value())) {
+                continue;
+            }
             if def.cast_only_during_opponents_declare_blockers
                 && !(p != self.active && self.step == Step::DeclareBlockers)
             {
@@ -10283,6 +10305,10 @@ impl Game {
                 }
                 if warp_only && !matches!(action, Action::CastAlternative(_)) {
                     continue;
+                }
+                let x_mv = def.cost.mana_value() + mode.x as u32 * def.cost.x as u32;
+                if def.cost.x > 0 && self.lpx_mv_locked(p, x_mv) {
+                    continue; // Brisela (lane X): an X spell's mana value on the stack (CR 202.3e)
                 }
                 if per_mode && !self.mode_can_target(p, c, mode) {
                     continue;
@@ -32394,6 +32420,7 @@ impl Game {
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
             Effect::LaneLpN(e) => self.lpn_effect(item, legal, e),
             Effect::LaneLpF(e) => self.lpf_effect(item, legal, e),
+            Effect::LaneLpX(e) => self.lpx_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -34721,6 +34748,11 @@ impl Game {
             Some(Condition::ControlCreatureWithCounter) => self.controls_creature_with_counter(controller),
             Some(Condition::CastIt) => self.obj(source).was_cast,
             Some(Condition::LpBDoorUnlocked(k)) => self.door_applies(source, *k), // lane B
+            Some(Condition::LpXMeldReady {
+                partner,
+                partner_land,
+                graveyard_lands,
+            }) => self.lpx_meld_ready(controller, source, partner, *partner_land, *graveyard_lands), // lane X
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J
@@ -37279,6 +37311,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if !self.lpx.library_follow.is_empty() {
+            self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
+        }
         self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
                                   // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {

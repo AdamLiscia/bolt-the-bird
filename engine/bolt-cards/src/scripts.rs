@@ -1819,6 +1819,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_p::script(name))
         .or_else(|| pg_lp_n::script(name))
         .or_else(|| pg_lp_f::script(name))
+        .or_else(|| pg_lp_x::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1905,6 +1906,9 @@ pub use pg_lp_n::PG_LP_N_SCRIPTED;
 // Lane F (Mac): Cloud Strife (NL 398), equipment voltron.
 mod pg_lp_f;
 pub use pg_lp_f::PG_LP_F_SCRIPTED;
+// Lane X (Mac): meld (Gisela and Bruna, Titania and Argoth), for Sythis (NL 2293) and Gitrog (NL 305).
+mod pg_lp_x;
+pub use pg_lp_x::PG_LP_X_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5618,6 +5622,7 @@ mod one_script_per_card {
             ("pg_lp_p", PG_LP_P_SCRIPTED),
             ("pg_lp_n", PG_LP_N_SCRIPTED),
             ("pg_lp_f", PG_LP_F_SCRIPTED),
+            ("pg_lp_x", PG_LP_X_SCRIPTED),
         ]
     }
 

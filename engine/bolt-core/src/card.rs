@@ -1331,6 +1331,9 @@ pub struct CardDef {
     /// Lane F's pieces (Cloud Strife equipment, NL 398), grouped so adding one touches only
     /// [`LpFExt`].
     pub lp_f: LpFExt,
+    /// Lane X's pieces (meld: Brisela, Titania, Gaea Incarnate), grouped so adding one touches only
+    /// [`LpXExt`].
+    pub lp_x: LpXExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2207,6 +2210,7 @@ impl CardDef {
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
             lp_f: LpFExt::default(),
+            lp_x: LpXExt::default(),
         }
     }
 
@@ -2543,6 +2547,7 @@ impl CardDef {
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
             lp_f: LpFExt::default(),
+            lp_x: LpXExt::default(),
         }
     }
 
@@ -2879,6 +2884,7 @@ impl CardDef {
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
             lp_f: LpFExt::default(),
+            lp_x: LpXExt::default(),
         }
     }
 }
@@ -3198,4 +3204,15 @@ pub struct LpFExt {
     /// "This land enters tapped unless it's your first, second, or third turn of the game."
     /// (Starting Town)
     pub enters_tapped_after_third_turn: bool,
+}
+
+/// A card's lane X pieces (see [`CardDef::lp_x`]), read in game/lp_x.rs (meld).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpXExt {
+    /// A meld card's back half (Brisela, Voice of Nightmares; Titania, Gaea Incarnate): it exists only
+    /// as a melded permanent, so it can't be cast (CR 712.4c); in `Game::priority_actions`.
+    pub meld_result: bool,
+    /// "Your opponents can't cast spells with mana value N or less." (Brisela: 3), in
+    /// `Game::priority_actions`, per way of casting for an X spell (`Game::lpx_mv_locked`).
+    pub opponents_cant_cast_mv_at_most: Option<u32>,
 }
