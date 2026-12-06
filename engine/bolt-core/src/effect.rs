@@ -3857,6 +3857,8 @@ pub enum Effect {
     LaneLpP(LpPEffect),
     /// Lane N's effects (Phenax mill, NL 65): game/lp_n.rs.
     LaneLpN(LpNEffect),
+    /// Lane Q's effects (Counter Proliferation, NL 102): game/lp_q.rs.
+    LaneLpQ(LpQEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5320,6 +5322,40 @@ pub enum When {
     /// for each attacker an opponent declares (two players: every attack is at you or yours); the
     /// attacker is the item's `extra` (`Game::lpn_creature_attacks`).
     LpNCreatureAttacksYou,
+    /// Lane Q: "Whenever a +1/+1 counter is put on this creature" (Fathom Mage): once for each
+    /// counter put on it, entering with counters included (CR 122.6; `Game::lpq_plus_counters_put`).
+    LpQEachPlusCounterPutOnThis,
+    /// Lane Q: "Whenever a creature you control with a +1/+1 counter on it deals combat damage to a
+    /// player" (Bred for the Hunt): once per such creature (`Game::lpq_plus_counter_hits`).
+    LpQYourCreatureWithPlusCounterDealsCombatDamageToPlayer,
+    /// Lane Q: "Whenever a creature you control dies or is put into the command zone, if it had one
+    /// or more +1/+1 counters on it" (Reyhan, Last of the Abzan): the creature in `extra`, the
+    /// number of +1/+1 counters it had as the amount (`Game::lpq_died_or_command`).
+    LpQYourCreatureWithPlusCountersDiesOrCommand,
+    /// Lane Q: "Whenever a creature dealt damage by this creature this turn dies" (Predator Ooze;
+    /// `LpQState::damaged`, `Game::lpq_died_or_command`).
+    LpQCreatureDealtDamageByThisDies,
+    /// Lane Q: a state trigger (CR 603.8): "When this artifact has N or more charge counters on it"
+    /// (Darksteel Reactor, `LpQExt::state_trigger_kind_counters`), fired at each state-based check
+    /// while the condition holds and no such trigger of it is waiting or on the stack.
+    LpQKindCountersAtLeast,
+}
+
+/// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpQEffect {
+    /// "Put a loyalty counter on each other planeswalker you control." (Ajani, the Greathearted)
+    LoyaltyEachOtherPlaneswalker,
+    /// "you may put that many +1/+1 counters on each creature you control. Do this only once each
+    /// turn." (Nykthos Paragon; the trigger's amount, `Object::once_each_turn`)
+    CountersAmountEachYoursOnceEachTurn,
+    /// "At the beginning of your first main phase, remove all charge counters from this artifact.
+    /// Add one mana of any color for each charge counter removed this way." (Coalition Relic)
+    RemoveKindCountersAddAnyColor,
+    /// "Search your library for a creature card with mana value equal to the number of verse
+    /// counters on [this], put it onto the battlefield, then shuffle." (Yisan, the Wanderer Bard;
+    /// the verse counter is its kind counter, put on as a cost)
+    SearchCreatureMvKindCounters,
 }
 
 #[derive(Clone, Debug, PartialEq)]

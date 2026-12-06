@@ -851,6 +851,25 @@ pub fn token_defs() -> Vec<CardDef> {
         black(token("Horror", "Horror", 1, 1, Keywords::NONE)),
         // 171, lane N: Screeching Scorchbeast's "2/2 black Zombie Mutant creature tokens".
         black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
+        // 172-179: the other Mac lanes' blocks, placeholders until they land.
+        token("Placeholder 172", "Placeholder", 0, 0, Keywords::NONE),
+        token("Placeholder 173", "Placeholder", 0, 0, Keywords::NONE),
+        token("Placeholder 174", "Placeholder", 0, 0, Keywords::NONE),
+        token("Placeholder 175", "Placeholder", 0, 0, Keywords::NONE),
+        token("Placeholder 176", "Placeholder", 0, 0, Keywords::NONE),
+        token("Placeholder 177", "Placeholder", 0, 0, Keywords::NONE),
+        token("Placeholder 178", "Placeholder", 0, 0, Keywords::NONE),
+        token("Placeholder 179", "Placeholder", 0, 0, Keywords::NONE),
+        {
+            // 180, lane Q: Ajani Goldmane's "white Avatar creature token. It has \"This token's
+            // power and toughness are each equal to your life total.\"" (a 0/0 with the CDA).
+            let mut t = token("Avatar", "Avatar", 0, 0, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t.lp_q.pt_controller_life = true;
+            t
+        },
+        // 181, lane Q: Sekki, Seasons' Guide's "1/1 colorless Spirit creature tokens".
+        token("Spirit", "Spirit", 1, 1, Keywords::NONE),
     ]
 }
 
@@ -1204,6 +1223,10 @@ pub struct Tokens {
     pub horror_black: usize,
     /// 171, lane N: Screeching Scorchbeast's 2/2 black Zombie Mutant.
     pub zombie_mutant: usize,
+    /// 180, lane Q: Ajani Goldmane's white Avatar, power and toughness equal to your life total.
+    pub avatar_life: usize,
+    /// 181, lane Q: Sekki, Seasons' Guide's 1/1 colorless Spirit.
+    pub spirit_colorless: usize,
 }
 
 impl Tokens {
@@ -1381,6 +1404,8 @@ impl Tokens {
             elemental_5_3_green: base + 169,
             horror_black: base + 170,
             zombie_mutant: base + 171,
+            avatar_life: base + 180,
+            spirit_colorless: base + 181,
         }
     }
 }
@@ -1813,6 +1838,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_g::script(name))
         .or_else(|| pg_lp_p::script(name))
         .or_else(|| pg_lp_n::script(name))
+        .or_else(|| pg_lp_q::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1896,6 +1922,9 @@ pub use pg_lp_p::PG_LP_P_SCRIPTED;
 // Lane N (Mac): Phenax mill (NL 65), lane N's half.
 mod pg_lp_n;
 pub use pg_lp_n::PG_LP_N_SCRIPTED;
+// Lane Q (Mac): Counter Proliferation (Atraxa, NL 102).
+mod pg_lp_q;
+pub use pg_lp_q::PG_LP_Q_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5608,6 +5637,7 @@ mod one_script_per_card {
             ("pg_lp_g", PG_LP_G_SCRIPTED),
             ("pg_lp_p", PG_LP_P_SCRIPTED),
             ("pg_lp_n", PG_LP_N_SCRIPTED),
+            ("pg_lp_q", PG_LP_Q_SCRIPTED),
         ]
     }
 

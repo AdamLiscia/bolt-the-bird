@@ -483,6 +483,10 @@ pub struct Activated {
     /// "Blight N" in the cost (Dawnhand Dissident: 1, 2): N -1/-1 counters on a creature you control
     /// (the source too), the player naming it with `Action::ActivateWith`.
     pub blight: u8,
+    /// Lane Q: "Remove a +1/+1 counter from a creature you control" in the cost (Ghave, Guru of
+    /// Spores): any creature you control with one (the source too), the player naming it with
+    /// `Action::ActivateWith`.
+    pub lpq_remove_plus_counter_from_yours: bool,
     /// "Discard N cards" in the cost (Nezahal, Primal Tide: 3): `Action::ActivateWith` names the
     /// first card, `Decision::PayWithObjects` picks the rest (game/s16.rs).
     pub discard_cards: u8,
@@ -1325,6 +1329,9 @@ pub struct CardDef {
     pub lp_r: LpRExt,
     /// Lane P's pieces (Phenax mill, NL 65), grouped so adding one touches only [`LpPExt`].
     pub lp_p: LpPExt,
+    /// Lane Q's pieces (Counter Proliferation, NL 102), grouped so adding one touches only
+    /// [`LpQExt`].
+    pub lp_q: LpQExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2197,6 +2204,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_q: LpQExt::default(),
         }
     }
 
@@ -2532,6 +2540,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_q: LpQExt::default(),
         }
     }
 
@@ -2867,6 +2876,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_q: LpQExt::default(),
         }
     }
 }
@@ -3152,4 +3162,38 @@ pub struct LpPExt {
     /// anywhere, you may have Lazav become a copy of that card, except ...": read from the card
     /// itself (`Object::printed_def` while it's a copy), so the copy keeps the ability.
     pub lazav: bool,
+}
+
+/// A card's lane Q pieces (see [`CardDef::lp_q`]), read in game/lp_q.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpQExt {
+    /// Primal Vigor: "If one or more tokens would be created, twice that many of those tokens are
+    /// created instead. If one or more +1/+1 counters would be put on a creature, twice that many
+    /// +1/+1 counters are put on that creature instead." (anyone's tokens and creatures), in
+    /// `Game::token_doubling` and `Game::creature_counter_doubling`.
+    pub doubles_all_tokens_and_creature_counters: bool,
+    /// Master Biomancer: "Each other creature you control enters with a number of additional +1/+1
+    /// counters on it equal to this creature's power and as a Mutant in addition to its other
+    /// types." (`Game::lpq_enter_bonus`)
+    pub others_enter_with_power_counters_as_mutant: bool,
+    /// Custodi Soulbinders: "This creature enters with X +1/+1 counters on it, where X is the number
+    /// of other creatures on the battlefield." (`Game::lpq_enter_bonus`)
+    pub enters_with_other_creatures_counters: bool,
+    /// Phyrexian Hydra: "If damage would be dealt to this creature, prevent that damage. Put a -1/-1
+    /// counter on this creature for each 1 damage prevented this way." (`Game::lpq_damage_replaced`)
+    pub damage_becomes_minus_counters: bool,
+    /// Sekki, Seasons' Guide: "If damage would be dealt to [this], prevent that damage, remove that
+    /// many +1/+1 counters from [it], and create that many [token]s." (`Game::lpq_damage_replaced`)
+    pub damage_removes_counters_makes_tokens: Option<usize>,
+    /// Ajani Goldmane's Avatar: "This token's power and toughness are each equal to your life
+    /// total." (a characteristic-defining ability on a 0/0, in `Game::opponents_graveyard_bonus`)
+    pub pt_controller_life: bool,
+    /// Corrupted Conscience: "Enchanted creature has infect." (on the Aura, in `Game::has_infect`)
+    pub enchanted_has_infect: bool,
+    /// Predator Ooze: remember the creatures it deals damage to this turn, for
+    /// `When::LpQCreatureDealtDamageByThisDies` (`LpQState::damaged`).
+    pub tracks_creatures_damaged: bool,
+    /// Darksteel Reactor: "When this artifact has N or more charge counters on it" (its kind
+    /// counters; `When::LpQKindCountersAtLeast`).
+    pub state_trigger_kind_counters: i32,
 }

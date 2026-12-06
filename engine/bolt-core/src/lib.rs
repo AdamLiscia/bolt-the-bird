@@ -14,6 +14,7 @@ pub mod rollout;
 
 pub use card::LpBExt;
 pub use card::LpPExt;
+pub use card::LpQExt;
 pub use card::LpRExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
@@ -31,6 +32,7 @@ pub use effect::LpJEffect;
 pub use effect::LpKEffect;
 pub use effect::LpNEffect;
 pub use effect::LpPEffect;
+pub use effect::LpQEffect;
 pub use effect::LpREffect;
 pub use effect::LpTEffect;
 pub use effect::LpWEffect;

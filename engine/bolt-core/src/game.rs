@@ -68,6 +68,9 @@ pub mod lp_b;
 pub mod lp_r;
 // Lane N (Phenax mill, NL 65): mill triggers, half-library mills, Tree of Perdition: game/lp_n.rs.
 pub mod lp_n;
+// Lane Q (Counter Proliferation, NL 102): counter and token replacement, damage replacement,
+// Predator Ooze, Reyhan, Darksteel Reactor: game/lp_q.rs.
+pub mod lp_q;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2929,6 +2932,8 @@ pub struct Game {
     /// Lane N (Phenax mill): cards milled since triggers were last put on the stack, Tree of
     /// Perdition's toughness: game/lp_n.rs.
     pub lpn: lp_n::LpNState,
+    /// Lane Q (Counter Proliferation): Predator Ooze's damaged creatures: game/lp_q.rs.
+    pub lpq: lp_q::LpQState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3347,6 +3352,7 @@ impl Game {
             lpg: lp_g::LpGState::default(),
             lpp: lp_p::LpPState::default(),
             lpn: lp_n::LpNState::default(),
+            lpq: lp_q::LpQState::default(),
         }
     }
 
@@ -5359,6 +5365,9 @@ impl Game {
         if d.pt_half_highest_opponent_life {
             let life = self.players[opponent(self.obj(id).controller)].life.max(0);
             b += (life + 1) / 2;
+        }
+        if d.lp_q.pt_controller_life {
+            b += self.players[self.obj(id).controller].life; // Ajani Goldmane's Avatar (lane Q)
         }
         if d.mana_ext.pt_per_land_controlled_not_owned {
             // Herald of Leshrac: lands you control but don't own.
@@ -7644,6 +7653,9 @@ impl Game {
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
+        if from == Zone::Battlefield && to == Zone::Command {
+            self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
+        }
         self.suppress_zone_triggers(before, id, from, to);
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
@@ -8082,8 +8094,9 @@ impl Game {
             self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
             self.fire(last_controller, When::AnotherCreatureYouControlDies, Some(id));
             self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
-                                                               // "this creature or another [subtype] you control": as it last existed. (Its own
-                                                               // death is collected with its other own triggers below.)
+            self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
+                                                                 // "this creature or another [subtype] you control": as it last existed. (Its own
+                                                                 // death is collected with its other own triggers below.)
             let last_subs = self.obj(id).last_subtypes.clone();
             let had =
                 |g: &Game, s: &str| g.def_of(id).subtypes.iter().any(|x| x == s) || last_subs.contains(&s);
@@ -8549,7 +8562,8 @@ impl Game {
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
-            let bonus = bonus + flat + non + chauffeur + arwen;
+            let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
+            let bonus = bonus + flat + non + chauffeur + arwen + lpq;
             let bonus = if bonus > 0 {
                 bonus + self.s16_laezel_plus(controller, id) // Lae'zel (game/s16.rs)
             } else {
@@ -13295,6 +13309,13 @@ impl Game {
                             .filter(|&c| self.def_of(c).types.land)
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
+                } else if a.lpq_remove_plus_counter_from_yours {
+                    // Ghave (lane Q): any creature you control with a +1/+1 counter, the source too.
+                    v.extend(
+                        self.creatures(p)
+                            .filter(|&c| self.obj(c).counters > 0)
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if a.blight > 0 {
                     // Blight N (Dawnhand Dissident): any creature you control, the source too.
                     v.extend(self.creatures(p).map(|c| Action::ActivateWith(id, n, c)));
@@ -13765,6 +13786,10 @@ impl Game {
             } else if a.blight > 0 {
                 if self.obj(v).zone == Zone::Battlefield {
                     self.obj_mut(v).counters -= a.blight as i32; // -1/-1 counters
+                }
+            } else if a.lpq_remove_plus_counter_from_yours {
+                if self.obj(v).zone == Zone::Battlefield && self.obj(v).counters > 0 {
+                    self.obj_mut(v).counters -= 1; // Ghave (lane Q)
                 }
             } else if a.tap_named_permanent.is_some() {
                 // Earthcraft, The Shire, Urza: tapped before the mana, above.
@@ -16204,6 +16229,7 @@ impl Game {
             && a.return_own_subtype.is_none()
             && !a.forage
             && a.blight == 0
+            && !a.lpq_remove_plus_counter_from_yours
     }
 
     /// Whether `action` activates a free ability already activated [`MAX_FREE_ACTIVATIONS`] times
@@ -17814,6 +17840,7 @@ impl Game {
         if n <= 0 || !self.types_of(id).creature {
             return;
         }
+        self.lpq_plus_counters_put(id, n); // Fathom Mage (game/lp_q.rs)
         let controller = self.obj(id).controller;
         let before = self.triggered.len();
         self.fire(controller, When::PlusCountersOnYourCreature, None);
@@ -32299,6 +32326,7 @@ impl Game {
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
             Effect::LaneLpN(e) => self.lpn_effect(item, legal, e),
+            Effect::LaneLpQ(e) => self.lpq_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -34900,7 +34928,8 @@ impl Game {
             .filter(|&x| self.def_of(x).doubles_tokens && !self.lost_abilities(x))
             .count();
         let eot = usize::from(self.turn > 0 && self.tokens_doubled_turn[p] == self.turn);
-        self.doubling(p) << (n + eot).min(10)
+        (self.doubling(p) << (n + eot).min(10)) * self.lpq_primal_vigor_doubling()
+        // Primal Vigor (game/lp_q.rs)
     }
 
     /// Puts a card on top of its owner's library.
@@ -34995,7 +35024,7 @@ impl Game {
             .permanents(self.obj(id).controller)
             .filter(|&x| self.def_of(x).doubles_plus_counters_on_your_creatures && !self.lost_abilities(x))
             .count();
-        1 << n.min(10)
+        (1 << n.min(10)) * self.lpq_primal_vigor_doubling() // Primal Vigor (game/lp_q.rs)
     }
 
     fn doubling(&self, p: PlayerId) -> i32 {
@@ -35084,6 +35113,7 @@ impl Game {
     fn has_infect(&self, id: ObjId) -> bool {
         let (zcc, turn) = (self.obj(id).zcc, self.turn);
         (self.def_of(id).infect && !self.lost_abilities(id))
+            || self.lpq_enchanted_infect(id) // Corrupted Conscience (game/lp_q.rs)
             || self
                 .infect_until_eot
                 .iter()
@@ -36420,6 +36450,7 @@ impl Game {
                 );
             }
         }
+        self.lpq_plus_counter_hits(&hit_player); // Bred for the Hunt (game/lp_q.rs)
         let mut hitters: Vec<PlayerId> = hit_player.iter().map(|&(a, _)| self.obj(a).controller).collect();
         hitters.sort_unstable();
         hitters.dedup();
@@ -36844,6 +36875,9 @@ impl Game {
             if amount > 0 && self.lph_protean_prevents(id, amount) {
                 return; // Protean Hydra (game/lp_h.rs)
             }
+            if amount > 0 && self.lpq_damage_replaced(id, amount) {
+                return; // Phyrexian Hydra, Sekki (game/lp_q.rs)
+            }
             // Vigor: damage to another creature you control becomes +1/+1 counters.
             let controller = self.obj(id).controller;
             if amount > 0
@@ -37153,6 +37187,9 @@ impl Game {
             self.fire_deals_damage_amount(source, amount);
         }
         if let Target::Object(id) = target {
+            if amount > 0 {
+                self.lpq_damage_dealt(source, id); // Predator Ooze (game/lp_q.rs)
+            }
             // Briarbridge Patrol, outside combat (combat damage is batched in `combat_damage`).
             if amount > 0
                 && !self.in_combat_damage
@@ -37178,7 +37215,8 @@ impl Game {
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
         self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
-                                  // Shield Broker: control while it has a shield counter.
+        self.lpq_state_triggers(); // Darksteel Reactor (game/lp_q.rs)
+                                   // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {
             let mut keep = Vec::new();
             for e in std::mem::take(&mut self.control_while_shielded) {
