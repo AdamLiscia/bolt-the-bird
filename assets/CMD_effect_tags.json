@@ -5299,7 +5299,7 @@
 },
 {
 "name": "Agitator Ant",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7545,10 +7545,8 @@
 },
 {
 "name": "Curse of Opulence",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Curse of Verbosity",
@@ -8171,7 +8169,7 @@
 },
 {
 "name": "Disrupt Decorum",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8403,7 +8401,7 @@
 },
 {
 "name": "Duelist's Heritage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9539,7 +9537,7 @@
 },
 {
 "name": "Frontier Warmonger",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12827,11 +12825,8 @@
 },
 {
 "name": "Nelly Borca, Impulsive Accuser",
-"source": "text",
-"tags": [
-"damage",
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Neoform",
@@ -13905,10 +13900,8 @@
 },
 {
 "name": "Prisoner's Dilemma",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Privileged Position",
@@ -15297,7 +15290,7 @@
 },
 {
 "name": "Shiny Impetus",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -17446,7 +17439,7 @@
 },
 {
 "name": "Vengeful Ancestor",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -18033,7 +18026,7 @@
 },
 {
 "name": "Windborn Muse",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -21323,10 +21316,8 @@
 },
 {
 "name": "Furycalm Snarl",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Fusion Elemental",
@@ -23829,6 +23820,224 @@
 "tags": []
 },
 {
+"name": "Access Tunnel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ancient Stone Idol",
+"source": "script",
+"tags": []
+},
+{
+"name": "Anya, Merciless Angel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bloodthirsty Blade",
+"source": "script",
+"tags": [
+"targets_opponents"
+]
+},
+{
+"name": "Boros Reckoner",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Brash Taunter",
+"source": "script",
+"tags": [
+"removal",
+"damage",
+"targets_opponents"
+]
+},
+{
+"name": "Comeuppance",
+"source": "script",
+"tags": []
+},
+{
+"name": "Darien, King of Kjeldor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Feather, Radiant Arbiter",
+"source": "text",
+"tags": []
+},
+{
+"name": "Fiendish Duo",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gideon's Sacrifice",
+"source": "script",
+"tags": []
+},
+{
+"name": "Havoc Eater",
+"source": "script",
+"tags": [
+"targets_opponents"
+]
+},
+{
+"name": "Hot Pursuit",
+"source": "script",
+"tags": [
+"targets_opponents"
+]
+},
+{
+"name": "Immortal Obligation",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kazuul, Tyrant of the Cliffs",
+"source": "script",
+"tags": []
+},
+{
+"name": "Labyrinth of Skophos",
+"source": "script",
+"tags": []
+},
+{
+"name": "Mob Verdict",
+"source": "script",
+"tags": [
+"damage",
+"draw"
+]
+},
+{
+"name": "Needle Spires",
+"source": "script",
+"tags": []
+},
+{
+"name": "Orzhov Advokist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Otherworldly Escort",
+"source": "script",
+"tags": [
+"removal"
+]
+},
+{
+"name": "Ransom Note",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Redemption Arc",
+"source": "script",
+"tags": [
+"removal"
+]
+},
+{
+"name": "Rite of the Raging Storm",
+"source": "script",
+"tags": []
+},
+{
+"name": "Scavenger Grounds",
+"source": "script",
+"tags": []
+},
+{
+"name": "Selfless Squire",
+"source": "text",
+"tags": []
+},
+{
+"name": "Slayers' Stronghold",
+"source": "script",
+"tags": []
+},
+{
+"name": "Smuggler's Share",
+"source": "script",
+"tags": []
+},
+{
+"name": "Soul Snare",
+"source": "script",
+"tags": [
+"removal",
+"targets_opponents"
+]
+},
+{
+"name": "Spectacular Showdown",
+"source": "script",
+"tags": []
+},
+{
+"name": "Stalking Leonin",
+"source": "script",
+"tags": [
+"removal",
+"targets_opponents"
+]
+},
+{
+"name": "Take the Bait",
+"source": "script",
+"tags": []
+},
+{
+"name": "Throne of the High City",
+"source": "script",
+"tags": []
+},
+{
+"name": "Trouble in Pairs",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Vow of Duty",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vow of Lightning",
+"source": "script",
+"tags": []
+},
+{
+"name": "Wall of Omens",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Winds of Rath",
+"source": "script",
+"tags": [
+"removal"
+]
+},
+{
 "name": "Insect",
 "source": "script",
 "tags": []
@@ -24731,6 +24940,21 @@
 },
 {
 "name": "Angel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Construct",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ogre",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lightning Rager",
 "source": "script",
 "tags": []
 }
