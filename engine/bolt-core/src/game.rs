@@ -39,6 +39,9 @@ pub mod lp_t;
 // Lane K (Kynaios and Tiro): searching an opponent's library (Bribery), Selvala's Stampede's
 // council's dilemma: game/lp_k.rs.
 pub mod lp_k;
+// Lane H (Polukranos, Hail Hydra, NL 130): its hydras, Cleansing Meditation, Ecological
+// Appreciation, Oblivion Ring, Moorland Rescuer: game/lp_h.rs.
+pub mod lp_h;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
@@ -2024,6 +2027,28 @@ pub enum Decision {
         wild: u8,
         free: u8,
     },
+    /// Ecological Appreciation (lane H, game/lp_h.rs): `Pick` a creature card in your library or
+    /// graveyard with mana value `x` or less whose name differs from each `found` one, or `No` to
+    /// stop searching (at most four).
+    LpHAppreciationSearch { source: ObjId, x: u8, found: Vec<ObjId> },
+    /// Ecological Appreciation (lane H): the caster's opponent `Pick`s one of `found` (two in all;
+    /// `chosen` so far). The chosen are shuffled into the caster's library, the rest enter the
+    /// battlefield.
+    LpHAppreciationOpponentChooses {
+        caster: PlayerId,
+        found: Vec<ObjId>,
+        chosen: Vec<ObjId>,
+    },
+    /// Genesis Hydra (lane H): `Pick` a nonland permanent card with mana value `x` or less among
+    /// the revealed `cards` to put onto the battlefield, or `No`; then the library is shuffled.
+    LpHGenesisPick { cards: Vec<ObjId>, x: u8 },
+    /// Moorland Rescuer (lane H): `Pick` another creature card in your graveyard with power `left`
+    /// or less (`chosen` so far), or `No` to stop; the chosen then enter together.
+    LpHRescuerPick {
+        source: ObjId,
+        left: i32,
+        chosen: Vec<ObjId>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2814,6 +2839,8 @@ pub struct Game {
     pub t9: t9::T9State,
     /// Lane T's Light-Paws state (Flickerform's exiled cards): game/lp_t.rs.
     pub lpt: lp_t::LpTState,
+    /// Lane H's state (monstrous permanents, Oblivion Ring's exiled cards): game/lp_h.rs.
+    pub lph: lp_h::LpHState,
     /// Lane E (Light-Paws): damage redirection and protection that spares Auras: game/lp_e.rs.
     pub lp_e: lp_e::LpEState,
 }
@@ -3225,6 +3252,7 @@ impl Game {
             t8: t8::T8State::default(),
             t9: t9::T9State::default(),
             lpt: lp_t::LpTState::default(),
+            lph: lp_h::LpHState::default(),
             lp_e: lp_e::LpEState::default(),
         }
     }
@@ -4299,6 +4327,8 @@ impl Game {
                                 mine && creature && self.auras_attached_except(id, None) > 0
                             }
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
+                            // Kodama of the West Tree (lane H, game/lp_h.rs)
+                            Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),
                             Scope::Attached => so.attached_to == Some((id, o.zcc)),
                             // Printed or granted-until-end-of-turn flying; static grants are left out
                             // so statics don't depend on each other (no FDN static grants flying).
@@ -7888,8 +7918,9 @@ impl Game {
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
             self.fire(opponent(last_controller), When::OpponentCreatureDies, None);
             self.fire(last_controller, When::AnotherCreatureYouControlDies, Some(id));
-            // "this creature or another [subtype] you control": as it last existed. (Its own
-            // death is collected with its other own triggers below.)
+            self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
+                                                               // "this creature or another [subtype] you control": as it last existed. (Its own
+                                                               // death is collected with its other own triggers below.)
             let last_subs = self.obj(id).last_subtypes.clone();
             let had =
                 |g: &Game, s: &str| g.def_of(id).subtypes.iter().any(|x| x == s) || last_subs.contains(&s);
@@ -8658,6 +8689,9 @@ impl Game {
                 self.obj_mut(id).transformed = false;
                 self.triggered
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+                if dies {
+                    self.lph_died_transformed(id, last_controller); // Polukranos (game/lp_h.rs)
+                }
             }
         }
     }
@@ -14348,6 +14382,9 @@ impl Game {
         }
         if self.held_from_blocking(blocker) {
             return false; // There and Back Again
+        }
+        if self.lph_blocker_limit_reached(blocker, attacker) {
+            return false; // Hungering Hydra (game/lp_h.rs)
         }
         if self.protected_from(attacker, blocker) {
             return false; // CR 702.16f
@@ -20094,6 +20131,10 @@ impl Game {
                 v
             }
             Decision::WildOrFreeVote { .. } => vec![Action::Yes, Action::No],
+            d @ (Decision::LpHAppreciationSearch { .. }
+            | Decision::LpHAppreciationOpponentChooses { .. }
+            | Decision::LpHGenesisPick { .. }
+            | Decision::LpHRescuerPick { .. }) => self.lph_answers(d),
         }
     }
 
@@ -22835,6 +22876,13 @@ impl Game {
                 },
                 a,
             ) => self.lpk_wild_or_free_voted(voter, next, wild, free, a == Action::Yes),
+            (
+                d @ (Decision::LpHAppreciationSearch { .. }
+                | Decision::LpHAppreciationOpponentChooses { .. }
+                | Decision::LpHGenesisPick { .. }
+                | Decision::LpHRescuerPick { .. }),
+                a,
+            ) => self.lph_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -31867,6 +31915,7 @@ impl Game {
             Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
+            Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -35431,7 +35480,8 @@ impl Game {
                 }
                 self.delayed_end_step_exiled_due(a); // Dragonhawk (game/zones.rs)
                 self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
-                                                // CR 513.1: "at the beginning of the end step" triggers.
+                self.lph_end_step_counters(); // Protean Hydra (game/lp_h.rs)
+                                              // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
                     a,
@@ -36019,6 +36069,14 @@ impl Game {
                 t.amount = amount; // "that many" (Necropolis Regent)
             }
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayer, None);
+            if self.lph_is_modified(a) {
+                // Kodama of the West Tree (game/lp_h.rs)
+                self.fire(
+                    controller,
+                    When::LpHModifiedYourCreatureDealsCombatDamageToPlayer,
+                    None,
+                );
+            }
             if self.is_token(a) {
                 self.fire(controller, When::YourCreatureTokenDealsCombatDamageToPlayer, None);
             }
@@ -36371,6 +36429,9 @@ impl Game {
             if self.in_combat_damage && self.combat_damage_prevented.contains(&(id, zcc)) {
                 return;
             }
+            if amount > 0 && self.lph_protean_prevents(id, amount) {
+                return; // Protean Hydra (game/lp_h.rs)
+            }
             // Vigor: damage to another creature you control becomes +1/+1 counters.
             let controller = self.obj(id).controller;
             if amount > 0
@@ -36700,7 +36761,8 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
-        // Shield Broker: control while it has a shield counter.
+        self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
+                                  // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {
             let mut keep = Vec::new();
             for e in std::mem::take(&mut self.control_while_shielded) {

@@ -3819,6 +3819,8 @@ pub enum Effect {
     LaneLpE(LpEEffect),
     /// Lane K's effects (Kynaios and Tiro: Bribery, Selvala's Stampede): game/lp_k.rs.
     LaneLpK(LpKEffect),
+    /// Lane H's effects (Polukranos, Hail Hydra, NL 130): game/lp_h.rs.
+    LaneLpH(LpHEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4028,6 +4030,8 @@ pub enum Scope {
     /// Lane S (Light-Paws): creatures you control with an Aura attached ("Creatures you control
     /// that are enchanted": Guardian's Magemark).
     YourEnchantedCreatures,
+    /// Lane H: modified creatures you control (Kodama of the West Tree; `Game::lph_is_modified`).
+    LpHModifiedYourCreatures,
 }
 
 /// What a scaled static ability counts.
@@ -5197,6 +5201,23 @@ pub enum When {
     /// gains life; that player controls the trigger, the amount is the life gained and `extra` is
     /// the creature (`Game::lpt_enchanted_controller_gained_life`).
     EnchantedControllerGainsLife,
+    /// Lane H: "When this creature becomes monstrous" (Hydra Broodmaster), with the monstrosity's X
+    /// as the amount (fired by `LpHEffect::MonstrosityX`, game/lp_h.rs).
+    LpHBecomesMonstrous,
+    /// Lane H: "Whenever a modified creature you control deals combat damage to a player" (Kodama of
+    /// the West Tree), once per such creature; modified: it has a counter on it, is equipped, or is
+    /// enchanted by an Aura its controller controls (CR 700.9, `Game::lph_is_modified`).
+    LpHModifiedYourCreatureDealsCombatDamageToPlayer,
+    /// Lane H: "Whenever ... another nontoken Hydra you control dies" (Polukranos, Engine of Ruin),
+    /// tokens excluded, the creature checked as it last existed.
+    LpHAnotherNontokenHydraYouControlDies,
+    /// Lane H: the source itself died while transformed: the "Whenever Polukranos ... dies" half of
+    /// a back face's dies trigger, kept on the front face (a card that leaves the battlefield is
+    /// front face up, CR 711.8) and fired by `Game::lph_after_zone_change`.
+    LpHDiedTransformed,
+    /// Lane H: "Whenever a +1/+1 counter is removed from this creature" (Protean Hydra): noticed by
+    /// `Game::lph_protean_watch` at each state-based check, the counters removed since as the amount.
+    LpHPlusCountersRemoved,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5338,6 +5359,48 @@ pub enum LpKEffect {
     /// the battlefield, then shuffle the rest into your library; then you may put a permanent card
     /// from your hand onto the battlefield for each free vote (`Decision::PermanentsFromHandUpTo`).
     WildOrFreeVote,
+}
+
+/// Lane H's effects ([`Effect::LaneLpH`]), resolved in game/lp_h.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpHEffect {
+    /// Cleansing Meditation: "Destroy all enchantments. Threshold — If there are seven or more
+    /// cards in your graveyard, instead destroy all enchantments, then return all cards in your
+    /// graveyard destroyed this way to the battlefield." (threshold checked on resolution)
+    CleansingMeditation,
+    /// Ecological Appreciation: search your library and graveyard for up to four creature cards
+    /// with different names, each with mana value X or less (`Decision::LpHAppreciationSearch`);
+    /// an opponent chooses two of them (`Decision::LpHAppreciationOpponentChooses`); the chosen are
+    /// shuffled into your library, the rest enter the battlefield.
+    EcologicalAppreciation,
+    /// Genesis Hydra's cast trigger: reveal the top X cards of your library (X the spell's X, from
+    /// its cast snapshot); you may put a nonland permanent card with mana value X or less from among
+    /// them onto the battlefield (`Decision::LpHGenesisPick`); then shuffle the rest in.
+    GenesisHydraReveal,
+    /// "Monstrosity X." (CR 701.37, Hydra Broodmaster; X the ability's X): if the source isn't
+    /// monstrous, put X +1/+1 counters on it and it becomes monstrous (`LpHState::monstrous`), which
+    /// fires its `When::LpHBecomesMonstrous` triggers with X as their amount.
+    MonstrosityX,
+    /// Create `amount` tokens of `def` (printed 0/0), each with base power and toughness X/X, X the
+    /// trigger's amount (Hydra Broodmaster: "create X X/X green Hydra creature tokens").
+    CreateXxTokensAmount { def: usize },
+    /// Moorland Rescuer's dies trigger: return any number of other creature cards with total power
+    /// X or less from your graveyard to the battlefield, X the source's last known power
+    /// (`Decision::LpHRescuerPick`), then exile the source card from your graveyard.
+    MoorlandRescuer,
+    /// Oblivion Ring's enters trigger: exile the permanent in `slot` (even if the source already
+    /// left, CR 610.3 doesn't apply to two separate triggers), remembered for `ORingReturn`.
+    ORingExile(u8),
+    /// Oblivion Ring's leaves trigger: return the card its enters trigger exiled (while the source
+    /// was that permanent) to the battlefield under its owner's control.
+    ORingReturn,
+    /// "Destroy all nonland permanents." (Ondu Inversion)
+    DestroyAllNonland,
+    /// Protean Hydra's "Whenever a +1/+1 counter is removed from this creature, put two +1/+1
+    /// counters on it at the beginning of the next end step.": the trigger's amount is the counters
+    /// removed at once (one trigger for them all), so `2 * amount` counters are due
+    /// (`LpHState::end_step_counters`).
+    TwoCountersPerRemovedAtNextEndStep,
 }
 
 /// Lane E's effects ([`Effect::LaneLpE`]), resolved in game/lp_e.rs.

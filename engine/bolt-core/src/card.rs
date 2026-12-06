@@ -2961,6 +2961,13 @@ pub struct ZonesExt {
     /// color." with what that protection doesn't remove (CR 702.16d's exception): Cho-Manno's
     /// Blessing, Benevolent Blessing (`Game::lp_e_protection`, game/lp_e.rs). Needs `choose_color`.
     pub enchanted_protection_from_chosen_color: Option<ProtectionSpares>,
+    /// Lane H: "This creature can't be blocked by more than one creature." (Hungering Hydra; read
+    /// by `Game::can_block` through `Game::lph_blocker_limit_reached`, game/lp_h.rs)
+    pub lph_max_one_blocker: bool,
+    /// Lane H: "If damage would be dealt to this creature, prevent that damage and remove that many
+    /// +1/+1 counters from it." (Protean Hydra; `Game::lph_protean_prevents`, called from
+    /// `deal_damage` with the other preventions)
+    pub lph_protean: bool,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

@@ -143,6 +143,17 @@ def test_bruna_and_light_paws_attach_auras():
     stampede = {"kind": "WildOrFreeVote"}  # Selvala's Stampede (lane K)
     assert sv._decision_label(stampede, "Yes", 0, None) == "Vote wild (a creature from the library)"
     assert sv._decision_label(stampede, "No", 0, None) == "Vote free (a permanent from hand)"
+    appreciation = {"kind": "LpHAppreciationSearch"}  # Ecological Appreciation (lane H)
+    assert sv._decision_label(appreciation, "Pick", 0, "Grizzly Bears") == "Find (a different name): Grizzly Bears"
+    assert sv._decision_label(appreciation, "No", 0, None) == "Done searching"
+    chooses = {"kind": "LpHAppreciationOpponentChooses"}
+    assert sv._decision_label(chooses, "Pick", 0, "Grizzly Bears") == "Shuffle into their library: Grizzly Bears"
+    genesis = {"kind": "LpHGenesisPick"}  # Genesis Hydra (lane H)
+    assert sv._decision_label(genesis, "Pick", 0, "Sol Ring") == "Put onto the battlefield: Sol Ring"
+    assert sv._decision_label(genesis, "No", 0, None) == "Put nothing onto the battlefield"
+    rescuer = {"kind": "LpHRescuerPick"}  # Moorland Rescuer (lane H)
+    assert sv._decision_label(rescuer, "Pick", 0, "Grizzly Bears") == "Return to the battlefield: Grizzly Bears"
+    assert sv._decision_label(rescuer, "No", 0, None) == "Done choosing"
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}

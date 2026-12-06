@@ -331,6 +331,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ExiledAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"GraveyardAuraEntersAttachedTo": "Attach the Aura to"}.get(d)
         verb = verb or {"SearchOpponentLibraryCreature": "Put onto the battlefield under your control:"}.get(d)
+        verb = verb or {"LpHAppreciationSearch": "Find (a different name):"}.get(d)
+        verb = verb or {"LpHAppreciationOpponentChooses": "Shuffle into their library:"}.get(d)
+        verb = verb or {"LpHGenesisPick": "Put onto the battlefield:"}.get(d)
+        verb = verb or {"LpHRescuerPick": "Return to the battlefield:"}.get(d)
         verb = verb or {"DiscardThenIfInstantOrSorcery": "Discard"}.get(d)
         verb = verb or {"CreatureFromHandAttackingMaxMv": "Put onto the battlefield attacking:"}.get(d)
         verb = verb or {"PermanentFromHandMaxMv": "Put onto the battlefield:"}.get(d)
@@ -466,6 +470,9 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["SacrificeLandToCopy"] = "Don't sacrifice (no copy)"
     d3_no["SearchDifferentNames"] = "Done searching"
     d3_no["SearchOpponentLibraryCreature"] = "Find nothing"
+    d3_no["LpHAppreciationSearch"] = "Done searching"
+    d3_no["LpHGenesisPick"] = "Put nothing onto the battlefield"
+    d3_no["LpHRescuerPick"] = "Done choosing"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:
