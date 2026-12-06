@@ -174,7 +174,7 @@ impl Game {
         match d {
             Decision::LpGPayLifeUpkeep { life, source } => {
                 if a == Action::Yes {
-                    self.lose_life(p, life); // paying life is losing it (CR 119.4)
+                    self.pay_life(p, life); // paying life is losing it (CR 119.4)
                 } else if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
                     self.move_to(source, Zone::Graveyard);
                     self.sacrificed(source, p);

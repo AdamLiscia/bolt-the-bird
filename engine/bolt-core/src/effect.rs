@@ -5320,6 +5320,10 @@ pub enum When {
     /// for each attacker an opponent declares (two players: every attack is at you or yours); the
     /// attacker is the item's `extra` (`Game::lpn_creature_attacks`).
     LpNCreatureAttacksYou,
+    /// Lane LIFE: "Whenever you pay life" (Font of Agonies): once for each payment of more than 0
+    /// life (CR 119.4, 118.3c), with the life paid as the amount (`Game::pay_life`, game/lp_life.rs).
+    /// Losing life that isn't paid doesn't fire it.
+    YouPayLife,
 }
 
 #[derive(Clone, Debug, PartialEq)]
