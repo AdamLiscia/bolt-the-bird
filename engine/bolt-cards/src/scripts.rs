@@ -851,24 +851,15 @@ pub fn token_defs() -> Vec<CardDef> {
         black(token("Horror", "Horror", 1, 1, Keywords::NONE)),
         // 171, lane N: Screeching Scorchbeast's "2/2 black Zombie Mutant creature tokens".
         black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
-        // 172-179: the other Mac lanes' blocks, placeholders until they land.
-        token("Placeholder 172", "Placeholder", 0, 0, Keywords::NONE),
-        token("Placeholder 173", "Placeholder", 0, 0, Keywords::NONE),
-        token("Placeholder 174", "Placeholder", 0, 0, Keywords::NONE),
-        token("Placeholder 175", "Placeholder", 0, 0, Keywords::NONE),
-        token("Placeholder 176", "Placeholder", 0, 0, Keywords::NONE),
-        token("Placeholder 177", "Placeholder", 0, 0, Keywords::NONE),
-        token("Placeholder 178", "Placeholder", 0, 0, Keywords::NONE),
-        token("Placeholder 179", "Placeholder", 0, 0, Keywords::NONE),
         {
-            // 180, lane Q: Ajani Goldmane's "white Avatar creature token. It has \"This token's
+            // 172, lane Q: Ajani Goldmane's "white Avatar creature token. It has \"This token's
             // power and toughness are each equal to your life total.\"" (a 0/0 with the CDA).
             let mut t = token("Avatar", "Avatar", 0, 0, Keywords::NONE);
             t.colors = [true, false, false, false, false];
             t.lp_q.pt_controller_life = true;
             t
         },
-        // 181, lane Q: Sekki, Seasons' Guide's "1/1 colorless Spirit creature tokens".
+        // 173, lane Q: Sekki, Seasons' Guide's "1/1 colorless Spirit creature tokens".
         token("Spirit", "Spirit", 1, 1, Keywords::NONE),
     ]
 }
@@ -1223,9 +1214,9 @@ pub struct Tokens {
     pub horror_black: usize,
     /// 171, lane N: Screeching Scorchbeast's 2/2 black Zombie Mutant.
     pub zombie_mutant: usize,
-    /// 180, lane Q: Ajani Goldmane's white Avatar, power and toughness equal to your life total.
+    /// 172, lane Q: Ajani Goldmane's white Avatar, power and toughness equal to your life total.
     pub avatar_life: usize,
-    /// 181, lane Q: Sekki, Seasons' Guide's 1/1 colorless Spirit.
+    /// 173, lane Q: Sekki, Seasons' Guide's 1/1 colorless Spirit.
     pub spirit_colorless: usize,
 }
 
@@ -1404,8 +1395,8 @@ impl Tokens {
             elemental_5_3_green: base + 169,
             horror_black: base + 170,
             zombie_mutant: base + 171,
-            avatar_life: base + 180,
-            spirit_colorless: base + 181,
+            avatar_life: base + 172,
+            spirit_colorless: base + 173,
         }
     }
 }

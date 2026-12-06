@@ -5312,7 +5312,7 @@
 },
 {
 "name": "Ajani Goldmane",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5339,7 +5339,7 @@
 },
 {
 "name": "Ajani, the Greathearted",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6532,9 +6532,8 @@
 },
 {
 "name": "Bred for the Hunt",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -7171,7 +7170,7 @@
 },
 {
 "name": "Coalition Relic",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -7358,15 +7357,13 @@
 },
 {
 "name": "Corpsejack Menace",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Corrupted Conscience",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Counterspell",
@@ -7566,7 +7563,7 @@
 },
 {
 "name": "Custodi Soulbinders",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7718,7 +7715,7 @@
 },
 {
 "name": "Darksteel Reactor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9105,7 +9102,7 @@
 },
 {
 "name": "Fathom Mage",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -9705,10 +9702,8 @@
 },
 {
 "name": "Ghave, Guru of Spores",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Ghost Quarter",
@@ -12061,7 +12056,7 @@
 },
 {
 "name": "Master Biomancer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13075,7 +13070,7 @@
 },
 {
 "name": "Nykthos Paragon",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13652,10 +13647,8 @@
 },
 {
 "name": "Phyrexian Hydra",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Phyrexian Metamorph",
@@ -13767,7 +13760,7 @@
 },
 {
 "name": "Plaxcaster Frogling",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13840,7 +13833,7 @@
 },
 {
 "name": "Predator Ooze",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13874,7 +13867,7 @@
 },
 {
 "name": "Primal Vigor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14439,7 +14432,7 @@
 },
 {
 "name": "Reyhan, Last of the Abzan",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15016,7 +15009,7 @@
 },
 {
 "name": "Sekki, Seasons' Guide",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17681,7 +17674,7 @@
 },
 {
 "name": "Vorel of the Hull Clade",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -18335,7 +18328,7 @@
 },
 {
 "name": "Yisan, the Wanderer Bard",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -24323,6 +24316,16 @@
 },
 {
 "name": "Zombie Mutant",
+"source": "script",
+"tags": []
+},
+{
+"name": "Avatar",
+"source": "script",
+"tags": []
+},
+{
+"name": "Spirit",
 "source": "script",
 "tags": []
 }
