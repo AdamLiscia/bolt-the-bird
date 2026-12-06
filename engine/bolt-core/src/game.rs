@@ -66,6 +66,8 @@ pub mod lp_e;
 pub mod lp_b;
 // Lane R (K'rrik, Son of Yawgmoth, NL 99): game/lp_r.rs.
 pub mod lp_r;
+// Lane N (Phenax mill, NL 65): mill triggers, half-library mills, Tree of Perdition: game/lp_n.rs.
+pub mod lp_n;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2924,6 +2926,9 @@ pub struct Game {
     /// Lane P (Phenax mill): Duskmantle Guildmage's drains this turn, Diluvian Primordial's free
     /// casts, own-trigger numbering: game/lp_p.rs.
     pub lpp: lp_p::LpPState,
+    /// Lane N (Phenax mill): cards milled since triggers were last put on the stack, Tree of
+    /// Perdition's toughness: game/lp_n.rs.
+    pub lpn: lp_n::LpNState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3341,6 +3346,7 @@ impl Game {
             lpr: lp_r::LpRState::default(),
             lpg: lp_g::LpGState::default(),
             lpp: lp_p::LpPState::default(),
+            lpn: lp_n::LpNState::default(),
         }
     }
 
@@ -4080,6 +4086,13 @@ impl Game {
             .flat_map(move |x| {
                 let d = self.def_of(x);
                 let from_lands = d.lands_you_control_have.iter().filter(move |_| land);
+                // Phenax, God of Deception: "Creatures you control have ..." (lane N).
+                let from_lands = from_lands.chain(
+                    d.zones
+                        .lpn_creatures_you_control_have
+                        .iter()
+                        .filter(move |_| creature),
+                );
                 // Any permanent of the subtype (Gourmand's Talent: noncreature artifacts that are Foods).
                 let from_subtype = d
                     .subtype_you_control_has
@@ -4720,6 +4733,11 @@ impl Game {
                             Some(Scale::PerCreatureCardInAllGraveyards) => {
                                 Some(self.lpp_creature_cards_in_graveyards())
                             }
+                            Some(
+                                sc @ (Scale::LpNCreatureCardsInAllGraveyards
+                                | Scale::LpNCardsInChosenPlayersGraveyard
+                                | Scale::LpNCrabsOozesHorrorsYouControl),
+                            ) => Some(self.lpn_scale(sc, src)),
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -5364,6 +5382,8 @@ impl Game {
     /// Base power and toughness: printed, or set by becoming a creature or a stage.
     fn base_pt(&self, id: ObjId) -> (i32, i32) {
         let (p, t) = self.base_pt_set(id);
+        // Tree of Perdition's exchange (game/lp_n.rs).
+        let t = self.lpn_set_toughness(id).unwrap_or(t);
         // Maha: "Creatures your opponents control have base toughness 1."
         let o = self.obj(id);
         if o.zone == Zone::Battlefield
@@ -6083,6 +6103,8 @@ impl Game {
     /// "Whenever one or more cards leave your graveyard during your turn" triggers, once for the cards
     /// that left since triggers were last put on the stack.
     fn flush_graveyard_leaves(&mut self) {
+        // Lane N: nonland cards / creature cards milled (game/lp_n.rs).
+        self.lpn_flush_milled();
         // "Whenever a permanent you control enters tapped" (Amulet of Vigor).
         for (id, zcc) in std::mem::take(&mut self.entered_pending) {
             let o = self.obj(id);
@@ -7419,6 +7441,9 @@ impl Game {
             }
             if from == Zone::Library && self.def_of(id).types.land {
                 self.lands_milled_pending[owner] = true;
+            }
+            if from == Zone::Library {
+                self.lpn_milled(id, owner); // lane N's mill triggers (game/lp_n.rs)
             }
             if self.def_of(id).types.creature {
                 self.creature_cards_to_graveyard_pending[owner] = true;
@@ -10556,7 +10581,8 @@ impl Game {
             let blue = self.lpc_blue_discount_available(p, c) as usize; // March of Swirling Mist
             let max =
                 (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue).min(30) as u8;
-            return (0..=max)
+            let min = def.zones.lpn_x_cant_be_zero as u8; // "X can't be 0." (Mind Grind, lane N)
+            return (min..=max)
                 .map(|x| {
                     (
                         Action::CastX(c, x),
@@ -11546,6 +11572,9 @@ impl Game {
     /// on X (Kozilek's Command) has a legal choice at it. `Decision::ChooseCastX`'s answers, and
     /// what a modal X spell's offer checks (`some_x_castable`), so the two can't drift.
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
+        if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
+            return false; // "X can't be 0." (Mind Grind, lane N)
+        }
         if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
             return false;
         }
@@ -15773,6 +15802,8 @@ impl Game {
                         ..Game::casting(x, q)
                     });
                 }
+                // Riddlekeeper (lane N, game/lp_n.rs).
+                self.lpn_creature_attacks(c);
                 // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
                 // by the attacker's controller.
                 let granters: Vec<(ObjId, usize)> = self
@@ -32267,6 +32298,7 @@ impl Game {
             Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
+            Effect::LaneLpN(e) => self.lpn_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),

@@ -847,6 +847,10 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [false, false, false, false, true];
             t
         },
+        // 170, lane N: Zellix, Sanity Flayer's "1/1 black Horror creature token".
+        black(token("Horror", "Horror", 1, 1, Keywords::NONE)),
+        // 171, lane N: Screeching Scorchbeast's "2/2 black Zombie Mutant creature tokens".
+        black(token("Zombie Mutant", "Zombie Mutant", 2, 2, Keywords::NONE)),
     ]
 }
 
@@ -1196,6 +1200,10 @@ pub struct Tokens {
     pub gold: usize,
     /// 169, lane G: Titania, Protector of Argoth's 5/3 green Elemental.
     pub elemental_5_3_green: usize,
+    /// 170, lane N: Zellix, Sanity Flayer's 1/1 black Horror.
+    pub horror_black: usize,
+    /// 171, lane N: Screeching Scorchbeast's 2/2 black Zombie Mutant.
+    pub zombie_mutant: usize,
 }
 
 impl Tokens {
@@ -1371,6 +1379,8 @@ impl Tokens {
             gnome: base + 167,
             gold: base + 168,
             elemental_5_3_green: base + 169,
+            horror_black: base + 170,
+            zombie_mutant: base + 171,
         }
     }
 }
@@ -1802,6 +1812,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_r::script(name))
         .or_else(|| pg_lp_g::script(name))
         .or_else(|| pg_lp_p::script(name))
+        .or_else(|| pg_lp_n::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1882,6 +1893,9 @@ pub use pg_lp_g::PG_LP_G_SCRIPTED;
 // Lane P (Mac): Phenax mill (NL 65), half of it.
 mod pg_lp_p;
 pub use pg_lp_p::PG_LP_P_SCRIPTED;
+// Lane N (Mac): Phenax mill (NL 65), lane N's half.
+mod pg_lp_n;
+pub use pg_lp_n::PG_LP_N_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5593,6 +5607,7 @@ mod one_script_per_card {
             ("pg_lp_r", PG_LP_R_SCRIPTED),
             ("pg_lp_g", PG_LP_G_SCRIPTED),
             ("pg_lp_p", PG_LP_P_SCRIPTED),
+            ("pg_lp_n", PG_LP_N_SCRIPTED),
         ]
     }
 

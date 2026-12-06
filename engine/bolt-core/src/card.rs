@@ -3044,6 +3044,11 @@ pub struct ZonesExt {
     /// Lane G: "Prevent all damage that would be dealt to you." (Glacial Chasm; with an empty
     /// static, read in `deal_damage` through `Game::lpg_damage_to_you_prevented`, game/lp_g.rs)
     pub lpg_prevent_damage_to_you: bool,
+    /// Lane N: "X can't be 0." (Mind Grind), in `Game::x_castable`.
+    pub lpn_x_cant_be_zero: bool,
+    /// Lane N: "Creatures you control have \"...\"" (Phenax, God of Deception), in
+    /// `Game::borrowed_activated`: each creature its controller controls has these abilities.
+    pub lpn_creatures_you_control_have: Vec<Activated>,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

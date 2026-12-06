@@ -3855,6 +3855,8 @@ pub enum Effect {
     LaneLpG(LpGEffect),
     /// Lane P's effects (Phenax mill, NL 65): game/lp_p.rs.
     LaneLpP(LpPEffect),
+    /// Lane N's effects (Phenax mill, NL 65): game/lp_n.rs.
+    LaneLpN(LpNEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4133,6 +4135,13 @@ pub enum Scale {
     PerAuraOrEquipmentAttachedToIt,
     /// Lane P: creature cards in all graveyards (Bonehoard, Cruel Somnophage).
     PerCreatureCardInAllGraveyards,
+    /// Lane N: creature cards in all graveyards (Mortivore, Nighthowler).
+    LpNCreatureCardsInAllGraveyards,
+    /// Lane N: cards in the chosen player's graveyard (Sewer Nemesis: the source's chosen mode 1 is
+    /// its controller, otherwise their opponent, as Saskia's "choose a player").
+    LpNCardsInChosenPlayersGraveyard,
+    /// Lane N: Crabs, Oozes, and/or Horrors you control, this one included (Uchuulon).
+    LpNCrabsOozesHorrorsYouControl,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5298,6 +5307,19 @@ pub enum When {
     /// Lane P: "Whenever you commit a crime, ... This ability triggers only once each turn."
     /// (Deepmuck Desperado; `Game::lpp_crime`, game/lp_p.rs).
     LpPYouCommitCrimeOnceEachTurn,
+    /// Lane N: "Whenever one or more nonland cards are milled" (Screeching Scorchbeast), any
+    /// player's, for permanents of both players: once for the cards milled since triggers were last
+    /// put on the stack, that number as the amount (`Game::lpn_flush_milled`, game/lp_n.rs).
+    LpNNonlandCardsMilled,
+    /// Lane N: the same, "This ability triggers only once each turn." (Mirelurk Queen).
+    LpNNonlandCardsMilledOnceEachTurn,
+    /// Lane N: "Whenever a player mills one or more creature cards" (Zellix, Sanity Flayer): once for
+    /// each player who milled creature cards since triggers were last put on the stack.
+    LpNPlayerMillsCreatureCards,
+    /// Lane N: "Whenever a creature attacks you or a planeswalker you control" (Riddlekeeper): once
+    /// for each attacker an opponent declares (two players: every attack is at you or yours); the
+    /// attacker is the item's `extra` (`Game::lpn_creature_attacks`).
+    LpNCreatureAttacksYou,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5480,6 +5502,49 @@ pub enum LpKEffect {
     /// the battlefield, then shuffle the rest into your library; then you may put a permanent card
     /// from your hand onto the battlefield for each free vote (`Decision::PermanentsFromHandUpTo`).
     WildOrFreeVote,
+}
+
+/// Lane N's effects ([`Effect::LaneLpN`]), resolved in game/lp_n.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpNEffect {
+    /// "`who` mills half their library, rounded down" (Traumatize) or "rounded up" (Terisian
+    /// Mindbreaker).
+    MillHalfLibrary { who: Who, round_up: bool },
+    /// "Each opponent reveals cards from the top of their library until they reveal X land cards,
+    /// then puts all cards revealed this way into their graveyard." (Mind Grind, X the spell's X.)
+    /// Revealing isn't milling (CR 701.13), so no mill trigger sees these cards.
+    OpponentsRevealUntilXLandsToGraveyard,
+    /// "that player mills that many cards" (Mindcrank, from `When::OpponentLosesLife`: the opponent
+    /// mills the trigger's amount).
+    OpponentMillsAmount,
+    /// "`who` gets `n` rad counters" (`Who::TargetPlayer`: Mirelurk Queen; Screeching Scorchbeast's
+    /// each player: `each_player`); the source's trigger number `trigger` is their rad trigger, as
+    /// Nuclear Fallout's (`T8State::rad`).
+    GetRad {
+        who: Who,
+        each_player: bool,
+        n: i32,
+        trigger: usize,
+    },
+    /// "you may create that many [def] tokens. Do this only once each turn." (Screeching
+    /// Scorchbeast): the trigger's amount, at most once each turn per permanent.
+    CreateAmountTokensOnceEachTurn { def: usize },
+    /// "Target player [slot] mills X cards, where X is this creature's toughness." (Phenax's granted
+    /// ability; last known toughness if the creature left.)
+    TargetMillsSourceToughness(u8),
+    /// "Exchange target opponent's life total [slot] with this creature's toughness." (Tree of
+    /// Perdition, CR 701.12): the player's life becomes the toughness (gaining or losing the
+    /// difference), and the creature's toughness becomes the old life total (`LpNState::toughness`).
+    ExchangeLifeWithSourceToughness(u8),
+    /// "exile up to one target creature card from an opponent's graveyard [slot]. If you do, create
+    /// a token that's a copy of this creature." (Uchuulon)
+    ExileSlotThenCopySource(u8),
+    /// "Draw a card. If a graveyard has twenty or more cards in it, draw three cards instead."
+    /// (Visions of Beyond)
+    DrawOneOrThreeIfAGraveyardHasTwenty,
+    /// "You may cast target instant or sorcery card [slot] from an opponent's graveyard without
+    /// paying its mana cost." (Memory Plunder: a one-spell free-cast window.)
+    CastSlotFree(u8),
 }
 
 /// Lane H's effects ([`Effect::LaneLpH`]), resolved in game/lp_h.rs.
