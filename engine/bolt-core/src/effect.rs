@@ -4201,6 +4201,9 @@ pub enum Scale {
     /// Lane V: per other creature on the battlefield that shares a creature type with the creature
     /// it applies to (Coat of Arms), see `Game::lpv_shares_creature_type`.
     LpVPerOtherCreatureSharingTypeWithIt,
+    /// Lane DK: permanents you control that are Spirits and/or enchantments, this one included
+    /// (Katilda, Dawnhart Martyr and Katilda's Rising Dawn; `Game::lpdk_spirits_or_enchantments`).
+    LpDkSpiritsOrEnchantmentsYouControl,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5525,6 +5528,9 @@ pub enum LpQEffect {
     /// counters on [this], put it onto the battlefield, then shuffle." (Yisan, the Wanderer Bard;
     /// the verse counter is its kind counter, put on as a cost)
     SearchCreatureMvKindCounters,
+    /// Lane DK: "Whenever you foretell a card" (Dream Devourer; CR 702.143a), fired for the player
+    /// who foretold it, printed foretell or granted (`Game::lpdk_foretold`, game/lp_dk.rs).
+    LpDkYouForetell,
 }
 
 #[derive(Clone, Debug, PartialEq)]

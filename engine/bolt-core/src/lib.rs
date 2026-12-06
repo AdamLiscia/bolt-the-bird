@@ -17,6 +17,7 @@ pub use card::LpBExt;
 pub use card::LpFExt;
 pub use card::LpMillExt;
 pub use card::LpOExt;
+pub use card::LpDkExt;
 pub use card::LpPExt;
 pub use card::LpQExt;
 pub use card::LpRExt;

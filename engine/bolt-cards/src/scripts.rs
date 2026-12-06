@@ -1928,6 +1928,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_life::script(name))
         .or_else(|| pg_lp_mill::script(name))
         .or_else(|| pg_lp_tax::script(name))
+        .or_else(|| pg_lp_dk::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2041,6 +2042,9 @@ pub use pg_lp_mill::PG_LP_MILL_SCRIPTED;
 // Lane TAX (Mac): attack and block taxes (Norn's Annex for NL 103, Archangel of Tithes for NL 101).
 mod pg_lp_tax;
 pub use pg_lp_tax::PG_LP_TAX_SCRIPTED;
+// Lane DK (Mac, engine-wide): disturb (Katilda) and granted foretell (Dream Devourer).
+mod pg_lp_dk;
+pub use pg_lp_dk::PG_LP_DK_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5763,6 +5767,7 @@ mod one_script_per_card {
             ("pg_lp_life", PG_LP_LIFE_SCRIPTED),
             ("pg_lp_mill", PG_LP_MILL_SCRIPTED),
             ("pg_lp_tax", PG_LP_TAX_SCRIPTED),
+            ("pg_lp_dk", PG_LP_DK_SCRIPTED),
         ]
     }
 
