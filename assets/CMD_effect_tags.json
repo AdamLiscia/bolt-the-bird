@@ -9406,7 +9406,7 @@
 },
 {
 "name": "Font of Agonies",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]

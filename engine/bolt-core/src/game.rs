@@ -87,6 +87,8 @@ pub mod lp_u;
 pub mod lp_q;
 // Lane HS: the counter replacements for the +1/+1 counters a permanent enters with: game/lp_hs.rs.
 pub mod lp_hs;
+// Lane LIFE (Font of Agonies, NL 99): paying life as one event, `Game::pay_life`: game/lp_life.rs.
+pub mod lp_life;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -12047,7 +12049,7 @@ impl Game {
         let mut with_life = *cost;
         if !self.can_pay_mana(p, cost, exclude, spell) {
             if let Some(k) = self.black_pips_as_life(p, cost, exclude, spell) {
-                self.lose_life(p, 2 * k as i32);
+                self.pay_life(p, 2 * k as i32);
                 with_life.colored[2] -= k;
             }
         }
@@ -12084,7 +12086,7 @@ impl Game {
                         self.note_path_mana(id, spell);
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
-                            self.lose_life(p, life_cost); // Mana Confluence
+                            self.pay_life(p, life_cost); // Mana Confluence
                         }
                         if self.def_of(id).mana_ext.counter_mana_no_tap {
                             let o = self.obj_mut(id);
@@ -12172,7 +12174,7 @@ impl Game {
         }
         for land in pained {
             if self.def_of(land).mana_ext.colored_life_cost {
-                self.lose_life(p, 1); // Spire of Industry: "Pay 1 life"
+                self.pay_life(p, 1); // Spire of Industry: "Pay 1 life"
             } else if self.def_of(land).mana_ext.colored_removes_kind_counter {
                 let o = self.obj_mut(land);
                 o.kind_counters = (o.kind_counters - 1).max(0); // Tendo Ice Bridge
@@ -12215,7 +12217,7 @@ impl Game {
             }
             let life_cost = self.def_of(id).mana_ext.mana_life_cost;
             if life_cost > 0 && !self.obj(id).tapped {
-                self.lose_life(p, life_cost); // Mana Confluence: "Pay 1 life"
+                self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
             }
             // Forbidden Orchard: once for the tap, not for each mana it makes.
             let first_unit = !self.obj(id).tapped;
@@ -12470,7 +12472,7 @@ impl Game {
             self.deal_damage(id, Target::Player(p), 1);
         }
         if self.def_of(id).mana_ext.colored_life_cost && c != 5 {
-            self.lose_life(p, 1); // Spire of Industry
+            self.pay_life(p, 1); // Spire of Industry
         }
         if self.def_of(id).mana_ext.colored_removes_kind_counter && c != 5 {
             let o = self.obj_mut(id);
@@ -12489,7 +12491,7 @@ impl Game {
         }
         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
         if life_cost > 0 && !self.obj(id).tapped {
-            self.lose_life(p, life_cost); // Mana Confluence: "Pay 1 life"
+            self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
         }
         if self.def_of(id).mana_ext.counter_mana_no_tap {
             let o = self.obj_mut(id);
@@ -13977,14 +13979,14 @@ impl Game {
             return; // unpayable: `apply` rolls the activation back
         }
         if life > 0 && a.mana.x == 0 {
-            self.lose_life(p, life);
+            self.pay_life(p, life);
         }
         if a.forage {
             self.forage(p, id); // Camellia: "{2}, Forage:"
         }
         if a.life_per_commander_color {
             let n = self.commander_color_count(p);
-            self.lose_life(p, n); // War Room
+            self.pay_life(p, n); // War Room
         }
         if let Some(v) = victim {
             if a.sacrifice_subtype.is_some() && a.sacrifice_subtype_count > 1 {
@@ -14140,10 +14142,10 @@ impl Game {
             }
         }
         if a.life > 0 {
-            self.lose_life(p, a.life);
+            self.pay_life(p, a.life);
         }
         if a.life_x && x > 0 {
-            self.lose_life(p, x as i32);
+            self.pay_life(p, x as i32);
         }
         if a.tap {
             self.become_tapped(id);
@@ -17100,7 +17102,7 @@ impl Game {
             })
             .sum();
         if tax > 0 {
-            self.lose_life(p, tax);
+            self.pay_life(p, tax);
         }
         if self.turn > 0 && self.obj(card).conduit_turn == self.turn {
             self.obj_mut(card).conduit_turn = 0;
@@ -17141,7 +17143,7 @@ impl Game {
             return; // unpayable: `apply` rolls the cast back
         }
         if self.def_of(card).mana_ext.pay_x_life && item.x > 0 {
-            self.lose_life(p, item.x as i32); // "As an additional cost ..., pay X life."
+            self.pay_life(p, item.x as i32); // "As an additional cost ..., pay X life."
         }
         let mut item = item;
         if item.alt && self.def_of(card).morph.is_some() {
@@ -17179,7 +17181,7 @@ impl Game {
             // were paid before its mana.
             let (sac, _) = self.alt_ext_creatures(p, &alt);
             if alt.life > 0 {
-                self.lose_life(p, alt.life);
+                self.pay_life(p, alt.life);
             }
             if alt.opponent_gains > 0 {
                 self.gain_life(opponent(p), alt.opponent_gains); // Invigorate
@@ -17202,7 +17204,7 @@ impl Game {
         {
             let pips: u8 = Game::phyrexian_pips(self.def_of(card));
             // Phyrexian pips paid with life, or Defiler of Vigor's optional additional cost.
-            self.lose_life(p, if pips > 0 { 2 * pips as i32 } else { 2 });
+            self.pay_life(p, if pips > 0 { 2 * pips as i32 } else { 2 });
             if pips > 0 && self.def_of(card).mana_ext.compleated {
                 // Compleated: remembered for the permanent it becomes.
                 let zcc = self.obj(card).zcc + 1;
@@ -17211,7 +17213,7 @@ impl Game {
             }
         }
         if item.alt && self.def_of(card).warp.is_some() && self.def_of(card).mana_ext.warp_life > 0 {
-            self.lose_life(p, self.def_of(card).mana_ext.warp_life); // Timeline Culler's warp
+            self.pay_life(p, self.def_of(card).mana_ext.warp_life); // Timeline Culler's warp
         }
         if self.types_of(card).is_permanent() && self.def_of(card).colors[4] {
             self.fire(p, When::YouCastGreenPermanent, None);
@@ -17256,7 +17258,7 @@ impl Game {
         if std::mem::take(&mut self.obj_mut(card).citadel_cast) {
             // Bolas's Citadel: life equal to its mana value instead of its mana cost.
             let mv = self.def_of(card).cost.mana_value() as i32;
-            self.lose_life(p, mv);
+            self.pay_life(p, mv);
         }
         let delved = std::mem::take(&mut self.obj_mut(card).delve);
         if delved > 0 {
@@ -17291,7 +17293,7 @@ impl Game {
             _ => 0,
         };
         if triumph > 0 {
-            self.lose_life(p, triumph);
+            self.pay_life(p, triumph);
         }
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
@@ -17312,7 +17314,7 @@ impl Game {
                 (self.def_of(card).mana_ext.pitch_with_life, item.flashback)
             {
                 self.move_to(x, Zone::Exile); // Force of Will: exiled, and the life paid
-                self.lose_life(p, life);
+                self.pay_life(p, life);
             } else if self.obj(x).zone != Zone::Graveyard {
                 let sacrifice = self.obj(x).zone == Zone::Battlefield; // else a discarded card
                 self.move_to(x, Zone::Graveyard);
@@ -21324,7 +21326,7 @@ impl Game {
         if let Decision::ShockLand { card } = d {
             if a == Action::Yes {
                 let life = self.def_of(card).zones.shock_life;
-                self.lose_life(p, if life > 0 { life } else { 2 });
+                self.pay_life(p, if life > 0 { life } else { 2 });
             } else {
                 self.obj_mut(card).tapped = true;
             }
@@ -21683,7 +21685,7 @@ impl Game {
                 self.lose_life(p, n);
             }
             (Decision::PayWardLife { life, .. }, Action::Yes) => {
-                self.lose_life(p, life);
+                self.pay_life(p, life);
             }
             (Decision::PayWardLife { against, .. }, Action::No) => self.counter_from(against),
             (Decision::PayWardDiscard { .. }, Action::Discard(c)) => self.move_to(c, Zone::Graveyard),
@@ -22788,7 +22790,7 @@ impl Game {
                 a,
             ) => {
                 if a == Action::Yes {
-                    self.lose_life(p, 4);
+                    self.pay_life(p, 4);
                 } else if self.obj(card).zone == Zone::Hand {
                     self.move_to(card, Zone::Library); // on top
                 }
@@ -23217,13 +23219,13 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
-            (Decision::MayPayLife { life }, Action::Yes) => self.lose_life(p, life),
+            (Decision::MayPayLife { life }, Action::Yes) => self.pay_life(p, life),
             (Decision::MayPayLife { .. }, Action::No) => {
                 self.resolving.as_mut().expect("resolving").remaining.clear();
             }
             (Decision::MayPayManaAndLife { cost, life, cards }, Action::Yes) => {
                 self.pay_mana(p, &cost, None);
-                self.lose_life(p, life);
+                self.pay_life(p, life);
                 self.take_milled_card(p, cards);
             }
             (Decision::MayPayManaAndLife { .. }, Action::No) => {}
