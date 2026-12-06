@@ -1,0 +1,154 @@
+//! Mac lane HZ: the last four cards of Adam's Hazel (NL 3546): Valley Rotcaller's drain, Thornvault
+//! Forager's mana and forage (the player names the Food or the three graveyard cards), Nuka-Cola
+//! Vending Machine and The Unbeatable Squirrel Girl. Engine pieces in game/lp_hz.rs.
+#![allow(dead_code, unused_imports)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::{Action, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// A Commander game on the CMD pool (99 Plains each), at player 0's first main phase on turn 3,
+/// five of each basic for both players.
+fn table() -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let mut g = Game::new_commander(
+        set("CMD").unwrap().defs.clone(),
+        [&plains, &plains],
+        [cid("Bello, Bard of the Brambles"), cid("Ms. Bumbleflower")],
+        7,
+        0,
+    );
+    g.auto_pass = false;
+    for p in 0..2 {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..5 {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    advance(&mut g, |g| g.step == Step::Main1);
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+/// A card at the bottom of `p`'s library (the draw step doesn't draw it).
+fn library_card(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(p, cid(name), Zone::Library);
+    g.players[p].library.rotate_right(1);
+    c
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn decision(g: &Game) -> Decision {
+    match (&g.pending, &g.decision) {
+        (Pending::Decide(_), Some(d)) => d.clone(),
+        _ => panic!("no decision pending: {:?}", g.pending),
+    }
+}
+
+/// Passes (no attacks, no blocks, the first legal answer to anything else) until `done`.
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    while !done(g) {
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => *g
+                .legal_actions()
+                .first()
+                .unwrap_or_else(|| panic!("{:?}", g.pending)),
+        };
+        act(g, a);
+    }
+}
+
+/// `p`'s tokens named `name`.
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&c| g.is_token(c) && g.def_of(c).name == name)
+        .collect()
+}
+
+/// Player 0 declares these attackers at the player, then finishes; to the first priority after.
+fn attack_with(g: &mut Game, attackers: &[ObjId]) {
+    advance(g, |g| g.pending == Pending::DeclareAttackers(0));
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+}
+
+/// The index of `id`'s activated ability whose effects match `pred`.
+fn ability(g: &Game, id: ObjId, pred: impl Fn(&bolt_core::Activated) -> bool) -> usize {
+    g.def_of(id).activated.iter().position(pred).expect("the ability")
+}
+
+#[test]
+fn every_lane_lp_hz_card_is_supported() {
+    for &name in bolt_cards::scripts::PG_LP_HZ_SCRIPTED {
+        supported(name);
+    }
+}
+
+// ---- Nuka-Cola Vending Machine ----
+
+#[test]
+fn nuka_cola_makes_food_and_a_tapped_treasure_whenever_you_sacrifice_a_food() {
+    let mut g = table();
+    let nuka = put(&mut g, 0, "Nuka-Cola Vending Machine");
+    let make = ability(&g, nuka, |a| a.mana.mana_value() == 1);
+    act(&mut g, Action::Activate(nuka, make));
+    assert!(g.obj(nuka).tapped, "{{1}}, {{T}}");
+    resolve_all(&mut g, &[]);
+    let food = tokens(&g, 0, "Food");
+    assert_eq!(food.len(), 1, "a Food");
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(food[0], 0)); // {2}, {T}, Sacrifice this token: gain 3 life
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].life, life + 3);
+    let t = tokens(&g, 0, "Treasure");
+    assert_eq!(t.len(), 1, "a Treasure");
+    assert!(g.obj(t[0]).tapped, "tapped");
+    // The opponent sacrificing their Food doesn't trigger it.
+    let theirs = g.add_card(
+        1,
+        g.defs.iter().position(|d| d.token && d.name == "Food").unwrap(),
+        Zone::Battlefield,
+    );
+    g.objects[theirs.0 as usize].since_turn = 0;
+    advance(&mut g, |g| g.pending == Pending::Priority(1));
+    act(&mut g, Action::Activate(theirs, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        tokens(&g, 0, "Treasure").len() + tokens(&g, 1, "Treasure").len(),
+        1,
+        "not theirs"
+    );
+}
