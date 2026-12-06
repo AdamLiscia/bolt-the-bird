@@ -14,6 +14,7 @@ pub mod rollout;
 
 pub use card::LpAExt;
 pub use card::LpBExt;
+pub use card::LpClExt;
 pub use card::LpFExt;
 pub use card::LpOExt;
 pub use card::LpPExt;
@@ -29,6 +30,7 @@ pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpAEffect;
 pub use effect::LpBEffect;
 pub use effect::LpCEffect;
+pub use effect::LpClEffect;
 pub use effect::LpDEffect;
 pub use effect::LpFEffect;
 pub use effect::LpGEffect;

@@ -502,6 +502,11 @@ pub struct Activated {
     /// Lane A: "Put a [kind] counter on this artifact" in the cost (Mazemind Tome's page
     /// counters): one more of the source's kind counters (`Object::kind_counters`).
     pub lpa_add_kind_counter: bool,
+    /// Lane CL, ninjutsu (CR 702.49): "[cost], Return an unblocked attacker you control to hand:
+    /// Put this card onto the battlefield from your hand tapped and attacking." Activated from
+    /// hand once blockers are declared, as `Action::ActivateWith` naming the attacker returned
+    /// (the player's choice); see game/lp_cl.rs.
+    pub lpcl_ninjutsu: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1346,6 +1351,9 @@ pub struct CardDef {
     /// Lane O's pieces (RuricMo's goad deck, NL 1602), grouped so adding one touches only
     /// [`LpOExt`].
     pub lp_o: LpOExt,
+    /// Lane CL's pieces (ninjutsu, must-block, The Aetherspark), grouped so adding one touches
+    /// only [`LpClExt`].
+    pub lp_cl: LpClExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2225,6 +2233,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_cl: LpClExt::default(),
         }
     }
 
@@ -2564,6 +2573,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_cl: LpClExt::default(),
         }
     }
 
@@ -2903,6 +2913,7 @@ impl CardDef {
             lp_x: LpXExt::default(),
             lp_a: LpAExt::default(),
             lp_o: LpOExt::default(),
+            lp_cl: LpClExt::default(),
         }
     }
 }
@@ -3248,6 +3259,14 @@ pub struct LpAExt {
     /// dies, you may return it to the battlefield under its owner's control at the beginning of
     /// your next upkeep." (`When::LpAPairedDies` on this card, `Game::lpa_creature_died`)
     pub soulbond_dies_return: bool,
+}
+
+/// A card's lane CL pieces (see [`CardDef::lp_cl`]), read in game/lp_cl.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpClExt {
+    /// "As long as [this] is attached to a creature, [this] can't be attacked" (The Aetherspark):
+    /// left out of the attack targets in `Game::legal_actions` (CR 508.1b).
+    pub cant_be_attacked_while_attached: bool,
 }
 
 /// A card's lane O pieces (see [`CardDef::lp_o`]), read in game/lp_o.rs (RuricMo's goad deck).

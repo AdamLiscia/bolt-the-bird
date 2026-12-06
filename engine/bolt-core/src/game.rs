@@ -67,6 +67,9 @@ pub mod lp_e;
 // Lane O (RuricMo's goad deck, NL 1602): suspect, lasting goad, attack restrictions, damage
 // doubling, redirection and prevention: game/lp_o.rs.
 pub mod lp_o;
+// Lane CL (Cloud Strife's parked cards): ninjutsu, "blocks it this combat if able", The
+// Aetherspark's attack restriction and loyalty from combat damage: game/lp_cl.rs.
+pub mod lp_cl;
 // Lane B (Sythis, Y'shtola, Baylen): game/lp_b.rs.
 pub mod lp_b;
 // Lane R (K'rrik, Son of Yawgmoth, NL 99): game/lp_r.rs.
@@ -2173,6 +2176,9 @@ pub enum Decision {
     /// Prisoner's Dilemma (lane O): the opponent of `caster` chooses `Yes` for silence (4 damage)
     /// or `No` for snitch (8 damage), dealt by `card`.
     LpOSilenceOrSnitch { caster: PlayerId, card: ObjId },
+    /// Yuffie, Materia Hunter (lane CL, game/lp_cl.rs): `Pick` an Equipment you control to attach
+    /// to `to`, or `No`.
+    LpClAttachEquipment { to: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2992,6 +2998,8 @@ pub struct Game {
     pub lpa: lp_a::LpAState,
     /// Lane O (RuricMo's goad deck): suspect, lasting goad, damage pieces: game/lp_o.rs.
     pub lpo: lp_o::LpOState,
+    /// Lane CL: ninjutsu, must-block requirements: game/lp_cl.rs.
+    pub lpcl: lp_cl::LpClState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3414,6 +3422,7 @@ impl Game {
             lpx: lp_x::LpXState::default(),
             lpa: lp_a::LpAState::default(),
             lpo: lp_o::LpOState::default(),
+            lpcl: lp_cl::LpClState::default(),
         }
     }
 
@@ -9143,6 +9152,7 @@ impl Game {
                 let walkers: Vec<ObjId> = self
                     .permanents(opponent(p))
                     .filter(|&w| self.types_of(w).planeswalker)
+                    .filter(|&w| !self.lpcl_cant_be_attacked(w)) // The Aetherspark (game/lp_cl.rs)
                     .collect();
                 // CR 310: a battle can be attacked by anyone but its protector (a Siege's
                 // controller and its allies; 1v1, the battles you control).
@@ -13167,7 +13177,13 @@ impl Game {
                 {
                     continue;
                 }
-                if (a.from_hand_discard || a.plot || a.foretell || a.forecast || a.from_hand_exile) != in_hand
+                if (a.from_hand_discard
+                    || a.plot
+                    || a.foretell
+                    || a.forecast
+                    || a.from_hand_exile
+                    || a.lpcl_ninjutsu)
+                    != in_hand
                     || (!in_hand && a.from_graveyard != in_graveyard)
                     || a.from_command_zone != in_command
                     || (!in_graveyard && self.lost_abilities(id))
@@ -13282,6 +13298,12 @@ impl Game {
                             &a.ability,
                         ))
                 {
+                    continue;
+                }
+                if a.lpcl_ninjutsu {
+                    // Ninjutsu (game/lp_cl.rs): one way to activate it per unblocked attacker to return.
+                    let back = self.lpcl_ninjutsu_returns(p);
+                    v.extend(back.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
                 if a.sacrifice_mv_x {
@@ -13987,6 +14009,8 @@ impl Game {
                         self.move_to(x, Zone::Graveyard);
                     }
                 }
+            } else if a.lpcl_ninjutsu {
+                self.lpcl_pay_ninjutsu(id, v); // return the unblocked attacker (game/lp_cl.rs)
             } else if self.obj(v).zone == Zone::Battlefield {
                 self.move_to(v, Zone::Graveyard);
                 self.sacrificed(v, p);
@@ -15405,7 +15429,15 @@ impl Game {
         menace.max(own)
     }
 
+    /// Whether the blocks in `combat` are a legal declaration: `blocks_are_legal_base`, and as many
+    /// "blocks it this combat if able" requirements obeyed as can be (CR 509.1c; game/lp_cl.rs).
     fn blocks_are_legal(&self, combat: &Combat) -> bool {
+        self.blocks_are_legal_base(combat) && self.lpcl_requirements_met(combat)
+    }
+
+    /// Menace and "N or more" blockers (CR 702.111b), and lured attackers ("must be blocked if
+    /// able").
+    pub(super) fn blocks_are_legal_base(&self, combat: &Combat) -> bool {
         let menace_ok = combat.attackers.iter().all(|&a| {
             let n = combat.blockers_of(a).count();
             n == 0 || n >= self.min_blockers(a)
@@ -15447,11 +15479,25 @@ impl Game {
     /// 702.111b; a lured attacker, "must be blocked if able") gets the ones it needs from `p`'s free
     /// creatures, each blocking one attacker. A matching (augmenting paths); see `MAX_BLOCK_RESETS`.
     fn blocks_completable(&self, p: PlayerId, combat: &Combat, blocks: &[(ObjId, ObjId)]) -> bool {
+        if self.lpcl_has_requirements(combat) {
+            return self.lpcl_blocks_completable(p, combat, blocks); // Fighter Class (game/lp_cl.rs)
+        }
+        self.blocks_completable_base(p, combat, blocks)
+    }
+
+    /// `blocks_completable` without "blocks it this combat if able" requirements (game/lp_cl.rs
+    /// adds them).
+    pub(super) fn blocks_completable_base(
+        &self,
+        p: PlayerId,
+        combat: &Combat,
+        blocks: &[(ObjId, ObjId)],
+    ) -> bool {
         let trial = Combat {
             blocks: blocks.to_vec(),
             ..combat.clone()
         };
-        if self.blocks_are_legal(&trial) {
+        if self.blocks_are_legal_base(&trial) {
             return true;
         }
         let mut slots = Vec::new();
@@ -16159,6 +16205,8 @@ impl Game {
                     for _ in 0..n {
                         self.fire(self.active, When::CreatureYouControlAttacks, None);
                     }
+                    // Fighter Class (game/lp_cl.rs).
+                    self.lpcl_attackers_declared();
                     // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for a in attackers {
@@ -20696,6 +20744,7 @@ impl Game {
             d @ (Decision::LpOPutTwoCounters { .. }
             | Decision::LpOChoosePermanentForDamage
             | Decision::LpOSilenceOrSnitch { .. }) => self.lpo_answers(p, d),
+            d @ Decision::LpClAttachEquipment { .. } => self.lpcl_answers(p, d),
         }
     }
 
@@ -23507,6 +23556,7 @@ impl Game {
                 | Decision::LpOSilenceOrSnitch { .. }),
                 a,
             ) => self.lpo_decide(p, d, a),
+            (d @ Decision::LpClAttachEquipment { .. }, a) => self.lpcl_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32544,6 +32594,7 @@ impl Game {
             Effect::LaneLpX(e) => self.lpx_effect(item, legal, e),
             Effect::LaneLpA(e) => self.lpa_effect(item, legal, e),
             Effect::LaneLpO(e) => self.lpo_effect(item, legal, e),
+            Effect::LaneLpCl(e) => self.lpcl_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -36651,6 +36702,8 @@ impl Game {
             self.fire_deals_damage_amount(source, amount);
         }
         self.equipped_hit_creatures(events_before);
+        // The Aetherspark (game/lp_cl.rs).
+        self.lpcl_combat_damage(events_before);
         // "Whenever a creature you control deals combat damage during your turn": once per creature
         // per step, with the total it dealt (CR 510.3a).
         let active = self.active;

@@ -835,3 +835,9 @@ def test_goad_deck_lane_o():
     dilemma = {"kind": "LpOSilenceOrSnitch", "caster": 0, "card": [3, 1]}
     assert label(dilemma, "Yes", 0) == "Choose silence (4 damage)"
     assert label(dilemma, "No", 0) == "Choose snitch (8 damage)"
+
+
+def test_yuffie_attach_lane_cl():
+    yuffie = {"kind": "LpClAttachEquipment", "to": [7, 2]}  # Yuffie, Materia Hunter (lane CL)
+    assert sv._decision_label(yuffie, "Pick", 0, "Buster Sword") == "Attach to Yuffie: Buster Sword"
+    assert sv._decision_label(yuffie, "No", 0, None) == "Don't attach an Equipment"

@@ -388,6 +388,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         }.get(d)
         verb = verb or {"LpOPutTwoCounters": "Put two +1/+1 counters on"}.get(d)
         verb = verb or {"LpOChoosePermanentForDamage": "Deal this turn's damage to you and yours to"}.get(d)
+        verb = verb or {"LpClAttachEquipment": "Attach to Yuffie:"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -516,6 +517,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["LpFAttachAnyNumber"] = "Done attaching"
     d3_no["LpFAttachEach"] = "Don't attach it"
     d3_no["LpFEquipmentFromHand"] = "Put nothing onto the battlefield"
+    d3_no["LpClAttachEquipment"] = "Don't attach an Equipment"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:
