@@ -867,3 +867,7 @@ def test_norns_annex_phyrexian_attack_tax_lane_tax(monkeypatch):
     pip = {"kind": "LpTaxPhyrexianPip", "attacker": [7, 5], "generic": 0, "pips": 1, "left": 1, "life": 0}
     assert label(pip, "Yes", 0) == "Pay 2 life for {W/P} to attack with Serra Angel"
     assert label(pip, "No", 0) == "Pay {W} for {W/P} to attack with Serra Angel"
+def test_yuffie_attach_lane_cl():
+    yuffie = {"kind": "LpClAttachEquipment", "to": [7, 2]}  # Yuffie, Materia Hunter (lane CL)
+    assert sv._decision_label(yuffie, "Pick", 0, "Buster Sword") == "Attach to Yuffie: Buster Sword"
+    assert sv._decision_label(yuffie, "No", 0, None) == "Don't attach an Equipment"
