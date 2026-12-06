@@ -82,10 +82,27 @@ def load_cmd_kit() -> Kit:
     from bolt.data import ASSETS
 
     images = json.loads((ASSETS / "CMD_card_images.json").read_text())
-    tokens = [{"card_id": i, "name": n, "power": pw, "toughness": t, "colors": c, "types": ty, "image": None}
-              for i, n, pw, t, c, ty in be.token_info("CMD")]  # fmt: skip
+    tokens = token_rows("CMD")
     return Kit(info=CardInfo("CMD"), bolt=None, human=None, judge=None, packs=None, net=None,
                models={"drafter": None, "human_drafter": None, "player": None}, images=images, tokens=tokens)  # fmt: skip
+
+
+def token_rows(code: str) -> list:
+    """The set's engine tokens, each with a Scryfall token image (assets/token_images.json, matched on name and
+    power/toughness, then name alone; None when Scryfall has no such token)."""
+    import json
+
+    from bolt.data import ASSETS
+
+    path = ASSETS / "token_images.json"
+    imgs = json.loads(path.read_text()) if path.exists() else {"by_key": {}, "by_name": {}}
+
+    def image(n, pw, t, ty):
+        key = f"{n}|{pw}|{t}" if "Creature" in ty else f"{n}||"
+        return imgs["by_key"].get(key) or imgs["by_name"].get(n)
+
+    return [{"card_id": i, "name": n, "power": pw, "toughness": t, "colors": c, "types": ty,
+             "image": image(n, pw, t, ty)} for i, n, pw, t, c, ty in be.token_info(code)]  # fmt: skip
 
 
 def load_set_kit(code: str) -> Kit:
@@ -103,8 +120,7 @@ def load_set_kit(code: str) -> Kit:
     drafter.load_state_dict(torch.load(ROOT / "checkpoints" / name, map_location="cpu"))
     drafter.eval()
     images = json.loads((ASSETS / f"{code}_card_images.json").read_text())
-    tokens = [{"card_id": i, "name": n, "power": pw, "toughness": t, "colors": c, "types": ty, "image": None}
-              for i, n, pw, t, c, ty in be.token_info(code)]  # fmt: skip
+    tokens = token_rows(code)
     return Kit(info=info, bolt=drafter, human=drafter, judge=None, packs=np.load(ASSETS / f"{code}_sample_packs.npy"),
                net=None, models={"drafter": name, "human_drafter": name, "player": None}, images=images,
                tokens=tokens)  # fmt: skip
