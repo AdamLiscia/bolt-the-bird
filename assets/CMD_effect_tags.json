@@ -6373,7 +6373,7 @@
 },
 {
 "name": "Body Double",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6414,8 +6414,10 @@
 },
 {
 "name": "Bonehoard",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Bontu the Glorified",
@@ -6518,7 +6520,7 @@
 },
 {
 "name": "Breach the Multiverse",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6730,10 +6732,8 @@
 },
 {
 "name": "Captain N'ghathrod",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Captivating Vampire",
@@ -6950,7 +6950,7 @@
 },
 {
 "name": "Charix, the Raging Isle",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7464,7 +7464,7 @@
 },
 {
 "name": "Cruel Somnophage // Can't Wake Up",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7845,7 +7845,7 @@
 },
 {
 "name": "Deepmuck Desperado",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8065,7 +8065,7 @@
 },
 {
 "name": "Diluvian Primordial",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8080,7 +8080,7 @@
 },
 {
 "name": "Dimir Doppelganger",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -8418,7 +8418,7 @@
 },
 {
 "name": "Duskmantle Guildmage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8428,10 +8428,8 @@
 },
 {
 "name": "Eater of the Dead",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Echo of Eons",
@@ -8978,7 +8976,7 @@
 },
 {
 "name": "Extract from Darkness",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9316,7 +9314,7 @@
 },
 {
 "name": "Fleet Swallower",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11337,10 +11335,9 @@
 },
 {
 "name": "King Macar, the Gold-Cursed",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
-"ramp"
+"removal"
 ]
 },
 {
@@ -11564,7 +11561,7 @@
 },
 {
 "name": "Lazav, Dimir Mastermind",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11838,7 +11835,7 @@
 },
 {
 "name": "Maddening Cacophony",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12154,7 +12151,7 @@
 },
 {
 "name": "Memory Plunder",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12275,7 +12272,7 @@
 },
 {
 "name": "Mind Grind",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12290,7 +12287,7 @@
 },
 {
 "name": "Mindcrank",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12317,7 +12314,7 @@
 },
 {
 "name": "Mirelurk Queen",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -12568,7 +12565,7 @@
 },
 {
 "name": "Mortivore",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12890,7 +12887,7 @@
 },
 {
 "name": "Nighthowler",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13621,7 +13618,7 @@
 },
 {
 "name": "Phenax, God of Deception",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14483,7 +14480,7 @@
 },
 {
 "name": "Riddlekeeper",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14903,7 +14900,7 @@
 },
 {
 "name": "Screeching Scorchbeast",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15081,7 +15078,7 @@
 },
 {
 "name": "Sepulchral Primordial",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15123,7 +15120,7 @@
 },
 {
 "name": "Sewer Nemesis",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16413,7 +16410,7 @@
 },
 {
 "name": "Terisian Mindbreaker",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16900,7 +16897,7 @@
 },
 {
 "name": "Traumatize",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16944,8 +16941,10 @@
 },
 {
 "name": "Tree of Perdition",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Tree of Tales",
@@ -17037,10 +17036,8 @@
 },
 {
 "name": "Uchuulon",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Ugin's Labyrinth",
@@ -17579,7 +17576,7 @@
 },
 {
 "name": "Visions of Beyond",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -18378,7 +18375,7 @@
 },
 {
 "name": "Zellix, Sanity Flayer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -24316,6 +24313,16 @@
 },
 {
 "name": "Elemental",
+"source": "script",
+"tags": []
+},
+{
+"name": "Horror",
+"source": "script",
+"tags": []
+},
+{
+"name": "Zombie Mutant",
 "source": "script",
 "tags": []
 }
