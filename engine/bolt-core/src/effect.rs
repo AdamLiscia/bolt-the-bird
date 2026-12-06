@@ -184,6 +184,13 @@ pub struct Filter {
     /// with nothing else on the stack (Timely Ward's "as though it had flash if it targets a
     /// commander": cast at instant speed, it must target one).
     pub commander_unless_sorcery_timing: bool,
+    /// Lane W: one of "any number of target cards that each have a different mana value" (Agadeem's
+    /// Awakening): a card is legal only while no other target of a slot with this flag has its mana
+    /// value (game/lp_w.rs).
+    pub different_mana_value: bool,
+    /// Lane W: "target loyalty ability of a planeswalker" (Verdant Command, with `abilities`): the
+    /// source's topmost ability on the stack must be a loyalty ability (game/lp_w.rs).
+    pub loyalty_ability: bool,
 }
 
 impl Filter {
@@ -266,6 +273,8 @@ impl Filter {
         mana_value_at_most_your_graveyard_permanents: false,
         power_less_than_source: false,
         commander_unless_sorcery_timing: false,
+        different_mana_value: false,
+        loyalty_ability: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3819,6 +3828,8 @@ pub enum Effect {
     LaneLpE(LpEEffect),
     /// Lane K's effects (Kynaios and Tiro: Bribery, Selvala's Stampede): game/lp_k.rs.
     LaneLpK(LpKEffect),
+    /// Lane W's effects (Witherbloom, the Balancer, NL 608): game/lp_w.rs.
+    LaneLpW(LpWEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5197,6 +5208,10 @@ pub enum When {
     /// gains life; that player controls the trigger, the amount is the life gained and `extra` is
     /// the creature (`Game::lpt_enchanted_controller_gained_life`).
     EnchantedControllerGainsLife,
+    /// Lane W: "When this creature becomes the target of a spell or ability an opponent controls"
+    /// (Eternal Scourge): fired on the permanent as the opponent's spell or ability targets it, once
+    /// per spell or ability (`Game::lpw_targeted_by_opponent`, game/lp_w.rs).
+    LpWBecomesTargetOfOpponent,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5338,6 +5353,33 @@ pub enum LpKEffect {
     /// the battlefield, then shuffle the rest into your library; then you may put a permanent card
     /// from your hand onto the battlefield for each free vote (`Decision::PermanentsFromHandUpTo`).
     WildOrFreeVote,
+}
+
+/// Lane W's effects ([`Effect::LaneLpW`]), resolved in game/lp_w.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpWEffect {
+    /// "Destroy all creatures you don't control" (Plague Wind, with `no_regen`: "They can't be
+    /// regenerated."), and with `planeswalkers` "and all planeswalkers you don't control" (In
+    /// Garruk's Wake).
+    DestroyAllYouDontControl { planeswalkers: bool, no_regen: bool },
+    /// "Search your library for up to X cards, put those cards into your hand, then shuffle."
+    /// (Diabolic Revelation), as `Decision::Search` for any card, X the spell's X.
+    SearchAnyUpToX,
+    /// "Exile this creature." (Eternal Scourge's trigger): only if it's still the object the trigger
+    /// came from, on the battlefield (CR 400.7).
+    ExileSource,
+    /// "Draw X cards, where X is the greatest power among creatures you controlled as you cast this
+    /// spell. If this spell was cast from exile, you gain twice X life." (Lifestream's Blessing): X
+    /// is the spell's amount, fixed as it was cast (`ZonesExt::amount_greatest_power_on_cast`).
+    DrawAmountGainTwiceIfCastFromExile,
+    /// "Target player creates `n` tapped `def` tokens." (Verdant Command: two Squirrels)
+    TargetPlayerCreatesTapped { slot: u8, def: usize, n: u8 },
+    /// "Exile all opponents' graveyards, then create X `def` tokens, where X is the greatest power
+    /// among creature cards exiled this way." (Szat's Will)
+    ExileOpponentsGraveyardsTokensPerGreatestPower { def: usize },
+    /// "Create X `def` tokens, where X is the sacrificed creature's power." (Tend the Pests): the
+    /// creature sacrificed for the spell's additional cost is its `extra`; its last-known power.
+    TokensPerSacrificedPower { def: usize },
 }
 
 /// Lane E's effects ([`Effect::LaneLpE`]), resolved in game/lp_e.rs.

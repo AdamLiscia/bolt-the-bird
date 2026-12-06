@@ -39,6 +39,9 @@ pub mod lp_t;
 // Lane K (Kynaios and Tiro): searching an opponent's library (Bribery), Selvala's Stampede's
 // council's dilemma: game/lp_k.rs.
 pub mod lp_k;
+// Lane W (Witherbloom, the Balancer, NL 608): one-sided wraths, Agadeem's Awakening's different
+// mana values, Eternal Scourge, Verdant Command's loyalty-ability target: game/lp_w.rs.
+pub mod lp_w;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
@@ -9261,6 +9264,9 @@ impl Game {
     /// The filter restrictions lane d3 added (color, nonartifact, spell mana value and types, what a
     /// spell or ability targets). Each is off by default, so filters without them pass.
     fn filter_extras_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
+        if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
+            return false; // Verdant Command (game/lp_w.rs)
+        }
         if f.land_cards && !self.types_of(id).land {
             return false; // Deathrite Shaman
         }
@@ -9619,6 +9625,9 @@ impl Game {
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
         }
+        if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
+            return false; // Agadeem's Awakening (game/lp_w.rs)
+        }
         if f.up_to_x {
             // While choosing, `t` isn't among the targets yet; on resolution it is.
             // Only the "up to X" word's own targets count (Kozilek's Command pairs it with another
@@ -9776,8 +9785,10 @@ impl Game {
                 .plotted
                 .is_some_and(|(t, zcc)| zcc == o.zcc && t < turn && o.owner == p && sorcery_timing);
             // Squee, the Immortal: its owner may cast it from exile (game/zones.rs).
-            let own_permission = o.owner == p && self.def_of(c).zones.cast_from_graveyard_or_exile;
-            // Valgavoth: a land, or a spell whose mana value you can pay in life.
+            let own_permission = o.owner == p
+                && (self.def_of(c).zones.cast_from_graveyard_or_exile
+                    || self.def_of(c).zones.cast_from_exile); // Eternal Scourge (lane W)
+                                                              // Valgavoth: a land, or a spell whose mana value you can pay in life.
             let valgavoth = self.valgavoth_exiled(p, c)
                 && (self.def_of(c).types.land
                     || self.players[p].life >= self.def_of(c).cost.mana_value() as i32);
@@ -10913,6 +10924,13 @@ impl Game {
                     0
                 }
             }
+            Some(Reduction::IfOpponentControlsNoBasicLand(n)) => {
+                if self.lpw_opponent_controls_no_basic_land(p) {
+                    *n
+                } else {
+                    0
+                }
+            }
             Some(Reduction::IfOpponentControlsColor(k, n)) => {
                 let yes = self
                     .permanents(opponent(p))
@@ -11276,6 +11294,12 @@ impl Game {
                 && e.instant_sorcery_discount_per_creature_token
             {
                 n += self.creatures(p).filter(|&k| self.is_token(k)).count();
+            }
+            // Witherbloom, the Balancer (lane W): instants and sorceries have affinity for creatures.
+            if (t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room))
+                && self.def_of(x).zones.instant_sorcery_affinity_for_creatures
+            {
+                n += self.creatures(p).count();
             }
             // Fortune Teller's Talent: "Spells you cast from anywhere other than your hand cost {2}
             // less to cast."
@@ -13073,7 +13097,7 @@ impl Game {
                     // Saddle N (CR 702.171a): any number of other untapped creatures with total power
                     // N or more, as a sorcery; the rest picked with `Decision::CrewTap`, as crew.
                     let riders: Vec<ObjId> = self.crew_candidates(p, id, &[]);
-                    let total: i32 = riders.iter().map(|&c| self.power(c).max(0)).sum();
+                    let total: i32 = riders.iter().map(|&c| self.crew_power(c)).sum();
                     if total >= a.saddle as i32 {
                         v.extend(riders.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     }
@@ -13082,7 +13106,7 @@ impl Game {
                     // or more (summoning sickness doesn't matter). The one named first; more are
                     // picked with `Decision::CrewTap` if it isn't enough alone.
                     let crew: Vec<ObjId> = self.crew_candidates(p, id, &[]);
-                    let total: i32 = crew.iter().map(|&c| self.power(c).max(0)).sum();
+                    let total: i32 = crew.iter().map(|&c| self.crew_power(c)).sum();
                     if total >= a.crew as i32 {
                         v.extend(crew.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     }
@@ -15437,7 +15461,7 @@ impl Game {
                             need,
                         },
                     );
-                } else if crew > 0 && self.power(victim).max(0) < crew {
+                } else if crew > 0 && self.crew_power(victim) < crew {
                     // Crew with more than one creature: pick the rest first (CR 702.122a).
                     let chosen = vec![victim];
                     self.ask(
@@ -16406,6 +16430,7 @@ impl Game {
         self.obj_mut(card).controller = p;
         self.obj_mut(card).kicked = mode.kicked;
         self.obj_mut(card).x = mode.x;
+        let amount = self.lpw_cast_amount(p, card); // Lifestream's Blessing (lane W)
         let item = StackItem {
             source: card,
             controller: p,
@@ -16415,7 +16440,7 @@ impl Game {
             flashback: mode.flashback,
             extra: mode.extra,
             mode: mode.mode,
-            amount: 0,
+            amount,
             alt: mode.alt,
             x: mode.x,
             division: Vec::new(),
@@ -17562,7 +17587,8 @@ impl Game {
     /// CR 702.21a: whenever a permanent with ward becomes the target of a spell or ability an
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
-        // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
+        self.lpw_targeted_by_opponent(item); // Eternal Scourge (lane W)
+                                             // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
         if matches!(item.kind, StackKind::Spell | StackKind::SpellCopy) {
             let mut seen = Vec::new();
             for &t in &item.targets {
@@ -18060,7 +18086,11 @@ impl Game {
                     self.obj_mut(source).sacrifice_at_end = true;
                 }
             } else if self.obj(source).zone == Zone::Stack {
-                if r.acts && r.item.kicked && self.def_of(source).buyback_sacrifice.is_some() {
+                if r.acts
+                    && r.item.kicked
+                    && (self.def_of(source).buyback_sacrifice.is_some()
+                        || self.def_of(source).zones.buyback_mana)
+                {
                     self.move_to(source, Zone::Hand); // buyback
                 } else if !self.exile_with_dream_counter(source) {
                     self.leave_stack(source, r.item.flashback);
@@ -18354,7 +18384,7 @@ impl Game {
     /// offered).
     fn crew_candidates(&self, p: PlayerId, source: ObjId, chosen: &[ObjId]) -> Vec<ObjId> {
         self.creatures(p)
-            .filter(|&c| c != source && !self.obj(c).tapped && !chosen.contains(&c) && self.power(c) > 0)
+            .filter(|&c| c != source && !self.obj(c).tapped && !chosen.contains(&c) && self.crew_power(c) > 0)
             .collect()
     }
 
@@ -18769,7 +18799,7 @@ impl Game {
             Decision::CrewTap { source, n, chosen } => {
                 let a = self.activated_of(*source, *n);
                 let need = a.crew.max(a.saddle) as i32;
-                let have: i32 = chosen.iter().map(|&c| self.power(c).max(0)).sum();
+                let have: i32 = chosen.iter().map(|&c| self.crew_power(c)).sum();
                 let mut v: Vec<Action> = self
                     .crew_candidates(p, *source, chosen)
                     .into_iter()
@@ -31867,6 +31897,7 @@ impl Game {
             Effect::LaneLpT(e) => self.lpt_effect(item, legal, e),
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
+            Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

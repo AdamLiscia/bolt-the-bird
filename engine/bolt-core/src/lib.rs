@@ -21,6 +21,7 @@ pub use card::{
 pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpKEffect;
 pub use effect::LpTEffect;
+pub use effect::LpWEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,

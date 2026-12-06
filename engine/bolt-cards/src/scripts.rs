@@ -749,6 +749,17 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [true, false, false, false, false];
             t
         },
+        {
+            // 156, lane W: Szat's Will's "0/1 black Thrull creature token".
+            black(token("Thrull", "Thrull", 0, 1, Keywords::NONE))
+        },
+        {
+            // 157, lane W: Defend the Rider's "1/1 colorless Pilot creature token with "This token
+            // saddles Mounts and crews Vehicles as though its power were 2 greater."".
+            let mut t = token("Pilot", "Pilot", 1, 1, Keywords::NONE);
+            t.zones.crews_as_power_plus = 2;
+            t
+        },
     ]
 }
 
@@ -1069,6 +1080,10 @@ pub struct Tokens {
     pub cleric_enchantment: usize,
     /// 155, lane S: Felidar Retreat's 2/2 white Cat Beast.
     pub cat_beast: usize,
+    /// 156, lane W: Szat's Will's 0/1 black Thrull.
+    pub thrull: usize,
+    /// 157, lane W: Defend the Rider's 1/1 colorless Pilot (crews as though its power were 2 greater).
+    pub pilot: usize,
 }
 
 impl Tokens {
@@ -1230,6 +1245,8 @@ impl Tokens {
             phyrexian_mite: base + 153,
             cleric_enchantment: base + 154,
             cat_beast: base + 155,
+            thrull: base + 156,
+            pilot: base + 157,
         }
     }
 }
@@ -1652,6 +1669,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_t::script(name))
         .or_else(|| pg_lp_e::script(name))
         .or_else(|| pg_lp_k::script(name))
+        .or_else(|| pg_lp_w::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1705,6 +1723,9 @@ pub use pg_lp_e::PG_LP_E_SCRIPTED;
 // Lane K (Mac): Kynaios and Tiro, Bribery and Selvala's Stampede.
 mod pg_lp_k;
 pub use pg_lp_k::PG_LP_K_SCRIPTED;
+// Lane W (Mac): Witherbloom, the Balancer (NL 608), RuricMo's creatures-are-friends-and-food deck.
+mod pg_lp_w;
+pub use pg_lp_w::PG_LP_W_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5407,6 +5428,7 @@ mod one_script_per_card {
             ("pg_lp_t", PG_LP_T_SCRIPTED),
             ("pg_lp_e", PG_LP_E_SCRIPTED),
             ("pg_lp_k", PG_LP_K_SCRIPTED),
+            ("pg_lp_w", PG_LP_W_SCRIPTED),
         ]
     }
 

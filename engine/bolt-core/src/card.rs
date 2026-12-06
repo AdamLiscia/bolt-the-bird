@@ -222,6 +222,9 @@ pub enum Reduction {
     /// "This spell costs {N} less to cast if an opponent controls a [color] permanent." (Oakhame
     /// Adversary: green (WUBRG 4), 2)
     IfOpponentControlsColor(u8, u8),
+    /// Lane W: "This spell costs {N} less to cast if an opponent controls no basic lands." (Hagra
+    /// Mauling: 1)
+    IfOpponentControlsNoBasicLand(u8),
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -2961,6 +2964,21 @@ pub struct ZonesExt {
     /// color." with what that protection doesn't remove (CR 702.16d's exception): Cho-Manno's
     /// Blessing, Benevolent Blessing (`Game::lp_e_protection`, game/lp_e.rs). Needs `choose_color`.
     pub enchanted_protection_from_chosen_color: Option<ProtectionSpares>,
+    /// Lane W (game/lp_w.rs): "You may cast this card from exile." (Eternal Scourge): its owner may
+    /// cast it from exile with its normal timing and cost.
+    pub cast_from_exile: bool,
+    /// Lane W: "Instant and sorcery spells you cast have affinity for creatures." (Witherbloom, the
+    /// Balancer): each costs {1} less for each creature you control, once per such permanent.
+    pub instant_sorcery_affinity_for_creatures: bool,
+    /// Lane W: the spell's amount is the greatest power among creatures its caster controls as it's
+    /// cast (Lifestream's Blessing's "as you cast this spell"; `Game::cast_now`).
+    pub amount_greatest_power_on_cast: bool,
+    /// Lane W: buyback for mana (CR 702.27; Sprout Swarm): `kicker` is the buyback cost, and a spell
+    /// cast kicked goes to its owner's hand as it resolves.
+    pub buyback_mana: bool,
+    /// Lane W: "This token saddles Mounts and crews Vehicles as though its power were N greater."
+    /// (Defend the Rider's Pilot: 2), in `Game::crew_power`.
+    pub crews_as_power_plus: i32,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
