@@ -1313,6 +1313,8 @@ pub struct CardDef {
     pub copy_adds_changeling: bool,
     /// With `choose_creature_type`: the only types it may name (Dawn-Blessed Pennant); empty: any.
     pub creature_type_choices: &'static [&'static str],
+    /// Lane B's pieces (Sythis, Y'shtola, Baylen), grouped so adding one touches only [`LpBExt`].
+    pub lp_b: LpBExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2159,6 +2161,7 @@ impl CardDef {
             others_hexproof_from_own_colors: false,
             copy_adds_changeling: false,
             creature_type_choices: &[],
+            lp_b: LpBExt::default(),
         }
     }
 
@@ -2491,6 +2494,7 @@ impl CardDef {
             others_hexproof_from_own_colors: false,
             copy_adds_changeling: false,
             creature_type_choices: &[],
+            lp_b: LpBExt::default(),
         }
     }
 
@@ -2823,6 +2827,7 @@ impl CardDef {
             others_hexproof_from_own_colors: false,
             copy_adds_changeling: false,
             creature_type_choices: &[],
+            lp_b: LpBExt::default(),
         }
     }
 }
@@ -3003,4 +3008,24 @@ mod tests {
         assert!(b.basic && b.land);
         assert!(!Types::parse("Instant").is_permanent());
     }
+}
+
+/// A card's lane B pieces (see [`CardDef::lp_b`]), read in game/lp_b.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpBExt {
+    /// "Activated abilities of creatures your opponents control can't be activated." (Linvala,
+    /// Keeper of Silence), in `Game::activation_stopped`.
+    pub opponents_creature_abilities_stopped: bool,
+    /// An Aura's "Enchanted creature ... assigns combat damage equal to its toughness rather than
+    /// its power." (Gauntlets of Light), in `Game::combat_damage_amount`.
+    pub enchanted_assigns_by_toughness: bool,
+    /// "If a nontoken creature would enter and it wasn't cast, exile it instead." (Containment
+    /// Priest), in `Game::move_to`.
+    pub exiles_uncast_creatures: bool,
+    /// An Equipment's "Equipped creature ... is a [subtype] in addition to its other types."
+    /// (Black Mage's Rod: Wizard), in `Game::has_subtype`.
+    pub equipped_subtype: Option<&'static str>,
+    /// "Creature tokens you control have \"{T}: Add one mana of any color.\"" (Springleaf
+    /// Parade), in `Game::single_sources`.
+    pub creature_tokens_tap_any_color: bool,
 }

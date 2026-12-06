@@ -12,6 +12,7 @@ pub mod mana;
 pub mod rng;
 pub mod rollout;
 
+pub use card::LpBExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
 pub use card::ZonesExt;
@@ -19,6 +20,7 @@ pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
 pub use card::{Suppression, TriggerDoubler};
+pub use effect::LpBEffect;
 pub use effect::LpKEffect;
 pub use effect::LpTEffect;
 pub use effect::{
