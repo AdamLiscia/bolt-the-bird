@@ -41,8 +41,21 @@ pub fn script(name: &str) -> Option<Script> {
                 b.lp_dk.exile_instead_of_graveyard = true;
             },
         ),
+        "Dream Devourer" => s(
+            &[
+                "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to its mana cost reduced by {2}.",
+                "Whenever you foretell a card, this creature gets +2/+0 until end of turn.",
+            ],
+            |d, _| {
+                d.lp_dk.grants_foretell = true;
+                on(d, When::LpDkYouForetell, vec![], vec![Effect::PumpSelf { power: 2, toughness: 0 }]);
+            },
+        ),
         _ => None,
     }
 }
 
-pub const PG_LP_DK_SCRIPTED: &[&str] = &["Katilda, Dawnhart Martyr // Katilda's Rising Dawn"];
+pub const PG_LP_DK_SCRIPTED: &[&str] = &[
+    "Katilda, Dawnhart Martyr // Katilda's Rising Dawn",
+    "Dream Devourer",
+];

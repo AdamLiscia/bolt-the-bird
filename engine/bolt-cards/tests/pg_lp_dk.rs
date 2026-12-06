@@ -312,3 +312,170 @@ fn katilda_is_cast_only_by_its_owner_from_their_own_graveyard() {
     let k = grave(&mut g, 1, KATILDA);
     assert!(!legal(&g, disturb(k)), "the opponent's graveyard");
 }
+
+// ---- Granted foretell: Dream Devourer ----
+
+/// The granted foretell action for `c` in hand: its activated ability past its own ones.
+fn foretell_action(g: &Game, c: ObjId) -> Option<Action> {
+    let own = g.def_of(c).activated.len();
+    g.legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::Activate(x, n) if x == c && n >= own))
+}
+
+/// Player 0's next turn (turn 5), at its first main phase.
+fn next_own_turn(g: &mut Game) {
+    advance(g, |g| g.turn == 5 && g.step == Step::Main1);
+}
+
+#[test]
+fn dream_devourer_grants_foretell_to_an_instant_and_a_creature_and_pumps_on_foretell() {
+    let mut g = table();
+    let dd = put(&mut g, 0, "Dream Devourer");
+    let dismiss = hand(&mut g, 0, "Dismiss"); // {2}{U}{U} instant
+    let dragon = hand(&mut g, 0, "Shivan Dragon"); // {4}{R}{R} creature with its own ability
+    let land = hand(&mut g, 0, "Island");
+    assert!(foretell_action(&g, land).is_none(), "nonland cards only");
+    let a = foretell_action(&g, dismiss).expect("Dismiss has foretell");
+    assert_eq!(a, Action::Activate(dismiss, 0));
+    let b = foretell_action(&g, dragon).expect("Shivan Dragon has foretell");
+    assert_eq!(b, Action::Activate(dragon, 1), "after its own {{R}} ability");
+    assert_eq!(pt(&g, dd), (0, 3));
+    act(&mut g, a);
+    assert_eq!(
+        g.obj(dismiss).zone,
+        Zone::Exile,
+        "exiled from your hand as the cost"
+    );
+    assert_eq!(untapped_lands(&g, 0), 25 - 2, "{{2}} to foretell");
+    resolve_all(&mut g, &[]);
+    assert_eq!(pt(&g, dd), (2, 3), "Whenever you foretell a card: +2/+0");
+    act(&mut g, b);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(dragon).zone, Zone::Exile);
+    assert_eq!(pt(&g, dd), (4, 3), "once for each card foretold");
+    assert!(!legal(&g, Action::Cast(dismiss)), "not the turn it was foretold");
+    assert!(!legal(&g, Action::Cast(dragon)));
+    // Until end of turn only.
+    next_own_turn(&mut g);
+    assert_eq!(pt(&g, dd), (0, 3));
+}
+
+#[test]
+fn dream_devourer_foretell_cost_is_the_mana_cost_less_two_generic_colored_pips_stay() {
+    let mut g = table();
+    put(&mut g, 0, "Dream Devourer");
+    let dragon = hand(&mut g, 0, "Shivan Dragon");
+    let a = foretell_action(&g, dragon).unwrap();
+    act(&mut g, a);
+    resolve_all(&mut g, &[]);
+    next_own_turn(&mut g);
+    // {4}{R}{R} less {2}: {2}{R}{R}. Three lands with only one Mountain can't pay it.
+    leave_only(&mut g, 0, &["Mountain", "Island", "Island", "Island"]);
+    assert!(!legal(&g, Action::Cast(dragon)), "{{R}}{{R}} still needed");
+    leave_only(&mut g, 0, &["Mountain", "Mountain", "Island"]);
+    assert!(
+        !legal(&g, Action::Cast(dragon)),
+        "three mana can't pay {{2}}{{R}}{{R}}"
+    );
+    leave_only(&mut g, 0, &["Mountain", "Mountain", "Island", "Island"]);
+    assert!(legal(&g, Action::Cast(dragon)), "{{2}}{{R}}{{R}}");
+    act(&mut g, Action::Cast(dragon));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(dragon).zone, Zone::Battlefield);
+    assert_eq!(untapped_lands(&g, 0), 0);
+}
+
+#[test]
+fn dream_devourer_foretold_card_stays_castable_for_its_foretell_cost_after_devourer_leaves() {
+    let mut g = table();
+    let dd = put(&mut g, 0, "Dream Devourer");
+    let dismiss = hand(&mut g, 0, "Dismiss");
+    let a = foretell_action(&g, dismiss).unwrap();
+    act(&mut g, a);
+    resolve_all(&mut g, &[]);
+    g.move_card(dd, Zone::Graveyard);
+    let other = hand(&mut g, 0, "Doom Blade");
+    assert!(
+        foretell_action(&g, other).is_none(),
+        "no Devourer, no granted foretell"
+    );
+    next_own_turn(&mut g);
+    // The opponent casts Lightning Bolt; Dismiss ({U}{U} now) counters it from exile.
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    act(&mut g, Action::PassPriority); // player 1 passes: player 0 may respond
+    assert_eq!(g.pending, Pending::Priority(0));
+    leave_only(&mut g, 0, &["Island", "Island"]);
+    assert!(
+        legal(&g, Action::Cast(dismiss)),
+        "{{2}}{{U}}{{U}} less {{2}}: {{U}}{{U}}"
+    );
+    act(&mut g, Action::Cast(dismiss));
+    act(&mut g, Action::Target(obj(bolt)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard, "countered");
+    assert_eq!(g.obj(dismiss).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].life, 40);
+}
+
+#[test]
+fn dream_devourer_leaves_a_card_with_its_own_foretell_at_its_own_cost() {
+    let mut g = table();
+    let dd = put(&mut g, 0, "Dream Devourer");
+    // {1}{R}{R}, Foretell {4}{R}{R}: granted foretell would be {R}{R}.
+    let dbf = hand(&mut g, 0, "Delayed Blast Fireball");
+    let own: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(*a, Action::Activate(x, _) if x == dbf))
+        .collect();
+    assert_eq!(
+        own,
+        vec![Action::Activate(dbf, 0)],
+        "its own foretell only, not a second one"
+    );
+    act(&mut g, Action::Activate(dbf, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        pt(&g, dd),
+        (2, 3),
+        "foretelling a card with printed foretell triggers it too"
+    );
+    next_own_turn(&mut g);
+    leave_only(&mut g, 0, &["Mountain", "Mountain", "Island", "Island", "Island"]);
+    assert!(!legal(&g, Action::Cast(dbf)), "five mana: not {{4}}{{R}}{{R}}");
+    leave_only(
+        &mut g,
+        0,
+        &["Mountain", "Mountain", "Island", "Island", "Island", "Island"],
+    );
+    assert!(legal(&g, Action::Cast(dbf)), "its own {{4}}{{R}}{{R}}");
+}
+
+#[test]
+fn dream_devourer_foretell_is_only_during_your_turn_and_only_your_hand() {
+    let mut g = table();
+    put(&mut g, 0, "Dream Devourer");
+    let mine = hand(&mut g, 0, "Dismiss");
+    let theirs = hand(&mut g, 1, "Doom Blade");
+    act(&mut g, Action::PassPriority); // player 1 has priority on player 0's turn
+    assert!(
+        foretell_action(&g, theirs).is_none(),
+        "the opponent's hand isn't yours"
+    );
+    let _ = mine;
+    // On the opponent's turn, player 0 can't foretell.
+    let mut g = table();
+    put(&mut g, 0, "Dream Devourer");
+    let mine = hand(&mut g, 0, "Dismiss");
+    g.start_turn(4, 1);
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.pending == Pending::Priority(1)
+    });
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert!(foretell_action(&g, mine).is_none(), "foretell: during your turn");
+}
