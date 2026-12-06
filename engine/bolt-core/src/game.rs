@@ -85,6 +85,8 @@ pub mod lp_u;
 // Lane Q (Counter Proliferation, NL 102): counter and token replacement, damage replacement,
 // Predator Ooze, Reyhan, Darksteel Reactor: game/lp_q.rs.
 pub mod lp_q;
+// Lane HS: the counter replacements for the +1/+1 counters a permanent enters with: game/lp_hs.rs.
+pub mod lp_hs;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -3017,6 +3019,8 @@ pub struct Game {
     pub lpq: lp_q::LpQState,
     /// Lane V (Edgar Markov's Vampires): bloodthirst granted to spells: game/lp_v.rs.
     pub lpv: lp_v::LpVState,
+    /// Lane HS: the entering permanent whose "plus one" replacements were applied: game/lp_hs.rs.
+    pub lphs: lp_hs::LpHsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3442,6 +3446,7 @@ impl Game {
             lpu: lp_u::LpUState::default(),
             lpq: lp_q::LpQState::default(),
             lpv: lp_v::LpVState::default(),
+            lphs: lp_hs::LpHsState::default(),
         }
     }
 
@@ -5221,7 +5226,7 @@ impl Game {
             .max()
             .unwrap_or(0);
         if x > 0 {
-            self.add_counters(id, x);
+            self.enter_add_counters(id, x);
         }
     }
 
@@ -8559,7 +8564,7 @@ impl Game {
             }
             if def.enters_with_x_counters {
                 let x = self.obj(id).x as i32;
-                self.add_counters(id, x);
+                self.enter_add_counters(id, x);
             }
             if def.zones.enters_with_greatest_other_power_counters {
                 self.enter_with_greatest_other_power(id); // Prime Speaker Zegana
@@ -8573,7 +8578,7 @@ impl Game {
             {
                 let n = self.sacrifice_enter_counters.remove(pos).3;
                 if n > 0 {
-                    self.add_counters(id, n);
+                    self.enter_add_counters(id, n);
                 }
             }
             // "This creature escapes with N +1/+1 counters on it."
@@ -8583,7 +8588,7 @@ impl Game {
                 self.entered_escaped.retain(|e| e.0 != id);
                 self.entered_escaped.push((id, zcc));
                 let n = def.mana_ext.escape.map_or(0, |e| e.2);
-                self.add_counters(id, n);
+                self.enter_add_counters(id, n);
             }
             // Metallic Mimic: another creature of its chosen type enters with an additional counter.
             if def.types.creature {
@@ -8602,7 +8607,7 @@ impl Game {
                     })
                     .count() as i32;
                 if n > 0 {
-                    self.add_counters(id, n);
+                    self.enter_add_counters(id, n);
                 }
             }
             // Rhythm of the Wild: riot for a nontoken creature entering under its controller, however
@@ -8627,7 +8632,7 @@ impl Game {
                 .sum();
             if extra > 0 {
                 self.spell_enters_with_counters.retain(|e| e.0 != id);
-                self.add_counters(id, extra);
+                self.enter_add_counters(id, extra);
             }
             self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
                                   // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
@@ -8682,7 +8687,7 @@ impl Game {
                     .map(|&c| self.def_of(c).cost.mana_value())
                     .max()
                     .unwrap_or(0);
-                self.add_counters(id, mv as i32);
+                self.enter_add_counters(id, mv as i32);
             }
             // Giada: each other Angel you control enters with a counter per Angel already there.
             let controller = self.obj(id).controller;
@@ -8732,13 +8737,13 @@ impl Game {
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
             let bonus = bonus + flat + non + chauffeur + arwen + lpq;
-            let bonus = if bonus > 0 {
-                bonus + self.s16_laezel_plus(controller, id) // Lae'zel (game/s16.rs)
+            // Every counter replacement, Lae'zel's included (game/lp_hs.rs).
+            let n = if bonus > 0 {
+                self.enter_plus_counters(id, bonus)
             } else {
-                bonus
+                0
             };
-            if bonus > 0 {
-                let n = bonus * self.doubling(controller) * self.creature_counter_doubling(id);
+            if n > 0 {
                 self.obj_mut(id).counters += n;
                 self.counters_placed(controller, n);
                 self.counter_put_on(id); // CR 122.6: entering with counters counts
@@ -8761,8 +8766,8 @@ impl Game {
                     Condition::HadRevival => false,
                     _ => false,
                 };
-                if yes {
-                    let n = n * self.doubling(controller) * self.creature_counter_doubling(id);
+                let n = if yes { self.enter_plus_counters(id, n) } else { 0 }; // game/lp_hs.rs
+                if n > 0 {
                     self.obj_mut(id).counters += n;
                     self.counters_placed(controller, n);
                     self.counter_put_on(id);
@@ -18871,23 +18876,25 @@ impl Game {
     }
 
     fn add_counters(&mut self, id: ObjId, n: i32) {
+        self.put_plus_counters(id, n, false);
+    }
+
+    /// `add_counters` for the +1/+1 counters `id` enters with (CR 614.1c, 122.6): the same
+    /// replacements, as one event however many enter-with effects add to it (game/lp_hs.rs).
+    fn enter_add_counters(&mut self, id: ObjId, n: i32) {
+        self.put_plus_counters(id, n, true);
+    }
+
+    fn put_plus_counters(&mut self, id: ObjId, n: i32, entering: bool) {
         if n <= 0 || self.obj(id).zone != Zone::Battlefield || self.cant_have_counters(id) {
             return;
         }
-        // Replacements in the order the controller would pick (CR 616.1): Hardened Scales' "that
-        // many plus one" on a creature you control first, then each doubler.
-        let plus = if self.types_of(id).creature {
-            self.permanents(self.obj(id).controller)
-                .filter(|&x| self.def_of(x).counters_plus_one && !self.lost_abilities(x))
-                .count() as i32
+        // Every replacement, in the order `plus_counter_replacements` documents (game/lp_hs.rs).
+        let n = if entering {
+            self.enter_plus_counters(id, n)
         } else {
-            0
+            self.plus_counter_replacements(id, n, self.counter_putter(self.obj(id).controller), true)
         };
-        // Lae'zel (lane S16): "that many plus one" on a creature or planeswalker the putter controls.
-        let plus = plus + self.s16_laezel_plus(self.counter_putter(self.obj(id).controller), id);
-        let n = (n + plus) * self.doubling(self.obj(id).controller) * self.creature_counter_doubling(id);
-        // Vorinclex, Monstrous Raider (lane T): doubled for its controller, halved for an opponent.
-        let n = self.vorinclex_scale(self.counter_putter(self.obj(id).controller), n);
         if n <= 0 {
             return;
         }
@@ -35156,8 +35163,13 @@ impl Game {
     fn endure_token(&mut self, p: PlayerId, n: u8, spirit: usize) {
         self.create_token(p, spirit);
         for id in self.last_created.clone() {
-            self.obj_mut(id).counters += n as i32;
-            self.counters_placed(p, n as i32);
+            // It enters with them (CR 122.6): the counter replacements apply (game/lp_hs.rs).
+            let n = self.enter_plus_counters(id, n as i32);
+            if n <= 0 {
+                continue;
+            }
+            self.obj_mut(id).counters += n;
+            self.counters_placed(p, n);
             self.counter_put_on(id);
         }
     }
