@@ -819,6 +819,15 @@ pub fn token_defs() -> Vec<CardDef> {
             t.zones.crews_as_power_plus = 2;
             t
         },
+        {
+            // 166, lane P: King Macar's Gold, an artifact with "Sacrifice this token: Add one mana
+            // of any color." (no {T}).
+            let mut d = artifact_token("Gold");
+            d.mana = Some(ManaSource::of(&Color::ALL));
+            d.sac_for_mana = true;
+            d.mana_ext.sac_mana_no_tap = true;
+            d
+        },
     ]
 }
 
@@ -1160,6 +1169,8 @@ pub struct Tokens {
     pub thrull: usize,
     /// 165, lane W: Defend the Rider's 1/1 colorless Pilot (crews as though its power were 2 greater).
     pub pilot: usize,
+    /// 166, lane P: King Macar's Gold artifact ("Sacrifice this token: Add one mana of any color.").
+    pub gold: usize,
 }
 
 impl Tokens {
@@ -1331,6 +1342,7 @@ impl Tokens {
             elemental_tapped_ping: base + 163,
             thrull: base + 164,
             pilot: base + 165,
+            gold: base + 166,
         }
     }
 }
@@ -1758,6 +1770,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_w::script(name))
         .or_else(|| pg_lp_c::script(name))
         .or_else(|| pg_lp_d::script(name))
+        .or_else(|| pg_lp_p::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1826,6 +1839,9 @@ pub use pg_lp_c::PG_LP_C_SCRIPTED;
 // Lane D (Mac): Faerie Tribal (NL 103) and Prosper (NL 2346).
 mod pg_lp_d;
 pub use pg_lp_d::PG_LP_D_SCRIPTED;
+// Lane P (Mac): Phenax mill (NL 65), half of it.
+mod pg_lp_p;
+pub use pg_lp_p::PG_LP_P_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5533,6 +5549,7 @@ mod one_script_per_card {
             ("pg_lp_w", PG_LP_W_SCRIPTED),
             ("pg_lp_c", PG_LP_C_SCRIPTED),
             ("pg_lp_d", PG_LP_D_SCRIPTED),
+            ("pg_lp_p", PG_LP_P_SCRIPTED),
         ]
     }
 
