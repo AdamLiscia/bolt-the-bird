@@ -67,6 +67,9 @@ pub mod lp_e;
 // Lane O (RuricMo's goad deck, NL 1602): suspect, lasting goad, attack restrictions, damage
 // doubling, redirection and prevention: game/lp_o.rs.
 pub mod lp_o;
+// Lane NS (parked Nelly and Angels cards): damage to a player prevented, Feather's copies, miracle:
+// game/lp_ns.rs.
+pub mod lp_ns;
 // Lane B (Sythis, Y'shtola, Baylen): game/lp_b.rs.
 pub mod lp_b;
 // Lane R (K'rrik, Son of Yawgmoth, NL 99): game/lp_r.rs.
@@ -2173,6 +2176,10 @@ pub enum Decision {
     /// Prisoner's Dilemma (lane O): the opponent of `caster` chooses `Yes` for silence (4 damage)
     /// or `No` for snitch (8 damage), dealt by `card`.
     LpOSilenceOrSnitch { caster: PlayerId, card: ObjId },
+    /// Feather, Radiant Arbiter (lane NS, game/lp_ns.rs): `Pick` another creature the spell could
+    /// target to copy it for (one at a time, each adding {2} to pay); `Yes` pays {2} for each of
+    /// `chosen` and copies the spell once for each, that copy targeting it; `No` copies nothing.
+    LpNsFeatherCopies { feather: ObjId, chosen: Vec<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2992,6 +2999,8 @@ pub struct Game {
     pub lpa: lp_a::LpAState,
     /// Lane O (RuricMo's goad deck): suspect, lasting goad, damage pieces: game/lp_o.rs.
     pub lpo: lp_o::LpOState,
+    /// Lane NS: Feather's copies and miracle reveals: game/lp_ns.rs.
+    pub lpns: lp_ns::LpNsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3414,6 +3423,7 @@ impl Game {
             lpx: lp_x::LpXState::default(),
             lpa: lp_a::LpAState::default(),
             lpo: lp_o::LpOState::default(),
+            lpns: lp_ns::LpNsState::default(),
         }
     }
 
@@ -17509,6 +17519,7 @@ impl Game {
         }
         self.ward_check(&item);
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
+        self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
         self.crime_check(&item);
         let instant_or_sorcery = self.types_of(card).instant || self.types_of(card).sorcery;
         let casts_this = self
@@ -20696,6 +20707,7 @@ impl Game {
             d @ (Decision::LpOPutTwoCounters { .. }
             | Decision::LpOChoosePermanentForDamage
             | Decision::LpOSilenceOrSnitch { .. }) => self.lpo_answers(p, d),
+            d @ Decision::LpNsFeatherCopies { .. } => self.lpns_answers(p, d),
         }
     }
 
@@ -23507,6 +23519,7 @@ impl Game {
                 | Decision::LpOSilenceOrSnitch { .. }),
                 a,
             ) => self.lpo_decide(p, d, a),
+            (d @ Decision::LpNsFeatherCopies { .. }, a) => self.lpns_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32544,6 +32557,7 @@ impl Game {
             Effect::LaneLpX(e) => self.lpx_effect(item, legal, e),
             Effect::LaneLpA(e) => self.lpa_effect(item, legal, e),
             Effect::LaneLpO(e) => self.lpo_effect(item, legal, e),
+            Effect::LaneLpNs(e) => self.lpns_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -37061,7 +37075,7 @@ impl Game {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
             {
-                return; // The One Ring, Morningtide's Light
+                return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }
             let turn = self.turn;
             let shield = self
@@ -37073,43 +37087,49 @@ impl Game {
                 for _ in 0..amount {
                     self.create_token(q, def);
                 }
-                return;
+                return self.lpns_damage_prevented(target, amount); // Inkshield
             }
         }
         if !unpreventable {
             if self.in_combat_damage && self.combat_damage_prevented_turn == Some(self.turn) {
-                return; // Spore Frog
+                return self.lpns_damage_prevented(target, amount); // Spore Frog, Fog
             }
             if self.in_combat_damage
                 && self
                     .combat_damage_by_prevented
                     .contains(&(source, self.obj(source).zcc))
             {
-                return; // Maze of Ith
+                return self.lpns_damage_prevented(target, amount); // Maze of Ith
             }
             if self.lps_prevents_damage(source, target) {
-                return; // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
+                // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
+                return self.lpns_damage_prevented(target, amount);
             }
             if amount > 0 && self.lpo_prevents(source, target, amount) {
-                return; // Take the Bait, Comeuppance (game/lp_o.rs)
+                // Take the Bait, Comeuppance (game/lp_o.rs)
+                return self.lpns_damage_prevented(target, amount);
             }
             if let Some((turn, sub)) = self.combat_damage_prevented_except {
                 if self.in_combat_damage && turn == self.turn && !self.has_subtype(source, sub) {
-                    return; // Arachnogenesis: only Spiders deal combat damage
+                    // Arachnogenesis: only Spiders deal combat damage
+                    return self.lpns_damage_prevented(target, amount);
                 }
             }
             if let Target::Player(p) = target {
                 if self.damage_to_player_prevented_turn[p] == Some(self.turn) {
-                    return; // Riot Control
+                    // Riot Control, Selfless Squire
+                    return self.lpns_damage_prevented(target, amount);
                 }
                 if amount > 0 && self.lpg_damage_to_you_prevented(p) {
-                    return; // Glacial Chasm (game/lp_g.rs)
+                    // Glacial Chasm (game/lp_g.rs)
+                    return self.lpns_damage_prevented(target, amount);
                 }
             }
         }
         if let (false, Target::Player(q)) = (unpreventable, target) {
             if self.protects_from_chosen_type(q, source) {
-                return; // Serra's Emissary: damage to you from that card type is prevented
+                // Serra's Emissary: damage to you from that card type is prevented
+                return self.lpns_damage_prevented(target, amount);
             }
         }
         if let (false, Target::Object(id)) = (unpreventable, target) {
@@ -37167,11 +37187,15 @@ impl Game {
         } else {
             self.prevent_damage_replacements(target, amount)
         };
+        if before_prevention > amount.max(0) {
+            // Gisela's half (CR 615.7): only the prevented part (game/lp_ns.rs).
+            self.lpns_damage_prevented(target, before_prevention - amount.max(0));
+        }
         if amount <= 0 && before_prevention > 0 {
             return; // all of it prevented (Gisela, Eiganjo Castle)
         }
         if self.t8_damage_becomes_mill(target, amount, unpreventable) {
-            return; // Angel of Suffering
+            return self.lpns_damage_prevented(target, amount); // Angel of Suffering
         }
         if let Target::Player(p) = target {
             let turn = self.turn;
@@ -37190,7 +37214,7 @@ impl Game {
                         ..Game::casting(card, p)
                     });
                 }
-                return;
+                return self.lpns_damage_prevented(target, amount);
             }
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {

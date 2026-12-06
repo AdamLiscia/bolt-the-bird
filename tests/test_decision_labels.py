@@ -835,3 +835,10 @@ def test_goad_deck_lane_o():
     dilemma = {"kind": "LpOSilenceOrSnitch", "caster": 0, "card": [3, 1]}
     assert label(dilemma, "Yes", 0) == "Choose silence (4 damage)"
     assert label(dilemma, "No", 0) == "Choose snitch (8 damage)"
+
+
+def test_feather_lane_ns():
+    feather = {"kind": "LpNsFeatherCopies", "feather": [3, 1], "chosen": [[4, 1], [5, 1]]}
+    assert sv._decision_label(feather, "Pick", 0, "Grizzly Bears") == "Copy the spell (pay {2}) targeting Grizzly Bears"
+    assert label(feather, "Yes", 0) == "Pay {4}: copy the spell for each chosen creature"
+    assert label(feather, "No", 0) == "Don't copy the spell"

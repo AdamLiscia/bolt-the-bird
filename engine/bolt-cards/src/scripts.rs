@@ -1895,6 +1895,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_x::script(name))
         .or_else(|| pg_lp_a::script(name))
         .or_else(|| pg_lp_o::script(name))
+        .or_else(|| pg_lp_ns::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1990,6 +1991,9 @@ pub use pg_lp_a::PG_LP_A_SCRIPTED;
 // Lane O (Mac): RuricMo's goad deck (NL 1602, Nelly Borca, Impulsive Accuser).
 mod pg_lp_o;
 pub use pg_lp_o::PG_LP_O_SCRIPTED;
+// Lane NS (Mac): parked cards needing an engine-wide mechanism (Selfless Squire, Feather, miracle).
+mod pg_lp_ns;
+pub use pg_lp_ns::PG_LP_NS_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5706,6 +5710,7 @@ mod one_script_per_card {
             ("pg_lp_x", PG_LP_X_SCRIPTED),
             ("pg_lp_a", PG_LP_A_SCRIPTED),
             ("pg_lp_o", PG_LP_O_SCRIPTED),
+            ("pg_lp_ns", PG_LP_NS_SCRIPTED),
         ]
     }
 

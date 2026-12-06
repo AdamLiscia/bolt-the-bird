@@ -3882,6 +3882,8 @@ pub enum Effect {
     LaneLpA(LpAEffect),
     /// Lane O's effects (RuricMo's goad deck, NL 1602): game/lp_o.rs.
     LaneLpO(LpOEffect),
+    /// Lane NS's effects (Feather, miracle): game/lp_ns.rs.
+    LaneLpNs(LpNsEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5424,6 +5426,15 @@ pub enum When {
     /// Lane O: "Whenever you're dealt damage" (Darien, King of Kjeldor): the damage as the amount
     /// (`Game::lpo_player_dealt_damage`).
     LpOYoureDealtDamage,
+    /// Lane NS: "Whenever damage that would be dealt to you is prevented" (Selfless Squire): fired
+    /// for the player the damage would have been dealt to, with the prevented amount as the
+    /// item's amount, by every prevention in `Game::deal_damage` (`Game::lpns_damage_prevented`,
+    /// game/lp_ns.rs; CR 615). Damage to permanents doesn't fire it.
+    DamageToYouPrevented,
+    /// Lane NS: "Whenever you cast a noncreature spell that targets only [this creature]"
+    /// (Feather, Radiant Arbiter): fired as the spell is put on the stack, the spell as `extra`
+    /// (`Game::lpns_spell_cast`). Copies aren't cast.
+    LpNsCastNoncreatureTargetingOnlyThis,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -6255,4 +6266,14 @@ pub enum LpOEffect {
     /// "Cloak the top card of your library." (CR 701.58: manifested, a 2/2 face-down creature
     /// with ward {2}; `LpOState::cloaked`, read by `Game::lpo_cloak_ward`.) Ransom Note.
     CloakTop,
+}
+
+/// Lane NS's effects ([`Effect::LaneLpNs`]), resolved in game/lp_ns.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpNsEffect {
+    /// Feather, Radiant Arbiter: "you may choose any number of other creatures that spell could
+    /// target and pay {2} for each of those creatures. If you do, for each of those creatures, copy
+    /// that spell. The copy targets that creature." The spell is the trigger's `extra`
+    /// (`Decision::LpNsFeatherCopies`; CR 707.10).
+    FeatherCopies,
 }
