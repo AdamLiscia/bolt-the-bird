@@ -821,3 +821,10 @@ def test_dawnbreak_reclaimer_lane_a():
     back = {"kind": "LpAReclaimerReturn", "cards": []}
     assert label(back, "Yes", 0) == "Return the chosen cards to the battlefield"
     assert label(back, "No", 0) == "Don't return them"
+
+
+def test_norns_annex_phyrexian_attack_tax_lane_tax(monkeypatch):
+    monkeypatch.setattr(sv, "name", lambda i: {5: "Serra Angel"}.get(i, CARDS.get(i, "")))
+    pip = {"kind": "LpTaxPhyrexianPip", "attacker": [7, 5], "generic": 0, "pips": 1, "left": 1, "life": 0}
+    assert label(pip, "Yes", 0) == "Pay 2 life for {W/P} to attack with Serra Angel"
+    assert label(pip, "No", 0) == "Pay {W} for {W/P} to attack with Serra Angel"

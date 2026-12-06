@@ -17,6 +17,7 @@ pub use card::LpBExt;
 pub use card::LpFExt;
 pub use card::LpPExt;
 pub use card::LpRExt;
+pub use card::LpTaxExt;
 pub use card::LpXExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;

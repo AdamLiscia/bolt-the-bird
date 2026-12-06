@@ -1849,6 +1849,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_f::script(name))
         .or_else(|| pg_lp_x::script(name))
         .or_else(|| pg_lp_a::script(name))
+        .or_else(|| pg_lp_tax::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1941,6 +1942,9 @@ pub use pg_lp_x::PG_LP_X_SCRIPTED;
 // Lane A (Mac): Adam's Angels (NL 101, Giada, Font of Hope).
 mod pg_lp_a;
 pub use pg_lp_a::PG_LP_A_SCRIPTED;
+// Lane TAX (Mac): attack and block taxes (Norn's Annex for NL 103, Archangel of Tithes for NL 101).
+mod pg_lp_tax;
+pub use pg_lp_tax::PG_LP_TAX_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5656,6 +5660,7 @@ mod one_script_per_card {
             ("pg_lp_f", PG_LP_F_SCRIPTED),
             ("pg_lp_x", PG_LP_X_SCRIPTED),
             ("pg_lp_a", PG_LP_A_SCRIPTED),
+            ("pg_lp_tax", PG_LP_TAX_SCRIPTED),
         ]
     }
 

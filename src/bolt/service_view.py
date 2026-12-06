@@ -271,6 +271,9 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"Return {card_name} to your hand"
     if kind == "No" and d == "LpAReturnUntappedOrSacrifice":
         return f"Sacrifice {src} instead" if src else "Sacrifice it instead"
+    if d == "LpTaxPhyrexianPip" and kind in ("Yes", "No"):  # Norn's Annex (lane TAX)
+        who = f" to attack with {name(dec['attacker'][1])}" if dec.get("attacker") else ""
+        return f"Pay 2 life for {{W/P}}{who}" if kind == "Yes" else f"Pay {{W}} for {{W/P}}{who}"
     if kind == "Pick":
         verb = {"SacrificeCreatures": "Sacrifice", "SacrificeAnother": "Sacrifice", "Search": "Take",
                 "LookPick": "Take", "KeepOfType": "Keep", "ScryOrder": "Put on top:", "GenesisPick": "Put onto the battlefield:", "PutPicksOntoBattlefield": "Put onto the battlefield:", "LandFromHandTapped": "Put onto the battlefield tapped:",

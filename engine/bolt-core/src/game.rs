@@ -74,6 +74,8 @@ pub mod lp_n;
 pub mod lp_x;
 // Lane A (Adam's Angels, NL 101): game/lp_a.rs.
 pub mod lp_a;
+// Lane TAX (attack and block taxes: Norn's Annex's {W/P}, Archangel of Tithes): game/lp_tax.rs.
+pub mod lp_tax;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2154,6 +2156,18 @@ pub enum Decision {
     },
     /// Dawnbreak Reclaimer: `Yes` returns `cards` to the battlefield under their owners' control.
     LpAReclaimerReturn { cards: Vec<ObjId> },
+    /// An attack tax with Phyrexian pips (Norn's Annex, lane TAX, game/lp_tax.rs; CR 107.4f,
+    /// 508.1g-h): `attacker` is being declared and its tax is `generic` plus `pips` {W/P}. `Yes`
+    /// pays the next {W/P} with 2 life, `No` pays it with {W}; `left` pips are still to choose
+    /// (this one included), `life` of the earlier ones were paid with life. Asked only when both
+    /// are possible; then the whole tax is paid and the attacker declared.
+    LpTaxPhyrexianPip {
+        attacker: ObjId,
+        generic: u8,
+        pips: u8,
+        left: u8,
+        life: u8,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -9132,9 +9146,12 @@ impl Game {
                 }
                 // CR 508.1d: creatures that attack each combat if able must be declared.
                 let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
-                if !self
-                    .attack_candidates(p)
-                    .any(|c| self.def_of(c).must_attack || forced || self.is_goaded(c))
+                // CR 508.1d: no player is required to pay an attack tax to meet a requirement
+                // (game/lp_tax.rs).
+                if !self.lptax_attack_free(p, &walkers, &battles)
+                    || !self
+                        .attack_candidates(p)
+                        .any(|c| self.def_of(c).must_attack || forced || self.is_goaded(c))
                 {
                     v.push(Action::FinishAttacks);
                 }
@@ -14741,6 +14758,178 @@ impl Game {
         })
     }
 
+    /// Declares `c` an attacker once its attack tax is paid (CR 508.1f onward): taps it, adds it
+    /// to combat and puts its attack triggers on the stack. `Action::Attack` and the Phyrexian
+    /// attack-tax decision (game/lp_tax.rs) both end here.
+    pub(super) fn declare_attacker(&mut self, c: ObjId) {
+        // CR 508.1f: attacking taps the creature unless it has vigilance.
+        if !self.keywords(c).has(Keywords::VIGILANCE) {
+            self.become_tapped(c);
+        }
+        self.combat.as_mut().expect("in combat").attackers.push(c);
+        self.attacked_this_turn[self.active] = true;
+        // Martial Impetus: "Whenever enchanted creature attacks".
+        let zcc = self.obj(c).zcc;
+        let auras: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.obj(x).attached_to == Some((c, zcc)))
+            .collect();
+        for x in auras {
+            self.fire_source(x, When::EnchantedAttacks);
+        }
+        // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
+        let mut watchers: Vec<(ObjId, usize)> = Vec::new();
+        for &x in &self.battlefield {
+            if self.lost_abilities(x) {
+                continue;
+            }
+            for (n, tr) in self.def_of(x).triggers.iter().enumerate() {
+                if let When::CreatureOfSubtypeAttacks(sub) = tr.when {
+                    if self.has_subtype(c, sub) {
+                        watchers.push((x, n));
+                    }
+                }
+            }
+        }
+        for (x, n) in watchers {
+            let q = self.obj(x).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(c),
+                ..Game::casting(x, q)
+            });
+        }
+        // Riddlekeeper (lane N, game/lp_n.rs).
+        self.lpn_creature_attacks(c);
+        // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
+        // by the attacker's controller.
+        let granters: Vec<(ObjId, usize)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| x != c && !self.lost_abilities(x))
+            .flat_map(|x| {
+                self.def_of(x)
+                    .triggers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, tr)| tr.when == When::OtherCreatureAttacksGranted)
+                    .map(move |(n, _)| (x, n))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let attacker_controller = self.obj(c).controller;
+        for (x, n) in granters {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(c),
+                ..Game::casting(x, attacker_controller)
+            });
+        }
+        let turn = self.turn;
+        let (t, n) = self.obj(c).attacks_turn;
+        self.obj_mut(c).attacks_turn = (turn, if t == turn { n.saturating_add(1) } else { 1 });
+        if !self.attacked_creatures_this_turn.contains(&c) {
+            self.attacked_creatures_this_turn.push(c);
+        }
+        if self.is_decayed(c) {
+            self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
+        }
+        let before = self.triggered.len();
+        // CR 508.3a: "whenever this creature attacks".
+        let whens: Vec<When> = self.def_of(c).triggers.iter().map(|tr| tr.when).collect();
+        for (n, w) in whens.into_iter().enumerate() {
+            if w == When::Attacks {
+                self.triggered.push(StackItem {
+                    source: c,
+                    controller: self.active,
+                    kind: StackKind::Trigger(n),
+                    targets: Vec::new(),
+                    kicked: false,
+                    flashback: false,
+                    extra: None,
+                    mode: None,
+                    amount: 0,
+                    alt: false,
+                    x: 0,
+                    division: Vec::new(),
+                    source_zcc: None,
+                });
+            }
+        }
+        let zcc_now = self.obj(c).zcc;
+        for (g, z, src, n, t) in self.granted_attack.clone() {
+            if g == c && z == zcc_now && t == turn {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(c),
+                    ..Game::casting(src, self.active)
+                });
+            }
+        }
+        if self.obj(c).attacks_turn == (turn, 1) {
+            self.fire_source(c, When::AttacksFirstTimeEachTurn);
+        }
+        // "Whenever equipped creature attacks".
+        let zcc = self.obj(c).zcc;
+        let gear: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
+            .collect();
+        for e in gear {
+            self.fire_source(e, When::EquippedAttacks);
+        }
+        self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
+        self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
+
+        // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
+        for q in 0..2 {
+            for any in self.permanents(q).collect::<Vec<_>>() {
+                if self.lost_abilities(any) {
+                    continue;
+                }
+                let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
+                for (n, w) in whens.into_iter().enumerate() {
+                    if let When::SubtypeAttacks(sub) = w {
+                        if self.has_subtype(c, sub) {
+                            let before = self.triggered.len();
+                            self.triggered.push(StackItem {
+                                kind: StackKind::Trigger(n),
+                                ..Game::casting(any, q)
+                            });
+                            self.fill_triggering(before, c);
+                        }
+                    }
+                }
+            }
+        }
+        // "Whenever a [subtype] you control attacks" (Utvara Hellkite): the attacker in slot 0.
+        let q = self.obj(c).controller;
+        for any in self.permanents(q).collect::<Vec<_>>() {
+            if self.lost_abilities(any) {
+                continue;
+            }
+            let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if let When::SubtypeYouControlAttacks(sub) = w {
+                    if self.has_subtype(c, sub) {
+                        let before = self.triggered.len();
+                        self.triggered.push(StackItem {
+                            kind: StackKind::Trigger(n),
+                            ..Game::casting(any, q)
+                        });
+                        self.fill_triggering(before, c);
+                    }
+                }
+            }
+        }
+        self.attack_triggers_again(before);
+    }
+
     /// The defending player's attack tax on one more attacker, as a cost (0 when there's none).
     fn attack_tax_cost(&self, p: PlayerId, at_planeswalker: bool) -> ManaCost {
         if self.attacking_battle {
@@ -14754,6 +14943,11 @@ impl Game {
 
     fn attack_tax_payable(&self, p: PlayerId, at_planeswalker: bool) -> bool {
         let cost = self.attack_tax_cost(p, at_planeswalker);
+        let pips = self.lptax_attack_pips(p, at_planeswalker);
+        if pips > 0 {
+            // Norn's Annex's {W/P} (game/lp_tax.rs).
+            return self.lptax_pips_payable(p, cost.generic, 0, 0, pips);
+        }
         cost.generic == 0 || self.can_pay(p, &cost, None)
     }
 
@@ -15270,7 +15464,12 @@ impl Game {
             .collect();
         let mut v = Vec::new();
         let past_cap = self.block_resets_this_step() >= MAX_BLOCK_RESETS;
+        // Archangel of Tithes: one more blocker only if the block tax stays payable (game/lp_tax.rs).
+        let taxed_out = !self.lptax_blocks_payable(combat, &combat.blocks, 1);
         for &a in &combat.attackers {
+            if taxed_out {
+                break;
+            }
             let able: Vec<ObjId> = free.iter().copied().filter(|&b| self.can_block(b, a)).collect();
             // CR 702.111b: menace needs two or more blockers. Only offer the first block if a second
             // blocker is available.
@@ -15318,6 +15517,8 @@ impl Game {
                 if !combat.attackers.contains(&attacker)
                     || !free(blocker)
                     || !self.can_block(blocker, attacker)
+                    || !self.lptax_blocks_payable(combat, &combat.blocks, 1)
+                // game/lp_tax.rs
                 {
                     return false;
                 }
@@ -15365,7 +15566,8 @@ impl Game {
             n == 0 || n >= self.min_blockers(a)
         });
         let lure_ok = combat.attackers.iter().all(|&a| !self.lure_unmet(combat, a));
-        menace_ok && lure_ok
+        // Archangel of Tithes: the block tax for these blockers must be payable (game/lp_tax.rs).
+        menace_ok && lure_ok && self.lptax_blocks_payable(combat, &combat.blocks, 0)
     }
 
     /// "Must be blocked if able" (Anzrag): attacker `a` is lured, unblocked in `combat`, and enough
@@ -15379,6 +15581,8 @@ impl Game {
             .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn);
         let min = self.min_blockers(a);
         lured
+            // CR 509.1c: no player is required to pay a block tax to meet a requirement.
+            && self.lptax_block_tax(combat) == 0
             && combat.blockers_of(a).count() == 0
             && (min == 1 || !self.silent_arbiter())
             && self
@@ -15427,10 +15631,12 @@ impl Game {
             .filter(|&b| !self.obj(b).tapped && !trial.is_blocking(b))
             .collect();
         let mut matched: Vec<Option<usize>> = vec![None; free.len()];
-        (0..slots.len()).all(|s| {
-            let mut seen = vec![false; free.len()];
-            self.block_slot_augment(s, &slots, &free, &mut matched, &mut seen)
-        })
+        // Archangel of Tithes: the blockers still needed must be paid for too (game/lp_tax.rs).
+        self.lptax_blocks_payable(combat, blocks, slots.len() as u32)
+            && (0..slots.len()).all(|s| {
+                let mut seen = vec![false; free.len()];
+                self.block_slot_augment(s, &slots, &free, &mut matched, &mut seen)
+            })
     }
 
     /// One augmenting-path step of `blocks_completable`'s matching: a free creature for slot `s`
@@ -15900,174 +16106,16 @@ impl Game {
             (Pending::DeclareAttackers(_), Action::Attack(c)) => {
                 // CR 508.1g: pay the attack tax (Sphere of Safety, Ghostly Prison) as it's declared.
                 let tax = self.attack_tax_cost(self.active, self.attacking_planeswalker);
-                if tax.generic > 0 {
-                    self.pay_mana(self.active, &tax, None);
-                }
-                // CR 508.1f: attacking taps the creature unless it has vigilance.
-                if !self.keywords(c).has(Keywords::VIGILANCE) {
-                    self.become_tapped(c);
-                }
-                self.combat.as_mut().expect("in combat").attackers.push(c);
-                self.attacked_this_turn[self.active] = true;
-                // Martial Impetus: "Whenever enchanted creature attacks".
-                let zcc = self.obj(c).zcc;
-                let auras: Vec<ObjId> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&x| self.obj(x).attached_to == Some((c, zcc)))
-                    .collect();
-                for x in auras {
-                    self.fire_source(x, When::EnchantedAttacks);
-                }
-                // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
-                let mut watchers: Vec<(ObjId, usize)> = Vec::new();
-                for &x in &self.battlefield {
-                    if self.lost_abilities(x) {
-                        continue;
+                let pips = self.lptax_attack_pips(self.active, self.attacking_planeswalker);
+                if pips > 0 {
+                    // Norn's Annex: {W} or 2 life for each {W/P}, the player's choice (game/lp_tax.rs).
+                    self.lptax_next_pip(c, tax.generic, pips, pips, 0);
+                } else {
+                    if tax.generic > 0 {
+                        self.pay_mana(self.active, &tax, None);
                     }
-                    for (n, tr) in self.def_of(x).triggers.iter().enumerate() {
-                        if let When::CreatureOfSubtypeAttacks(sub) = tr.when {
-                            if self.has_subtype(c, sub) {
-                                watchers.push((x, n));
-                            }
-                        }
-                    }
+                    self.declare_attacker(c);
                 }
-                for (x, n) in watchers {
-                    let q = self.obj(x).controller;
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        extra: Some(c),
-                        ..Game::casting(x, q)
-                    });
-                }
-                // Riddlekeeper (lane N, game/lp_n.rs).
-                self.lpn_creature_attacks(c);
-                // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
-                // by the attacker's controller.
-                let granters: Vec<(ObjId, usize)> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&x| x != c && !self.lost_abilities(x))
-                    .flat_map(|x| {
-                        self.def_of(x)
-                            .triggers
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, tr)| tr.when == When::OtherCreatureAttacksGranted)
-                            .map(move |(n, _)| (x, n))
-                            .collect::<Vec<_>>()
-                    })
-                    .collect();
-                let attacker_controller = self.obj(c).controller;
-                for (x, n) in granters {
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        extra: Some(c),
-                        ..Game::casting(x, attacker_controller)
-                    });
-                }
-                let turn = self.turn;
-                let (t, n) = self.obj(c).attacks_turn;
-                self.obj_mut(c).attacks_turn = (turn, if t == turn { n.saturating_add(1) } else { 1 });
-                if !self.attacked_creatures_this_turn.contains(&c) {
-                    self.attacked_creatures_this_turn.push(c);
-                }
-                if self.is_decayed(c) {
-                    self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
-                }
-                let before = self.triggered.len();
-                // CR 508.3a: "whenever this creature attacks".
-                let whens: Vec<When> = self.def_of(c).triggers.iter().map(|tr| tr.when).collect();
-                for (n, w) in whens.into_iter().enumerate() {
-                    if w == When::Attacks {
-                        self.triggered.push(StackItem {
-                            source: c,
-                            controller: self.active,
-                            kind: StackKind::Trigger(n),
-                            targets: Vec::new(),
-                            kicked: false,
-                            flashback: false,
-                            extra: None,
-                            mode: None,
-                            amount: 0,
-                            alt: false,
-                            x: 0,
-                            division: Vec::new(),
-                            source_zcc: None,
-                        });
-                    }
-                }
-                let zcc_now = self.obj(c).zcc;
-                for (g, z, src, n, t) in self.granted_attack.clone() {
-                    if g == c && z == zcc_now && t == turn {
-                        self.triggered.push(StackItem {
-                            kind: StackKind::Trigger(n),
-                            extra: Some(c),
-                            ..Game::casting(src, self.active)
-                        });
-                    }
-                }
-                if self.obj(c).attacks_turn == (turn, 1) {
-                    self.fire_source(c, When::AttacksFirstTimeEachTurn);
-                }
-                // "Whenever equipped creature attacks".
-                let zcc = self.obj(c).zcc;
-                let gear: Vec<ObjId> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
-                    .collect();
-                for e in gear {
-                    self.fire_source(e, When::EquippedAttacks);
-                }
-                self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
-                self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
-                                             // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
-                for q in 0..2 {
-                    for any in self.permanents(q).collect::<Vec<_>>() {
-                        if self.lost_abilities(any) {
-                            continue;
-                        }
-                        let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
-                        for (n, w) in whens.into_iter().enumerate() {
-                            if let When::SubtypeAttacks(sub) = w {
-                                if self.has_subtype(c, sub) {
-                                    let before = self.triggered.len();
-                                    self.triggered.push(StackItem {
-                                        kind: StackKind::Trigger(n),
-                                        ..Game::casting(any, q)
-                                    });
-                                    self.fill_triggering(before, c);
-                                }
-                            }
-                        }
-                    }
-                }
-                // "Whenever a [subtype] you control attacks" (Utvara Hellkite): the attacker in slot 0.
-                let q = self.obj(c).controller;
-                for any in self.permanents(q).collect::<Vec<_>>() {
-                    if self.lost_abilities(any) {
-                        continue;
-                    }
-                    let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
-                    for (n, w) in whens.into_iter().enumerate() {
-                        if let When::SubtypeYouControlAttacks(sub) = w {
-                            if self.has_subtype(c, sub) {
-                                let before = self.triggered.len();
-                                self.triggered.push(StackItem {
-                                    kind: StackKind::Trigger(n),
-                                    ..Game::casting(any, q)
-                                });
-                                self.fill_triggering(before, c);
-                            }
-                        }
-                    }
-                }
-                self.attack_triggers_again(before);
             }
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
@@ -16166,7 +16214,9 @@ impl Game {
                 let n = self.block_resets_this_step();
                 self.block_resets = (self.turn, self.combats_this_turn, n.saturating_add(1));
             }
-            (Pending::DeclareBlockers(_), Action::FinishBlocks) => {
+            (Pending::DeclareBlockers(p), Action::FinishBlocks) => {
+                // CR 509.1d: pay the block tax (Archangel of Tithes) as blockers are declared.
+                self.lptax_pay_block_tax(p);
                 let blockers: Vec<ObjId> = self
                     .combat
                     .as_ref()
@@ -20644,6 +20694,7 @@ impl Game {
             | Decision::LpAReclaimerTheirs { .. }
             | Decision::LpAReclaimerYours { .. }
             | Decision::LpAReclaimerReturn { .. }) => self.lpa_answers(p, d),
+            Decision::LpTaxPhyrexianPip { .. } => vec![Action::Yes, Action::No],
         }
     }
 
@@ -20655,6 +20706,19 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if let Decision::LpTaxPhyrexianPip {
+            attacker,
+            generic,
+            pips,
+            left,
+            life,
+        } = d
+        {
+            // Declaring an attacker, not resolving anything (game/lp_tax.rs).
+            let life = life + u8::from(a == Action::Yes);
+            self.lptax_next_pip(attacker, generic, pips, left - 1, life);
+            return;
+        }
         if let Decision::AssignAsThoughUnblocked {
             card,
             rest,
@@ -24138,7 +24202,8 @@ impl Game {
                         0
                     }
             })
-            .sum()
+            .sum::<u32>()
+            + self.lptax_attack_generic(defender) // Archangel of Tithes (game/lp_tax.rs)
     }
 
     /// Professor Onyx's −8: the next of `left` more rounds for `p` (asked only with a card in hand).
