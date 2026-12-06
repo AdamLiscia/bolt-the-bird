@@ -506,6 +506,8 @@ pub struct Activated {
     /// Lane A: "Put a [kind] counter on this artifact" in the cost (Mazemind Tome's page
     /// counters): one more of the source's kind counters (`Object::kind_counters`).
     pub lpa_add_kind_counter: bool,
+    /// Lane V's activation restrictions and costs (game/lp_v.rs), all off by default.
+    pub lp_v: LpVActivated,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1355,6 +1357,9 @@ pub struct CardDef {
     /// Lane Q's pieces (Counter Proliferation, NL 102), grouped so adding one touches only
     /// [`LpQExt`].
     pub lp_q: LpQExt,
+    /// Lane V's pieces (Edgar Markov's Vampires, NL 96), grouped so adding one touches only
+    /// [`LpVExt`].
+    pub lp_v: LpVExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2236,6 +2241,7 @@ impl CardDef {
             lp_o: LpOExt::default(),
             lp_u: LpUExt::default(),
             lp_q: LpQExt::default(),
+            lp_v: LpVExt::default(),
         }
     }
 
@@ -2577,6 +2583,7 @@ impl CardDef {
             lp_o: LpOExt::default(),
             lp_u: LpUExt::default(),
             lp_q: LpQExt::default(),
+            lp_v: LpVExt::default(),
         }
     }
 
@@ -2918,6 +2925,7 @@ impl CardDef {
             lp_o: LpOExt::default(),
             lp_u: LpUExt::default(),
             lp_q: LpQExt::default(),
+            lp_v: LpVExt::default(),
         }
     }
 }
@@ -3330,4 +3338,28 @@ pub struct LpQExt {
     /// Darksteel Reactor: "When this artifact has N or more charge counters on it" (its kind
     /// counters; `When::LpQKindCountersAtLeast`).
     pub state_trigger_kind_counters: i32,
+}
+
+/// A card's lane V pieces (see [`CardDef::lp_v`]), read in game/lp_v.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpVExt {
+    /// Bloodthirst N (CR 702.54): "If an opponent was dealt damage this turn, this creature enters
+    /// with N +1/+1 counters on it." (Bloodlord of Vaasgoth: 3)
+    pub bloodthirst: u8,
+    /// Nighthawk Scavenger: "This creature's power is equal to 1 plus the number of card types
+    /// among cards in your opponents' graveyards." Read in `Game::power` (`Game::lpv_power_bonus`).
+    pub power_one_plus_opponents_graveyard_types: bool,
+}
+
+/// An activated ability's lane V restrictions and costs (see [`Activated::lp_v`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LpVActivated {
+    /// "Activate only if you control N or more [subtype]s." (Bloodline Keeper: five Vampires)
+    pub min_subtype: Option<(&'static str, u8)>,
+    /// Activatable only while the source has at most this many kind counters (a leveler's LEVEL
+    /// 2-3 ability: 3). 0: no limit.
+    pub max_kind_counters: u8,
+    /// With `sacrifice_creature`: only a creature of the source's chosen creature type
+    /// (`Object::chosen_type`; Etchings of the Chosen).
+    pub sacrifice_of_chosen_type: bool,
 }

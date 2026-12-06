@@ -212,6 +212,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"{src}: choose {LAND_TYPES[value]}"
         if d == "ChooseCreatureType" and 0 <= value < len(dec.get("options", [])):
             return f"{src}: choose {dec['options'][value]}"
+        if d == "LpVPactCreatureType" and 0 <= value < len(dec.get("options", [])):
+            return f"Pact of the Serpent: choose {dec['options'][value]}"
         if d == "ReanimateAllOfType" and 0 <= value < len(dec.get("options", [])):
             return f"Return all {dec['options'][value]} creature cards from your graveyard"
         if d == "KindredSummonsType" and 0 <= value < len(dec.get("options", [])):

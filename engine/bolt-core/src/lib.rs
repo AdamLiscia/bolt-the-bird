@@ -27,6 +27,7 @@ pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
+pub use card::{LpVActivated, LpVExt};
 pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpAEffect;
 pub use effect::LpBEffect;
@@ -44,6 +45,7 @@ pub use effect::LpQEffect;
 pub use effect::LpREffect;
 pub use effect::LpTEffect;
 pub use effect::LpUEffect;
+pub use effect::LpVEffect;
 pub use effect::LpWEffect;
 pub use effect::LpXEffect;
 pub use effect::{

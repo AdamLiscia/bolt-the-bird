@@ -842,3 +842,7 @@ def test_goad_deck_lane_o():
     dilemma = {"kind": "LpOSilenceOrSnitch", "caster": 0, "card": [3, 1]}
     assert label(dilemma, "Yes", 0) == "Choose silence (4 damage)"
     assert label(dilemma, "No", 0) == "Choose snitch (8 damage)"
+def test_pact_of_the_serpent_names_the_type():
+    pact = {"kind": "LpVPactCreatureType", "options": ["Elf", "Vampire"]}  # Pact of the Serpent (lane V)
+    assert label(pact, "Mode", 1) == "Pact of the Serpent: choose Vampire"
+    assert label(pact, "Mode", 0) == "Pact of the Serpent: choose Elf"

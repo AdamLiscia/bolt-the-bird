@@ -6498,7 +6498,8 @@ fn fracturing_gust_destroys_artifacts_and_enchantments_and_gains_two_each() {
     put(&mut g, 0, "Blind Obedience");
     let life = g.players[0].life;
     let gust = hand(&mut g, 0, "Fracturing Gust");
-    play(&mut g, gust, false, &[], &[]);
+    // Blind Obedience has extort (lane V): decline paying it.
+    play(&mut g, gust, false, &[], &[Action::No]);
     assert_eq!(g.players[0].life, life + 6);
     let left = |p| {
         g.permanents(p)

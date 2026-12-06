@@ -917,6 +917,11 @@ pub fn token_defs() -> Vec<CardDef> {
         },
         // 180, lane Q: Sekki, Seasons' Guide's "1/1 colorless Spirit creature tokens".
         token("Spirit", "Spirit", 1, 1, Keywords::NONE),
+        // 181, lane V:
+        // Bloodline Keeper's "2/2 black Vampire creature token with flying".
+        black(token("Vampire", "Vampire", 2, 2, Keywords::FLYING)),
+        // 182, lane V: Edgar Markov's "1/1 black Vampire creature token".
+        black(token("Vampire", "Vampire", 1, 1, Keywords::NONE)),
     ]
 }
 
@@ -1289,6 +1294,10 @@ pub struct Tokens {
     pub avatar_life: usize,
     /// 180, lane Q: Sekki, Seasons' Guide's 1/1 colorless Spirit.
     pub spirit_colorless: usize,
+    /// 181, lane V: Bloodline Keeper's 2/2 black Vampire with flying.
+    pub vampire_flying_black: usize,
+    /// 182, lane V: Edgar Markov's 1/1 black Vampire.
+    pub vampire_black: usize,
 }
 
 impl Tokens {
@@ -1475,6 +1484,8 @@ impl Tokens {
             lightning_rager: base + 178,
             avatar_life: base + 179,
             spirit_colorless: base + 180,
+            vampire_flying_black: base + 181,
+            vampire_black: base + 182,
         }
     }
 }
@@ -1913,6 +1924,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_o::script(name))
         .or_else(|| pg_lp_u::script(name))
         .or_else(|| pg_lp_q::script(name))
+        .or_else(|| pg_lp_v::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2014,6 +2026,9 @@ pub use pg_lp_u::PG_LP_U_SCRIPTED;
 // Lane Q (Mac): Counter Proliferation (Atraxa, NL 102).
 mod pg_lp_q;
 pub use pg_lp_q::PG_LP_Q_SCRIPTED;
+// Lane V (Mac): Edgar Markov's Vampires (NL 96).
+mod pg_lp_v;
+pub use pg_lp_v::PG_LP_V_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5732,6 +5747,7 @@ mod one_script_per_card {
             ("pg_lp_o", PG_LP_O_SCRIPTED),
             ("pg_lp_u", PG_LP_U_SCRIPTED),
             ("pg_lp_q", PG_LP_Q_SCRIPTED),
+            ("pg_lp_v", PG_LP_V_SCRIPTED),
         ]
     }
 

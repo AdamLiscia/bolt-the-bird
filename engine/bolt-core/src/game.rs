@@ -47,6 +47,9 @@ pub mod lp_j;
 pub mod lp_p;
 // Lane F (Cloud Strife, NL 398): equip costs, attaching, equipment triggers: game/lp_f.rs.
 pub mod lp_f;
+// Lane V (Edgar Markov's Vampires, NL 96): bloodthirst, eminence, chosen-type and shared-type
+// statics and triggers, Pact of the Serpent's type choice: game/lp_v.rs.
+pub mod lp_v;
 // Lane H (Polukranos, Hail Hydra, NL 130): its hydras, Cleansing Meditation, Ecological
 // Appreciation, Oblivion Ring, Moorland Rescuer: game/lp_h.rs.
 pub mod lp_h;
@@ -2185,6 +2188,9 @@ pub enum Decision {
     /// library to put into your graveyard (the source becomes a copy of it until end of turn), or
     /// `No` to find nothing; then shuffle.
     LpUScionSearch,
+    /// Pact of the Serpent (lane V, game/lp_v.rs): `Mode(i)` names `options[i]`; then `player`
+    /// draws X cards and loses X life, X the creatures they control of that type.
+    LpVPactCreatureType { player: PlayerId, options: Vec<String> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3009,6 +3015,8 @@ pub struct Game {
     pub lpu: lp_u::LpUState,
     /// Lane Q (Counter Proliferation): Predator Ooze's damaged creatures: game/lp_q.rs.
     pub lpq: lp_q::LpQState,
+    /// Lane V (Edgar Markov's Vampires): bloodthirst granted to spells: game/lp_v.rs.
+    pub lpv: lp_v::LpVState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3433,6 +3441,7 @@ impl Game {
             lpo: lp_o::LpOState::default(),
             lpu: lp_u::LpUState::default(),
             lpq: lp_q::LpQState::default(),
+            lpv: lp_v::LpVState::default(),
         }
     }
 
@@ -4615,6 +4624,7 @@ impl Game {
                             Scope::YourCreaturesWithManaAbility => {
                                 mine && creature && Game::has_mana_ability(self.def_of(id))
                             }
+                            Scope::LpVEachCreature => creature, // Coat of Arms (lane V)
                         };
                         let condition_ok = match s.condition {
                             None => true,
@@ -4710,6 +4720,11 @@ impl Game {
                             Some(StaticCondition::LpOOpponentBelowHalfStartingLife) => {
                                 self.lpo_opponent_below_half(so.controller)
                             }
+                            // Blood Baron of Vizkopa, Vampire Nocturnus (lane V, game/lp_v.rs)
+                            Some(
+                                c @ (StaticCondition::LpVLifeAtLeastOpponentAtMost(..)
+                                | StaticCondition::LpVTopOfLibraryBlack),
+                            ) => self.lpv_condition(c, so.controller),
                         };
                         applies && condition_ok && (!s.your_turn_only || self.active == so.controller)
                     })
@@ -4855,6 +4870,10 @@ impl Game {
                                 sc @ (Scale::LpFEquipmentAttachedToIt
                                 | Scale::LpFAuraOrEquipmentAttachedToThis),
                             ) => Some(self.lpf_scale(sc, src, id)),
+                            // Coat of Arms (lane V, game/lp_v.rs)
+                            Some(Scale::LpVPerOtherCreatureSharingTypeWithIt) => {
+                                Some(self.lpv_others_sharing_type(id))
+                            }
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -5595,6 +5614,7 @@ impl Game {
                 .filter(|_| !self.loses_abilities_only(id))
                 .map_or(self.base_pt(id).0, |pt| pt.0)
             + self.opponents_graveyard_bonus(id)
+            + self.lpv_power_bonus(id) // Nighthawk Scavenger (lane V)
             + self.obj(id).counters
             + self.modifiers(id).map(|m| m.power).sum::<i32>()
             + self.statics_on(id).map(|s| s.power).sum::<i32>()
@@ -8222,6 +8242,7 @@ impl Game {
             let before = self.triggered.len();
             self.fire(opponent(last_controller), When::OpponentCreatureDies, None);
             self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
+            self.lpv_opponent_creature_died(id, last_controller); // Patron of the Vein (lane V)
             self.fire(last_controller, When::AnotherCreatureYouControlDies, Some(id));
             self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
             self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
@@ -8608,7 +8629,8 @@ impl Game {
                 self.spell_enters_with_counters.retain(|e| e.0 != id);
                 self.add_counters(id, extra);
             }
-            // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
+            self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
+                                  // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
             if let Some(pos) = self.haste_from_mana.iter().position(|&e| e == (id, zcc)) {
                 self.haste_from_mana.remove(pos);
                 self.obj_mut(id).suspend_haste = true;
@@ -13304,6 +13326,7 @@ impl Game {
                     || (a.if_created_token_this_turn && self.token_created_turn[p] != self.turn)
                     || (a.lpj_min_total_power > 0 && self.lpj_total_power(p) < a.lpj_min_total_power as i32)
                     || !self.lpa_activation_ok(a, p, id) // lane A (game/lp_a.rs)
+                    || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
@@ -13657,6 +13680,7 @@ impl Game {
                     v.extend(
                         self.creatures(p)
                             .filter(|&c| !self.cant_be_sacrificed(c))
+                            .filter(|&c| self.lpv_sacrifice_ok(id, &a.lp_v, c)) // lane V: Etchings
                             .filter(|&c| {
                                 a.sacrifice_creature_color_or_artifact.is_none_or(|k| {
                                     self.colors_of(c)[k as usize] || self.types_of(c).artifact
@@ -16234,7 +16258,8 @@ impl Game {
                     }
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
-                    // Raggadragga: "Whenever a creature you control with a mana ability attacks".
+                    self.lpv_attackers_declared(); // lane V: Shared Animosity
+                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for a in attackers {
                         if Game::has_mana_ability(self.def_of(a)) {
@@ -17533,7 +17558,8 @@ impl Game {
         self.firing_spell = Some(card);
         self.fire(p, When::YouCast, None);
         self.firing_spell = None;
-        // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
+        self.lpv_spell_cast(p, card); // lane V: Door of Destinies, eminence, Bloodlord
+                                      // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
         while i < self.triggered.len() {
@@ -20775,6 +20801,9 @@ impl Game {
             | Decision::LpOChoosePermanentForDamage
             | Decision::LpOSilenceOrSnitch { .. }) => self.lpo_answers(p, d),
             d @ (Decision::LpUBolster { .. } | Decision::LpUScionSearch) => self.lpu_answers(p, d),
+            Decision::LpVPactCreatureType { options, .. } => {
+                (0..options.len() as u8).map(Action::Mode).collect()
+            }
         }
     }
 
@@ -23587,6 +23616,9 @@ impl Game {
                 a,
             ) => self.lpo_decide(p, d, a),
             (d @ (Decision::LpUBolster { .. } | Decision::LpUScionSearch), a) => self.lpu_decide(p, d, a),
+            (Decision::LpVPactCreatureType { player, options }, Action::Mode(i)) => {
+                self.lpv_pact_type_chosen(player, options.get(i as usize).map(String::as_str))
+            }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32626,6 +32658,7 @@ impl Game {
             Effect::LaneLpO(e) => self.lpo_effect(item, legal, e),
             Effect::LaneLpU(e) => self.lpu_effect(item, legal, e),
             Effect::LaneLpQ(e) => self.lpq_effect(item, legal, e),
+            Effect::LaneLpV(e) => self.lpv_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -36857,6 +36890,7 @@ impl Game {
             self.ring_bearer_dealt_combat_damage(a);
             self.subtypes_creature_dealt_combat_damage_to_player(a);
             self.lpp_combat_damage_to_player(a, amount); // Captain N'ghathrod (lane P)
+            self.lpv_combat_damage_to_player(a); // Stensia Masquerade (lane V)
         }
         for p in 0..2 {
             let tramplers: i32 = hit_player
