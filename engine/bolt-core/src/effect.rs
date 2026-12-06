@@ -4253,6 +4253,9 @@ pub enum LookTo {
     /// Onto the battlefield, with three +1/+1 counters if its mana value is 3 or less (Turntimber
     /// Symbiosis).
     BattlefieldThreeCountersIfMvAtMost3,
+    /// Lane D: may be played until the end of the chooser's next turn, spending mana as though it
+    /// were mana of any color to cast it (You Find Some Prisoners).
+    PlayFromExileAnyColor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5513,4 +5516,42 @@ pub enum LpDEffect {
     /// by this creature this turn." (Steel Hellkite: X as activated; the player is the opponent
     /// the source dealt combat damage to this turn, `Game::combat_damaged_player`, two players)
     DestroyMvXOfPlayersDamagedBySource,
+    /// "Add {R}. Until end of turn, you don't lose this mana as steps and phases end." (Birgi, God
+    /// of Storytelling: `LpDState::birgi_red`, kept in `Game::enter`)
+    AddRedUntilEndOfTurn,
+    /// "Exile the top X cards of your library. Until the end of your next turn, you may play those
+    /// cards." (Commune with Lava: X as cast)
+    ExileTopXToPlayUntilNextTurn,
+    /// "Exile the top `n` cards of target opponent's library [slot 0] face down. You may look at and
+    /// play those cards for as long as they remain exiled." (Expensive Taste)
+    ExileTopOfTargetOpponentFaceDownPlayable(u8),
+    /// "[This] deals `amount` damage to each opponent and each creature they control. If this spell
+    /// was cast from exile, it deals `from_exile` damage ... instead." (Delayed Blast Fireball)
+    DamageEachOpponentAndTheirsMoreIfCastFromExile { amount: i32, from_exile: i32 },
+    /// "Each opponent exiles cards from the top of their library until they exile a nonland card.
+    /// You may cast any number of spells from among those nonland cards without paying their mana
+    /// costs." (Fevered Suspicion; a free-cast window like Etali's)
+    OpponentsExileUntilNonlandYouCastFree,
+    /// "Exile all the cards from your hand, then draw that many cards. Until the end of your next
+    /// turn, you may play cards exiled this way." (Hex Magic)
+    ExileHandDrawThatManyPlayUntilNextTurn,
+    /// "Exile target creature [slot]. Until the end of your next turn, you may cast that card and
+    /// you may spend mana as though it were mana of any color to cast that spell." (Hurl Through
+    /// Hell)
+    ExileSlotCastableUntilNextTurnAnyColor(u8),
+    /// "Exile the top `n` cards of your library. Until the end of your next turn, you may play those
+    /// cards. If this spell was cast from a graveyard, you may play cards this way without paying
+    /// their mana costs." (Ignite the Future)
+    ExileTopToPlayUntilNextTurnFreeIfCastFromGraveyard(u8),
+    /// "Exile the top card of your library." as a card exiled with the source (Theater of Horrors:
+    /// `LpDState::theater`, played through `Game::lpd_theater_playable`)
+    ExileTopWithSource,
+    /// Stops the rest of the ability unless the triggering spell (`StackItem::extra`) is the first
+    /// spell its controller cast from exile this turn (Wild-Magic Sorcerer's cascade).
+    StopUnlessFirstSpellCastFromExileThisTurn,
+    /// "Exile the top `n` cards of target opponent's library [slot 0]. Choose one of them. Until the
+    /// end of your next turn, you may play that card, and you may spend mana as though it were mana
+    /// of any color to cast it." (You Find Some Prisoners), as `Decision::LookPick` with
+    /// `LookTo::PlayFromExileAnyColor`.
+    ExileTopOfTargetOpponentChooseOnePlayableAnyColor(u8),
 }

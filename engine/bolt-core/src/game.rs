@@ -9791,6 +9791,7 @@ impl Game {
                 || own_permission
                 || valgavoth
                 || o.playable.is_some_and(|(q, until)| q == p && turn <= until)
+                || self.lpd_theater_playable(p, c) // lane D: Theater of Horrors
         });
         // Cards an effect lets you cast from your graveyard this turn (Zul Ashur).
         let conduit_ok = self.spells_cast[p] == 0;
@@ -15126,7 +15127,11 @@ impl Game {
                     self.obj_mut(c).transformed = true; // its land face (CR 712.12)
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
-                self.move_to(c, Zone::Battlefield);
+                if self.lpd_land_played_under_you(p, c) {
+                    self.move_to_under(c, p); // lane D: an opponent's card (Expensive Taste)
+                } else {
+                    self.move_to(c, Zone::Battlefield);
+                }
                 self.players[p].lands_played += 1;
                 self.passes = 0;
                 for q in 0..2 {
@@ -16392,6 +16397,7 @@ impl Game {
         }
         self.played_from_exile(p, card); // Prosper's Pact Boon
         if self.obj(card).zone == Zone::Exile {
+            self.lpd_cast_from_exile(p, card); // lane D: Wild-Magic Sorcerer's "first spell"
             self.fire_with_extra(p, When::YouCastSpellFromExile, card); // Passionate Archaeologist
         }
         let any_graveyard = !mode.flashback && self.casts_from_any_graveyard(p, card); // The Great Work
@@ -21037,6 +21043,11 @@ impl Game {
                         }
                         LookTo::PlayFromExileThisTurn => {
                             self.obj_mut(c).playable = Some((p, self.turn));
+                        }
+                        LookTo::PlayFromExileAnyColor => {
+                            let until = self.lpd_until_next_turn_end(p); // lane D
+                            self.obj_mut(c).playable = Some((p, until));
+                            self.obj_mut(c).any_color_mana = true;
                         }
                         LookTo::PlayFromExile => {
                             // Until the end of your next turn (CR 611.2c).
@@ -35081,6 +35092,7 @@ impl Game {
     fn enter(&mut self, step: Step) {
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
+        let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
         let omnath: Vec<bool> = (0..2)
             .map(|q| {
                 self.permanents(q)
@@ -35121,6 +35133,7 @@ impl Game {
                 pl.pool.clear();
             }
         }
+        self.lpd_birgi_restore(birgi);
         let a = self.active;
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),
