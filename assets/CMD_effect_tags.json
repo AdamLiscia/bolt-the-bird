@@ -7306,7 +7306,7 @@
 },
 {
 "name": "Constant Mists",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7513,10 +7513,8 @@
 },
 {
 "name": "Culling Ritual",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Cultivator Colossus",
@@ -8317,9 +8315,9 @@
 },
 {
 "name": "Dread",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"removal"
 ]
 },
 {
@@ -8648,7 +8646,7 @@
 },
 {
 "name": "Elvish Reclaimer",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -9697,8 +9695,10 @@
 },
 {
 "name": "Geth, Lord of the Vault",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Ghalta, Stampede Tyrant",
@@ -9784,10 +9784,9 @@
 },
 {
 "name": "Gild",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
-"ramp"
+"removal"
 ]
 },
 {
@@ -9831,9 +9830,10 @@
 },
 {
 "name": "Gix's Command",
-"source": "text",
+"source": "script",
 "tags": [
-"removal"
+"removal",
+"wipe"
 ]
 },
 {
@@ -9843,7 +9843,7 @@
 },
 {
 "name": "Glacial Chasm",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10105,7 +10105,7 @@
 },
 {
 "name": "Grave Betrayal",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10346,7 +10346,7 @@
 },
 {
 "name": "Harvester of Souls",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -11524,7 +11524,7 @@
 },
 {
 "name": "Lake of the Dead",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -11618,10 +11618,8 @@
 },
 {
 "name": "Life from the Loam",
-"source": "text",
-"tags": [
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Lifeblood Hydra",
@@ -11763,10 +11761,8 @@
 },
 {
 "name": "Lord of the Void",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Losheel, Clockwork Scholar",
@@ -11777,10 +11773,8 @@
 },
 {
 "name": "Lotus Field",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Lotus Petal",
@@ -11917,7 +11911,7 @@
 },
 {
 "name": "Malicious Affliction",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -12227,10 +12221,8 @@
 },
 {
 "name": "Midnight Banshee",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Midnight Pathlighter",
@@ -12650,7 +12642,7 @@
 },
 {
 "name": "Myojin of Night's Reach",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12956,7 +12948,7 @@
 },
 {
 "name": "Nissa, Resurgent Animist",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -13078,7 +13070,7 @@
 },
 {
 "name": "Nurturing Peatland",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -14138,10 +14130,8 @@
 },
 {
 "name": "Rain of Filth",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Rakdos Carnarium",
@@ -14290,10 +14280,8 @@
 },
 {
 "name": "Realms Uncharted",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Reanimate",
@@ -14302,8 +14290,10 @@
 },
 {
 "name": "Reaper from the Abyss",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Reckless Fireweaver",
@@ -15440,7 +15430,7 @@
 },
 {
 "name": "Skirge Familiar",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -15793,7 +15783,7 @@
 },
 {
 "name": "Squandered Resources",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -16540,7 +16530,7 @@
 },
 {
 "name": "The Haunt of Hightower",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16732,9 +16722,10 @@
 },
 {
 "name": "Throne of Eldraine",
-"source": "text",
+"source": "script",
 "tags": [
-"draw"
+"draw",
+"ramp"
 ]
 },
 {
@@ -16806,7 +16797,7 @@
 },
 {
 "name": "Titania, Protector of Argoth",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17145,7 +17136,7 @@
 },
 {
 "name": "Undergrowth Recon",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17576,7 +17567,7 @@
 },
 {
 "name": "Visara the Dreadful",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -18458,7 +18449,7 @@
 },
 {
 "name": "Zuran Orb",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -24313,6 +24304,18 @@
 },
 {
 "name": "Gnome",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gold",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Elemental",
 "source": "script",
 "tags": []
 }

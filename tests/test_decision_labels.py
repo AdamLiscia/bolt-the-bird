@@ -167,7 +167,10 @@ def test_bruna_and_light_paws_attach_auras():
     assert sv._decision_label(gix_cards, "Pick", 0, "Grizzly Bears") == "Return to your hand: Grizzly Bears"
     assert sv._decision_label(gix_cards, "No", 0, None) == "Done returning"
     lord = {"kind": "LpRPutExiledCreature"}  # Lord of the Void (lane R)
-    assert sv._decision_label(lord, "Pick", 0, "Shivan Dragon") == "Put onto the battlefield under your control: Shivan Dragon"
+    assert (
+        sv._decision_label(lord, "Pick", 0, "Shivan Dragon")
+        == "Put onto the battlefield under your control: Shivan Dragon"
+    )
     lake = {"kind": "LpRSacrificeSwamp"}  # Lake of the Dead (lane R)
     assert sv._decision_label(lake, "Pick", 0, "Swamp") == "Sacrifice (for Lake of the Dead): Swamp"
     realms = {"kind": "LpGRealmsSearch"}  # Realms Uncharted (lane G)
