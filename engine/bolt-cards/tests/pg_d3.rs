@@ -3703,7 +3703,13 @@ fn ensnare_taps_all_creatures_for_two_islands() {
     let islands = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Island").count();
     let before = islands(&g);
     act(&mut g, Action::CastAlternative(e));
-    resolve_all(&mut g, &[]);
+    // Lane EC: the player picks the two Islands.
+    let two: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.def_of(x).name == "Island")
+        .take(2)
+        .collect();
+    resolve_all(&mut g, &[Action::Pick(two[0]), Action::Pick(two[1])]);
     assert!(g.obj(elves).tapped && g.obj(angel).tapped);
     assert_eq!(islands(&g), before - 2);
 }

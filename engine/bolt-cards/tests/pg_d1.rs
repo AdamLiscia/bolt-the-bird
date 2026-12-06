@@ -2008,9 +2008,11 @@ fn gush_returns_two_islands_tapped_ones_first_and_draws_two() {
     let c = hand(&mut g, 0, "Gush");
     let n = g.players[0].hand.len();
     act(&mut g, Action::CastAlternative(c));
-    resolve_all(&mut g, &[]);
+    // Lane EC: the player picks the two Islands (here the tapped one and the first).
+    resolve_all(&mut g, &[Action::Pick(isl[4]), Action::Pick(isl[0])]);
     assert_eq!(g.obj(c).zone, Zone::Graveyard);
     assert_eq!(g.obj(isl[4]).zone, Zone::Hand, "the tapped Island");
+    assert_eq!(g.obj(isl[0]).zone, Zone::Hand, "the other one picked");
     assert_eq!(islands(&g).len(), 3);
     assert_eq!(g.players[0].hand.len(), n - 1 + 2 + 2);
     assert_eq!(tapped_lands(&g), 0, "no mana paid");
@@ -2030,6 +2032,9 @@ fn thwart_returns_three_islands_to_counter_a_spell() {
     act(&mut g, Action::Cast(nw));
     let tapped = tapped_lands(&g);
     act(&mut g, Action::CastAlternative(c));
+    for i in islands(&g).into_iter().take(3) {
+        act(&mut g, Action::Pick(i)); // lane EC: the player picks the three Islands
+    }
     act(&mut g, Action::Target(obj(nw)));
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(nw).zone, Zone::Graveyard);

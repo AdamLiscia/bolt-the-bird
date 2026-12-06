@@ -25,6 +25,10 @@ pub enum ObjectsCost {
     /// Lane EC: the creatures to sacrifice for the source spell's alternative cost (Demon of Death's
     /// Gate: three black creatures, game/lp_ec.rs).
     LpEcAltSacrifice,
+    /// Lane EC: the creatures to tap for it (Sephara: four with flying).
+    LpEcAltTap,
+    /// Lane EC: the permanents to return to hand for it (Gush, Thwart, Ensnare: Islands).
+    LpEcAltReturn,
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -172,7 +176,9 @@ impl Game {
                     })
                     .collect()
             }
-            ObjectsCost::LpEcAltSacrifice => self.lpec_alt_sacrifice_options(p, source, chosen),
+            ObjectsCost::LpEcAltSacrifice => self.lpec_alt_options(p, source, 0, chosen),
+            ObjectsCost::LpEcAltTap => self.lpec_alt_options(p, source, 1, chosen),
+            ObjectsCost::LpEcAltReturn => self.lpec_alt_options(p, source, 2, chosen),
         }
     }
 
@@ -227,6 +233,7 @@ impl Game {
         a: Action,
     ) {
         let Action::Pick(x) = a else {
+            self.lp_ec.alt_chosen = None; // lane EC: an alternative cost's picks are dropped too
             self.give_priority(p); // not paid: nothing happened
             return;
         };
@@ -254,7 +261,9 @@ impl Game {
                 }
                 self.cast(p, source, CastMode::with(chosen[0]));
             }
-            ObjectsCost::LpEcAltSacrifice => self.lpec_cast_sacrificing(p, source, chosen),
+            ObjectsCost::LpEcAltSacrifice => self.lpec_alt_picked(p, source, 0, chosen),
+            ObjectsCost::LpEcAltTap => self.lpec_alt_picked(p, source, 1, chosen),
+            ObjectsCost::LpEcAltReturn => self.lpec_alt_picked(p, source, 2, chosen),
         }
     }
 

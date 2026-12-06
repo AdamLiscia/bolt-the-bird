@@ -14,7 +14,9 @@
 //! - Demon of Death's Gate: "You may pay 6 life and sacrifice three black creatures rather than pay
 //!   this spell's mana cost." The player picks the three with `Decision::PayWithObjects`
 //!   (`ObjectsCost::LpEcAltSacrifice`), before the spell is cast; they're sacrificed as its costs
-//!   are paid (CR 601.2h).
+//!   are paid (CR 601.2h). The same for the other extended alternative costs: Sephara's four
+//!   fliers to tap (`LpEcAltTap`, only picks that leave its {W} payable) and the Islands Gush,
+//!   Thwart and Ensnare return (`LpEcAltReturn`).
 //!
 //! A choice with one legal answer isn't asked (the engine pays the only way it can). The choices
 //! are remembered in [`LpEcState`] while the cast or activation resumes, and used up by the payment.
@@ -71,6 +73,9 @@ impl AbilityResume {
     }
 }
 
+/// The parts of an alternative cost picked so far: (part, the objects picked for it).
+pub(crate) type AltPicks = Vec<(u8, Vec<ObjId>)>;
+
 /// Lane EC's state on [`Game`]: choices made for a payment that hasn't happened yet.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LpEcState {
@@ -78,8 +83,10 @@ pub(crate) struct LpEcState {
     pub(super) black_life: Option<(PayFor, u8)>,
     /// Phyrexian pips of ability `n` of an object paid with life: (object, n, how many).
     pub(super) phyrexian_life: Option<(ObjId, usize, u8)>,
-    /// Demon of Death's Gate: (the spell, the creatures the player picked to sacrifice).
-    pub(super) alt_sacrifice: Option<(ObjId, Vec<ObjId>)>,
+    /// An extended alternative cost's objects the player picked: (the spell, (part, objects)) with
+    /// part 0 sacrifices (Demon of Death's Gate), 1 taps (Sephara), 2 returns (Gush, Thwart,
+    /// Ensnare).
+    pub(super) alt_chosen: Option<(ObjId, AltPicks)>,
     /// The cast or activation waiting on `Decision::LpEcPipsAsLife`.
     pub(super) resume: Option<PipResume>,
 }
@@ -315,94 +322,194 @@ impl Game {
         self.give_priority(r.then);
     }
 
-    /// The creatures `p` could still pick to sacrifice for `card`'s alternative cost, with `chosen`
-    /// picked already.
-    pub(super) fn lpec_alt_sacrifice_options(
+    /// The objects `card`'s alternative cost could use for `kind` (0: sacrifice, 1: tap, 2: return
+    /// to hand), in the engine's old order (sacrifices: tokens, then the lowest mana value; taps:
+    /// creatures that can't make mana first; returns: tapped ones first).
+    fn lpec_alt_all(&self, p: PlayerId, card: ObjId, alt: &crate::card::AltCostExt, kind: u8) -> Vec<ObjId> {
+        let mut v = match kind {
+            0 => self.alt_ext_creatures(p, alt).0,
+            1 => {
+                let (_, mut tap) = self.alt_ext_creatures(p, alt);
+                let sources: Vec<ObjId> = self.untapped_sources(p).into_iter().map(|s| s.0).collect();
+                tap.sort_by_key(|x| sources.contains(x));
+                tap
+            }
+            _ => match alt.return_subtype {
+                Some(sub) => {
+                    let mut v: Vec<ObjId> =
+                        self.permanents(p).filter(|&x| self.has_subtype(x, sub)).collect();
+                    v.sort_by_key(|&x| !self.obj(x).tapped);
+                    v
+                }
+                None => Vec::new(),
+            },
+        };
+        v.retain(|&x| x != card);
+        v
+    }
+
+    /// How many objects `kind` of an alternative cost uses.
+    fn lpec_alt_need(alt: &crate::card::AltCostExt, kind: u8) -> u8 {
+        [alt.sacrifice, alt.tap, alt.return_lands][kind as usize]
+    }
+
+    /// `card`'s extended alternative cost, when `Action::CastAlternative` pays it.
+    fn lpec_alt_of(&self, card: ObjId) -> Option<crate::card::AltCostExt> {
+        let d = self.def_of(card);
+        d.mana_ext.alt_cost_ext.filter(|_| d.alt_cost.is_none())
+    }
+
+    /// The objects `p` could still pick for `kind` of `card`'s alternative cost, with `chosen`
+    /// picked already. Taps: only picks that leave the spell's mana payable (Sephara's {W}), with the
+    /// rest of the taps made from creatures that can't make mana first.
+    pub(super) fn lpec_alt_options(
         &self,
         p: PlayerId,
         card: ObjId,
+        kind: u8,
         chosen: &[ObjId],
     ) -> Vec<ObjId> {
-        let Some(alt) = self.def_of(card).mana_ext.alt_cost_ext else {
+        let Some(alt) = self.lpec_alt_of(card) else {
             return Vec::new();
         };
-        let (sac, _) = self.alt_ext_creatures(p, &alt);
-        sac.into_iter()
-            .filter(|&c| c != card && !chosen.contains(&c))
+        let all = self.lpec_alt_all(p, card, &alt, kind);
+        let rest: Vec<ObjId> = all.iter().copied().filter(|x| !chosen.contains(x)).collect();
+        if kind != 1 {
+            return rest;
+        }
+        let need = alt.tap as usize;
+        let mode = CastMode {
+            alt: true,
+            ..CastMode::default()
+        };
+        rest.iter()
+            .copied()
+            .filter(|&c| {
+                let mut tapped: Vec<ObjId> = chosen.to_vec();
+                tapped.push(c);
+                for &x in &rest {
+                    if tapped.len() >= need {
+                        break;
+                    }
+                    if !tapped.contains(&x) {
+                        tapped.push(x);
+                    }
+                }
+                let mut g = self.clone();
+                for t in tapped {
+                    g.obj_mut(t).tapped = true;
+                }
+                g.mode_affordable_now(p, card, mode)
+            })
             .collect()
     }
 
-    /// Whether casting `card` for its alternative cost asks `p` which creatures to sacrifice: it
-    /// sacrifices some, and there are more to choose from than it needs (else they all go).
-    pub(super) fn lpec_alt_sacrifice_asks(&self, p: PlayerId, card: ObjId) -> bool {
-        let def = self.def_of(card);
-        match def.mana_ext.alt_cost_ext {
-            Some(alt) if alt.sacrifice > 0 && def.alt_cost.is_none() => {
-                self.lpec_alt_sacrifice_options(p, card, &[]).len() > alt.sacrifice as usize
-            }
-            _ => false,
-        }
+    /// The next part of `card`'s alternative cost `p` picks objects for (0: sacrifice, 1: tap, 2:
+    /// return), with the parts in `picked` done: one with more to choose from than it uses.
+    fn lpec_alt_next(&self, p: PlayerId, card: ObjId, picked: &[(u8, Vec<ObjId>)]) -> Option<u8> {
+        let alt = self.lpec_alt_of(card)?;
+        (0..3u8).find(|&kind| {
+            let need = Game::lpec_alt_need(&alt, kind) as usize;
+            need > 0
+                && !picked.iter().any(|e| e.0 == kind)
+                && self.lpec_alt_options(p, card, kind, &[]).len() > need
+        })
     }
 
-    /// Asks `p` for the first creature to sacrifice for `card`'s alternative cost.
-    pub(super) fn lpec_ask_alt_sacrifice(&mut self, p: PlayerId, card: ObjId) {
-        let need = self.def_of(card).mana_ext.alt_cost_ext.map_or(0, |a| a.sacrifice);
+    /// Whether casting `card` for its alternative cost asks `p` which objects it uses: some part
+    /// (sacrifices, taps, returns) has more to choose from than it uses (else they all go).
+    pub(super) fn lpec_alt_asks(&self, p: PlayerId, card: ObjId) -> bool {
+        self.lpec_alt_next(p, card, &[]).is_some()
+    }
+
+    /// `Action::CastAlternative` for a card whose alternative cost has objects to pick: starts
+    /// picking them.
+    pub(super) fn lpec_alt_begin(&mut self, p: PlayerId, card: ObjId) {
+        self.lp_ec.alt_chosen = Some((card, Vec::new()));
+        self.lpec_alt_continue(p, card);
+    }
+
+    /// Asks for the next part of the alternative cost, or casts the spell once all are picked.
+    fn lpec_alt_continue(&mut self, p: PlayerId, card: ObjId) {
+        let picked = match &self.lp_ec.alt_chosen {
+            Some((c, v)) if *c == card => v.clone(),
+            _ => Vec::new(),
+        };
+        let Some(kind) = self.lpec_alt_next(p, card, &picked) else {
+            self.cast(
+                p,
+                card,
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            );
+            return;
+        };
+        let alt = self.lpec_alt_of(card).expect("an alternative cost");
+        let cost = match kind {
+            0 => s16::ObjectsCost::LpEcAltSacrifice,
+            1 => s16::ObjectsCost::LpEcAltTap,
+            _ => s16::ObjectsCost::LpEcAltReturn,
+        };
         self.ask(
             p,
             Decision::PayWithObjects {
                 source: card,
-                cost: s16::ObjectsCost::LpEcAltSacrifice,
+                cost,
                 chosen: Vec::new(),
-                need,
+                need: Game::lpec_alt_need(&alt, kind),
             },
         );
     }
 
-    /// The creatures are picked: casts `card` for its alternative cost, sacrificing them as it's
-    /// paid.
-    pub(super) fn lpec_cast_sacrificing(&mut self, p: PlayerId, card: ObjId, chosen: Vec<ObjId>) {
-        self.lp_ec.alt_sacrifice = Some((card, chosen));
-        self.cast(
-            p,
-            card,
-            CastMode {
-                alt: true,
-                ..CastMode::default()
-            },
-        );
+    /// `Decision::PayWithObjects` for part `kind` of `card`'s alternative cost is complete.
+    pub(super) fn lpec_alt_picked(&mut self, p: PlayerId, card: ObjId, kind: u8, chosen: Vec<ObjId>) {
+        match &mut self.lp_ec.alt_chosen {
+            Some((c, v)) if *c == card => v.push((kind, chosen)),
+            _ => self.lp_ec.alt_chosen = Some((card, vec![(kind, chosen)])),
+        }
+        self.lpec_alt_continue(p, card);
     }
 
-    /// The creatures `card`'s alternative cost sacrifices: the ones `p` picked (still there), else
-    /// all there are (there was nothing to choose).
-    pub(super) fn lpec_alt_sacrifices(
-        &mut self,
+    /// The objects part `kind` of `card`'s alternative cost uses as it's paid: the ones `p` picked
+    /// (still usable), topped up from `default` (the engine's, used whole when nothing was asked).
+    pub(super) fn lpec_alt_list(
+        &self,
         p: PlayerId,
         card: ObjId,
-        alt: &crate::card::AltCostExt,
+        kind: u8,
+        default: Vec<ObjId>,
     ) -> Vec<ObjId> {
-        let (all, _) = self.alt_ext_creatures(p, alt);
-        match self.lp_ec.alt_sacrifice.take() {
-            Some((c, chosen)) if c == card => {
-                let mut v: Vec<ObjId> = chosen
-                    .into_iter()
-                    .filter(|&x| {
-                        self.obj(x).zone == Zone::Battlefield
-                            && self.obj(x).controller == p
-                            && !self.cant_be_sacrificed(x)
-                    })
-                    .collect();
-                // One that left as the mana was paid: the rest from the engine's order.
-                for x in all {
-                    if v.len() >= alt.sacrifice as usize {
-                        break;
-                    }
-                    if !v.contains(&x) {
-                        v.push(x);
-                    }
+        let Some((_, picked)) = self.lp_ec.alt_chosen.as_ref().filter(|e| e.0 == card) else {
+            return default;
+        };
+        let Some((_, chosen)) = picked.iter().find(|e| e.0 == kind) else {
+            return default;
+        };
+        let need = self
+            .lpec_alt_of(card)
+            .map_or(0, |a| Game::lpec_alt_need(&a, kind)) as usize;
+        let ok = |x: ObjId| {
+            let o = self.obj(x);
+            o.zone == Zone::Battlefield
+                && o.controller == p
+                && match kind {
+                    0 => !self.cant_be_sacrificed(x),
+                    1 => !o.tapped,
+                    _ => true,
                 }
-                v
+        };
+        let mut v: Vec<ObjId> = chosen.iter().copied().filter(|&x| ok(x)).collect();
+        // One that left or changed as the mana was paid: the rest in the engine's order.
+        for x in default {
+            if v.len() >= need {
+                break;
             }
-            _ => all,
+            if !v.contains(&x) {
+                v.push(x);
+            }
         }
+        v
     }
 }

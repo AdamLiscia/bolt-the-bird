@@ -13,6 +13,10 @@ use common::{act, obj, play, resolve_all};
 const LANE_CARDS: &[&str] = &[
     "K'rrik, Son of Yawgmoth",
     "Demon of Death's Gate",
+    "Sephara, Sky's Blade",
+    "Gush",
+    "Thwart",
+    "Ensnare",
     "Spellskite",
     "Birthing Pod",
     "Mondrak, Glory Dominus",
@@ -263,4 +267,46 @@ fn demon_of_deaths_gate_can_be_declined_while_picking() {
     assert_eq!(g.obj(d).zone, Zone::Hand);
     assert_eq!(g.players[0].life, 40);
     assert!(creatures.iter().all(|&c| g.obj(c).zone == Zone::Battlefield));
+}
+
+#[test]
+fn sephara_taps_the_four_fliers_the_player_picks_leaving_its_white_payable() {
+    // No lands: the {W} must come from the Birds, so the Birds can't be picked.
+    let mut g = game(Some(&[]));
+    let angels: Vec<ObjId> = (0..5).map(|_| put(&mut g, 0, "Serra Angel")).collect();
+    let birds = put(&mut g, 0, "Birds of Paradise");
+    let s = hand(&mut g, 0, "Sephara, Sky's Blade");
+    act(&mut g, Action::CastAlternative(s));
+    assert!(matches!(
+        g.decision,
+        Some(Decision::PayWithObjects { need: 4, .. })
+    ));
+    assert!(!g.legal_actions().contains(&Action::Pick(birds)), "its {{W}}");
+    for &a in &angels[1..] {
+        act(&mut g, Action::Pick(a));
+    }
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(s).zone, Zone::Battlefield);
+    assert!(angels[1..].iter().all(|&a| g.obj(a).tapped));
+    assert!(!g.obj(angels[0]).tapped, "not picked");
+    assert!(g.obj(birds).tapped, "made the {{W}}");
+}
+
+#[test]
+fn gush_returns_the_islands_the_player_picks() {
+    let mut g = game(Some(&["Island", "Island", "Island"]));
+    let isl: Vec<ObjId> = g.permanents(0).filter(|&x| g.has_subtype(x, "Island")).collect();
+    let c = hand(&mut g, 0, "Gush");
+    act(&mut g, Action::CastAlternative(c));
+    act(&mut g, Action::Pick(isl[1]));
+    act(&mut g, Action::Pick(isl[2]));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(g.obj(isl[0]).zone, Zone::Battlefield);
+    assert_eq!((g.obj(isl[1]).zone, g.obj(isl[2]).zone), (Zone::Hand, Zone::Hand));
+    // Exactly two Islands: nothing to choose.
+    let mut g = game(Some(&["Island", "Island"]));
+    let c = hand(&mut g, 0, "Gush");
+    act(&mut g, Action::CastAlternative(c));
+    assert!(!matches!(g.pending, Pending::Decide(_)));
 }

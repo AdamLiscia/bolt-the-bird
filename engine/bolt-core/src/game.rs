@@ -15718,9 +15718,10 @@ impl Game {
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
             }
-            (Pending::Priority(p), Action::CastAlternative(c)) if self.lpec_alt_sacrifice_asks(p, c) => {
-                // Demon of Death's Gate: the player picks the creatures to sacrifice first.
-                self.lpec_ask_alt_sacrifice(p, c);
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.lpec_alt_asks(p, c) => {
+                // Demon of Death's Gate, Sephara, Gush: the player picks the creatures to sacrifice
+                // or tap and the lands to return first (game/lp_ec.rs).
+                self.lpec_alt_begin(p, c);
             }
             (Pending::Priority(p), Action::CastAlternative(c)) => self.cast(
                 p,
@@ -16937,7 +16938,8 @@ impl Game {
         // Sephara: tap the creatures for the alternative cost first, so none of them also taps
         // for its mana.
         if let Some(alt) = self.alt_ext_tapping(card, mode) {
-            for t in self.alt_ext_taps(p, &alt) {
+            let taps = self.alt_ext_taps(p, &alt);
+            for t in self.lpec_alt_list(p, card, 1, taps) {
                 self.become_tapped(t);
             }
         }
@@ -16982,9 +16984,10 @@ impl Game {
             self.escaped.push((card, zcc));
         } else if let (true, Some(alt)) = (item.alt, self.def_of(card).mana_ext.alt_cost_ext) {
             // Demon of Death's Gate: the life and the sacrifices the player picked
-            // (`ObjectsCost::LpEcAltSacrifice`, game/lp_ec.rs). Sephara's taps were paid before
-            // its mana.
-            let sac = self.lpec_alt_sacrifices(p, card, &alt);
+            // (`ObjectsCost::LpEcAltSacrifice`, game/lp_ec.rs). Sephara's taps (also picked) were
+            // paid before its mana.
+            let all = self.alt_ext_creatures(p, &alt).0;
+            let sac = self.lpec_alt_list(p, card, 0, all);
             if alt.life > 0 {
                 self.pay_life(p, alt.life);
             }
@@ -16996,9 +16999,11 @@ impl Game {
                 self.sacrificed(v, p);
             }
             // Gush, Thwart: return the Islands (after the mana, so they could tap for it first).
-            for r in self.alt_ext_returns(p, &alt) {
+            let returns = self.alt_ext_returns(p, &alt);
+            for r in self.lpec_alt_list(p, card, 2, returns) {
                 self.move_to(r, Zone::Hand);
             }
+            self.lp_ec.alt_chosen = None; // used up (game/lp_ec.rs)
         } else if item.alt
             && self.def_of(card).alt_cost.is_none()
             && self.def_of(card).warp.is_none()
