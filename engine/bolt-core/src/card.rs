@@ -222,6 +222,9 @@ pub enum Reduction {
     /// "This spell costs {N} less to cast if an opponent controls a [color] permanent." (Oakhame
     /// Adversary: green (WUBRG 4), 2)
     IfOpponentControlsColor(u8, u8),
+    /// Lane W: "This spell costs {N} less to cast if an opponent controls no basic lands." (Hagra
+    /// Mauling: 1)
+    IfOpponentControlsNoBasicLand(u8),
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -2973,6 +2976,26 @@ pub struct ZonesExt {
     /// +1/+1 counters from it." (Protean Hydra; `Game::lph_protean_prevents`, called from
     /// `deal_damage` with the other preventions)
     pub lph_protean: bool,
+    /// Lane W (game/lp_w.rs): "You may cast this card from exile." (Eternal Scourge): its owner may
+    /// cast it from exile with its normal timing and cost.
+    pub cast_from_exile: bool,
+    /// Lane W: "Instant and sorcery spells you cast have affinity for creatures." (Witherbloom, the
+    /// Balancer): each costs {1} less for each creature you control, once per such permanent.
+    pub instant_sorcery_affinity_for_creatures: bool,
+    /// Lane W: the spell's amount is the greatest power among creatures its caster controls as it's
+    /// cast (Lifestream's Blessing's "as you cast this spell"; `Game::cast_now`).
+    pub amount_greatest_power_on_cast: bool,
+    /// Lane W: buyback for mana (CR 702.27; Sprout Swarm): `kicker` is the buyback cost, and a spell
+    /// cast kicked goes to its owner's hand as it resolves.
+    pub buyback_mana: bool,
+    /// Lane W: "This token saddles Mounts and crews Vehicles as though its power were N greater."
+    /// (Defend the Rider's Pilot: 2), in `Game::crew_power`.
+    pub crews_as_power_plus: i32,
+    /// Lane W: "As an additional cost to cast this spell, you may sacrifice one or more creatures."
+    /// (Plumb the Forbidden, with `ExtraCost::Casualty(0)` offering the first one): after
+    /// `Action::CastWith` names one, `Decision::LpWSacrificeMoreCreatures` picks the rest; the spell's
+    /// X records how many (its own cost has no {X}).
+    pub sacrifice_any_number_for_copies: bool,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

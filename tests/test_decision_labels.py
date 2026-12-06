@@ -154,6 +154,9 @@ def test_bruna_and_light_paws_attach_auras():
     rescuer = {"kind": "LpHRescuerPick"}  # Moorland Rescuer (lane H)
     assert sv._decision_label(rescuer, "Pick", 0, "Grizzly Bears") == "Return to the battlefield: Grizzly Bears"
     assert sv._decision_label(rescuer, "No", 0, None) == "Done choosing"
+    plumb = {"kind": "LpWSacrificeMoreCreatures"}  # Plumb the Forbidden (lane W)
+    assert sv._decision_label(plumb, "Pick", 0, "Grizzly Bears") == "Also sacrifice (one more copy): Grizzly Bears"
+    assert sv._decision_label(plumb, "Yes", 0, None) == "Done sacrificing: cast it"
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}

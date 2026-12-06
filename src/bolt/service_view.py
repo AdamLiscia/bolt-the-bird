@@ -364,6 +364,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"BlightCreature": f"Blight {dec.get('n', 1)} (-1/-1 counters on):"}.get(d)
         verb = verb or {"UpkeepGainLandsOrSacrifice": "Gain control of (cumulative upkeep):"}.get(d)
         verb = verb or {"Devour": "Devour (sacrifice):"}.get(d)
+        verb = verb or {"LpWSacrificeMoreCreatures": "Also sacrifice (one more copy):"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -426,6 +427,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "SylvanPayOrTop": (f"Pay 4 life to keep {subject or 'it'}", f"Put {subject or 'it'} on top of your library"),
         "ExpropriateVote": ("Vote time (an extra turn)", "Vote money (a permanent)"),
         "WildOrFreeVote": ("Vote wild (a creature from the library)", "Vote free (a permanent from hand)"),
+        "LpWSacrificeMoreCreatures": ("Done sacrificing: cast it", "Done sacrificing: cast it"),
         "PayUpkeep": (f"Pay the upkeep {dec.get('cost', '')}", f"Don't pay (sacrifice {subject or src})"),
         "MayShuffle": ("Shuffle your library", "Don't shuffle"),
         "MayTapElseOpponentToken": (f"Tap {subject}", f"Don't tap {subject} (they create a token)"),

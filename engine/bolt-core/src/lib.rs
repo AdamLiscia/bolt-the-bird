@@ -24,6 +24,7 @@ pub use effect::LpBEffect;
 pub use effect::LpHEffect;
 pub use effect::LpKEffect;
 pub use effect::LpTEffect;
+pub use effect::LpWEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,
