@@ -75470,5 +75470,720 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "275"
+ },
+ {
+  "name": "Access Tunnel",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{3}, {T}: Target creature with power 3 or less can't be blocked this turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "337"
+ },
+ {
+  "name": "Ancient Stone Idol",
+  "mana_cost": "{10}",
+  "cmc": 10.0,
+  "type_line": "Artifact Creature \u2014 Golem",
+  "oracle_text": "Flash\nThis spell costs {1} less to cast for each attacking creature.\nTrample\nWhen this creature dies, create a 6/12 colorless Construct artifact creature token with trample.",
+  "power": "12",
+  "toughness": "12",
+  "keywords": [
+   "Trample",
+   "Flash"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "222"
+ },
+ {
+  "name": "Anya, Merciless Angel",
+  "mana_cost": "{3}{R}{W}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Angel",
+  "oracle_text": "Flying\nAnya gets +3/+3 for each opponent whose life total is less than half their starting life total.\nAs long as an opponent's life total is less than half their starting life total, Anya has indestructible.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "R",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "199"
+ },
+ {
+  "name": "Bloodthirsty Blade",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature gets +2/+0 and is goaded. (It attacks each combat if able and attacks a player other than you if able.)\n{1}: Attach this Equipment to target creature an opponent controls. Activate only as a sorcery.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Goad"
+  ],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "225"
+ },
+ {
+  "name": "Boros Reckoner",
+  "mana_cost": "{R/W}{R/W}{R/W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Minotaur Wizard",
+  "oracle_text": "Whenever this creature is dealt damage, it deals that much damage to any target.\n{R/W}: This creature gains first strike until end of turn.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "R",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "201"
+ },
+ {
+  "name": "Brash Taunter",
+  "mana_cost": "{4}{R}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Goblin",
+  "oracle_text": "Indestructible\nWhenever this creature is dealt damage, it deals that much damage to target opponent.\n{2}{R}, {T}: This creature fights another target creature.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Indestructible",
+   "Fight"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "161"
+ },
+ {
+  "name": "Comeuppance",
+  "mana_cost": "{3}{W}",
+  "cmc": 4.0,
+  "type_line": "Instant",
+  "oracle_text": "Prevent all damage that would be dealt to you and planeswalkers you control this turn by sources you don't control. If damage from a creature source is prevented this way, Comeuppance deals that much damage to that creature. If damage from a noncreature source is prevented this way, Comeuppance deals that much damage to the source's controller.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "58"
+ },
+ {
+  "name": "Darien, King of Kjeldor",
+  "mana_cost": "{4}{W}{W}",
+  "cmc": 6.0,
+  "type_line": "Legendary Creature \u2014 Human Soldier",
+  "oracle_text": "Whenever you're dealt damage, you may create that many 1/1 white Soldier creature tokens.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "59"
+ },
+ {
+  "name": "Feather, Radiant Arbiter",
+  "mana_cost": "{R}{W}{W}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Angel",
+  "oracle_text": "Flying, lifelink\nWhenever you cast a noncreature spell that targets only Feather, you may choose any number of other creatures that spell could target and pay {2} for each of those creatures. If you do, for each of those creatures, copy that spell. The copy targets that creature. (Copies of permanent spells become tokens.)",
+  "power": "4",
+  "toughness": "3",
+  "keywords": [
+   "Flying",
+   "Lifelink"
+  ],
+  "colors": [
+   "R",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "6"
+ },
+ {
+  "name": "Fiendish Duo",
+  "mana_cost": "{4}{R}{R}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Devil",
+  "oracle_text": "First strike (This creature deals combat damage before creatures without first strike.)\nIf a source would deal damage to an opponent, it deals double that damage to that player instead.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "First strike",
+   "Double"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "545"
+ },
+ {
+  "name": "Gideon's Sacrifice",
+  "mana_cost": "{W}",
+  "cmc": 1.0,
+  "type_line": "Instant",
+  "oracle_text": "Choose a creature or planeswalker you control. All damage that would be dealt this turn to you and permanents you control is dealt to the chosen permanent instead (if it's still on the battlefield).",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "68"
+ },
+ {
+  "name": "Havoc Eater",
+  "mana_cost": "{5}{R}{R}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Elemental",
+  "oracle_text": "Flying\nWhen this creature enters, for each opponent, goad up to one target creature that opponent controls. Put X +1/+1 counters on this creature, where X is the total power of creatures goaded this way.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Flying",
+   "Goad"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "31"
+ },
+ {
+  "name": "Hot Pursuit",
+  "mana_cost": "{1}{R}",
+  "cmc": 2.0,
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, suspect target creature an opponent controls. As long as this enchantment remains on the battlefield, that creature is also goaded.\nAt the beginning of combat on your turn, if two or more players have lost the game, gain control of all goaded and/or suspected creatures until end of turn. Untap them. They gain haste until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Goad",
+   "Suspect"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "32"
+ },
+ {
+  "name": "Immortal Obligation",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Return target creature card from an opponent's graveyard to the battlefield under their control with a duty counter on it. For as long as that creature has a duty counter on it, it is goaded, can't attack you or a permanent you control, and can't block creatures you control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Goad"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "10"
+ },
+ {
+  "name": "Kazuul, Tyrant of the Cliffs",
+  "mana_cost": "{3}{R}{R}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Ogre Warrior",
+  "oracle_text": "Whenever a creature an opponent controls attacks, if you're the defending player, create a 3/3 red Ogre creature token unless that creature's controller pays {3}.",
+  "power": "5",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "157"
+ },
+ {
+  "name": "Labyrinth of Skophos",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{4}, {T}: Remove target attacking or blocking creature from combat.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "272"
+ },
+ {
+  "name": "Mob Verdict",
+  "mana_cost": "{2}{R}{R}",
+  "cmc": 4.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Secret council \u2014 Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Mob Verdict deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Secret council"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "33"
+ },
+ {
+  "name": "Needle Spires",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped.\n{T}: Add {R} or {W}.\n{2}{R}{W}: Until end of turn, this land becomes a 2/1 red and white Elemental creature with double strike. It's still a land.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "R",
+   "W"
+  ],
+  "collector_number": "278"
+ },
+ {
+  "name": "Orzhov Advokist",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Human Advisor",
+  "oracle_text": "At the beginning of your upkeep, each player may put two +1/+1 counters on a creature they control. If a player does, creatures that player controls can't attack you or planeswalkers you control until your next turn.",
+  "power": "1",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "77"
+ },
+ {
+  "name": "Otherworldly Escort",
+  "mana_cost": "{3}{W}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Human Detective",
+  "oracle_text": "Flash\nWhen this creature dies, if it's not a Spirit, return it to the battlefield under its owner's control with four charge counters on it. It's a Spirit Detective. (It's no longer a Human.)\n{1}{W}, {T}, Remove a charge counter from this creature: Destroy target creature that dealt damage to you this turn.",
+  "power": "4",
+  "toughness": "3",
+  "keywords": [
+   "Flash"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "12"
+ },
+ {
+  "name": "Ransom Note",
+  "mana_cost": "{1}",
+  "cmc": 1.0,
+  "type_line": "Artifact \u2014 Clue",
+  "oracle_text": "When this artifact enters, surveil 1.\n{2}, Sacrifice this artifact: Choose one \u2014\n\u2022 Cloak the top card of your library.\n\u2022 Goad target creature.\n\u2022 Draw a card.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Surveil",
+   "Goad",
+   "Cloak"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "45"
+ },
+ {
+  "name": "Redemption Arc",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Enchantment \u2014 Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature has indestructible and is goaded. (It attacks each combat if able and attacks a player other than you if able.)\n{1}{W}: Exile enchanted creature.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Goad",
+   "Enchant"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "163"
+ },
+ {
+  "name": "Rite of the Raging Storm",
+  "mana_cost": "{3}{R}{R}",
+  "cmc": 5.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Creatures named Lightning Rager can't attack you or planeswalkers you control.\nAt the beginning of each player's upkeep, that player creates a 5/1 red Elemental creature token named Lightning Rager. It has trample, haste, and \"At the beginning of the end step, sacrifice this token.\"",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "159"
+ },
+ {
+  "name": "Scavenger Grounds",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land \u2014 Desert",
+  "oracle_text": "{T}: Add {C}.\n{2}, {T}, Sacrifice a Desert: Exile all graveyards.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "263"
+ },
+ {
+  "name": "Selfless Squire",
+  "mana_cost": "{3}{W}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Human Soldier",
+  "oracle_text": "Flash\nWhen this creature enters, prevent all damage that would be dealt to you this turn.\nWhenever damage that would be dealt to you is prevented, put that many +1/+1 counters on this creature.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Flash"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "82"
+ },
+ {
+  "name": "Slayers' Stronghold",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{R}{W}, {T}: Target creature gets +2/+0 and gains vigilance and haste until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "295"
+ },
+ {
+  "name": "Smuggler's Share",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "At the beginning of each end step, draw a card for each opponent who drew two or more cards this turn, then create a Treasure token for each opponent who had two or more lands enter the battlefield under their control this turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Treasure"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "84"
+ },
+ {
+  "name": "Soul Snare",
+  "mana_cost": "{W}",
+  "cmc": 1.0,
+  "type_line": "Enchantment",
+  "oracle_text": "{W}, Sacrifice this enchantment: Exile target creature that's attacking you or a planeswalker you control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "85"
+ },
+ {
+  "name": "Spectacular Showdown",
+  "mana_cost": "{1}{R}",
+  "cmc": 2.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Put a double strike counter on target creature, then goad each creature that had a double strike counter put on it this way. (Until your next turn, those creatures attack each combat if able and attack a player other than you if able.)\nOverload {4}{R}{R}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Overload",
+   "Goad"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "162"
+ },
+ {
+  "name": "Stalking Leonin",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Cat Archer",
+  "oracle_text": "When this creature enters, secretly choose an opponent.\nReveal the player you chose: Exile target creature that's attacking you if it's controlled by the chosen player. Activate only once.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "86"
+ },
+ {
+  "name": "Take the Bait",
+  "mana_cost": "{2}{R}{W}",
+  "cmc": 4.0,
+  "type_line": "Instant",
+  "oracle_text": "Cast this spell only during combat on an opponent's turn.\nPrevent all combat damage that would be dealt to you and planeswalkers you control this turn. Untap all attacking creatures and goad them. After this phase, there is an additional combat phase.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Goad"
+  ],
+  "colors": [
+   "R",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "43"
+ },
+ {
+  "name": "Throne of the High City",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{4}, {T}, Sacrifice this land: You become the monarch.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "274"
+ },
+ {
+  "name": "Trouble in Pairs",
+  "mana_cost": "{2}{W}{W}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "If an opponent would begin an extra turn, that player skips that turn instead.\nWhenever an opponent attacks you with two or more creatures, draws their second card each turn, or casts their second spell each turn, you draw a card.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "15"
+ },
+ {
+  "name": "Vow of Duty",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Enchantment \u2014 Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature gets +2/+2, has vigilance, and can't attack you or planeswalkers you control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Enchant"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "89"
+ },
+ {
+  "name": "Vow of Lightning",
+  "mana_cost": "{2}{R}",
+  "cmc": 3.0,
+  "type_line": "Enchantment \u2014 Aura",
+  "oracle_text": "Enchant creature\nEnchanted creature gets +2/+2, has first strike, and can't attack you or planeswalkers you control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Enchant"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "164"
+ },
+ {
+  "name": "Wall of Omens",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Wall",
+  "oracle_text": "Defender\nWhen this creature enters, draw a card.",
+  "power": "0",
+  "toughness": "4",
+  "keywords": [
+   "Defender"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "138"
+ },
+ {
+  "name": "Winds of Rath",
+  "mana_cost": "{3}{W}{W}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Destroy all creatures that aren't enchanted. They can't be regenerated.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "185"
  }
 ]
