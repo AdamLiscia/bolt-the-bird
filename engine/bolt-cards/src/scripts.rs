@@ -749,6 +749,27 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [true, false, false, false, false];
             t
         },
+        {
+            // 156, lane H: Hydra Broodmaster's "X/X green Hydra creature token" (0/0, its P/T set
+            // from X).
+            let mut t = token("Hydra", "Hydra", 0, 0, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
+        {
+            // 157, lane H: Polukranos, Engine of Ruin's "3/3 green and white Phyrexian Hydra
+            // creature token with reach".
+            let mut t = token("Phyrexian Hydra", "Phyrexian Hydra", 3, 3, Keywords::REACH);
+            t.colors = [true, false, false, false, true];
+            t
+        },
+        {
+            // 158, lane H: Polukranos, Engine of Ruin's "3/3 green and white Phyrexian Hydra
+            // creature token with lifelink".
+            let mut t = token("Phyrexian Hydra", "Phyrexian Hydra", 3, 3, Keywords::LIFELINK);
+            t.colors = [true, false, false, false, true];
+            t
+        },
     ]
 }
 
@@ -1069,6 +1090,12 @@ pub struct Tokens {
     pub cleric_enchantment: usize,
     /// 155, lane S: Felidar Retreat's 2/2 white Cat Beast.
     pub cat_beast: usize,
+    /// 156, lane H: Hydra Broodmaster's X/X green Hydra (printed 0/0).
+    pub hydra_x: usize,
+    /// 157, lane H: Polukranos, Engine of Ruin's 3/3 green and white Phyrexian Hydra with reach.
+    pub phyrexian_hydra_reach: usize,
+    /// 158, lane H: Polukranos, Engine of Ruin's 3/3 green and white Phyrexian Hydra with lifelink.
+    pub phyrexian_hydra_lifelink: usize,
 }
 
 impl Tokens {
@@ -1230,6 +1257,9 @@ impl Tokens {
             phyrexian_mite: base + 153,
             cleric_enchantment: base + 154,
             cat_beast: base + 155,
+            hydra_x: base + 156,
+            phyrexian_hydra_reach: base + 157,
+            phyrexian_hydra_lifelink: base + 158,
         }
     }
 }
@@ -1652,6 +1682,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_t::script(name))
         .or_else(|| pg_lp_e::script(name))
         .or_else(|| pg_lp_k::script(name))
+        .or_else(|| pg_lp_h::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1705,6 +1736,9 @@ pub use pg_lp_e::PG_LP_E_SCRIPTED;
 // Lane K (Mac): Kynaios and Tiro, Bribery and Selvala's Stampede.
 mod pg_lp_k;
 pub use pg_lp_k::PG_LP_K_SCRIPTED;
+// Lane H (Mac): Polukranos, Hail Hydra (NL 130).
+mod pg_lp_h;
+pub use pg_lp_h::PG_LP_H_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5407,6 +5441,7 @@ mod one_script_per_card {
             ("pg_lp_t", PG_LP_T_SCRIPTED),
             ("pg_lp_e", PG_LP_E_SCRIPTED),
             ("pg_lp_k", PG_LP_K_SCRIPTED),
+            ("pg_lp_h", PG_LP_H_SCRIPTED),
         ]
     }
 
