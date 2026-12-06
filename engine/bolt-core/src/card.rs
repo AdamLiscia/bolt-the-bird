@@ -2979,6 +2979,11 @@ pub struct ZonesExt {
     /// Lane W: "This token saddles Mounts and crews Vehicles as though its power were N greater."
     /// (Defend the Rider's Pilot: 2), in `Game::crew_power`.
     pub crews_as_power_plus: i32,
+    /// Lane W: "As an additional cost to cast this spell, you may sacrifice one or more creatures."
+    /// (Plumb the Forbidden, with `ExtraCost::Casualty(0)` offering the first one): after
+    /// `Action::CastWith` names one, `Decision::LpWSacrificeMoreCreatures` picks the rest; the spell's
+    /// X records how many (its own cost has no {X}).
+    pub sacrifice_any_number_for_copies: bool,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

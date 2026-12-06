@@ -2027,6 +2027,9 @@ pub enum Decision {
         wild: u8,
         free: u8,
     },
+    /// Plumb the Forbidden (lane W, game/lp_w.rs): cast with `chosen` sacrificed for its additional
+    /// cost so far; `Pick` another creature you control to sacrifice too, or `Yes` to cast it now.
+    LpWSacrificeMoreCreatures { card: ObjId, chosen: Vec<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -15290,6 +15293,12 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::CastWith(c, x))
+                if self.def_of(c).zones.sacrifice_any_number_for_copies =>
+            {
+                // Plumb the Forbidden: more creatures are picked next (game/lp_w.rs).
+                self.lpw_sacrifice_more(p, c, vec![x]);
+            }
             (Pending::Priority(p), Action::CastWith(c, x)) if self.s16_conspires(c) => {
                 // Conspire: the second creature is picked next.
                 self.ask(
@@ -20124,6 +20133,15 @@ impl Game {
                 v
             }
             Decision::WildOrFreeVote { .. } => vec![Action::Yes, Action::No],
+            Decision::LpWSacrificeMoreCreatures { card, chosen } => {
+                let mut v: Vec<Action> = self
+                    .lpw_more_creatures(p, *card, chosen)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::Yes);
+                v
+            }
         }
     }
 
@@ -20406,6 +20424,11 @@ impl Game {
                 }
                 _ => self.give_priority(p), // cancelled: nothing was removed
             }
+            return;
+        }
+        if let Decision::LpWSacrificeMoreCreatures { card, chosen } = d.clone() {
+            // Plumb the Forbidden (lane W): answered before it's cast, not while resolving.
+            self.lpw_sacrifice_more_answered(p, card, chosen, a);
             return;
         }
         if let Decision::DiscardCardsForCost {

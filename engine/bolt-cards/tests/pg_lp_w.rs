@@ -738,3 +738,41 @@ fn witherbloom_has_affinity_for_creatures_and_gives_it_to_instants_and_sorceries
     leave_untapped(&mut g, 0, &["Swamp"]);
     assert!(!legal(&g, Action::Cast(blade)));
 }
+
+#[test]
+fn plumb_the_forbidden_copies_itself_for_each_creature_sacrificed() {
+    let mut g = table();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Savannah Lions");
+    let c = put(&mut g, 0, "Llanowar Elves");
+    let witch = put(&mut g, 0, "Sedgemoor Witch");
+    let plumb = hand(&mut g, 0, "Plumb the Forbidden");
+    let (life, cards) = (g.players[0].life, g.players[0].hand.len());
+    assert!(legal(&g, Action::CastWith(plumb, a)));
+    act(&mut g, Action::CastWith(plumb, a));
+    assert!(matches!(
+        decision(&g),
+        Decision::LpWSacrificeMoreCreatures { card, .. } if card == plumb
+    ));
+    assert!(legal(&g, Action::Pick(b)) && legal(&g, Action::Pick(witch)));
+    assert!(!legal(&g, Action::Pick(a)), "already chosen");
+    act(&mut g, Action::Pick(b));
+    act(&mut g, Action::Yes);
+    assert_eq!((g.obj(a).zone, g.obj(b).zone), (Zone::Graveyard, Zone::Graveyard));
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    resolve_all(&mut g, &[]);
+    // The spell and two copies: three cards, three life; magecraft for the cast and both copies.
+    assert_eq!(g.players[0].hand.len(), cards - 1 + 3);
+    assert_eq!(g.players[0].life, life - 3);
+    assert_eq!(tokens(&g, 0, "Pest").len(), 3);
+    assert_eq!(g.obj(plumb).zone, Zone::Graveyard);
+
+    // Cast with nothing sacrificed: no copies.
+    let mut g = table();
+    put(&mut g, 0, "Grizzly Bears");
+    let plumb = hand(&mut g, 0, "Plumb the Forbidden");
+    let (life, cards) = (g.players[0].life, g.players[0].hand.len());
+    play(&mut g, plumb, false, &[], &[]);
+    assert_eq!(g.players[0].hand.len(), cards);
+    assert_eq!(g.players[0].life, life - 1);
+}

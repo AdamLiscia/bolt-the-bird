@@ -5380,6 +5380,10 @@ pub enum LpWEffect {
     /// "Create X `def` tokens, where X is the sacrificed creature's power." (Tend the Pests): the
     /// creature sacrificed for the spell's additional cost is its `extra`; its last-known power.
     TokensPerSacrificedPower { def: usize },
+    /// "When you do, copy this spell for each creature sacrificed this way." (Plumb the Forbidden,
+    /// on `When::YouCastThis`): the spell's X counts them (`ZonesExt::sacrifice_any_number_for_copies`);
+    /// nothing if none were.
+    CopySourceSpellPerSacrificed,
 }
 
 /// Lane E's effects ([`Effect::LaneLpE`]), resolved in game/lp_e.rs.

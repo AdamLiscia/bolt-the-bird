@@ -143,6 +143,9 @@ def test_bruna_and_light_paws_attach_auras():
     stampede = {"kind": "WildOrFreeVote"}  # Selvala's Stampede (lane K)
     assert sv._decision_label(stampede, "Yes", 0, None) == "Vote wild (a creature from the library)"
     assert sv._decision_label(stampede, "No", 0, None) == "Vote free (a permanent from hand)"
+    plumb = {"kind": "LpWSacrificeMoreCreatures"}  # Plumb the Forbidden (lane W)
+    assert sv._decision_label(plumb, "Pick", 0, "Grizzly Bears") == "Also sacrifice (one more copy): Grizzly Bears"
+    assert sv._decision_label(plumb, "Yes", 0, None) == "Done sacrificing: cast it"
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}

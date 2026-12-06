@@ -194,6 +194,20 @@ pub fn script(name: &str) -> Option<Script> {
             let wrath = LpWEffect::DestroyAllYouDontControl { planeswalkers: false, no_regen: true };
             spell(d, vec![], vec![Effect::LaneLpW(wrath)]);
         }),
+        "Plumb the Forbidden" => s(
+            &[
+                "As an additional cost to cast this spell, you may sacrifice one or more creatures. When you do, copy this spell for each creature sacrificed this way.",
+                "You draw a card and lose 1 life.",
+            ],
+            |d, _| {
+                // Cast offers no sacrifice, or `Action::CastWith` naming the first creature (as
+                // casualty 0); `Decision::LpWSacrificeMoreCreatures` picks the rest.
+                d.extra_cost = Some(ExtraCost::Casualty(0));
+                d.zones.sacrifice_any_number_for_copies = true;
+                on(d, When::YouCastThis, vec![], vec![Effect::LaneLpW(LpWEffect::CopySourceSpellPerSacrificed)]);
+                spell(d, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
+            },
+        ),
         "Revitalizing Repast // Old-Growth Grove" => s(
             &[
                 "Put a +1/+1 counter on target creature. It gains indestructible until end of turn.",
@@ -325,6 +339,7 @@ pub const PG_LP_W_SCRIPTED: &[&str] = &[
     "Mycoloth",
     "Pest Infestation",
     "Plague Wind",
+    "Plumb the Forbidden",
     "Revitalizing Repast // Old-Growth Grove",
     "Sedgemoor Witch",
     "Sprout Swarm",

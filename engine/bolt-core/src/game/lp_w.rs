@@ -99,11 +99,86 @@ impl Game {
                     self.create_token(p, def);
                 }
             }
+            LpWEffect::CopySourceSpellPerSacrificed => {
+                // As replicate's copies (`Effect::CopySourceSpellPerReplicate`): onto the stack
+                // with the spell's choices; each is a copy for magecraft.
+                let snap = self
+                    .cast_snapshots
+                    .iter()
+                    .rev()
+                    .find(|s| s.source == src)
+                    .cloned();
+                if let Some(snap) = snap {
+                    for _ in 0..snap.x {
+                        let copy = StackItem {
+                            kind: StackKind::SpellCopy,
+                            controller: p,
+                            ..snap.clone()
+                        };
+                        self.push_item(copy);
+                        self.copied_or_cast_instant_sorcery(p, snap.source);
+                    }
+                }
+            }
             LpWEffect::TokensPerSacrificedPower { def } => {
                 let n = item.extra.map_or(0, |v| self.obj(v).last_power).max(0);
                 for _ in 0..n {
                     self.create_token(p, def);
                 }
+            }
+        }
+    }
+
+    /// Plumb the Forbidden: the creatures `p` could still sacrifice for `card`'s additional cost,
+    /// with `chosen` picked already.
+    pub(super) fn lpw_more_creatures(&self, p: PlayerId, card: ObjId, chosen: &[ObjId]) -> Vec<ObjId> {
+        self.creatures(p)
+            .filter(|&c| c != card && !chosen.contains(&c) && !self.cant_be_sacrificed(c))
+            .collect()
+    }
+
+    /// Plumb the Forbidden, cast with `chosen` (at least one) to sacrifice: asks for more while
+    /// there are more, else casts it.
+    pub(super) fn lpw_sacrifice_more(&mut self, p: PlayerId, card: ObjId, chosen: Vec<ObjId>) {
+        if self.lpw_more_creatures(p, card, &chosen).is_empty() {
+            self.lpw_cast_sacrificing(p, card, chosen);
+        } else {
+            self.ask(p, Decision::LpWSacrificeMoreCreatures { card, chosen });
+        }
+    }
+
+    /// `Decision::LpWSacrificeMoreCreatures` answered: `Pick` adds a creature, `Yes` casts.
+    pub(super) fn lpw_sacrifice_more_answered(
+        &mut self,
+        p: PlayerId,
+        card: ObjId,
+        mut chosen: Vec<ObjId>,
+        a: Action,
+    ) {
+        match a {
+            Action::Pick(c) => {
+                chosen.push(c);
+                self.lpw_sacrifice_more(p, card, chosen);
+            }
+            _ => self.lpw_cast_sacrificing(p, card, chosen),
+        }
+    }
+
+    /// Casts `card` with the first of `chosen` as its additional cost's creature (sacrificed as
+    /// casualty's is) and X the number chosen; the others are sacrificed as the cost is paid.
+    fn lpw_cast_sacrificing(&mut self, p: PlayerId, card: ObjId, chosen: Vec<ObjId>) {
+        let mode = CastMode {
+            x: chosen.len().min(u8::MAX as usize) as u8,
+            ..CastMode::with(chosen[0])
+        };
+        self.cast(p, card, mode);
+        if self.pay_failed.is_some() {
+            return; // `apply` rolls the cast back
+        }
+        for &c in &chosen[1..] {
+            if self.obj(c).zone == Zone::Battlefield && self.obj(c).controller == p {
+                self.move_to(c, Zone::Graveyard);
+                self.sacrificed(c, p);
             }
         }
     }
