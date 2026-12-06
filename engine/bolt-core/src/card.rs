@@ -1742,6 +1742,22 @@ pub struct ManaExt {
     /// creature card from your graveyard to the battlefield. If you can't, you lose the game." (Out
     /// of the Tombs, game/t9.rs)
     pub empty_library_draw_returns_creature: bool,
+    /// Lane C: "Nonbasic lands don't untap during their controllers' untap steps." (Back to
+    /// Basics; give it an empty static too, so it's among the static sources; game/lp_c.rs)
+    pub nonbasic_lands_dont_untap: bool,
+    /// Lane C: "Activated abilities of creatures can't be activated." (Cursed Totem; with an empty
+    /// static, game/lp_c.rs)
+    pub stops_creature_abilities: bool,
+    /// Lane C: "Creatures lose all abilities." (Dress Down; with an empty static, game/lp_c.rs)
+    pub creatures_lose_all_abilities: bool,
+    /// Lane C: "If an opponent would draw a card except the first one they draw in each of their
+    /// draw steps, instead that player skips that draw and you draw a card." (Notion Thief,
+    /// game/lp_c.rs)
+    pub steals_opponents_extra_draws: bool,
+    /// Lane C: "As an additional cost to cast this spell, you may exile any number of blue cards
+    /// from your hand. This spell costs {2} less to cast for each card exiled this way." (March of
+    /// Swirling Mist; `Decision::ExileBlueCardsForCost`, game/lp_c.rs)
+    pub exile_blue_cards_for_two_less: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

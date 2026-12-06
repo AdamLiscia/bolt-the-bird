@@ -157,6 +157,9 @@ def test_bruna_and_light_paws_attach_auras():
     plumb = {"kind": "LpWSacrificeMoreCreatures"}  # Plumb the Forbidden (lane W)
     assert sv._decision_label(plumb, "Pick", 0, "Grizzly Bears") == "Also sacrifice (one more copy): Grizzly Bears"
     assert sv._decision_label(plumb, "Yes", 0, None) == "Done sacrificing: cast it"
+    march = {"kind": "ExileBlueCardsForCost"}  # March of Swirling Mist (lane C)
+    assert sv._decision_label(march, "Pick", 0, "Opt") == "Exile for {2} less: Opt"
+    assert sv._decision_label(march, "No", 0, None) == "Done exiling blue cards"
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}

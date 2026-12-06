@@ -991,6 +991,7 @@ mod tests {
             .chain(scripts::PG_LP_H_SCRIPTED)
             .chain(scripts::PG_LP_B_SCRIPTED)
             .chain(scripts::PG_LP_W_SCRIPTED)
+            .chain(scripts::PG_LP_C_SCRIPTED)
         {
             let i = t
                 .index_of(name)

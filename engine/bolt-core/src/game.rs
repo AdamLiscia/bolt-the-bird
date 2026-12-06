@@ -45,6 +45,9 @@ pub mod lp_h;
 // Lane W (Witherbloom, the Balancer, NL 608): one-sided wraths, Agadeem's Awakening's different
 // mana values, Eternal Scourge, Verdant Command's loyalty-ability target: game/lp_w.rs.
 pub mod lp_w;
+// Lane C (Dakkon Blackblade, NL 475): Delay, Ranger-Captain of Eos, Sevinne's Reclamation, Back to
+// Basics, Cursed Totem, Dress Down, Notion Thief: game/lp_c.rs.
+pub mod lp_c;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
@@ -2057,6 +2060,14 @@ pub enum Decision {
     /// Plumb the Forbidden (lane W, game/lp_w.rs): cast with `chosen` sacrificed for its additional
     /// cost so far; `Pick` another creature you control to sacrifice too, or `Yes` to cast it now.
     LpWSacrificeMoreCreatures { card: ObjId, chosen: Vec<ObjId> },
+    /// March of Swirling Mist (lane C, game/lp_c.rs), as `card` is cast with `mode`: `Pick` a blue
+    /// card in your hand to exile as an additional cost ({2} less each; `chosen` so far), or `No`
+    /// to stop and pay the rest.
+    ExileBlueCardsForCost {
+        card: ObjId,
+        mode: CastMode,
+        chosen: Vec<ObjId>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2853,6 +2864,8 @@ pub struct Game {
     pub lp_e: lp_e::LpEState,
     /// Lane B's state (Y'shtola Rhul's additional end step): game/lp_b.rs.
     pub lpb: lp_b::LpBState,
+    /// Lane C (Dakkon Blackblade): Ranger-Captain of Eos's lock, Notion Thief's draws: game/lp_c.rs.
+    pub lp_c: lp_c::LpCState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3265,6 +3278,7 @@ impl Game {
             lph: lp_h::LpHState::default(),
             lp_e: lp_e::LpEState::default(),
             lpb: lp_b::LpBState::default(),
+            lp_c: lp_c::LpCState::default(),
         }
     }
 
@@ -4114,7 +4128,8 @@ impl Game {
         self.obj(id).zone == Zone::Battlefield
             && (self.ability_loss(id).is_some()
                 || self.blood_mooned(id)
-                || self.type_changes(id).any(|c| c.lose_abilities))
+                || self.type_changes(id).any(|c| c.lose_abilities)
+                || self.lpc_dressed_down(id))
     }
 
     /// Whether it lost its abilities only to a resolved effect (Abigale), not to an Aura or Blood
@@ -5975,6 +5990,9 @@ impl Game {
                 .any(|&x| self.def_of(x).stops_artifact_abilities && !self.lost_abilities(x))
         {
             return true; // Collector Ouphe
+        }
+        if t.creature && self.lpc_creature_abilities_stopped() {
+            return true; // Cursed Totem (game/lp_c.rs)
         }
         (t.artifact || t.creature || t.planeswalker)
             && self
@@ -8661,7 +8679,12 @@ impl Game {
             self.obj(id).controller
         };
         let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
+        // Dress Down (game/lp_c.rs): a creature entering or leaving has no abilities to trigger.
+        let dressed = (enters || from == Zone::Battlefield) && self.lpc_dressed_down(id);
         for (n, when) in whens.into_iter().enumerate() {
+            if dressed {
+                break;
+            }
             let own_death = ((when == When::CreatureYouControlDies
                 || matches!(when, When::ThisOrAnotherYouControlDiesWithSubtype(_)))
                 && dies
@@ -8751,6 +8774,11 @@ impl Game {
                 .permanents(opponent(p))
                 .any(|x| self.def_of(x).opponents_draw_at_most_one && !self.lost_abilities(x))
         {
+            return;
+        }
+        // Notion Thief (game/lp_c.rs): an opponent's draw other than their draw step's first is
+        // skipped, and its controller draws instead.
+        if self.lpc_thief_takes_draw(p) {
             return;
         }
         // Words of War: "The next time you would draw a card this turn, ... deals 2 damage instead."
@@ -10376,6 +10404,10 @@ impl Game {
         {
             return Vec::new();
         }
+        // Ranger-Captain of Eos: "Your opponents can't cast noncreature spells this turn."
+        if !def.types.creature && self.lpc_noncreature_locked(p) {
+            return Vec::new();
+        }
         // Lavinia: an opponent's noncreature spells with mana value above their land count.
         if !def.types.creature
             && self
@@ -10420,7 +10452,9 @@ impl Game {
         if def.cost.x > 0 && !from_graveyard && def.modes.is_empty() {
             // One mode per affordable X (capped by the mana available, convoke's creatures included).
             let convoke = self.convoke_sources(p, None, PayFor::Spell(c)).len();
-            let max = (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke).min(30) as u8;
+            let blue = self.lpc_blue_discount_available(p, c) as usize; // March of Swirling Mist
+            let max =
+                (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue).min(30) as u8;
             return (0..=max)
                 .map(|x| {
                     (
@@ -11238,6 +11272,8 @@ impl Game {
             }
         }
         cost.generic = cost.generic.saturating_sub(self.obj(c).delve);
+        // March of Swirling Mist: {2} less for each blue card exiled.
+        cost.generic = cost.generic.saturating_sub(self.lpc_exiled_blue_discount(c));
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();
@@ -11514,6 +11550,9 @@ impl Game {
         }
         let mut cost = self.spell_cost(p, c, mode, &[]);
         cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
+        cost.generic = cost
+            .generic
+            .saturating_sub(self.lpc_blue_discount_available(p, c));
         let exclude = self.harmonize_creature(c, mode);
         let target_priced = matches!(
             self.def_of(c).reduction,
@@ -16265,6 +16304,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.lpc_offer_exile_blue(p, card, mode) {
+            return; // March of Swirling Mist (game/lp_c.rs)
+        }
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {
             let generic = self.spell_cost(p, card, mode, &[]).generic;
@@ -16749,6 +16791,8 @@ impl Game {
         if delved > 0 {
             self.exile_for_delve(p, card, delved);
         }
+        // March of Swirling Mist (game/lp_c.rs): the blue cards exiled as its additional cost.
+        self.lpc_exile_chosen_blue(card);
         // Feed the Cycle: foraged by exiling the named graveyard card and two more.
         let foraged = matches!(self.def_of(card).extra_cost, Some(ExtraCost::ForageOrPay(_)))
             && !item.flashback
@@ -18730,6 +18774,9 @@ impl Game {
                             && d.colors[c as usize]
                             && d.cost.mana_value() <= mv
                     }
+                    SearchFor::InstantOrSorceryMvAtMost(mv) => {
+                        (d.types.instant || d.types.sorcery) && d.cost.mana_value() <= mv
+                    }
                 }
             })
             .collect()
@@ -20217,6 +20264,9 @@ impl Game {
                 v.push(Action::Yes);
                 v
             }
+            Decision::ExileBlueCardsForCost { card, mode, chosen } => {
+                self.lpc_exile_blue_answers(p, *card, *mode, chosen)
+            }
         }
     }
 
@@ -20342,6 +20392,10 @@ impl Game {
                 self.give_priority(self.active);
             }
             return;
+        }
+        if let Decision::ExileBlueCardsForCost { card, mode, chosen } = &d {
+            let (card, mode, chosen) = (*card, *mode, chosen.clone());
+            return self.lpc_exile_blue_answered(p, card, mode, chosen, a);
         }
         if let (Decision::ChooseDelve { card, mode, .. }, Action::Amount(n)) = (&d, a) {
             let (card, mode) = (*card, *mode);
@@ -32005,6 +32059,7 @@ impl Game {
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
+            Effect::LaneLpC(e) => self.lpc_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -35311,7 +35366,10 @@ impl Game {
                         // "It doesn't untap during its controller's next untap step."
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                         self.obj_mut(id).stun -= 1; // CR 122.1d: a stun counter is removed instead
-                    } else if !self.def_of(id).doesnt_untap && !self.enchanted_doesnt_untap(id) {
+                    } else if !self.def_of(id).doesnt_untap
+                        && !self.enchanted_doesnt_untap(id)
+                        && !self.lpc_nonbasic_land_stays_tapped(id)
+                    {
                         let was_tapped = self.obj(id).tapped;
                         self.obj_mut(id).tapped = false;
                         if was_tapped {

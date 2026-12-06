@@ -3834,6 +3834,9 @@ pub enum Effect {
     LaneLpB(LpBEffect),
     /// Lane W's effects (Witherbloom, the Balancer, NL 608): game/lp_w.rs.
     LaneLpW(LpWEffect),
+    /// Lane C's effects (Dakkon Blackblade, NL 475: Delay, Ranger-Captain of Eos, Sevinne's
+    /// Reclamation): game/lp_c.rs.
+    LaneLpC(LpCEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3937,6 +3940,8 @@ pub enum SearchFor {
     /// A nonlegendary creature card of this color (WUBRG index) with mana value at most this
     /// (Woodland Bellower: green, 3).
     NonlegendaryColoredCreatureMvAtMost(u8, u32),
+    /// Lane C: an instant or sorcery card with mana value at most this (Spellseeker: 2).
+    InstantOrSorceryMvAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5364,6 +5369,26 @@ pub enum LpTEffect {
     /// "Put that many +1/+1 counters on this creature": the trigger's amount, on the creature in
     /// its `extra` (Sunbond's granted ability, from `When::EnchantedControllerGainsLife`).
     CountersAmountOnExtra,
+}
+
+/// Lane C's effects ([`Effect::LaneLpC`]), resolved in game/lp_c.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpCEffect {
+    /// "Counter target spell [in `slot`]. If the spell is countered this way, exile it with three
+    /// time counters on it instead of putting it into its owner's graveyard. If it doesn't have
+    /// suspend, it gains suspend." (Delay) A card in exile with time counters is suspended (the
+    /// upkeep's suspend step: its owner removes one, and with the last one gone may cast it free,
+    /// a creature with haste).
+    CounterExileSuspended { slot: u8, time_counters: u8 },
+    /// "Your opponents can't cast noncreature spells this turn." (Ranger-Captain of Eos)
+    OpponentsCantCastNoncreatureThisTurn,
+    /// "If this spell was cast from a graveyard, you may copy this spell" (Sevinne's Reclamation):
+    /// a spell (not a copy) cast from a graveyard asks `Decision::May`; otherwise, or on `No`, the
+    /// rest of the spell's effects are skipped. Follow it with [`LpCEffect::CopyThisSpell`].
+    MayIfCastFromGraveyard,
+    /// Copy the resolving spell; the copy goes on the stack after it resolves, its controller
+    /// choosing new targets ("and may choose a new target for the copy", `Game::pending_copies`).
+    CopyThisSpell,
 }
 
 /// Lane K's effects ([`Effect::LaneLpK`]), resolved in game/lp_k.rs.
