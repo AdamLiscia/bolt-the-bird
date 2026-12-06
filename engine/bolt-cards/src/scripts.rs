@@ -841,6 +841,12 @@ pub fn token_defs() -> Vec<CardDef> {
             t.mana_ext.sac_mana_no_tap = true;
             t
         },
+        {
+            // 169, lane G: Titania, Protector of Argoth's "5/3 green Elemental creature token".
+            let mut t = token("Elemental", "Elemental", 5, 3, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
     ]
 }
 
@@ -1188,6 +1194,8 @@ pub struct Tokens {
     pub gnome: usize,
     /// 168, lane R: Gild's Gold (an artifact: "Sacrifice this token: Add one mana of any color.").
     pub gold: usize,
+    /// 169, lane G: Titania, Protector of Argoth's 5/3 green Elemental.
+    pub elemental_5_3_green: usize,
 }
 
 impl Tokens {
@@ -1362,6 +1370,7 @@ impl Tokens {
             soldier_rw_haste: base + 166,
             gnome: base + 167,
             gold: base + 168,
+            elemental_5_3_green: base + 169,
         }
     }
 }
@@ -1791,6 +1800,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_d::script(name))
         .or_else(|| pg_lp_j::script(name))
         .or_else(|| pg_lp_r::script(name))
+        .or_else(|| pg_lp_g::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1865,6 +1875,9 @@ pub use pg_lp_j::PG_LP_J_SCRIPTED;
 // Lane R (Mac): K'rrik, Son of Yawgmoth (NL 99).
 mod pg_lp_r;
 pub use pg_lp_r::PG_LP_R_SCRIPTED;
+// Lane G (Mac): The Gitrog Monster (NL 305).
+mod pg_lp_g;
+pub use pg_lp_g::PG_LP_G_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5574,6 +5587,7 @@ mod one_script_per_card {
             ("pg_lp_d", PG_LP_D_SCRIPTED),
             ("pg_lp_j", PG_LP_J_SCRIPTED),
             ("pg_lp_r", PG_LP_R_SCRIPTED),
+            ("pg_lp_g", PG_LP_G_SCRIPTED),
         ]
     }
 
