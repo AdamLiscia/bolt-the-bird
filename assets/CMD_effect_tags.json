@@ -16799,7 +16799,7 @@
 },
 {
 "name": "Titania, Voice of Gaea",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19441,7 +19441,7 @@
 },
 {
 "name": "Gisela, the Broken Blade",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -23620,6 +23620,18 @@
 {
 "name": "Yuffie, Materia Hunter",
 "source": "text",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Brisela, Voice of Nightmares",
+"source": "script",
+"tags": []
+},
+{
+"name": "Titania, Gaea Incarnate",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
