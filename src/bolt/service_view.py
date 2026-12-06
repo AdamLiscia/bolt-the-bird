@@ -365,6 +365,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"UpkeepGainLandsOrSacrifice": "Gain control of (cumulative upkeep):"}.get(d)
         verb = verb or {"Devour": "Devour (sacrifice):"}.get(d)
         verb = verb or {"LpWSacrificeMoreCreatures": "Also sacrifice (one more copy):"}.get(d)
+        verb = verb or {"LpRCountersLifelinkUpToOne": "Two +1/+1 counters and lifelink on"}.get(d)
+        verb = verb or {"LpRReturnCreatureCardsUpTo": "Return to your hand:"}.get(d)
+        verb = verb or {"LpRPutExiledCreature": "Put onto the battlefield under your control:"}.get(d)
+        verb = verb or {"LpRSacrificeSwamp": "Sacrifice (for Lake of the Dead):"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -475,6 +479,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["LpHAppreciationSearch"] = "Done searching"
     d3_no["LpHGenesisPick"] = "Put nothing onto the battlefield"
     d3_no["LpHRescuerPick"] = "Done choosing"
+    d3_no["LpRCountersLifelinkUpToOne"] = "No creature"
+    d3_no["LpRReturnCreatureCardsUpTo"] = "Done returning"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

@@ -1318,6 +1318,8 @@ pub struct CardDef {
     pub creature_type_choices: &'static [&'static str],
     /// Lane B's pieces (Sythis, Y'shtola, Baylen), grouped so adding one touches only [`LpBExt`].
     pub lp_b: LpBExt,
+    /// Lane R's pieces (K'rrik, Son of Yawgmoth), grouped so adding one touches only [`LpRExt`].
+    pub lp_r: LpRExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2165,6 +2167,7 @@ impl CardDef {
             copy_adds_changeling: false,
             creature_type_choices: &[],
             lp_b: LpBExt::default(),
+            lp_r: LpRExt::default(),
         }
     }
 
@@ -2498,6 +2501,7 @@ impl CardDef {
             copy_adds_changeling: false,
             creature_type_choices: &[],
             lp_b: LpBExt::default(),
+            lp_r: LpRExt::default(),
         }
     }
 
@@ -2831,6 +2835,7 @@ impl CardDef {
             copy_adds_changeling: false,
             creature_type_choices: &[],
             lp_b: LpBExt::default(),
+            lp_r: LpRExt::default(),
         }
     }
 }
@@ -3038,6 +3043,28 @@ mod tests {
         assert!(b.basic && b.land);
         assert!(!Types::parse("Instant").is_permanent());
     }
+}
+
+/// A card's lane R pieces (see [`CardDef::lp_r`]), read in game/lp_r.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpRExt {
+    /// "This creature enters with a [kind] counter on it if you cast it from your hand." (Myojin of
+    /// Night's Reach: a divinity counter, as `Object::kind_counters`), in `Game::zone_triggers_once`.
+    pub enters_with_kind_counter_if_cast_from_hand: bool,
+    /// Wither (CR 702.80): damage it deals to creatures is dealt as -1/-1 counters (Midnight
+    /// Banshee), in `Game::deal_damage`.
+    pub wither: bool,
+    /// "If this land would enter, sacrifice a Swamp instead. If you do, put this land onto the
+    /// battlefield. If you don't, put it into its owner's graveyard." (Lake of the Dead): as it is
+    /// played (as Scorched Ruins), `Decision::LpRSacrificeSwamp`; without a Swamp it goes to the
+    /// graveyard.
+    pub enters_sacrificing_a_swamp: bool,
+    /// With `mana_of_chosen_color`: "Spend this mana only to cast monocolored spells of that color."
+    /// (Throne of Eldraine), in `Game::payment_sources`; its sources stay automatic.
+    pub mana_only_monocolored_chosen_color: bool,
+    /// With `choose_color`: "Spend only mana of the chosen color to activate this ability." (Throne of
+    /// Eldraine's one ability with a mana cost), in `Game::payment_sources`.
+    pub abilities_chosen_color_mana_only: bool,
 }
 
 /// A card's lane B pieces (see [`CardDef::lp_b`]), read in game/lp_b.rs.

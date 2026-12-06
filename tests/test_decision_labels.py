@@ -157,6 +157,16 @@ def test_bruna_and_light_paws_attach_auras():
     plumb = {"kind": "LpWSacrificeMoreCreatures"}  # Plumb the Forbidden (lane W)
     assert sv._decision_label(plumb, "Pick", 0, "Grizzly Bears") == "Also sacrifice (one more copy): Grizzly Bears"
     assert sv._decision_label(plumb, "Yes", 0, None) == "Done sacrificing: cast it"
+    gix = {"kind": "LpRCountersLifelinkUpToOne"}  # Gix's Command (lane R)
+    assert sv._decision_label(gix, "Pick", 0, "Grizzly Bears") == "Two +1/+1 counters and lifelink on Grizzly Bears"
+    assert sv._decision_label(gix, "No", 0, None) == "No creature"
+    gix_cards = {"kind": "LpRReturnCreatureCardsUpTo", "left": 1}
+    assert sv._decision_label(gix_cards, "Pick", 0, "Grizzly Bears") == "Return to your hand: Grizzly Bears"
+    assert sv._decision_label(gix_cards, "No", 0, None) == "Done returning"
+    lord = {"kind": "LpRPutExiledCreature"}  # Lord of the Void (lane R)
+    assert sv._decision_label(lord, "Pick", 0, "Shivan Dragon") == "Put onto the battlefield under your control: Shivan Dragon"
+    lake = {"kind": "LpRSacrificeSwamp"}  # Lake of the Dead (lane R)
+    assert sv._decision_label(lake, "Pick", 0, "Swamp") == "Sacrifice (for Lake of the Dead): Swamp"
     vohar = {"kind": "DiscardThenIfInstantOrSorcery"}
     assert sv._decision_label(vohar, "Pick", 0, "Opt") == "Discard Opt"
     breath = {"kind": "MoveAuraTo"}

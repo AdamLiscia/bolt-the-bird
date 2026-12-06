@@ -50,6 +50,8 @@ pub mod lp_w;
 pub mod lp_e;
 // Lane B (Sythis, Y'shtola, Baylen): game/lp_b.rs.
 pub mod lp_b;
+// Lane R (K'rrik, Son of Yawgmoth, NL 99): game/lp_r.rs.
+pub mod lp_r;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2057,6 +2059,18 @@ pub enum Decision {
     /// Plumb the Forbidden (lane W, game/lp_w.rs): cast with `chosen` sacrificed for its additional
     /// cost so far; `Pick` another creature you control to sacrifice too, or `Yes` to cast it now.
     LpWSacrificeMoreCreatures { card: ObjId, chosen: Vec<ObjId> },
+    /// Gix's Command's first mode (lane R, game/lp_r.rs): `Pick` up to one creature (any, not
+    /// targeted) to get two +1/+1 counters and lifelink until end of turn, or `No`.
+    LpRCountersLifelinkUpToOne,
+    /// Gix's Command's third mode (lane R): `Pick` a creature card in your graveyard to return to
+    /// your hand (not targeted), or `No` to stop; `left` more may be chosen after this one.
+    LpRReturnCreatureCardsUpTo { left: u8 },
+    /// Lord of the Void (lane R): `Pick` a creature card among the exiled `cards` to put onto the
+    /// battlefield under your control (one must be chosen).
+    LpRPutExiledCreature { cards: Vec<ObjId> },
+    /// Lake of the Dead (lane R), played: `Pick` a Swamp you control to sacrifice so `card` enters
+    /// (one must be chosen while you control one).
+    LpRSacrificeSwamp { card: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2853,6 +2867,8 @@ pub struct Game {
     pub lp_e: lp_e::LpEState,
     /// Lane B's state (Y'shtola Rhul's additional end step): game/lp_b.rs.
     pub lpb: lp_b::LpBState,
+    /// Lane R's state (Grave Betrayal's returns): game/lp_r.rs.
+    pub lpr: lp_r::LpRState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3265,6 +3281,7 @@ impl Game {
             lph: lp_h::LpHState::default(),
             lp_e: lp_e::LpEState::default(),
             lpb: lp_b::LpBState::default(),
+            lpr: lp_r::LpRState::default(),
         }
     }
 
@@ -7953,7 +7970,9 @@ impl Game {
                 }
             }
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
+            let before = self.triggered.len();
             self.fire(opponent(last_controller), When::OpponentCreatureDies, None);
+            self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
             self.fire(last_controller, When::AnotherCreatureYouControlDies, Some(id));
             self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
                                                                // "this creature or another [subtype] you control": as it last existed. (Its own
@@ -8337,6 +8356,10 @@ impl Game {
                 let x = self.obj(id).x as i32;
                 let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
                 self.obj_mut(id).kind_counters += x;
+            }
+            // Lane R: "enters with a divinity counter on it if you cast it from your hand." (Myojin)
+            if def.lp_r.enters_with_kind_counter_if_cast_from_hand {
+                self.lpr_enters_with_kind_counter_if_cast_from_hand(id, from);
             }
             // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
             if def.mana_ext.enters_with_x_kind_counters {
@@ -9652,6 +9675,9 @@ impl Game {
         }
         if f.mana_value_is_x && self.def_of(x).cost.mana_value() != item.x as u32 {
             return false;
+        }
+        if f.artifact_or_creature_card && !(self.types_of(x).artifact || self.types_of(x).creature) {
+            return false; // lane R: Geth, Lord of the Vault
         }
         if f.attached_to_first_target {
             let Some(&Chosen::Object(c, zcc)) = item.targets.first() else {
@@ -11898,6 +11924,7 @@ impl Game {
                 || d.any_color_for_chosen_type
                 || d.mana_ext.any_color_for_subtype_creature.is_some()
                 || d.mana_only_for_creatures
+                || d.lp_r.mana_only_monocolored_chosen_color
                 || d.any_color_for_dragon_or_omen
                 || d.any_color_for_legendary
                 || d.plaza_mana
@@ -12100,6 +12127,7 @@ impl Game {
             .untapped_sources(p)
             .into_iter()
             .filter(|s| Some(s.0) != exclude)
+            .filter(|s| self.lpr_mana_may_pay(s.0, spell)) // Throne of Eldraine (game/lp_r.rs)
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
                     || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
@@ -12184,6 +12212,7 @@ impl Game {
                     (id, m)
                 }
             })
+            .filter_map(|(id, m)| self.lpr_chosen_color_only(id, m, spell)) // Throne of Eldraine
             .chain(self.convoke_sources(p, exclude, spell))
             .chain(self.eldrazi_temple_extra(p, exclude, spell))
             .collect();
@@ -15205,6 +15234,15 @@ impl Game {
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
                 self.play_scorched_ruins(p, c, from_window);
+            }
+            (Pending::Priority(p), Action::PlayLand(c)) if self.def_of(c).lp_r.enters_sacrificing_a_swamp => {
+                // Lake of the Dead (game/lp_r.rs): as Scorched Ruins.
+                let from_window = matches!(self.pending, Pending::FreeCast(_));
+                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
+                    self.graveyard_types_used[p][3] = true; // Muldrotha's land
+                }
+                self.played_from_exile(p, c); // Prosper's Pact Boon
+                self.lpr_play_lake(p, c, from_window);
             }
             (Pending::Priority(p), Action::PlayLand(c)) => {
                 // Evercoat Ursine's window: the land play is the one card it allows.
@@ -20217,6 +20255,10 @@ impl Game {
                 v.push(Action::Yes);
                 v
             }
+            d @ (Decision::LpRCountersLifelinkUpToOne
+            | Decision::LpRReturnCreatureCardsUpTo { .. }
+            | Decision::LpRPutExiledCreature { .. }
+            | Decision::LpRSacrificeSwamp { .. }) => self.lpr_answers(p, d),
         }
     }
 
@@ -20699,6 +20741,10 @@ impl Game {
         }
         if let Decision::SacrificeTwoUntappedLands { card, first } = d {
             self.scorched_ruins_answer(p, card, first, a);
+            return;
+        }
+        if let Decision::LpRSacrificeSwamp { card } = d {
+            self.lpr_lake_answer(p, card, a); // Lake of the Dead (game/lp_r.rs)
             return;
         }
         if let Decision::DiscardLandOrGraveyard { card } = d {
@@ -22970,6 +23016,12 @@ impl Game {
                 | Decision::LpHRescuerPick { .. }),
                 a,
             ) => self.lph_decide(p, d, a),
+            (
+                d @ (Decision::LpRCountersLifelinkUpToOne
+                | Decision::LpRReturnCreatureCardsUpTo { .. }
+                | Decision::LpRPutExiledCreature { .. }),
+                a,
+            ) => self.lpr_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -32005,6 +32057,7 @@ impl Game {
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
+            Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -35577,7 +35630,8 @@ impl Game {
                 self.delayed_end_step_exiled_due(a); // Dragonhawk (game/zones.rs)
                 self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
                 self.lph_end_step_counters(); // Protean Hydra (game/lp_h.rs)
-                                              // CR 513.1: "at the beginning of the end step" triggers.
+                self.lpr_end_step_returns(); // Grave Betrayal (game/lp_r.rs)
+                                             // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
                     a,
@@ -36792,6 +36846,10 @@ impl Game {
                         self.subtype_dealt_damage_to_player(controller, &[source]);
                     }
                 }
+            }
+            // Lane R: wither (Midnight Banshee), -1/-1 counters on a creature (game/lp_r.rs).
+            Target::Object(id) if self.types_of(id).creature && self.lpr_wither(source) => {
+                self.lpr_wither_damage(source, id, amount, k.has(Keywords::DEATHTOUCH));
             }
             Target::Object(id) if self.types_of(id).battle && !self.types_of(id).creature => {
                 // CR 120.3: damage to a battle removes that many defense counters; removing the

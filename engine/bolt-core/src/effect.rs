@@ -191,6 +191,9 @@ pub struct Filter {
     /// Lane W: "target loyalty ability of a planeswalker" (Verdant Command, with `abilities`): the
     /// source's topmost ability on the stack must be a loyalty ability (game/lp_w.rs).
     pub loyalty_ability: bool,
+    /// Lane R: artifact or creature cards only (Geth, Lord of the Vault's graveyard target), in
+    /// `Game::slot_ok`.
+    pub artifact_or_creature_card: bool,
 }
 
 impl Filter {
@@ -275,6 +278,7 @@ impl Filter {
         commander_unless_sorcery_timing: false,
         different_mana_value: false,
         loyalty_ability: false,
+        artifact_or_creature_card: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3834,6 +3838,8 @@ pub enum Effect {
     LaneLpB(LpBEffect),
     /// Lane W's effects (Witherbloom, the Balancer, NL 608): game/lp_w.rs.
     LaneLpW(LpWEffect),
+    /// Lane R's effects (K'rrik, Son of Yawgmoth, NL 99): game/lp_r.rs.
+    LaneLpR(LpREffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5453,6 +5459,34 @@ pub enum LpWEffect {
     /// on `When::YouCastThis`): the spell's X counts them (`ZonesExt::sacrifice_any_number_for_copies`);
     /// nothing if none were.
     CopySourceSpellPerSacrificed,
+}
+
+/// Lane R's effects ([`Effect::LaneLpR`]), resolved in game/lp_r.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpREffect {
+    /// "Destroy each creature with power N or less." (Gix's Command: 2)
+    DestroyAllCreaturesPowerAtMost(i32),
+    /// "Put a -1/-1 counter on each nonblack creature." (Midnight Banshee)
+    MinusCounterEachNonblack,
+    /// "Each opponent discards their hand." (Myojin of Night's Reach)
+    EachOpponentDiscardsHand,
+    /// "Put two +1/+1 counters on up to one creature. It gains lifelink until end of turn." (Gix's
+    /// Command): chosen on resolution, not targeted (`Decision::LpRCountersLifelinkUpToOne`).
+    TwoCountersLifelinkUpToOne,
+    /// "Return up to N creature cards from your graveyard to your hand." (Gix's Command: two),
+    /// chosen one at a time on resolution, not targeted (`Decision::LpRReturnCreatureCardsUpTo`).
+    ReturnCreatureCardsUpTo(u8),
+    /// "Put target [card in `slot`] ... onto the battlefield tapped under your control. Then that
+    /// player mills X cards." (Geth, Lord of the Vault): its owner mills the ability's X.
+    ReanimateTappedThenOwnerMillsX(u8),
+    /// "Return it [the dead creature card in `slot`] to the battlefield under your control with an
+    /// additional +1/+1 counter on it at the beginning of the next end step. That creature is a
+    /// black Zombie in addition to its other colors and types." (Grave Betrayal)
+    ReturnAtNextEndStepAsBlackZombie(u8),
+    /// "Exile the top seven cards of that player's library, then put a creature card from among
+    /// them onto the battlefield under your control." (Lord of the Void; two players: the
+    /// opponent), the card picked as `Decision::LpRPutExiledCreature`.
+    ExileTopSevenPutCreature,
 }
 
 /// Lane E's effects ([`Effect::LaneLpE`]), resolved in game/lp_e.rs.
