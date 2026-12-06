@@ -770,6 +770,44 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [true, false, false, false, true];
             t
         },
+        {
+            // 159, lane B: Circle of Power's "0/1 black Wizard creature token with 'Whenever you
+            // cast a noncreature spell, this token deals 1 damage to each opponent.'"
+            let mut t = black(token("Wizard", "Wizard", 0, 1, Keywords::NONE));
+            let ping = damage(1, Recipient::EachOpponent);
+            on(&mut t, When::YouCastNoncreature, vec![], vec![ping]);
+            t
+        },
+        {
+            // 160, lane B: incubate's Incubator, an artifact with "{2}: Transform this token." Its
+            // back face is a 0/0 Phyrexian artifact creature (CR 701.53).
+            let mut d = artifact_token("Incubator");
+            activated(&mut d, "{2}", false, vec![], vec![Effect::TransformSelf]);
+            let mut back = token("Phyrexian Token", "Phyrexian", 0, 0, Keywords::NONE);
+            back.types.artifact = true;
+            d.back = Some(Box::new(back));
+            d
+        },
+        // 161, lane B: Kher Keep's "0/1 red Kobold creature token named Kobolds of Kher Keep".
+        red(token("Kobolds of Kher Keep", "Kobold", 0, 1, Keywords::NONE)),
+        {
+            // 162, lane B: Farmer Cotton's "1/1 white Halfling creature token".
+            let mut t = token("Halfling", "Halfling", 1, 1, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t
+        },
+        {
+            // 163, lane B: Wildfire Awakener's "1/1 red Elemental creature token with 'Whenever this
+            // token becomes tapped, it deals 1 damage to target player.'"
+            let mut t = red(token("Elemental", "Elemental", 1, 1, Keywords::NONE));
+            on(
+                &mut t,
+                When::BecomesTapped,
+                vec![Filter::PLAYER],
+                vec![damage(1, Recipient::Target(0))],
+            );
+            t
+        },
     ]
 }
 
@@ -1096,6 +1134,17 @@ pub struct Tokens {
     pub phyrexian_hydra_reach: usize,
     /// 158, lane H: Polukranos, Engine of Ruin's 3/3 green and white Phyrexian Hydra with lifelink.
     pub phyrexian_hydra_lifelink: usize,
+    /// 159, lane B: the 0/1 black Wizard that pings each opponent when you cast a noncreature spell
+    /// (Circle of Power, Cornered by Black Mages, Transpose).
+    pub wizard_ping: usize,
+    /// 160, lane B: incubate's Incubator artifact (transforms into a 0/0 Phyrexian artifact creature).
+    pub incubator: usize,
+    /// 161, lane B: Kher Keep's 0/1 red Kobold named Kobolds of Kher Keep.
+    pub kobold: usize,
+    /// 162, lane B: Farmer Cotton's 1/1 white Halfling.
+    pub halfling: usize,
+    /// 163, lane B: Wildfire Awakener's 1/1 red Elemental that pings a player when it becomes tapped.
+    pub elemental_tapped_ping: usize,
 }
 
 impl Tokens {
@@ -1260,6 +1309,11 @@ impl Tokens {
             hydra_x: base + 156,
             phyrexian_hydra_reach: base + 157,
             phyrexian_hydra_lifelink: base + 158,
+            wizard_ping: base + 159,
+            incubator: base + 160,
+            kobold: base + 161,
+            halfling: base + 162,
+            elemental_tapped_ping: base + 163,
         }
     }
 }
@@ -1683,6 +1737,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_e::script(name))
         .or_else(|| pg_lp_k::script(name))
         .or_else(|| pg_lp_h::script(name))
+        .or_else(|| pg_lp_b::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -1739,6 +1794,9 @@ pub use pg_lp_k::PG_LP_K_SCRIPTED;
 // Lane H (Mac): Polukranos, Hail Hydra (NL 130).
 mod pg_lp_h;
 pub use pg_lp_h::PG_LP_H_SCRIPTED;
+// Lane B (Mac): Sythis (NL 2293), Y'shtola (NL 1367), Baylen (NL 427).
+mod pg_lp_b;
+pub use pg_lp_b::PG_LP_B_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5442,6 +5500,7 @@ mod one_script_per_card {
             ("pg_lp_e", PG_LP_E_SCRIPTED),
             ("pg_lp_k", PG_LP_K_SCRIPTED),
             ("pg_lp_h", PG_LP_H_SCRIPTED),
+            ("pg_lp_b", PG_LP_B_SCRIPTED),
         ]
     }
 

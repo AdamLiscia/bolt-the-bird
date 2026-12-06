@@ -45,6 +45,8 @@ pub mod lp_h;
 // Lane E (Light-Paws, NL 160): damage redirection, combat damage by toughness, protection that
 // spares its own Aura: game/lp_e.rs.
 pub mod lp_e;
+// Lane B (Sythis, Y'shtola, Baylen): game/lp_b.rs.
+pub mod lp_b;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2843,6 +2845,8 @@ pub struct Game {
     pub lph: lp_h::LpHState,
     /// Lane E (Light-Paws): damage redirection and protection that spares Auras: game/lp_e.rs.
     pub lp_e: lp_e::LpEState,
+    /// Lane B's state (Y'shtola Rhul's additional end step): game/lp_b.rs.
+    pub lpb: lp_b::LpBState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3254,6 +3258,7 @@ impl Game {
             lpt: lp_t::LpTState::default(),
             lph: lp_h::LpHState::default(),
             lp_e: lp_e::LpEState::default(),
+            lpb: lp_b::LpBState::default(),
         }
     }
 
@@ -3448,6 +3453,9 @@ impl Game {
         }
         if zone == Zone::Battlefield && !self.defs[def].statics.is_empty() {
             self.static_sources.push(ObjId(self.objects.len() as u32));
+        }
+        if zone == Zone::Battlefield && self.defs[def].lp_b.your_permanents_are_enchantments {
+            self.lpb.arcade_seen = true; // Secret Arcade (lane B)
         }
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
@@ -3683,6 +3691,9 @@ impl Game {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
                 t.creature = false; // the Theros gods
             }
+        }
+        if self.lpb.arcade_seen && self.lpb_arcade_enchantment(id, &t) {
+            t.enchantment = true; // Secret Arcade (lane B)
         }
         if self.station_is_creature(id) {
             t.creature = true; // Station: an artifact creature at N+ (game/d3.rs)
@@ -4227,6 +4238,9 @@ impl Game {
         if creature_type {
             if let Some(only) = self.attached_creature_type(id) {
                 return s == only; // Noggle the Mind: "loses all other creature types"
+            }
+            if self.lpb_equipped_subtype(id, s) {
+                return true; // Black Mage's Rod (lane B)
             }
             if self.maskwood_every_type(id) {
                 return true; // Maskwood Nexus
@@ -5933,6 +5947,9 @@ impl Game {
         if self.obj(id).zone != Zone::Battlefield {
             return false;
         }
+        if self.lpb_activation_stopped(id) {
+            return true; // Linvala, Keeper of Silence (lane B)
+        }
         let zcc = self.obj(id).zcc;
         if self.battlefield.iter().any(|&a| {
             self.obj(a).attached_to == Some((id, zcc))
@@ -7093,6 +7110,20 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        // Containment Priest (lane B): a nontoken creature that would enter without being cast is
+        // exiled instead, decided before anything reads where it's headed (one already in exile
+        // stays there).
+        if to == Zone::Battlefield && self.def_of(id).lp_b.your_permanents_are_enchantments {
+            self.lpb.arcade_seen = true; // Secret Arcade (lane B): types_of looks from now on
+        }
+        let to = if to == Zone::Battlefield && self.lpb_contained(id) {
+            if self.obj(id).zone == Zone::Exile {
+                return;
+            }
+            Zone::Exile
+        } else {
+            to
+        };
         // `move_to_under`'s controller, consumed here so a nested move (an Aura's creature being
         // sacrificed) never sees it.
         let enter_under = self.enter_under.take().filter(|_| to == Zone::Battlefield);
@@ -14258,6 +14289,9 @@ impl Game {
                         .any(|x| self.def_of(x).creatures_tap_any_color && !self.lost_abilities(x))
                 {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Enduring Vitality
+                }
+                if d.mana.is_none() && self.lpb_token_taps_any_color(p, id) {
+                    return Some((id, ManaSource::of(&crate::Color::ALL))); // Springleaf Parade
                 }
                 if d.mana.is_none()
                     && self.is_token(id)
@@ -31916,6 +31950,7 @@ impl Game {
             Effect::LaneLpE(e) => self.lp_e_effect(item, e),
             Effect::LaneLpK(e) => self.lpk_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
+            Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -34233,6 +34268,7 @@ impl Game {
                 .any(|id| id != source && self.has_subtype(id, sub)),
             Some(Condition::ControlCreatureWithCounter) => self.controls_creature_with_counter(controller),
             Some(Condition::CastIt) => self.obj(source).was_cast,
+            Some(Condition::LpBDoorUnlocked(k)) => self.door_applies(source, *k), // lane B
             Some(Condition::CastFromHand) => self.obj(source).was_cast && self.obj(source).from_hand,
             Some(Condition::CastPowerBetween(..)) => true, // checked as it triggered
             Some(Condition::ControlLandsAtLeast(n)) => {
@@ -35039,7 +35075,13 @@ impl Game {
                 Step::BeginCombat
             }
             Step::Main2 => self.extra_main_resume.take().unwrap_or(Step::End),
-            Step::End => Step::Cleanup,
+            Step::End => {
+                if self.lpb_take_extra_end_step() {
+                    Step::End // Y'shtola Rhul (lane B): an additional end step
+                } else {
+                    Step::Cleanup
+                }
+            }
             Step::Cleanup if self.cleanup_again => {
                 self.cleanup_again = false;
                 Step::Cleanup // CR 514.3a: another cleanup step

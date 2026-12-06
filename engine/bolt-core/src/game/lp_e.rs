@@ -121,6 +121,7 @@ impl Game {
                 && self.def_of(x).zones.vigilant_enchanted_assigns_by_toughness
                 && !self.lost_abilities(x)
         }) && self.keywords(a).has(Keywords::VIGILANCE);
+        let by_toughness = by_toughness || self.lpb_assigns_by_toughness(a); // Gauntlets of Light
         if by_toughness {
             self.toughness(a)
         } else {

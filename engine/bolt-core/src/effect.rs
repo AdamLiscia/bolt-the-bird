@@ -3821,6 +3821,8 @@ pub enum Effect {
     LaneLpK(LpKEffect),
     /// Lane H's effects (Polukranos, Hail Hydra, NL 130): game/lp_h.rs.
     LaneLpH(LpHEffect),
+    /// Lane B's effects (Sythis NL 2293, Y'shtola NL 1367, Baylen NL 427): game/lp_b.rs.
+    LaneLpB(LpBEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4445,6 +4447,10 @@ pub enum Condition {
     /// poison counters). 1v1: the active player's opponent, with an attacker attacking them (not
     /// only planeswalkers) (Norn's Decree).
     AttackedPlayerPoisoned,
+    /// Lane B: a Room's door `k` is unlocked (0 left, 1 right), so a door's triggered ability works
+    /// only while that door is unlocked (Dusty Parlor, CR 709.5). Always true off the battlefield or
+    /// for a card that isn't a Room.
+    LpBDoorUnlocked(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5550,4 +5556,55 @@ pub enum LpSEffect {
     /// Attach the Equipment or Aura in slot `what` to the creature in slot `to` (Sigarda's Aid:
     /// "you may attach it to target creature you control").
     AttachSlotTo { what: u8, to: u8 },
+}
+
+/// Lane B's effects ([`Effect::LaneLpB`]), resolved in game/lp_b.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpBEffect {
+    /// "Gift a [token]": the opponent creates `def` (the gift was promised: the spell was cast
+    /// kicked), and you give a gift (Bilbo's Gambit: a Treasure).
+    GiftToken(usize),
+    /// "Players can't cast spells this turn." (Bilbo's Gambit, gift promised)
+    NoSpellsThisTurn,
+    /// The attacking creatures you control get +P/+T until end of turn (Champions from Beyond's
+    /// full party: "those creatures", the creatures you attacked with).
+    PumpAttackers { power: i32, toughness: i32 },
+    /// Create X tokens of `def`, X the source's X as it was cast (an enters trigger of a permanent
+    /// spell with {X}: Champions from Beyond, Farmer Cotton, Springleaf Parade, Wildfire Awakener).
+    CreateTokensSourceX(usize),
+    /// Job select: "create a 1/1 colorless Hero creature token, then attach this to it." (`def`
+    /// the token; Black Mage's Rod)
+    CreateTokenAttachSource(usize),
+    /// The creature the source is attached to deals `n` damage to each opponent (Black Mage's Rod's
+    /// granted "Whenever you cast a noncreature spell, this creature deals 1 damage to each
+    /// opponent"); nothing while it's unattached.
+    AttachedDealsDamageEachOpponent(i32),
+    /// Creatures you control with this subtype get +P/+T and gain keywords until end of turn
+    /// (Circle of Power: "Wizards you control get +1/+0 and gain lifelink until end of turn.").
+    PumpSubtypeGrant {
+        sub: &'static str,
+        power: i32,
+        toughness: i32,
+        keywords: Keywords,
+    },
+    /// The source deals `n` damage to each opponent, or `full` instead if you have a full party (a
+    /// Cleric, a Rogue, a Warrior and a Wizard among creatures you control, each a different
+    /// creature: CR 700.8) (The Destined Black Mage).
+    DamageEachOpponentFullParty { n: i32, full: i32 },
+    /// "If this spell was cast from your hand, create a `def` token." (Transpose)
+    CreateTokenIfCastFromHand(usize),
+    /// "Then if it's the first end step of the turn, there is an additional end step after this
+    /// step." (Y'shtola Rhul; `Game::lpb_take_extra_end_step`)
+    ExtraEndStepIfFirst,
+    /// Incubate X, X the triggering spell's mana value (the trigger's `extra`): create the
+    /// Incubator token `def` with X +1/+1 counters (Chrome Host Seedshark, CR 701.53).
+    IncubateSpellManaValue(usize),
+    /// Destroy the artifact in `slot` (it can't be regenerated), then create X `def` tokens, X its
+    /// mana value (Artifact Mutation).
+    DestroyNoRegenTokensPerManaValue { slot: u8, def: usize },
+    /// "Sacrifice a Food token." (The Cabbage Merchant): the first Food token you control.
+    SacrificeFoodToken,
+    /// Put +1/+1 counters equal to the triggering spell's mana value (the trigger's `extra`) on the
+    /// creature in `slot`, if one was chosen (Dusty Parlor).
+    CountersSlotSpellManaValue(u8),
 }
