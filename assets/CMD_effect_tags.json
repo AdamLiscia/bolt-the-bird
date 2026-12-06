@@ -4446,7 +4446,7 @@
 },
 {
 "name": "Plumb the Forbidden",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -5277,7 +5277,7 @@
 },
 {
 "name": "Agadeem's Awakening // Agadeem, the Undercrypt",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5652,7 +5652,7 @@
 },
 {
 "name": "Army of the Damned",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6562,10 +6562,12 @@
 },
 {
 "name": "Bridgeworks Battle // Tanglespan Bridgeworks",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
 "damage",
-"targets_yours"
+"targets_yours",
+"targets_opponents"
 ]
 },
 {
@@ -7854,7 +7856,7 @@
 },
 {
 "name": "Defend the Rider",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -8028,7 +8030,7 @@
 },
 {
 "name": "Diabolic Revelation",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -8127,7 +8129,7 @@
 },
 {
 "name": "Disciple of Freyalise // Garden of Freyalise",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -8870,10 +8872,8 @@
 },
 {
 "name": "Eternal Scourge",
-"source": "text",
-"tags": [
-"targets_opponents"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Eternal Witness",
@@ -9166,7 +9166,7 @@
 },
 {
 "name": "Fell the Profane // Fell Mire",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -10273,7 +10273,7 @@
 },
 {
 "name": "Hagra Mauling // Hagra Broodpit",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -10756,10 +10756,9 @@
 },
 {
 "name": "In Garruk's Wake",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
-"wipe"
+"removal"
 ]
 },
 {
@@ -11304,10 +11303,8 @@
 },
 {
 "name": "Khalni Garden",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Khalni Heart Expedition",
@@ -11644,7 +11641,7 @@
 },
 {
 "name": "Lifestream's Blessing",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -12644,7 +12641,7 @@
 },
 {
 "name": "Mycoloth",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13611,7 +13608,7 @@
 },
 {
 "name": "Pest Infestation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13765,10 +13762,9 @@
 },
 {
 "name": "Plague Wind",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
-"wipe"
+"removal"
 ]
 },
 {
@@ -14447,7 +14443,7 @@
 },
 {
 "name": "Revitalizing Repast // Old-Growth Grove",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14996,10 +14992,8 @@
 },
 {
 "name": "Sedgemoor Witch",
-"source": "text",
-"tags": [
-"targets_opponents"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "See Double",
@@ -15781,7 +15775,7 @@
 },
 {
 "name": "Sprout Swarm",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16204,10 +16198,8 @@
 },
 {
 "name": "Szat's Will",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Taiga",
@@ -16417,10 +16409,8 @@
 },
 {
 "name": "Tend the Pests",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Tendo Ice Bridge",
@@ -17496,7 +17486,7 @@
 },
 {
 "name": "Verdant Command",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
@@ -18144,7 +18134,7 @@
 },
 {
 "name": "Witherbloom, the Balancer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19145,8 +19135,10 @@
 },
 {
 "name": "Artifact Mutation",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Autumn's Veil",
@@ -19177,7 +19169,7 @@
 },
 {
 "name": "Baylen, the Haymaker",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -19192,10 +19184,8 @@
 },
 {
 "name": "Bilbo's Gambit",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
@@ -19206,9 +19196,10 @@
 },
 {
 "name": "Black Mage's Rod",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"targets_yours"
 ]
 },
 {
@@ -19239,14 +19230,14 @@
 },
 {
 "name": "Brainsurge",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Bruna, the Fading Light",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19263,7 +19254,7 @@
 },
 {
 "name": "Champions from Beyond",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -19275,14 +19266,13 @@
 },
 {
 "name": "Chrome Host Seedshark",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Circle of Power",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -19293,15 +19283,15 @@
 },
 {
 "name": "Containment Priest",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Cornered by Black Mages",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
-"damage"
+"targets_opponents"
 ]
 },
 {
@@ -19402,7 +19392,7 @@
 },
 {
 "name": "Farmer Cotton",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19456,7 +19446,7 @@
 },
 {
 "name": "Gauntlets of Light",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19535,7 +19525,7 @@
 },
 {
 "name": "Jolene, the Plunder Queen",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -19588,10 +19578,8 @@
 },
 {
 "name": "Kher Keep",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Kitchen Finks",
@@ -19659,7 +19647,7 @@
 },
 {
 "name": "Linvala, Keeper of Silence",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19782,7 +19770,7 @@
 },
 {
 "name": "Read the Bones",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -19866,12 +19854,12 @@
 },
 {
 "name": "Seal of Cleansing",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Season of the Burrow",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "draw"
@@ -19879,7 +19867,7 @@
 },
 {
 "name": "Secret Arcade // Dusty Parlor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19926,10 +19914,8 @@
 },
 {
 "name": "Springleaf Parade",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Starscape Cleric",
@@ -19988,9 +19974,8 @@
 },
 {
 "name": "The Cabbage Merchant",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "ramp"
 ]
 },
@@ -20004,7 +19989,7 @@
 },
 {
 "name": "The Destined Black Mage",
-"source": "text",
+"source": "script",
 "tags": [
 "damage",
 "targets_yours"
@@ -20039,9 +20024,8 @@
 },
 {
 "name": "Transpose",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -20105,10 +20089,8 @@
 },
 {
 "name": "Wildfire Awakener",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Wizard's Staff",
@@ -20131,9 +20113,8 @@
 },
 {
 "name": "Y'shtola Rhul",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "targets_yours"
 ]
 },
@@ -24281,6 +24262,45 @@
 },
 {
 "name": "Phyrexian Hydra",
+"source": "script",
+"tags": []
+},
+{
+"name": "Wizard",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Incubator",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kobolds of Kher Keep",
+"source": "script",
+"tags": []
+},
+{
+"name": "Halfling",
+"source": "script",
+"tags": []
+},
+{
+"name": "Elemental",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Thrull",
+"source": "script",
+"tags": []
+},
+{
+"name": "Pilot",
 "source": "script",
 "tags": []
 }
