@@ -4142,6 +4142,9 @@ pub enum Scale {
     LpNCardsInChosenPlayersGraveyard,
     /// Lane N: Crabs, Oozes, and/or Horrors you control, this one included (Uchuulon).
     LpNCrabsOozesHorrorsYouControl,
+    /// Lane DK: permanents you control that are Spirits and/or enchantments, this one included
+    /// (Katilda, Dawnhart Martyr and Katilda's Rising Dawn; `Game::lpdk_spirits_or_enchantments`).
+    LpDkSpiritsOrEnchantmentsYouControl,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5320,6 +5323,9 @@ pub enum When {
     /// for each attacker an opponent declares (two players: every attack is at you or yours); the
     /// attacker is the item's `extra` (`Game::lpn_creature_attacks`).
     LpNCreatureAttacksYou,
+    /// Lane DK: "Whenever you foretell a card" (Dream Devourer; CR 702.143a), fired for the player
+    /// who foretold it, printed foretell or granted (`Game::lpdk_foretold`, game/lp_dk.rs).
+    LpDkYouForetell,
 }
 
 #[derive(Clone, Debug, PartialEq)]

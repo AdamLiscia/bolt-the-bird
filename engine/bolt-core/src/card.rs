@@ -1325,6 +1325,9 @@ pub struct CardDef {
     pub lp_r: LpRExt,
     /// Lane P's pieces (Phenax mill, NL 65), grouped so adding one touches only [`LpPExt`].
     pub lp_p: LpPExt,
+    /// Lane DK's pieces (disturb, granted foretell), grouped so adding one touches only
+    /// [`LpDkExt`].
+    pub lp_dk: LpDkExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2197,6 +2200,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_dk: LpDkExt::default(),
         }
     }
 
@@ -2532,6 +2536,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_dk: LpDkExt::default(),
         }
     }
 
@@ -2867,6 +2872,7 @@ impl CardDef {
             lp_b: LpBExt::default(),
             lp_r: LpRExt::default(),
             lp_p: LpPExt::default(),
+            lp_dk: LpDkExt::default(),
         }
     }
 }
@@ -3152,4 +3158,21 @@ pub struct LpPExt {
     /// anywhere, you may have Lazav become a copy of that card, except ...": read from the card
     /// itself (`Object::printed_def` while it's a copy), so the copy keeps the ability.
     pub lazav: bool,
+}
+
+/// A card's lane DK pieces (see [`CardDef::lp_dk`]), read in game/lp_dk.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpDkExt {
+    /// Disturb (CR 702.146a): "You may cast this card transformed from your graveyard by paying
+    /// [cost] rather than its mana cost." On the front face; the back face is the spell.
+    pub disturb: Option<ManaCost>,
+    /// "If this would be put into a graveyard from anywhere, exile it instead." (a disturb card's
+    /// back face, Katilda's Rising Dawn), in `Game::move_to`.
+    pub exile_instead_of_graveyard: bool,
+    /// An Aura's "Enchanted creature has ... protection from [subtype]" (Katilda's Rising Dawn:
+    /// Vampire), in `Game::protected_from_but`.
+    pub grants_protection_from_subtype: Option<&'static str>,
+    /// "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to
+    /// its mana cost reduced by {2}." (Dream Devourer, CR 702.143).
+    pub grants_foretell: bool,
 }

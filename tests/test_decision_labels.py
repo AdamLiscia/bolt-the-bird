@@ -341,6 +341,9 @@ def test_karadors_graveyard_cast_is_named():
     assert yawgmoth == "Cast Llanowar Elves from your graveyard (Yawgmoth's Will)"
     dissident = sv._label("CastFromGraveyardAs", ["Llanowar Elves"], (7,), 0, (0, 7, -1))
     assert dissident == "Cast Llanowar Elves from exile (Dawnhand Dissident, removing three counters)"
+    katilda = "Katilda, Dawnhart Martyr // Katilda's Rising Dawn"  # disturb (lane DK)
+    disturb = sv._label("CastFromGraveyardAs", [katilda], (8,), 0, (0, 8, -1))
+    assert disturb == "Cast Katilda's Rising Dawn from your graveyard with disturb"
 
 
 def test_currency_converter_returns_an_exiled_card():

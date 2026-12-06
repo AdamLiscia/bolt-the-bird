@@ -13,6 +13,7 @@ pub mod rng;
 pub mod rollout;
 
 pub use card::LpBExt;
+pub use card::LpDkExt;
 pub use card::LpPExt;
 pub use card::LpRExt;
 pub use card::ProtectionSpares;

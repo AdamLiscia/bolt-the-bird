@@ -68,6 +68,8 @@ pub mod lp_b;
 pub mod lp_r;
 // Lane N (Phenax mill, NL 65): mill triggers, half-library mills, Tree of Perdition: game/lp_n.rs.
 pub mod lp_n;
+// Lane DK (engine-wide): disturb (Katilda) and granted foretell (Dream Devourer): game/lp_dk.rs.
+pub mod lp_dk;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -2165,6 +2167,9 @@ pub enum FaceDownSlot {
     Foretell,
     /// Manifested, or exiled face down: any card.
     Any,
+    /// Foretold while a Dream Devourer has been seen: a card with foretell, or any nonland card
+    /// (CR 702.143a; game/lp_dk.rs).
+    ForetellOrNonland,
 }
 
 impl FaceDownSlot {
@@ -2173,6 +2178,7 @@ impl FaceDownSlot {
             FaceDownSlot::Morph => d.morph.is_some(),
             FaceDownSlot::Foretell => d.mana_ext.foretell.is_some(),
             FaceDownSlot::Any => true,
+            FaceDownSlot::ForetellOrNonland => d.mana_ext.foretell.is_some() || !d.types.land,
         }
     }
 }
@@ -2929,6 +2935,8 @@ pub struct Game {
     /// Lane N (Phenax mill): cards milled since triggers were last put on the stack, Tree of
     /// Perdition's toughness: game/lp_n.rs.
     pub lpn: lp_n::LpNState,
+    /// Lane DK (disturb, granted foretell): which of its flags have been seen: game/lp_dk.rs.
+    pub lpdk: lp_dk::LpDkState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -2943,6 +2951,10 @@ pub const YAWGMOTH_CAST: u8 = 6;
 /// Dissident's permission (`ManaExt::cast_exiled_creatures_removing_counters`): from exile, not the
 /// graveyard.
 pub const DISSIDENT_CAST: u8 = 7;
+
+/// `Action::CastFromGraveyardAs`'s second number for a card cast transformed from its owner's
+/// graveyard for its disturb cost (CR 702.146a; game/lp_dk.rs).
+pub const DISTURB_CAST: u8 = 8;
 
 pub fn opponent(p: PlayerId) -> PlayerId {
     1 - p
@@ -3347,6 +3359,7 @@ impl Game {
             lpg: lp_g::LpGState::default(),
             lpp: lp_p::LpPState::default(),
             lpn: lp_n::LpNState::default(),
+            lpdk: lp_dk::LpDkState::default(),
         }
     }
 
@@ -3544,6 +3557,9 @@ impl Game {
         }
         if zone == Zone::Battlefield && self.defs[def].lp_b.your_permanents_are_enchantments {
             self.lpb.arcade_seen = true; // Secret Arcade (lane B)
+        }
+        if zone == Zone::Battlefield {
+            self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
         }
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
@@ -4738,6 +4754,10 @@ impl Game {
                                 | Scale::LpNCardsInChosenPlayersGraveyard
                                 | Scale::LpNCrabsOozesHorrorsYouControl),
                             ) => Some(self.lpn_scale(sc, src)),
+                            // Katilda (lane DK, game/lp_dk.rs)
+                            Some(Scale::LpDkSpiritsOrEnchantmentsYouControl) => {
+                                Some(self.lpdk_spirits_or_enchantments(src))
+                            }
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -4852,6 +4872,9 @@ impl Game {
         }
         if self.attached_type_protected(id, source) {
             return true; // Unquestioned Authority: protection from creatures
+        }
+        if self.lpdk_aura_subtype_protected(id, source) {
+            return true; // Katilda's Rising Dawn: protection from Vampires (game/lp_dk.rs)
         }
         if self.colors_of(source).iter().all(|c| !c) && self.colorless_protected(id) {
             return true; // Giver of Runes: protection from colorless (CR 105.2c)
@@ -7139,7 +7162,7 @@ impl Game {
                     }
                     FaceDownSlot::Any
                 }
-                Zone::Exile if o.owner != viewer && foretold(id) => FaceDownSlot::Foretell,
+                Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 _ => continue,
             };
             out.push((id, slot));
@@ -7242,6 +7265,9 @@ impl Game {
         if to == Zone::Battlefield && self.def_of(id).lp_b.your_permanents_are_enchantments {
             self.lpb.arcade_seen = true; // Secret Arcade (lane B): types_of looks from now on
         }
+        if to == Zone::Battlefield {
+            self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
+        }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
             if self.obj(id).zone == Zone::Exile {
                 return;
@@ -7295,6 +7321,11 @@ impl Game {
         // Yawgmoth's Will: "If a card would be put into your graveyard from anywhere this turn,
         // exile that card instead."
         if to == Zone::Graveyard && !self.is_token(id) && self.yawgmoth_now(owner) {
+            to = Zone::Exile;
+        }
+        // A disturb card's back face (Katilda's Rising Dawn): "If [this] would be put into a
+        // graveyard from anywhere, exile it instead." (CR 614.1a; game/lp_dk.rs)
+        if to == Zone::Graveyard && self.lpdk_exiled_instead(id) {
             to = Zone::Exile;
         }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
@@ -9209,7 +9240,17 @@ impl Game {
         if k == usize::from(fight_now) && self.soulbond_granted_of(id).is_some() {
             return soulbond_flicker_ability();
         }
+        // Dream Devourer's granted foretell, after those (game/lp_dk.rs).
+        let soulbond_now = self.soulbond_granted_of(id).is_some();
+        if k == usize::from(fight_now) + usize::from(soulbond_now) {
+            if let Some(a) = self.lpdk_granted_foretell_of(id) {
+                return a;
+            }
+        }
         // Its source changed since it was activated: the granted ability it was.
+        if let Some(a) = self.lpdk_granted_foretell_was(id, n) {
+            return a;
+        }
         if self.granted_fight.iter().any(|e| e.0 == id) {
             granted_fight_ability()
         } else {
@@ -10293,6 +10334,10 @@ impl Game {
                 }
             }
         }
+        // Disturb (CR 702.146a): cast transformed from your graveyard (game/lp_dk.rs).
+        if !cant_cast {
+            self.lpdk_disturb_actions(p, sorcery_timing, &mut v);
+        }
         // Cast from the graveyard by removing counters from your creatures.
         let available: i32 = self.creatures(p).map(|c| self.removable_counters(c)).sum();
         for &c in &self.players[p].graveyard {
@@ -11089,6 +11134,10 @@ impl Game {
             left.with_x(mode.x) // a split card's left half
         } else if let (Some(f), true) = (def.mana_ext.foretell, self.foretold_cast(c)) {
             f.with_x(mode.x) // foretold: its foretell cost
+        } else if let Some(f) = self.lpdk_disturb_cost(c) {
+            f.with_x(mode.x) // cast with disturb (CR 702.146a; game/lp_dk.rs)
+        } else if let Some(f) = self.lpdk_granted_foretell_cost(c, mode.x) {
+            f // foretold with Dream Devourer's granted foretell (game/lp_dk.rs)
         } else {
             def.cost.with_x(mode.x)
         };
@@ -12963,6 +13012,7 @@ impl Game {
                 .chain(self.borrowed_activated(id))
                 .chain(self.granted_fight_of(id))
                 .chain(self.soulbond_granted_of(id))
+                .chain(self.lpdk_granted_foretell_of(id)) // Dream Devourer (game/lp_dk.rs)
                 .enumerate()
                 .filter(|_| !self.obj(id).face_down)
             {
@@ -13931,6 +13981,7 @@ impl Game {
             let zcc = self.obj(id).zcc;
             self.foretold.retain(|e| e.0 != id);
             self.foretold.push((id, zcc));
+            self.lpdk_foretold(p); // "Whenever you foretell a card" (game/lp_dk.rs)
         }
     }
 
@@ -15469,6 +15520,9 @@ impl Game {
                 let need = self.dissident_cast_counters(p, c);
                 self.ask_remove_counters_for_cast(p, c, Vec::new(), need);
             }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISTURB_CAST)) => {
+                self.lpdk_cast_disturbed(p, c); // disturb (CR 702.146a; game/lp_dk.rs)
+            }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
                     self.karador_turn[p] = self.turn;
@@ -16426,6 +16480,9 @@ impl Game {
         }
         o.def = of;
         self.resync_static_source(id); // the copied statics (CR 707.2)
+        if self.obj(id).zone == Zone::Battlefield {
+            self.lpdk_note_entering(of); // a copy of Dream Devourer (lane DK)
+        }
     }
 
     /// `id` changed face in place (transformed, turned face up, became or stopped being a copy):
