@@ -3898,5 +3898,9 @@
  "Vow of Duty": "https://api.scryfall.com/cards/named?exact=Vow+of+Duty&format=image&version=normal",
  "Vow of Lightning": "https://api.scryfall.com/cards/named?exact=Vow+of+Lightning&format=image&version=normal",
  "Wall of Omens": "https://api.scryfall.com/cards/named?exact=Wall+of+Omens&format=image&version=normal",
- "Winds of Rath": "https://api.scryfall.com/cards/named?exact=Winds+of+Rath&format=image&version=normal"
+ "Winds of Rath": "https://api.scryfall.com/cards/named?exact=Winds+of+Rath&format=image&version=normal",
+ "Nuka-Cola Vending Machine": "https://api.scryfall.com/cards/named?exact=Nuka-Cola+Vending+Machine&format=image&version=normal",
+ "The Unbeatable Squirrel Girl": "https://api.scryfall.com/cards/named?exact=The+Unbeatable+Squirrel+Girl&format=image&version=normal",
+ "Thornvault Forager": "https://api.scryfall.com/cards/named?exact=Thornvault+Forager&format=image&version=normal",
+ "Valley Rotcaller": "https://api.scryfall.com/cards/named?exact=Valley+Rotcaller&format=image&version=normal"
 }

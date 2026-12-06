@@ -31391,5 +31391,37 @@
   "types": [
    "Sorcery"
   ]
+ },
+ {
+  "name": "Nuka-Cola Vending Machine",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "The Unbeatable Squirrel Girl",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Thornvault Forager",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Valley Rotcaller",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
  }
 ]
