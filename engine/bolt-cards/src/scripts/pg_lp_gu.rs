@@ -291,6 +291,15 @@ pub fn script(name: &str) -> Option<Script> {
         "Unwinding Clock" => s(&["Untap all artifacts you control during each other player's untap step."], |d, _| {
             d.lp_gu.untaps_artifacts_on_others_untap = true;
         }),
+        // ---- engine-wide (each player's first main phase) ----
+        "Blinkmoth Urn" => s(
+            &["At the beginning of each player's first main phase, if this artifact is untapped, that player adds {C} for each artifact they control."],
+            |d, _| {
+                let mana = lane(LpGuEffect::ActivePlayerAddsColorlessPerArtifact);
+                conditional(d, When::Never, Condition::SourceUntapped, vec![], vec![mana]);
+                d.lp_gu.each_first_main_trigger = Some(d.triggers.len() - 1);
+            },
+        ),
         _ => None,
     }
 }
@@ -334,4 +343,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Chief Engineer",
     "Bronze Guardian",
     "Unwinding Clock",
+    "Blinkmoth Urn",
 ];

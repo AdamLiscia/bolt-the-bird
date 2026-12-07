@@ -6541,4 +6541,7 @@ pub enum LpGuEffect {
     /// "Artifacts you control gain [keywords] until end of turn." (Emergency Regeneration: hexproof
     /// and indestructible): the artifacts you control as it resolves (CR 611.2c).
     GrantYourArtifactsEot(crate::Keywords),
+    /// "That player adds {C} for each artifact they control." (Blinkmoth Urn): the active player,
+    /// whose first main phase it is, counted as it resolves.
+    ActivePlayerAddsColorlessPerArtifact,
 }

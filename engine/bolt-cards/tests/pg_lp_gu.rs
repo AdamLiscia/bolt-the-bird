@@ -1114,3 +1114,39 @@ fn unwinding_clock_doesnt_untap_the_opponents_artifacts_on_your_turn() {
     advance(&mut g, |g| g.turn == 5 && g.step == Step::Upkeep);
     assert!(g.objects[theirs.0 as usize].tapped, "not yours");
 }
+
+// ---- engine-wide: each player's first main phase (Blinkmoth Urn) ----
+
+#[test]
+fn blinkmoth_urn_gives_each_player_colorless_per_artifact_in_their_first_main_phase() {
+    let mut g = table();
+    put(&mut g, 0, "Blinkmoth Urn");
+    put(&mut g, 0, "Sol Ring");
+    put(&mut g, 1, "Mind Stone");
+    // Player 1's turn: they add {C} for their one artifact.
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
+    assert!(
+        !g.items.is_empty() || !g.players[1].pool.is_empty(),
+        "the trigger"
+    );
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[1].pool.len(), 1, "{{C}} for Mind Stone");
+    assert!(g.players[1].pool.iter().all(|m| m.colorless));
+    assert!(g.players[0].pool.is_empty());
+    // Player 0's turn: two artifacts (the Urn and Sol Ring).
+    advance(&mut g, |g| g.turn == 5 && g.step == Step::Main1);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.players[0].pool.len(), 2);
+}
+
+#[test]
+fn blinkmoth_urn_tapped_does_nothing() {
+    let mut g = table();
+    let urn = put(&mut g, 0, "Blinkmoth Urn");
+    put(&mut g, 1, "Mind Stone");
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Upkeep);
+    g.objects[urn.0 as usize].tapped = true;
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
+    resolve_all(&mut g, &[]);
+    assert!(g.players[1].pool.is_empty());
+}

@@ -36849,6 +36849,7 @@ impl Game {
                 }
                 self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
+                self.lpgu_first_main(); // Blinkmoth Urn (game/lp_gu.rs)
                 match self.paradigm_offer(a, Vec::new()) {
                     Some(d) => self.ask(a, d),
                     None => self.give_priority(a),

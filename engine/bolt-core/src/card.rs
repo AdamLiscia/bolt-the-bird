@@ -3516,4 +3516,8 @@ pub struct LpGuExt {
     /// "Untap all artifacts you control during each other player's untap step." (Unwinding
     /// Clock), applied by `Game::lpgu_untap_artifacts_on_others_untap`.
     pub untaps_artifacts_on_others_untap: bool,
+    /// "At the beginning of each player's first main phase, if this artifact is untapped, ..."
+    /// (Blinkmoth Urn): its trigger number (written with `When::Never`), put on the stack by
+    /// `Game::lpgu_first_main` as any player's precombat main phase begins.
+    pub each_first_main_trigger: Option<usize>,
 }

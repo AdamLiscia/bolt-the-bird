@@ -105,6 +105,16 @@ impl Game {
                     });
                 }
             }
+            LpGuEffect::ActivePlayerAddsColorlessPerArtifact => {
+                let q = self.active;
+                let n = self.permanents(q).filter(|&x| self.types_of(x).artifact).count();
+                for _ in 0..n {
+                    self.players[q].pool.push(ManaSource {
+                        colorless: true,
+                        ..ManaSource::default()
+                    });
+                }
+            }
             LpGuEffect::RevealArtifactsAddTwoColorlessEach => {
                 if !self.lpgu_reveal_options(p, &[]).is_empty() {
                     let source = item.source;
@@ -319,6 +329,26 @@ impl Game {
                 self.obj_mut(id).tapped = false;
                 self.became_untapped(id);
             }
+        }
+    }
+
+    /// As the active player's precombat main phase begins (CR 505.1, 603.2): each Blinkmoth Urn's
+    /// trigger, whoever controls it, if the Urn is untapped (an intervening "if", CR 603.4: its
+    /// `Condition::SourceUntapped` is checked again as it resolves).
+    pub(super) fn lpgu_first_main(&mut self) {
+        let urns: Vec<(ObjId, usize)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.lost_abilities(x) && !self.obj(x).tapped)
+            .filter_map(|x| self.def_of(x).lp_gu.each_first_main_trigger.map(|n| (x, n)))
+            .collect();
+        for (x, n) in urns {
+            let p = self.obj(x).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(x, p)
+            });
         }
     }
 
