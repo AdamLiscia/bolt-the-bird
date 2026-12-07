@@ -146,6 +146,9 @@ impl Game {
     ) -> Vec<ObjId> {
         match cost {
             ObjectsCost::Activate(n) => {
+                if let Some(v) = self.lphz_cost_objects(p, source, n, chosen) {
+                    return v; // Thornvault Forager's forage (game/lp_hz.rs)
+                }
                 if self.activated_of(source, n).discard_cards == 0 {
                     return Vec::new();
                 }

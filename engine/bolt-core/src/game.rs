@@ -108,6 +108,9 @@ pub mod lp_dk;
 // Lane JN (Jinnie Fay, New Blood): Jinnie Fay's token replacement, tapping a Vampire as an
 // additional cost: game/lp_jn.rs.
 pub mod lp_jn;
+// Lane HZ (Adam's Hazel, NL 3546): Valley Rotcaller's drain, Thornvault Forager's forage named by
+// the player: game/lp_hz.rs.
+pub mod lp_hz;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -13903,6 +13906,9 @@ impl Game {
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
+                } else if self.lphz_forage_named(id, a) {
+                    // Thornvault Forager: the Food or the graveyard cards named (game/lp_hz.rs).
+                    v.extend(self.lphz_forage_actions(p, id, n));
                 } else {
                     v.push(Action::Activate(id, n));
                 }
@@ -14212,7 +14218,9 @@ impl Game {
         if life > 0 {
             self.pay_life(p, life);
         }
-        if a.forage {
+        if self.lphz_forage_named(id, &a) {
+            self.lphz_pay_forage(p, victim); // Thornvault Forager: the player's named Food or cards
+        } else if a.forage {
             self.forage(p, id); // Camellia: "{2}, Forage:"
         }
         if a.life_per_commander_color {
@@ -16463,7 +16471,18 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
-                if a.discard_cards > 1 {
+                if self.lphz_forage_needs_more(id, n, victim) {
+                    // Thornvault Forager: the other two graveyard cards to exile (game/lp_hz.rs).
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need: 3,
+                        },
+                    );
+                } else if a.discard_cards > 1 {
                     // Nezahal: "Discard three cards", the rest picked one at a time.
                     let need = a.discard_cards;
                     self.ask(
@@ -33013,6 +33032,7 @@ impl Game {
             Effect::LaneLpV(e) => self.lpv_effect(item, legal, e),
             Effect::LaneLpCl(e) => self.lpcl_effect(item, legal, e),
             Effect::LaneLpNs(e) => self.lpns_effect(item, legal, e),
+            Effect::LaneLpHz(e) => self.lphz_effect(item, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),

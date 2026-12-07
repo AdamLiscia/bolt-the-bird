@@ -3896,6 +3896,8 @@ pub enum Effect {
     LaneLpCl(LpClEffect),
     /// Lane NS's effects (Feather, miracle): game/lp_ns.rs.
     LaneLpNs(LpNsEffect),
+    /// Lane HZ's effects (Adam's Hazel, NL 3546): game/lp_hz.rs.
+    LaneLpHz(LpHzEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -6478,4 +6480,13 @@ pub enum LpNsEffect {
     /// if the revealed card (the source) is still in hand: a one-spell cast window offering only
     /// the miracle cast (`LpNsState::miracle_casts`); passing declines.
     MiracleCastWindow,
+}
+
+/// Lane HZ's effects ([`Effect::LaneLpHz`]), resolved in game/lp_hz.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpHzEffect {
+    /// "Each opponent loses X life and you gain X life, where X is the number of other [subtypes]
+    /// you control." (Valley Rotcaller: Squirrels, Bats, Lizards, and Rats). Counted as it
+    /// resolves (CR 608.2h); a permanent with two of the subtypes counts once.
+    OpponentsLoseYouGainPerOtherYourSubtypes(&'static [&'static str]),
 }

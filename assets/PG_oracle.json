@@ -60418,5 +60418,96 @@
 "loyalty": null,
 "produced_mana": null,
 "collector_number": "185"
+},
+{
+"name": "Nuka-Cola Vending Machine",
+"mana_cost": "{3}",
+"cmc": 3.0,
+"type_line": "Artifact",
+"oracle_text": "{1}, {T}: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever you sacrifice a Food, create a tapped Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+"power": null,
+"toughness": null,
+"keywords": [
+"Treasure",
+"Food"
+],
+"colors": [],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "2462"
+},
+{
+"name": "The Unbeatable Squirrel Girl",
+"mana_cost": "{1}{G}{G}{G}",
+"cmc": 4.0,
+"type_line": "Legendary Creature \u2014 Squirrel Human Hero",
+"oracle_text": "Do You Like Squirrels? \u2014 Whenever The Unbeatable Squirrel Girl enters or attacks, create a 1/1 green Squirrel creature token.\nI LOVE Squirrels! \u2014 {1}{G}{G}{G}: Create X 1/1 green Squirrel creature tokens, where X is the number of Squirrels you control.",
+"power": "4",
+"toughness": "4",
+"keywords": [
+"I LOVE Squirrels!"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "193"
+},
+{
+"name": "Thornvault Forager",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Squirrel Ranger",
+"oracle_text": "{T}: Add {G}.\n{T}, Forage: Add two mana in any combination of colors. (To forage, exile three cards from your graveyard or sacrifice a Food.)\n{3}{G}, {T}: Search your library for a Squirrel card, reveal it, put it into your hand, then shuffle.",
+"power": "2",
+"toughness": "2",
+"keywords": [
+"Forage"
+],
+"colors": [
+"G"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"collector_number": "197"
+},
+{
+"name": "Valley Rotcaller",
+"mana_cost": "{1}{B}",
+"cmc": 2.0,
+"type_line": "Creature \u2014 Squirrel Warlock",
+"oracle_text": "Menace\nWhenever this creature attacks, each opponent loses X life and you gain X life, where X is the number of other Squirrels, Bats, Lizards, and Rats you control.",
+"power": "1",
+"toughness": "3",
+"keywords": [
+"Menace"
+],
+"colors": [
+"B"
+],
+"rarity": "rare",
+"layout": "normal",
+"loyalty": null,
+"produced_mana": null,
+"collector_number": "119"
 }
 ]
