@@ -568,6 +568,95 @@ handoff file has them, so Nerd Leagues can offer "play a precon" without buildin
 call: the caller decides who may see it (Nerd Leagues shows Bolt's hand only when the streamer opts in).
 Without `spectate`, a seat that isn't a human seat is still 422.
 
+### Multiplayer Commander tables, 3-6 seats (additive, 2026-12-07)
+
+Status: **built in the service, waiting on the engine.** The service side is tested against a stand-in
+game; a real table needs the engine's multiplayer bindings (`Game.commander_seats`). Until the installed
+engine has them, a 3+ seat request is 422 `"this engine has no multiplayer yet ..."`, and
+`GET /v1/health` lists the feature `"seats"` only once it does. **Everything here is additive: a request
+without `seats` (or with `seats: 2`) is a 1v1 and gets exactly the responses it got before**
+(`tests/test_service_1v1_golden.py` checks every byte of three seeded 1v1 games).
+
+Request: `POST /v1/game` with `"format": "commander"`, `seats` and `decks`, one per seat:
+
+```json
+{"set": "CMD", "format": "commander", "seats": 4, "human_seats": [0], "seed": 7,
+ "decks": [{"commander": "Xenagos, God of Revels", "deck": [{"name": "Forest", "qty": 30}, ...], "name": "Adam's Gruul"},
+           {"commander": ["Thrasios, Triton Hero", "Tymna the Weaver"], "deck": [...]},
+           {"commander": "...", "deck": [...]}, {"commander": "...", "deck": [...]}],
+ "pilots": [null, "rules", "rules", "rules"]}
+```
+
+| Field | Meaning |
+|---|---|
+| `seats` | 2-6 (default 2). 3 or more must be `format: "commander"`. Seat order is turn order |
+| `decks` | one per seat: `deck` (the cards besides the commanders), `commander` (a name, or two for partners), `name` (optional, archive only). Validated per seat exactly as `deck_a`/`deck_b`, with the same 422 bodies naming the `seat`. With `seats: 2` it's the same as `deck_a`/`deck_b` + `commander_a`/`commander_b` |
+| `human_seats` | any one or more different seats `0..seats-1` (default `[human_seat]`). For 3+ seats this replaces the 1v1 "[0], [1] or [0, 1]" rule; a 1v1 keeps that rule |
+| `pilots` | optional, one per seat: `null` (or `"human"`) for a person, else who plays the seat. Default `"rules"` (the rules player) for every non-human seat. `"bolt"` (Bolt's network, seeing all opponents as one) is reserved: refused with 422 `{"error": "pilots: seat N: 'bolt' isn't available for 3+ seats yet", "available": ["rules"]}` until it's wired. `pilot` is ignored for 3+ seats |
+| `first` | the seat that starts, `0..seats-1`; otherwise `seed % seats` |
+| `starting_life`, `auto_command_zone`, `manual_mana_seats`, `strict`, `frames` | as for 1v1; `auto_command_zone` has one boolean per seat (left out: all `false`) |
+
+`deck_a`/`deck_b` are now optional in the body (they were required): a 1v1 without them and without
+`decks` is 422 `"deck_a and deck_b are required (or decks, one per seat)"`. `seats` outside 2-6 is 422.
+
+Response: as for 1v1, plus `"seats": N` and `"pilots"` (per seat, `"human"` for a person):
+`{"game_id", "human_seats", "seats": 4, "pilots": ["human", "rules", "rules", "rules"], "state": {...}}`.
+
+**Bots.** Every non-human seat plays whenever it's that seat's turn to act, in the same request that
+made it their turn (as the 1v1 bot does), until a person must decide. A bot works out its move on a copy
+of the game with the game's lock released, so `GET /v1/game/{id}`, `/version`, `/wait` and every other
+table answer while it thinks.
+
+**State additions (3+ seats only; a 1v1 view has none of them):**
+
+| Field | Meaning |
+|---|---|
+| `seats` | the number of seats |
+| `mp_note` | always `"Multiplayer preview: about 160 cards still play as in a 2-player game."`: show it on the table |
+| `view.players` | N entries, by seat. Each seat sees only its own `hand`; the others are `null` with `hand_size` as usual. Spectating (`?seat=N&spectate=true`) takes any seat `0..N-1` |
+| `view.players[n].left` | `true` once that player has left the game (lost, or conceded) |
+| `view.players[n].placement` | `null` while still in; the place once out (with 4 seats the first out is 4th; the winner is 1st) |
+| `view.players[n].corrupted` | true while **any** opponent has three or more poison counters |
+| `active`, `to_act`, `pending.player` | seats, as in 1v1 (turn owner, priority holder / decider) |
+| `result.placements` | once the game is over: the place per seat (`null` for anyone still in when the service ended it) |
+| `result.winner` | the winning seat, or `null` (draw, concede, eliminated, timeout) |
+
+`result.outcome` is `"win"` or `"draw"` (the engine ended it), or one the service sets:
+
+- `"concede"`: `{"winner": null, "outcome": "concede", "conceded": N, "placements": [...]}`: the last person
+  still in conceded. The bots don't play on; the conceder is placed last of those still in.
+- `"eliminated"`: every person at the table is out; the bots don't play on.
+- `"timeout"`: the game ran past its turn or move budget (below).
+
+**Conceding** (`POST /v1/game/{id}/concede {"seat": N}`) with 3+ seats: that player leaves the game (their
+cards leave with them), not "the other seat wins". If no other person is still in, the game ends as
+`"concede"` above. If another person is, the engine removes the seat (`Game.concede`), the log gets the
+usual `Conceded` entry, and play goes on (bots move until a person decides). An engine without
+`Game.concede` answers that case with 409 and the current state.
+
+**A new decision: `ChooseOpponent`** (`pending.kind`, and `pending.choice`). Asked only when there's more than
+one answer, so a 1v1 never sees it. `pending.purpose` says what it's for: `"AttackTarget"` (once per
+combat, the attacking player picks the ONE player to attack before declaring attackers; only that player
+blocks) or the card's choice ("target opponent", "choose an opponent"), with `pending.source` the card
+asking. The moves are `kind: "ChoosePlayer"` with `player` (the seat). Labels:
+
+| Purpose | Label |
+|---|---|
+| `AttackTarget` | `"Attack player 3"` (seat + 1) |
+| anything else, with a source | `"<card>: choose player 3"` (`"<card>: choose yourself"` for your own seat) |
+| anything else | `"Choose player 3"` |
+
+The page should show the player's name for `player` rather than the number. With 3+ seats, a
+`TargetPlayer` move at another player is labelled `"Target player N"` (seat + 1) instead of
+`"Target opponent"`, and "change the target" moves name the player the same way; `player` is the seat as
+before.
+
+**Budgets.** A table's idle archive time and its turn and move limits scale with the seats:
+`max(1v1's, 1v1's × seats / 2)` (6 h idle, 200 turns, 20,000 moves for 1v1; 12 h, 400 and 40,000 for 4 seats).
+
+**Archive** (`GET /v1/game/{id}/archive`, `/v1/archive`): a 3+ seat record adds `seats`, `pilots` and
+`placements`; `decks`, `life` and `poison` have one entry per seat.
+
 ## Versioning
 
 Breaking changes get `/v2`; additive fields can appear in v1 at any time, so ignore fields you don't
