@@ -300,6 +300,11 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_gu.each_first_main_trigger = Some(d.triggers.len() - 1);
             },
         ),
+        // ---- engine-wide (casting restriction) ----
+        "Ethersworn Canonist" => s(
+            &["Each player who has cast a nonartifact spell this turn can't cast additional nonartifact spells."],
+            |d, _| d.lp_gu.nonartifact_spell_limit = true,
+        ),
         _ => None,
     }
 }
@@ -344,4 +349,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Bronze Guardian",
     "Unwinding Clock",
     "Blinkmoth Urn",
+    "Ethersworn Canonist",
 ];

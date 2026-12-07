@@ -1150,3 +1150,44 @@ fn blinkmoth_urn_tapped_does_nothing() {
     resolve_all(&mut g, &[]);
     assert!(g.players[1].pool.is_empty());
 }
+
+// ---- engine-wide: casting restriction (Ethersworn Canonist) ----
+
+#[test]
+fn ethersworn_canonist_allows_one_nonartifact_spell_per_player_per_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Ethersworn Canonist");
+    let a = hand(&mut g, 0, "Grizzly Bears");
+    let b = hand(&mut g, 0, "Typhoid Rats");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    assert!(castable(&g, a) && castable(&g, b));
+    play(&mut g, a, &[]);
+    assert!(!castable(&g, b), "a second nonartifact spell");
+    assert!(castable(&g, ring), "artifact spells are fine");
+    play(&mut g, ring, &[]);
+    assert!(!castable(&g, b));
+    // Next turn (player 1's) and then player 0's again: allowed once more.
+    advance(&mut g, |g| g.turn == 5 && g.step == Step::Main1);
+    assert!(castable(&g, b));
+}
+
+#[test]
+fn ethersworn_canonist_counts_spells_cast_before_it_arrived() {
+    let mut g = table();
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let rats = hand(&mut g, 0, "Typhoid Rats");
+    play(&mut g, bears, &[]);
+    assert!(castable(&g, rats));
+    let canonist = hand(&mut g, 0, "Ethersworn Canonist"); // an artifact spell
+    play(&mut g, canonist, &[]);
+    assert!(!castable(&g, rats), "Grizzly Bears was cast this turn");
+}
+
+#[test]
+fn without_canonist_nonartifact_spells_are_unlimited() {
+    let mut g = table();
+    let a = hand(&mut g, 0, "Grizzly Bears");
+    let b = hand(&mut g, 0, "Typhoid Rats");
+    play(&mut g, a, &[]);
+    assert!(castable(&g, b));
+}

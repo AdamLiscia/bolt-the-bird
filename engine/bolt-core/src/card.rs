@@ -3520,4 +3520,8 @@ pub struct LpGuExt {
     /// (Blinkmoth Urn): its trigger number (written with `When::Never`), put on the stack by
     /// `Game::lpgu_first_main` as any player's precombat main phase begins.
     pub each_first_main_trigger: Option<usize>,
+    /// "Each player who has cast a nonartifact spell this turn can't cast additional nonartifact
+    /// spells." (Ethersworn Canonist), checked in `Game::cast_modes` through
+    /// `Game::lpgu_nonartifact_locked`.
+    pub nonartifact_spell_limit: bool,
 }

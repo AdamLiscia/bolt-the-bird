@@ -25,6 +25,15 @@
 use super::*;
 use crate::effect::LpGuEffect;
 
+/// Lane GU's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct LpGuState {
+    /// The turn each player last cast a nonartifact spell (0: never), for Ethersworn Canonist. Kept
+    /// for every spell cast, since "has cast ... this turn" counts spells cast before a Canonist
+    /// arrived too.
+    pub nonartifact_cast_turn: [u32; 2],
+}
+
 impl Game {
     pub(super) fn lpgu_effect(&mut self, item: &StackItem, legal: &[bool], e: LpGuEffect) {
         let p = item.controller;
@@ -350,6 +359,24 @@ impl Game {
                 ..Game::casting(x, p)
             });
         }
+    }
+
+    /// The cast path's hook: `p` cast `card`; a nonartifact spell is remembered for this turn.
+    pub(super) fn lpgu_spell_cast(&mut self, p: PlayerId, card: ObjId) {
+        if !self.types_of(card).artifact {
+            self.lpgu.nonartifact_cast_turn[p] = self.turn;
+        }
+    }
+
+    /// Ethersworn Canonist (CR 101.2: a "can't" wins): with one on the battlefield, anyone's, `p`
+    /// can't cast another nonartifact spell once they've cast one this turn.
+    pub(super) fn lpgu_nonartifact_locked(&self, p: PlayerId) -> bool {
+        self.turn > 0
+            && self.lpgu.nonartifact_cast_turn[p] == self.turn
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_gu.nonartifact_spell_limit && !self.lost_abilities(x))
     }
 
     /// Affinity for artifact creatures: the artifact creatures `p` controls.

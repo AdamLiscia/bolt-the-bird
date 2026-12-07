@@ -3111,6 +3111,9 @@ pub struct Game {
     pub lpjn: lp_jn::LpJnState,
     /// Lane NS: Feather's copies and miracle reveals: game/lp_ns.rs.
     pub lpns: lp_ns::LpNsState,
+    /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
+    /// game/lp_gu.rs.
+    pub lpgu: lp_gu::LpGuState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3546,6 +3549,7 @@ impl Game {
             lpcl: lp_cl::LpClState::default(),
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
+            lpgu: lp_gu::LpGuState::default(),
         }
     }
 
@@ -10927,6 +10931,10 @@ impl Game {
         if !def.types.creature && self.lpc_noncreature_locked(p) {
             return Vec::new();
         }
+        // Ethersworn Canonist (game/lp_gu.rs): a second nonartifact spell this turn.
+        if !def.types.artifact && self.lpgu_nonartifact_locked(p) {
+            return Vec::new();
+        }
         // Lavinia: an opponent's noncreature spells with mana value above their land count.
         if !def.types.creature
             && self
@@ -17769,6 +17777,7 @@ impl Game {
         }
         self.spells_cast[p] += 1;
         self.s13_spell_cast(p, card); // Approach of the Second Sun
+        self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         if self.spells_cast[p] == 1 {
             self.fire(opponent(p), When::OpponentCastsFirstSpell, None); // Mind's Dilation
         }
