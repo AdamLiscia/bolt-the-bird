@@ -164,3 +164,26 @@ def test_the_view_shows_poison_counters_and_corrupted(monkeypatch):
     them = seen["view"]["players"][1]
     assert them["poison"] == g.poison(1) >= 3
     assert seen["view"]["players"][0]["corrupted"], "you're corrupted while they have three or more"
+
+
+def test_back_image_uses_the_direct_link_when_known(monkeypatch):
+    from bolt import service_view as sv
+
+    monkeypatch.setattr(sv, "BACK_IMAGES", {"Front // Back": "https://cards.scryfall.io/normal/back/x.jpg"})
+    assert sv.back_image("Front // Back") == "https://cards.scryfall.io/normal/back/x.jpg"
+    fallback = sv.back_image("Other // Card")
+    assert fallback.startswith("https://api.scryfall.com/cards/named?") and "face=back" in fallback
+
+
+def test_cmd_image_files_are_direct_links_for_every_card_and_back_face():
+    import json
+    from pathlib import Path
+
+    assets = Path(__file__).resolve().parents[1] / "assets"
+    rows = json.loads((assets / "CMD_oracle.json").read_text())
+    images = json.loads((assets / "CMD_card_images.json").read_text())
+    backs = json.loads((assets / "CMD_back_images.json").read_text())
+    assert set(images) == {r["name"] for r in rows}
+    assert set(backs) == {r["name"] for r in rows if r.get("back")}
+    for url in [*images.values(), *backs.values()]:
+        assert url.startswith("https://cards.scryfall.io/normal/"), url
