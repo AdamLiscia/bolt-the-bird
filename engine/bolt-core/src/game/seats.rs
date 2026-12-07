@@ -169,6 +169,41 @@ impl Game {
             return;
         }
         self.leave_game(&[p]);
+        if !self.is_over() {
+            self.after_concede();
+        }
+    }
+
+    /// A conceding player may have been the one to act: the game moves on without them.
+    fn after_concede(&mut self) {
+        let Some(q) = self.pending.player() else {
+            return;
+        };
+        if !self.has_left(q) {
+            return;
+        }
+        match self.pending {
+            Pending::Mulligan(_) | Pending::Bottom(..) => self.after_keep(q),
+            Pending::DeclareAttackers(_) => {
+                self.combat = None;
+                self.give_priority(q); // goes to the next player; the turn ends once all pass
+            }
+            Pending::DeclareBlockers(_) => {
+                let a = self.active;
+                self.give_priority(a);
+            }
+            _ => {
+                self.decision = None;
+                if self.resolving.is_some() {
+                    self.continue_resolving();
+                    if self.pending.player().is_some_and(|x| self.has_left(x)) {
+                        self.give_priority(q);
+                    }
+                } else {
+                    self.give_priority(q);
+                }
+            }
+        }
     }
 
     /// Players who just lost together leave the game (CR 800.4a; games of more than two players
@@ -182,6 +217,7 @@ impl Game {
         let place = (self.live_players() + 1 - who.len()) as u8;
         for &p in &who {
             self.placements[p] = place;
+            self.players[p].lost = true;
         }
         let live: Vec<PlayerId> = self.seats().collect();
         match live.as_slice() {
@@ -194,8 +230,96 @@ impl Game {
                 self.placements[*w] = 1;
                 self.pending = Pending::GameOver;
             }
-            _ => {}
+            _ => self.remove_left_players(&who),
         }
+    }
+
+    /// CR 800.4a, for players who just left a game that goes on: their objects leave the game,
+    /// control effects giving them others' permanents end, their spells and abilities on the stack
+    /// (and waiting to go there) cease to exist, anything of others they still control is exiled.
+    /// Then what pointed at them moves on: the attack target, the monarch and the initiative
+    /// (CR 724.4, 725.4: to the active player, or the next in turn order if that's who left),
+    /// extra turns they would take (CR 800.4?).
+    fn remove_left_players(&mut self, who: &[PlayerId]) {
+        let gone = |q: PlayerId| who.contains(&q);
+        let turn = self.turn;
+        // Control effects end: others' permanents go back to their owners.
+        for x in self.battlefield.clone() {
+            let o = self.obj(x);
+            if gone(o.controller) && !gone(o.owner) {
+                let owner = o.owner;
+                let o = self.obj_mut(x);
+                o.controller = owner;
+                o.since_turn = turn; // CR 302.6
+            }
+        }
+        // Their spells and abilities on the stack, and triggers waiting to go there.
+        let theirs: Vec<StackItem> = self
+            .items
+            .iter()
+            .filter(|i| gone(i.controller))
+            .cloned()
+            .collect();
+        self.items.retain(|i| !gone(i.controller));
+        self.triggered.retain(|t| !gone(t.controller));
+        for i in theirs {
+            if i.kind == StackKind::Spell && self.obj(i.source).zone == Zone::Stack {
+                let to = if gone(self.obj(i.source).owner) {
+                    Zone::Left
+                } else {
+                    Zone::Exile
+                };
+                self.move_to(i.source, to);
+            }
+        }
+        // Everything they own leaves the game.
+        let owned: Vec<ObjId> = (0..self.objects.len())
+            .map(|i| ObjId(i as u32))
+            .filter(|&x| {
+                let o = self.obj(x);
+                gone(o.owner) && !matches!(o.zone, Zone::Left | Zone::Gone)
+            })
+            .collect();
+        for x in owned {
+            self.move_to(x, Zone::Left);
+        }
+        if let Some(c) = self.combat.as_mut() {
+            if gone(self.attack_target) {
+                // Creatures attacking a player who left are removed from combat (CR 506.4?).
+                c.attackers.clear();
+                c.blocks.clear();
+                c.at_planeswalker.clear();
+            }
+        }
+        let heir = if gone(self.active) {
+            self.next_seat(self.active)
+        } else {
+            self.active
+        };
+        if gone(self.attack_target) {
+            self.attack_target = self.next_seat(self.active);
+        }
+        if let Some((q, s)) = self.monarch {
+            if gone(q) {
+                self.monarch = Some((heir, s));
+            }
+        }
+        if let Some((q, s)) = self.initiative {
+            if gone(q) {
+                self.initiative = Some((heir, s));
+            }
+        }
+        self.extra_turns.retain(|&q| !gone(q));
+        if let Some(q) = self.normal_next {
+            if gone(q) {
+                self.normal_next = Some(self.next_seat(q));
+            }
+        }
+        if self.chosen_player.is_some_and(gone) {
+            self.chosen_player = None;
+        }
+        // Their objects' leave-the-battlefield triggers (just fired by the moves above) too.
+        self.triggered.retain(|t| !gone(t.controller));
     }
 }
 
@@ -290,7 +414,10 @@ impl Game {
     /// attacked, ... (`StackItem::about`), else in a two-player game the controller's opponent.
     #[track_caller]
     pub fn that_player(&self, item: &StackItem) -> PlayerId {
-        item.about.unwrap_or_else(|| self.the_opponent(item.controller))
+        match item.about {
+            Some(q) => q,
+            None => self.the_opponent(item.controller),
+        }
     }
 }
 

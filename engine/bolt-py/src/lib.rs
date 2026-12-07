@@ -739,6 +739,11 @@ impl Game {
                 let one = |c: ObjId| -> (i64, i64) { (id(c), seen(c)) };
                 match dec {
                     D::ChooseColor { card } => e.set_item("card", one(*card))?,
+                    // Multiplayer: which player (AttackTarget, Opponent or Player); answered with
+                    // ChoosePlayer(seat).
+                    D::ChooseOpponent { purpose } | D::ChoosePlayer { purpose } => {
+                        e.set_item("purpose", format!("{purpose:?}"))?
+                    }
                     D::ChooseCreatureType { card, options } => {
                         e.set_item("card", one(*card))?;
                         e.set_item("options", options.clone())?;

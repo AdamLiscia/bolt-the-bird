@@ -86,7 +86,7 @@ impl Game {
             }
             LpPEffect::OpponentMillsAmount => {
                 let n = item.amount.max(0) as usize;
-                self.lpp_mill(self.that_player(item), n); // "that player"
+                self.lpp_mill(self.damaged_player(item), n); // "that player": the one it hit
             }
             LpPEffect::IfTappedExileSlotAndUntap(slot) => {
                 if self.obj(src).zone != Zone::Battlefield || !self.obj(src).tapped {

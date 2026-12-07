@@ -941,8 +941,13 @@ impl Game {
     pub(super) fn fire_with_extra(&mut self, p: PlayerId, when: When, card: ObjId) {
         let before = self.triggered.len();
         self.fire(p, when, None);
+        // More than two players: "that player" is the spell's controller.
+        let about = (self.n_players() > 2).then(|| self.obj(card).controller);
         for t in &mut self.triggered[before..] {
             t.extra = Some(card);
+            if about.is_some() {
+                t.about = about;
+            }
         }
     }
 

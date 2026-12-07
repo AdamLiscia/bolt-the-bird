@@ -108,6 +108,7 @@ impl Game {
     /// abilities trigger (the attacker in `extra`).
     pub(super) fn lpn_creature_attacks(&mut self, c: ObjId) {
         let q = self.defending_player(c);
+        let about = (self.n_players() > 2).then(|| self.obj(c).controller); // "that player"
         let watchers: Vec<ObjId> = self.permanents(q).filter(|&x| !self.lost_abilities(x)).collect();
         for x in watchers {
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
@@ -116,6 +117,7 @@ impl Game {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(k),
                         extra: Some(c),
+                        about,
                         ..Game::casting(x, q)
                     });
                 }

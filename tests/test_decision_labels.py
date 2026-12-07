@@ -913,3 +913,13 @@ def test_master_transmuter_lane_gu():
     put = {"kind": "LpGuArtifactFromHand"}  # Master Transmuter
     assert sv._decision_label(put, "Pick", 0, "Myr Battlesphere") == "Put onto the battlefield: Myr Battlesphere"
     assert sv._decision_label(put, "No", 0, None) == "Put nothing onto the battlefield"
+
+
+def test_multiplayer_choose_opponent_names_the_seat():
+    # Combat-lite: the active player picks the one opponent to attack (seats are 0-based).
+    assert label({"kind": "ChooseOpponent", "purpose": "AttackTarget"}, "ChoosePlayer", 2) == "Attack player 3"
+    # An effect's "an opponent of your choice" (a gift, Baleful Mastery), with the source named.
+    dec = {"kind": "ChooseOpponent", "purpose": "Opponent", "source": [7, 1]}
+    assert label(dec, "ChoosePlayer", 1) == "Thriving Heath: choose player 2"
+    assert label({"kind": "ChooseOpponent", "purpose": "Opponent"}, "ChoosePlayer", 0) == "Choose player 1"
+    assert sv._label("ChoosePlayer", [], (3,), 0, (3, -1, -1)) == "Choose player 4"

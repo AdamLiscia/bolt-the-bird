@@ -228,6 +228,8 @@ pub enum Zone {
     Gone,
     /// Commander: where each player's commander starts and returns to (CR 408, 903.6).
     Command,
+    /// Multiplayer: the objects of a player who left the game (CR 800.4a).
+    Left,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2390,6 +2392,8 @@ pub struct Game {
     pub exile: Vec<ObjId>,
     /// Tokens that have ceased to exist.
     pub gone: Vec<ObjId>,
+    /// Multiplayer: objects of players who left the game (`Zone::Left`, CR 800.4a).
+    pub left_game: Vec<ObjId>,
     /// Whether each player attacked with a creature this turn (raid).
     pub attacked_this_turn: Seats<bool>,
     /// Life-gain events and cards drawn by each player this turn.
@@ -3180,11 +3184,6 @@ pub const DISSIDENT_CAST: u8 = 7;
 /// graveyard for its disturb cost (CR 702.146a; game/lp_dk.rs).
 pub const DISTURB_CAST: u8 = 8;
 
-#[cfg_attr(debug_assertions, track_caller)]
-pub fn opponent(p: PlayerId) -> PlayerId {
-    1 - p
-}
-
 impl Game {
     /// Starts a game: shuffles both decks, draws opening hands, and asks `first` about a mulligan.
     /// `decks` hold indices into `defs`.
@@ -3305,6 +3304,7 @@ impl Game {
             chosen_player: None,
             opponent_cursor: None,
             chain_start: 0,
+            left_game: Vec::new(),
             basics_queue: Vec::new(),
             battlefield: Vec::new(),
             stack: Vec::new(),
@@ -5806,17 +5806,19 @@ impl Game {
     }
 
     pub fn power(&self, id: ObjId) -> i32 {
-        self.attack_count_bonus(id)
+        // Summed wide and clamped: runaway counter doubling can pass i32 (it wrapped before).
+        let total = self.attack_count_bonus(id) as i64
             + self
                 .ability_loss(id)
                 .filter(|_| !self.loses_abilities_only(id))
-                .map_or(self.base_pt(id).0, |pt| pt.0)
-            + self.opponents_graveyard_bonus(id)
-            + self.lpv_power_bonus(id) // Nighthawk Scavenger (lane V)
-            + self.obj(id).counters
-            + self.modifiers(id).map(|m| m.power).sum::<i32>()
-            + self.statics_on(id).map(|s| s.power).sum::<i32>()
-            + self.next_turn_pt(id).0
+                .map_or(self.base_pt(id).0, |pt| pt.0) as i64
+            + self.opponents_graveyard_bonus(id) as i64
+            + self.lpv_power_bonus(id) as i64 // Nighthawk Scavenger (lane V)
+            + self.obj(id).counters as i64
+            + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
+            + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
+            + self.next_turn_pt(id).0 as i64;
+        total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
     /// "Until your next turn" P/T changes on `id` (`Game::next_turn_pt`).
@@ -5832,14 +5834,16 @@ impl Game {
     }
 
     pub fn toughness(&self, id: ObjId) -> i32 {
-        self.ability_loss(id)
+        let total = self
+            .ability_loss(id)
             .filter(|_| !self.loses_abilities_only(id))
-            .map_or(self.base_pt(id).1, |pt| pt.1)
-            + self.opponents_graveyard_bonus(id)
-            + self.obj(id).counters
-            + self.modifiers(id).map(|m| m.toughness).sum::<i32>()
-            + self.statics_on(id).map(|s| s.toughness).sum::<i32>()
-            + self.next_turn_pt(id).1
+            .map_or(self.base_pt(id).1, |pt| pt.1) as i64
+            + self.opponents_graveyard_bonus(id) as i64
+            + self.obj(id).counters as i64
+            + self.modifiers(id).map(|m| m.toughness as i64).sum::<i64>()
+            + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
+            + self.next_turn_pt(id).1 as i64;
+        total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
     /// Taps a permanent; if it was untapped, its "whenever this becomes tapped" triggers fire.
@@ -7523,6 +7527,7 @@ impl Game {
             Zone::Exile => &mut self.exile,
             Zone::Gone => &mut self.gone,
             Zone::Command => &mut self.command,
+            Zone::Left => &mut self.left_game,
         }
     }
 
@@ -7539,6 +7544,7 @@ impl Game {
             Zone::Exile => &self.exile,
             Zone::Gone => &self.gone,
             Zone::Command => &self.command,
+            Zone::Left => &self.left_game,
         };
         list.contains(&id)
     }
@@ -19729,6 +19735,9 @@ impl Game {
     }
 
     fn ask(&mut self, p: PlayerId, d: Decision) {
+        if self.has_left(p) {
+            return; // CR 800.4a: a player who left makes no choices; the effect goes on without
+        }
         if self.lpjn_stashes(p, &d) {
             return; // asked once Jinnie Fay's question about held tokens is answered (game/lp_jn.rs)
         }
@@ -36406,6 +36415,8 @@ impl Game {
 
     /// State-based actions run before any player would receive priority (CR 117.5, 704.3).
     fn give_priority(&mut self, p: PlayerId) {
+        // A player who left never gets priority: the next one in turn order does (CR 800.4a).
+        let p = if self.has_left(p) { self.next_seat(p) } else { p };
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }
@@ -36517,6 +36528,12 @@ impl Game {
     // ---------------------------------------------------------------- turn structure
 
     fn end_step(&mut self) {
+        // The active player left (CR 800.4a): with no active player, the rest of the turn is
+        // skipped (approximation of the turn continuing without one) once the stack is empty.
+        if self.has_left(self.active) {
+            self.begin_next_turn();
+            return;
+        }
         let next = match self.step {
             Step::PreGame => Step::Untap,
             Step::Untap => Step::Upkeep,
@@ -36663,6 +36680,9 @@ impl Game {
                 .unwrap_or_else(|| self.next_seat(self.active)),
         };
         let active = self.active;
+        if self.n_players() > 2 {
+            self.attack_target = self.next_seat(active); // combat-lite: until chosen at attacks
+        }
         self.until_your_next_turn.retain(|e| e.3 != active);
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
@@ -36817,6 +36837,16 @@ impl Game {
             }
             Step::DeclareAttackers => {
                 self.combat = Some(Combat::default());
+                // Combat-lite (more than two players): the active player first chooses the one
+                // opponent to attack this combat (CR 506.2, 508.1b: here one defending player).
+                if self.n_players() > 2 && self.attack_candidates(a).next().is_some() {
+                    self.attack_target = self.next_seat(a);
+                    if self.opponents(a).len() > 1 {
+                        let purpose = PlayerPurpose::AttackTarget;
+                        self.ask(a, Decision::ChooseOpponent { purpose });
+                        return;
+                    }
+                }
                 if self.attack_candidates(a).next().is_some() {
                     self.pending = Pending::DeclareAttackers(a);
                 } else {
@@ -38583,7 +38613,7 @@ impl Game {
             dies.sort_unstable();
             dies.dedup();
             // A player who already lost outside this check (a Pact's upkeep) ends the game too.
-            let mut lost = self.players.iter().any(|pl| pl.lost);
+            let mut lost = self.seats().any(|q| self.players[q].lost);
             for p in self.seats() {
                 let pl = &self.players[p];
                 // "You can't lose the game" (Herald of Eternal Dawn).
@@ -38620,6 +38650,16 @@ impl Game {
                     self.events.push(Event::Lost { player: p });
                     lost = true;
                 }
+            }
+            if lost && self.n_players() > 2 {
+                // CR 800.4a: in a game of more than two, the players who lost leave it; the game
+                // goes on while two or more are left.
+                let gone: Vec<PlayerId> = self.seats().filter(|&q| self.players[q].lost).collect();
+                self.leave_game(&gone);
+                if self.is_over() {
+                    return;
+                }
+                continue;
             }
             if lost {
                 self.result = Some(match (self.players[0].lost, self.players[1].lost) {
@@ -38684,6 +38724,7 @@ impl Game {
         mark(&self.stack, Zone::Stack, None)?;
         mark(&self.exile, Zone::Exile, None)?;
         mark(&self.gone, Zone::Gone, None)?;
+        mark(&self.left_game, Zone::Left, None)?;
         if let Some(i) = seen.iter().position(|&n| n != 1) {
             return Err(format!("object {i} is listed in {} zones", seen[i]));
         }

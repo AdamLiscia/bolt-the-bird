@@ -100,7 +100,12 @@ fn play(k: usize, n: usize, decks: &[Deck], seed0: u64, check: bool) -> Report {
             }
             let who = g.pending.player().unwrap();
             if g.has_left(who) {
-                return Err(format!("seat {who} left but has to act: {:?}", g.pending));
+                let what = g.choosing.as_ref().map(|c| g.def_of(c.item.source).name.clone());
+                let dec = g.decision.as_ref().map(|d| format!("{d:?}"));
+                return Err(format!(
+                    "seat {who} left but has to act: {:?} (choosing {what:?}, decision {dec:?}, turn {}, step {:?})",
+                    g.pending, g.turn, g.step
+                ));
             }
             let legal = g.legal_actions();
             if legal.is_empty() {

@@ -22,12 +22,19 @@ pub fn choose(g: &Game, legal: &[Action]) -> Action {
         // Chain of Smog: copy it at the opponent only while they have cards to discard, never at
         // yourself. (Always taking the first choice copied it at yourself forever.)
         Pending::Decide(p) if matches!(g.decision, Some(Decision::ChainCopy { .. })) => {
-            let opp = 1 - p;
-            Some(if g.players[opp].hand.is_empty() {
-                Action::No
-            } else {
-                Action::Mode(opp as u8)
+            // An opponent with cards to discard, the first in turn order.
+            Some(match g.opponents(p).find(|&q| !g.players[q].hand.is_empty()) {
+                Some(q) => Action::Mode(q as u8),
+                None => Action::No,
             })
+        }
+        Pending::Decide(p)
+            if matches!(
+                g.decision,
+                Some(Decision::ChooseOpponent { .. } | Decision::ChoosePlayer { .. })
+            ) =>
+        {
+            choose_player(g, p, legal)
         }
         // Sylvan Library: pay 4 life to keep a card only while that leaves 20 or more; else put it back.
         Pending::Decide(p) if matches!(g.decision, Some(Decision::SylvanPayOrTop { .. })) => {
@@ -192,7 +199,32 @@ fn wipe_favors(g: &Game, p: PlayerId, ab: &Ability) -> bool {
             })
             .sum()
     };
-    loss(1 - p) > loss(p)
+    // Against every opponent's board together.
+    g.opponents(p).map(loss).sum::<i32>() > loss(p)
+}
+
+/// Multiplayer: which player to attack or to aim an effect at (`Decision::ChooseOpponent`): the
+/// one with the lowest life, then the biggest board, then the one who comes next in turn order.
+/// For an attack, only opponents the attack can hurt (some creature that can attack has power).
+fn choose_player(g: &Game, p: PlayerId, legal: &[Action]) -> Option<Action> {
+    let n = g.n_players();
+    let key = |q: PlayerId| {
+        (
+            g.players[q].life,
+            -(g.permanents(q).count() as i32),
+            (q + n - p) % n,
+        )
+    };
+    legal
+        .iter()
+        .copied()
+        .filter_map(|a| match a {
+            Action::ChoosePlayer(q) => Some((key(q), a)),
+            _ => None,
+        })
+        .min_by_key(|&(k, _)| k)
+        .map(|(_, a)| a)
+        .or_else(|| legal.first().copied())
 }
 
 /// In your own main phase: play a land, then the biggest spell, then a loyalty ability. Pass
@@ -229,7 +261,7 @@ fn can_block(g: &Game, blocker: ObjId, attacker: ObjId) -> bool {
 /// Attack with each creature no untapped blocker can kill, or with everything if the attack is
 /// lethal.
 fn attack(g: &Game, p: PlayerId, legal: &[Action]) -> Action {
-    let opp = 1 - p;
+    let opp = g.defender_of(p); // the player attacked (combat-lite: one per combat)
     let ready: Vec<ObjId> = legal
         .iter()
         .filter_map(|a| match a {
@@ -366,13 +398,14 @@ fn harmful(g: &Game) -> Option<bool> {
 /// Hurt the opponent's biggest thing, help your own biggest creature.
 fn target(g: &Game, p: PlayerId, legal: &[Action]) -> Option<Action> {
     let hurts = harmful(g).unwrap_or(false);
-    let want = if hurts { 1 - p } else { p };
+    // Harmful: any opponent's (two players: the opponent's); helpful: our own.
+    let want = |q: PlayerId| if hurts { q != p } else { q == p };
     let score = |t: Target| -> Option<i32> {
         match t {
-            Target::Player(q) => (q == want).then_some(0),
+            Target::Player(q) => want(q).then_some(0),
             Target::Object(x) => {
                 let o = g.obj(x);
-                let mine = o.controller == want || o.zone != Zone::Battlefield;
+                let mine = want(o.controller) || o.zone != Zone::Battlefield;
                 mine.then(|| if g.types_of(x).creature { 1 + g.power(x) } else { 1 })
             }
         }
