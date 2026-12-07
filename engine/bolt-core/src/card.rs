@@ -3510,4 +3510,7 @@ pub struct LpGuExt {
     /// "Artifact spells you cast have convoke." (Chief Engineer), read in `Game::convoke_sources`
     /// through `Game::lpgu_artifact_convoke`.
     pub artifact_spells_convoke: bool,
+    /// "Other artifacts you control have ward {N}." (Bronze Guardian: 2), read in
+    /// `Game::ward_check` through `Game::lpgu_granted_ward`.
+    pub other_artifacts_ward: u8,
 }

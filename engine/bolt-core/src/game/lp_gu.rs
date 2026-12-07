@@ -275,6 +275,28 @@ impl Game {
                 .any(|x| self.def_of(x).lp_gu.artifact_spells_convoke && !self.lost_abilities(x))
     }
 
+    /// Bronze Guardian: the ward costs artifact `id` has from other permanents of its controller with
+    /// "Other artifacts you control have ward {N}" (CR 702.21a; each instance triggers separately,
+    /// CR 702.21b). Empty for every permanent without one.
+    pub(super) fn lpgu_granted_ward(&self, id: ObjId) -> Vec<ManaCost> {
+        let p = self.obj(id).controller;
+        let grants: Vec<u8> = self
+            .permanents(p)
+            .filter(|&x| x != id && self.def_of(x).lp_gu.other_artifacts_ward > 0 && !self.lost_abilities(x))
+            .map(|x| self.def_of(x).lp_gu.other_artifacts_ward)
+            .collect();
+        if grants.is_empty() || !self.types_of(id).artifact {
+            return Vec::new();
+        }
+        grants
+            .into_iter()
+            .map(|n| ManaCost {
+                generic: n,
+                ..ManaCost::default()
+            })
+            .collect()
+    }
+
     /// Affinity for artifact creatures: the artifact creatures `p` controls.
     pub(super) fn lpgu_artifact_creatures(&self, p: PlayerId) -> u8 {
         self.creatures(p)

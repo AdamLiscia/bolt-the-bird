@@ -1018,3 +1018,66 @@ fn without_chief_engineer_artifact_spells_have_no_convoke() {
     let solemn = hand(&mut g, 0, "Solemn Simulacrum");
     assert!(!castable(&g, solemn));
 }
+
+// ---- engine-wide: ward for other artifacts (Bronze Guardian) ----
+
+/// Player 1 casts `spell` at `target` in their own main phase; then everything resolves with
+/// `answers` (the ward payment question is theirs).
+fn opponent_targets(g: &mut Game, spell: &str, target: ObjId, answers: &[Action]) -> ObjId {
+    g.start_turn(4, 1);
+    advance(g, |g| g.step == Step::Main1);
+    let c = hand(g, 1, spell);
+    act(g, Action::Cast(c));
+    act(g, Action::Target(obj(target)));
+    resolve_all(g, answers);
+    c
+}
+
+#[test]
+fn bronze_guardian_double_strike_ward_and_power() {
+    let mut g = table();
+    let bg = put(&mut g, 0, "Bronze Guardian");
+    assert!(g.keywords(bg).has(Keywords::DOUBLE_STRIKE));
+    assert_eq!((g.power(bg), g.toughness(bg)), (1, 5), "itself");
+    put(&mut g, 0, "Sol Ring");
+    put(&mut g, 1, "Mind Stone");
+    assert_eq!(g.power(bg), 2, "your artifacts only");
+}
+
+#[test]
+fn bronze_guardian_gives_other_artifacts_ward_two() {
+    let mut g = table();
+    put(&mut g, 0, "Bronze Guardian");
+    let memnite = put(&mut g, 0, "Memnite");
+    // Player 1 doesn't pay {2}: the Bolt is countered.
+    opponent_targets(&mut g, "Lightning Bolt", memnite, &[Action::No]);
+    assert_eq!(
+        g.objects[memnite.0 as usize].zone,
+        Zone::Battlefield,
+        "countered by ward"
+    );
+    // Paying {2} lets it resolve.
+    let mut g = table();
+    put(&mut g, 0, "Bronze Guardian");
+    let memnite = put(&mut g, 0, "Memnite");
+    opponent_targets(&mut g, "Lightning Bolt", memnite, &[Action::Yes]);
+    assert_eq!(g.objects[memnite.0 as usize].zone, Zone::Graveyard);
+}
+
+#[test]
+fn bronze_guardians_grant_skips_nonartifacts_and_your_own_spells() {
+    let mut g = table();
+    put(&mut g, 0, "Bronze Guardian");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    opponent_targets(&mut g, "Lightning Bolt", bears, &[]); // no ward question
+    assert_eq!(g.objects[bears.0 as usize].zone, Zone::Graveyard);
+    // Your own spell targeting your artifact: ward only triggers on an opponent's.
+    let mut g = table();
+    put(&mut g, 0, "Bronze Guardian");
+    let memnite = put(&mut g, 0, "Memnite");
+    let growth = hand(&mut g, 0, "Giant Growth");
+    act(&mut g, Action::Cast(growth));
+    act(&mut g, Action::Target(obj(memnite)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.power(memnite), 4);
+}

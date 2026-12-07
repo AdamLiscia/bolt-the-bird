@@ -18703,7 +18703,13 @@ impl Game {
                     .filter_map(|a| self.def_of(a).enchanted_ward)
                     .collect();
                 let cloak = self.lpo_cloak_ward(id); // Ransom Note's cloak (game/lp_o.rs)
-                for cost in granted.into_iter().chain(self.lpf_granted_ward(id)).chain(cloak) {
+                let bronze = self.lpgu_granted_ward(id); // Bronze Guardian (game/lp_gu.rs)
+                for cost in granted
+                    .into_iter()
+                    .chain(self.lpf_granted_ward(id))
+                    .chain(cloak)
+                    .chain(bronze)
+                {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
                         kind: StackKind::Ward {

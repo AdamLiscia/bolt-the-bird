@@ -271,6 +271,22 @@ pub fn script(name: &str) -> Option<Script> {
         "Chief Engineer" => s(&["Artifact spells you cast have convoke."], |d, _| {
             d.lp_gu.artifact_spells_convoke = true;
         }),
+        // ---- engine-wide (ward grant) ----
+        "Bronze Guardian" => s(
+            &[
+                "Ward {2}",
+                "Other artifacts you control have ward {2}.",
+                "Bronze Guardian's power is equal to the number of artifacts you control.",
+            ],
+            |d, _| {
+                d.ward = ManaCost::parse("{2}");
+                d.lp_gu.other_artifacts_ward = 2;
+                // A characteristic-defining ability (CR 604.3): power 0 printed, +1 per artifact.
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let s = d.statics.last_mut().expect("just added");
+                (s.power, s.scale) = (1, Some(Scale::PerArtifactYouControl));
+            },
+        ),
         _ => None,
     }
 }
@@ -312,4 +328,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Foundry Inspector",
     "Mycosynth Golem",
     "Chief Engineer",
+    "Bronze Guardian",
 ];
