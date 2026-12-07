@@ -70,6 +70,7 @@ pub fn encode(a: &Action) -> Encoded {
         TapForMana(c, color) => ("TapForMana", id(c), color as i64, -1),
         CastHarmonize(c, cr) => ("CastHarmonize", id(c), id(cr), -1),
         CastOmen(c) => ("CastOmen", id(c), -1, -1),
+        ChoosePlayer(p) => ("ChoosePlayer", p as i64, -1, -1),
     }
 }
 

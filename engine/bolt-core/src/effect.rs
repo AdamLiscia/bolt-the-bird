@@ -337,6 +337,9 @@ pub enum Who {
     ControllerOf(u8),
     /// The active player ("that player" in an each-upkeep trigger, Seizan).
     ActivePlayer,
+    /// Multiplayer, core only (never scripted): this one seat. An "each opponent" effect that asks
+    /// each of them something is run once per opponent with it (game/seats.rs).
+    Seat(u8),
 }
 
 /// Where damage goes.

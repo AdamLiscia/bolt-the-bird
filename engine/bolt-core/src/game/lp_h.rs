@@ -437,7 +437,7 @@ impl Game {
             self.lph_appreciation_finish(p, found, chosen);
         } else {
             self.ask(
-                opponent(p),
+                self.some_opponent(p), // "an opponent": approximation beyond two players
                 Decision::LpHAppreciationOpponentChooses {
                     caster: p,
                     found,

@@ -124,7 +124,7 @@ impl Game {
             p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
         !sorcery_time
             && self
-                .permanents(opponent(p))
+                .opponents_permanents(p)
                 .any(|x| self.def_of(x).mana_ext.opponents_cast_only_as_sorcery && !self.lost_abilities(x))
     }
 
@@ -362,14 +362,7 @@ impl Game {
 
     /// `p` wins the game (as `Effect::WinTheGame`).
     fn s13_win(&mut self, p: PlayerId) {
-        let opp = opponent(p);
-        let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
-        if !protected && !self.players[opp].lost {
-            self.players[opp].lost = true;
-            self.events.push(Event::Lost { player: opp });
-            self.result = Some(Outcome::Winner(p));
-            self.pending = Pending::GameOver;
-        }
+        self.win_game(p);
     }
 
     /// The number of permanent cards in `p`'s graveyard (fathomless descent).
@@ -390,8 +383,8 @@ impl Game {
 
     /// Creature cards in every graveyard, you first.
     fn s13_graveyard_creature_cards(&self, p: PlayerId) -> Vec<ObjId> {
-        [p, opponent(p)]
-            .into_iter()
+        std::iter::once(p)
+            .chain(self.opponents(p))
             .flat_map(|q| self.players[q].graveyard.iter().copied())
             .filter(|&c| self.def_of(c).types.creature)
             .collect()

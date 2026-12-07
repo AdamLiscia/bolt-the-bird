@@ -41,7 +41,9 @@ impl Game {
         let p = item.controller;
         match e {
             LpGuEffect::OpponentsCreaturesLoseAbilitiesBaseEot(power, toughness) => {
-                self.creatures_lose_abilities_base_eot(opponent(p), power, toughness);
+                for q in self.opponents(p) {
+                    self.creatures_lose_abilities_base_eot(q, power, toughness);
+                }
             }
             LpGuEffect::CountersOnEachYourArtifactCreature => {
                 let mine: Vec<ObjId> = self.creatures(p).filter(|&c| self.types_of(c).artifact).collect();
@@ -274,7 +276,7 @@ impl Game {
                 });
                 match attacking {
                     Some(Some(pw)) => self.deal_damage(source, Target::Object(pw), x),
-                    Some(None) => self.deal_damage(source, Target::Player(opponent(p)), x),
+                    Some(None) => self.deal_damage(source, Target::Player(self.defending_player(source)), x),
                     None => {} // no longer attacking: nothing to deal damage to
                 }
             }

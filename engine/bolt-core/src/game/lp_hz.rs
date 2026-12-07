@@ -25,8 +25,12 @@ impl Game {
                     .filter(|&c| c != src && subs.iter().any(|s| self.has_subtype(c, s)))
                     .count() as i32;
                 if x > 0 {
-                    self.lose_life(opponent(p), x);
-                    self.gain_life(p, x);
+                    let opps = self.opponents(p);
+                    let n = opps.len() as i32;
+                    for q in opps {
+                        self.lose_life(q, x);
+                    }
+                    self.gain_life(p, x * n); // "you gain life equal to the life lost this way"
                 }
             }
         }

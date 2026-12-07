@@ -65,8 +65,9 @@ impl Game {
                 }
             }
             LpCEffect::OpponentsCantCastNoncreatureThisTurn => {
-                let q = opponent(p);
-                self.lp_c.noncreature_lock_turn[q] = self.turn;
+                for q in self.opponents(p) {
+                    self.lp_c.noncreature_lock_turn[q] = self.turn;
+                }
             }
             LpCEffect::MayIfCastFromGraveyard => {
                 if item.kind == StackKind::Spell && self.obj(item.source).graveyard_origin {

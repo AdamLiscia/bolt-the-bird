@@ -34,6 +34,21 @@ impl SeatList {
     }
 }
 
+impl SeatList {
+    /// Just `p`.
+    pub fn one(p: PlayerId) -> Self {
+        let mut s = SeatList::new();
+        s.push(p);
+        s
+    }
+
+    /// The same list, already used up: nobody.
+    pub fn skip_all(mut self) -> Self {
+        self.next = self.len;
+        self
+    }
+}
+
 impl Iterator for SeatList {
     type Item = PlayerId;
 
@@ -85,6 +100,9 @@ impl Game {
 
     /// The players still in the game.
     pub fn live_players(&self) -> usize {
+        if self.n_players == 2 {
+            return 2;
+        }
         self.seats().len()
     }
 
@@ -95,6 +113,9 @@ impl Game {
 
     /// The next player after `p` in turn order who is still in the game (`p` may have left).
     pub fn next_seat(&self, p: PlayerId) -> PlayerId {
+        if self.n_players == 2 {
+            return 1 - p; // nobody ever leaves a two-player game
+        }
         self.opponents(p).next().unwrap_or(p)
     }
 
@@ -107,7 +128,21 @@ impl Game {
     /// The player `attacker` is attacking, or who controls the planeswalker or protects the
     /// battle it's attacking. Two players: its controller's opponent.
     pub fn defending_player(&self, attacker: ObjId) -> PlayerId {
-        self.next_seat(self.obj(attacker).controller)
+        let c = self.obj(attacker).controller;
+        if c == self.active && self.combat.is_some() {
+            return self.defender();
+        }
+        self.next_seat(c)
+    }
+
+    /// The defending player of this turn's combat (combat-lite: every attacker attacks the same
+    /// player, `attack_target`, or their planeswalkers and battles). Two players: the active
+    /// player's opponent.
+    pub fn defender(&self) -> PlayerId {
+        if self.n_players == 2 {
+            return 1 - self.active;
+        }
+        self.attack_target
     }
 
     /// Each seat's place: 1 = won (or shares a draw), 2.. in order of leaving, 0 while the game
@@ -202,5 +237,282 @@ impl Game {
             return;
         }
         self.leave_game(&losers);
+    }
+}
+
+impl Game {
+    /// The player before `p` in turn order who is still in the game: the one whose turn comes
+    /// right before `p`'s (two players: `1 - p`).
+    pub fn prev_seat(&self, p: PlayerId) -> PlayerId {
+        let n = self.n_players();
+        (1..n)
+            .map(|k| (p + n - k) % n)
+            .find(|&q| !self.has_left(q))
+            .unwrap_or(p)
+    }
+}
+
+impl Game {
+    /// The permanents `p`'s opponents control ("an opponent controls", "your opponents control"),
+    /// in battlefield order. Two players: exactly `permanents(1 - p)`.
+    pub fn opponents_permanents(&self, p: PlayerId) -> impl Iterator<Item = ObjId> + '_ {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(move |&id| self.obj(id).controller != p)
+    }
+
+    /// The creatures `p`'s opponents control, in battlefield order.
+    pub fn opponents_creatures(&self, p: PlayerId) -> impl Iterator<Item = ObjId> + '_ {
+        self.opponents_permanents(p)
+            .filter(|&id| self.types_of(id).creature)
+    }
+
+    /// Whether any opponent of `p` controls a permanent for which `f` holds.
+    pub fn opponent_controls(&self, p: PlayerId, f: impl Fn(ObjId) -> bool) -> bool {
+        self.opponents_permanents(p).any(f)
+    }
+
+    /// The one opponent of `p` in a game with two players in it. Every two-player rule written as
+    /// "the opponent" goes through here; with more players still in the game it is a bug (debug
+    /// builds panic; release builds give the next player in turn order).
+    #[track_caller]
+    pub fn the_opponent(&self, p: PlayerId) -> PlayerId {
+        debug_assert!(
+            self.live_players() == 2,
+            "the_opponent({p}) with {} players in the game",
+            self.live_players()
+        );
+        self.next_seat(p)
+    }
+
+    /// The player a triggered ability is about ("that player"): the opponent who drew, cast,
+    /// attacked, ... (`StackItem::about`), else in a two-player game the controller's opponent.
+    #[track_caller]
+    pub fn that_player(&self, item: &StackItem) -> PlayerId {
+        item.about.unwrap_or_else(|| self.the_opponent(item.controller))
+    }
+}
+
+impl Game {
+    /// "An opponent" whom `p` would choose, where the choice isn't asked yet (phase 2 asks it): the
+    /// next opponent in turn order. Two players: the opponent. Each call is an approximation in a
+    /// game of more than two players; `grep some_opponent` lists them.
+    pub(crate) fn some_opponent(&self, p: PlayerId) -> PlayerId {
+        self.next_seat(p)
+    }
+}
+
+impl Game {
+    /// Braids, Arisen Nightmare: opponent `q` (then each after them in turn order, until it's back
+    /// to `controller`) may sacrifice a permanent sharing a type with the sacrificed one; each who
+    /// doesn't loses 2 life and `controller` draws.
+    pub(crate) fn braids_next(&mut self, controller: PlayerId, mut q: PlayerId, types: Types) {
+        while q != controller {
+            if !self.braids_options(q, Some(types)).is_empty() {
+                self.ask(q, Decision::BraidsOpponent { controller, types });
+                return;
+            }
+            self.lose_life(q, 2);
+            self.draw(controller);
+            q = self.next_seat(q);
+        }
+    }
+}
+
+/// What a `Decision::ChooseOpponent` / `ChoosePlayer` is for (shown to the player as its name).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerPurpose {
+    /// Combat-lite (design §7): the player this combat's attackers attack.
+    AttackTarget,
+    /// "Target opponent" / "an opponent" / "choose an opponent" in a resolving spell or ability
+    /// (the decision's `source` is it).
+    Opponent,
+    /// "Choose a player" / "target player" (scripted without a target) in a resolving spell or
+    /// ability.
+    Player,
+}
+
+impl Game {
+    /// In effect `e` of a resolving spell or ability controlled by `p`: the opponent `p` chooses
+    /// ("target opponent" scripted without a target, "an opponent", "choose an opponent"). With one
+    /// opponent left that's them (always so with two players: nothing is asked). Otherwise `p` is
+    /// asked (`Decision::ChooseOpponent`) and this returns `None`: the caller returns at once, and
+    /// `e` runs again from its start once `p` answers, getting the answer here.
+    pub(crate) fn effect_opponent(&mut self, p: PlayerId, e: Effect) -> Option<PlayerId> {
+        let mut opps = self.opponents(p);
+        if opps.len() <= 1 {
+            return opps.next();
+        }
+        if let Some(q) = self.chosen_player.take() {
+            return Some(q);
+        }
+        match self.resolving.as_mut() {
+            Some(r) => {
+                r.remaining.push_front(e);
+                self.ask(
+                    p,
+                    Decision::ChooseOpponent {
+                        purpose: PlayerPurpose::Opponent,
+                    },
+                );
+                None
+            }
+            None => Some(self.some_opponent(p)), // not resolving: nothing to run again
+        }
+    }
+
+    /// `p` answered a `ChooseOpponent` / `ChoosePlayer` with `q`.
+    pub(crate) fn player_chosen(&mut self, p: PlayerId, purpose: PlayerPurpose, q: PlayerId) {
+        match purpose {
+            PlayerPurpose::AttackTarget => {
+                self.attack_target = q;
+                if self.attack_candidates(p).next().is_some() {
+                    self.pending = Pending::DeclareAttackers(p);
+                } else {
+                    self.give_priority(p);
+                }
+            }
+            PlayerPurpose::Opponent | PlayerPurpose::Player => {
+                self.chosen_player = Some(q);
+                self.continue_resolving();
+            }
+        }
+    }
+}
+
+impl Game {
+    /// In effect `e` of a resolving spell or ability controlled by `p`, written for one opponent:
+    /// "each opponent ..." where each may be asked something. Returns the opponent to run it for
+    /// now; when more come after them (turn order after `p`), `e` is queued to run again, for the
+    /// next one, once this run (and any decision it asks) is done. Two players: the opponent, once.
+    pub(crate) fn effect_each_opponent(&mut self, p: PlayerId, e: Effect) -> Option<PlayerId> {
+        let opps: Vec<PlayerId> = self.opponents(p).collect();
+        let n = self.n_players();
+        let dist = |x: PlayerId| (x + n - p) % n; // turn order after `p`
+        let at = match self.opponent_cursor.take() {
+            Some(prev) => opps
+                .iter()
+                .position(|&q| dist(q) > dist(prev))
+                .unwrap_or(opps.len()),
+            None => 0,
+        };
+        let q = *opps.get(at)?;
+        if at + 1 < opps.len() {
+            if let Some(r) = self.resolving.as_mut() {
+                r.remaining.push_front(e);
+                self.opponent_cursor = Some(q);
+            }
+        }
+        Some(q)
+    }
+
+    /// The next player in APNAP order after `q` (CR 101.4), or `None` once it's back to the active
+    /// player: "each player, starting with the active player" chains.
+    pub(crate) fn apnap_after(&self, q: PlayerId) -> Option<PlayerId> {
+        let n = self.next_seat(q);
+        (n != self.active).then_some(n)
+    }
+}
+
+impl Game {
+    /// The player a "deals (combat) damage to a player" trigger is about: `StackItem::about` when
+    /// the trigger recorded it, else the defending player of this combat for an attacking
+    /// player's trigger, else (two players) the controller's opponent.
+    #[track_caller]
+    pub fn damaged_player(&self, item: &StackItem) -> PlayerId {
+        if let Some(q) = item.about {
+            return q;
+        }
+        if self.combat.is_some() && item.controller == self.active {
+            return self.defender();
+        }
+        self.the_opponent(item.controller)
+    }
+}
+
+impl Game {
+    /// `q` loses the game now, outside the state-based check ("that player loses the game"; the
+    /// caller checked "can't lose"). Two players: the other one wins at once. More: `q` leaves.
+    pub(crate) fn lose_game_now(&mut self, q: PlayerId) {
+        self.players[q].lost = true;
+        self.events.push(Event::Lost { player: q });
+        if self.n_players() == 2 {
+            self.result = Some(Outcome::Winner(1 - q));
+            self.pending = Pending::GameOver;
+            return;
+        }
+        self.leave_game(&[q]);
+    }
+
+    /// The player `p` attacked (or would attack) on their turn: this turn's defending player when
+    /// it's `p`'s turn (combat-lite), else the next opponent. Two players: `p`'s opponent.
+    pub fn defender_of(&self, p: PlayerId) -> PlayerId {
+        if p == self.active {
+            self.defender()
+        } else {
+            self.next_seat(p)
+        }
+    }
+}
+
+impl Game {
+    /// More than two players: an "each opponent" effect that may ask each of them something (a
+    /// sacrifice, a discard, a search) is queued once per opponent, in turn order, as the same
+    /// effect for `Who::Seat(q)`, so each opponent's choice is asked in turn (one decision at a
+    /// time). Returns whether it was queued (the caller then does nothing now).
+    pub(crate) fn split_each_opponent(&mut self, p: PlayerId, e: Effect) -> bool {
+        use Effect as E;
+        let each = Who::EachOpponent;
+        let for_seat = |q: PlayerId| -> Option<Effect> {
+            let w = Who::Seat(q as u8);
+            Some(match e {
+                E::SacrificeCreatures { who, n } if who == each => E::SacrificeCreatures { who: w, n },
+                E::Discard { who, n } if who == each => E::Discard { who: w, n },
+                E::SacrificeCreatureOrPlaneswalkerElseDiscard { who } if who == each => {
+                    E::SacrificeCreatureOrPlaneswalkerElseDiscard { who: w }
+                }
+                E::SacrificePermanents { who, n } if who == each => E::SacrificePermanents { who: w, n },
+                E::SacrificeGreatestPower(who) if who == each => E::SacrificeGreatestPower(w),
+                E::SacrificeNontokenArtifact(who) if who == each => E::SacrificeNontokenArtifact(w),
+                E::SacrificeNontokenEnchantment(who) if who == each => E::SacrificeNontokenEnchantment(w),
+                E::SacrificeNontokenCreature(who) if who == each => E::SacrificeNontokenCreature(w),
+                E::SacrificeLandsBy(who, n) if who == each => E::SacrificeLandsBy(w, n),
+                E::SearchCreaturesUpToX(who) if who == each => E::SearchCreaturesUpToX(w),
+                E::HandToBottomDrawThatMany(who) if who == each => E::HandToBottomDrawThatMany(w),
+                _ => return None,
+            })
+        };
+        let opps: Vec<PlayerId> = self.opponents(p).collect();
+        let Some(first) = opps.first() else { return false };
+        if for_seat(*first).is_none() || self.resolving.is_none() {
+            return false;
+        }
+        let queued: Vec<Effect> = opps.iter().filter_map(|&q| for_seat(q)).collect();
+        let r = self.resolving.as_mut().expect("resolving");
+        for x in queued.into_iter().rev() {
+            r.remaining.push_front(x);
+        }
+        true
+    }
+}
+
+impl Game {
+    /// Starts an "each player, in turn" chain with `start`: the player after them (`None` when
+    /// they are the only one). Two players: the other one.
+    pub(crate) fn chain_begin(&mut self, start: PlayerId) -> Option<PlayerId> {
+        self.chain_start = start;
+        let n = self.next_seat(start);
+        (n != start).then_some(n)
+    }
+
+    /// The player after `q` in the chain `chain_begin` started, or `None` once it's back at the
+    /// start. Two players: `None` (the chain is the start and the other player).
+    pub(crate) fn chain_after(&self, q: PlayerId) -> Option<PlayerId> {
+        if self.n_players() == 2 {
+            return None;
+        }
+        let n = self.next_seat(q);
+        (n != self.chain_start && n != q).then_some(n)
     }
 }

@@ -64,14 +64,14 @@ impl Game {
                     .filter(|&c| self.types_of(c).creature)
                     .map(|c| (c, self.obj(c).controller))
                     .collect();
-                let mut made = [0u32; 2];
+                let mut made = [0u32; crate::game::MAX_SEATS];
                 for (c, q) in all {
                     self.destroy_no_regen(c);
                     if self.obj(c).zone != Zone::Battlefield {
                         made[q] += 1;
                     }
                 }
-                for q in [p, opponent(p)] {
+                for q in std::iter::once(p).chain(self.opponents(p)) {
                     for _ in 0..made[q] {
                         self.create_token(q, def);
                     }
@@ -79,7 +79,7 @@ impl Game {
             }
             LpJEffect::GoadEachCreatureOpponentControls => {
                 let until = self.next_turn_of(p);
-                let theirs: Vec<ObjId> = self.creatures(opponent(p)).collect();
+                let theirs: Vec<ObjId> = self.opponents_creatures(p).collect();
                 for c in theirs {
                     let zcc = self.obj(c).zcc;
                     self.goaded.push((c, zcc, until));
@@ -107,7 +107,7 @@ impl Game {
                 | Step::CombatDamage
                 | Step::EndCombat
         ) && self
-            .permanents(opponent(p))
+            .opponents_permanents(p)
             .any(|x| self.def_of(x).zones.lpj_opponents_cant_cast_during_combat && !self.lost_abilities(x))
     }
 

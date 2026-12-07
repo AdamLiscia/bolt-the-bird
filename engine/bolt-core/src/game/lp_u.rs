@@ -274,8 +274,7 @@ impl Game {
     /// their last turn.
     pub(super) fn lpu_hit_players(&mut self, hit: &[(ObjId, i32)]) {
         for &(a, amount) in hit {
-            let p = self.obj(a).controller;
-            let q = opponent(p);
+            let q = self.defending_player(a); // the damaged player
             let last = self.lpu.turn_began[q];
             if last == 0 || self.lpu.attacked_player_turn[q] != last {
                 continue;

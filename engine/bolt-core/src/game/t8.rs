@@ -200,7 +200,7 @@ impl Game {
             T8Effect::EachPlayerGetsXRad { trigger } => {
                 let x = item.x as i32;
                 if x > 0 {
-                    for q in 0..2 {
+                    for q in self.seats() {
                         let r = &mut self.t8.rad[q];
                         r.0 += x;
                         r.1 = Some((src, trigger));

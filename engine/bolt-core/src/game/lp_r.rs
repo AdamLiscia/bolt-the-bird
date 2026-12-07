@@ -67,9 +67,10 @@ impl Game {
                 }
             }
             LpREffect::EachOpponentDiscardsHand => {
-                let q = opponent(p);
-                for c in self.players[q].hand.clone() {
-                    self.move_to(c, Zone::Graveyard);
+                for q in self.opponents(p) {
+                    for c in self.players[q].hand.clone() {
+                        self.move_to(c, Zone::Graveyard);
+                    }
                 }
             }
             LpREffect::TwoCountersLifelinkUpToOne => {
@@ -97,7 +98,7 @@ impl Game {
                 }
             }
             LpREffect::ExileTopSevenPutCreature => {
-                let q = opponent(p);
+                let q = self.some_opponent(p); // "target opponent" untargeted here: approximation
                 let mut exiled = Vec::new();
                 for _ in 0..7 {
                     let Some(&c) = self.players[q].library.last() else {
@@ -173,7 +174,7 @@ impl Game {
         }
         if self.lpr_swamps(p).is_empty() {
             self.move_to(c, Zone::Graveyard);
-            for q in 0..2 {
+            for q in self.seats() {
                 self.fire(q, When::PlayerPlaysLand, None);
             }
             self.give_priority(p);
@@ -197,7 +198,7 @@ impl Game {
         ) {
             self.move_to(card, Zone::Battlefield);
         }
-        for q in 0..2 {
+        for q in self.seats() {
             self.fire(q, When::PlayerPlaysLand, None);
         }
         self.give_priority(p);

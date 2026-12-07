@@ -175,7 +175,8 @@ impl Game {
                 }
             }
             LpAEffect::ReclaimerChoose => {
-                let q = opponent(p);
+                // "an opponent's graveyard": the next in turn order (approximation, phase 2).
+                let q = self.some_opponent(p);
                 if self.lpa_creature_cards(q).is_empty() {
                     self.lpa_reclaimer_yours(p, None);
                 } else {
@@ -228,7 +229,7 @@ impl Game {
                 vec![Action::Yes, Action::No]
             }
             Decision::LpAReclaimerTheirs { controller } => self
-                .lpa_creature_cards(opponent(*controller))
+                .lpa_creature_cards(self.some_opponent(*controller))
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
@@ -297,7 +298,7 @@ impl Game {
     fn lpa_reclaimer_yours(&mut self, controller: PlayerId, theirs: Option<ObjId>) {
         if !self.lpa_creature_cards(controller).is_empty() {
             self.ask(
-                opponent(controller),
+                self.some_opponent(controller),
                 Decision::LpAReclaimerYours { controller, theirs },
             );
         } else if let Some(c) = theirs {

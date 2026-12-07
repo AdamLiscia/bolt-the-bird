@@ -87,12 +87,13 @@ impl Game {
                 }
             }
             LpWEffect::ExileOpponentsGraveyardsTokensPerGreatestPower { def } => {
-                let q = opponent(p);
                 let mut greatest = 0;
-                for c in self.players[q].graveyard.clone() {
-                    self.move_to(c, Zone::Exile);
-                    if self.obj(c).zone == Zone::Exile && self.def_of(c).types.creature {
-                        greatest = greatest.max(self.def_of(c).power);
+                for q in self.opponents(p) {
+                    for c in self.players[q].graveyard.clone() {
+                        self.move_to(c, Zone::Exile);
+                        if self.obj(c).zone == Zone::Exile && self.def_of(c).types.creature {
+                            greatest = greatest.max(self.def_of(c).power);
+                        }
                     }
                 }
                 for _ in 0..greatest.max(0) {
@@ -185,9 +186,11 @@ impl Game {
 
     /// Hagra Mauling: whether `p`'s opponent controls no basic lands.
     pub(super) fn lpw_opponent_controls_no_basic_land(&self, p: PlayerId) -> bool {
-        !self
-            .permanents(opponent(p))
-            .any(|x| self.types_of(x).land && self.types_of(x).basic)
+        self.opponents(p).any(|q| {
+            !self
+                .permanents(q)
+                .any(|x| self.types_of(x).land && self.types_of(x).basic)
+        })
     }
 
     /// `Filter::different_mana_value` (Agadeem's Awakening): `x` doesn't share a mana value with

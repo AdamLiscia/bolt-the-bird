@@ -243,7 +243,7 @@ impl Game {
             self.lpg_realms_finish(p, found, chosen);
         } else {
             self.ask(
-                opponent(p),
+                self.some_opponent(p), // "an opponent": approximation beyond two players
                 Decision::LpGRealmsOpponentChooses {
                     caster: p,
                     found,
