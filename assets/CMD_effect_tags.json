@@ -24026,6 +24026,29 @@
 ]
 },
 {
+"name": "Nuka-Cola Vending Machine",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Unbeatable Squirrel Girl",
+"source": "script",
+"tags": []
+},
+{
+"name": "Thornvault Forager",
+"source": "script",
+"tags": [
+"ramp",
+"tutor"
+]
+},
+{
+"name": "Valley Rotcaller",
+"source": "script",
+"tags": []
+},
+{
 "name": "Insect",
 "source": "script",
 "tags": []
