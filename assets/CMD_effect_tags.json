@@ -5208,10 +5208,8 @@
 },
 {
 "name": "Academy Ruins",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Accursed Marauder",
@@ -5451,10 +5449,8 @@
 },
 {
 "name": "Ancient Den",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Ancient Gold Dragon",
@@ -5620,8 +5616,10 @@
 },
 {
 "name": "Arcum Dagsson",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"tutor"
+]
 },
 {
 "name": "Argent Sphinx",
@@ -6256,7 +6254,7 @@
 },
 {
 "name": "Blinkmoth Urn",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6593,10 +6591,8 @@
 },
 {
 "name": "Bronze Guardian",
-"source": "text",
-"tags": [
-"targets_opponents"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Broodcaller Scourge",
@@ -6970,12 +6966,12 @@
 },
 {
 "name": "Chief Engineer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Chief of the Foundry",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7691,14 +7687,12 @@
 },
 {
 "name": "Darksteel Citadel",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Darksteel Forge",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8055,7 +8049,7 @@
 },
 {
 "name": "Digsite Engineer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8846,7 +8840,7 @@
 },
 {
 "name": "Etched Champion",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8878,12 +8872,12 @@
 },
 {
 "name": "Etherium Sculptor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Ethersworn Canonist",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9213,7 +9207,7 @@
 },
 {
 "name": "Filigree Attendant",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9491,7 +9485,7 @@
 },
 {
 "name": "Foundry Inspector",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9882,10 +9876,8 @@
 },
 {
 "name": "Glimmervoid",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Glimpse of Nature",
@@ -10021,10 +10013,8 @@
 },
 {
 "name": "Goldmire Bridge",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Goldspan Dragon",
@@ -10782,7 +10772,7 @@
 },
 {
 "name": "Indomitable Archangel",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11478,7 +11468,7 @@
 },
 {
 "name": "Kuldotha Forgemaster",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -11753,7 +11743,7 @@
 },
 {
 "name": "Losheel, Clockwork Scholar",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -11978,7 +11968,7 @@
 },
 {
 "name": "March of Progress",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -12054,7 +12044,7 @@
 },
 {
 "name": "Master Transmuter",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12064,7 +12054,7 @@
 },
 {
 "name": "Master of Etherium",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12134,7 +12124,7 @@
 },
 {
 "name": "Memnarch",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12187,10 +12177,8 @@
 },
 {
 "name": "Metalworker",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Metastatic Evangel",
@@ -12392,10 +12380,8 @@
 },
 {
 "name": "Mistvault Bridge",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Mite Overseer",
@@ -12607,7 +12593,7 @@
 },
 {
 "name": "Muzzio, Visionary Architect",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12617,7 +12603,7 @@
 },
 {
 "name": "Mycosynth Golem",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12632,7 +12618,7 @@
 },
 {
 "name": "Myr Battlesphere",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -14243,10 +14229,8 @@
 },
 {
 "name": "Razortide Bridge",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Reality Shift",
@@ -14544,10 +14528,8 @@
 },
 {
 "name": "River of Tears",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Roaming Throne",
@@ -14872,11 +14854,8 @@
 },
 {
 "name": "Scourglass",
-"source": "text",
-"tags": [
-"removal",
-"wipe"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Screeching Scorchbeast",
@@ -14939,10 +14918,8 @@
 },
 {
 "name": "Seat of the Synod",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Secure the Wastes",
@@ -15254,10 +15231,9 @@
 },
 {
 "name": "Shimmer Dragon",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"targets_opponents"
+"draw"
 ]
 },
 {
@@ -15803,7 +15779,7 @@
 },
 {
 "name": "Steel Overseer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16661,7 +16637,7 @@
 },
 {
 "name": "Thought Monitor",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -17084,7 +17060,7 @@
 },
 {
 "name": "Unbreakable Formation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17195,7 +17171,7 @@
 },
 {
 "name": "Unwinding Clock",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17266,7 +17242,7 @@
 },
 {
 "name": "Urza, Chief Artificer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17359,10 +17335,8 @@
 },
 {
 "name": "Vault of Whispers",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Vault of the Archangel",
@@ -17385,14 +17359,14 @@
 },
 {
 "name": "Vedalken Archmage",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Vedalken Humiliator",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -24049,6 +24023,16 @@
 "tags": []
 },
 {
+"name": "Emergency Regeneration",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cybermen Squadron",
+"source": "script",
+"tags": []
+},
+{
 "name": "Insect",
 "source": "script",
 "tags": []
@@ -24996,6 +24980,11 @@
 },
 {
 "name": "Dog",
+"source": "script",
+"tags": []
+},
+{
+"name": "Myr",
 "source": "script",
 "tags": []
 }

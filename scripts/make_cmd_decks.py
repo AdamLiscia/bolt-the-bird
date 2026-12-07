@@ -34,7 +34,9 @@ SOURCES = [("playgroup_all.json", 31), ("lowgame_all.json", None)]
 # completed, ten of them past playgroup_all's cap; Cloud Strife (398) added to playgroup_all.json with its commander.
 # Then Adam's Hazel (3546, 2026-12-06, Adam via nerd-leagues-ae; lane HZ).
 # Then Adam's Gears of Urza (5, 2026-12-07, Adam via nerd-leagues-ae; lane GU; Mindslaver/Lattice swapped out).
-EXTRA = {"playgroup_all.json": (91, 49, 470, 160, 18, 378, 12, 84, 130, 608, 225, 99, 305, 65, 100, 102, 96, 398, 3546, 5)}
+EXTRA = {
+    "playgroup_all.json": (91, 49, 470, 160, 18, 378, 12, 84, 130, 608, 225, 99, 305, 65, 100, 102, 96, 398, 3546, 5)
+}
 # Decks written after every source's decks, so the lines already in the file keep their places (a line's place is
 # its deck key in the game logs): decks added once training on the file has started, in the order added.
 AT_END = (49, 470, 160, 18, 378, 12, 84,
