@@ -757,6 +757,8 @@ impl Game {
                     D::ChooseOpponent { purpose } | D::ChoosePlayer { purpose } => {
                         e.set_item("purpose", format!("{purpose:?}"))?
                     }
+                    // Myriad: the player this copy would attack (seat, 0-based).
+                    D::MyriadCopy { to, .. } => e.set_item("player", *to)?,
                     D::ChooseCreatureType { card, options } => {
                         e.set_item("card", one(*card))?;
                         e.set_item("options", options.clone())?;

@@ -454,6 +454,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "Tuck": (f"Put {subject} on top of your library", f"Put {subject} on the bottom"),
         "May": (f"{src}: yes", f"{src}: no"),
         "AcceptTemptingOffer": (f"Accept the tempting offer ({src})", f"Decline the tempting offer ({src})"),
+        "MyriadCopy": (
+            f"{src}: myriad copy attacking player {dec.get('player', 0) + 1}",
+            f"{src}: no copy for player {dec.get('player', 0) + 1}",
+        ),
         "MayPay": (f"Pay {dec.get('cost', '')} ({src})", "Don't pay"),
         "MayPayCopyAttachedElseToken": (
             f"Pay {dec.get('cost', '')}: copy {subject}",

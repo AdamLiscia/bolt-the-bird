@@ -189,8 +189,8 @@ fn to_attacks(g: &mut Game) {
 
 #[test]
 fn myriad_copies_attack_each_other_opponent() {
-    // CR 702.116a: Scurry of Squirrels (myriad twice) attacking one opponent: two token copies
-    // attacking each of the other two, exiled at end of combat.
+    // CR 702.116a: Scurry of Squirrels (myriad twice) attacking one opponent: each trigger asks,
+    // for each other opponent in turn order, whether to create a copy attacking them.
     let (mut g, c) = at_main("Scurry of Squirrels");
     let p = g.active;
     to_attacks(&mut g);
@@ -203,20 +203,37 @@ fn myriad_copies_attack_each_other_opponent() {
     }
     g.apply(Action::AttackPlayer(c, opps[0])).unwrap();
     g.apply(Action::FinishAttacks).unwrap();
-    while g.step == bolt_core::Step::DeclareAttackers && !g.items.is_empty() || !g.triggered.is_empty() {
+    let mut asked_myriad = 0;
+    while g.step == bolt_core::Step::DeclareAttackers
+        && (!g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::Decide(_)))
+    {
         let legal = g.legal_actions();
-        let a = if matches!(g.pending, Pending::Priority(_)) {
-            Action::PassPriority
-        } else {
-            baseline::choose(&g, &legal)
+        let a = match (&g.pending, &g.decision) {
+            (Pending::Priority(_), _) => Action::PassPriority,
+            // The controller chooses per opponent: copies at the second opponent, none at the third.
+            (_, Some(Decision::MyriadCopy { to, .. })) => {
+                asked_myriad += 1;
+                if *to == opps[1] {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            _ => baseline::choose(&g, &legal),
         };
         g.apply(a).unwrap();
     }
     let combat = g.combat.as_ref().expect("in combat");
-    for &q in &opps[1..] {
-        let on_q = combat.attacked.iter().filter(|e| e.1 == q && e.0 != c).count();
-        assert_eq!(on_q, 2, "two copies attack {q}: {:?}", combat.attacked);
-    }
+    assert_eq!(asked_myriad, 4, "two triggers, each asking about two opponents");
+    let on = |q: usize| combat.attacked.iter().filter(|e| e.1 == q && e.0 != c).count();
+    assert_eq!(
+        on(opps[1]),
+        2,
+        "two copies attack {}: {:?}",
+        opps[1],
+        combat.attacked
+    );
+    assert_eq!(on(opps[2]), 0, "declined: no copies attack {}", opps[2]);
     assert_eq!(g.defending_player(c), opps[0]);
 }
 

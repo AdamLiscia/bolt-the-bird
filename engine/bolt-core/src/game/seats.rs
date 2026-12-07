@@ -207,6 +207,10 @@ impl Game {
                 self.give_priority(q); // goes to the next player; the turn ends once all pass
             }
             Pending::DeclareBlockers(_) => {
+                if self.multi_combat_now() && self.multi_next_blockers() {
+                    return; // the next defending player blocks
+                }
+                self.defender_probe.set(None);
                 let a = self.active;
                 self.give_priority(a);
             }
@@ -1085,29 +1089,46 @@ impl Game {
         }
     }
 
-    /// Myriad resolving (CR 702.116a): for each opponent other than the defending player, a token
-    /// copy of the source tapped and attacking them, exiled at end of combat. Multiplayer
-    /// approximation: "you may" is always yes, and it attacks the player, never their planeswalker.
+    /// Myriad resolving (CR 702.116a): for each opponent other than the defending player, in turn
+    /// order, the controller may create a token copy of the source tapped and attacking them
+    /// (`Decision::MyriadCopy`), exiled at end of combat. Multiplayer approximation: the copy
+    /// attacks the player, never one of their planeswalkers.
     pub(super) fn myriad_copies(&mut self, item: &StackItem) {
         let (p, src) = (item.controller, item.source);
         let Some(d) = item.about else {
             return;
         };
-        if self.combat.is_none() {
+        if self.combat.is_none() || self.obj(src).zone != Zone::Battlefield {
             return;
         }
-        for q in self.opponents(p) {
-            if q == d {
-                continue;
-            }
-            if let Some(id) = self.token_copy_of(p, src) {
-                let o = self.obj_mut(id);
-                o.tapped = true;
-                o.exile_end_combat = true;
-                if let Some(c) = self.combat.as_mut() {
-                    c.attackers.push(id); // put onto the battlefield attacking: not declared (CR 508.4)
-                    c.attacked.push((id, q));
-                }
+        let mut rest: Vec<PlayerId> = self.opponents(p).filter(|&q| q != d).collect();
+        if rest.is_empty() {
+            return;
+        }
+        let to = rest.remove(0);
+        self.ask(
+            p,
+            Decision::MyriadCopy {
+                source: src,
+                to,
+                rest,
+            },
+        );
+    }
+
+    /// One myriad copy of `src` for `p`, tapped and attacking `q` (put onto the battlefield
+    /// attacking: not declared, CR 508.4).
+    pub(super) fn myriad_copy(&mut self, p: PlayerId, src: ObjId, q: PlayerId) {
+        if self.combat.is_none() || self.has_left(q) {
+            return;
+        }
+        if let Some(id) = self.token_copy_of(p, src) {
+            let o = self.obj_mut(id);
+            o.tapped = true;
+            o.exile_end_combat = true;
+            if let Some(c) = self.combat.as_mut() {
+                c.attackers.push(id);
+                c.attacked.push((id, q));
             }
         }
     }

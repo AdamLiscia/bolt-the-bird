@@ -934,3 +934,9 @@ def test_multiplayer_tempting_offer_reads_as_accept_or_decline():
 def test_multiplayer_attack_player_names_the_seat():
     # multi_combat: AttackPlayer(creature, seat) encodes as (creature id, seat, -1).
     assert sv._label("AttackPlayer", ["Grizzly Bears"], (), 0, (12, 2, -1)) == "Attack player 3 with Grizzly Bears"
+
+
+def test_multiplayer_myriad_copy_names_the_seat():
+    dec = {"kind": "MyriadCopy", "source": [7, 1], "player": 2}
+    assert label(dec, "Yes", 0) == "Thriving Heath: myriad copy attacking player 3"
+    assert label(dec, "No", 0) == "Thriving Heath: no copy for player 3"

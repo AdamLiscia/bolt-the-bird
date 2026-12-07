@@ -2313,6 +2313,13 @@ pub enum Decision {
     /// Multiplayer tempting offer (CR 701.?): `Yes` accepts (Tempt with Bunnies), each opponent
     /// in turn.
     AcceptTemptingOffer,
+    /// Myriad (CR 702.116a), multi_combat only: `Yes` creates a token copy of `source` tapped and
+    /// attacking `to`; then the same for each of `rest`, in turn order.
+    MyriadCopy {
+        source: ObjId,
+        to: PlayerId,
+        rest: Vec<PlayerId>,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -20565,6 +20572,7 @@ impl Game {
                 v
             }
             Decision::MayDrawGainOne { .. } => vec![Action::Yes, Action::No],
+            Decision::MyriadCopy { .. } => vec![Action::Yes, Action::No],
             Decision::SylvanDraw => vec![Action::Yes, Action::No],
             Decision::SylvanPick { chosen, .. } => self
                 .drawn_in_hand(p)
@@ -23571,6 +23579,15 @@ impl Game {
                 },
                 a,
             ) => self.vastlands_answer(p, cards, land, spell, next, a),
+            (Decision::MyriadCopy { source, to, mut rest }, a) => {
+                if a == Action::Yes {
+                    self.myriad_copy(p, source, to);
+                }
+                if !rest.is_empty() {
+                    let to = rest.remove(0);
+                    self.ask(p, Decision::MyriadCopy { source, to, rest });
+                }
+            }
             (Decision::MayDrawGainOne { next }, a) => {
                 if a == Action::Yes {
                     self.draw(p);
