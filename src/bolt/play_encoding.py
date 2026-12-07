@@ -6,6 +6,13 @@ of game numbers (turn, step, the pending decision, life totals, hand and library
 Moves: one token per legal move, with its kind, pointers to the objects it names (indices into the
 object list, -1 when the object isn't visible or the slot is a number), the cards it names (so a
 library search still says which card), its numbers, and which player it targets.
+
+Multiplayer (3-6 seats, phase 3b; ~/bolt-handoff/merger/scoping_multiplayer_4p.md section 3): seats are relative
+to `me` (0 = me, 1 = next in turn order, ...). Every opponent's objects use the `opp_*` zones and carry their
+relative seat ("obj_seat"); the existing `opp_*` game numbers hold the next opponent still in the game, and
+MP_GLOBAL_NAMES (per-opponent blocks padded to 5, seat counts, the new decisions) are appended. A 2-player
+encoding is byte-identical to the one before multiplayer: no "obj_seat" key, no appended numbers (collate,
+bolt.play_data and the network fill both in from the zones and with zeros).
 """
 
 import functools
@@ -87,6 +94,35 @@ GLOBAL_NAMES = (["turn", "my_turn"] + [f"step_{s}" for s in STEPS] + [f"pending_
                    "pool", "stack"]
                 + ["is_commander_game", "cmd_damage_taken", "cmd_damage_dealt", "my_cmd_tax", "opp_cmd_tax"])  # fmt: skip
 
+# Multiplayer (appended; 2-player encodings never carry them). MAX_SEATS is the engine's.
+MAX_SEATS = 6
+# The decisions only a 3+ seat game asks: ChooseOpponent (its purpose "AttackTarget": whom this combat attacks,
+# or a card's "target opponent"), and ChoosePlayer (may be yourself). Not in PENDING: that one-hot sits in the
+# middle of GLOBAL_NAMES, so a new entry would move every number after it.
+MP_PENDING = ["ChooseOpponent", "ChoosePlayer"]
+ATTACK_PURPOSES = ("AttackTarget", "Attack", "attack")
+# One block per opponent, by relative seat 1..5 (zeros past the table's seats).
+OPP_BLOCK = ["present", "in_game", "life", "hand", "library", "cmd_damage_taken_from", "cmd_damage_dealt_to",
+             "cmd_tax", "poison", "monarch", "initiative"]  # fmt: skip
+MP_GLOBAL_NAMES = (["n_players", "seats_in_game"] + [f"pending_{p}" for p in MP_PENDING] + ["choosing_attack_target"]
+                   + ["my_poison", "my_monarch", "my_initiative"]
+                   + [f"opp{k}_{n}" for k in range(1, MAX_SEATS) for n in OPP_BLOCK])  # fmt: skip
+ALL_GLOBAL_NAMES = GLOBAL_NAMES + MP_GLOBAL_NAMES
+# act_player: 0 no player, else 1 + the player's relative seat (1 me, 2 the next seat: in 2 players "the opponent",
+# as before). obj_seat: the same numbering for an object's controller (or owner), 0 when unknown (exile).
+ACT_PLAYERS = 1 + MAX_SEATS
+# A 2-player encoding has no obj_seat: each zone says it (my_* = me, opp_* = the one opponent, exile unknown).
+ZONE_SEAT = [0 if z == "exile" else 1 if z.startswith("my_") else 2 for z in ZONE]
+# ChoosePlayer moves ("ChoosePlayer", seat, -1, -1) encode as TargetPlayer: a new kind would move the unknown-kind
+# index (len(KINDS)), which 1v1 games use (TapForMana), and break the 2-player identity.
+KIND_ALIAS = {"ChoosePlayer": "TargetPlayer"}
+PLAYER_KINDS = ("TargetPlayer", "ChoosePlayer")
+
+
+def obj_seats(e: dict) -> list[int]:
+    """An encoding's per-object seat numbers: its own (3+ seats), else from the zones (2 players)."""
+    return e["obj_seat"] if "obj_seat" in e else [ZONE_SEAT[z] for z in e["zone"]]
+
 
 CAP = 100.0
 
@@ -164,28 +200,42 @@ def _taxes(pl: dict) -> dict:
 
 def encode(obs: dict, me: int, set_name: str | None = None) -> dict:
     """One decision point from `me`'s side. Lists, not tensors; `collate` batches them. `set_name` picks the
-    printed-facts table (default BOLT_PLAY_SET, else FDN)."""
-    opp = 1 - me
+    printed-facts table (default BOLT_PLAY_SET, else FDN).
+
+    Any seat count: with 3+ seats `opp` is the next opponent still in the game (the `opp_*` numbers), every
+    opponent's objects are `opp_*` with their relative seat in "obj_seat", and MP_GLOBAL_NAMES are appended."""
     table = card_table((set_name or os.environ.get("BOLT_PLAY_SET") or "FDN").upper())
     p = obs["players"]
+    n = len(p)
+    multi = n > 2
+    # opponents in turn order after me; opp = the first still in the game (in 2 players: 1 - me, as always)
+    opps = [(me + k) % n for k in range(1, n)]
+    opp = next((q for q in opps if not p[q].get("left")), opps[0])
+
+    def rel(q) -> int:
+        return (q - me) % n
+
     cmd_ids = {i for i, _ in obs.get("commanders") or []}
-    tax = {**_taxes(p[0]), **_taxes(p[1])}
+    tax = {}
+    for pl in p:
+        tax.update(_taxes(pl))
     combat = obs.get("combat") or {"attackers": [], "blocks": []}
     attacking = set(combat["attackers"])
     blocking = {b for b, _ in combat["blocks"]}
     blocked = {a for _, a in combat["blocks"]}
-    obj_id, card, zone, feats = [], [], [], []
+    obj_id, card, zone, feats, seat = [], [], [], [], []
 
-    def add(i, c, z, f=None):
+    def add(i, c, z, f=None, who=None):
         obj_id.append(i)
         card.append(c + 1)
         zone.append(ZONE[z])
+        seat.append(0 if who is None or not 0 <= who < n else 1 + rel(who))
         f = f or [0.0] * 13
         f += [float(i in cmd_ids), tax.get(i, 0) / 10]
         feats.append(f + _static(table, c) + [0.0] * len(CHOICE))
 
     for i, c in obs["players"][me]["hand"] or []:
-        add(i, c, "my_hand")
+        add(i, c, "my_hand", who=me)
     for e in obs["battlefield"]:
         f = [
             float(e["tapped"]), float(e["creature"]), float(e["land"]), e.get("power", 0) / 10,
@@ -194,26 +244,27 @@ def encode(obs: dict, me: int, set_name: str | None = None) -> dict:
             float(e["creature"] and e["entered_turn"] == obs["turn"]),
             float(e["id"] in attacking), float(e["id"] in blocking), float(e["id"] in blocked),
         ]  # fmt: skip
-        add(e["id"], e["card"], "my_field" if e["controller"] == me else "opp_field", f)
+        add(e["id"], e["card"], "my_field" if e["controller"] == me else "opp_field", f, e["controller"])
     for i, c in obs["players"][me]["graveyard"]:
-        add(i, c, "my_grave")
-    for i, c in obs["players"][opp]["graveyard"]:
-        add(i, c, "opp_grave")
+        add(i, c, "my_grave", who=me)
+    for q in opps if multi else (opp,):
+        for i, c in obs["players"][q]["graveyard"] or []:
+            add(i, c, "opp_grave", who=q)
     for i, c in obs["exile"]:
         add(i, c, "exile")
     for i, c, ctrl in obs["stack"]:
-        add(i, c, "my_stack" if ctrl == me else "opp_stack")
+        add(i, c, "my_stack" if ctrl == me else "opp_stack", who=ctrl)
     # The spell or ability whose targets are being chosen: on its way to the stack (the engine lists it
     # only once its targets are set). Without it a target choice can't tell a pump from removal.
     ch = obs.get("choosing")
     if ch and ch["id"] not in {x for x in obj_id}:
-        add(ch["id"], ch["card"], "my_stack" if ch["controller"] == me else "opp_stack")
+        add(ch["id"], ch["card"], "my_stack" if ch["controller"] == me else "opp_stack", who=ch["controller"])
     # Commander: each command zone (public). A commander on the stack with targets still to choose is the
     # `choosing` entry above, so it isn't listed twice.
-    for who, z in ((me, "my_command"), (opp, "opp_command")):
+    for who, z in ((me, "my_command"), *((q, "opp_command") for q in (opps if multi else (opp,)))):
         for i, c, _tax in p[who].get("command") or []:
             if i not in obj_id:
-                add(i, c, z)
+                add(i, c, z, who=who)
 
     if ch:  # the source, wherever it was listed (choosing.id is always in obj_id by now)
         src = feats[obj_id.index(ch["id"])]
@@ -237,26 +288,61 @@ def encode(obs: dict, me: int, set_name: str | None = None) -> dict:
     my_tax = sum(t for i, t in tax.items() if owner.get(i) == me)
     opp_tax = sum(t for i, t in tax.items() if owner.get(i) == opp)
     g += [float(is_cmd), taken / 21, dealt / 21, my_tax / 10, opp_tax / 10]
+    if multi:
+        g += _mp_globals(obs, me, opps, start, k, owner, tax)
 
     where = {i: k for k, i in enumerate(obj_id)}
     act_kind, act_ptr, act_card, act_num, act_player = [], [], [], [], []
     for (k, a, b, c), cards in zip(obs["legal_actions"], obs["legal_cards"], strict=True):
+        k = KIND_ALIAS.get(k, k)
         act_kind.append(KINDS.index(k) if k in KINDS else len(KINDS))
         values = (a, b, c)
         act_ptr.append([where.get(v, -1) if cards[s] >= 0 else -1 for s, v in enumerate(values)])
         act_card.append([cards[s] + 1 if cards[s] >= 0 else 0 for s in range(3)])
-        nums = [v for s, v in enumerate(values) if cards[s] < 0 and v >= 0 and k != "TargetPlayer"]
+        nums = [v for s, v in enumerate(values) if cards[s] < 0 and v >= 0 and k not in PLAYER_KINDS]
         act_num.append([(nums[0] if nums else 0) / 10, (nums[1] if len(nums) > 1 else 0) / 10])
-        act_player.append((1 if a == me else 2) if k == "TargetPlayer" else 0)
+        # 1 + the target's relative seat: 1 me, 2 the next seat (in 2 players, the opponent: as always)
+        act_player.append(1 + rel(a) if k in PLAYER_KINDS and 0 <= a < n else 0)
     # Every number capped at +-CAP (a power of 1,000+ from doubling, a life total in the thousands): inputs stay in
     # range for the network and for float16 storage, and acting and training see the same values.
     feats = [[_cap(v) for v in f] for f in feats]
     g = [_cap(v) for v in g]
     act_num = [[_cap(v) for v in nums] for nums in act_num]
-    return {
+    out = {
         "obj_id": obj_id, "card": card, "zone": zone, "feats": feats, "globals": g, "global_names": GLOBAL_NAMES,
         "act_kind": act_kind, "act_ptr": act_ptr, "act_card": act_card, "act_num": act_num, "act_player": act_player,
     }  # fmt: skip
+    if multi:  # appended keys only with 3+ seats: a 2-player encoding is exactly what it was
+        out["global_names"] = ALL_GLOBAL_NAMES
+        out["obj_seat"] = seat
+    return out
+
+
+def _mp_globals(obs: dict, me: int, opps: list, start: float, k: float, owner: dict, tax: dict) -> list[float]:
+    """MP_GLOBAL_NAMES for a 3+ seat position (capped like the rest). Poison and initiative are read from the
+    observation when it has them (zeros otherwise)."""
+    p = obs["players"]
+    n = len(p)
+    kind = obs["pending"][0]
+    dec = obs.get("decision") or {}
+    monarch, initiative = obs.get("monarch"), obs.get("initiative")
+    g = [n / MAX_SEATS, sum(not pl.get("left") for pl in p) / MAX_SEATS]
+    g += [float(kind == x) for x in MP_PENDING]
+    g += [float(kind == "ChooseOpponent" and dec.get("purpose") in ATTACK_PURPOSES)]
+    g += [(p[me].get("poison") or 0) / 10, float(monarch == me), float(initiative == me)]
+    mine = p[me].get("commander_damage") or []
+    for slot in range(1, MAX_SEATS):
+        if slot > len(opps):
+            g += [0.0] * len(OPP_BLOCK)
+            continue
+        q = opps[slot - 1]
+        pl = p[q]
+        taken = max((x for _i, _c, o, x in mine if o == q), default=0)
+        dealt = max((x for _i, _c, o, x in pl.get("commander_damage") or [] if o == me), default=0)
+        g += [1.0, float(not pl.get("left")), pl["life"] / start, pl["hand_size"] / 10, pl["library"] / (40 * k),
+              taken / 21, dealt / 21, sum(t for i, t in tax.items() if owner.get(i) == q) / 10,
+              (pl.get("poison") or 0) / 10, float(monarch == q), float(initiative == q)]  # fmt: skip
+    return g
 
 
 def collate(batch: list[dict]) -> dict:
@@ -264,12 +350,17 @@ def collate(batch: list[dict]) -> dict:
     b = len(batch)
     t = max(1, max(len(e["card"]) for e in batch))
     a = max(len(e["act_kind"]) for e in batch)
+    # 2-player encodings are narrower (no MP_GLOBAL_NAMES): zeros, when a batch mixes seat counts
+    width = max(len(e["globals"]) for e in batch)
     out = {
         "card": torch.zeros(b, t, dtype=torch.long),
         "zone": torch.zeros(b, t, dtype=torch.long),
+        "obj_seat": torch.zeros(b, t, dtype=torch.long),
         "feats": torch.zeros(b, t, len(FEATS)),
         "obj_pad": torch.ones(b, t, dtype=torch.bool),
-        "globals": torch.tensor([e["globals"] for e in batch], dtype=torch.float32),
+        "globals": torch.tensor(
+            [e["globals"] + [0.0] * (width - len(e["globals"])) for e in batch], dtype=torch.float32
+        ),
         "act_kind": torch.zeros(b, a, dtype=torch.long),
         "act_ptr": torch.full((b, a, 3), -1, dtype=torch.long),
         "act_card": torch.zeros(b, a, 3, dtype=torch.long),
@@ -282,6 +373,7 @@ def collate(batch: list[dict]) -> dict:
         if n:
             out["card"][i, :n] = torch.tensor(e["card"])
             out["zone"][i, :n] = torch.tensor(e["zone"])
+            out["obj_seat"][i, :n] = torch.tensor(obj_seats(e))
             out["feats"][i, :n] = torch.tensor(e["feats"])
             out["obj_pad"][i, :n] = False
         out["act_kind"][i, :m] = torch.tensor(e["act_kind"])
