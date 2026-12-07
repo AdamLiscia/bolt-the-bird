@@ -1,0 +1,166 @@
+//! Playgroup deck, Mac lane GU: the missing cards of Adam's Gears of Urza (Urza, Chief Artificer,
+//! NL 5). Conventions: docs/lane-brief.md. Card text: assets/CMD_oracle.json. Tests:
+//! tests/pg_lp_gu.rs. Engine pieces: bolt-core/src/game/lp_gu.rs.
+#![allow(unused_imports)]
+
+use super::*;
+use bolt_core::LpGuEffect;
+
+fn lane(e: LpGuEffect) -> Effect {
+    Effect::LaneLpGu(e)
+}
+
+fn colorless() -> ManaSource {
+    ManaSource {
+        colorless: true,
+        ..ManaSource::default()
+    }
+}
+
+/// "Metalcraft — ... as long as you control three or more artifacts."
+const METALCRAFT: StaticCondition = StaticCondition::ControlArtifactsAtLeast(3);
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // ---- artifact lands ----
+        "Ancient Den" => s(&["{T}: Add {W}."], |d, _| d.mana = Some(ManaSource::of(&[Color::White]))),
+        "Seat of the Synod" => s(&["{T}: Add {U}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Blue]))),
+        "Vault of Whispers" => s(&["{T}: Add {B}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Black]))),
+        "Darksteel Citadel" => s(&["{T}: Add {C}."], |d, _| d.mana = Some(colorless())),
+        "Goldmire Bridge" => s(&["This land enters tapped.", "{T}: Add {W} or {B}."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
+        }),
+        "Mistvault Bridge" => s(&["This land enters tapped.", "{T}: Add {U} or {B}."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black]));
+        }),
+        "Razortide Bridge" => s(&["This land enters tapped.", "{T}: Add {W} or {U}."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::White, Color::Blue]));
+        }),
+        "Academy Ruins" => s(
+            &["{T}: Add {C}.", "{1}{U}, {T}: Put target artifact card from your graveyard on top of your library."],
+            |d, _| {
+                d.mana = Some(colorless());
+                let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                activated(d, "{1}{U}", true, vec![card], vec![Effect::ToLibrary(0, true)]);
+            },
+        ),
+        // ---- creatures and statics ----
+        "Thought Monitor" => s(&["Affinity for artifacts", "When this creature enters, draw two cards."], |d, _| {
+            d.reduction = Some(Reduction::PerArtifactYouControl);
+            on(d, When::Enters, vec![], vec![draw(2)]);
+        }),
+        "Vedalken Archmage" => s(&["Whenever you cast an artifact spell, draw a card."], |d, _| {
+            on(d, When::YouCastArtifact, vec![], vec![draw(1)]);
+        }),
+        "Chief of the Foundry" => s(&["Other artifact creatures you control get +1/+1."], |d, _| {
+            static_on(d, Scope::OtherYourArtifactCreatures, false, Keywords::NONE);
+            let s = d.statics.last_mut().expect("just added");
+            (s.power, s.toughness) = (1, 1);
+        }),
+        "Filigree Attendant" => s(&["Filigree Attendant's power is equal to the number of artifacts you control."], |d, _| {
+            // A characteristic-defining ability (CR 604.3): power 0 printed, +1 per artifact.
+            static_on(d, Scope::This, false, Keywords::NONE);
+            let s = d.statics.last_mut().expect("just added");
+            (s.power, s.scale) = (1, Some(Scale::PerArtifactYouControl));
+        }),
+        "Master of Etherium" => s(
+            &[
+                "Master of Etherium's power and toughness are each equal to the number of artifacts you control.",
+                "Other artifact creatures you control get +1/+1.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let s = d.statics.last_mut().expect("just added");
+                (s.power, s.toughness, s.scale) = (1, 1, Some(Scale::PerArtifactYouControl));
+                static_on(d, Scope::OtherYourArtifactCreatures, false, Keywords::NONE);
+                let s = d.statics.last_mut().expect("just added");
+                (s.power, s.toughness) = (1, 1);
+            },
+        ),
+        "Etched Champion" => s(
+            &["Metalcraft \u{2014} This creature has protection from each color as long as you control three or more artifacts."],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let s = d.statics.last_mut().expect("just added");
+                (s.protection, s.condition) = ([true; 5], Some(METALCRAFT));
+            },
+        ),
+        "Shimmer Dragon" => s(
+            &[
+                "As long as you control four or more artifacts, this creature has hexproof.",
+                "Tap two untapped artifacts you control: Draw a card.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::HEXPROOF);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::ControlArtifactsAtLeast(4));
+                // The player names each artifact (`ActivateWith`, then `Decision::TapNamedForCost`);
+                // the Dragon itself isn't an artifact, so it can't be one of them.
+                let n = activated(d, "", false, vec![], vec![draw(1)]);
+                d.activated[n].tap_named_permanent = Some(Filter { controller: Controller::You, ..ARTIFACT });
+                d.activated[n].tap_named_count = 2;
+            },
+        ),
+        "Digsite Engineer" => s(
+            &["Whenever you cast an artifact spell, you may pay {2}. If you do, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\""],
+            |d, t| {
+                let pay = Effect::MayPay(ManaCost::parse("{2}").expect("cost"));
+                let token = Effect::CreateToken { who: Who::You, def: t.saga_construct, n: 1 };
+                on(d, When::YouCastArtifact, vec![], vec![pay, token]);
+            },
+        ),
+        "Vedalken Humiliator" => s(
+            &["Metalcraft \u{2014} Whenever this creature attacks, if you control three or more artifacts, creatures your opponents control lose all abilities and have base power and toughness 1/1 until end of turn."],
+            |d, _| {
+                let humiliate = lane(LpGuEffect::OpponentsCreaturesLoseAbilitiesBaseEot(1, 1));
+                conditional(d, When::Attacks, Condition::ControlArtifactsAtLeast(3), vec![], vec![humiliate]);
+            },
+        ),
+        "Unbreakable Formation" => s(
+            &[
+                "Creatures you control gain indestructible until end of turn.",
+                "Addendum \u{2014} If you cast this spell during your main phase, put a +1/+1 counter on each of those creatures and they gain vigilance until end of turn.",
+            ],
+            |d, _| {
+                // An instant cast in your main phase resolves in it, so the addendum is checked as
+                // it resolves (as Sentinel's Mark's).
+                let mut a = Ability::new(
+                    vec![],
+                    vec![
+                        Effect::GrantAll { who: Who::You, keywords: Keywords::INDESTRUCTIBLE },
+                        Effect::StopUnlessCondition,
+                        Effect::CountersAll { who: Who::You, n: 1 },
+                        Effect::GrantAll { who: Who::You, keywords: Keywords::VIGILANCE },
+                    ],
+                );
+                a.condition = Some(Condition::YourMainPhase);
+                d.spell = Some(a);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const PG_LP_GU_SCRIPTED: &[&str] = &[
+    "Ancient Den",
+    "Seat of the Synod",
+    "Vault of Whispers",
+    "Darksteel Citadel",
+    "Goldmire Bridge",
+    "Mistvault Bridge",
+    "Razortide Bridge",
+    "Academy Ruins",
+    "Thought Monitor",
+    "Vedalken Archmage",
+    "Chief of the Foundry",
+    "Filigree Attendant",
+    "Master of Etherium",
+    "Etched Champion",
+    "Shimmer Dragon",
+    "Digsite Engineer",
+    "Vedalken Humiliator",
+    "Unbreakable Formation",
+];

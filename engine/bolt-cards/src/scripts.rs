@@ -1951,6 +1951,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_jn::script(name))
         .or_else(|| pg_lp_ns::script(name))
         .or_else(|| pg_lp_hz::script(name))
+        .or_else(|| pg_lp_gu::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2080,6 +2081,9 @@ pub use pg_lp_ns::PG_LP_NS_SCRIPTED;
 // Lane HZ (Mac): the last four cards of Adam's Hazel (NL 3546).
 mod pg_lp_hz;
 pub use pg_lp_hz::PG_LP_HZ_SCRIPTED;
+// Lane GU (Mac): the missing cards of Adam's Gears of Urza (NL 5).
+mod pg_lp_gu;
+pub use pg_lp_gu::PG_LP_GU_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5807,6 +5811,7 @@ mod one_script_per_card {
             ("pg_lp_jn", PG_LP_JN_SCRIPTED),
             ("pg_lp_ns", PG_LP_NS_SCRIPTED),
             ("pg_lp_hz", PG_LP_HZ_SCRIPTED),
+            ("pg_lp_gu", PG_LP_GU_SCRIPTED),
         ]
     }
 

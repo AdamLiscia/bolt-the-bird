@@ -3898,6 +3898,8 @@ pub enum Effect {
     LaneLpNs(LpNsEffect),
     /// Lane HZ's effects (Adam's Hazel, NL 3546): game/lp_hz.rs.
     LaneLpHz(LpHzEffect),
+    /// Lane GU's effects (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
+    LaneLpGu(LpGuEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -6489,4 +6491,12 @@ pub enum LpHzEffect {
     /// you control." (Valley Rotcaller: Squirrels, Bats, Lizards, and Rats). Counted as it
     /// resolves (CR 608.2h); a permanent with two of the subtypes counts once.
     OpponentsLoseYouGainPerOtherYourSubtypes(&'static [&'static str]),
+}
+
+/// Lane GU's effects ([`Effect::LaneLpGu`]), resolved in game/lp_gu.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpGuEffect {
+    /// "Creatures your opponents control lose all abilities and have base power and toughness 1/1
+    /// until end of turn." (Vedalken Humiliator), untargeted: every opponent.
+    OpponentsCreaturesLoseAbilitiesBaseEot(i32, i32),
 }

@@ -1386,6 +1386,8 @@ pub struct CardDef {
     pub lp_ns: LpNsExt,
     /// Lane HZ's pieces (Thornvault Forager), grouped so adding one touches only [`LpHzExt`].
     pub lp_hz: LpHzExt,
+    /// Lane GU's pieces (Gears of Urza), grouped so adding one touches only [`LpGuExt`].
+    pub lp_gu: LpGuExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2275,6 +2277,7 @@ impl CardDef {
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
+            lp_gu: LpGuExt::default(),
         }
     }
 
@@ -2624,6 +2627,7 @@ impl CardDef {
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
+            lp_gu: LpGuExt::default(),
         }
     }
 
@@ -2973,6 +2977,7 @@ impl CardDef {
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
+            lp_gu: LpGuExt::default(),
         }
     }
 }
@@ -3489,3 +3494,7 @@ pub struct LpDkExt {
     /// its mana cost reduced by {2}." (Dream Devourer, CR 702.143).
     pub grants_foretell: bool,
 }
+
+/// A card's lane GU pieces (see [`CardDef::lp_gu`]), read in game/lp_gu.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpGuExt {}

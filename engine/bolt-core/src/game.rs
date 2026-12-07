@@ -111,6 +111,8 @@ pub mod lp_jn;
 // Lane HZ (Adam's Hazel, NL 3546): Valley Rotcaller's drain, Thornvault Forager's forage named by
 // the player: game/lp_hz.rs.
 pub mod lp_hz;
+// Lane GU (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
+pub mod lp_gu;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
@@ -33033,6 +33035,7 @@ impl Game {
             Effect::LaneLpCl(e) => self.lpcl_effect(item, legal, e),
             Effect::LaneLpNs(e) => self.lpns_effect(item, legal, e),
             Effect::LaneLpHz(e) => self.lphz_effect(item, e),
+            Effect::LaneLpGu(e) => self.lpgu_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
