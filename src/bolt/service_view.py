@@ -118,8 +118,25 @@ def mode_text(card_name: str, m: int) -> str | None:
     return bullets[m] if 0 <= m < len(bullets) else None
 
 
+def _back_images() -> dict:
+    """assets/{SET}_back_images.json (scripts/cmd_card_images.py): each double-faced card's direct back-face image."""
+    import json
+    from pathlib import Path
+
+    try:
+        return json.loads((Path(__file__).resolve().parents[2] / "assets" / f"{SET}_back_images.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+BACK_IMAGES = _back_images()
+
+
 def back_image(card_name: str) -> str:
-    """Scryfall's image of a double-faced card's back face (the by-name image link with face=back)."""
+    """Scryfall's image of a double-faced card's back face: the direct cards.scryfall.io link from BACK_IMAGES, else
+    the by-name API link with face=back (a rate-limited API call and a redirect per image)."""
+    if card_name in BACK_IMAGES:
+        return BACK_IMAGES[card_name]
     import urllib.parse
 
     q = urllib.parse.urlencode({"exact": card_name, "format": "image", "version": "normal", "face": "back"})
