@@ -9,6 +9,11 @@ Recorded steps (the network's seats by default, or the seats in `record`, e.g. t
 teacher for distillation) carry the encoding, the chosen move, and, for network moves, its log
 probability and the value estimate. `run_parallel` splits the jobs across worker processes; a worker
 that dies (the engine's rare memory corruption) has its share rerun in a fresh process.
+
+Multiplayer (phase 3b): a job is (deck, deck, ..., seed, first) with 2-6 decks (Commander only past 2), and
+`seats` has one entry per deck. 3+ seat games come from be.Game.commander_seats; their results carry "pK" (or
+"draw") and "placements", their caps scale with the seat count (seat_caps), and the lookahead search is refused
+(it is a 2-player negamax). A 2-player job plays exactly as before: same games, records and results.
 """
 
 import math
@@ -38,6 +43,32 @@ def new_game(a, b, seed, first):
     return be.Game(a, b, seed=seed, first=first, **SET_KW)
 
 
+def new_game_seats(decks, seed, first):
+    """A 3-6 seat Commander game (be.Game.commander_seats), each deck a (commanders, cards) pair."""
+    if PLAY_FORMAT != "commander":
+        raise ValueError(f"{len(decks)}-seat games are Commander only (BOLT_PLAY_FORMAT=commander)")
+    if not hasattr(be.Game, "commander_seats"):
+        raise RuntimeError("this engine has no multiplayer games (bolt_engine.Game.commander_seats)")
+    return be.Game.commander_seats([d[1] for d in decks], [d[0] for d in decks], seed, first=first, set=PLAY_SET)
+
+
+def job_decks(job) -> list:
+    """A job's decks: (deck, ..., seed, first)."""
+    return list(job[:-2])
+
+
+def job_seed(job) -> int:
+    return job[-2]
+
+
+def start_game(job):
+    """The engine game for a job: new_game for 2 decks (unchanged), new_game_seats for more."""
+    decks = job_decks(job)
+    if len(decks) == 2:
+        return new_game(decks[0], decks[1], job[-2], job[-1])
+    return new_game_seats(decks, job[-2], job[-1])
+
+
 MAX_TURNS = 200  # the engine's own limit (bolt-cards play.rs)
 # A player can loop inside one turn (activating an ability forever), where the turn limit never
 # triggers; normal games take a few hundred moves. Capped games count as timeouts.
@@ -51,6 +82,26 @@ CMD_MAX_MOVES = 6_000
 # 2026-11-29: cmd_play_1's move caps were free repeatable actions taken thousands of times in one turn (Chain of
 # Smog copies, Lightning Greaves re-equips, Blessing of Leeches regenerations); normal turns take tens of moves.
 TURN_MOVES = int(os.environ.get("BOLT_TURN_MOVES", "1500"))
+
+
+def seat_caps(n: int) -> tuple[int, int]:
+    """(turns, moves) caps for an n-seat Commander game: max(80, 40 n) and max(6000, 1500 n) (phase-0 design
+    section 5); for 2 seats exactly CMD_MAX_TURNS and CMD_MAX_MOVES."""
+    if n <= 2:
+        return CMD_MAX_TURNS, CMD_MAX_MOVES
+    return max(CMD_MAX_TURNS, 40 * n), max(CMD_MAX_MOVES, 1500 * n)
+
+
+def seat_scale(n: int) -> float:
+    """How much longer an n-seat game's turns are than a 1v1's: every stack item and step needs n passes, so moves
+    per turn grow ~n/2 (TURN_MOVES and HANG_S scale by it). 1 for 2 seats."""
+    return max(1.0, n / 2)
+
+
+def game_time_scale(n: int) -> float:
+    """An n-seat game's time budget (GAME_S) against a 1v1's: ~n/2 times the turns, each ~n/2 times the moves (the
+    design's ~8-12x wall time at 4 seats is mostly that), so (n/2)^2: 4x at 4 seats, 9x at 6. 1 for 2 seats."""
+    return seat_scale(n) ** 2
 
 
 # A worker's heartbeat (set by _proc): a shared array, and this worker's slot in it, holding the time of
@@ -80,20 +131,25 @@ CAST_KINDS = {"Cast", "CastKicked", "CastWith", "CastFlashback", "CastModal", "C
               "CastFromGraveyard", "CastFromGraveyardAs", "CastHarmonize", "CastOmen"}  # fmt: skip
 
 
-def _commander_cards(g) -> list:
+def _commander_cards(g, n: int = 2) -> list:
     """Each player's commander card numbers, from the opening command zones ([] each outside Commander)."""
     try:
         o = g.observation(0)
-        return [{c for _i, c, _t in o["players"][p].get("command") or []} for p in (0, 1)]
+        return [{c for _i, c, _t in o["players"][p].get("command") or []} for p in range(n)]
     except BaseException as e:
         if isinstance(e, (KeyboardInterrupt, SystemExit)):
             raise
-        return [set(), set()]
+        return [set() for _ in range(n)]
 
 
 def _hand(g, p: int) -> list:
     """Player p's hand as card numbers, from their own observation."""
     return [c for _i, c in g.observation(p)["players"][p].get("hand") or []]
+
+
+def _n(track: dict) -> int:
+    """The game's seat count (run_games puts it in each game's track; 2 when absent)."""
+    return track.get("n", 2)
 
 
 def opening_hands(g, track: dict) -> None:
@@ -102,7 +158,7 @@ def opening_hands(g, track: dict) -> None:
     if g is None or g.turn < 1:
         return
     try:
-        track["opening"] = ([_hand(g, 0), _hand(g, 1)], len(g.events(0)), g.turn)
+        track["opening"] = ([_hand(g, p) for p in range(_n(track))], len(g.events(0)), g.turn)
     except BaseException as e:  # a Rust panic too: the game's draw record is then left out
         if isinstance(e, (KeyboardInterrupt, SystemExit)):
             raise
@@ -120,7 +176,7 @@ def cards_drawn(g, track: dict) -> list | None:
     if not opening or g is None:
         return None
     hands, since, turn = opening
-    out = [[[0, c] for c in hands[p]] for p in (0, 1)]
+    out = [[[0, c] for c in hands[p]] for p in range(len(hands))]
     for e in g.events(since):
         kind = e["kind"]
         if kind == "TurnBegan":
@@ -135,6 +191,7 @@ def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict
     commander damage taken per player, and the loop/board flags (cheap: one observation at the end)."""
     engine = getattr(g, "end_reason", None) if g is not None else None
     res = r["result"]
+    n = _n(track)
     out: dict = {"loop_capped": bool(engine and "loop cap" in engine),
                  "board_too_large": bool(engine and engine.startswith("board too large"))}  # fmt: skip
     obs = None
@@ -147,11 +204,11 @@ def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict
     if obs is not None and "players" not in obs:  # a stand-in game without a full observation
         obs = None
     if obs is not None:
-        out["life"] = [obs["players"][p]["life"] for p in (0, 1)]
-        out["commander_damage_taken"] = [max((n for *_, n in obs["players"][p].get("commander_damage") or []),
-                                             default=0) for p in (0, 1)]  # fmt: skip
+        out["life"] = [obs["players"][p]["life"] for p in range(n)]
+        out["commander_damage_taken"] = [max((x for *_, x in obs["players"][p].get("commander_damage") or []),
+                                             default=0) for p in range(n)]  # fmt: skip
         field = obs["battlefield"]
-        for p in (0, 1):
+        for p in range(n):
             track["max_permanents"][p] = max(track["max_permanents"][p], sum(e["controller"] == p for e in field))
     if res == "error":
         why = "error"
@@ -165,6 +222,8 @@ def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict
         )
     elif engine:
         why = "board_too_large" if out["board_too_large"] else "loop_cap" if out["loop_capped"] else engine
+    elif n > 2 and res.startswith("p"):  # the last one standing: the others left one by one
+        why = "last_standing"
     elif res in ("p0", "p1") and obs is not None:
         q = 1 - int(res[1])
         pl = obs["players"][q]
@@ -178,7 +237,7 @@ def end_summary(g, r: dict, track: dict, max_moves: int, max_turns: int) -> dict
     if g is not None and track.get("opening"):  # the draw record: new keys, logging only
         try:
             drawn = cards_drawn(g, track)
-            hands = [_hand(g, p) for p in (0, 1)]
+            hands = [_hand(g, p) for p in range(n)]
         except BaseException as e:  # a Rust panic too: the record goes without them
             if isinstance(e, (KeyboardInterrupt, SystemExit)):
                 raise
@@ -197,7 +256,7 @@ def _life_at_turn(g, track: dict) -> None:
     """[turn, life 0, life 1] as a new turn begins (one observation a turn), for the replay picker's comebacks."""
     try:
         pl = g.observation(0)["players"]
-        track["life_by_turn"].append([g.turn, pl[0]["life"], pl[1]["life"]])
+        track["life_by_turn"].append([g.turn, *(x["life"] for x in pl[: _n(track)])])
     except BaseException as e:  # a Rust panic too: the record goes without that turn
         if isinstance(e, (KeyboardInterrupt, SystemExit)):
             raise
@@ -245,7 +304,7 @@ def _card_names() -> list:
         return []
 
 
-def board_summary(g) -> dict:
+def board_summary(g, n: int = 2) -> dict:
     """Moves aside, what a stopped game's board looked like: permanents per player and the 5 most common."""
     import collections
 
@@ -256,13 +315,23 @@ def board_summary(g) -> dict:
         if isinstance(e, (KeyboardInterrupt, SystemExit)):
             raise
         return {}
-    per = [sum(1 for e in field if e["controller"] == p) for p in (0, 1)]
+    per = [sum(1 for e in field if e["controller"] == p) for p in range(n)]
     top = collections.Counter(names[e["card"]] if 0 <= e["card"] < len(names) else "hidden" for e in field)
     return {"turn": g.turn, "permanents": per, "most_common": top.most_common(5)}
 
 
 def _result(g) -> str:
     return g.result()
+
+
+def _placements(g) -> list | None:
+    """A 3+ seat game's places by seat (1 = the winner; None for a seat still in), if the engine reports them."""
+    try:
+        return [int(x) or None for x in g.placements()] if hasattr(g, "placements") else None
+    except BaseException as e:  # a Rust panic too: the result goes without them
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        return None
 
 
 @torch.no_grad()
@@ -278,8 +347,9 @@ def _forward(net, encs, chunk=256):
 def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 2), record=None,
               max_turns=None, game_offset=0, max_moves=None, label_with=None, opp_net=None, progress=0,
               skip=(), game_s=None, search=None, search_train=None):  # fmt: skip
-    """jobs: (deck_a, deck_b, seed, first), a Commander deck being (commanders, cards). Returns
-    {"results": [{"result", "turn"}], "steps": [...]}. smart=(rollouts, candidates[, ms]): the smart seat's
+    """jobs: (deck_a, deck_b, seed, first), a Commander deck being (commanders, cards), or with 3-6 seats
+    (deck, ..., seed, first) and one seat per deck (every job the same count). Returns
+    {"results": [{"result", "turn"[, "placements"]}], "steps": [...]}. smart=(rollouts, candidates[, ms]): the smart seat's
     search, ms capping its time per move.
 
     label_with=(rollouts, candidates[, ms]): recorded network steps get the smart player's choice in that
@@ -305,7 +375,17 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     min_sims of its sims keeps its move and its value but no target: "searched" 2, "pi" all 0. Every other decision
     (tails, or a search that didn't run: Mulligan, Bottom, skip_prior, no world kept) samples as today, "searched"
     0. Each game's result gets "xi": its searched decisions, heads, panics, timeouts, top priors >= 0.95, ms."""
-    game_s = GAME_S if game_s is None else game_s
+    counts = {len(job_decks(j)) for j in jobs}
+    if len(counts) > 1:
+        raise ValueError(f"run_games: every job needs the same number of decks, got {sorted(counts)}")
+    n_seats = counts.pop() if counts else 2
+    if len(seats) != n_seats:
+        raise ValueError(f"run_games: {len(seats)} seats for {n_seats}-deck jobs")
+    if n_seats > 2 and ("search" in seats or search_train is not None):
+        raise ValueError("the lookahead search is 2-player only (a negamax): no search seat or --search-frac with "
+                         f"{n_seats} seats")  # fmt: skip
+    game_s = GAME_S * game_time_scale(n_seats) if game_s is None else game_s
+    turn_cap = int(TURN_MOVES * seat_scale(n_seats)) if TURN_MOVES else 0
     xi_rng = None
     if search_train is not None:
         import random as _random
@@ -316,19 +396,21 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     record = {i for i, s in enumerate(seats) if s == "net"} if record is None else set(record)
     commander = PLAY_FORMAT == "commander"
     if max_turns is None:
-        max_turns = CMD_MAX_TURNS if commander else MAX_TURNS
+        max_turns = seat_caps(n_seats)[0] if commander else MAX_TURNS
     if max_moves is None:
-        max_moves = CMD_MAX_MOVES if commander else MAX_MOVES
+        max_moves = seat_caps(n_seats)[1] if commander else MAX_MOVES
     # seat "opp": another network (a past checkpoint) samples its moves; it is never recorded
     gen = torch.Generator().manual_seed(seed)
     skip = set(skip)
     games = []
-    for gi, (a, b, s, f) in enumerate(jobs):
+    for gi, job in enumerate(jobs):
         _beat(gi)
-        games.append(None if gi in skip else new_game(a, b, s, f))
+        games.append(None if gi in skip else start_game(job))
     # what each game did, for the game log: [[turn, card], ...] cast or played per player, and the rest
-    track = [{"cards": [[], []], "kinds": [[], []], "cmd_turn": [None, None], "cmd_casts": [0, 0],
-              "max_permanents": [0, 0], "cmd": _commander_cards(g) if g is not None else [set(), set()],
+    n = n_seats
+    track = [{"n": n, "cards": [[] for _ in range(n)], "kinds": [[] for _ in range(n)], "cmd_turn": [None] * n,
+              "cmd_casts": [0] * n, "max_permanents": [0] * n,
+              "cmd": _commander_cards(g, n) if g is not None else [set() for _ in range(n)],
               "actions": [], "life_by_turn": []}
              for g in games]  # fmt: skip
     moves = [0] * len(games)
@@ -353,7 +435,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
             return False
         own[gi] += time.time() - since
         results[gi] = {"result": "timeout", "turn": games[gi].turn, "hung": True,
-                       "slow": {"moves": moves[gi], "seconds": round(own[gi]), **board_summary(games[gi])}}  # fmt: skip
+                       "slow": {"moves": moves[gi], "seconds": round(own[gi]), **board_summary(games[gi], n)}}  # fmt: skip
         slow.add(gi)
         return True
 
@@ -391,7 +473,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
             if obs is not None:  # permanents per player, from observations already at hand
                 field = obs["battlefield"]
                 mp = track[gi]["max_permanents"]
-                for p in (0, 1):
+                for p in range(n):
                     mp[p] = max(mp[p], sum(e["controller"] == p for e in field))
         except BaseException as e:
             if isinstance(e, (KeyboardInterrupt, SystemExit)):
@@ -426,11 +508,13 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                         break
                     if g.is_over():
                         results[gi] = {"result": _result(g), "turn": g.turn}
+                        if n > 2:
+                            results[gi]["placements"] = _placements(g)
                         break
                     if g.turn > max_turns or moves[gi] >= max_moves:
                         results[gi] = {"result": "timeout", "turn": g.turn}
                         break
-                    if TURN_MOVES and turn_moves[gi][1] >= TURN_MOVES:  # a loop: draw, and its samples go
+                    if turn_cap and turn_moves[gi][1] >= turn_cap:  # a loop: draw, and its samples go
                         results[gi] = {"result": "timeout", "turn": g.turn, "loop": True}
                         slow.add(gi)
                         break
@@ -452,7 +536,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                             and len(enc["card"]) <= (search_train.max_objects or len(enc["card"]))
                             and xi_rng.random() < search_train.frac
                         ):
-                            step = _search_step(net, g, who, enc, search_train, jobs[gi][2], moves[gi], xi[gi])
+                            step = _search_step(net, g, who, enc, search_train, job_seed(jobs[gi]), moves[gi], xi[gi])
                             if step is not None:
                                 allowance[gi] += step.pop("_s")
                                 step["game"] = game_offset + gi
@@ -465,13 +549,13 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                         i = g.baseline()
                     elif seat == "search":
                         t_s = time.time()
-                        seed_ = (jobs[gi][2] * 1_000_003 + moves[gi]) % 2**64
+                        seed_ = (job_seed(jobs[gi]) * 1_000_003 + moves[gi]) % 2**64
                         i, info = _search.choose(net, g, who, search, seed_)
                         allowance[gi] += time.time() - t_s
                         if info["searched"]:
                             track[gi].setdefault("search_ms", []).append(round(info["ms"], 2))
                     else:
-                        seed_ = (jobs[gi][2] * 1_000_003 + moves[gi]) % 2**64
+                        seed_ = (job_seed(jobs[gi]) * 1_000_003 + moves[gi]) % 2**64
                         i = smart_call(
                             gi, (smart[0], smart[1], seed_, *smart[2:]), smart[2] if len(smart) > 2 else None
                         )
@@ -509,7 +593,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                     if xi_rng is not None:
                         step.update(searched=0, pi=None, q_root=None)
                     if label_with is not None:
-                        seed_ = (jobs[gi][2] * 1_000_003 + moves[gi]) % 2**64
+                        seed_ = (job_seed(jobs[gi]) * 1_000_003 + moves[gi]) % 2**64
                         step["played"] = i
                         try:
                             _beat(gi)
@@ -676,13 +760,15 @@ def _proc(slot, beats, out_q, worker, key, args, parent):
 
 
 def _hang_record(job, seats, kw, index):
-    a, b, seed_, first = job
+    decks, seed_, first = job_decks(job), job[-2], job[-1]
+    more = {f"deck_{k}": d for k, d in enumerate(decks[2:], 2)}  # 3+ seats: deck_2, deck_3, ...
+    a, b = decks[0], decks[1]
     return {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "set": PLAY_SET, "format": PLAY_FORMAT, "job": index,
             "seed": seed_, "first": first, "seats": list(seats), "sample": kw.get("sample", True),
             # the smart player's settings only where it played (a smart seat) or labelled (label_with)
             **({"smart": list(kw.get("smart", (1, 2)))} if "smart" in seats else {}),
             **({"label_with": list(kw["label_with"])} if kw.get("label_with") else {}),
-            "deck_a": a, "deck_b": b}  # fmt: skip
+            "deck_a": a, "deck_b": b, **more}  # fmt: skip
 
 
 class Stopped(Exception):
@@ -711,7 +797,8 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
     import queue
 
     worker = worker or _worker
-    hang_s = HANG_S if hang_s is None else hang_s
+    n_seats = max((len(job_decks(j)) for j in jobs), default=2)
+    hang_s = HANG_S * seat_scale(n_seats) if hang_s is None else hang_s
     hang_log = hang_log or HANG_LOG
     net_state = _state(net) if net_source is None else None
     if kw.get("opp_net") is not None:
