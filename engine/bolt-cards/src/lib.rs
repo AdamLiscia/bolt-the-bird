@@ -837,6 +837,22 @@ fn background_pair(a: &Oracle, b: &Oracle) -> bool {
     (chooses(a) && is_background(b)) || (chooses(b) && is_background(a))
 }
 
+/// Whether a card may be a commander on its own (CR 903.3, as of Edge of Eternities): a legendary
+/// creature card, or a legendary Vehicle or Spacecraft card with a power/toughness box (a Spacecraft
+/// without one, like Deep Space 9, can't), or a card whose text says it can be your commander.
+pub fn can_be_commander(o: &Oracle) -> bool {
+    let t = &o.type_line;
+    let legendary = t.contains("Legendary");
+    let pt_box = o.power.is_some() && o.toughness.is_some();
+    let says_so = o
+        .oracle_text
+        .as_deref()
+        .unwrap_or("")
+        .contains("can be your commander");
+    (legendary && (t.contains("Creature") || ((t.contains("Vehicle") || t.contains("Spacecraft")) && pt_box)))
+        || says_so
+}
+
 /// [`commander_deck_problems`] for one or two commanders (two must be partners, CR 702.124);
 /// `deck` is the other cards (100 in all with the commanders), and the color identity is both
 /// commanders' together.
@@ -849,10 +865,12 @@ pub fn commander_deck_problems_for(set: &CardSet, commanders: &[usize], deck: &[
     let cs: Vec<&Oracle> = commanders.iter().map(|&c| &set.oracle[c]).collect();
     let with_background = matches!(cs[..], [a, b] if background_pair(a, b));
     for c in &cs {
-        let legendary_creature = c.type_line.contains("Legendary") && c.type_line.contains("Creature");
-        let ok = legendary_creature || (with_background && is_background(c));
+        let ok = can_be_commander(c) || (with_background && is_background(c));
         if !ok {
-            out.push(format!("{} isn't a legendary creature", c.name));
+            out.push(format!(
+                "{} isn't a legendary creature (or a legendary Vehicle or Spacecraft with power and toughness)",
+                c.name
+            ));
         }
     }
     if let [a, b] = cs[..] {
