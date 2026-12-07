@@ -139,15 +139,17 @@ impl Game {
             self.lp_c.draw_step_first_turn = self.turn;
             return false;
         }
-        let q = opponent(p);
-        if self.lp_c.thief_chain.contains(&q)
-            || self.players[q].lost
-            || !self
-                .permanents(q)
-                .any(|x| self.def_of(x).mana_ext.steals_opponents_extra_draws && !self.lost_abilities(x))
-        {
+        // Several opponents with a Notion Thief: the drawing player would choose which replacement
+        // applies (CR 616.1); the first in turn order does (approximation).
+        let Some(q) = self.opponents(p).find(|&q| {
+            !self.lp_c.thief_chain.contains(&q)
+                && !self.players[q].lost
+                && self
+                    .permanents(q)
+                    .any(|x| self.def_of(x).mana_ext.steals_opponents_extra_draws && !self.lost_abilities(x))
+        }) else {
             return false;
-        }
+        };
         self.lp_c.thief_chain.push(q);
         self.draw_now(q);
         self.lp_c.thief_chain.pop();

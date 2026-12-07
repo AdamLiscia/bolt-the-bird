@@ -203,6 +203,7 @@ fn a_panicking_playout_scores_as_a_loss() {
         x: 0,
         division: Vec::new(),
         source_zcc: None,
+        about: None,
     });
     let legal = g.legal_actions();
     assert!(legal.len() > 1, "a real choice: {legal:?}");
@@ -359,6 +360,7 @@ fn a_trigger_its_source_doesnt_have_does_nothing() {
         x: 0,
         division: Vec::new(),
         source_zcc: None,
+        about: None,
     });
     let life = (g.players[0].life, g.players[1].life);
     resolve_all(&mut g, &[]);

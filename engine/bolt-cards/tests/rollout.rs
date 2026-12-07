@@ -214,6 +214,7 @@ fn determinizing_keeps_cards_the_stack_refers_to() {
         x: 0,
         division: Vec::new(),
         source_zcc: None,
+        about: None,
     });
     for seed in 0..20 {
         let mut h = g.clone();
@@ -387,6 +388,7 @@ fn spell_item(source: bolt_core::ObjId, kind: StackKind) -> StackItem {
         x: 0,
         division: Vec::new(),
         source_zcc: None,
+        about: None,
     }
 }
 

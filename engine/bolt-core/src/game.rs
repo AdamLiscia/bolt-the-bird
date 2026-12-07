@@ -1080,6 +1080,10 @@ pub struct StackItem {
     /// on "this" object does nothing once that object has left and come back as a new one (CR 400.7).
     /// `None`: not recorded.
     pub source_zcc: Option<u32>,
+    /// Multiplayer: the player a triggered ability is about ("that player": the opponent who drew,
+    /// cast, attacked, ...), when the triggering event names one. `None` otherwise, and in every
+    /// two-player game path that doesn't need it.
+    pub about: Option<PlayerId>,
 }
 
 /// `CastMode::mode` (and `StackItem::mode`) for a spell cast as its Omen half.
@@ -2350,6 +2354,10 @@ pub struct Game {
     /// How many of `players` are seated (multiplayer phase 1a: always 2 so far). Read it with
     /// `n_players()`; seats `n_players..MAX_SEATS` are never used.
     pub n_players: u8,
+    /// Multiplayer (phase 1b): each seat's final place, 1 = winner, 0 while still in the game.
+    /// Players who leave the game together share a place. Only set in games of more than two
+    /// players, and when such a game ends (game/seats.rs).
+    pub placements: Seats<u8>,
     pub battlefield: Vec<ObjId>,
     /// Cards on the stack (the zone). The stack's order and abilities are in `items`.
     pub stack: Vec<ObjId>,
@@ -3148,6 +3156,7 @@ pub const DISSIDENT_CAST: u8 = 7;
 /// graveyard for its disturb cost (CR 702.146a; game/lp_dk.rs).
 pub const DISTURB_CAST: u8 = 8;
 
+#[cfg_attr(debug_assertions, track_caller)]
 pub fn opponent(p: PlayerId) -> PlayerId {
     1 - p
 }
@@ -3267,6 +3276,7 @@ impl Game {
             objects: Vec::new(),
             players: std::array::from_fn(|_| Player::new()),
             n_players: 2,
+            placements: [0; MAX_SEATS],
             battlefield: Vec::new(),
             stack: Vec::new(),
             items: Vec::new(),
@@ -6600,6 +6610,7 @@ impl Game {
                         x: 0,
                         division: Vec::new(),
                         source_zcc: None,
+                        about: None,
                     });
                 }
             }
@@ -8404,6 +8415,7 @@ impl Game {
                             x: 0,
                             division: Vec::new(),
                             source_zcc: None,
+                            about: None,
                         });
                     }
                 }
@@ -8500,6 +8512,7 @@ impl Game {
                                     x: 0,
                                     division: Vec::new(),
                                     source_zcc: None,
+                                    about: None,
                                 });
                             }
                         }
@@ -9062,6 +9075,7 @@ impl Game {
                                 x: 0,
                                 division: Vec::new(),
                                 source_zcc: None,
+                                about: None,
                             });
                         }
                     }
@@ -9089,6 +9103,7 @@ impl Game {
                                     x: 0,
                                     division: Vec::new(),
                                     source_zcc: None,
+                                    about: None,
                                 });
                             }
                         }
@@ -9144,6 +9159,7 @@ impl Game {
                     x: 0,
                     division: Vec::new(),
                     source_zcc: None,
+                    about: None,
                 });
             }
         }
@@ -9195,6 +9211,7 @@ impl Game {
                     x: 0,
                     division: Vec::new(),
                     source_zcc: None,
+                    about: None,
                 });
             }
         }
@@ -9245,9 +9262,10 @@ impl Game {
     fn draw_now(&mut self, p: PlayerId) {
         // Narset, Parter of Veils: an opponent of hers draws at most one card each turn.
         if self.draws_this_turn[p] >= 1
-            && self
-                .permanents(opponent(p))
-                .any(|x| self.def_of(x).opponents_draw_at_most_one && !self.lost_abilities(x))
+            && self.opponents(p).any(|q| {
+                self.permanents(q)
+                    .any(|x| self.def_of(x).opponents_draw_at_most_one && !self.lost_abilities(x))
+            })
         {
             return;
         }
@@ -9296,13 +9314,13 @@ impl Game {
                 self.draws_this_turn[p] += 1;
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 self.fire(p, When::YouDraw, None);
-                self.fire(opponent(p), When::OpponentDraws, None);
+                self.fire_opponents_of(p, When::OpponentDraws, None);
                 if !self.in_draw_step_draw {
-                    self.fire(opponent(p), When::OpponentDrawsExceptFirstInDrawStep, None);
+                    self.fire_opponents_of(p, When::OpponentDrawsExceptFirstInDrawStep, None);
                 }
                 if self.draws_this_turn[p] == 2 {
                     self.fire(p, When::YouDrawSecond, None);
-                    self.fire(opponent(p), When::OpponentDrawsSecond, None);
+                    self.fire_opponents_of(p, When::OpponentDrawsSecond, None);
                 }
             }
             None => {
@@ -9311,13 +9329,7 @@ impl Game {
                     .permanents(p)
                     .any(|x| self.def_of(x).win_on_empty_draw && !self.lost_abilities(x))
                 {
-                    let opp = opponent(p);
-                    if !self.permanents(opp).any(|c| self.cant_lose_from(c)) && !self.players[opp].lost {
-                        self.players[opp].lost = true;
-                        self.events.push(Event::Lost { player: opp });
-                        self.result = Some(Outcome::Winner(p));
-                        self.pending = Pending::GameOver;
-                    }
+                    self.win_game(p);
                 } else {
                     self.players[p].drew_from_empty = true;
                 }
@@ -10314,6 +10326,7 @@ impl Game {
             x: 0,
             division: Vec::new(),
             source_zcc: None,
+            about: None,
         }
     }
 
@@ -14035,6 +14048,7 @@ impl Game {
             x: 0,
             division: Vec::new(),
             source_zcc: None,
+            about: None,
         };
         let mut item = item;
         if let (true, Some(v)) = (self.activated_of(id, n).amount_from_victim_toughness, victim) {
@@ -15298,6 +15312,7 @@ impl Game {
                     x: 0,
                     division: Vec::new(),
                     source_zcc: None,
+                    about: None,
                 });
             }
         }
@@ -17450,6 +17465,7 @@ impl Game {
             x: mode.x,
             division: Vec::new(),
             source_zcc: None,
+            about: None,
         };
         let def = self.def_of(card);
         let ability = match mode.mode {
@@ -18173,6 +18189,7 @@ impl Game {
                         x: 0,
                         division: Vec::new(),
                         source_zcc: None,
+                        about: None,
                     });
                 }
             }
@@ -18206,6 +18223,7 @@ impl Game {
                             x: 0,
                             division: Vec::new(),
                             source_zcc: None,
+                            about: None,
                         });
                     }
                 }
@@ -18738,6 +18756,7 @@ impl Game {
                         x: 0,
                         division: Vec::new(),
                         source_zcc: None,
+                        about: None,
                     });
                 }
                 if self.def_of(id).ward_discard {
@@ -18800,6 +18819,7 @@ impl Game {
                         x: 0,
                         division: Vec::new(),
                         source_zcc: None,
+                        about: None,
                     });
                 }
             }
@@ -30928,6 +30948,7 @@ impl Game {
                     x: 0,
                     division: Vec::new(),
                     source_zcc: None,
+                    about: None,
                 });
             }
             Effect::GrantDiesTrigger { slot, trigger } => {
@@ -36640,6 +36661,7 @@ impl Game {
                                 x: 0,
                                 division: Vec::new(),
                                 source_zcc: None,
+                                about: None,
                             });
                         }
                     }
@@ -37590,6 +37612,7 @@ impl Game {
                     x: 0,
                     division: Vec::new(),
                     source_zcc: None,
+                    about: None,
                 });
             }
         }
