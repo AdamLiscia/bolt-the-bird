@@ -15,6 +15,7 @@ import pytest
 be = pytest.importorskip("bolt_engine")
 from fastapi.testclient import TestClient  # noqa: E402
 
+import bolt.mp_zero_shot as mz  # noqa: E402
 import bolt.service as service  # noqa: E402
 from bolt.cards import CardInfo  # noqa: E402
 from bolt.service import create_app, load_kit, scaled  # noqa: E402
@@ -231,7 +232,9 @@ def test_a_table_of_three_or_four_seats_is_made_and_shown(client, decks, n):
     assert client.made[-1] == {}, "1v1 defaults (40 life, no auto command zone) aren't passed to the engine"
 
 
-def test_bad_tables_are_refused(client, decks):
+def test_bad_tables_are_refused(client, decks, monkeypatch):
+    monkeypatch.setattr(mz, "net_for", lambda kit=None: None)  # no play network: the "bolt" pilot is refused
+
     def code(**kw):
         b = body(decks, kw.pop("n", 3), **kw)
         r = client.post("/v1/game", headers=KEY, json=b)
@@ -244,7 +247,7 @@ def test_bad_tables_are_refused(client, decks):
     assert code(human_seats=[])[1].startswith("human_seats must be")
     assert code(human_seats=[1, 1])[1].startswith("human_seats must be")
     st, err = code(pilots=[None, "bolt", "rules"])
-    assert st == 422 and "'bolt' isn't available" in err, "the zero-shot Bolt isn't wired yet"
+    assert st == 422 and "'bolt' isn't available" in err, "no play network (the CMD kit has none)"
     assert code(pilots=[None, "rules"])[1].startswith("pilots: one per seat")
     assert code(pilots=["rules", "rules", "rules"])[1] == "pilots: seat 0 is a person (null or 'human')"
     assert code(auto_command_zone=[True, False])[1] == "auto_command_zone is 3 booleans, one per seat"
@@ -435,6 +438,31 @@ def test_a_move_worked_out_on_a_stale_board_is_dropped(client, decks, monkeypatc
     assert len(calls) >= 2, "it thought again after the concession"
     s = client.get(f"/v1/game/{out['game_id']}?seat=0", headers=KEY).json()
     assert s["view"]["players"][2]["left"]
+
+
+def test_zero_shot_bolt_seats_play_a_table(client, decks, monkeypatch):
+    """With a play network loaded, "bolt" seats play: the network on their turns, the rules player's choice of
+    opponent (FakeGame's baseline: the healthiest)."""
+    import torch
+
+    from bolt.play_encoding import KINDS
+
+    calls = []
+
+    def net(x):  # always the Cast (20 damage) over a pass
+        calls.append(1)
+        kinds = x["act_kind"][0]
+        return torch.tensor([[1.0 if int(k) == KINDS.index("Cast") else 0.0 for k in kinds]]), torch.zeros(1)
+
+    monkeypatch.setattr(mz, "net_for", lambda kit=None: net)
+    out = new(client, decks, 4, pilots=[None, "bolt", "bolt", "rules"], first=1)
+    s = out["state"]
+    assert s["to_act"] == 0 and calls, "the two Bolt seats played their turns with the network"
+    lives = [p["life"] for p in s["view"]["players"]]
+    # seat 1 (Bolt) picks the healthiest (seat 0, the lowest seat of the 40s) and casts: 20; seat 2 (Bolt): the
+    # healthiest of 0/1/3 is seat 1 (40), cast: 20; seat 3 (rules: pass, 10) at the healthiest, seat 2
+    assert lives == [20, 20, 30, 40]
+    client.delete(f"/v1/game/{out['game_id']}", headers=KEY)
 
 
 def test_idle_and_length_budgets_scale_with_seats():
