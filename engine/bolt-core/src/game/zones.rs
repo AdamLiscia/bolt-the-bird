@@ -1528,7 +1528,7 @@ impl Game {
             return;
         }
         match (self.monarch, self.monarch_on_combat_damage[p]) {
-            (Some((q, s)), _) if q == self.defender_of(p) => self.monarch = Some((p, s)),
+            (Some((q, s)), _) if self.combat_damaged(p, q) => self.monarch = Some((p, s)),
             (_, Some((turn, s))) if turn == self.turn => self.monarch = Some((p, s)),
             _ => {}
         }

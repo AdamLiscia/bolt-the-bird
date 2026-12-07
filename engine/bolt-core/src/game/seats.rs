@@ -128,11 +128,24 @@ impl Game {
     /// The player `attacker` is attacking, or who controls the planeswalker or protects the
     /// battle it's attacking. Two players: its controller's opponent.
     pub fn defending_player(&self, attacker: ObjId) -> PlayerId {
+        if let Some(&(_, q)) = self
+            .combat
+            .as_ref()
+            .and_then(|c| c.attacked.iter().find(|e| e.0 == attacker))
+        {
+            return q; // multi_combat: the player this attacker attacks
+        }
         let c = self.obj(attacker).controller;
         if c == self.active && self.combat.is_some() {
             return self.defender();
         }
         self.next_seat(c)
+    }
+
+    /// Whether this game's combat is per attacker (phase 1c): more than two players and
+    /// `multi_combat` on.
+    pub fn multi_combat_now(&self) -> bool {
+        self.multi_combat && self.n_players() > 2
     }
 
     /// The defending player of this turn's combat (combat-lite: every attacker attacks the same
@@ -141,6 +154,9 @@ impl Game {
     pub fn defender(&self) -> PlayerId {
         if self.n_players == 2 {
             return 1 - self.active;
+        }
+        if let Some(q) = self.defender_probe.get() {
+            return q;
         }
         // Multiplayer fuzz invariant: an opponent effect never lands on its own controller.
         debug_assert!(self.attack_target != self.active, "the active player defends");
@@ -298,7 +314,15 @@ impl Game {
             self.move_to(x, Zone::Left);
         }
         if let Some(c) = self.combat.as_mut() {
-            if gone(self.attack_target) {
+            if !c.attacked.is_empty() {
+                // multi_combat: creatures attacking a player who left are removed from combat.
+                let out: Vec<ObjId> = c.attacked.iter().filter(|e| gone(e.1)).map(|e| e.0).collect();
+                c.attackers.retain(|a| !out.contains(a));
+                c.blocks.retain(|(_, a)| !out.contains(a));
+                c.at_planeswalker.retain(|(a, _)| !out.contains(a));
+                c.attacked.retain(|e| !gone(e.1));
+                c.blockers_left.retain(|&q| !gone(q));
+            } else if gone(self.attack_target) {
                 // Creatures attacking a player who left are removed from combat (CR 506.4?).
                 c.attackers.clear();
                 c.blocks.clear();
@@ -567,10 +591,41 @@ impl Game {
         if let Some(q) = item.about {
             return q;
         }
+        if self
+            .combat
+            .as_ref()
+            .is_some_and(|c| c.attackers.contains(&item.source))
+        {
+            return self.defending_player(item.source); // the attacker's own defending player
+        }
         if self.combat.is_some() && item.controller == self.active {
             return self.defender();
         }
         self.the_opponent(item.controller)
+    }
+}
+
+/// `Game::defender_probe`: the player `defender()` answers for while the attacks against one
+/// opponent are listed. Atomic (not a `Cell`) so `Game` stays `Sync`; relaxed, single-threaded use.
+#[derive(Debug, Default)]
+pub struct DefenderProbe(std::sync::atomic::AtomicUsize);
+
+impl Clone for DefenderProbe {
+    fn clone(&self) -> Self {
+        DefenderProbe(std::sync::atomic::AtomicUsize::new(
+            self.0.load(std::sync::atomic::Ordering::Relaxed),
+        ))
+    }
+}
+
+impl DefenderProbe {
+    /// The probed player, if any (stored as seat + 1; 0 is none).
+    pub fn get(&self) -> Option<PlayerId> {
+        self.0.load(std::sync::atomic::Ordering::Relaxed).checked_sub(1)
+    }
+    pub fn set(&self, q: Option<PlayerId>) {
+        self.0
+            .store(q.map_or(0, |q| q + 1), std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -680,6 +735,8 @@ pub enum AfterChoice {
         picks: u8,
         to_hand: bool,
     },
+    /// "As a Siege enters, choose an opponent to protect it" (CR 310.11a [CR?]): the battle, zcc.
+    Protector(ObjId, u32),
 }
 
 impl Game {
@@ -730,6 +787,10 @@ impl Game {
                 picks,
                 to_hand,
             } => self.split_found_next(q, owner, cards, Vec::new(), picks, to_hand),
+            AfterChoice::Protector(b, zcc) => {
+                self.protectors.retain(|e| e.0 != b);
+                self.protectors.push((b, zcc, q));
+            }
         }
     }
 }
@@ -764,5 +825,290 @@ impl Game {
             }
         }
         r.remaining.extend(out);
+    }
+}
+
+/// Multiplayer combat (phase 1c, design §6): each attacker attacks one player, planeswalker or
+/// battle (CR 506.2, 508.1b), and each defending player declares blockers in turn order for the
+/// creatures attacking them (CR 509.1a). Only with more than two players and `multi_combat` on;
+/// two-player combat never reaches here.
+impl Game {
+    /// Runs `f` with `defender()` answering `q`, restoring it after.
+    pub(super) fn as_defender<T>(&self, q: PlayerId, f: impl FnOnce(&Self) -> T) -> T {
+        let old = self.defender_probe.get();
+        self.defender_probe.set(Some(q));
+        let r = f(self);
+        self.defender_probe.set(old);
+        r
+    }
+
+    /// Whether `p` has a creature that can attack anyone (multi_combat: any opponent; otherwise
+    /// `defender()`).
+    pub(super) fn can_attack_anyone(&self, p: PlayerId) -> bool {
+        if !self.multi_combat_now() {
+            return self.attack_candidates(p).next().is_some();
+        }
+        self.opponents(p)
+            .any(|q| self.as_defender(q, |g| g.attack_candidates(p).next().is_some()))
+    }
+
+    /// The players who goaded `id` (CR 701.15b): it attacks a player other than them if able.
+    pub(super) fn goaders(&self, id: ObjId) -> Vec<PlayerId> {
+        let zcc = self.obj(id).zcc;
+        let mut v: Vec<PlayerId> = self
+            .goaded
+            .iter()
+            .filter(|&&(x, z, until, _)| x == id && z == zcc && self.turn < until)
+            .map(|e| e.3)
+            .collect();
+        for &x in &self.battlefield {
+            // Martial Impetus: the Aura's controller goads it.
+            if self.obj(x).attached_to == Some((id, zcc))
+                && self.def_of(x).goads_enchanted
+                && !self.lost_abilities(x)
+            {
+                v.push(self.obj(x).controller);
+            }
+        }
+        for &(x, z, s, sz) in &self.lpo.goaded_while {
+            // Hot Pursuit: the enchantment's controller.
+            if x == id && z == zcc && self.obj(s).zone == Zone::Battlefield && self.obj(s).zcc == sz {
+                v.push(self.obj(s).controller);
+            }
+        }
+        v
+    }
+
+    /// The battles `p` could attack whose protector is `q` (CR 310.5, 508.1b).
+    fn battles_protected_by(&self, p: PlayerId, q: PlayerId) -> Vec<ObjId> {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(|&b| self.battle_protector(b) == Some(q) && q != p)
+            .collect()
+    }
+
+    /// multi_combat: the legal declarations for `p` (CR 508.1): each creature at each opponent,
+    /// their planeswalkers and the battles they protect, taxes and "can't attack you" per
+    /// defending player (`as_defender`), and goad's "a player other than the goading player if
+    /// able" (CR 701.15b). FinishAttacks while no attack requirement can still be met for free
+    /// (CR 508.1d).
+    pub(super) fn multi_attack_actions(&self, p: PlayerId) -> Vec<Action> {
+        let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
+        let mut v: Vec<Action> = Vec::new();
+        let mut finish = true;
+        // Goaded creatures that can attack a non-goading player for free (they must).
+        let mut goad_ok: Vec<(ObjId, PlayerId)> = Vec::new();
+        for q in self.opponents(p) {
+            self.as_defender(q, |g| {
+                if g.attack_tax(q, false) == 0 && g.lptax_attack_pips(p, false) == 0 {
+                    for c in g.attack_candidates(p) {
+                        if g.is_goaded(c) && !g.goaders(c).contains(&q) {
+                            goad_ok.push((c, q));
+                        }
+                    }
+                }
+            });
+        }
+        for q in self.opponents(p) {
+            self.as_defender(q, |g| {
+                let walkers: Vec<ObjId> = g
+                    .permanents(q)
+                    .filter(|&w| g.types_of(w).planeswalker)
+                    .filter(|&w| !g.lpcl_cant_be_attacked(w))
+                    .collect();
+                let battles = g.battles_protected_by(p, q);
+                let (at_player, at_walker) = (g.attack_tax_payable(p, false), g.attack_tax_payable(p, true));
+                for c in g.attack_candidates(p) {
+                    // CR 701.15b: a goaded creature that can attack another player must.
+                    if goad_ok.iter().any(|e| e.0 == c) && !goad_ok.contains(&(c, q)) {
+                        continue;
+                    }
+                    let goad_player = goad_ok.iter().any(|e| e.0 == c);
+                    if at_player {
+                        v.push(Action::AttackPlayer(c, q));
+                    }
+                    if goad_player {
+                        continue; // attacking a planeswalker or battle isn't attacking a player
+                    }
+                    if at_walker {
+                        v.extend(walkers.iter().map(|&w| Action::AttackPlaneswalker(c, w)));
+                    }
+                    v.extend(battles.iter().map(|&b| Action::AttackPlaneswalker(c, b)));
+                }
+                if g.lptax_attack_free(p, &walkers, &battles)
+                    && g.attack_candidates(p)
+                        .any(|c| g.def_of(c).must_attack || forced || g.is_goaded(c))
+                {
+                    finish = false;
+                }
+            });
+        }
+        if finish {
+            v.push(Action::FinishAttacks);
+        }
+        v
+    }
+
+    /// multi_combat: declares `c` attacking `q` (or `w`, a planeswalker or battle of theirs).
+    pub(super) fn multi_declare(
+        &mut self,
+        c: ObjId,
+        q: PlayerId,
+        w: Option<ObjId>,
+    ) -> Result<(), RulesError> {
+        self.defender_probe.set(Some(q));
+        let r = match w {
+            None => self.apply(Action::Attack(c)).map(|_| ()),
+            Some(w) => self.apply(Action::AttackPlaneswalker(c, w)).map(|_| ()),
+        };
+        self.defender_probe.set(None);
+        if r.is_ok() {
+            if let Some(cb) = self.combat.as_mut() {
+                cb.attacked.retain(|e| e.0 != c);
+                cb.attacked.push((c, q));
+            }
+        }
+        r
+    }
+
+    /// multi_combat: the player a planeswalker or battle attack is against: the walker's
+    /// controller, or the battle's protector.
+    pub(super) fn attacked_through(&self, w: ObjId) -> PlayerId {
+        if self.types_of(w).battle {
+            if let Some(q) = self.battle_protector(w) {
+                return q;
+            }
+        }
+        self.obj(w).controller
+    }
+
+    /// multi_combat: the defending players, in turn order after the active player (CR 509.1:
+    /// each declares blockers; here one after another, APNAP).
+    pub(super) fn multi_begin_blocks(&mut self) -> bool {
+        let a = self.active;
+        let attacked: Vec<PlayerId> = self
+            .combat
+            .as_ref()
+            .map_or(Vec::new(), |c| c.attacked.iter().map(|e| e.1).collect());
+        let order: Vec<PlayerId> = self.opponents(a).filter(|q| attacked.contains(q)).collect();
+        self.combat.as_mut().expect("in combat").blockers_left = order;
+        self.multi_next_blockers()
+    }
+
+    /// multi_combat: hands blocks to the next defending player with a block to declare; false
+    /// (and the probe cleared) once there's none.
+    pub(super) fn multi_next_blockers(&mut self) -> bool {
+        loop {
+            let next = self.combat.as_mut().and_then(|c| {
+                if c.blockers_left.is_empty() {
+                    None
+                } else {
+                    Some(c.blockers_left.remove(0))
+                }
+            });
+            let Some(q) = next else {
+                self.defender_probe.set(None);
+                return false;
+            };
+            if self.has_left(q) {
+                continue;
+            }
+            self.defender_probe.set(Some(q));
+            if self.block_actions(q) != [Action::FinishBlocks] {
+                self.pending = Pending::DeclareBlockers(q);
+                return true;
+            }
+        }
+    }
+
+    /// multi_combat: whether `p` may block `attacker` at all: it attacks them, or a planeswalker
+    /// or battle of theirs (CR 509.1a). Always true otherwise.
+    pub(super) fn blocks_for(&self, p: PlayerId, attacker: ObjId) -> bool {
+        !self.multi_combat_now() || self.defending_player(attacker) == p
+    }
+}
+
+impl Game {
+    /// Whether `p`'s creatures dealt combat damage to `q` this damage step, for "deals combat damage
+    /// to the monarch / the player who has the initiative" (CR 724.2, 725.2). Two players and
+    /// combat-lite: `q` is the one player attacked; multi_combat: each player hit.
+    pub(super) fn combat_damaged(&self, p: PlayerId, q: PlayerId) -> bool {
+        if self.multi_combat_now() {
+            return p == self.active && self.hit_players_step.contains(&q);
+        }
+        q == self.defender_of(p)
+    }
+}
+
+impl Game {
+    /// Myriad instances `c` has (CR 702.116b: each triggers separately).
+    fn myriad_count(&self, c: ObjId) -> u8 {
+        if self.lost_abilities(c) {
+            return 0;
+        }
+        let o = self.obj(c);
+        let mut n = self.def_of(c).mana_ext.myriad;
+        for &x in &self.battlefield {
+            if self.lost_abilities(x) {
+                continue;
+            }
+            let ext = &self.def_of(x).mana_ext;
+            if ext.equipped_myriad && self.obj(x).attached_to == Some((c, o.zcc)) {
+                n += 1; // Blade of Selves
+            }
+            if ext.artifact_creatures_myriad
+                && self.obj(x).controller == o.controller
+                && self.types_of(c).artifact
+                && !self.types_of(c).legendary
+            {
+                n += 1; // Cybermen Squadron
+            }
+        }
+        n
+    }
+
+    /// As `c` is declared an attacker (multi_combat): one myriad trigger per instance, about its
+    /// defending player. Two players: never (no other opponent).
+    pub(super) fn myriad_triggers(&mut self, c: ObjId) {
+        if !self.multi_combat_now() || self.opponents(self.obj(c).controller).len() < 2 {
+            return;
+        }
+        let q = self.defending_player(c);
+        let p = self.obj(c).controller;
+        for _ in 0..self.myriad_count(c) {
+            self.triggered.push(StackItem {
+                kind: StackKind::Myriad,
+                about: Some(q),
+                ..Game::casting(c, p)
+            });
+        }
+    }
+
+    /// Myriad resolving (CR 702.116a): for each opponent other than the defending player, a token
+    /// copy of the source tapped and attacking them, exiled at end of combat. Multiplayer
+    /// approximation: "you may" is always yes, and it attacks the player, never their planeswalker.
+    pub(super) fn myriad_copies(&mut self, item: &StackItem) {
+        let (p, src) = (item.controller, item.source);
+        let Some(d) = item.about else {
+            return;
+        };
+        if self.combat.is_none() {
+            return;
+        }
+        for q in self.opponents(p) {
+            if q == d {
+                continue;
+            }
+            if let Some(id) = self.token_copy_of(p, src) {
+                let o = self.obj_mut(id);
+                o.tapped = true;
+                o.exile_end_combat = true;
+                if let Some(c) = self.combat.as_mut() {
+                    c.attackers.push(id); // put onto the battlefield attacking: not declared (CR 508.4)
+                    c.attacked.push((id, q));
+                }
+            }
+        }
     }
 }

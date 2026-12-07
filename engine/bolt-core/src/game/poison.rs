@@ -66,6 +66,14 @@ impl Game {
     /// Norn's Decree: one or more players being attacked are poisoned. 1v1: the active player's
     /// opponent has a poison counter and an attacker is attacking them, not only planeswalkers.
     pub(super) fn attacked_player_poisoned(&self) -> bool {
+        if self.multi_combat_now() {
+            // multi_combat: any player an attacker attacks directly.
+            return self.combat.as_ref().is_some_and(|c| {
+                c.attacked
+                    .iter()
+                    .any(|&(a, q)| self.players[q].poison > 0 && !c.at_planeswalker.iter().any(|w| w.0 == a))
+            });
+        }
         let q = self.defender();
         self.players[q].poison > 0
             && self.combat.as_ref().is_some_and(|c| {

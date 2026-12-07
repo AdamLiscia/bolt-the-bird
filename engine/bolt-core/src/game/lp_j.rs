@@ -82,7 +82,7 @@ impl Game {
                 let theirs: Vec<ObjId> = self.opponents_creatures(p).collect();
                 for c in theirs {
                     let zcc = self.obj(c).zcc;
-                    self.goaded.push((c, zcc, until));
+                    self.goaded.push((c, zcc, until, p));
                 }
             }
         }

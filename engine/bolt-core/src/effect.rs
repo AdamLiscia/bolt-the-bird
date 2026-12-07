@@ -3907,6 +3907,10 @@ pub enum Effect {
     /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
     /// (game/seats.rs).
     TemptExpand,
+    /// Myriad (CR 702.116a), `StackKind::Myriad`: a token copy of the attacking source tapped and
+    /// attacking each opponent other than the defending player (`StackItem::about`), exiled at end
+    /// of combat.
+    MyriadCopies,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

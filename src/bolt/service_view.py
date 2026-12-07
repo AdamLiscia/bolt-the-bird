@@ -42,6 +42,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return "Target yourself" if a == me else "Target opponent"
     if kind == "ChoosePlayer":  # multiplayer: a seat, 0-based
         return "Choose yourself" if a == me else f"Choose player {a + 1}"
+    if kind == "AttackPlayer":  # multiplayer combat: (creature, seat 0-based)
+        return f"Attack player {b + 1} with {c}"
     if kind == "TapForMana":
         if b == 6:  # Liliana of the Dark Realms' emblem on a Swamp
             return f"Tap {c} for {{B}}{{B}}{{B}}{{B}}"

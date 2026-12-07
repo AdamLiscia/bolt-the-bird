@@ -80,6 +80,7 @@ fn play(k: usize, n: usize, decks: &[Deck], seed0: u64, check: bool) -> Report {
         };
         let mut g = Game::new_commander_seats(cs.defs.clone(), &ds, &cm, options, seed, first);
         g.commander_choice = true;
+        g.multi_combat = std::env::var_os("MP_COMBAT").is_some();
         let mut moves = 0;
         loop {
             if g.is_over() {

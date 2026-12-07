@@ -498,7 +498,7 @@ impl Game {
             }
             // "Whenever one or more creatures a player controls deal combat damage to the player who
             // has the initiative, that creature's controller takes the initiative."
-            (When::YourCreaturesDealCombatDamageToPlayer, Some((q, source))) if q == self.defender_of(p) => {
+            (When::YourCreaturesDealCombatDamageToPlayer, Some((q, source))) if self.combat_damaged(p, q) => {
                 self.take_initiative(p, source);
             }
             _ => {}

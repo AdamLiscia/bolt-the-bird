@@ -71,6 +71,7 @@ pub fn encode(a: &Action) -> Encoded {
         CastHarmonize(c, cr) => ("CastHarmonize", id(c), id(cr), -1),
         CastOmen(c) => ("CastOmen", id(c), -1, -1),
         ChoosePlayer(p) => ("ChoosePlayer", p as i64, -1, -1),
+        AttackPlayer(c, p) => ("AttackPlayer", id(c), p as i64, -1),
     }
 }
 
@@ -91,6 +92,7 @@ pub fn objects(a: &Action) -> [Option<ObjId>; 3] {
         | Loyalty(c, _)
         | Pick(c)
         | Attack(c)
+        | AttackPlayer(c, _)
         | Discard(c)
         | CastFromGraveyard(c)
         | CastFromGraveyardAs(c, _)
@@ -258,9 +260,12 @@ impl Game {
     /// A Commander game for 2 to 6 seats (multiplayer): `decks[i]` and `commanders[i]` (one or two)
     /// are seat i's, in turn order. Otherwise as `commander`; with two seats it is exactly
     /// `commander`'s game. `auto_command_zone` is one flag a seat (None: all off).
+    /// `multi_combat` (more than two seats): each attacker chooses the player it attacks
+    /// (`AttackPlayer`) and each defending player blocks in turn; off, the combat-lite fallback
+    /// (one opponent attacked per combat).
     #[staticmethod]
     #[pyo3(signature = (decks, commanders, seed, first = 0, set = "CMD", starting_life = None,
-                        auto_command_zone = None))]
+                        auto_command_zone = None, multi_combat = false))]
     #[allow(clippy::too_many_arguments)]
     fn commander_seats(
         decks: Vec<Vec<usize>>,
@@ -270,6 +275,7 @@ impl Game {
         set: &str,
         starting_life: Option<i32>,
         auto_command_zone: Option<Vec<bool>>,
+        multi_combat: bool,
     ) -> PyResult<Self> {
         let n = decks.len();
         let max = bolt_core::game::MAX_SEATS;
@@ -307,6 +313,7 @@ impl Game {
         let commanders: Vec<&[usize]> = commanders.iter().map(|c| c.as_slice()).collect();
         let mut core = Core::new_commander_seats(cs.defs.clone(), &decks, &commanders, options, seed, first);
         core.commander_choice = true; // CR 903.9a: the owner chooses
+        core.multi_combat = multi_combat;
         let mut g = Game {
             g: core,
             legal: Vec::new(),
@@ -315,6 +322,12 @@ impl Game {
         };
         g.refresh();
         Ok(g)
+    }
+
+    /// Whether combat is per attacker (see `commander_seats`).
+    #[getter]
+    fn multi_combat(&self) -> bool {
+        self.g.multi_combat
     }
 
     /// How many players the game seats (2 to 6).

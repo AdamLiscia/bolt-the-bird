@@ -773,6 +773,9 @@ pub enum Action {
     CastOmen(ObjId),
     /// Multiplayer: the answer to `Decision::ChooseOpponent` / `ChoosePlayer`: that player.
     ChoosePlayer(PlayerId),
+    /// Multiplayer (more than two players, `Game::multi_combat`): declare the creature an attacker
+    /// attacking that player (CR 508.1b). Two players use `Attack`.
+    AttackPlayer(ObjId, PlayerId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -869,6 +872,11 @@ pub struct Combat {
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
     /// (Zilortha, Apex of Ikoria; `Decision::AssignAsThoughUnblocked`).
     pub unblocked_damage: Vec<ObjId>,
+    /// Multiplayer (`Game::multi_combat`): each attacker and the player it attacks (for a
+    /// planeswalker or battle: its controller or protector), CR 506.2, 508.1b.
+    pub attacked: Vec<(ObjId, PlayerId)>,
+    /// Multiplayer: defending players still to declare blockers, in turn order (CR 509.1).
+    pub blockers_left: Vec<PlayerId>,
 }
 
 impl Combat {
@@ -948,6 +956,8 @@ pub enum StackKind {
         zcc: u32,
         def: usize,
     },
+    /// Myriad's attack trigger (CR 702.116a), one per instance; multi_combat only.
+    Myriad,
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -987,6 +997,11 @@ fn monarch_draw_ability() -> &'static Ability {
 fn upkeep_token_copy_ability() -> &'static Ability {
     static A: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
     A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::UpkeepTokenCopyOfSource]))
+}
+
+fn myriad_ability() -> &'static Ability {
+    static A: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
+    A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::MyriadCopies]))
 }
 
 fn undying_ability() -> &'static Ability {
@@ -2376,6 +2391,17 @@ pub struct Game {
     /// active player at the start of the declare-attackers step. Read it with `defender()`; never
     /// read in a two-player game (the defender is the active player's opponent).
     pub attack_target: PlayerId,
+    /// Multiplayer combat (phase 1c): with more than two players each attacker chooses the player
+    /// it attacks (`Action::AttackPlayer`) and each defending player blocks in turn. Off: the
+    /// combat-lite fallback (one `ChooseOpponent{AttackTarget}` per combat).
+    pub multi_combat: bool,
+    /// Multiplayer: the defending player `defender()` answers for while the legal attacks against
+    /// each opponent are listed (a read-only probe; `None` otherwise).
+    pub defender_probe: seats::DefenderProbe,
+    /// Multiplayer: the players dealt combat damage this damage step (monarch, initiative).
+    pub hit_players_step: Vec<PlayerId>,
+    /// Multiplayer: each battle's chosen protector (battle, zcc, player), CR 310.11a [CR?].
+    pub protectors: Vec<(ObjId, u32, PlayerId)>,
     /// Multiplayer: the answer to the `ChooseOpponent`/`ChoosePlayer` an effect asked, kept while the
     /// effect runs again to use it (game/seats.rs).
     pub chosen_player: Option<PlayerId>,
@@ -2718,9 +2744,10 @@ pub struct Game {
     /// Creatures that can't attack before a turn: (creature, zcc, the first turn it can again)
     /// (Illusionist's Gambit: the next turn; Twisted Caverns: until your next turn).
     pub cant_attack_until: Vec<(ObjId, u32, u32)>,
-    /// Goaded creatures (CR 701.38): (creature, zcc, the goading player's next turn). In two-player
-    /// games "attacks a player other than you if able" adds nothing: it attacks each combat if able.
-    pub goaded: Vec<(ObjId, u32, u32)>,
+    /// Goaded creatures (CR 701.15): (creature, zcc, the goading player's next turn, the goading
+    /// player). In two-player games "attacks a player other than you if able" adds nothing: it
+    /// attacks each combat if able.
+    pub goaded: Vec<(ObjId, u32, u32, PlayerId)>,
     /// Cards exiled with a permanent: (source, its zcc, the card, the card's zcc in exile)
     /// (Hazel's Brewmaster).
     pub exiled_with: Vec<(ObjId, u32, ObjId, u32)>,
@@ -3311,6 +3338,10 @@ impl Game {
             n_players: 2,
             placements: [0; MAX_SEATS],
             attack_target: 0,
+            multi_combat: false,
+            defender_probe: seats::DefenderProbe::default(),
+            hit_players_step: Vec::new(),
+            protectors: Vec::new(),
             chosen_player: None,
             after_choice: None,
             choices_due: Vec::new(),
@@ -3676,12 +3707,23 @@ impl Game {
         for a in lone {
             self.fire_source(a, When::AttacksAndIsntBlocked);
         }
-        let unblocked = self.combat.as_ref().is_some_and(|c| {
+        let unblocked: Vec<ObjId> = self.combat.as_ref().map_or(Vec::new(), |c| {
             c.attackers
                 .iter()
-                .any(|&a| !c.is_blocked(a) && !c.at_planeswalker.iter().any(|&(x, _)| x == a))
+                .copied()
+                .filter(|&a| !c.is_blocked(a) && !c.at_planeswalker.iter().any(|&(x, _)| x == a))
+                .collect()
         });
-        if unblocked {
+        if self.multi_combat_now() {
+            // Each defending player with an unblocked attacker on them.
+            let mut hit: Vec<PlayerId> = unblocked.iter().map(|&a| self.defending_player(a)).collect();
+            hit.dedup();
+            for q in self.opponents(self.active) {
+                if hit.contains(&q) {
+                    self.fire(q, When::OpponentCreaturesAttackYouUnblocked, None);
+                }
+            }
+        } else if !unblocked.is_empty() {
             self.fire(self.defender(), When::OpponentCreaturesAttackYouUnblocked, None);
         }
     }
@@ -3761,7 +3803,7 @@ impl Game {
         }
         self.goaded
             .iter()
-            .any(|&(x, z, until)| x == id && z == zcc && self.turn < until)
+            .any(|&(x, z, until, _)| x == id && z == zcc && self.turn < until)
     }
 
     /// Monument to Endurance: whether `source`'s once-each-turn modal trigger has used mode `m`
@@ -4007,7 +4049,13 @@ impl Game {
     /// (approximation until the protector is chosen as it enters, phase 2; CR 310.11a?).
     pub fn battle_protector(&self, id: ObjId) -> Option<PlayerId> {
         let o = self.obj(id);
-        (o.zone == Zone::Battlefield && self.types_of(id).battle).then(|| self.next_seat(o.controller))
+        (o.zone == Zone::Battlefield && self.types_of(id).battle).then(|| {
+            // Multiplayer: the chosen protector while they're in (else the next opponent).
+            match self.protectors.iter().find(|e| e.0 == id && e.1 == o.zcc) {
+                Some(&(_, _, q)) if !self.has_left(q) && q != o.controller => q,
+                _ => self.next_seat(o.controller),
+            }
+        })
     }
 
     fn modifiers(&self, id: ObjId) -> impl Iterator<Item = &Modifier> + '_ {
@@ -8782,6 +8830,12 @@ impl Game {
                 let n = def.defense.unwrap_or(0).max(0) * self.doubling(controller);
                 self.obj_mut(id).defense = n;
                 self.counters_placed(controller, n);
+                // CR 310.11a [CR?]: as a Siege enters, its controller chooses an opponent to protect
+                // it. More than two players: asked before the next priority (`choices_due`).
+                if self.n_players() > 2 {
+                    let zcc = self.obj(id).zcc;
+                    self.opponent_then_later(controller, AfterChoice::Protector(id, zcc));
+                }
             }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
@@ -9435,6 +9489,7 @@ impl Game {
                 }
                 v
             }
+            Pending::DeclareAttackers(p) if self.multi_combat_now() => self.multi_attack_actions(p),
             Pending::DeclareAttackers(p) => {
                 let walkers: Vec<ObjId> = self
                     .permanents(self.defender())
@@ -9792,6 +9847,7 @@ impl Game {
             StackKind::Undying => undying_ability(),
             StackKind::MonarchDraw => monarch_draw_ability(),
             StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
+            StackKind::Myriad => myriad_ability(),
         }
     }
 
@@ -15305,7 +15361,8 @@ impl Game {
             self.fire_source(x, When::EnchantedAttacks);
         }
         self.lpo_attacker_declared(c); // Vengeful Ancestor (game/lp_o.rs)
-                                       // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
+        self.myriad_triggers(c); // multi_combat only (game/seats.rs)
+                                 // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
         let mut watchers: Vec<(ObjId, usize)> = Vec::new();
         for &x in &self.battlefield {
             if self.lost_abilities(x) {
@@ -16004,6 +16061,9 @@ impl Game {
             if taxed_out {
                 break;
             }
+            if !self.blocks_for(p, a) {
+                continue; // multi_combat: attacking someone else
+            }
             let able: Vec<ObjId> = free.iter().copied().filter(|&b| self.can_block(b, a)).collect();
             // CR 702.111b: menace needs two or more blockers. Only offer the first block if a second
             // blocker is available.
@@ -16049,6 +16109,7 @@ impl Game {
                         && !combat.is_blocking(b)
                 };
                 if !combat.attackers.contains(&attacker)
+                    || !self.blocks_for(p, attacker)
                     || !free(blocker)
                     || !self.can_block(blocker, attacker)
                     || !self.lptax_blocks_payable(combat, &combat.blocks, 1)
@@ -16496,6 +16557,17 @@ impl Game {
                 self.cast(p, c, mode)
             }
             (Pending::Priority(p), Action::Loyalty(id, n)) => self.activate_loyalty(p, id, n),
+            (Pending::DeclareAttackers(_), Action::AttackPlayer(c, q)) => {
+                self.multi_declare(c, q, None).expect("the attacker is legal");
+                return Ok(self.take_events());
+            }
+            (Pending::DeclareAttackers(_), Action::AttackPlaneswalker(c, pw))
+                if self.multi_combat_now() && self.defender_probe.get().is_none() =>
+            {
+                let q = self.attacked_through(pw);
+                self.multi_declare(c, q, Some(pw)).expect("the attacker is legal");
+                return Ok(self.take_events());
+            }
             (Pending::DeclareAttackers(_), Action::AttackPlaneswalker(c, pw)) => {
                 self.attacking_planeswalker = true;
                 self.attacking_battle = self.types_of(pw).battle;
@@ -16796,7 +16868,18 @@ impl Game {
                 for n in 1..=count {
                     self.fire(self.active, When::YouAttackWithAtLeast(n), None);
                 }
-                if count >= 2 {
+                if self.multi_combat_now() {
+                    // "Whenever an opponent attacks you with two or more creatures", per player.
+                    let attacked: Vec<PlayerId> = self
+                        .combat
+                        .as_ref()
+                        .map_or(Vec::new(), |c| c.attacked.iter().map(|e| e.1).collect());
+                    for q in self.opponents(self.active) {
+                        if attacked.iter().filter(|&&x| x == q).count() >= 2 {
+                            self.fire(q, When::OpponentAttacksWithAtLeastTwo, None);
+                        }
+                    }
+                } else if count >= 2 {
                     self.fire(self.defender(), When::OpponentAttacksWithAtLeastTwo, None);
                 }
                 self.attack_triggers_again(before);
@@ -16810,14 +16893,27 @@ impl Game {
                     .blocks
                     .push((blocker, attacker));
             }
-            (Pending::DeclareBlockers(_), Action::ResetBlocks) => {
-                self.combat.as_mut().expect("in combat").blocks.clear();
+            (Pending::DeclareBlockers(p), Action::ResetBlocks) => {
+                if self.multi_combat_now() {
+                    // Only this defending player's blocks (the earlier ones stand).
+                    let mine: Vec<ObjId> = self.creatures(p).collect();
+                    self.combat
+                        .as_mut()
+                        .expect("in combat")
+                        .blocks
+                        .retain(|e| !mine.contains(&e.0));
+                } else {
+                    self.combat.as_mut().expect("in combat").blocks.clear();
+                }
                 let n = self.block_resets_this_step();
                 self.block_resets = (self.turn, self.combats_this_turn, n.saturating_add(1));
             }
             (Pending::DeclareBlockers(p), Action::FinishBlocks) => {
                 // CR 509.1d: pay the block tax (Archangel of Tithes) as blockers are declared.
                 self.lptax_pay_block_tax(p);
+                if self.multi_combat_now() && self.multi_next_blockers() {
+                    return Ok(self.take_events()); // the next defending player blocks
+                }
                 let blockers: Vec<ObjId> = self
                     .combat
                     .as_ref()
@@ -28722,7 +28818,7 @@ impl Game {
             Effect::Goad(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let (zcc, until) = (self.obj(id).zcc, self.next_turn_of(item.controller));
-                    self.goaded.push((id, zcc, until));
+                    self.goaded.push((id, zcc, until, item.controller));
                 }
             }
             Effect::DrawThreeMayCastOneFree => {
@@ -28787,7 +28883,7 @@ impl Game {
                 }
             }
             Effect::DefendingPlayerExilesTop(n) => {
-                let d = self.defender();
+                let d = self.damaged_player(item); // the attacker's defending player
                 for _ in 0..n {
                     if let Some(&c) = self.players[d].library.last() {
                         self.move_to(c, Zone::Exile);
@@ -31976,6 +32072,7 @@ impl Game {
                 }
             }
             Effect::TemptExpand => self.tempt_expand(),
+            Effect::MyriadCopies => self.myriad_copies(item),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -36909,6 +37006,16 @@ impl Game {
             }
             Step::DeclareAttackers => {
                 self.combat = Some(Combat::default());
+                if self.multi_combat_now() {
+                    // Each attacker chooses its defending player (`Action::AttackPlayer`).
+                    self.attack_target = self.next_seat(a);
+                    if self.can_attack_anyone(a) {
+                        self.pending = Pending::DeclareAttackers(a);
+                    } else {
+                        self.give_priority(a);
+                    }
+                    return;
+                }
                 // Combat-lite (more than two players): the active player first chooses the one
                 // opponent to attack this combat (CR 506.2, 508.1b: here one defending player).
                 if self.n_players() > 2 && self.attack_candidates(a).next().is_some() {
@@ -36932,6 +37039,13 @@ impl Game {
                     k.has(Keywords::FIRST_STRIKE) || k.has(Keywords::DOUBLE_STRIKE)
                 });
                 self.combat.as_mut().expect("in combat").first_strike_step = fs;
+                if self.multi_combat_now() {
+                    if !self.multi_begin_blocks() {
+                        self.fire_unblocked_at_player(); // no blocks to declare: all unblocked
+                        self.give_priority(a);
+                    }
+                    return;
+                }
                 let d = self.defender(); // combat-lite: the one player attacked
                 if self.block_actions(d) != [Action::FinishBlocks] {
                     self.pending = Pending::DeclareBlockers(d);
@@ -37491,7 +37605,6 @@ impl Game {
 
     fn combat_damage(&mut self, first_strike_step: bool) {
         let combat = self.combat.clone().expect("in combat");
-        let defender = self.defender();
         let mut assigned: Vec<(ObjId, Target, i32)> = Vec::new();
         for &a in &combat.attackers {
             let power = self.combat_damage_amount(a); // power, or toughness (Solid Footing)
@@ -37514,7 +37627,7 @@ impl Game {
                         assigned.push((a, Target::Object(w), power))
                     }
                     Some(_) => {}
-                    None => assigned.push((a, Target::Player(defender), power)),
+                    None => assigned.push((a, Target::Player(self.defending_player(a)), power)),
                 }
                 continue;
             }
@@ -37539,7 +37652,7 @@ impl Game {
                         assigned.push((a, Target::Object(w), left))
                     }
                     Some(_) => {}
-                    None => assigned.push((a, Target::Player(defender), left)),
+                    None => assigned.push((a, Target::Player(self.defending_player(a)), left)),
                 }
             }
         }
@@ -37554,6 +37667,7 @@ impl Game {
             }
         }
         let mut hit_player = Vec::new();
+        self.hit_players_step.clear();
         let events_before = self.events.len();
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
@@ -37607,6 +37721,11 @@ impl Game {
             }
             if matches!(target, Target::Player(_)) && combat.attackers.contains(&source) {
                 hit_player.push((source, amount));
+                if let Target::Player(q) = target {
+                    if !self.hit_players_step.contains(&q) {
+                        self.hit_players_step.push(q);
+                    }
+                }
             }
         }
         self.in_combat_damage = false;
@@ -37693,6 +37812,20 @@ impl Game {
         let mut hitters: Vec<PlayerId> = hit_player.iter().map(|&(a, _)| self.obj(a).controller).collect();
         hitters.sort_unstable();
         hitters.dedup();
+        if self.multi_combat_now() {
+            // CR 603.2c: "one or more creatures you control deal combat damage to a player"
+            // triggers once for each player dealt damage; "that player" is them.
+            for p in std::mem::take(&mut hitters) {
+                for q in self.hit_players_step.clone() {
+                    let before = self.triggered.len();
+                    self.fire(p, When::YourCreaturesDealCombatDamageToPlayer, None);
+                    for t in &mut self.triggered[before..] {
+                        t.about = Some(q);
+                    }
+                    self.fire(q, When::OpponentCreaturesDealCombatDamageToYou, None);
+                }
+            }
+        }
         for p in hitters {
             self.fire(p, When::YourCreaturesDealCombatDamageToPlayer, None);
             // Lane T: "one or more creatures an opponent controls deal combat damage to you".
@@ -38847,9 +38980,19 @@ impl Game {
                 self.stack
             ));
         }
+        // Phased-out permanents stay in `static_sources` and the ability-loss count (pre-existing,
+        // two-player too; CR 702.26 says they shouldn't apply, but changing it would change 1v1
+        // games): counted here as the engine does.
+        let phased_listed: Vec<ObjId> = self
+            .phased_out
+            .iter()
+            .map(|e| e.0)
+            .filter(|&id| self.obj(id).zone == Zone::Battlefield && self.static_sources.contains(&id))
+            .collect();
         let loss = self
             .battlefield
             .iter()
+            .chain(&phased_listed)
             .filter(|&&id| self.def_of(id).statics.iter().any(|s| s.lose_abilities))
             .count() as u32;
         let mut with_statics: Vec<ObjId> = self
@@ -38858,6 +39001,11 @@ impl Game {
             .copied()
             .filter(|&id| !self.def_of(id).statics.is_empty())
             .collect();
+        with_statics.extend(
+            phased_listed
+                .iter()
+                .filter(|&&id| !self.def_of(id).statics.is_empty()),
+        );
         let mut listed = self.static_sources.clone();
         with_statics.sort_unstable();
         listed.sort_unstable();

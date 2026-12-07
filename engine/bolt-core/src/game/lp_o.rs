@@ -75,7 +75,7 @@ impl Game {
                     .collect();
                 for c in all {
                     let zcc = self.obj(c).zcc;
-                    self.goaded.push((c, zcc, until));
+                    self.goaded.push((c, zcc, until, p));
                 }
             }
             LpOEffect::SuspectAndGoadWhileSource(slot) => {
@@ -98,7 +98,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         let (zcc, until) = (self.obj(id).zcc, self.next_turn_of(p));
-                        self.goaded.push((id, zcc, until));
+                        self.goaded.push((id, zcc, until, p));
                         let x = self.power(id).max(0);
                         if x > 0 && self.obj(src).zone == Zone::Battlefield {
                             self.add_counters(src, x);
@@ -191,7 +191,7 @@ impl Game {
                 for a in attackers {
                     self.untap_by_effect(a);
                     let zcc = self.obj(a).zcc;
-                    self.goaded.push((a, zcc, until));
+                    self.goaded.push((a, zcc, until, p));
                 }
             }
             LpOEffect::Comeuppance => {
@@ -359,7 +359,7 @@ impl Game {
             self.counters_placed(p, 1);
             self.counter_put_on(id);
             let zcc = self.obj(id).zcc;
-            self.goaded.push((id, zcc, until));
+            self.goaded.push((id, zcc, until, p));
         }
     }
 
@@ -421,7 +421,7 @@ impl Game {
                     self.add_counters(c, 2);
                     if goad {
                         let (zcc, until) = (self.obj(c).zcc, self.next_turn_of(controller));
-                        self.goaded.push((c, zcc, until));
+                        self.goaded.push((c, zcc, until, controller));
                     } else if voter != controller {
                         // Orzhov Advokist: that player's creatures can't attack you until your
                         // next turn (yours never could).
@@ -502,12 +502,21 @@ impl Game {
 
     /// Curse of Opulence: attackers were declared against the active player's opponent.
     pub(super) fn lpo_attacks_declared(&mut self) {
-        let defender = self.defender();
+        // multi_combat: every player attacked (as in 1v1, attacking their planeswalkers counts).
+        let defenders: Vec<PlayerId> = match self.combat.as_ref() {
+            Some(c) if self.multi_combat_now() => c.attacked.iter().map(|e| e.1).collect(),
+            _ => vec![self.defender()],
+        };
         let curses: Vec<ObjId> = self
             .battlefield
             .iter()
             .copied()
-            .filter(|&x| self.obj(x).enchanted_player == Some(defender) && !self.lost_abilities(x))
+            .filter(|&x| {
+                self.obj(x)
+                    .enchanted_player
+                    .is_some_and(|q| defenders.contains(&q))
+                    && !self.lost_abilities(x)
+            })
             .collect();
         for x in curses {
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();

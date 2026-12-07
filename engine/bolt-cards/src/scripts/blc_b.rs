@@ -839,7 +839,8 @@ pub fn script(name: &str) -> Option<Script> {
             &["Myriad, myriad", "Whenever this creature deals combat damage to a player, put a +1/+1 counter on target creature you control."],
             |d, _| {
                 // Myriad copies attack each opponent other than the defending player: in a two-player
-                // game there is none, so myriad (twice) does nothing.
+                // game there is none, so myriad (twice) does nothing there (multiplayer: game/seats.rs).
+                d.mana_ext.myriad = 2;
                 on(d, When::DealsCombatDamageToPlayer, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
             },
         ),

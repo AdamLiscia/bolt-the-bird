@@ -929,3 +929,8 @@ def test_multiplayer_tempting_offer_reads_as_accept_or_decline():
     dec = {"kind": "AcceptTemptingOffer", "source": [7, 1]}
     assert label(dec, "Yes", 0) == "Accept the tempting offer (Thriving Heath)"
     assert label(dec, "No", 0) == "Decline the tempting offer (Thriving Heath)"
+
+
+def test_multiplayer_attack_player_names_the_seat():
+    # multi_combat: AttackPlayer(creature, seat) encodes as (creature id, seat, -1).
+    assert sv._label("AttackPlayer", ["Grizzly Bears"], (), 0, (12, 2, -1)) == "Attack player 3 with Grizzly Bears"

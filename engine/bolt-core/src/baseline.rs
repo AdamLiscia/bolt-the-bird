@@ -252,6 +252,70 @@ fn priority(g: &Game, p: PlayerId, legal: &[Action]) -> Option<Action> {
 }
 
 /// Whether `blocker` could block `attacker` (flying needs flying or reach).
+/// multi_combat: the same rule against one chosen opponent (lowest life, then biggest board,
+/// then turn order, as `choose_player`); a creature that can't attack them (goad) attacks the
+/// first player it can.
+fn attack_multi(g: &Game, p: PlayerId, legal: &[Action]) -> Action {
+    let n = g.n_players();
+    let key = |q: PlayerId| {
+        (
+            g.players[q].life,
+            -(g.permanents(q).count() as i32),
+            (q + n - p) % n,
+        )
+    };
+    let targets = |c: ObjId| {
+        legal.iter().filter_map(move |a| match *a {
+            Action::AttackPlayer(x, q) if x == c => Some(q),
+            _ => None,
+        })
+    };
+    let opp = legal
+        .iter()
+        .filter_map(|a| match *a {
+            Action::AttackPlayer(_, q) => Some(q),
+            _ => None,
+        })
+        .min_by_key(|&q| key(q))
+        .expect("an attack");
+    let mut ready: Vec<ObjId> = Vec::new();
+    for a in legal {
+        if let Action::AttackPlayer(c, _) = *a {
+            if !ready.contains(&c) {
+                ready.push(c);
+            }
+        }
+    }
+    let declared: Vec<ObjId> = g.combat.as_ref().map(|c| c.attackers.clone()).unwrap_or_default();
+    let power: i32 = ready
+        .iter()
+        .chain(&declared)
+        .fold(0i32, |s, &c| s.saturating_add(g.power(c).max(0)));
+    let blockers: Vec<ObjId> = g.creatures(opp).filter(|&b| !g.obj(b).tapped).collect();
+    let lethal = blockers.is_empty() && power >= g.players[opp].life;
+    let must = !legal.contains(&Action::FinishAttacks);
+    for c in ready {
+        let safe = blockers.iter().all(|&b| {
+            !can_block(g, b, c)
+                || (g.power(b) < g.toughness(c)
+                    && !g.keywords(b).has(Keywords::DEATHTOUCH)
+                    && !g.keywords(c).has(Keywords::DEFENDER))
+        });
+        if ((safe || lethal) && g.power(c) > 0) || must {
+            let q = if targets(c).any(|q| q == opp) {
+                opp
+            } else {
+                targets(c).next().expect("a target")
+            };
+            return Action::AttackPlayer(c, q);
+        }
+    }
+    if must {
+        return legal[0]; // a required planeswalker or battle attack
+    }
+    Action::FinishAttacks
+}
+
 fn can_block(g: &Game, blocker: ObjId, attacker: ObjId) -> bool {
     let (ka, kb) = (g.keywords(attacker), g.keywords(blocker));
     let flying_blocks = kb.has(Keywords::FLYING) || kb.has(Keywords::REACH);
@@ -261,6 +325,9 @@ fn can_block(g: &Game, blocker: ObjId, attacker: ObjId) -> bool {
 /// Attack with each creature no untapped blocker can kill, or with everything if the attack is
 /// lethal.
 fn attack(g: &Game, p: PlayerId, legal: &[Action]) -> Action {
+    if legal.iter().any(|a| matches!(a, Action::AttackPlayer(..))) {
+        return attack_multi(g, p, legal);
+    }
     let opp = g.defender_of(p); // the player attacked (combat-lite: one per combat)
     let ready: Vec<ObjId> = legal
         .iter()
@@ -307,6 +374,7 @@ fn block(g: &Game, p: PlayerId, legal: &[Action]) -> Action {
         .attackers
         .iter()
         .filter(|&&a| !combat.is_blocked(a))
+        .filter(|&&a| !g.multi_combat_now() || g.defending_player(a) == p) // the ones on p
         .fold(0i32, |s, &a| s.saturating_add(g.power(a).max(0)));
     let in_danger = unblocked >= g.players[p].life;
     let kills = |x: ObjId, y: ObjId| g.power(x) >= g.toughness(y) || g.keywords(x).has(Keywords::DEATHTOUCH);
