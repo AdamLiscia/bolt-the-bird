@@ -3,6 +3,11 @@
 One row per decision; objects and moves are concatenated across decisions with offsets
 (`obj_off`, `act_off`), so storage is ~1 KB a decision instead of a padded block. `z` is the game's
 result from the deciding seat's side (+1 won, -1 lost, 0 draw, timeout or error).
+
+Multiplayer (phase 3b): every part also carries "obj_seat" (per object, the encoder's relative seat, or for
+2-player decisions the one its zone implies). `globals` is as wide as the widest decision in it (2-player rows are
+narrower) and concat pads narrower parts with zeros. z is win-only: +1 for the winner's seat, -1 for every other
+seat of a game someone won, 0 for a draw, timeout or error, at any seat count (2 players: exactly as before).
 """
 
 from pathlib import Path
@@ -10,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from bolt.play_encoding import FEATS, GLOBAL_NAMES
+from bolt.play_encoding import FEATS, GLOBAL_NAMES, MAX_SEATS, MP_GLOBAL_NAMES, ZONE_SEAT, obj_seats
 
 F16_MAX = 60000.0
 
@@ -34,15 +39,18 @@ def to_arrays(steps: list[dict], results: list[dict], xi: bool = False) -> dict:
         return np.asarray(rows, dtype=dtype) if rows else np.zeros(shape, dtype=dtype)
 
     def z(s):
-        r = results[s["game"]]["result"]
-        return 0 if r not in ("p0", "p1") else (1 if r == f"p{s['seat']}" else -1)
+        return result_z(results[s["game"]]["result"], s["seat"])
+
+    width = max((len(s["enc"]["globals"]) for s in steps), default=len(GLOBAL_NAMES))
 
     out = {
         "obj_off": np.concatenate([[0], np.cumsum(n_obj)]).astype(np.int64),
         "act_off": np.concatenate([[0], np.cumsum(n_act)]).astype(np.int64),
         "card": cat("card", np.int16), "zone": cat("zone", np.int8), "feats": f16(cat("feats", np.float32, len(FEATS))),
+        "obj_seat": np.asarray([x for s in steps for x in obj_seats(s["enc"])], dtype=np.int8),
         # (0, n) when no step was recorded (every game of a matchup dropped), so it concatenates with the rest
-        "globals": np.asarray([s["enc"]["globals"] for s in steps], dtype=np.float32).reshape(-1, len(GLOBAL_NAMES)),
+        "globals": np.asarray([s["enc"]["globals"] + [0.0] * (width - len(s["enc"]["globals"])) for s in steps],
+                              dtype=np.float32).reshape(-1, width),
         "act_kind": cat("act_kind", np.int8), "act_ptr": cat("act_ptr", np.int16, 3),
         "act_card": cat("act_card", np.int16, 3), "act_num": f16(cat("act_num", np.float32, 2)),
         "act_player": cat("act_player", np.int8),
@@ -64,6 +72,14 @@ def to_arrays(steps: list[dict], results: list[dict], xi: bool = False) -> dict:
     return out
 
 
+def result_z(result: str, seat: int) -> int:
+    """A game's result from one seat's side, win-only (Adam, 2026-12-07): +1 if that seat won, -1 if another seat
+    did, 0 for a draw, a timeout or an error. "p0".."p5"; in 2 players exactly the old +1 / -1 / 0."""
+    if not (isinstance(result, str) and len(result) == 2 and result[0] == "p" and result[1].isdigit()):
+        return 0
+    return 1 if result == f"p{seat}" else -1
+
+
 def save(path, arr: dict) -> None:
     path = Path(path)
     tmp = path.with_suffix(".tmp.npz")
@@ -80,7 +96,10 @@ def concat(parts: list[dict]) -> dict:
     out = {}
     keys = [k for k in parts[0] if all(k in p for p in parts)]  # older shards lack logp/value
     for k in keys:
-        if k in ("obj_off", "act_off"):
+        if k == "globals":  # 2-player parts are narrower (no multiplayer numbers): zeros
+            w = max(p[k].shape[1] for p in parts)
+            out[k] = np.concatenate([np.pad(p[k], ((0, 0), (0, w - p[k].shape[1]))) for p in parts])
+        elif k in ("obj_off", "act_off"):
             offs, base = [np.zeros(1, np.int64)], 0
             for p in parts:
                 offs.append(p[k][1:] + base)
@@ -114,10 +133,27 @@ def finite_rows(arr: dict) -> np.ndarray:
     return ok
 
 
-def within(arr: dict, max_objects: int) -> np.ndarray:
-    """The decisions (indices) whose positions have at most max_objects objects (0 = all of them)."""
+N_PLAYERS_AT = len(GLOBAL_NAMES) + MP_GLOBAL_NAMES.index("n_players")
+
+
+def n_players(arr: dict) -> np.ndarray:
+    """Per decision: its game's seat count (2 for a row without the multiplayer numbers)."""
+    g = arr["globals"]
+    if g.shape[1] <= N_PLAYERS_AT:
+        return np.full(len(g), 2, np.int64)
+    n = np.rint(g[:, N_PLAYERS_AT].astype(np.float64) * MAX_SEATS).astype(np.int64)
+    return np.where(n >= 3, n, 2)
+
+
+def within(arr: dict, max_objects: int, max_objects_mp: int | None = None) -> np.ndarray:
+    """The decisions (indices) whose positions have at most max_objects objects (0 = all of them); with
+    max_objects_mp, decisions of 3+ seat games use that cap instead (0 = no cap for them)."""
     n_obj = np.diff(arr["obj_off"])
-    return np.flatnonzero(n_obj <= max_objects) if max_objects else np.arange(len(n_obj))
+    if max_objects_mp is None:
+        return np.flatnonzero(n_obj <= max_objects) if max_objects else np.arange(len(n_obj))
+    cap = np.where(n_players(arr) > 2, max_objects_mp or np.iinfo(np.int64).max,
+                   max_objects or np.iinfo(np.int64).max)  # fmt: skip
+    return np.flatnonzero(n_obj <= cap)
 
 
 def groups(arr, idx):
@@ -158,6 +194,7 @@ def batch(arr: dict, idx, device="cpu"):
     b, t, a = len(idx), max(1, int(n_obj.max())), int(n_act.max())
     card = np.zeros((b, t), np.int64)
     zone = np.zeros((b, t), np.int64)
+    seat = np.zeros((b, t), np.int64)
     feats = np.zeros((b, t, len(FEATS)), np.float32)
     obj_pad = np.ones((b, t), bool)
     kind = np.zeros((b, a), np.int64)
@@ -171,6 +208,8 @@ def batch(arr: dict, idx, device="cpu"):
         n = e - s
         # shards recorded before features were appended are narrower: the new ones stay zero
         card[r, :n], zone[r, :n] = arr["card"][s:e], arr["zone"][s:e]
+        # shards from before multiplayer have no obj_seat: the zones say it (2 players)
+        seat[r, :n] = arr["obj_seat"][s:e] if "obj_seat" in arr else [ZONE_SEAT[z] for z in arr["zone"][s:e]]
         feats[r, :n, : arr["feats"].shape[1]] = arr["feats"][s:e]
         obj_pad[r, :n] = False
         s, e = ao[i], ao[i + 1]
@@ -178,9 +217,9 @@ def batch(arr: dict, idx, device="cpu"):
         kind[r, :m], ptr[r, :m], acard[r, :m] = arr["act_kind"][s:e], arr["act_ptr"][s:e], arr["act_card"][s:e]
         num[r, :m], player[r, :m] = arr["act_num"][s:e], arr["act_player"][s:e]
         act_pad[r, :m] = False
-    glob = np.zeros((b, len(GLOBAL_NAMES)), np.float32)
+    glob = np.zeros((b, max(len(GLOBAL_NAMES), arr["globals"].shape[1])), np.float32)
     glob[:, : arr["globals"].shape[1]] = arr["globals"][idx]
-    x = {"card": card, "zone": zone, "feats": feats, "obj_pad": obj_pad, "globals": glob,
+    x = {"card": card, "zone": zone, "obj_seat": seat, "feats": feats, "obj_pad": obj_pad, "globals": glob,
          "act_kind": kind, "act_ptr": ptr, "act_card": acard, "act_num": num, "act_player": player,
          "act_pad": act_pad}  # fmt: skip
     x = {k: torch.as_tensor(v, device=device) for k, v in x.items()}
