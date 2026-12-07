@@ -13936,6 +13936,9 @@ impl Game {
                 } else if self.lphz_forage_named(id, a) {
                     // Thornvault Forager: the Food or the graveyard cards named (game/lp_hz.rs).
                     v.extend(self.lphz_forage_actions(p, id, n));
+                } else if self.lpgu_cost(id, n).is_some() {
+                    // Kuldotha Forgemaster, Master Transmuter: the artifacts named (game/lp_gu.rs).
+                    v.extend(self.lpgu_cost_actions(p, id, n));
                 } else {
                     v.push(Action::Activate(id, n));
                 }
@@ -14250,6 +14253,7 @@ impl Game {
         } else if a.forage {
             self.forage(p, id); // Camellia: "{2}, Forage:"
         }
+        self.lpgu_pay_cost(p, id, n, victim); // Kuldotha Forgemaster, Master Transmuter (game/lp_gu.rs)
         if a.life_per_commander_color {
             let n = self.commander_color_count(p);
             self.pay_life(p, n); // War Room
@@ -16500,7 +16504,18 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
-                if self.lphz_forage_needs_more(id, n, victim) {
+                if let Some(need) = self.lpgu_cost_needs_more(id, n) {
+                    // Kuldotha Forgemaster: the other artifacts to sacrifice (game/lp_gu.rs).
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need,
+                        },
+                    );
+                } else if self.lphz_forage_needs_more(id, n, victim) {
                     // Thornvault Forager: the other two graveyard cards to exile (game/lp_hz.rs).
                     self.ask(
                         p,

@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpGuEffect;
+use bolt_core::{LpGuCost, LpGuEffect};
 
 fn lane(e: LpGuEffect) -> Effect {
     Effect::LaneLpGu(e)
@@ -321,6 +321,15 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana = Some(ManaSource::of(&[Color::Blue]));
             d.lp_gu.black_instead_if_land_played = true;
         }),
+        // ---- engine-wide (named costs) ----
+        "Kuldotha Forgemaster" => s(
+            &["{T}, Sacrifice three artifacts: Search your library for an artifact card, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                let find = search(SearchFor::Artifact, SearchTo::Battlefield { tapped: false });
+                let n = activated(d, "", true, vec![], vec![find]);
+                d.lp_gu.named_cost = Some((n, LpGuCost::SacrificeArtifacts(3)));
+            },
+        ),
         _ => None,
     }
 }
@@ -368,4 +377,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Ethersworn Canonist",
     "Losheel, Clockwork Scholar",
     "River of Tears",
+    "Kuldotha Forgemaster",
 ];

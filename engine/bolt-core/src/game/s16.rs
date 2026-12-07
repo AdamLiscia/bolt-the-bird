@@ -149,6 +149,9 @@ impl Game {
                 if let Some(v) = self.lphz_cost_objects(p, source, n, chosen) {
                     return v; // Thornvault Forager's forage (game/lp_hz.rs)
                 }
+                if let Some(v) = self.lpgu_cost_objects(p, source, n, chosen) {
+                    return v; // Kuldotha Forgemaster (game/lp_gu.rs)
+                }
                 if self.activated_of(source, n).discard_cards == 0 {
                     return Vec::new();
                 }

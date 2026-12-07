@@ -443,6 +443,103 @@ impl Game {
         }])
     }
 
+    /// The named cost of ability `n` of `id`, if it has one (only lane GU's cards do).
+    pub(super) fn lpgu_cost(&self, id: ObjId, n: usize) -> Option<crate::card::LpGuCost> {
+        self.def_of(id).lp_gu.named_cost.filter(|e| e.0 == n).map(|e| e.1)
+    }
+
+    /// The artifacts `p` could sacrifice for a cost (CR 701.21a: their controller's own).
+    fn lpgu_sacrificeable_artifacts(&self, p: PlayerId) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&c| self.types_of(c).artifact && !self.cant_be_sacrificed(c))
+            .collect()
+    }
+
+    /// The `Action::ActivateWith`s for ability `n` of `id`, a named cost: the first artifact to
+    /// sacrifice (with enough to sacrifice), or the artifact to return. The costs are paid after
+    /// any mana abilities (CR 602.2b, 601.2g-h), so an artifact may make mana and then be returned.
+    pub(super) fn lpgu_cost_actions(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<Action> {
+        use crate::card::LpGuCost;
+        let victims: Vec<ObjId> = match self.lpgu_cost(id, n) {
+            Some(LpGuCost::SacrificeArtifacts(k)) => {
+                let v = self.lpgu_sacrificeable_artifacts(p);
+                if v.len() < k as usize {
+                    return Vec::new(); // CR 602.2: a cost that can't be paid can't be activated
+                }
+                v
+            }
+            Some(LpGuCost::ReturnArtifact) => self
+                .permanents(p)
+                .filter(|&c| self.types_of(c).artifact)
+                .collect(),
+            None => return Vec::new(),
+        };
+        victims
+            .into_iter()
+            .map(|c| Action::ActivateWith(id, n, c))
+            .collect()
+    }
+
+    /// For `Action::ActivateWith(id, n, _)`: how many objects the named cost needs in all, when
+    /// more than the one named are picked next (`Decision::PayWithObjects`).
+    pub(super) fn lpgu_cost_needs_more(&self, id: ObjId, n: usize) -> Option<u8> {
+        match self.lpgu_cost(id, n) {
+            Some(crate::card::LpGuCost::SacrificeArtifacts(k)) if k > 1 => Some(k),
+            _ => None,
+        }
+    }
+
+    /// For `Decision::PayWithObjects` on ability `n` of `source`, a named sacrifice: the artifacts
+    /// `p` could pick next (not one already `chosen`). `None` for any other ability.
+    pub(super) fn lpgu_cost_objects(
+        &self,
+        p: PlayerId,
+        source: ObjId,
+        n: usize,
+        chosen: &[ObjId],
+    ) -> Option<Vec<ObjId>> {
+        if !matches!(
+            self.lpgu_cost(source, n),
+            Some(crate::card::LpGuCost::SacrificeArtifacts(_))
+        ) {
+            return None;
+        }
+        Some(
+            self.lpgu_sacrificeable_artifacts(p)
+                .into_iter()
+                .filter(|c| !chosen.contains(c))
+                .collect(),
+        )
+    }
+
+    /// Pays ability `n` of `id`'s named cost with `victim` (and, for a sacrifice, the others picked:
+    /// `S16State::cost_extra`). Nothing for any other ability. The victim is moved here, so the
+    /// shared victim handling after it finds it gone.
+    pub(super) fn lpgu_pay_cost(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>) {
+        let Some(cost) = self.lpgu_cost(id, n) else {
+            return;
+        };
+        let Some(v) = victim else {
+            return;
+        };
+        match cost {
+            crate::card::LpGuCost::SacrificeArtifacts(_) => {
+                let extra = std::mem::take(&mut self.s16.cost_extra);
+                for c in std::iter::once(v).chain(extra) {
+                    if self.obj(c).zone == Zone::Battlefield {
+                        self.move_to(c, Zone::Graveyard); // CR 701.21a
+                        self.sacrificed(c, p);
+                    }
+                }
+            }
+            crate::card::LpGuCost::ReturnArtifact => {
+                if self.obj(v).zone == Zone::Battlefield {
+                    self.move_to(v, Zone::Hand); // its owner's hand
+                }
+            }
+        }
+    }
+
     /// Affinity for artifact creatures: the artifact creatures `p` controls.
     pub(super) fn lpgu_artifact_creatures(&self, p: PlayerId) -> u8 {
         self.creatures(p)

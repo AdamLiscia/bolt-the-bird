@@ -3531,4 +3531,18 @@ pub struct LpGuExt {
     /// "{T}: Add {U}. If you played a land this turn, add {B} instead." (River of Tears), with
     /// `CardDef::mana` the {U}: `Game::single_sources` asks `Game::lpgu_land_mana`.
     pub black_instead_if_land_played: bool,
+    /// Activated ability numbers with a cost the player names objects for (CR 601.2h, 602.2b),
+    /// read by `Game::lpgu_cost` in `Game::activations`, the `ActivateWith` arm,
+    /// `Game::s16_cost_objects` and `Game::pay_activation`.
+    pub named_cost: Option<(usize, LpGuCost)>,
+}
+
+/// A cost lane GU's cards pay with objects the player names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpGuCost {
+    /// "Sacrifice three artifacts" (Kuldotha Forgemaster): the source may be one of them.
+    SacrificeArtifacts(u8),
+    /// "Return an artifact you control to its owner's hand" (Master Transmuter): the source may be
+    /// it.
+    ReturnArtifact,
 }

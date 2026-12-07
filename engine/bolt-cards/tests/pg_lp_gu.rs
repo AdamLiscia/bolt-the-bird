@@ -1315,3 +1315,73 @@ fn river_of_tears_on_the_opponents_turn_adds_blue() {
     assert!(castable(&g, opt), "{{U}}: you didn't play a land this turn");
     assert!(!castable(&g, ritual));
 }
+
+// ---- engine-wide: named costs (Kuldotha Forgemaster, Master Transmuter) ----
+
+fn activate_with(g: &Game, id: ObjId) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::ActivateWith(s, _, v) if s == id => Some(v),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn kuldotha_forgemaster_sacrifices_the_three_artifacts_the_player_names() {
+    let mut g = table();
+    let forge = put(&mut g, 0, "Kuldotha Forgemaster");
+    let a = put(&mut g, 0, "Sol Ring");
+    let b = put(&mut g, 0, "Mind Stone");
+    let c = put(&mut g, 0, "Memnite");
+    let keep = put(&mut g, 0, "Ornithopter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let target = library_card(&mut g, 0, "Myr Battlesphere");
+    let mut offered = activate_with(&g, forge);
+    offered.sort();
+    let mut want = vec![forge, a, b, c, keep];
+    want.sort();
+    assert_eq!(offered, want, "each artifact, itself too; never the Bears");
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|x| matches!(x, Action::Activate(s, _) if *s == forge)));
+    let n = g.legal_actions().iter().find_map(|x| match x {
+        Action::ActivateWith(s, n, _) if *s == forge => Some(*n),
+        _ => None,
+    });
+    act(&mut g, Action::ActivateWith(forge, n.unwrap(), a));
+    assert!(matches!(decision(&g), Decision::PayWithObjects { need: 3, .. }));
+    act(&mut g, Action::Pick(b));
+    act(&mut g, Action::Pick(c));
+    for x in [a, b, c] {
+        assert_eq!(g.objects[x.0 as usize].zone, Zone::Graveyard);
+    }
+    assert_eq!(g.objects[keep.0 as usize].zone, Zone::Battlefield);
+    assert!(g.objects[forge.0 as usize].tapped);
+    // Solemn-free: the Battlesphere has no "may" on entering; its Myr tokens just arrive.
+    resolve_all(&mut g, &[Action::Pick(target)]);
+    assert_eq!(g.objects[target.0 as usize].zone, Zone::Battlefield);
+    let _ = bears;
+}
+
+#[test]
+fn kuldotha_forgemaster_needs_three_artifacts_and_no_midway_pays_nothing() {
+    let mut g = table();
+    let forge = put(&mut g, 0, "Kuldotha Forgemaster");
+    let a = put(&mut g, 0, "Sol Ring");
+    assert!(activate_with(&g, forge).is_empty(), "two artifacts");
+    let b = put(&mut g, 0, "Mind Stone");
+    let n = g.legal_actions().iter().find_map(|x| match x {
+        Action::ActivateWith(s, n, _) if *s == forge => Some(*n),
+        _ => None,
+    });
+    act(&mut g, Action::ActivateWith(forge, n.unwrap(), forge));
+    act(&mut g, Action::Pick(a));
+    act(&mut g, Action::No);
+    for x in [forge, a, b] {
+        assert_eq!(g.objects[x.0 as usize].zone, Zone::Battlefield);
+    }
+    assert!(!g.objects[forge.0 as usize].tapped, "nothing paid");
+}
