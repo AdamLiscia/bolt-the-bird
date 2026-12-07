@@ -907,3 +907,9 @@ def test_metalworker_and_battlesphere_lane_gu():
     assert sv._decision_label(tap, "Pick", 0, "Myr") == "Tap (Myr Battlesphere): Myr"
     assert label(tap, "Yes", 0) == "Tap the chosen Myr"
     assert label(tap, "No", 0) == "Don't tap any Myr"
+
+
+def test_master_transmuter_lane_gu():
+    put = {"kind": "LpGuArtifactFromHand"}  # Master Transmuter
+    assert sv._decision_label(put, "Pick", 0, "Myr Battlesphere") == "Put onto the battlefield: Myr Battlesphere"
+    assert sv._decision_label(put, "No", 0, None) == "Put nothing onto the battlefield"

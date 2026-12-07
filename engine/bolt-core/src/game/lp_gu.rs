@@ -116,6 +116,11 @@ impl Game {
                     });
                 }
             }
+            LpGuEffect::MayPutArtifactFromHand => {
+                if !self.lpgu_artifacts_in_hand(p).is_empty() {
+                    self.ask(p, Decision::LpGuArtifactFromHand);
+                }
+            }
             LpGuEffect::ActivePlayerAddsColorlessPerArtifact => {
                 let q = self.active;
                 let n = self.permanents(q).filter(|&x| self.types_of(x).artifact).count();
@@ -198,6 +203,15 @@ impl Game {
         let (options, chosen) = match d {
             Decision::LpGuRevealArtifacts { chosen, .. } => (self.lpgu_reveal_options(p, chosen), chosen),
             Decision::LpGuTapMyr { chosen, .. } => (self.lpgu_myr_options(p, chosen), chosen),
+            Decision::LpGuArtifactFromHand => {
+                let mut v: Vec<Action> = self
+                    .lpgu_artifacts_in_hand(p)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                return v;
+            }
             _ => return Vec::new(),
         };
         let mut v: Vec<Action> = options.into_iter().map(Action::Pick).collect();
@@ -210,6 +224,7 @@ impl Game {
 
     pub(super) fn lpgu_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
         match (d, a) {
+            (Decision::LpGuArtifactFromHand, Action::Pick(c)) => self.move_to_under(c, p),
             (Decision::LpGuRevealArtifacts { source, mut chosen }, Action::Pick(c)) => {
                 chosen.push(c);
                 self.ask(p, Decision::LpGuRevealArtifacts { source, chosen });
@@ -538,6 +553,16 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// The artifact cards in `p`'s hand.
+    fn lpgu_artifacts_in_hand(&self, p: PlayerId) -> Vec<ObjId> {
+        self.players[p]
+            .hand
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).types.artifact)
+            .collect()
     }
 
     /// Affinity for artifact creatures: the artifact creatures `p` controls.

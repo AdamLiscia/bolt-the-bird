@@ -6548,4 +6548,7 @@ pub enum LpGuEffect {
     /// "That player adds {C} for each artifact they control." (Blinkmoth Urn): the active player,
     /// whose first main phase it is, counted as it resolves.
     ActivePlayerAddsColorlessPerArtifact,
+    /// "You may put an artifact card from your hand onto the battlefield." (Master Transmuter):
+    /// `Decision::LpGuArtifactFromHand`.
+    MayPutArtifactFromHand,
 }

@@ -2268,6 +2268,9 @@ pub enum Decision {
     /// a time); `Yes` taps the `chosen` ones (X of them): the Battlesphere gets +X/+0 and deals X
     /// damage to what it's attacking; `No` taps none.
     LpGuTapMyr { source: ObjId, chosen: Vec<ObjId> },
+    /// Master Transmuter (lane GU, game/lp_gu.rs): `Pick` an artifact card in your hand to put onto
+    /// the battlefield; `No` puts none.
+    LpGuArtifactFromHand,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -21246,9 +21249,9 @@ impl Game {
             d @ (Decision::LpNsFeatherCopies { .. } | Decision::LpNsMiracleReveal { .. }) => {
                 self.lpns_answers(p, d)
             }
-            d @ (Decision::LpGuRevealArtifacts { .. } | Decision::LpGuTapMyr { .. }) => {
-                self.lpgu_answers(p, d)
-            }
+            d @ (Decision::LpGuRevealArtifacts { .. }
+            | Decision::LpGuTapMyr { .. }
+            | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
         }
     }
 
@@ -24084,9 +24087,12 @@ impl Game {
             }
             (d @ Decision::LpClAttachEquipment { .. }, a) => self.lpcl_decide(p, d, a),
             (d @ Decision::LpNsFeatherCopies { .. }, a) => self.lpns_decide(p, d, a),
-            (d @ (Decision::LpGuRevealArtifacts { .. } | Decision::LpGuTapMyr { .. }), a) => {
-                self.lpgu_decide(p, d, a)
-            }
+            (
+                d @ (Decision::LpGuRevealArtifacts { .. }
+                | Decision::LpGuTapMyr { .. }
+                | Decision::LpGuArtifactFromHand),
+                a,
+            ) => self.lpgu_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {

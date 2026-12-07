@@ -1385,3 +1385,37 @@ fn kuldotha_forgemaster_needs_three_artifacts_and_no_midway_pays_nothing() {
     }
     assert!(!g.objects[forge.0 as usize].tapped, "nothing paid");
 }
+
+#[test]
+fn master_transmuter_returns_the_named_artifact_then_may_put_one_from_hand() {
+    let mut g = table();
+    let mt = put(&mut g, 0, "Master Transmuter");
+    put(&mut g, 0, "Island");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let mbs = hand(&mut g, 0, "Myr Battlesphere");
+    let mut offered = activate_with(&g, mt);
+    offered.sort();
+    let mut want = vec![mt, ring];
+    want.sort();
+    assert_eq!(offered, want, "any artifact you control; not the Bears");
+    let n = g.legal_actions().iter().find_map(|x| match x {
+        Action::ActivateWith(s, n, _) if *s == mt => Some(*n),
+        _ => None,
+    });
+    act(&mut g, Action::ActivateWith(mt, n.unwrap(), ring));
+    assert_eq!(g.objects[ring.0 as usize].zone, Zone::Hand);
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(matches!(decision(&g), Decision::LpGuArtifactFromHand));
+    let picks: Vec<Action> = g.legal_actions();
+    assert!(
+        picks.contains(&Action::Pick(mbs))
+            && picks.contains(&Action::Pick(ring))
+            && picks.contains(&Action::No)
+    );
+    resolve_all(&mut g, &[Action::Pick(mbs)]);
+    assert_eq!(g.objects[mbs.0 as usize].zone, Zone::Battlefield);
+    assert_eq!(g.objects[bears.0 as usize].zone, Zone::Battlefield);
+}

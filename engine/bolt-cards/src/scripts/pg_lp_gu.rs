@@ -330,6 +330,13 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_gu.named_cost = Some((n, LpGuCost::SacrificeArtifacts(3)));
             },
         ),
+        "Master Transmuter" => s(
+            &["{U}, {T}, Return an artifact you control to its owner's hand: You may put an artifact card from your hand onto the battlefield."],
+            |d, _| {
+                let n = activated(d, "{U}", true, vec![], vec![lane(LpGuEffect::MayPutArtifactFromHand)]);
+                d.lp_gu.named_cost = Some((n, LpGuCost::ReturnArtifact));
+            },
+        ),
         _ => None,
     }
 }
@@ -378,4 +385,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Losheel, Clockwork Scholar",
     "River of Tears",
     "Kuldotha Forgemaster",
+    "Master Transmuter",
 ];
