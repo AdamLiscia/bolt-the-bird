@@ -902,3 +902,93 @@ fn cybermen_squadron_is_a_five_five_that_attacks_normally() {
     assert_eq!(g.players[1].life, opp - 6, "no myriad copies with one opponent");
     assert!(tokens(&g, 0, "Cybermen Squadron").is_empty() && tokens(&g, 0, "Memnite").is_empty());
 }
+
+// ---- engine-wide: artifact spell discounts (Etherium Sculptor, Foundry Inspector, Mycosynth Golem) ----
+
+#[test]
+fn etherium_sculptor_and_foundry_inspector_each_make_artifact_spells_cost_one_less() {
+    // Solemn Simulacrum costs {4}: three lands pay it with one discount, two with both.
+    let (mut g, _) = bare(&["Island", "Island", "Island", "Etherium Sculptor"]);
+    let solemn = hand(&mut g, 0, "Solemn Simulacrum");
+    let bears = hand(&mut g, 0, "Grizzly Bears"); // {1}{G}: no Forest, and not an artifact
+    assert!(castable(&g, solemn), "{{3}} with one discount");
+    assert!(!castable(&g, bears));
+    let (mut g, _) = bare(&["Island", "Island", "Etherium Sculptor"]);
+    let solemn = hand(&mut g, 0, "Solemn Simulacrum");
+    assert!(!castable(&g, solemn), "{{3}} with two lands");
+    let (mut g, _) = bare(&["Island", "Island", "Etherium Sculptor", "Foundry Inspector"]);
+    let solemn = hand(&mut g, 0, "Solemn Simulacrum");
+    assert!(castable(&g, solemn), "{{2}} with both");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, &[]); // {1} - 2: free
+    assert_eq!(g.objects[ring.0 as usize].zone, Zone::Battlefield);
+    assert!(
+        g.permanents(0)
+            .filter(|&c| g.types_of(c).land)
+            .all(|l| !g.objects[l.0 as usize].tapped),
+        "paid nothing"
+    );
+}
+
+#[test]
+fn artifact_discounts_dont_reach_nonartifact_spells_or_the_opponent() {
+    let (mut g, _) = bare(&["Forest", "Etherium Sculptor"]);
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    assert!(!castable(&g, bears), "{{1}}{{G}} stays {{1}}{{G}}");
+    // An opponent's Foundry Inspector doesn't make your artifact spells cheaper.
+    let (mut g, _) = bare(&["Island", "Island", "Island"]);
+    put(&mut g, 1, "Foundry Inspector");
+    let solemn = hand(&mut g, 0, "Solemn Simulacrum");
+    assert!(!castable(&g, solemn), "{{4}} with three lands");
+}
+
+#[test]
+fn mycosynth_golem_gives_artifact_creature_spells_affinity_for_artifacts() {
+    // Myr Battlesphere {7}: Golem + 4 more artifacts (5) leave {2}: two Islands.
+    let (mut g, _) = bare(&[
+        "Island",
+        "Island",
+        "Mycosynth Golem",
+        "Sol Ring",
+        "Mind Stone",
+        "Arcane Signet",
+        "Ornithopter",
+    ]);
+    for c in g.permanents(0).collect::<Vec<_>>() {
+        if g.def_of(c).name != "Island" {
+            g.objects[c.0 as usize].tapped = true; // their mana doesn't count
+        }
+    }
+    let mbs = hand(&mut g, 0, "Myr Battlesphere");
+    assert!(castable(&g, mbs), "{{7}} - 5 = {{2}}");
+    let (mut g, _) = bare(&[
+        "Island",
+        "Mycosynth Golem",
+        "Sol Ring",
+        "Mind Stone",
+        "Arcane Signet",
+        "Ornithopter",
+    ]);
+    for c in g.permanents(0).collect::<Vec<_>>() {
+        if g.def_of(c).name != "Island" {
+            g.objects[c.0 as usize].tapped = true;
+        }
+    }
+    let mbs = hand(&mut g, 0, "Myr Battlesphere");
+    assert!(!castable(&g, mbs), "{{2}} left, one Island");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    assert!(
+        !castable(&g, stone),
+        "a noncreature artifact spell gets no affinity: {{2}}"
+    );
+}
+
+#[test]
+fn mycosynth_golem_has_affinity_itself() {
+    // {11}: ten artifacts and one Island.
+    let mut names = vec!["Island"];
+    names.extend(std::iter::repeat_n("Ornithopter", 10));
+    let (mut g, _) = bare(&names);
+    let golem = hand(&mut g, 0, "Mycosynth Golem");
+    assert!(castable(&g, golem));
+}

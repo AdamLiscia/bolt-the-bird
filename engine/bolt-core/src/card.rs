@@ -3500,4 +3500,11 @@ pub struct LpDkExt {
 
 /// A card's lane GU pieces (see [`CardDef::lp_gu`]), read in game/lp_gu.rs.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct LpGuExt {}
+pub struct LpGuExt {
+    /// "Artifact spells you cast cost {N} less to cast." (Etherium Sculptor, Foundry Inspector: 1),
+    /// read in `Game::mana_ext_discount` through `Game::lpgu_spell_discount_from`.
+    pub artifact_spell_discount: u8,
+    /// "Artifact creature spells you cast have affinity for artifacts." (Mycosynth Golem): {1} less
+    /// for each artifact you control (CR 702.41a; instances are cumulative, CR 702.41b).
+    pub artifact_creature_spells_affinity: bool,
+}

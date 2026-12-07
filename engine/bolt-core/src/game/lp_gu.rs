@@ -247,6 +247,25 @@ impl Game {
         }
     }
 
+    /// `p`'s permanent `x`'s static discount for casting `c` (`creature`: as a creature spell, not
+    /// an Omen half): "Artifact spells you cast cost {1} less to cast." and Mycosynth Golem's
+    /// affinity for artifacts for artifact creature spells. 0 for every card without them.
+    pub(super) fn lpgu_spell_discount_from(&self, p: PlayerId, x: ObjId, c: ObjId, creature: bool) -> usize {
+        let e = &self.def_of(x).lp_gu;
+        if e.artifact_spell_discount == 0 && !e.artifact_creature_spells_affinity {
+            return 0;
+        }
+        let t = self.def_of(c).types;
+        if !t.artifact {
+            return 0;
+        }
+        let mut n = e.artifact_spell_discount as usize;
+        if e.artifact_creature_spells_affinity && creature {
+            n += self.permanents(p).filter(|&a| self.types_of(a).artifact).count();
+        }
+        n
+    }
+
     /// Affinity for artifact creatures: the artifact creatures `p` controls.
     pub(super) fn lpgu_artifact_creatures(&self, p: PlayerId) -> u8 {
         self.creatures(p)

@@ -253,6 +253,20 @@ pub fn script(name: &str) -> Option<Script> {
             // Myriad copies attack each opponent other than the defending player: in a two-player
             // game there is none, so granting myriad does nothing (as Scurry of Squirrels).
         }),
+        // ---- engine-wide (cost reduction hook) ----
+        "Etherium Sculptor" => s(&["Artifact spells you cast cost {1} less to cast."], |d, _| {
+            d.lp_gu.artifact_spell_discount = 1;
+        }),
+        "Foundry Inspector" => s(&["Artifact spells you cast cost {1} less to cast."], |d, _| {
+            d.lp_gu.artifact_spell_discount = 1;
+        }),
+        "Mycosynth Golem" => s(
+            &["Affinity for artifacts", "Artifact creature spells you cast have affinity for artifacts."],
+            |d, _| {
+                d.reduction = Some(Reduction::PerArtifactYouControl);
+                d.lp_gu.artifact_creature_spells_affinity = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -290,4 +304,7 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Muzzio, Visionary Architect",
     "Emergency Regeneration",
     "Cybermen Squadron",
+    "Etherium Sculptor",
+    "Foundry Inspector",
+    "Mycosynth Golem",
 ];
