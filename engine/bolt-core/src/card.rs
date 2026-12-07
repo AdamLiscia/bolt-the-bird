@@ -3528,4 +3528,7 @@ pub struct LpGuExt {
     /// control." (Losheel, Clockwork Scholar), checked in `Game::deal_damage` through
     /// `Game::lpgu_prevents_combat_damage_to`.
     pub prevent_combat_damage_to_attacking_artifact_creatures: bool,
+    /// "{T}: Add {U}. If you played a land this turn, add {B} instead." (River of Tears), with
+    /// `CardDef::mana` the {U}: `Game::single_sources` asks `Game::lpgu_land_mana`.
+    pub black_instead_if_land_played: bool,
 }

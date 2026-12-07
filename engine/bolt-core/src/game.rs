@@ -15096,6 +15096,8 @@ impl Game {
                 let swamp = self.urborged(id); // Urborg: "{T}: Add {B}"
                 let mana = if swamp && d.mana.is_none() {
                     Some(ManaSource::default())
+                } else if d.lp_gu.black_instead_if_land_played {
+                    Some(self.lpgu_land_mana(p)) // River of Tears (game/lp_gu.rs)
                 } else {
                     d.mana
                 };
@@ -24247,6 +24249,9 @@ impl Game {
         let d = self.def_of(l);
         if let Some(x) = d.mana {
             add(&mut m, x);
+        }
+        if d.lp_gu.black_instead_if_land_played {
+            add(&mut m, ManaSource::of(&[crate::Color::Black])); // River of Tears (CR 106.7)
         }
         if let Some((_, outs)) = d.paid_mana {
             // Karoos ({T}: Add {R}{G}) and the {1}: two-color lands (Shadowblood Ridge).

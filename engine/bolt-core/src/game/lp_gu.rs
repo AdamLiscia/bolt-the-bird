@@ -431,6 +431,18 @@ impl Game {
             })
     }
 
+    /// River of Tears' one mana ability (CR 605.1a): {B} if `p` played a land this turn, else {U}.
+    /// Lands are played only in their controller's own turn (CR 305.2), and `lands_played` is
+    /// reset as that turn begins, so it's "this turn" only while `p` is the active player.
+    pub(super) fn lpgu_land_mana(&self, p: PlayerId) -> ManaSource {
+        let played = self.active == p && self.players[p].lands_played > 0;
+        ManaSource::of(&[if played {
+            crate::Color::Black
+        } else {
+            crate::Color::Blue
+        }])
+    }
+
     /// Affinity for artifact creatures: the artifact creatures `p` controls.
     pub(super) fn lpgu_artifact_creatures(&self, p: PlayerId) -> u8 {
         self.creatures(p)

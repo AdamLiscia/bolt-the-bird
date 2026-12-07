@@ -1282,3 +1282,36 @@ fn losheel_draws_once_each_turn_when_artifact_creatures_enter() {
     play(&mut g, memnite, &[]);
     assert_eq!(g.players[0].hand.len(), n + 1, "a new turn: it triggers again");
 }
+
+// ---- engine-wide: land mana (River of Tears) ----
+
+#[test]
+fn river_of_tears_adds_blue_until_you_play_a_land() {
+    let (mut g, _) = bare(&["River of Tears"]);
+    let opt = hand(&mut g, 0, "Opt");
+    let ritual = hand(&mut g, 0, "Dark Ritual");
+    assert!(castable(&g, opt), "{{U}}");
+    assert!(!castable(&g, ritual));
+    let island = hand(&mut g, 0, "Island");
+    act(&mut g, Action::PlayLand(island));
+    g.objects[island.0 as usize].tapped = true; // only the River's mana counts
+    assert!(castable(&g, ritual), "{{B}} instead");
+    assert!(!castable(&g, opt));
+    play(&mut g, ritual, &[]);
+    assert_eq!(g.players[0].pool.len(), 3, "{{B}}{{B}}{{B}}");
+}
+
+#[test]
+fn river_of_tears_on_the_opponents_turn_adds_blue() {
+    let (mut g, _) = bare(&["River of Tears"]);
+    let island = hand(&mut g, 0, "Island");
+    act(&mut g, Action::PlayLand(island));
+    g.objects[island.0 as usize].tapped = true;
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.step == Step::Main1);
+    g.pending = Pending::Priority(0); // player 0 holds priority in player 1's turn
+    let opt = hand(&mut g, 0, "Opt");
+    let ritual = hand(&mut g, 0, "Dark Ritual");
+    assert!(castable(&g, opt), "{{U}}: you didn't play a land this turn");
+    assert!(!castable(&g, ritual));
+}

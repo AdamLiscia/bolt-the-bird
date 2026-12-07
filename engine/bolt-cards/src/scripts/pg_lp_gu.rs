@@ -316,6 +316,11 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpGuArtifactCreaturesYouControlEnterOnceEachTurn, vec![], vec![draw(1)]);
             },
         ),
+        // ---- engine-wide (land mana) ----
+        "River of Tears" => s(&["{T}: Add {U}. If you played a land this turn, add {B} instead."], |d, _| {
+            d.mana = Some(ManaSource::of(&[Color::Blue]));
+            d.lp_gu.black_instead_if_land_played = true;
+        }),
         _ => None,
     }
 }
@@ -362,4 +367,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Blinkmoth Urn",
     "Ethersworn Canonist",
     "Losheel, Clockwork Scholar",
+    "River of Tears",
 ];
