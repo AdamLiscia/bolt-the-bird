@@ -14,6 +14,10 @@ _NAMES = be.card_names() if SET == "FDN" else be.card_names(SET)
 COLORS = ("White", "Blue", "Black", "Red", "Green")  # the engine's Mode index for ChooseColor (WUBRG)
 LAND_TYPES = ("Plains", "Island", "Swamp", "Mountain", "Forest")  # the Mode index for ChooseBasicLandType
 SACRIFICE_FOR_MANA = {"Treasure"}  # tokens whose mana ability sacrifices them
+# Every 3+ seat game's view carries this (docs/api.md, Multiplayer): cards whose "opponent" wording the engine
+# still reads as the one opponent of a 2-player game until phase 2 fixes them.
+MP_NOTE = "Multiplayer preview: about 160 cards still play as in a 2-player game."
+ATTACK_PURPOSES = ("AttackTarget", "Attack", "attack")  # ChooseOpponent's purpose when it picks whom to attack
 
 
 FACE_DOWN = -2  # the engine's card number for a face-down permanent the viewer can't see (manifest dread)
@@ -595,23 +599,38 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     return None
 
 
+def _choose_player_label(dec: dict, a: int, me: int) -> str:
+    """ChooseOpponent's ChoosePlayer moves (3+ seats only): attack target, or "choose an opponent"."""
+    who = "yourself" if a == me else f"player {a + 1}"
+    if dec.get("purpose") in ATTACK_PURPOSES:
+        return f"Attack {who}"
+    src = _source_name(dec)
+    return f"{src}: choose {who}" if src else f"Choose {who}"
+
+
 def actions(obs: dict, me: int) -> list[dict]:
     dec = obs.get("decision") or {}
+    many = len(obs.get("players", ())) > 2  # a 3+ seat game: name which player a player move means
     out = []
     for k, ((kind, a, b, c), cards) in enumerate(zip(obs["legal_actions"], obs["legal_cards"], strict=True)):
         values = (a, b, c)
         objects = [values[s] for s in range(3) if cards[s] != -1]
         names = [name(cards[s]) for s in range(3) if cards[s] != -1]
         nums = tuple(values[s] for s in range(3) if cards[s] == -1 and values[s] >= 0)
-        if kind in ("Mode", "Amount", "TargetPlayer", "TapForMana"):
+        if kind in ("Mode", "Amount", "TargetPlayer", "TapForMana", "ChoosePlayer"):
             nums = ()
         label = _label(kind, names, nums, me, values)
+        if kind == "ChoosePlayer":
+            label = _choose_player_label(dec, a, me)
+        elif kind == "TargetPlayer" and many and a != me:
+            label = f"Target player {a + 1}"
         if dec.get("kind") in ("ChooseNewTarget", "ChangeTheTarget") and kind in ("Target", "TargetPlayer", "No"):
             what = name(dec["card"][1]) if dec.get("card") else "it"
             if kind == "No":
                 label = "Keep the targets"
             elif kind == "TargetPlayer":
-                label = f"Change the target of {what} to {'yourself' if a == me else 'your opponent'}"
+                other = f"player {a + 1}" if many else "your opponent"
+                label = f"Change the target of {what} to {'yourself' if a == me else other}"
             else:
                 label = f"Change the target of {what} to {names[0] if names else ''}"
         if dec and kind in ("Mode", "Pick", "Yes", "No", "Amount"):
@@ -638,7 +657,7 @@ def actions(obs: dict, me: int) -> list[dict]:
         act = {"index": k, "kind": kind, "label": label, "objects": objects, "cards": names}
         if mode:
             act["mode_text"] = mode
-        if kind == "TargetPlayer":
+        if kind in ("TargetPlayer", "ChoosePlayer"):
             act["player"] = a
         elif kind == "TapForMana":
             act["color"] = "WUBRGC"[b] if 0 <= b <= 5 else "B" if b == 6 else "C"
@@ -679,23 +698,30 @@ def _pending(kind: str, who: int, dec: dict | None, choosing: dict | None = None
     for k in ("options", "cost", "life", "left", "optional", "x", "what"):
         if k in dec:
             out[k] = dec[k]
+    if kind == "ChooseOpponent" and "purpose" in dec:  # 3+ seats: "AttackTarget", or what the opponent is for
+        out["purpose"] = dec["purpose"]
     return out
 
 
 def state(game, seat: int, version: int, game_id: str) -> dict:
     obs = game.observation(seat)
     over = game.is_over()
+    n = len(obs["players"])
     players = []
     # Poison counters come from their own accessor, not the observation (the network doesn't see them);
     # a player is corrupted while an opponent has three or more.
-    poison = [game.poison(q) if hasattr(game, "poison") else 0 for q in range(2)]
+    poison = [game.poison(q) if hasattr(game, "poison") else 0 for q in range(n)]
     for p, pl in enumerate(obs["players"]):
         players.append({
-            "seat": p, "life": pl["life"], "poison": poison[p], "corrupted": poison[1 - p] >= 3, "hand_size": pl["hand_size"], "library": pl["library"],
+            "seat": p, "life": pl["life"], "poison": poison[p],
+            "corrupted": any(poison[q] >= 3 for q in range(n) if q != p), "hand_size": pl["hand_size"], "library": pl["library"],
             "lands_played": pl["lands_played"], "pool": pl["pool"], "pool_colors": pl.get("pool_colors"),
             "hand": None if pl["hand"] is None else [_obj(x) for x in pl["hand"]],
             "graveyard": [_obj(x) for x in pl["graveyard"]],
         })  # fmt: skip
+        if n > 2:  # 3+ seats (the engine reports these only then): out of the game, and in what place
+            players[-1]["left"] = bool(pl.get("left"))
+            players[-1]["placement"] = pl.get("placement")
     battlefield = []
     for e in obs["battlefield"]:
         battlefield.append({
@@ -715,8 +741,10 @@ def state(game, seat: int, version: int, game_id: str) -> dict:
     result = None
     if over:
         r = game.result()
-        result = {"winner": 0 if r == "p0" else 1 if r == "p1" else None,
-                  "outcome": "win" if r in ("p0", "p1") else "draw"}  # fmt: skip
+        won = isinstance(r, str) and r[:1] == "p" and r[1:].isdigit() and int(r[1:]) < n  # "p0".."p5"
+        result = {"winner": int(r[1:]) if won else None, "outcome": "win" if won else "draw"}
+        if n > 2:
+            result["placements"] = list(game.placements())
     kind, who = obs["pending"]
     out = {
         "game_id": game_id, "version": version, "seat": seat, "turn": obs["turn"], "step": obs["step"],
@@ -732,6 +760,9 @@ def state(game, seat: int, version: int, game_id: str) -> dict:
         },
         "legal_actions": [] if seat != game.to_act() or over else actions(obs, seat),
     }  # fmt: skip
+    if n > 2:
+        out["seats"] = n
+        out["mp_note"] = MP_NOTE
     _commander_view(out, obs)
     _faces(out)
     return out

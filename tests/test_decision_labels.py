@@ -913,3 +913,17 @@ def test_master_transmuter_lane_gu():
     put = {"kind": "LpGuArtifactFromHand"}  # Master Transmuter
     assert sv._decision_label(put, "Pick", 0, "Myr Battlesphere") == "Put onto the battlefield: Myr Battlesphere"
     assert sv._decision_label(put, "No", 0, None) == "Put nothing onto the battlefield"
+
+
+def test_choose_opponent_names_the_player_by_seat():
+    """3+ seats (multiplayer lane L2): ChooseOpponent's ChoosePlayer moves name the player (seat + 1) and carry
+    `player`; the attack target reads as an attack. Never offered in a 1v1 (one answer)."""
+    players = [{}] * 4
+    obs = {"players": players, "legal_actions": [("ChoosePlayer", 1, -1, -1), ("ChoosePlayer", 3, -1, -1)],
+           "legal_cards": [[-1, -1, -1], [-1, -1, -1]], "decision": {"kind": "ChooseOpponent", "purpose": "AttackTarget"}}  # fmt: skip
+    acts = sv.actions(obs, 0)
+    assert [(a["label"], a["player"]) for a in acts] == [("Attack player 2", 1), ("Attack player 4", 3)]
+    obs["decision"] = {"kind": "ChooseOpponent", "purpose": "TargetOpponent", "source": [5, 1]}
+    assert sv.actions(obs, 0)[0]["label"] == "Thriving Heath: choose player 2"
+    assert sv._pending("ChooseOpponent", 0, obs["decision"])["purpose"] == "TargetOpponent"
+    assert "purpose" not in sv._pending("ChooseTarget", 0, {"kind": "X", "purpose": "y"}), "only ChooseOpponent's"

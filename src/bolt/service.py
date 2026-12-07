@@ -45,6 +45,33 @@ ARCHIVE = "logs/game_archive.jsonl"  # BOLT_GAME_ARCHIVE overrides it
 CASUAL_SIZE_SLACK = 2  # strict=False: decks of 98-102 cards are allowed, with a warning
 CMD_SMART_MS = 750  # per smart-pilot decision in CMD games: uncapped, a Commander move can take minutes
 BASIC_NAMES = {"W": "Plains", "U": "Island", "B": "Swamp", "R": "Mountain", "G": "Forest"}
+MAX_SEATS = 6  # a Commander table of 2-6 seats (docs/api.md, Multiplayer)
+
+
+def scaled(budget: int, seats: int) -> int:
+    """A per-game budget (idle time, turns, moves) for `seats` players: max(today's, today's * seats / 2), so a
+    1v1 keeps exactly today's."""
+    return max(budget, budget * seats // 2)
+
+
+def seats_game(decks: list[list[int]], commanders: list[list[int]], seed: int, first: int, **kw):
+    """A Commander game of 3-6 seats (the engine's `Game.commander_seats`). The one seam multiplayer
+    tests replace with a fake game."""
+    if not hasattr(be.Game, "commander_seats"):
+        raise ApiError(422, "this engine has no multiplayer yet (bolt_engine.Game.commander_seats)")
+    return be.Game.commander_seats(decks, commanders, seed, first=first, set=SET, **kw)
+
+
+def rules_pilot(g, seat: int, seed: int, **_) -> int:
+    """The rules player's move for whichever seat is to act."""
+    return g.baseline()
+
+
+# Who plays a non-human seat of a 3+ seat game: pilot(game, seat, seed, kit=, model_lock=) -> index into the
+# legal actions. The game may be a clone (the service thinks without holding the game's lock). "bolt"
+# (the zero-shot network over all opponents) is added here once it's wired; until then a request naming it
+# is refused.
+MP_PILOTS: dict[str, Any] = {"rules": rules_pilot}
 
 
 class ApiError(Exception):
@@ -271,10 +298,18 @@ class Card(BaseModel):
     qty: int = 1
 
 
+class SeatDeck(BaseModel):
+    """One seat's deck in a game of `seats` players (docs/api.md, Multiplayer)."""
+
+    deck: list[Card]
+    commander: str | list[str] | None = None  # a name, or two for partners
+    name: str | None = None  # for the game archive only
+
+
 class GameBody(BaseModel):
     set: str
-    deck_a: list[Card]
-    deck_b: list[Card]
+    deck_a: list[Card] | None = None  # required unless `decks` is given
+    deck_b: list[Card] | None = None
     human_seat: int = 0
     pilot: str = "network"
     seed: int | None = None
@@ -290,6 +325,9 @@ class GameBody(BaseModel):
     starting_life: int = 40
     auto_command_zone: list[bool] = [False, False]  # per seat: always move the commander there
     strict: bool = True  # False (casual tables): a deck within 2 of 100 cards is a warning, not a problem
+    seats: int = 2  # 2-6; 3+ is a Commander table (docs/api.md, Multiplayer)
+    decks: list[SeatDeck] | None = None  # one per seat, instead of deck_a/deck_b and commander_a/commander_b
+    pilots: list[str | None] | None = None  # 3+ seats: per seat, null for a person, else "rules" (the default)
 
 
 class ValidateBody(BaseModel):
@@ -463,6 +501,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         features = ["frames", "tokens", "card_id", "human_seats", "wait", "concede", "replays"]
         if "decision" in probe:
             features.append("decision_details")
+        if hasattr(be.Game, "commander_seats"):
+            features.append("seats")
         return {"ok": True, "api": "v1", "sets": SETS, "models": kit.models, "features": features,
                 "engine": f"bolt-engine {pkg_version('bolt-engine')}", "games_live": len(games),
                 "games_active": active_games(), "games_limit": max_games}  # fmt: skip
@@ -644,7 +684,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
 
     def purge():  # under games_lock
         now = time.time()
-        for gid in [g for g, r in games.items() if now - r["used"] > IDLE_SECONDS]:
+        for gid in [g for g, r in games.items() if now - r["used"] > scaled(IDLE_SECONDS, r.get("seats", 2))]:
             archive(games.pop(gid), gid, "idle")
 
     public = {"Battlefield", "Graveyard", "Stack", "Exile", "Gone"}
@@ -664,10 +704,11 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                 if k in e:
                     out[k] = e[k]
             hide = []
+            seats = range(rec.get("seats", 2))
             if kind == "Drew":
-                hide = [s for s in (0, 1) if s != e["player"]]
+                hide = [s for s in seats if s != e["player"]]
             elif kind == "Moved" and not ({e["from"], e["to"]} & public):
-                hide = [s for s in (0, 1) if s != e["owner"]]
+                hide = [s for s in seats if s != e["owner"]]
             if "id" in e:
                 out["id"], out["name"], out["_hide"] = e["id"], names_all[e["card"]], hide
             if "target" in e:
@@ -722,8 +763,65 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         half = MAX_FRAMES // 2
         return frames if len(frames) <= MAX_FRAMES else frames[:half] + frames[-half:]
 
+    def out_seats(g) -> set[int]:
+        """The seats that have left a 3+ seat game (lost or conceded)."""
+        return {p for p, pl in enumerate(g.observation(0)["players"]) if pl.get("left")}
+
+    def placements(g) -> list:
+        """Per seat: 1 = the winner, None while still in the game (3+ seats)."""
+        if hasattr(g, "placements"):
+            return [p or None for p in g.placements()]
+        return [pl.get("placement") for pl in g.observation(0)["players"]]
+
+    def think(rec, who: int) -> int | None:
+        """A 3+ seat game's bot move for `who`, worked out on a clone with the game's lock released, so the
+        table's views and the other seats' requests aren't held up. None if the game moved meanwhile."""
+        g, v = rec["game"], rec["version"]
+        seed = (rec["seed"] * 1_000_003 + rec["moves"]) % 2**64
+        pilot = MP_PILOTS[rec["pilots"][who]]
+        if not hasattr(g, "clone"):
+            return pilot(g, who, seed, kit=kit, model_lock=lock)
+        copy = g.clone()
+        rec["lock"].release()
+        try:
+            i = pilot(copy, who, seed, kit=kit, model_lock=lock)
+        finally:
+            rec["lock"].acquire()
+        if rec["version"] != v or finished(rec) is not None or g.is_over():
+            return None
+        return i
+
+    def advance_seats(rec, gid: str, frames: list | None, seat: int):
+        """`advance` for 3+ seats: every non-human seat plays on its own turn to act. Stops when a person
+        must decide, the game ends, or every person has left (the bots don't play it out)."""
+        g, n = rec["game"], rec["seats"]
+        while not g.is_over() and finished(rec) is None:
+            if g.turn > scaled(MAX_TURNS, n) or rec["moves"] >= scaled(MAX_MOVES, n):
+                rec["ended"] = {"winner": None, "outcome": "timeout", "placements": placements(g)}
+                return
+            if not rec["humans"] - out_seats(g):
+                rec["ended"] = {"winner": None, "outcome": "eliminated", "placements": placements(g)}
+                return
+            who = g.to_act()
+            legal = g.legal_actions()
+            if who in rec["humans"]:
+                real = [i for i, a in enumerate(legal) if a[0] != "TapForMana"]
+                if len(real) > 1:
+                    return
+                apply(rec, real[0], gid)
+            elif len(legal) == 1:
+                apply(rec, 0, gid)
+            else:
+                i = think(rec, who)
+                if i is None:
+                    continue
+                apply(rec, i, gid)
+            snapshot(rec, gid, frames, seat)
+
     def advance(rec, gid: str = "", frames: list | None = None, seat: int = 0):
         """Bot moves and forced moves until a human seat must decide, or the game ends."""
+        if rec.get("seats", 2) > 2:
+            return advance_seats(rec, gid, frames, seat)
         g = rec["game"]
         while not g.is_over() and rec.get("conceded") is None:
             if g.turn > MAX_TURNS or rec["moves"] >= MAX_MOVES:
@@ -761,9 +859,11 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                 "seed": rec["seed"], "humans": sorted(rec["humans"]), "pilot": rec["pilot"], "turn": g.turn,
                 "moves": rec["moves"], "over": bool(g.is_over() or end), "result": end or g.result(),
                 "end_reason": g.end_reason, "life": [p["life"] for p in obs["players"]],
-                "poison": [g.poison(0), g.poison(1)], "decks": rec.get("decks"),
+                "poison": [g.poison(p) for p in range(rec.get("seats", 2))], "decks": rec.get("decks"),
                 "events": [{k: v for k, v in e.items() if not k.startswith("_")} for e in rec["events"]],
             }  # fmt: skip
+            if rec.get("seats", 2) > 2:
+                out |= {"seats": rec["seats"], "pilots": rec["pilot_list"], "placements": placements(g)}
             line = json.dumps(out, default=str)
             with archive_lock:
                 archive_path.parent.mkdir(parents=True, exist_ok=True)
@@ -777,6 +877,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             archive(rec, gid, "over")
 
     def finished(rec) -> dict | None:
+        if rec.get("ended") is not None:  # 3+ seats: the service ended it (concede, eliminated, timeout)
+            return rec["ended"]
         if rec.get("conceded") is not None:
             return {"winner": 1 - rec["conceded"], "outcome": "concede", "conceded": rec["conceded"]}
         if rec.get("timeout"):
@@ -818,6 +920,19 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
     @router.post("/game")
     def new_game(body: GameBody):
         check_set(body.set)
+        if not 2 <= body.seats <= MAX_SEATS:
+            raise ApiError(422, f"seats must be 2-{MAX_SEATS}")
+        if body.seats > 2:
+            return new_seats_game(body)
+        if body.decks is not None:  # a 1v1 given as `decks`: the same as deck_a/deck_b
+            if len(body.decks) != 2:
+                raise ApiError(422, "decks: one per seat (2)")
+            a_, b_ = body.decks
+            body = body.model_copy(update={"deck_a": a_.deck, "deck_b": b_.deck, "commander_a": a_.commander,
+                                           "commander_b": b_.commander, "deck_name_a": a_.name,
+                                           "deck_name_b": b_.name, "decks": None})  # fmt: skip
+        if body.deck_a is None or body.deck_b is None:
+            raise ApiError(422, "deck_a and deck_b are required (or decks, one per seat)")
         humans = body.human_seats if body.human_seats is not None else [body.human_seat]
         if not humans or not set(humans) <= {0, 1} or len(set(humans)) != len(humans):
             raise ApiError(422, "human_seats must be [0], [1] or [0, 1] (or human_seat 0 or 1)")
@@ -884,6 +999,86 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                 out["frames"] = trim(frames)
             return out
 
+    def new_seats_game(body: GameBody):
+        """A Commander table of 3-6 seats: any seats are people, the rest bots (docs/api.md, Multiplayer)."""
+        n = body.seats
+        if body.format != "commander":
+            raise ApiError(422, "a game of 3 or more seats is Commander: format must be 'commander'")
+        if body.decks is None or len(body.decks) != n:
+            raise ApiError(422, f"decks: one per seat ({n})")
+        humans = body.human_seats if body.human_seats is not None else [body.human_seat]
+        if not humans or not set(humans) <= set(range(n)) or len(set(humans)) != len(humans):
+            raise ApiError(422, f"human_seats must be one or more different seats 0-{n - 1}")
+        wanted = body.pilots if body.pilots is not None else [None] * n
+        if len(wanted) != n:
+            raise ApiError(422, f"pilots: one per seat ({n}), null for a person")
+        pilots: list[str] = []
+        for s, p in enumerate(wanted):
+            if s in humans:
+                if p not in (None, "human"):
+                    raise ApiError(422, f"pilots: seat {s} is a person (null or 'human')")
+                pilots.append("human")
+            elif (p or "rules") not in MP_PILOTS:
+                raise ApiError(422, f"pilots: seat {s}: {p!r} isn't available for 3+ seats yet",
+                               available=sorted(MP_PILOTS))  # fmt: skip
+            else:
+                pilots.append(p or "rules")
+        auto = list(body.auto_command_zone)
+        if auto == [False, False]:  # the 1v1 default, left out
+            auto = [False] * n
+        if len(auto) != n:
+            raise ApiError(422, f"auto_command_zone is {n} booleans, one per seat")
+        sides = []
+        for seat, sd in enumerate(body.decks):
+            if sd.commander is None:
+                raise ApiError(422, "a commander is one name, or two for partners", seat=seat)
+            ids_c, ids, found = check_commander_deck(commander_names(sd.commander), sd.deck, body.strict)
+            if found["missing"]:
+                raise ApiError(422, "cards the engine doesn't play yet", seat=seat, missing=found["missing"])
+            if found["problems"]:
+                raise ApiError(422, "invalid_deck", seat=seat, problems=found["problems"])
+            sides.append((ids_c, ids))
+        for s in body.manual_mana_seats:
+            if s not in humans:
+                raise ApiError(422, f"manual_mana_seats: seat {s} isn't a human seat")
+        seed = body.seed if body.seed is not None else secrets.randbelow(2**31)
+        first = body.first if body.first in range(n) else seed % n
+        with games_lock:
+            purge()
+            if len(games) >= max_games:
+                raise ApiError(429, "too many games", limit=max_games)
+        kw: dict[str, Any] = {}
+        if body.starting_life != 40:
+            kw["starting_life"] = body.starting_life
+        if any(auto):
+            kw["auto_command_zone"] = tuple(auto)
+        game = seats_game([ids for _, ids in sides], [c for c, _ in sides], seed, first, **kw)
+        game.auto_pass = False
+        game.smart_pay = True
+        for s in body.manual_mana_seats:
+            game.set_manual_mana(s, True)
+        gid = "g_" + secrets.token_hex(6)
+        game_lock = threading.Lock()
+        with game_lock:
+            rec = {"game": game, "human": humans[0], "humans": set(humans), "pilot": None, "seats": n,
+                   "pilots": dict(enumerate(pilots)), "pilot_list": pilots, "seed": seed, "version": 0, "moves": 0,
+                   "events": [], "engine_n": 0, "used": time.time(), "seat_frames": {s: [] for s in humans},
+                   "lock": game_lock, "decks": [
+                       {"name": sd.name, "commanders": commander_names(sd.commander),
+                        "cards": [[c.name, c.qty] for c in sd.deck]} for sd in body.decks]}  # fmt: skip
+            with games_lock:
+                if len(games) >= max_games:
+                    raise ApiError(429, "too many games", limit=max_games)
+                games[gid] = rec
+            frames = [] if body.frames else None
+            advance(rec, gid, frames, humans[0])
+            archive_if_over(rec, gid)
+            out = {"game_id": gid, "human_seats": sorted(humans), "seats": n, "pilots": pilots,
+                   "state": view(rec, gid)}  # fmt: skip
+            if frames is not None:
+                out["frames"] = trim(frames)
+            return out
+
     @router.get("/game/{gid}")
     def show(gid: str, seat: int | None = None, spectate: bool = False):
         with locked(gid) as rec:
@@ -891,8 +1086,9 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                 return view(rec, gid, seat_of(rec, seat))
             # Read-only view of any seat, the bot's included (a streamer showing Bolt's hand). The caller
             # holds the service key and decides who may see it; nothing here can act for that seat.
-            if seat not in (0, 1):
-                raise ApiError(422, "spectate needs seat 0 or 1")
+            n = rec.get("seats", 2)
+            if seat not in range(n):
+                raise ApiError(422, "spectate needs seat 0 or 1" if n == 2 else f"spectate needs a seat 0-{n - 1}")
             s = view(rec, gid, seat)
             s["legal_actions"] = []
             s["spectate"] = True
@@ -961,10 +1157,36 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                 return {"version": rec["version"], "to_act": to_act, "over": over, "changed": rec["version"] != version}
             await asyncio.sleep(0.2)
 
+    def concede_seats(rec, gid: str, seat: int):
+        """3+ seats: the seat leaves the game. The last person still in ends it (the bots don't play it out);
+        otherwise the engine removes the seat and the others play on."""
+        g = rec["game"]
+        gone = out_seats(g)
+        if finished(rec) is not None or g.is_over() or seat in gone:
+            return
+        others = rec["humans"] - gone - {seat}
+        if others and not hasattr(g, "concede"):
+            raise ApiError(409, "this engine can't remove a player yet (Game.concede)", state=view(rec, gid, seat))
+        rec["version"] += 1
+        rec["events"].append({"n": len(rec["events"]), "turn": g.turn, "kind": "Conceded", "player": seat})
+        if not others:
+            places = placements(g)
+            places[seat] = rec["seats"] - len(gone)  # last of those still in
+            rec["ended"] = {"winner": None, "outcome": "concede", "conceded": seat, "placements": places}
+        else:
+            g.concede(seat)
+            engine_events(rec, g.turn)
+            remember(rec, gid)
+            advance(rec, gid, None, seat)
+        archive_if_over(rec, gid)
+
     @router.post("/game/{gid}/concede")
     def concede(gid: str, body: ConcedeBody):
         with locked(gid) as rec:
             seat = seat_of(rec, body.seat)
+            if rec.get("seats", 2) > 2:
+                concede_seats(rec, gid, seat)
+                return view(rec, gid, seat)
             if finished(rec) is None and not rec["game"].is_over():
                 rec["conceded"] = seat
                 rec["version"] += 1
