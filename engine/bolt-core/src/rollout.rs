@@ -83,17 +83,16 @@ fn candidates(g: &Game, legal: &[Action], max: usize) -> Vec<Action> {
 }
 
 /// Plays `g` to the end with the baseline on both sides: 1 if `p` wins, 0.5 for a draw (or past
-/// either limit); with more than two players, by `p`'s place once they leave. `None` if
-/// `deadline` passes first.
+/// either limit); with more than two players, 0 as soon as `p` leaves. `None` if `deadline`
+/// passes first.
 fn playout(mut g: Game, p: PlayerId, cfg: &Config, deadline: Option<Instant>) -> Option<f64> {
     for _ in 0..cfg.max_actions {
         if g.objects.len() > cfg.max_objects {
             return Some(0.5);
         }
         if g.n_players() > 2 && g.has_left(p) {
-            // Multiplayer: out of the game; scored by place (1st 1.0 .. last 0.0), not played on.
-            let (n, place) = (g.n_players() as f64, g.placements()[p] as f64);
-            return Some((n - place) / (n - 1.0));
+            // Multiplayer: out of the game is a loss (win-only, design §10.1); not played on.
+            return Some(0.0);
         }
         if let Some(o) = g.result {
             return Some(match o {
