@@ -244,6 +244,15 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{3}{U}", true, vec![], vec![lane(LpGuEffect::LookTopGreatestArtifactMvMayPutArtifact)]);
             },
         ),
+        // ---- the deck's two late additions ----
+        "Emergency Regeneration" => s(&["Artifacts you control gain hexproof and indestructible until end of turn."], |d, _| {
+            let both = Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE);
+            spell(d, vec![], vec![lane(LpGuEffect::GrantYourArtifactsEot(both))]);
+        }),
+        "Cybermen Squadron" => s(&["Nonlegendary artifact creatures you control have myriad."], |_, _| {
+            // Myriad copies attack each opponent other than the defending player: in a two-player
+            // game there is none, so granting myriad does nothing (as Scurry of Squirrels).
+        }),
         _ => None,
     }
 }
@@ -279,4 +288,6 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Metalworker",
     "Myr Battlesphere",
     "Muzzio, Visionary Architect",
+    "Emergency Regeneration",
+    "Cybermen Squadron",
 ];

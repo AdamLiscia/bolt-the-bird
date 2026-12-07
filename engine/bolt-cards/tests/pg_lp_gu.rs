@@ -1,9 +1,5 @@
 //! Mac lane GU: the missing cards of Adam's Gears of Urza (Urza, Chief Artificer, NL 5). Engine
 //! pieces in game/lp_gu.rs.
-//!
-//! Parked (not scripted, so not in PG_LP_GU_SCRIPTED): Mindslaver (controlling another player's
-//! turn, CR 722, as Emrakul) and Mycosynth Lattice (every permanent an artifact, every card
-//! colorless in every zone, any-color mana for all players: a large engine-wide change).
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -836,4 +832,73 @@ fn muzzio_puts_the_rest_on_the_bottom_in_the_players_order() {
     resolve_all(&mut g, &[]);
     // Each goes under the one before: Typhoid Rats first, then Grizzly Bears beneath it.
     assert_eq!(&g.players[0].library[..2], &[a, b]);
+}
+
+// ---- Emergency Regeneration, Cybermen Squadron ----
+
+#[test]
+fn emergency_regeneration_protects_your_artifacts_until_end_of_turn() {
+    let mut g = table();
+    let memnite = put(&mut g, 0, "Memnite");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let er = hand(&mut g, 0, "Emergency Regeneration");
+    play(&mut g, er, &[]);
+    for a in [memnite, ring] {
+        assert!(g.keywords(a).has(Keywords::HEXPROOF) && g.keywords(a).has(Keywords::INDESTRUCTIBLE));
+    }
+    assert!(
+        !g.keywords(bears).has(Keywords::INDESTRUCTIBLE),
+        "not a nonartifact"
+    );
+    // Cast on the opponent's turn: their targeted spell can't target the artifact, only the Bears.
+    let mut g2 = table();
+    let memnite = put(&mut g2, 0, "Memnite");
+    let bears = put(&mut g2, 0, "Grizzly Bears");
+    g2.start_turn(4, 1);
+    advance(&mut g2, |g| g.step == Step::Main1);
+    act(&mut g2, Action::PassPriority);
+    let er = hand(&mut g2, 0, "Emergency Regeneration");
+    act(&mut g2, Action::Cast(er));
+    resolve_all(&mut g2, &[]);
+    let bolt = hand(&mut g2, 1, "Lightning Bolt");
+    act(&mut g2, Action::Cast(bolt));
+    let legal = g2.legal_actions();
+    assert!(
+        !legal.contains(&Action::Target(obj(memnite))),
+        "hexproof from their spell"
+    );
+    assert!(legal.contains(&Action::Target(obj(bears))));
+    act(&mut g2, Action::Target(obj(bears)));
+    resolve_all(&mut g2, &[]);
+    // A destroy-all spell leaves the artifact.
+    let wrath = hand(&mut g2, 1, "Wrath of God");
+    g2.start_turn(5, 1);
+    advance(&mut g2, |g| g.step == Step::Main1);
+    let er = hand(&mut g2, 0, "Emergency Regeneration");
+    act(&mut g2, Action::PassPriority);
+    act(&mut g2, Action::Cast(er));
+    resolve_all(&mut g2, &[]);
+    let bears2 = put(&mut g2, 0, "Grizzly Bears");
+    act(&mut g2, Action::Cast(wrath));
+    resolve_all(&mut g2, &[]);
+    assert_eq!(
+        g2.objects[memnite.0 as usize].zone,
+        Zone::Battlefield,
+        "indestructible"
+    );
+    assert_eq!(g2.objects[bears2.0 as usize].zone, Zone::Graveyard);
+}
+
+#[test]
+fn cybermen_squadron_is_a_five_five_that_attacks_normally() {
+    let mut g = table();
+    let cs = put(&mut g, 0, "Cybermen Squadron");
+    let memnite = put(&mut g, 0, "Memnite");
+    assert_eq!((g.power(cs), g.toughness(cs)), (5, 5));
+    let opp = g.players[1].life;
+    attack_with(&mut g, &[cs, memnite]);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].life, opp - 6, "no myriad copies with one opponent");
+    assert!(tokens(&g, 0, "Cybermen Squadron").is_empty() && tokens(&g, 0, "Memnite").is_empty());
 }

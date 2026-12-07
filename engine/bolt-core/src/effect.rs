@@ -6538,4 +6538,7 @@ pub enum LpGuEffect {
     /// artifacts you control. You may put an artifact card from among them onto the battlefield.
     /// Put the rest on the bottom of your library in any order." (Muzzio, Visionary Architect)
     LookTopGreatestArtifactMvMayPutArtifact,
+    /// "Artifacts you control gain [keywords] until end of turn." (Emergency Regeneration: hexproof
+    /// and indestructible): the artifacts you control as it resolves (CR 611.2c).
+    GrantYourArtifactsEot(crate::Keywords),
 }

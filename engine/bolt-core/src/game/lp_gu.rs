@@ -12,6 +12,8 @@
 //! - Steel Overseer's counters, Scourglass's wrath, Memnarch's "becomes an artifact" (a
 //!   `TypeChange` lasting while it's the same object, CR 400.7, 611.2c), March of Progress's
 //!   overloaded copies, Arcum Dagsson's sacrifice and search.
+//! - Emergency Regeneration: an until-end-of-turn grant to each artifact you control as it
+//!   resolves (`LpGuEffect::GrantYourArtifactsEot`), noncreature artifacts included.
 //! - Metalworker: a mana ability (CR 605.1a) whose player picks the artifact cards to reveal, one at
 //!   a time (`Decision::LpGuRevealArtifacts`); {C}{C} for each.
 //! - Myr Battlesphere's attack trigger: the player picks the untapped Myr to tap, one at a time
@@ -85,6 +87,23 @@ impl Game {
                         left: 1,
                     },
                 );
+            }
+            LpGuEffect::GrantYourArtifactsEot(keywords) => {
+                let mine: Vec<ObjId> = self
+                    .permanents(p)
+                    .filter(|&c| self.types_of(c).artifact)
+                    .collect();
+                for c in mine {
+                    let zcc = self.obj(c).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: c,
+                        zcc,
+                        power: 0,
+                        toughness: 0,
+                        keywords,
+                        dies: None,
+                    });
+                }
             }
             LpGuEffect::RevealArtifactsAddTwoColorlessEach => {
                 if !self.lpgu_reveal_options(p, &[]).is_empty() {
