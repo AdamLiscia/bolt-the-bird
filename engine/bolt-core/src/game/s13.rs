@@ -24,13 +24,13 @@ pub struct S13State {
     pub adapt_ignores_counters: Vec<(ObjId, u32, u32)>,
     /// Teferi's +1: this player may cast sorcery spells as though they had flash until their next
     /// turn begins.
-    pub sorcery_flash: [bool; 2],
+    pub sorcery_flash: Seats<bool>,
     /// Redshift's mana, which only abilities can spend: per player, per color (WUBRG), and the
     /// turn and step it was added in (it empties with the pool).
-    pub ability_mana: [([u32; 5], u32, Step); 2],
+    pub ability_mana: Seats<([u32; 5], u32, Step)>,
     /// Spells named Approach of the Second Sun each player has cast this game (CR 601.2i: copies
     /// cast count too).
-    pub approach_casts: [u8; 2],
+    pub approach_casts: Seats<u8>,
     /// The Mimeoplasm: (the entering card, the creature card picked first, to be copied) while the
     /// second pick is asked.
     pub mimeoplasm_first: Option<(ObjId, ObjId)>,
@@ -40,9 +40,9 @@ impl Default for S13State {
     fn default() -> Self {
         S13State {
             adapt_ignores_counters: Vec::new(),
-            sorcery_flash: [false; 2],
-            ability_mana: [([0; 5], 0, Step::PreGame); 2],
-            approach_casts: [0; 2],
+            sorcery_flash: [false; MAX_SEATS],
+            ability_mana: [([0; 5], 0, Step::PreGame); MAX_SEATS],
+            approach_casts: [0; MAX_SEATS],
             mimeoplasm_first: None,
         }
     }

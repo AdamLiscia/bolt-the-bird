@@ -25,7 +25,7 @@ pub struct LpNState {
     /// Nonland cards milled (any player's) since triggers were last put on the stack.
     pub nonland_milled: u32,
     /// Players who milled creature cards since triggers were last put on the stack.
-    pub creatures_milled: [bool; 2],
+    pub creatures_milled: Seats<bool>,
     /// Set while cards move from a library to a graveyard without being milled (Mind Grind's
     /// reveal), so the mill triggers don't see them.
     pub not_milling: bool,
@@ -67,7 +67,7 @@ impl Game {
     pub(super) fn lpn_flush_milled(&mut self) {
         let n = std::mem::take(&mut self.lpn.nonland_milled);
         let creatures = std::mem::take(&mut self.lpn.creatures_milled);
-        if n == 0 && creatures == [false; 2] {
+        if n == 0 && creatures == [false; MAX_SEATS] {
             return;
         }
         let watchers: Vec<ObjId> = self

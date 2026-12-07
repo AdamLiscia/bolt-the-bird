@@ -28,7 +28,7 @@ use crate::effect::LpCEffect;
 #[derive(Clone, Debug, Default)]
 pub struct LpCState {
     /// Ranger-Captain of Eos: per player, the turn they can't cast noncreature spells (0: none).
-    pub noncreature_lock_turn: [u32; 2],
+    pub noncreature_lock_turn: Seats<u32>,
     /// Notion Thief: the players whose Notion Thief already replaced the draw being made (CR
     /// 614.5: a replacement effect doesn't apply twice to one event).
     pub thief_chain: Vec<PlayerId>,

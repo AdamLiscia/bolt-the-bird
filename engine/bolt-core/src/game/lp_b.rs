@@ -36,7 +36,7 @@ impl Game {
                 self.fire(p, When::YouGiveGift, None);
             }
             LpBEffect::NoSpellsThisTurn => {
-                self.no_more_spells_turn = [self.turn; 2];
+                self.no_more_spells_turn = [self.turn; MAX_SEATS];
             }
             LpBEffect::PumpAttackers { power, toughness } => {
                 let attackers: Vec<ObjId> = self

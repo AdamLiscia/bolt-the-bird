@@ -13,11 +13,11 @@ pub struct LpDState {
     pub prowled: Vec<(ObjId, u32)>,
     /// Birgi, God of Storytelling: (red mana added this turn that isn't lost as steps and phases
     /// end, the turn), per player.
-    pub birgi_red: [(u32, u32); 2],
+    pub birgi_red: Seats<(u32, u32)>,
     /// Theater of Horrors: (the Theater, its zcc, a card exiled with it, the card's zcc in exile).
     pub theater: Vec<(ObjId, u32, ObjId, u32)>,
     /// The first spell each player cast from exile this turn: (turn, card) (Wild-Magic Sorcerer).
-    pub first_exile_cast: [(u32, Option<ObjId>); 2],
+    pub first_exile_cast: Seats<(u32, Option<ObjId>)>,
     /// Cards Expensive Taste exiled from an opponent's library: (card, its zcc in exile), so a land
     /// among them is played under the player's control.
     pub taste: Vec<(ObjId, u32)>,

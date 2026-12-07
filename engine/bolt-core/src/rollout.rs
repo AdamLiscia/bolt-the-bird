@@ -134,7 +134,7 @@ pub fn choose(g: &Game, legal: &[Action], cfg: &Config, seed: u64) -> Action {
             // An engine panic in an imagined game scores that rollout as a loss.
             let score = catch_unwind(AssertUnwindSafe(|| {
                 let mut h = g.clone();
-                h.manual_mana = [false; 2]; // imagined games pay automatically
+                h.manual_mana = [false; crate::game::MAX_SEATS]; // imagined games pay automatically
                 h.cast_guard = false; // a panic here is caught; no snapshot per cast
                 h.determinize(p, w);
                 match h.apply(a) {

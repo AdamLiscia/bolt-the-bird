@@ -217,7 +217,11 @@ impl Game {
         }
         let options = bolt_core::CommanderOptions {
             starting_life,
-            auto_command_zone: [auto_command_zone.0, auto_command_zone.1],
+            auto_command_zone: {
+                let mut a = [false; bolt_core::game::MAX_SEATS];
+                (a[0], a[1]) = auto_command_zone;
+                a
+            },
         };
         let mut core = Core::new_commander_with(
             cs.defs.clone(),
@@ -803,7 +807,7 @@ impl Game {
         }
         d.set_item("result", self.result())?;
         let players = PyList::empty(py);
-        for (p, pl) in g.players.iter().enumerate() {
+        for (p, pl) in g.players.iter().enumerate().take(g.n_players()) {
             let e = PyDict::new(py);
             e.set_item("life", pl.life)?;
             e.set_item("library", pl.library.len())?;

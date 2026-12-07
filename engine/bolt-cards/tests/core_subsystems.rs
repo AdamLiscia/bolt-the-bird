@@ -323,7 +323,7 @@ fn a_completed_dungeon_turns_on_its_static_condition() {
     assert_eq!(g.power(x), 2);
     g.completed_dungeons[0] = 1;
     assert_eq!(g.power(x), 3);
-    g.completed_dungeons = [0, 1];
+    g.completed_dungeons[..2].copy_from_slice(&[0, 1]);
     assert_eq!(g.power(x), 2, "its controller's dungeons");
 }
 

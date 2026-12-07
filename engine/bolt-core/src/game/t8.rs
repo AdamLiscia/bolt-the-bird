@@ -26,7 +26,7 @@ pub struct T8State {
     pub last_discarded: Option<ObjId>,
     /// Each player's rad counters, and the card whose rad trigger (its trigger number)
     /// goes on the stack for them: the last card that gave them rad counters.
-    pub rad: [(i32, Option<(ObjId, usize)>); 2],
+    pub rad: Seats<(i32, Option<(ObjId, usize)>)>,
     /// While `Some`, `Decision::GraveyardToHand` may pick only these cards (Smuggler's Surprise:
     /// the milled creature and land cards), not any permanent card.
     pub to_hand_only: Option<Vec<ObjId>>,

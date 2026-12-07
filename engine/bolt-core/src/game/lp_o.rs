@@ -49,7 +49,7 @@ pub struct LpOState {
     /// Cloaked permanents: (permanent, zcc): ward {2} while face down.
     pub cloaked: Vec<(ObjId, u32)>,
     /// Lands that entered under each player's control: (turn, count) (Smuggler's Share).
-    pub lands_entered: [(u32, u32); 2],
+    pub lands_entered: Seats<(u32, u32)>,
 }
 
 impl Game {

@@ -200,7 +200,7 @@ fn a_mirror_match_keeps_two_commander_damage_entries() {
 fn starting_life_and_per_seat_auto_return_are_options() {
     let mut g = partner_game(CommanderOptions {
         starting_life: 30,
-        auto_command_zone: [true, false],
+        auto_command_zone: [true, false, false, false, false, false],
     });
     assert_eq!((g.players[0].life, g.players[1].life), (30, 30));
     g.commander_choice = true;

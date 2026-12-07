@@ -30,10 +30,10 @@ use crate::effect::LpUEffect;
 #[derive(Clone, Debug, Default)]
 pub struct LpUState {
     /// The number of the turn each player last began (0: none yet).
-    pub turn_began: [u32; 2],
+    pub turn_began: Seats<u32>,
     /// The number of the turn each player last declared an attacker attacking the other player
     /// (not a planeswalker); 0: never.
-    pub attacked_player_turn: [u32; 2],
+    pub attacked_player_turn: Seats<u32>,
     /// Carnelian Orb of Dragonkind: Dragon spells its mana paid for, with the zcc they'll enter with;
     /// each gains haste until end of turn as it enters.
     pub eot_haste_from_mana: Vec<(ObjId, u32)>,

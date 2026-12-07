@@ -31,7 +31,7 @@ pub struct LpGuState {
     /// The turn each player last cast a nonartifact spell (0: never), for Ethersworn Canonist. Kept
     /// for every spell cast, since "has cast ... this turn" counts spells cast before a Canonist
     /// arrived too.
-    pub nonartifact_cast_turn: [u32; 2],
+    pub nonartifact_cast_turn: Seats<u32>,
     /// Losheel's "triggers only once each turn": (source, its zcc, the turn it triggered).
     pub once_triggered: Vec<(ObjId, u32, u32)>,
 }

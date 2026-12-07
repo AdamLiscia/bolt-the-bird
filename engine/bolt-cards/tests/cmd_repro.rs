@@ -147,7 +147,7 @@ fn first_priority_playouts(a: usize, b: usize, seed: u64) {
     let world = Rng::new(seed).next_u64();
     for a in g.legal_actions() {
         let mut h = g.clone();
-        h.manual_mana = [false; 2];
+        h.manual_mana = [false; bolt_core::game::MAX_SEATS];
         h.determinize(p, world);
         if h.apply(a).is_err() {
             continue;

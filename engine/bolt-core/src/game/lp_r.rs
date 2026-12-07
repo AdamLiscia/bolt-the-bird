@@ -299,7 +299,7 @@ impl Game {
         let turn = self.turn;
         let o = self.obj_mut(id);
         if o.damage_by.0 != turn {
-            o.damage_by = (turn, [0; 2]);
+            o.damage_by = (turn, [0; MAX_SEATS]);
         }
         o.damage_by.1[by] += amount;
         o.deathtouched |= deathtouch;

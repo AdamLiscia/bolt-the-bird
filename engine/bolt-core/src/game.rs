@@ -113,10 +113,19 @@ pub mod lp_jn;
 pub mod lp_hz;
 // Lane GU (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
 pub mod lp_gu;
+// Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
+pub mod seats;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 
 pub type PlayerId = usize;
+
+/// The most players a game can seat (multiplayer Commander, up to 6). Per-player state is held in
+/// `Seats<T>` arrays this wide; only the first `Game::n_players` entries are ever read or written.
+pub const MAX_SEATS: usize = 6;
+
+/// One value per seat: `[T; MAX_SEATS]` (only `0..n_players` are in use).
+pub type Seats<T> = [T; MAX_SEATS];
 
 /// Starting life total (CR 103.4).
 pub const STARTING_LIFE: i32 = 20;
@@ -477,7 +486,7 @@ pub struct Object {
     pub last_slime: i32,
     /// Damage dealt to it this turn by sources each player controlled: (the turn, per player)
     /// (Grothama, All-Devouring).
-    pub damage_by: (u32, [i32; 2]),
+    pub damage_by: (u32, Seats<i32>),
     /// Put onto the battlefield by Kodama of the East Tree's ability (so its entering doesn't
     /// trigger that ability again); cleared as it leaves.
     pub put_by_kodama: bool,
@@ -1728,7 +1737,7 @@ pub enum Decision {
     /// more proliferates follow (Tekuthal, Inquiry Dominus).
     Proliferate {
         picked: Vec<ObjId>,
-        players: [bool; 2],
+        players: Seats<bool>,
         rounds: u8,
     },
     /// Tekuthal: `Pick` another artifact, creature or planeswalker you control to remove a counter
@@ -2284,14 +2293,14 @@ pub struct CommanderOptions {
     pub starting_life: i32,
     /// With `Game::commander_choice` on, these seats' commanders go to the command zone without
     /// asking.
-    pub auto_command_zone: [bool; 2],
+    pub auto_command_zone: Seats<bool>,
 }
 
 impl Default for CommanderOptions {
     fn default() -> Self {
         CommanderOptions {
             starting_life: COMMANDER_LIFE,
-            auto_command_zone: [false; 2],
+            auto_command_zone: [false; MAX_SEATS],
         }
     }
 }
@@ -2337,7 +2346,10 @@ impl FaceDownSlot {
 pub struct Game {
     pub defs: Arc<Vec<CardDef>>,
     pub objects: Vec<Object>,
-    pub players: [Player; 2],
+    pub players: Seats<Player>,
+    /// How many of `players` are seated (multiplayer phase 1a: always 2 so far). Read it with
+    /// `n_players()`; seats `n_players..MAX_SEATS` are never used.
+    pub n_players: u8,
     pub battlefield: Vec<ObjId>,
     /// Cards on the stack (the zone). The stack's order and abilities are in `items`.
     pub stack: Vec<ObjId>,
@@ -2347,16 +2359,16 @@ pub struct Game {
     /// Tokens that have ceased to exist.
     pub gone: Vec<ObjId>,
     /// Whether each player attacked with a creature this turn (raid).
-    pub attacked_this_turn: [bool; 2],
+    pub attacked_this_turn: Seats<bool>,
     /// Life-gain events and cards drawn by each player this turn.
-    pub life_gains_this_turn: [u32; 2],
-    pub draws_this_turn: [u32; 2],
+    pub life_gains_this_turn: Seats<u32>,
+    pub draws_this_turn: Seats<u32>,
     /// Stack entries resolved this turn, for [`RESOLUTIONS_PER_TURN`].
     pub resolutions_this_turn: u32,
     /// Morbid: whether a creature died this turn.
     pub creature_died_this_turn: bool,
     /// Whether each player lost life this turn.
-    pub life_lost_this_turn: [bool; 2],
+    pub life_lost_this_turn: Seats<bool>,
     /// True while combat damage is being dealt.
     pub in_combat_damage: bool,
     /// Cards to return at the beginning of the next end step: (card, its zone-change count, revival
@@ -2373,12 +2385,12 @@ pub struct Game {
     /// memory; past [`WORK_BUDGET`] the action panics instead.
     pub work: u64,
     /// Instants and sorceries each player has cast this turn.
-    pub instants_sorceries_cast: [u32; 2],
+    pub instants_sorceries_cast: Seats<u32>,
     /// Spells each player has cast this turn (all kinds).
-    pub spells_cast: [u32; 2],
+    pub spells_cast: Seats<u32>,
     /// Permanent types (artifact, creature, enchantment, land, planeswalker) each player has
     /// played from their graveyard with Muldrotha this turn.
-    pub graveyard_types_used: [[bool; 5]; 2],
+    pub graveyard_types_used: Seats<[bool; 5]>,
     /// Each instant or sorcery cast this turn as it was put on the stack, for copying it.
     pub cast_snapshots: Vec<StackItem>,
     /// Cards that may be cast for free right after the ability that exiled them resolves, and who
@@ -2396,7 +2408,7 @@ pub struct Game {
     /// Creatures with combat damage to them prevented this turn.
     pub combat_damage_prevented: Vec<(ObjId, u32)>,
     /// Life gained by each player this turn.
-    pub life_gained_this_turn: [i32; 2],
+    pub life_gained_this_turn: Seats<i32>,
     /// Players with extra turns to take, last first (CR 500.7).
     pub extra_turns: Vec<PlayerId>,
     /// Emblems: (owner, kind, the card that made it) (CR 114).
@@ -2429,7 +2441,7 @@ pub struct Game {
     pub smart_pay: bool,
     /// Players who tap their own mana sources (TapForMana moves at priority). Casting still auto-pays
     /// whatever the pool doesn't cover.
-    pub manual_mana: [bool; 2],
+    pub manual_mana: Seats<bool>,
     /// Consecutive priority passes with no action between them (CR 117.4).
     passes: u8,
     rng: Rng,
@@ -2438,15 +2450,15 @@ pub struct Game {
     /// has cast theirs from the command zone (the tax), and the combat damage each player has taken
     /// from the opponent's commander. Empty, `None` and zero in a Limited game.
     pub command: Vec<ObjId>,
-    pub commanders: [Option<ObjId>; 2],
-    pub commander_casts: [u8; 2],
-    pub commander_damage: [i32; 2],
+    pub commanders: Seats<Option<ObjId>>,
+    pub commander_casts: Seats<u8>,
+    pub commander_damage: Seats<i32>,
     /// The turn each player made their next spell this turn uncounterable (0: never).
-    pub next_spell_uncounterable: [u32; 2],
+    pub next_spell_uncounterable: Seats<u32>,
     /// Whether a creature died under each player's control this turn.
-    pub creature_died_under: [bool; 2],
+    pub creature_died_under: Seats<bool>,
     /// Whether each player has cast a creature spell, and a noncreature spell, this turn.
-    pub cast_creature_noncreature: [[bool; 2]; 2],
+    pub cast_creature_noncreature: Seats<[bool; 2]>,
     /// Delayed "whenever you attack this turn" triggers: (source, trigger number, controller, turn).
     pub delayed_on_attack: Vec<(ObjId, usize, PlayerId, u32)>,
     /// "When it dies under your control this turn": (creature, its zcc, source, trigger, controller,
@@ -2479,9 +2491,9 @@ pub struct Game {
     /// source, the card, its trigger number, turn).
     pub damage_shields: Vec<(PlayerId, ObjId, ObjId, usize, u32)>,
     /// Whether a card left each player's graveyard this turn.
-    pub graveyard_left_this_turn: [bool; 2],
+    pub graveyard_left_this_turn: Seats<bool>,
     /// Cards left each player's graveyard during their turn since triggers were last put on the stack.
-    pub graveyard_leave_pending: [bool; 2],
+    pub graveyard_leave_pending: Seats<bool>,
     /// Commander: when on, a commander put into a graveyard or exile stays there until its owner
     /// chooses, as a state-based action, whether to move it to the command zone (CR 903.9a), so
     /// "dies" triggers see it die. Off (the default): it goes straight to the command zone.
@@ -2491,30 +2503,30 @@ pub struct Game {
     /// Who gets priority after a shock land's choice.
     shock_then: PlayerId,
     /// Each seat's second commander, if it has partners (CR 702.124).
-    pub partners: [Option<ObjId>; 2],
+    pub partners: Seats<Option<ObjId>>,
     /// Combat damage dealt to a player by one commander object (CR 903.10a): (commander, player,
     /// damage). A mirror match's two commanders are two objects, so two entries.
     pub commander_damage_from: Vec<(ObjId, PlayerId, i32)>,
     /// With `commander_choice` on, this seat's commanders go to the command zone without asking.
-    pub commander_auto_return: [bool; 2],
+    pub commander_auto_return: Seats<bool>,
     /// Additional land plays each player has this turn (Explore).
-    pub extra_lands_this_turn: [u8; 2],
+    pub extra_lands_this_turn: Seats<u8>,
     /// "Becomes a copy ... until end of turn": (object, its zcc, the card it was before).
     pub copy_until_eot: Vec<(ObjId, u32, usize)>,
     /// The turn each player made their creature spells uncounterable for the turn (Domri).
-    pub creatures_uncounterable_turn: [u32; 2],
+    pub creatures_uncounterable_turn: Seats<u32>,
     /// The turn each player's creatures must attack if able (Bident of Thassa).
-    pub must_attack_turn: [u32; 2],
+    pub must_attack_turn: Seats<u32>,
     /// The turn each player last created a token.
-    pub token_created_turn: [u32; 2],
+    pub token_created_turn: Seats<u32>,
     /// The city's blessing (ascend), for the rest of the game.
-    pub city_blessing: [bool; 2],
+    pub city_blessing: Seats<bool>,
     /// Mana each player spent on spells this turn: (turn, amount) (expend).
-    pub mana_spent_on_spells: [(u32, u32); 2],
+    pub mana_spent_on_spells: Seats<(u32, u32)>,
     /// "Prevent all combat damage that would be dealt this turn": the turn it applies to (Spore Frog).
     pub combat_damage_prevented_turn: Option<u32>,
     /// "Prevent all damage that would be dealt to you this turn", per player (Riot Control).
-    pub damage_to_player_prevented_turn: [Option<u32>; 2],
+    pub damage_to_player_prevented_turn: Seats<Option<u32>>,
     /// Creatures that attacked this turn, anyone's (Rowdy Research).
     pub attacked_creatures_this_turn: Vec<ObjId>,
     /// An opponent accepted a tempting offer that is resolving.
@@ -2530,11 +2542,11 @@ pub struct Game {
     /// Creatures with infect until end of turn: (object, its zcc, turn) (Triumph of the Hordes).
     pub infect_until_eot: Vec<(ObjId, u32, u32)>,
     /// Cards left each player's graveyard since triggers were last put on the stack (any turn).
-    pub graveyard_leave_any_pending: [bool; 2],
+    pub graveyard_leave_any_pending: Seats<bool>,
     /// Land cards went to each player's graveyard / creature cards were milled, since triggers were
     /// last put on the stack.
-    pub land_to_graveyard_pending: [bool; 2],
-    pub creatures_milled_pending: [bool; 2],
+    pub land_to_graveyard_pending: Seats<bool>,
+    pub creatures_milled_pending: Seats<bool>,
     /// Creatures that must be blocked each combat this turn if able: (object, zcc, turn).
     pub must_be_blocked: Vec<(ObjId, u32, u32)>,
     /// Entries of `extra_combats` (by index) that are a combat with no main phase after it and that
@@ -2557,12 +2569,12 @@ pub struct Game {
     pub granted_fight: Vec<(ObjId, u32, u32)>,
     /// Land cards went from a library to each player's graveyard since triggers were last put on the
     /// stack (Hedge Shredder).
-    pub lands_milled_pending: [bool; 2],
+    pub lands_milled_pending: Seats<bool>,
     /// "Whenever this creature becomes tapped" granted until end of turn: (creature, zcc, card with
     /// the trigger, its index, turn) (Legolas's Quick Reflexes).
     pub granted_tapped: Vec<(ObjId, u32, ObjId, usize, u32)>,
     /// The turn each player can't cast additional spells (Conduit of Worlds); 0: never.
-    pub no_more_spells_turn: [u32; 2],
+    pub no_more_spells_turn: Seats<u32>,
     /// "For as long as you control [source]" control changes: (permanent, its zcc, source, source's
     /// zcc, new controller, controller before) (Roil Elemental).
     pub control_while: Vec<(ObjId, u32, ObjId, u32, PlayerId, PlayerId)>,
@@ -2575,22 +2587,22 @@ pub struct Game {
     /// Each player's starting life total (Myrkul's "half your starting life total").
     pub starting_life: i32,
     /// Noncreature spells each player has cast this turn: (turn, count) (Esper Sentinel).
-    pub noncreature_casts: [(u32, u8); 2],
+    pub noncreature_casts: Seats<(u32, u8)>,
     /// Damage dealt to each player this turn: (turn, total) (Spinerock Knoll).
-    pub damage_to_player_turn: [(u32, i32); 2],
+    pub damage_to_player_turn: Seats<(u32, i32)>,
     /// "When you next cast a creature spell this turn": (source, trigger, controller, turn) (Vivien).
     pub next_creature_spell: Vec<(ObjId, usize, PlayerId, u32)>,
     /// The turn each player has hexproof until (Dawn's Truce).
-    pub player_hexproof_turn: [u32; 2],
+    pub player_hexproof_turn: Seats<u32>,
     /// Combat damage this turn is prevented unless its source has this subtype: (turn, subtype).
     pub combat_damage_prevented_except: Option<(u32, &'static str)>,
     /// The turn each player's tokens are doubled (Kaya's −2).
-    pub tokens_doubled_turn: [u32; 2],
+    pub tokens_doubled_turn: Seats<u32>,
     /// Protection from colors granted until end of turn: (object, its zone change count, the
     /// colors, WUBRG, the turn) (Benevolent Bodyguard, Akroma's Will).
     pub protection_grants: Vec<(ObjId, u32, [bool; 5], u32)>,
     /// Investigations each player did this turn: (turn, count).
-    pub investigated_turn: [(u32, u32); 2],
+    pub investigated_turn: Seats<(u32, u32)>,
     /// The draw-step draw is happening (Alhammarret's Archive doesn't replace it).
     pub in_draw_step_draw: bool,
     /// A replacement is drawing or making tokens now, so it doesn't apply to its own result.
@@ -2605,19 +2617,19 @@ pub struct Game {
     /// battlefield).
     pub evoked: Vec<(ObjId, u32)>,
     /// Life each player has lost this turn: (turn, total) (Wound Reflection).
-    pub life_lost_turn: [(u32, i32); 2],
+    pub life_lost_turn: Seats<(u32, i32)>,
     /// The turn each player last cast a multicolored spell (Zenith Chronicler's "first").
-    pub multicolored_cast_turn: [u32; 2],
+    pub multicolored_cast_turn: Seats<u32>,
     /// Skip each player's next untap step (Savor the Moment's extra turn).
-    pub skip_next_untap: [bool; 2],
+    pub skip_next_untap: Seats<bool>,
     /// Upkeep steps begun this turn: (turn, count) (Paradox Haze's "first upkeep each turn").
     pub upkeeps_this_turn: (u32, u8),
     /// Additional upkeep steps still to come this turn.
     pub extra_upkeeps: u8,
     /// Each player's venture marker: their dungeon and the room it's in (CR 309.4).
-    pub venture: [Option<(Dungeon, u8)>; 2],
+    pub venture: Seats<Option<(Dungeon, u8)>>,
     /// Dungeons each player has completed (CR 309.7).
-    pub completed_dungeons: [u8; 2],
+    pub completed_dungeons: Seats<u8>,
     /// Who has the initiative (CR 725), and the card that gave it (the source of its venture).
     pub initiative: Option<(PlayerId, ObjId)>,
     /// Vow counters (Promise of Loyalty): (creature, its zcc, the player it can't attack, nor
@@ -2632,7 +2644,7 @@ pub struct Game {
     /// before whose untap step it phases in.
     pub phased_out: Vec<(ObjId, PlayerId)>,
     /// Teferi's Protection: the turn number of each player's next turn, while their life is locked.
-    pub life_locked_until: [Option<u32>; 2],
+    pub life_locked_until: Seats<Option<u32>>,
     /// The open free-cast window allows one spell: it closes once one of [`Game::free_casts`] is
     /// cast (Rishkar's Expertise: "a spell ... from your hand").
     pub free_casts_one: bool,
@@ -2641,16 +2653,16 @@ pub struct Game {
     pub entered_pending: Vec<(ObjId, u32)>,
     /// Creature cards went to each player's graveyard (from anywhere) since triggers were last put
     /// on the stack (Sefris).
-    pub creature_cards_to_graveyard_pending: [bool; 2],
+    pub creature_cards_to_graveyard_pending: Seats<bool>,
     /// Whether each player has cast a spell this game (Once Upon a Time).
-    pub cast_a_spell_this_game: [bool; 2],
+    pub cast_a_spell_this_game: Seats<bool>,
     /// Glimpse the Impossible's exiled cards: (card, its zcc in exile, the player, the token def,
     /// the first turn whose end step handles it).
     pub exiled_until_end: Vec<(ObjId, u32, PlayerId, usize, u32)>,
     /// Modes chosen this turn for a `modes_once_each_turn` trigger: (source, turn, mode).
     pub modes_chosen: Vec<(ObjId, u32, u8)>,
     /// The turn each player last cast a non-Lemur creature spell with flying (Momo).
-    pub flier_cast_turn: [u32; 2],
+    pub flier_cast_turn: Seats<u32>,
     /// Saga chapter grants that have resolved: (Saga, its zcc, chapter) (Urza's Saga; see
     /// `SubsystemExt::chapter_activated`).
     pub chapter_grants: Vec<(ObjId, u32, u8)>,
@@ -2692,11 +2704,11 @@ pub struct Game {
     /// it ("one or more Treasure tokens": once per event).
     xorn_batch: Option<bool>,
     /// The Ring (CR 701.54): how many of its four abilities each player's Ring emblem has.
-    pub ring_level: [u8; 2],
+    pub ring_level: Seats<u8>,
     /// Each player's Ring-bearer as chosen, (creature, its zcc) (CR 701.54a; see `Game::ring_bearer`).
-    pub ring_bearer: [Option<(ObjId, u32)>; 2],
+    pub ring_bearer: Seats<Option<(ObjId, u32)>>,
     /// How many times the Ring has tempted each player this game (CR 701.54d).
-    pub ring_tempted: [u32; 2],
+    pub ring_tempted: Seats<u32>,
     /// Blockers the Ring's third ability has already triggered for: (blocker, its zcc, turn).
     pub ring_blocks_seen: Vec<(ObjId, u32, u32)>,
     /// Delayed "at the beginning of your next upkeep" triggers (Pact of Negation): (source, trigger
@@ -2719,7 +2731,7 @@ pub struct Game {
     /// Reality's adamant: `Condition::ColorlessSpentAtLeast`).
     pub colorless_spent: Vec<(ObjId, u32)>,
     /// Noncombat damage each player was dealt this turn: (turn, amount) (Chandra's Incinerator).
-    pub noncombat_damage_to_player_turn: [(u32, i32); 2],
+    pub noncombat_damage_to_player_turn: Seats<(u32, i32)>,
     /// Foretold cards: (card, its zcc in exile). Castable from the next turn on (see
     /// `ready_foretold`).
     pub foretold: Vec<(ObjId, u32)>,
@@ -2753,18 +2765,18 @@ pub struct Game {
     pub treasure_spent: Vec<ObjId>,
     /// Food Chain's mana, which only creature spells may spend: (amount of any-color mana, the turn
     /// and step it was made in; it empties with the pool at the step's end).
-    pub creature_spell_mana: [(u32, u32, Step); 2],
+    pub creature_spell_mana: Seats<(u32, u32, Step)>,
     /// Creature-only mana of one color (Somberwald Sage), per color (WUBRG), with the turn and
     /// step it was made in; it empties with the pool at the step's end. Food Chain's any-color
     /// mana stays in `creature_spell_mana`.
-    pub creature_color_mana: [([u32; 5], u32, Step); 2],
+    pub creature_color_mana: Seats<([u32; 5], u32, Step)>,
     /// Darksteel Monolith's "once each turn": (the Monolith, the turn it was last used).
     pub monolith_used: Vec<(ObjId, u32)>,
     /// Inkshield: (player, turn, token) — that turn's combat damage to the player is prevented, a
     /// token for each 1 prevented.
     pub combat_shield_tokens: Vec<(PlayerId, u32, usize)>,
     /// The One Ring: the turn before which each player has protection from everything.
-    pub player_protected_until: [Option<u32>; 2],
+    pub player_protected_until: Seats<Option<u32>>,
     /// Rankle and Torbran: (turn, how many) of "it deals that much damage plus 2" for damage to
     /// players this turn.
     pub plus_two_to_players: (u32, u32),
@@ -2792,7 +2804,7 @@ pub struct Game {
     pub monarch: Option<(PlayerId, ObjId)>,
     /// Forth Eorlingas!: (the turn, the card) on which each player becomes the monarch when their
     /// creatures deal combat damage to a player.
-    pub monarch_on_combat_damage: [Option<(u32, ObjId)>; 2],
+    pub monarch_on_combat_damage: Seats<Option<(u32, ObjId)>>,
     /// The open free-cast window offers its cards from the library (Descendants' Path's top card);
     /// one not cast goes to the bottom as the window closes.
     pub free_casts_from_library: bool,
@@ -2809,7 +2821,7 @@ pub struct Game {
     saddle_extra: Vec<(ObjId, Vec<ObjId>)>,
     /// The turn each player last cast a creature spell from their graveyard with Karador's
     /// permission (`ManaExt::creature_from_graveyard_once_each_turn`).
-    pub karador_turn: [u32; 2],
+    pub karador_turn: Seats<u32>,
     /// Crewed Vehicles and the creatures that crewed them: (vehicle, its zcc, crewer, its zcc,
     /// turn), as `Game::saddled` (Golden Argosy).
     pub crewed: Vec<(ObjId, u32, ObjId, u32, u32)>,
@@ -2818,25 +2830,25 @@ pub struct Game {
     pub delayed_returns_tapped: Vec<(ObjId, u32)>,
     /// The turn each player may cast instant and sorcery spells from any graveyard in (The Great
     /// Work's chapter III; see `Game::casts_from_any_graveyard`).
-    pub any_graveyard_spells_turn: [u32; 2],
+    pub any_graveyard_spells_turn: Seats<u32>,
     /// Rooms (CR 709.5): each Room permanent's unlocked doors (bit 0 the left door, bit 1 the right),
     /// with its zone-change count; one that left the battlefield is a new object with none.
     pub room_doors: Vec<(ObjId, u32, u8)>,
     /// Forgotten Cellar: the turn on which each player may cast spells from their graveyard, and
     /// cards that would go to their graveyard are exiled instead.
-    pub cellar_turn: [u32; 2],
+    pub cellar_turn: Seats<u32>,
     /// Spells cast for their mana cost from a graveyard under The Great Work's chapter III (cards
     /// with their own flashback, which also have the `CastFlashback` route): (spell, its zcc on the
     /// stack). `leave_stack` exiles them.
     pub any_graveyard_casts: Vec<(ObjId, u32)>,
     /// "Until your next turn, prevent all damage that would be dealt to you": the turn it ends, per
     /// player (Morningtide's Light).
-    pub damage_to_you_prevented_until: [Option<u32>; 2],
+    pub damage_to_you_prevented_until: Seats<Option<u32>>,
     /// Mirrormind Crown: the turn each player's first token creation was replaced (once each turn).
-    pub mirrormind_used: [u32; 2],
+    pub mirrormind_used: Seats<u32>,
     /// Will, Scion of Peace: the turn each player's white and/or blue spells cost less by the life
     /// they gained this turn.
-    pub wu_discount_turn: [u32; 2],
+    pub wu_discount_turn: Seats<u32>,
     /// High Tide: (turn, how many resolved this turn): each Island adds that many more {U}.
     pub high_tide: (u32, u32),
     /// Rain of Riches: (source, turn) for the first Treasure-paid spell each turn that got cascade.
@@ -2856,7 +2868,7 @@ pub struct Game {
     pub firing_spell: Option<ObjId>,
     /// Creatures that entered the battlefield under each player's control: (turn, count)
     /// (Kinbinding, `Scale::PerCreatureEnteredUnderYourControlThisTurn`).
-    pub creatures_entered: [(u32, u32); 2],
+    pub creatures_entered: Seats<(u32, u32)>,
     /// Triggered abilities that trigger only once each turn, kept per ability: (source, its zcc,
     /// trigger number, the turn it last triggered) (Jin-Gitaxias, Progress Tyrant's two).
     pub triggered_once_turn: Vec<(ObjId, u32, usize, u32)>,
@@ -2887,16 +2899,16 @@ pub struct Game {
     pub instant_sorcery_discount_until: Vec<(PlayerId, u32, u8)>,
     /// Castle Garenbrig's mana for creature spells and creatures' abilities, per player: per color,
     /// with the turn and step it was made in (it empties as the step ends).
-    pub creature_ability_color_mana: [([u32; 5], u32, Step); 2],
+    pub creature_ability_color_mana: Seats<([u32; 5], u32, Step)>,
     /// Clues each player has sacrificed: (turn, count) (Briarbridge Patrol,
     /// `Condition::SacrificedCluesThisTurnAtLeast`).
-    pub clues_sacrificed: [(u32, u32); 2],
+    pub clues_sacrificed: Seats<(u32, u32)>,
     /// End-Blaze Epiphany's "when that creature dies this turn": (creature, its zcc, source, the
     /// source's trigger number, controller, the turn), once.
     pub delayed_slot_dies: Vec<(ObjId, u32, ObjId, usize, PlayerId, u32)>,
     /// The turn each player's permanents lose hexproof and indestructible until end of turn
     /// (Shadowspear's activation, on its controller's opponents); 0 for none.
-    pub lose_hexproof_indestructible_turn: [u32; 2],
+    pub lose_hexproof_indestructible_turn: Seats<u32>,
     /// Why the engine ended the game itself, when it did: one of its loop caps tripped
     /// ([`WORK_BUDGET`], [`MAX_OBJECTS`], [`MAX_PERMANENTS`], [`SETTLE_PASSES`]); the result is a draw.
     pub end_reason: Option<&'static str>,
@@ -2910,33 +2922,33 @@ pub struct Game {
     /// (source, its zcc, the turn).
     pub done_once_turn: Vec<(ObjId, u32, u32)>,
     /// The turn each player last cast a spell of each color, WUBRG (Veil of Summer).
-    pub color_cast_turn: [[u32; 5]; 2],
+    pub color_cast_turn: Seats<[u32; 5]>,
     /// The turn each player's spells can't be countered (Veil of Summer); 0 for none.
-    pub spells_uncounterable_turn: [u32; 2],
+    pub spells_uncounterable_turn: Seats<u32>,
     /// Each player's hexproof from colors: (turn, colors) (Veil of Summer).
-    pub player_hexproof_from_colors: [(u32, [bool; 5]); 2],
+    pub player_hexproof_from_colors: Seats<(u32, [bool; 5])>,
     /// Permanents with hexproof from colors until end of turn: (object, zcc, turn, colors).
     pub hexproof_from_colors_eot: Vec<(ObjId, u32, u32, [bool; 5])>,
     /// Each player's spells can't be countered by spells of these colors: (turn, colors)
     /// (Autumn's Veil).
-    pub spells_uncounterable_by_colors: [(u32, [bool; 5]); 2],
+    pub spells_uncounterable_by_colors: Seats<(u32, [bool; 5])>,
     /// Each player's creatures can't be the targets of spells of these colors: (turn, colors)
     /// (Autumn's Veil).
-    pub creatures_untargetable_by_color_spells: [(u32, [bool; 5]); 2],
+    pub creatures_untargetable_by_color_spells: Seats<(u32, [bool; 5])>,
     /// Klauth's mana per player: (any-color mana only for spells, the turn it was made in); it stays
     /// until end of turn.
-    pub spell_mana_eot: [(u32, u32); 2],
+    pub spell_mana_eot: Seats<(u32, u32)>,
     /// Creatures with devour that just entered (with their zone change count), asked at the next
     /// priority (`give_priority`), as riot is.
     pub devour_pending: Vec<(ObjId, u32)>,
     devour_then: PlayerId,
     /// The turn each player's lands enter tapped (Nahiri's Lithoforming); 0 for none.
-    pub lands_enter_tapped_turn: [u32; 2],
+    pub lands_enter_tapped_turn: Seats<u32>,
     /// The open free-cast window may also play one of its land cards as the caster's land play,
     /// during their turn with a land play left (Evercoat Ursine: "you may play one of them"; CR 305.2).
     pub free_casts_lands: bool,
     /// Tokens each player created this turn: (the turn, how many) (Thalisse, Reverent Medium).
-    pub tokens_created_count: [(u32, u32); 2],
+    pub tokens_created_count: Seats<(u32, u32)>,
     /// Set while `Action::AttackPlaneswalker` declares an attacker at a battle: no attack tax
     /// (Ghostly Prison and the rest tax attacks on a player and their planeswalkers only).
     pub attacking_battle: bool,
@@ -2967,7 +2979,7 @@ pub struct Game {
     /// Palinchron, Devoted Druid's own ability). For the rest of that turn the player is offered
     /// TapForMana moves even with automatic payment: an untap loop makes mana only if what it
     /// untaps can be tapped into the pool first. See [`Game::loop_mana_moves`].
-    pub mana_untapped_turn: [Option<u32>; 2],
+    pub mana_untapped_turn: Seats<Option<u32>>,
     /// A spell cast in the middle of a decision (Panglacial Wurm, during `Decision::Search`): the
     /// decision to ask again once it's cast, instead of giving priority.
     cast_return: Option<(PlayerId, Decision)>,
@@ -2987,14 +2999,14 @@ pub struct Game {
     pub loyalty_uses: Vec<(ObjId, u32, u32, u8)>,
     /// Ashling, Rimebound's mana, per player: per color (WUBRG), the turn and step it was made in
     /// (it empties as the step ends), and the least mana value a spell needs to spend it.
-    pub big_spell_color_mana: [([u32; 5], u32, Step, u32); 2],
+    pub big_spell_color_mana: Seats<([u32; 5], u32, Step, u32)>,
     /// The open free-cast window also offers the cards in its caster's hand, any number of them
     /// (The Great Synthesis III; see `Effect::MayCastAnyFromHandFree`).
     pub free_casts_from_hand: bool,
     /// Who gets priority once a Thran Portal's basic land type is chosen (see `give_priority`).
     basic_land_type_then: PlayerId,
     /// Spells each player cast last turn (`spells_cast` as the turn ended): the werewolves.
-    pub spells_cast_last_turn: [u32; 2],
+    pub spells_cast_last_turn: Seats<u32>,
     /// Modes chosen for a `modes_once_ever` trigger: (source, its zone-change count, mode).
     pub modes_chosen_ever: Vec<(ObjId, u32, u8)>,
     /// Delayed "return it to the battlefield under your control at the beginning of the next end
@@ -3004,13 +3016,13 @@ pub struct Game {
     /// player, the turn it began). Ends at the end of a later turn of that player.
     pub control_until_your_next_turn: Vec<(ObjId, u32, PlayerId, PlayerId, u32)>,
     /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
-    pub discarded_turn: [(u32, u32); 2],
+    pub discarded_turn: Seats<(u32, u32)>,
     /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
     /// none).
     pub creature_walker_spells_locked_until: u32,
     /// The turn each player may play lands and cast spells from their graveyard in, and has cards
     /// headed for their graveyard exiled instead (Yawgmoth's Will).
-    pub yawgmoth_turn: [u32; 2],
+    pub yawgmoth_turn: Seats<u32>,
     /// Permanents that entered the battlefield escaped, as (object, its zcc there) (Uro: "sacrifice
     /// it unless it escaped").
     pub entered_escaped: Vec<(ObjId, u32)>,
@@ -3037,7 +3049,7 @@ pub struct Game {
     pub chosen_combat_damage: Vec<(ObjId, u32, ObjId, usize, PlayerId, u32)>,
     /// Enter the Infinite: the turn whose cleanup each player has no maximum hand size in ("until
     /// your next turn"; it's a sorcery, so its own turn).
-    pub no_max_hand_turn: [u32; 2],
+    pub no_max_hand_turn: Seats<u32>,
     /// Venser, the Sojourner's -1: creatures can't be blocked during this turn (0: none).
     pub all_unblockable_turn: u32,
     /// Semester's End: (card, its zone-change count) to return under its owner's control at the
@@ -3233,27 +3245,28 @@ impl Game {
         Game {
             defs,
             objects: Vec::new(),
-            players: [Player::new(), Player::new()],
+            players: std::array::from_fn(|_| Player::new()),
+            n_players: 2,
             battlefield: Vec::new(),
             stack: Vec::new(),
             items: Vec::new(),
             exile: Vec::new(),
             gone: Vec::new(),
-            attacked_this_turn: [false; 2],
-            life_gains_this_turn: [0; 2],
-            draws_this_turn: [0; 2],
+            attacked_this_turn: [false; MAX_SEATS],
+            life_gains_this_turn: [0; MAX_SEATS],
+            draws_this_turn: [0; MAX_SEATS],
             resolutions_this_turn: 0,
             creature_died_this_turn: false,
-            life_lost_this_turn: [false; 2],
+            life_lost_this_turn: [false; MAX_SEATS],
             in_combat_damage: false,
             delayed_returns: Vec::new(),
             end_turn: false,
             last_created: Vec::new(),
             control_until_eot: Vec::new(),
             work: 0,
-            instants_sorceries_cast: [0; 2],
-            spells_cast: [0; 2],
-            graveyard_types_used: [[false; 5]; 2],
+            instants_sorceries_cast: [0; MAX_SEATS],
+            spells_cast: [0; MAX_SEATS],
+            graveyard_types_used: [[false; 5]; MAX_SEATS],
             cast_snapshots: Vec::new(),
             free_casts: Vec::new(),
             free_caster: 0,
@@ -3261,7 +3274,7 @@ impl Game {
             ability_loss_sources: 0,
             static_sources: Vec::new(),
             combat_damage_prevented: Vec::new(),
-            life_gained_this_turn: [0; 2],
+            life_gained_this_turn: [0; MAX_SEATS],
             extra_turns: Vec::new(),
             emblems: Vec::new(),
             triggered: Vec::new(),
@@ -3280,28 +3293,28 @@ impl Game {
             result: None,
             auto_pass: true,
             smart_pay: false,
-            manual_mana: [false; 2],
+            manual_mana: [false; MAX_SEATS],
             passes: 0,
             rng: Rng::new(seed),
             events: Vec::new(),
             command: Vec::new(),
-            commanders: [None, None],
-            commander_casts: [0, 0],
-            commander_damage: [0, 0],
-            next_spell_uncounterable: [0, 0],
-            creature_died_under: [false; 2],
-            cast_creature_noncreature: [[false; 2]; 2],
+            commanders: [None; MAX_SEATS],
+            commander_casts: [0; MAX_SEATS],
+            commander_damage: [0; MAX_SEATS],
+            next_spell_uncounterable: [0; MAX_SEATS],
+            creature_died_under: [false; MAX_SEATS],
+            cast_creature_noncreature: [[false; 2]; MAX_SEATS],
             delayed_on_attack: Vec::new(),
             dies_under_control: Vec::new(),
             granted_combat_damage: Vec::new(),
             until_your_next_turn: Vec::new(),
             delayed_on_next_attack: Vec::new(),
             copy_until_eot: Vec::new(),
-            creatures_uncounterable_turn: [0, 0],
-            must_attack_turn: [0, 0],
-            token_created_turn: [0, 0],
-            city_blessing: [false, false],
-            mana_spent_on_spells: [(0, 0); 2],
+            creatures_uncounterable_turn: [0; MAX_SEATS],
+            must_attack_turn: [0; MAX_SEATS],
+            token_created_turn: [0; MAX_SEATS],
+            city_blessing: [false; MAX_SEATS],
+            mana_spent_on_spells: [(0, 0); MAX_SEATS],
             extra_combats: Vec::new(),
             extra_combat_resume: None,
             extra_main_resume: None,
@@ -3310,20 +3323,20 @@ impl Game {
             delayed_this_turn: Vec::new(),
             free_casts_to_hand: false,
             damage_shields: Vec::new(),
-            graveyard_left_this_turn: [false; 2],
-            graveyard_leave_pending: [false; 2],
-            graveyard_leave_any_pending: [false; 2],
-            land_to_graveyard_pending: [false; 2],
-            creatures_milled_pending: [false; 2],
+            graveyard_left_this_turn: [false; MAX_SEATS],
+            graveyard_leave_pending: [false; MAX_SEATS],
+            graveyard_leave_any_pending: [false; MAX_SEATS],
+            land_to_graveyard_pending: [false; MAX_SEATS],
+            creatures_milled_pending: [false; MAX_SEATS],
             commander_choice: false,
             commander_choice_then: 0,
             shock_then: 0,
-            partners: [None, None],
+            partners: [None; MAX_SEATS],
             commander_damage_from: Vec::new(),
-            commander_auto_return: [false; 2],
-            extra_lands_this_turn: [0; 2],
+            commander_auto_return: [false; MAX_SEATS],
+            extra_lands_this_turn: [0; MAX_SEATS],
             combat_damage_prevented_turn: None,
-            damage_to_player_prevented_turn: [None; 2],
+            damage_to_player_prevented_turn: [None; MAX_SEATS],
             attacked_creatures_this_turn: Vec::new(),
             tempt_accepted: false,
             free_casts_to_bottom: false,
@@ -3339,48 +3352,48 @@ impl Game {
             rebound: Vec::new(),
             triggered_scanned: 0,
             granted_fight: Vec::new(),
-            lands_milled_pending: [false; 2],
+            lands_milled_pending: [false; MAX_SEATS],
             granted_tapped: Vec::new(),
-            no_more_spells_turn: [0; 2],
+            no_more_spells_turn: [0; MAX_SEATS],
             control_while: Vec::new(),
             next_upkeep_draws: Vec::new(),
             snow_paid: 0,
             combat_damage_by_prevented: Vec::new(),
             starting_life: STARTING_LIFE,
-            noncreature_casts: [(0, 0); 2],
-            damage_to_player_turn: [(0, 0); 2],
+            noncreature_casts: [(0, 0); MAX_SEATS],
+            damage_to_player_turn: [(0, 0); MAX_SEATS],
             next_creature_spell: Vec::new(),
-            player_hexproof_turn: [0; 2],
+            player_hexproof_turn: [0; MAX_SEATS],
             combat_damage_prevented_except: None,
-            tokens_doubled_turn: [0; 2],
-            investigated_turn: [(0, 0); 2],
+            tokens_doubled_turn: [0; MAX_SEATS],
+            investigated_turn: [(0, 0); MAX_SEATS],
             in_draw_step_draw: false,
             draw_replacing: false,
             token_replacing: false,
             draw_damage_shields: Vec::new(),
             flash_casts: Vec::new(),
             evoked: Vec::new(),
-            life_lost_turn: [(0, 0); 2],
+            life_lost_turn: [(0, 0); MAX_SEATS],
             phased_out: Vec::new(),
-            life_locked_until: [None; 2],
+            life_locked_until: [None; MAX_SEATS],
             protection_grants: Vec::new(),
-            multicolored_cast_turn: [0; 2],
-            skip_next_untap: [false; 2],
+            multicolored_cast_turn: [0; MAX_SEATS],
+            skip_next_untap: [false; MAX_SEATS],
             upkeeps_this_turn: (0, 0),
             extra_upkeeps: 0,
-            venture: [None; 2],
-            completed_dungeons: [0; 2],
+            venture: [None; MAX_SEATS],
+            completed_dungeons: [0; MAX_SEATS],
             initiative: None,
             vows: Vec::new(),
             next_turn_pt: Vec::new(),
             escaped: Vec::new(),
             free_casts_one: false,
             entered_pending: Vec::new(),
-            creature_cards_to_graveyard_pending: [false; 2],
-            cast_a_spell_this_game: [false; 2],
+            creature_cards_to_graveyard_pending: [false; MAX_SEATS],
+            cast_a_spell_this_game: [false; MAX_SEATS],
             exiled_until_end: Vec::new(),
             modes_chosen: Vec::new(),
-            flier_cast_turn: [0; 2],
+            flier_cast_turn: [0; MAX_SEATS],
             chapter_grants: Vec::new(),
             attacking_planeswalker: false,
             cant_attack_until: Vec::new(),
@@ -3395,9 +3408,9 @@ impl Game {
             control_while_shielded: Vec::new(),
             nontoken_creatures_died: (0, 0),
             xorn_batch: None,
-            ring_level: [0; 2],
-            ring_bearer: [None; 2],
-            ring_tempted: [0; 2],
+            ring_level: [0; MAX_SEATS],
+            ring_bearer: [None; MAX_SEATS],
+            ring_tempted: [0; MAX_SEATS],
             ring_blocks_seen: Vec::new(),
             delayed_next_upkeep: Vec::new(),
             token_linked_exile: Vec::new(),
@@ -3405,7 +3418,7 @@ impl Game {
             delayed_end_step_exiled: Vec::new(),
             colorless_paid: 0,
             colorless_spent: Vec::new(),
-            noncombat_damage_to_player_turn: [(0, 0); 2],
+            noncombat_damage_to_player_turn: [(0, 0); MAX_SEATS],
             foretold: Vec::new(),
             combat_damaged_player: Vec::new(),
             cant_block_while_controlled: Vec::new(),
@@ -3417,23 +3430,23 @@ impl Game {
             riot_then: 0,
             kick_counts: Vec::new(),
             treasure_spent: Vec::new(),
-            creature_spell_mana: [(0, 0, Step::PreGame); 2],
-            creature_color_mana: [([0; 5], 0, Step::PreGame); 2],
-            wu_discount_turn: [0; 2],
+            creature_spell_mana: [(0, 0, Step::PreGame); MAX_SEATS],
+            creature_color_mana: [([0; 5], 0, Step::PreGame); MAX_SEATS],
+            wu_discount_turn: [0; MAX_SEATS],
             high_tide: (0, 0),
             treasure_spell_turn: Vec::new(),
             compleated_life: Vec::new(),
             monolith_used: Vec::new(),
             combat_shield_tokens: Vec::new(),
-            player_protected_until: [None; 2],
+            player_protected_until: [None; MAX_SEATS],
             plus_two_to_players: (0, 0),
             crew_extra: Vec::new(),
             no_combat_damage_from: Vec::new(),
             saddle_extra: Vec::new(),
             crewed: Vec::new(),
             delayed_returns_tapped: Vec::new(),
-            damage_to_you_prevented_until: [None; 2],
-            mirrormind_used: [0; 2],
+            damage_to_you_prevented_until: [None; MAX_SEATS],
+            mirrormind_used: [0; MAX_SEATS],
             loyalty_snapshots: Vec::new(),
             artifact_plus_batch: None,
             pregame_asked: Vec::new(),
@@ -3454,51 +3467,51 @@ impl Game {
             free_casts_max: 0,
             hideaway_more: Vec::new(),
             monarch: None,
-            monarch_on_combat_damage: [None; 2],
+            monarch_on_combat_damage: [None; MAX_SEATS],
             free_casts_from_library: false,
             saddled: Vec::new(),
-            karador_turn: [0; 2],
-            any_graveyard_spells_turn: [0; 2],
+            karador_turn: [0; MAX_SEATS],
+            any_graveyard_spells_turn: [0; MAX_SEATS],
             room_doors: Vec::new(),
-            cellar_turn: [0; 2],
+            cellar_turn: [0; MAX_SEATS],
             any_graveyard_casts: Vec::new(),
             type_protection_grants: Vec::new(),
             next_main_colorless: Vec::new(),
             firing_spell: None,
-            creatures_entered: [(0, 0); 2],
+            creatures_entered: [(0, 0); MAX_SEATS],
             triggered_once_turn: Vec::new(),
             copy_next_instant_sorcery: Vec::new(),
             mana_ability_then: None,
             trigger_snapshots: Vec::new(),
             instant_sorcery_discount_until: Vec::new(),
-            creature_ability_color_mana: [([0; 5], 0, Step::PreGame); 2],
-            clues_sacrificed: [(0, 0); 2],
+            creature_ability_color_mana: [([0; 5], 0, Step::PreGame); MAX_SEATS],
+            clues_sacrificed: [(0, 0); MAX_SEATS],
             delayed_slot_dies: Vec::new(),
-            lose_hexproof_indestructible_turn: [0; 2],
+            lose_hexproof_indestructible_turn: [0; MAX_SEATS],
             end_reason: None,
             token_enter_batches: Vec::new(),
             done_once_turn: Vec::new(),
-            color_cast_turn: [[0; 5]; 2],
-            spells_uncounterable_turn: [0; 2],
-            player_hexproof_from_colors: [(0, [false; 5]); 2],
+            color_cast_turn: [[0; 5]; MAX_SEATS],
+            spells_uncounterable_turn: [0; MAX_SEATS],
+            player_hexproof_from_colors: [(0, [false; 5]); MAX_SEATS],
             hexproof_from_colors_eot: Vec::new(),
-            spells_uncounterable_by_colors: [(0, [false; 5]); 2],
-            creatures_untargetable_by_color_spells: [(0, [false; 5]); 2],
-            spell_mana_eot: [(0, 0); 2],
+            spells_uncounterable_by_colors: [(0, [false; 5]); MAX_SEATS],
+            creatures_untargetable_by_color_spells: [(0, [false; 5]); MAX_SEATS],
+            spell_mana_eot: [(0, 0); MAX_SEATS],
             devour_pending: Vec::new(),
             devour_then: 0,
-            lands_enter_tapped_turn: [0; 2],
+            lands_enter_tapped_turn: [0; MAX_SEATS],
             free_casts_lands: false,
-            big_spell_color_mana: [([0; 5], 0, Step::PreGame, 0); 2],
+            big_spell_color_mana: [([0; 5], 0, Step::PreGame, 0); MAX_SEATS],
             free_casts_from_hand: false,
             basic_land_type_then: 0,
-            yawgmoth_turn: [0; 2],
+            yawgmoth_turn: [0; MAX_SEATS],
             entered_escaped: Vec::new(),
             madness_exiling: None,
             enter_under: None,
             madness_casts: Vec::new(),
 
-            tokens_created_count: [(0, 0); 2],
+            tokens_created_count: [(0, 0); MAX_SEATS],
             attacking_battle: false,
             cast_guard: true,
             cast_snapshot: None,
@@ -3508,17 +3521,17 @@ impl Game {
             chain_copies: Vec::new(),
             free_activations: Vec::new(),
             neutral_untaps: Vec::new(),
-            mana_untapped_turn: [None; 2],
+            mana_untapped_turn: [None; MAX_SEATS],
             block_resets: (0, 0, 0),
-            spells_cast_last_turn: [0; 2],
+            spells_cast_last_turn: [0; MAX_SEATS],
             modes_chosen_ever: Vec::new(),
             delayed_returns_yours: Vec::new(),
             control_until_your_next_turn: Vec::new(),
-            discarded_turn: [(0, 0); 2],
+            discarded_turn: [(0, 0); MAX_SEATS],
             creature_walker_spells_locked_until: 0,
             creature_entries: Vec::new(),
             chosen_combat_damage: Vec::new(),
-            no_max_hand_turn: [0; 2],
+            no_max_hand_turn: [0; MAX_SEATS],
             all_unblockable_turn: 0,
             delayed_returns_plus_counter: Vec::new(),
             s13: s13::S13State::default(),
@@ -3877,7 +3890,7 @@ impl Game {
             left_as_artifact: false,
             slime: 0,
             last_slime: 0,
-            damage_by: (0, [0; 2]),
+            damage_by: (0, [0; MAX_SEATS]),
             put_by_kodama: false,
             last_toughness: 0,
             chosen_number: None,
@@ -5888,7 +5901,7 @@ impl Game {
         if any {
             let d = Decision::Proliferate {
                 picked: Vec::new(),
-                players: [false; 2],
+                players: [false; MAX_SEATS],
                 rounds,
             };
             self.ask(p, d);
@@ -8889,7 +8902,7 @@ impl Game {
                     Condition::Attacked => self.attacked_this_turn[controller],
                     Condition::Always => true,
                     Condition::CastTwoSpellsThisTurn => self.spells_cast[controller] >= 2,
-                    Condition::NoSpellsCastLastTurn => self.spells_cast_last_turn == [0; 2],
+                    Condition::NoSpellsCastLastTurn => self.spells_cast_last_turn == [0; MAX_SEATS],
                     Condition::PlayerCastTwoOrMoreSpellsLastTurn => {
                         self.spells_cast_last_turn.iter().any(|&n| n >= 2)
                     }
@@ -35459,7 +35472,7 @@ impl Game {
                     >= *n as usize
             }
             Some(Condition::CastTwoSpellsThisTurn) => self.spells_cast[controller] >= 2,
-            Some(Condition::NoSpellsCastLastTurn) => self.spells_cast_last_turn == [0; 2],
+            Some(Condition::NoSpellsCastLastTurn) => self.spells_cast_last_turn == [0; MAX_SEATS],
             Some(Condition::YouHaveCitysBlessing) => self.city_blessing[controller],
             Some(Condition::PlayerCastTwoOrMoreSpellsLastTurn) => {
                 self.spells_cast_last_turn.iter().any(|&n| n >= 2)
@@ -36296,10 +36309,10 @@ impl Game {
 
     fn begin_next_turn(&mut self) {
         self.ready_foretold();
-        self.instants_sorceries_cast = [0; 2];
+        self.instants_sorceries_cast = [0; MAX_SEATS];
         self.spells_cast_last_turn = self.spells_cast;
-        self.spells_cast = [0; 2];
-        self.cast_creature_noncreature = [[false; 2]; 2];
+        self.spells_cast = [0; MAX_SEATS];
+        self.cast_creature_noncreature = [[false; 2]; MAX_SEATS];
         self.delayed_on_attack.clear();
         self.dies_under_control.clear();
         self.granted_combat_damage.clear();
@@ -36320,20 +36333,20 @@ impl Game {
         self.copy_next_instant_sorcery.clear();
         self.delayed_this_turn.clear();
         self.damage_shields.clear();
-        self.graveyard_left_this_turn = [false; 2];
-        self.graveyard_leave_pending = [false; 2];
-        self.extra_lands_this_turn = [0; 2];
-        self.graveyard_types_used = [[false; 5]; 2];
+        self.graveyard_left_this_turn = [false; MAX_SEATS];
+        self.graveyard_leave_pending = [false; MAX_SEATS];
+        self.extra_lands_this_turn = [0; MAX_SEATS];
+        self.graveyard_types_used = [[false; 5]; MAX_SEATS];
         self.cast_snapshots.clear();
-        self.attacked_this_turn = [false; 2];
+        self.attacked_this_turn = [false; MAX_SEATS];
         self.attacked_creatures_this_turn.clear();
-        self.life_gains_this_turn = [0; 2];
-        self.life_gained_this_turn = [0; 2];
-        self.draws_this_turn = [0; 2];
+        self.life_gains_this_turn = [0; MAX_SEATS];
+        self.life_gained_this_turn = [0; MAX_SEATS];
+        self.draws_this_turn = [0; MAX_SEATS];
         self.resolutions_this_turn = 0;
         self.creature_died_this_turn = false;
-        self.creature_died_under = [false; 2];
-        self.life_lost_this_turn = [false; 2];
+        self.creature_died_under = [false; MAX_SEATS];
+        self.life_lost_this_turn = [false; MAX_SEATS];
         self.turn += 1;
         // CR 500.7: an extra turn is inserted; afterward the normal order resumes with the player
         // who would have been next (an opponent's gifted turn doesn't replace their own).
@@ -36383,7 +36396,8 @@ impl Game {
                     .any(|x| self.def_of(x).mana_ext.unspent_mana_becomes_red && !self.lost_abilities(x))
             })
             .collect();
-        for (q, pl) in self.players.iter_mut().enumerate() {
+        let n = self.n_players();
+        for (q, pl) in self.players.iter_mut().enumerate().take(n) {
             if ozai[q] {
                 for m in pl.pool.iter_mut() {
                     *m = ManaSource::of(&[crate::Color::Red]);
@@ -38010,7 +38024,7 @@ impl Game {
                     let (by, turn) = (self.obj(source).controller, self.turn);
                     let o = self.obj_mut(id);
                     if o.damage_by.0 != turn {
-                        o.damage_by = (turn, [0; 2]);
+                        o.damage_by = (turn, [0; MAX_SEATS]);
                     }
                     o.damage_by.1[by] += amount;
                 }
