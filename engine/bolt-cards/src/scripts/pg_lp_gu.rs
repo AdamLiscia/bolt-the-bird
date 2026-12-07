@@ -267,6 +267,10 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_gu.artifact_creature_spells_affinity = true;
             },
         ),
+        // ---- engine-wide (convoke grant) ----
+        "Chief Engineer" => s(&["Artifact spells you cast have convoke."], |d, _| {
+            d.lp_gu.artifact_spells_convoke = true;
+        }),
         _ => None,
     }
 }
@@ -307,4 +311,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Etherium Sculptor",
     "Foundry Inspector",
     "Mycosynth Golem",
+    "Chief Engineer",
 ];

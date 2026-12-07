@@ -12892,7 +12892,9 @@ impl Game {
             return Vec::new();
         };
         let improvise = self.has_improvise(p, c);
-        let convoke = self.def_of(c).mana_ext.convoke || self.exile_spell_convoke(p, c);
+        let convoke = self.def_of(c).mana_ext.convoke
+            || self.exile_spell_convoke(p, c)
+            || self.lpgu_artifact_convoke(p, c); // Chief Engineer (game/lp_gu.rs)
         if !convoke && !improvise {
             return Vec::new();
         }

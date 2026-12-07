@@ -3507,4 +3507,7 @@ pub struct LpGuExt {
     /// "Artifact creature spells you cast have affinity for artifacts." (Mycosynth Golem): {1} less
     /// for each artifact you control (CR 702.41a; instances are cumulative, CR 702.41b).
     pub artifact_creature_spells_affinity: bool,
+    /// "Artifact spells you cast have convoke." (Chief Engineer), read in `Game::convoke_sources`
+    /// through `Game::lpgu_artifact_convoke`.
+    pub artifact_spells_convoke: bool,
 }

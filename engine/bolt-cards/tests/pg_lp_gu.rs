@@ -992,3 +992,29 @@ fn mycosynth_golem_has_affinity_itself() {
     let golem = hand(&mut g, 0, "Mycosynth Golem");
     assert!(castable(&g, golem));
 }
+
+// ---- engine-wide: convoke for artifact spells (Chief Engineer) ----
+
+#[test]
+fn chief_engineer_lets_creatures_convoke_artifact_spells_only() {
+    // Solemn Simulacrum {4}: one Island, Chief Engineer and two Bears tap for the other three.
+    let (mut g, ids) = bare(&["Island", "Chief Engineer", "Grizzly Bears", "Grizzly Bears"]);
+    let solemn = hand(&mut g, 0, "Solemn Simulacrum");
+    assert!(castable(&g, solemn), "convoke pays {{3}}");
+    let sorcery = hand(&mut g, 0, "Divination"); // {2}{U}: not an artifact, no convoke
+    assert!(!castable(&g, sorcery));
+    act(&mut g, Action::Cast(solemn));
+    resolve_all(&mut g, &[Action::No]); // Solemn's may-search
+    assert_eq!(g.objects[solemn.0 as usize].zone, Zone::Battlefield);
+    assert!(
+        ids.iter().all(|&c| g.objects[c.0 as usize].tapped),
+        "the Island and three creatures tapped"
+    );
+}
+
+#[test]
+fn without_chief_engineer_artifact_spells_have_no_convoke() {
+    let (mut g, _) = bare(&["Island", "Grizzly Bears", "Grizzly Bears", "Grizzly Bears"]);
+    let solemn = hand(&mut g, 0, "Solemn Simulacrum");
+    assert!(!castable(&g, solemn));
+}

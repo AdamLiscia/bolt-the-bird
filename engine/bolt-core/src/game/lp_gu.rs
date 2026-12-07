@@ -266,6 +266,15 @@ impl Game {
         n
     }
 
+    /// Chief Engineer: `c`, cast by `p`, is an artifact spell and `p` controls a permanent giving
+    /// artifact spells convoke (CR 702.51a; more than one instance is redundant, CR 702.51c).
+    pub(super) fn lpgu_artifact_convoke(&self, p: PlayerId, c: ObjId) -> bool {
+        self.def_of(c).types.artifact
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).lp_gu.artifact_spells_convoke && !self.lost_abilities(x))
+    }
+
     /// Affinity for artifact creatures: the artifact creatures `p` controls.
     pub(super) fn lpgu_artifact_creatures(&self, p: PlayerId) -> u8 {
         self.creatures(p)
