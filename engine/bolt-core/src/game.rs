@@ -3204,11 +3204,31 @@ impl Game {
         seed: u64,
         first: PlayerId,
     ) -> Game {
+        Game::new_commander_seats(defs, &decks, &commanders, options, seed, first)
+    }
+
+    /// A Commander game for 2 to `MAX_SEATS` players (multiplayer, phase 1b): one deck and one or
+    /// two commanders per seat, in seat order. With two seats it is exactly `new_commander_with`'s
+    /// game: seats are set up, shuffled and dealt in the same order, from the same random numbers.
+    pub fn new_commander_seats(
+        defs: Arc<Vec<CardDef>>,
+        decks: &[&[usize]],
+        commanders: &[&[usize]],
+        options: CommanderOptions,
+        seed: u64,
+        first: PlayerId,
+    ) -> Game {
+        let n = decks.len();
+        assert!(
+            (2..=MAX_SEATS).contains(&n) && commanders.len() == n && first < n,
+            "2 to {MAX_SEATS} seats, one commander entry a seat"
+        );
         assert!(
             commanders.iter().all(|c| (1..=2).contains(&c.len())),
             "one or two commanders a seat"
         );
         let mut g = Game::empty(defs, seed, first);
+        g.n_players = n as u8;
         g.commander_auto_return = options.auto_command_zone;
         for (p, deck) in decks.iter().enumerate() {
             g.players[p].life = options.starting_life;
