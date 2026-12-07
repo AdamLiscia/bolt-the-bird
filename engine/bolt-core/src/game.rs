@@ -36420,7 +36420,8 @@ impl Game {
                         }
                     }
                 }
-                // CR 502.3: untap everything the active player controls. No priority (CR 502.4).
+                self.lpgu_untap_artifacts_on_others_untap(o); // Unwinding Clock (game/lp_gu.rs)
+                                                              // CR 502.3: untap everything the active player controls. No priority (CR 502.4).
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if std::mem::take(&mut self.obj_mut(id).skip_untap) {
                         // "It doesn't untap during its controller's next untap step."

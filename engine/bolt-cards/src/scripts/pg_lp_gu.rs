@@ -287,6 +287,10 @@ pub fn script(name: &str) -> Option<Script> {
                 (s.power, s.scale) = (1, Some(Scale::PerArtifactYouControl));
             },
         ),
+        // ---- engine-wide (untap step) ----
+        "Unwinding Clock" => s(&["Untap all artifacts you control during each other player's untap step."], |d, _| {
+            d.lp_gu.untaps_artifacts_on_others_untap = true;
+        }),
         _ => None,
     }
 }
@@ -329,4 +333,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Mycosynth Golem",
     "Chief Engineer",
     "Bronze Guardian",
+    "Unwinding Clock",
 ];

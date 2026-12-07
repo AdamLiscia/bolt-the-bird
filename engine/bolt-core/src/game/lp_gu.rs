@@ -297,6 +297,31 @@ impl Game {
             .collect()
     }
 
+    /// Unwinding Clock, during another player's untap step (CR 502.3): `o`, a player who isn't the
+    /// active player, untaps all artifacts they control if they control one with the ability. A
+    /// stun counter is removed instead (CR 122.1d). "Doesn't untap during its controller's untap
+    /// step" effects don't apply: this isn't its controller's untap step.
+    pub(super) fn lpgu_untap_artifacts_on_others_untap(&mut self, o: PlayerId) {
+        let clock = self
+            .permanents(o)
+            .any(|x| self.def_of(x).lp_gu.untaps_artifacts_on_others_untap && !self.lost_abilities(x));
+        if !clock {
+            return;
+        }
+        let tapped: Vec<ObjId> = self
+            .permanents(o)
+            .filter(|&x| self.obj(x).tapped && self.types_of(x).artifact)
+            .collect();
+        for id in tapped {
+            if self.obj(id).stun > 0 {
+                self.obj_mut(id).stun -= 1;
+            } else {
+                self.obj_mut(id).tapped = false;
+                self.became_untapped(id);
+            }
+        }
+    }
+
     /// Affinity for artifact creatures: the artifact creatures `p` controls.
     pub(super) fn lpgu_artifact_creatures(&self, p: PlayerId) -> u8 {
         self.creatures(p)

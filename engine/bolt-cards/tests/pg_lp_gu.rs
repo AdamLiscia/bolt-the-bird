@@ -1081,3 +1081,36 @@ fn bronze_guardians_grant_skips_nonartifacts_and_your_own_spells() {
     resolve_all(&mut g, &[]);
     assert_eq!(g.power(memnite), 4);
 }
+
+// ---- engine-wide: untap during other players' untap steps (Unwinding Clock) ----
+
+#[test]
+fn unwinding_clock_untaps_your_artifacts_in_the_opponents_untap_step() {
+    let mut g = table();
+    put(&mut g, 0, "Unwinding Clock");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let memnite = put(&mut g, 0, "Memnite");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    for c in [ring, memnite, bears] {
+        g.objects[c.0 as usize].tapped = true;
+    }
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Upkeep);
+    assert!(
+        !g.objects[ring.0 as usize].tapped && !g.objects[memnite.0 as usize].tapped,
+        "artifacts untap"
+    );
+    assert!(g.objects[bears.0 as usize].tapped, "a nonartifact stays tapped");
+}
+
+#[test]
+fn unwinding_clock_doesnt_untap_the_opponents_artifacts_on_your_turn() {
+    let mut g = table();
+    put(&mut g, 0, "Unwinding Clock");
+    let theirs = put(&mut g, 1, "Mind Stone");
+    g.objects[theirs.0 as usize].tapped = true;
+    // Player 1's own untap step untaps it; tapped again, player 0's untap step leaves it.
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Upkeep);
+    g.objects[theirs.0 as usize].tapped = true;
+    advance(&mut g, |g| g.turn == 5 && g.step == Step::Upkeep);
+    assert!(g.objects[theirs.0 as usize].tapped, "not yours");
+}

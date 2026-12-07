@@ -3513,4 +3513,7 @@ pub struct LpGuExt {
     /// "Other artifacts you control have ward {N}." (Bronze Guardian: 2), read in
     /// `Game::ward_check` through `Game::lpgu_granted_ward`.
     pub other_artifacts_ward: u8,
+    /// "Untap all artifacts you control during each other player's untap step." (Unwinding
+    /// Clock), applied by `Game::lpgu_untap_artifacts_on_others_untap`.
+    pub untaps_artifacts_on_others_untap: bool,
 }
