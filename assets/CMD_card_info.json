@@ -31423,5 +31423,22 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Emergency Regeneration",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Cybermen Squadron",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
  }
 ]
