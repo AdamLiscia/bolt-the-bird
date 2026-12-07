@@ -4725,6 +4725,8 @@ impl Game {
                                 mine && creature && Game::has_mana_ability(self.def_of(id))
                             }
                             Scope::LpVEachCreature => creature, // Coat of Arms (lane V)
+                            // Darksteel Forge, Indomitable Archangel (lane GU)
+                            Scope::LpGuYourArtifacts => mine && self.types_of(id).artifact,
                         };
                         let condition_ok = match s.condition {
                             None => true,
@@ -11696,6 +11698,8 @@ impl Game {
             }
             // Excalibur, Sword of Eden (lane F, game/lp_f.rs)
             Some(Reduction::LpFHistoricManaValue) => self.lpf_historic_mana_value(p).min(255) as u8,
+            // Urza, Chief Artificer (lane GU, game/lp_gu.rs)
+            Some(Reduction::LpGuPerArtifactCreatureYouControl) => self.lpgu_artifact_creatures(p),
             None => 0,
         };
         let discount: u8 = if def.types.instant || def.types.sorcery {
@@ -19658,6 +19662,8 @@ impl Game {
                             || d.types.legendary
                             || d.subtypes.iter().any(|s| s == "Saga")
                     }
+                    // Arcum Dagsson (lane GU)
+                    SearchFor::LpGuNoncreatureArtifact => d.types.artifact && !d.types.creature,
                 }
             })
             .collect()
@@ -35374,6 +35380,10 @@ impl Game {
             }
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
+            }
+            // Glimmervoid, Scourglass (lane GU, game/lp_gu.rs)
+            Some(c @ (Condition::LpGuControlNoArtifacts | Condition::LpGuYourUpkeep)) => {
+                self.lpgu_condition(c, controller)
             }
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize

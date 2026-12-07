@@ -417,3 +417,277 @@ fn unbreakable_formation_outside_main_phase_only_grants_indestructible() {
     assert!(!g.keywords(bears).has(Keywords::VIGILANCE));
     assert_eq!(g.power(bears), 2, "no counter");
 }
+
+// ---- batch 2 ----
+
+#[test]
+fn darksteel_forge_makes_your_artifacts_indestructible() {
+    let mut g = table();
+    let forge = put(&mut g, 0, "Darksteel Forge");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let memnite = put(&mut g, 0, "Memnite");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Mind Stone");
+    for a in [forge, ring, memnite] {
+        assert!(
+            g.keywords(a).has(Keywords::INDESTRUCTIBLE),
+            "{}",
+            g.def_of(a).name
+        );
+    }
+    assert!(
+        !g.keywords(bears).has(Keywords::INDESTRUCTIBLE),
+        "not a nonartifact"
+    );
+    assert!(
+        !g.keywords(theirs).has(Keywords::INDESTRUCTIBLE),
+        "not an opponent's"
+    );
+    let wrath = hand(&mut g, 0, "Wrath of God");
+    play(&mut g, wrath, &[]);
+    assert_eq!(
+        g.objects[memnite.0 as usize].zone,
+        Zone::Battlefield,
+        "survives a wrath"
+    );
+    assert_eq!(g.objects[bears.0 as usize].zone, Zone::Graveyard);
+}
+
+#[test]
+fn indomitable_archangel_gives_your_artifacts_shroud_with_metalcraft() {
+    let mut g = table();
+    put(&mut g, 0, "Indomitable Archangel");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let stone = put(&mut g, 0, "Mind Stone");
+    assert!(!g.keywords(ring).has(Keywords::SHROUD), "two artifacts");
+    put(&mut g, 0, "Arcane Signet");
+    assert!(g.keywords(ring).has(Keywords::SHROUD) && g.keywords(stone).has(Keywords::SHROUD));
+    let theirs = put(&mut g, 1, "Ornithopter");
+    assert!(!g.keywords(theirs).has(Keywords::SHROUD));
+}
+
+#[test]
+fn urza_has_affinity_for_artifact_creatures_grants_menace_and_makes_a_construct() {
+    // {3}{W}{U}{B}: three artifact creatures pay the generic part; Sol Ring isn't a creature.
+    let (mut g, _) = bare(&["Plains", "Island", "Swamp", "Memnite", "Ornithopter", "Sol Ring"]);
+    let urza = hand(&mut g, 0, "Urza, Chief Artificer");
+    // Two artifact creatures leave {1}{W}{U}{B}: Sol Ring's {C}{C} pays the {1}.
+    assert!(castable(&g, urza), "{{1}}{{W}}{{U}}{{B}} with Sol Ring");
+    let (mut g, ids) = bare(&[
+        "Plains",
+        "Island",
+        "Swamp",
+        "Memnite",
+        "Ornithopter",
+        "Mind Stone",
+    ]);
+    let urza = hand(&mut g, 0, "Urza, Chief Artificer");
+    assert!(castable(&g, urza), "Mind Stone pays the last {{1}}");
+    g.objects[ids[5].0 as usize].tapped = true;
+    assert!(!castable(&g, urza), "only two artifact creatures and three lands");
+    let (mut g, ids) = bare(&[
+        "Plains",
+        "Island",
+        "Swamp",
+        "Memnite",
+        "Ornithopter",
+        "Solemn Simulacrum",
+    ]);
+    let urza = hand(&mut g, 0, "Urza, Chief Artificer");
+    assert!(castable(&g, urza), "three artifact creatures: {{W}}{{U}}{{B}}");
+    play(&mut g, urza, &[]);
+    assert!(
+        g.keywords(ids[3]).has(Keywords::MENACE),
+        "artifact creatures have menace"
+    );
+    assert!(!g.keywords(urza).has(Keywords::MENACE), "Urza isn't an artifact");
+    advance(&mut g, |g| g.step == Step::End);
+    resolve_all(&mut g, &[]);
+    let c = tokens(&g, 0, "Construct");
+    assert_eq!(c.len(), 1, "a Construct at your end step");
+    // Memnite, Ornithopter, Simulacrum, the Construct: 4/4.
+    assert_eq!((g.power(c[0]), g.toughness(c[0])), (4, 4));
+    assert!(g.keywords(c[0]).has(Keywords::MENACE));
+}
+
+#[test]
+fn glimmervoid_is_sacrificed_at_an_end_step_without_artifacts() {
+    let mut g = table();
+    let gv = put(&mut g, 0, "Glimmervoid");
+    assert_eq!(g.def_of(gv).mana.unwrap().colors, [true; 5]);
+    put(&mut g, 0, "Sol Ring");
+    advance(&mut g, |g| g.step == Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        g.objects[gv.0 as usize].zone,
+        Zone::Battlefield,
+        "an artifact: kept"
+    );
+    // The opponent's end step counts too ("the end step"): with no artifacts left, it goes.
+    let mut g = table();
+    let gv = put(&mut g, 0, "Glimmervoid");
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.step == Step::End);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.objects[gv.0 as usize].zone, Zone::Graveyard);
+}
+
+#[test]
+fn scourglass_only_in_your_upkeep_destroys_all_but_artifacts_and_lands() {
+    let mut g = table();
+    let sg = put(&mut g, 0, "Scourglass");
+    let n = ability(&g, sg, |a| a.sacrifice_self);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(sg, n)),
+        "not in the main phase"
+    );
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let memnite = put(&mut g, 1, "Memnite");
+    g.start_turn(5, 0);
+    advance(&mut g, |g| {
+        g.step == Step::Upkeep && g.pending == Pending::Priority(0)
+    });
+    act(&mut g, Action::Activate(sg, n));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.objects[sg.0 as usize].zone, Zone::Graveyard, "sacrificed");
+    assert_eq!(g.objects[bears.0 as usize].zone, Zone::Graveyard);
+    assert_eq!(g.objects[angel.0 as usize].zone, Zone::Graveyard);
+    assert_eq!(
+        g.objects[memnite.0 as usize].zone,
+        Zone::Battlefield,
+        "an artifact stays"
+    );
+    assert!(g.permanents(0).any(|c| g.types_of(c).land), "lands stay");
+}
+
+#[test]
+fn steel_overseer_counters_each_artifact_creature_you_control() {
+    let mut g = table();
+    let so = put(&mut g, 0, "Steel Overseer");
+    let memnite = put(&mut g, 0, "Memnite");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Ornithopter");
+    act(&mut g, Action::Activate(so, 0));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.power(so), 2, "itself too");
+    assert_eq!(g.power(memnite), 2);
+    assert_eq!(g.power(bears), 2, "not a nonartifact creature");
+    assert_eq!(g.power(theirs), 0);
+}
+
+#[test]
+fn memnarch_makes_a_permanent_an_artifact_for_good_and_steals_artifacts() {
+    let mut g = table();
+    let m = put(&mut g, 0, "Memnarch");
+    let angel = put(&mut g, 1, "Serra Angel");
+    act(&mut g, Action::Activate(m, 0));
+    act(&mut g, Action::Target(obj(angel)));
+    resolve_all(&mut g, &[]);
+    assert!(g.types_of(angel).artifact && g.types_of(angel).creature);
+    advance(&mut g, |g| g.turn == 4 && g.step == Step::Main1);
+    assert!(g.types_of(angel).artifact, "it lasts indefinitely");
+    // Back on player 0's turn: take it.
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.step == Step::Main1);
+    act(&mut g, Action::Activate(m, 1));
+    act(&mut g, Action::Target(obj(angel)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.objects[angel.0 as usize].controller, 0, "gained control");
+    advance(&mut g, |g| g.turn == 6 && g.step == Step::Main1);
+    assert_eq!(g.objects[angel.0 as usize].controller, 0, "for good");
+}
+
+#[test]
+fn memnarchs_artifact_type_ends_when_the_permanent_changes_zones() {
+    let mut g = table();
+    let m = put(&mut g, 0, "Memnarch");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(m, 0));
+    act(&mut g, Action::Target(obj(bears)));
+    resolve_all(&mut g, &[]);
+    assert!(g.types_of(bears).artifact);
+    let wrath = hand(&mut g, 0, "Wrath of God");
+    play(&mut g, wrath, &[]);
+    assert_eq!(g.objects[bears.0 as usize].zone, Zone::Graveyard);
+    assert!(!g.types_of(bears).artifact, "a new object (CR 400.7)");
+}
+
+#[test]
+fn march_of_progress_copies_the_target_or_overloaded_each_artifact_creature() {
+    let mut g = table();
+    let memnite = put(&mut g, 0, "Memnite");
+    put(&mut g, 0, "Ornithopter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Solemn Simulacrum");
+    let m = hand(&mut g, 0, "March of Progress");
+    act(&mut g, Action::Cast(m));
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::Target(obj(bears))),
+        "not a nonartifact creature"
+    );
+    assert!(!legal.contains(&Action::Target(obj(theirs))), "not an opponent's");
+    act(&mut g, Action::Target(obj(memnite)));
+    resolve_all(&mut g, &[]);
+    assert_eq!(tokens(&g, 0, "Memnite").len(), 1);
+    assert!(tokens(&g, 0, "Ornithopter").is_empty());
+    // Overloaded: every artifact creature you control, the Memnite token included.
+    let m = hand(&mut g, 0, "March of Progress");
+    act(&mut g, Action::CastKicked(m));
+    resolve_all(&mut g, &[]);
+    assert_eq!(
+        tokens(&g, 0, "Memnite").len(),
+        3,
+        "the card and the token each copied"
+    );
+    assert_eq!(tokens(&g, 0, "Ornithopter").len(), 1);
+    assert!(tokens(&g, 0, "Grizzly Bears").is_empty());
+    assert!(tokens(&g, 0, "Solemn Simulacrum").is_empty());
+}
+
+#[test]
+fn arcum_dagsson_controller_sacrifices_and_may_search_a_noncreature_artifact() {
+    let mut g = table();
+    let arcum = put(&mut g, 0, "Arcum Dagsson");
+    let memnite = put(&mut g, 0, "Memnite");
+    let ring = library_card(&mut g, 0, "Sol Ring");
+    let ballista = library_card(&mut g, 0, "Walking Ballista");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(arcum, 0));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(bears))),
+        "artifact creatures only"
+    );
+    act(&mut g, Action::Target(obj(memnite)));
+    advance(&mut g, |g| g.decision.is_some());
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(ring)), "a noncreature artifact");
+    assert!(
+        !legal.contains(&Action::Pick(ballista)),
+        "not an artifact creature"
+    );
+    assert!(legal.contains(&Action::No), "may");
+    act(&mut g, Action::Pick(ring));
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.objects[memnite.0 as usize].zone, Zone::Graveyard, "sacrificed");
+    assert_eq!(g.objects[ring.0 as usize].zone, Zone::Battlefield);
+}
+
+#[test]
+fn arcum_dagsson_on_an_opponents_creature_lets_them_search() {
+    let mut g = table();
+    let arcum = put(&mut g, 0, "Arcum Dagsson");
+    let theirs = put(&mut g, 1, "Memnite");
+    act(&mut g, Action::Activate(arcum, 0));
+    act(&mut g, Action::Target(obj(theirs)));
+    advance(&mut g, |g| g.decision.is_some());
+    assert!(
+        matches!(g.pending, Pending::Decide(1)),
+        "their search: {:?}",
+        g.pending
+    );
+    act(&mut g, Action::No);
+    resolve_all(&mut g, &[]);
+    assert_eq!(g.objects[theirs.0 as usize].zone, Zone::Graveyard);
+}

@@ -140,6 +140,87 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(a);
             },
         ),
+        // ---- batch 2: lane variants and effects ----
+        "Darksteel Forge" => s(&["Artifacts you control have indestructible."], |d, _| {
+            static_on(d, Scope::LpGuYourArtifacts, false, Keywords::INDESTRUCTIBLE);
+        }),
+        "Indomitable Archangel" => s(
+            &["Metalcraft \u{2014} Artifacts you control have shroud as long as you control three or more artifacts."],
+            |d, _| {
+                static_on(d, Scope::LpGuYourArtifacts, false, Keywords::SHROUD);
+                d.statics.last_mut().expect("just added").condition = Some(METALCRAFT);
+            },
+        ),
+        "Urza, Chief Artificer" => s(
+            &[
+                "Affinity for artifact creatures",
+                "Artifact creatures you control have menace.",
+                "At the beginning of your end step, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"",
+            ],
+            |d, t| {
+                d.reduction = Some(Reduction::LpGuPerArtifactCreatureYouControl);
+                static_on(d, Scope::YourArtifactCreatures, false, Keywords::MENACE);
+                let token = Effect::CreateToken { who: Who::You, def: t.saga_construct, n: 1 };
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![token]);
+            },
+        ),
+        "Glimmervoid" => s(
+            &[
+                "At the beginning of the end step, if you control no artifacts, sacrifice this land.",
+                "{T}: Add one mana of any color.",
+            ],
+            |d, _| {
+                // Each end step, anyone's (CR 513.1); the "if" is checked again as it resolves.
+                let none = Condition::LpGuControlNoArtifacts;
+                conditional(d, When::EndStep { your_turn_only: false }, none, vec![], vec![Effect::SacrificeSource]);
+                d.mana = Some(ManaSource::of(&Color::ALL));
+            },
+        ),
+        "Scourglass" => s(
+            &["{T}, Sacrifice this artifact: Destroy all permanents except for artifacts and lands. Activate only during your upkeep."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![lane(LpGuEffect::DestroyAllExceptArtifactsAndLands)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].lpa_only_if = Some(Condition::LpGuYourUpkeep);
+            },
+        ),
+        "Steel Overseer" => s(&["{T}: Put a +1/+1 counter on each artifact creature you control."], |d, _| {
+            activated(d, "", true, vec![], vec![lane(LpGuEffect::CountersOnEachYourArtifactCreature)]);
+        }),
+        "Memnarch" => s(
+            &[
+                "{1}{U}{U}: Target permanent becomes an artifact in addition to its other types.",
+                "{3}{U}: Gain control of target artifact.",
+            ],
+            |d, _| {
+                let permanent = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+                activated(d, "{1}{U}{U}", false, vec![permanent], vec![lane(LpGuEffect::SlotBecomesArtifact(0))]);
+                // For as long as it stays (Blatant Thievery's control change, no subtypes).
+                activated(d, "{3}{U}", false, vec![ARTIFACT], vec![Effect::GainControlBecomesSubtypes(0, &[])]);
+            },
+        ),
+        "March of Progress" => s(
+            &[
+                "Choose target artifact creature you control. For each creature chosen this way, create a token that's a copy of it.",
+                "Overload {6}{U}",
+            ],
+            |d, _| {
+                let yours = Filter { artifact_cards: true, ..YOUR_CREATURE };
+                let copy = Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false };
+                spell(d, vec![yours], vec![copy]);
+                // Overload (CR 702.96) as a kicker of the difference, as Cyclonic Rift's: "each".
+                d.kicker = ManaCost::parse("{4}");
+                d.kicked_spell = Some(Ability::new(vec![], vec![lane(LpGuEffect::TokenCopyOfEachYourArtifactCreature)]));
+            },
+        ),
+        "Arcum Dagsson" => s(
+            &["{T}: Target artifact creature's controller sacrifices it. That player may search their library for a noncreature artifact card, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                let target = Filter { artifact_cards: true, ..CREATURE };
+                let e = lane(LpGuEffect::ControllerSacrificesSlotMaySearchNoncreatureArtifact(0));
+                activated(d, "", true, vec![target], vec![e]);
+            },
+        ),
         _ => None,
     }
 }
@@ -163,4 +244,13 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Digsite Engineer",
     "Vedalken Humiliator",
     "Unbreakable Formation",
+    "Darksteel Forge",
+    "Indomitable Archangel",
+    "Urza, Chief Artificer",
+    "Glimmervoid",
+    "Scourglass",
+    "Steel Overseer",
+    "Memnarch",
+    "March of Progress",
+    "Arcum Dagsson",
 ];

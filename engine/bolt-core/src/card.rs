@@ -232,6 +232,9 @@ pub enum Reduction {
     /// Lane F: "This spell costs {X} less to cast, where X is the total mana value of historic
     /// permanents you control." (Excalibur, Sword of Eden; artifacts, legendaries and Sagas)
     LpFHistoricManaValue,
+    /// Lane GU: affinity for artifact creatures (CR 702.41a): {1} less for each artifact creature
+    /// you control (Urza, Chief Artificer).
+    LpGuPerArtifactCreatureYouControl,
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).

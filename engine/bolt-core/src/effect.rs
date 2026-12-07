@@ -4009,6 +4009,8 @@ pub enum SearchFor {
     ArtifactCreature,
     /// Lane A: a snow permanent card, a legendary card, or a Saga card (Search for Glory).
     LpASnowLegendaryOrSaga,
+    /// Lane GU: a noncreature artifact card (Arcum Dagsson).
+    LpGuNoncreatureArtifact,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4133,6 +4135,8 @@ pub enum Scope {
     LpUOtherYourCreaturesOfChosenType,
     /// Lane V: each creature, anyone's (Coat of Arms).
     LpVEachCreature,
+    /// Lane GU: artifacts you control, of any type (Darksteel Forge, Indomitable Archangel).
+    LpGuYourArtifacts,
 }
 
 /// What a scaled static ability counts.
@@ -4616,6 +4620,10 @@ pub enum Condition {
     LpAActiveOpponentControlsMoreLands,
     /// Lane A: you control at least this many lands with the same name (Endless Atlas: three).
     LpALandsWithSameNameAtLeast(u8),
+    /// Lane GU: you control no artifacts (Glimmervoid).
+    LpGuControlNoArtifacts,
+    /// Lane GU: it's your upkeep (Scourglass: "Activate only during your upkeep.").
+    LpGuYourUpkeep,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6499,4 +6507,18 @@ pub enum LpGuEffect {
     /// "Creatures your opponents control lose all abilities and have base power and toughness 1/1
     /// until end of turn." (Vedalken Humiliator), untargeted: every opponent.
     OpponentsCreaturesLoseAbilitiesBaseEot(i32, i32),
+    /// "Put a +1/+1 counter on each artifact creature you control." (Steel Overseer)
+    CountersOnEachYourArtifactCreature,
+    /// "Destroy all permanents except for artifacts and lands." (Scourglass)
+    DestroyAllExceptArtifactsAndLands,
+    /// "Target permanent becomes an artifact in addition to its other types." for as long as it
+    /// stays (CR 611.2c, layer 4: a `TypeChange` lasting `u32::MAX`; Memnarch).
+    SlotBecomesArtifact(u8),
+    /// "Create a token that's a copy of it" for each artifact creature you control (March of
+    /// Progress overloaded: "each artifact creature you control").
+    TokenCopyOfEachYourArtifactCreature,
+    /// "Target artifact creature's controller sacrifices it. That player may search their library
+    /// for a noncreature artifact card, put it onto the battlefield, then shuffle." (Arcum
+    /// Dagsson): the creature in the slot; the search is `Decision::Search` for that player.
+    ControllerSacrificesSlotMaySearchNoncreatureArtifact(u8),
 }
