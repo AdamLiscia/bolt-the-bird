@@ -98,7 +98,7 @@ impl Game {
                 }
             }
             LpREffect::ExileTopSevenPutCreature => {
-                let q = self.some_opponent(p); // "target opponent" untargeted here: approximation
+                let q = self.damaged_player(item); // Lord of the Void: "that player"
                 let mut exiled = Vec::new();
                 for _ in 0..7 {
                     let Some(&c) = self.players[q].library.last() else {

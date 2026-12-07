@@ -422,15 +422,6 @@ impl Game {
 }
 
 impl Game {
-    /// "An opponent" whom `p` would choose, where the choice isn't asked yet (phase 2 asks it): the
-    /// next opponent in turn order. Two players: the opponent. Each call is an approximation in a
-    /// game of more than two players; `grep some_opponent` lists them.
-    pub(crate) fn some_opponent(&self, p: PlayerId) -> PlayerId {
-        self.next_seat(p)
-    }
-}
-
-impl Game {
     /// Braids, Arisen Nightmare: opponent `q` (then each after them in turn order, until it's back
     /// to `controller`) may sacrifice a permanent sharing a type with the sacrificed one; each who
     /// doesn't loses 2 life and `controller` draws.
@@ -485,7 +476,7 @@ impl Game {
                 );
                 None
             }
-            None => Some(self.some_opponent(p)), // not resolving: nothing to run again
+            None => Some(self.the_opponent(p)), // not resolving: only ever two players here
         }
     }
 
@@ -501,6 +492,17 @@ impl Game {
                 }
             }
             PlayerPurpose::Opponent | PlayerPurpose::Player => {
+                if let Some((k, then)) = self.after_choice.take() {
+                    self.do_after_choice(q, k);
+                    if self.decision.is_none() && !self.is_over() {
+                        if self.resolving.is_some() {
+                            self.continue_resolving();
+                        } else {
+                            self.give_priority(then);
+                        }
+                    }
+                    return;
+                }
                 self.chosen_player = Some(q);
                 self.continue_resolving();
             }
@@ -641,5 +643,112 @@ impl Game {
         }
         let n = self.next_seat(q);
         (n != self.chain_start && n != q).then_some(n)
+    }
+}
+
+/// Multiplayer: what is done for the opponent a player chooses outside an effect that can simply
+/// run again (`Game::effect_opponent`): in a decision's answer, or while casting.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AfterChoice {
+    /// The chosen opponent is asked this (an opponent chooses a pile, shuffles one back, ...).
+    Ask(Box<Decision>),
+    /// "An opponent gains N life" (Invigorate's alternative cost).
+    GainLife(i32),
+    /// "An opponent creates a [def] token".
+    Token(usize),
+    /// "An opponent gains control of [this]" (Wishclaw Talisman): the object.
+    GiveControl(ObjId),
+    /// "An opponent chooses `picks` of the found cards" (Burning-Rune Demon, Doomsday Excruciator
+    /// style splits): the searcher, the cards, and whether the picked ones go to the hand.
+    SplitFound {
+        owner: PlayerId,
+        cards: Vec<ObjId>,
+        picks: u8,
+        to_hand: bool,
+    },
+}
+
+impl Game {
+    /// "An opponent [of your choice] ...", outside an effect that can run again: `chooser` picks
+    /// the opponent when more than one is in the game (`Decision::ChooseOpponent`), then `k` is
+    /// done for them. One opponent: done at once (two players: exactly as before).
+    pub(crate) fn opponent_then(&mut self, chooser: PlayerId, k: AfterChoice) {
+        let opps = self.opponents(chooser);
+        if opps.len() <= 1 {
+            if let Some(q) = self.opponents(chooser).next() {
+                self.do_after_choice(q, k);
+            }
+            return;
+        }
+        let then = self.active;
+        self.after_choice = Some((k, then));
+        let purpose = PlayerPurpose::Opponent;
+        self.ask(chooser, Decision::ChooseOpponent { purpose });
+    }
+
+    /// As `opponent_then`, while casting (no decision can be asked yet): asked before the next
+    /// priority. One opponent: done at once.
+    pub(crate) fn opponent_then_later(&mut self, chooser: PlayerId, k: AfterChoice) {
+        let opps = self.opponents(chooser);
+        if opps.len() <= 1 {
+            if let Some(q) = self.opponents(chooser).next() {
+                self.do_after_choice(q, k);
+            }
+            return;
+        }
+        self.choices_due.push((chooser, k));
+    }
+
+    fn do_after_choice(&mut self, q: PlayerId, k: AfterChoice) {
+        match k {
+            AfterChoice::Ask(d) => self.ask(q, *d),
+            AfterChoice::GainLife(n) => self.gain_life(q, n),
+            AfterChoice::Token(def) => self.create_token(q, def),
+            AfterChoice::GiveControl(src) => {
+                let turn = self.turn;
+                let o = self.obj_mut(src);
+                o.controller = q;
+                o.since_turn = turn; // CR 302.6
+            }
+            AfterChoice::SplitFound {
+                owner,
+                cards,
+                picks,
+                to_hand,
+            } => self.split_found_next(q, owner, cards, Vec::new(), picks, to_hand),
+        }
+    }
+}
+
+impl Game {
+    /// Tempt with Bunnies, more than two players: every opponent answered. The rest of the spell
+    /// ("each opponent may draw ... For each opponent who does, you draw ...") runs once for each
+    /// opponent who accepted: their parts for them alone (`Who::Seat`), yours once per acceptor.
+    pub(crate) fn tempt_expand(&mut self) {
+        let who = std::mem::take(&mut self.tempt_who);
+        let Some(r) = self.resolving.as_mut() else {
+            return;
+        };
+        let rest: Vec<Effect> = r.remaining.drain(..).collect();
+        let mut out: Vec<Effect> = Vec::new();
+        for e in rest {
+            let each = Who::EachOpponent;
+            let per = |q: PlayerId| -> Option<Effect> {
+                let w = Who::Seat(q as u8);
+                match e {
+                    Effect::Draw { who, n } if who == each => Some(Effect::Draw { who: w, n }),
+                    Effect::CreateToken { who, def, n } if who == each => {
+                        Some(Effect::CreateToken { who: w, def, n })
+                    }
+                    _ => None,
+                }
+            };
+            if per(0).is_some() {
+                out.extend(who.iter().filter_map(|&q| per(q)));
+            } else {
+                out.extend(std::iter::repeat_n(e, who.len()));
+            }
+        }
+        r.remaining.extend(out);
     }
 }

@@ -1494,12 +1494,7 @@ impl Game {
     /// Wishclaw Talisman: "An opponent gains control of this artifact." (for good, CR 613.1b).
     pub(super) fn give_source_to_opponent(&mut self, src: ObjId, p: PlayerId) {
         if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller == p {
-            // "An opponent": the next in turn order (approximation beyond two players).
-            let q = self.some_opponent(p);
-            let turn = self.turn;
-            let o = self.obj_mut(src);
-            o.controller = q;
-            o.since_turn = turn; // CR 302.6
+            self.opponent_then(p, AfterChoice::GiveControl(src)); // "an opponent" p chooses
         }
     }
 

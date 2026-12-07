@@ -175,9 +175,8 @@ impl Game {
                 }
             }
             LpAEffect::ReclaimerChoose => {
-                // "an opponent's graveyard": the next in turn order (approximation, phase 2).
-                let q = self.some_opponent(p);
-                if self.lpa_creature_cards(q).is_empty() {
+                // "a creature card in an opponent's graveyard": any opponent's.
+                if self.opponents(p).all(|q| self.lpa_creature_cards(q).is_empty()) {
                     self.lpa_reclaimer_yours(p, None);
                 } else {
                     self.ask(p, Decision::LpAReclaimerTheirs { controller: p });
@@ -229,8 +228,8 @@ impl Game {
                 vec![Action::Yes, Action::No]
             }
             Decision::LpAReclaimerTheirs { controller } => self
-                .lpa_creature_cards(self.some_opponent(*controller))
-                .into_iter()
+                .opponents(*controller)
+                .flat_map(|q| self.lpa_creature_cards(q))
                 .map(Action::Pick)
                 .collect(),
             Decision::LpAReclaimerYours { controller, .. } => self
@@ -296,11 +295,14 @@ impl Game {
     /// Dawnbreak Reclaimer, after `controller`'s choice (`theirs`): the opponent chooses a creature
     /// card in `controller`'s graveyard, if there is one; then `controller` may return the cards.
     fn lpa_reclaimer_yours(&mut self, controller: PlayerId, theirs: Option<ObjId>) {
-        if !self.lpa_creature_cards(controller).is_empty() {
-            self.ask(
-                self.some_opponent(controller),
-                Decision::LpAReclaimerYours { controller, theirs },
-            );
+        // "that player": the owner of the card chosen (two players: the opponent, either way).
+        let that = match theirs {
+            Some(c) => Some(self.obj(c).owner),
+            None if self.n_players() == 2 => Some(self.the_opponent(controller)),
+            None => None, // no card chosen: no player to choose
+        };
+        if let (Some(q), false) = (that, self.lpa_creature_cards(controller).is_empty()) {
+            self.ask(q, Decision::LpAReclaimerYours { controller, theirs });
         } else if let Some(c) = theirs {
             self.ask(controller, Decision::LpAReclaimerReturn { cards: vec![c] });
         }

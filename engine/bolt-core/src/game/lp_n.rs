@@ -139,7 +139,9 @@ impl Game {
                 let q = if so.chosen_mode == Some(1) {
                     so.controller
                 } else {
-                    self.some_opponent(so.controller) // the chosen opponent: approximation
+                    // MULTIPLAYER APPROXIMATION (Sewer Nemesis): "choose a player" is you or the
+                    // next opponent in turn order, not any opponent.
+                    self.next_seat(so.controller)
                 };
                 self.players[q].graveyard.len()
             }

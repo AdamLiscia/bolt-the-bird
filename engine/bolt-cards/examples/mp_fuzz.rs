@@ -173,6 +173,16 @@ fn main() {
                 .map(|l| format!("{}:{}", l.file(), l.line()))
                 .unwrap_or_default();
             lp.lock().unwrap().push(loc);
+            if std::env::var_os("MP_FUZZ_BT").is_some() {
+                // The engine frames of the panic (a debug-assertion or overflow site in a closure).
+                let bt = std::backtrace::Backtrace::force_capture().to_string();
+                let frames: Vec<&str> = bt
+                    .lines()
+                    .filter(|l| l.contains("bolt-core/src"))
+                    .take(6)
+                    .collect();
+                eprintln!("{}", frames.join("\n"));
+            }
         }));
     }
     let next = Arc::new(AtomicUsize::new(start));

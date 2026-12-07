@@ -40,6 +40,9 @@ pub struct LpOState {
     /// Gideon's Sacrifice: (player, permanent, its zcc, turn), as lane E's Saving Grace, but the
     /// permanent may be a planeswalker.
     pub redirect: Vec<(PlayerId, ObjId, u32, u32)>,
+    /// Prisoner's Dilemma, more than two players: each opponent's secret choice so far
+    /// (player, chose silence).
+    pub dilemma: Vec<(PlayerId, bool)>,
     /// Take the Bait: (player, turn): combat damage to them and their planeswalkers is prevented.
     pub prevent_combat: Vec<(PlayerId, u32)>,
     /// Comeuppance: (player, the Comeuppance card, turn).
@@ -175,11 +178,10 @@ impl Game {
                 }
             }
             LpOEffect::PrisonersDilemma => {
-                // Each opponent chooses (phase 2); the first in turn order for now.
-                self.ask(
-                    self.some_opponent(p),
-                    Decision::LpOSilenceOrSnitch { caster: p, card: src },
-                );
+                // Each opponent secretly chooses, in turn order (the choices aren't shown).
+                self.lpo.dilemma.clear();
+                let first = self.chain_begin(p).unwrap_or(p);
+                self.ask(first, Decision::LpOSilenceOrSnitch { caster: p, card: src });
             }
             LpOEffect::PreventCombatDamageUntapGoadAttackers => {
                 let turn = self.turn;
@@ -438,10 +440,34 @@ impl Game {
                 self.lpo.redirect.push((p, c, zcc, turn));
             }
             (Decision::LpOSilenceOrSnitch { caster, card }, a) => {
-                // Two players: silence is 4 damage, snitch 8.
-                let n = if a == Action::Yes { 4 } else { 8 };
-                let _ = caster;
-                self.deal_damage(card, Target::Player(p), n); // the opponent who chose
+                if self.n_players() == 2 {
+                    // Two players: silence is 4 damage, snitch 8.
+                    let n = if a == Action::Yes { 4 } else { 8 };
+                    self.deal_damage(card, Target::Player(p), n);
+                    return;
+                }
+                self.lpo.dilemma.push((p, a == Action::Yes));
+                if let Some(n) = self.chain_after(p) {
+                    self.ask(n, Decision::LpOSilenceOrSnitch { caster, card });
+                    return;
+                }
+                // All silence: 4 to each; all snitch: 8 to each; else 12 to each who chose silence.
+                let all = std::mem::take(&mut self.lpo.dilemma);
+                let silent = all.iter().filter(|e| e.1).count();
+                for (q, s) in all.iter().copied() {
+                    let n = if silent == all.len() {
+                        4
+                    } else if silent == 0 {
+                        8
+                    } else if s {
+                        12
+                    } else {
+                        0
+                    };
+                    if n > 0 && !self.has_left(q) {
+                        self.deal_damage(card, Target::Player(q), n);
+                    }
+                }
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }

@@ -588,8 +588,14 @@ impl Game {
         if found.is_empty() || (exactly && found.len() < max as usize) {
             return; // Burning-Rune Demon: exactly two, or nothing
         }
-        // "An opponent" splits them: the next in turn order (approximation beyond two players).
-        self.split_found_next(self.some_opponent(p), p, found, Vec::new(), picks, to_hand);
+        // "An opponent" chooses: the one `p` picks.
+        let k = AfterChoice::SplitFound {
+            owner: p,
+            cards: found,
+            picks,
+            to_hand,
+        };
+        self.opponent_then(p, k);
     }
 
     pub(super) fn search_different_names_decide(&mut self, p: PlayerId, d: Decision, a: Action) {

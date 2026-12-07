@@ -3903,6 +3903,10 @@ pub enum Effect {
     LaneLpHz(LpHzEffect),
     /// Lane GU's effects (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
     LaneLpGu(LpGuEffect),
+    /// Multiplayer, core only (never scripted): after every opponent answered a tempting offer
+    /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
+    /// (game/seats.rs).
+    TemptExpand,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

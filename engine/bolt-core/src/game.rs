@@ -117,7 +117,7 @@ pub mod lp_gu;
 pub mod seats;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
-pub use seats::{PlayerPurpose, SeatList};
+pub use seats::{AfterChoice, PlayerPurpose, SeatList};
 
 pub type PlayerId = usize;
 
@@ -2295,6 +2295,9 @@ pub enum Decision {
     ChooseOpponent { purpose: PlayerPurpose },
     /// Multiplayer: choose a player still in the game, yourself included, for `purpose`.
     ChoosePlayer { purpose: PlayerPurpose },
+    /// Multiplayer tempting offer (CR 701.?): `Yes` accepts (Tempt with Bunnies), each opponent
+    /// in turn.
+    AcceptTemptingOffer,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -2376,6 +2379,11 @@ pub struct Game {
     /// Multiplayer: the answer to the `ChooseOpponent`/`ChoosePlayer` an effect asked, kept while the
     /// effect runs again to use it (game/seats.rs).
     pub chosen_player: Option<PlayerId>,
+    /// Multiplayer: what happens to the opponent the player now choosing picks
+    /// (`Game::opponent_then`, game/seats.rs), and who gets priority after when nothing resolves.
+    pub after_choice: Option<(AfterChoice, PlayerId)>,
+    /// Multiplayer: opponent choices made while casting (Invigorate), asked before priority.
+    pub choices_due: Vec<(PlayerId, AfterChoice)>,
     /// Multiplayer: the opponent an "each opponent" effect was last run for, while it runs again
     /// for the next one (`effect_each_opponent`, game/seats.rs).
     pub opponent_cursor: Option<PlayerId>,
@@ -2567,6 +2575,8 @@ pub struct Game {
     pub attacked_creatures_this_turn: Vec<ObjId>,
     /// An opponent accepted a tempting offer that is resolving.
     pub tempt_accepted: bool,
+    /// Multiplayer tempting offers: the opponents who accepted, in turn order.
+    pub tempt_who: Vec<PlayerId>,
     /// Free casts not taken go to the bottom of the library in a random order (cascade).
     pub free_casts_to_bottom: bool,
     /// Additional combat phases to come right after the current one (CR 500.8).
@@ -3302,6 +3312,8 @@ impl Game {
             placements: [0; MAX_SEATS],
             attack_target: 0,
             chosen_player: None,
+            after_choice: None,
+            choices_due: Vec::new(),
             opponent_cursor: None,
             chain_start: 0,
             left_game: Vec::new(),
@@ -3398,6 +3410,7 @@ impl Game {
             damage_to_player_prevented_turn: [None; MAX_SEATS],
             attacked_creatures_this_turn: Vec::new(),
             tempt_accepted: false,
+            tempt_who: Vec::new(),
             free_casts_to_bottom: false,
             combats_after_this_phase: 0,
             combats_this_turn: 0,
@@ -6805,12 +6818,12 @@ impl Game {
         }
         self.shuffle_library(p);
         if !picked.is_empty() {
-            self.ask(
-                self.some_opponent(p),
-                Decision::OpponentShufflesOne {
+            self.opponent_then(
+                p,
+                AfterChoice::Ask(Box::new(Decision::OpponentShufflesOne {
                     cards: picked,
                     caster: p,
-                },
+                })),
             );
         }
     }
@@ -17690,8 +17703,8 @@ impl Game {
                 self.pay_life(p, alt.life);
             }
             if alt.opponent_gains > 0 {
-                // Invigorate: "an opponent gains 3 life" (that opponent: approximation, phase 2).
-                self.gain_life(self.some_opponent(p), alt.opponent_gains);
+                // Invigorate: "an opponent gains 3 life", the opponent its caster chooses.
+                self.opponent_then_later(p, AfterChoice::GainLife(alt.opponent_gains));
             }
             for v in sac.into_iter().take(alt.sacrifice as usize) {
                 self.move_to(v, Zone::Graveyard);
@@ -20857,7 +20870,7 @@ impl Game {
             }
             Decision::EndureOther { .. } => vec![Action::Yes, Action::No],
             Decision::ReturnOwnCreature => self.creatures(p).map(Action::Pick).collect(),
-            Decision::TemptOffer => vec![Action::Yes, Action::No],
+            Decision::TemptOffer | Decision::AcceptTemptingOffer => vec![Action::Yes, Action::No],
             Decision::Unleash { .. } => vec![Action::Yes, Action::No],
             Decision::PutCreatureAttacking => {
                 let mut v: Vec<Action> = self.players[p]
@@ -22161,7 +22174,7 @@ impl Game {
                 }
             }
             (Decision::MayTapElseOpponentToken { def, .. }, _) => {
-                self.create_token(self.some_opponent(p), def)
+                self.opponent_then(p, AfterChoice::Token(def))
             }
             (Decision::ChooseExiledToPlay { .. }, Action::Pick(c)) => {
                 // Until the end of your next turn (CR 611.2c).
@@ -22252,7 +22265,8 @@ impl Game {
                     b.push(c)
                 }
                 if rest.is_empty() {
-                    self.ask(self.some_opponent(owner), Decision::ChoosePile { a, b, owner });
+                    let d = Decision::ChoosePile { a, b, owner };
+                    self.opponent_then(owner, AfterChoice::Ask(Box::new(d)));
                 } else {
                     self.ask(p, Decision::SplitPiles { rest, a, b, owner });
                 }
@@ -22541,8 +22555,16 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
+            (Decision::AcceptTemptingOffer, a) => {
+                if a == Action::Yes {
+                    self.tempt_who.push(p);
+                }
+            }
             (Decision::TemptOffer, Action::Yes) => {
                 self.tempt_accepted = true;
+                if self.n_players() > 2 {
+                    self.tempt_who.push(p);
+                }
                 let land = Decision::Search {
                     what: SearchFor::Land,
                     to: SearchTo::Battlefield { tapped: false },
@@ -23603,7 +23625,13 @@ impl Game {
                     b.push(c);
                 }
                 if rest.is_empty() {
-                    self.ask(self.some_opponent(p), Decision::SacrificePile { a, b, owner: p });
+                    // Make an Example: the spell's controller chooses the pile (two players: the
+                    // separating player's opponent).
+                    let caster = match &self.resolving {
+                        Some(r) if self.n_players() > 2 => r.item.controller,
+                        _ => self.the_opponent(p),
+                    };
+                    self.ask(caster, Decision::SacrificePile { a, b, owner: p });
                 } else {
                     self.ask(p, Decision::CreaturePiles { rest, a, b });
                 }
@@ -27505,23 +27533,24 @@ impl Game {
                 } else {
                     1
                 };
-                // Wand of Wonder: each opponent (the first in turn order: approximation, phase 2).
-                let q = self.some_opponent(p);
+                // Wand of Wonder: each opponent exiles until an instant or sorcery.
                 let mut hits = Vec::new();
-                let mut rest = Vec::new();
-                while let Some(&c) = self.players[q].library.last() {
-                    self.move_to(c, Zone::Exile);
-                    let t = self.def_of(c).types;
-                    if t.instant || t.sorcery {
-                        hits.push(c);
-                        break;
+                for q in self.opponents(p) {
+                    let mut rest = Vec::new();
+                    while let Some(&c) = self.players[q].library.last() {
+                        self.move_to(c, Zone::Exile);
+                        let t = self.def_of(c).types;
+                        if t.instant || t.sorcery {
+                            hits.push(c);
+                            break;
+                        }
+                        rest.push(c);
                     }
-                    rest.push(c);
+                    for c in rest {
+                        self.move_to(c, Zone::Library);
+                    }
+                    self.shuffle_library(q);
                 }
-                for c in rest {
-                    self.move_to(c, Zone::Library);
-                }
-                self.shuffle_library(q);
                 for c in hits.into_iter().take(x) {
                     self.obj_mut(c).cast_free = true;
                     self.free_casts.push(c);
@@ -28541,8 +28570,21 @@ impl Game {
                 }
             }
             Effect::OpponentMay => {
-                // A tempting offer asks each opponent (phase 2); the first in turn order for now.
-                self.ask(self.some_opponent(item.controller), Decision::May);
+                if self.n_players() == 2 {
+                    self.ask(self.the_opponent(item.controller), Decision::May);
+                    return;
+                }
+                // Tempting offer: each opponent in turn may accept; then the rest runs for each.
+                if self.opponent_cursor.is_none() {
+                    self.tempt_who.clear();
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.push_front(Effect::TemptExpand);
+                    }
+                }
+                let Some(q) = self.effect_each_opponent(item.controller, e) else {
+                    return;
+                };
+                self.ask(q, Decision::AcceptTemptingOffer);
             }
             Effect::Explore(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -31904,19 +31946,36 @@ impl Game {
             }
             Effect::TemptOpponentsLand => {
                 self.tempt_accepted = false;
-                // A tempting offer asks each opponent (phase 2); the first in turn order for now.
-                self.ask(self.some_opponent(item.controller), Decision::TemptOffer);
+                if self.n_players() == 2 {
+                    self.ask(self.the_opponent(item.controller), Decision::TemptOffer);
+                    return;
+                }
+                // Each opponent in turn may search (CR 701.? tempting offer).
+                if self.opponent_cursor.is_none() {
+                    self.tempt_who.clear();
+                }
+                let Some(q) = self.effect_each_opponent(item.controller, e) else {
+                    return;
+                };
+                self.ask(q, Decision::TemptOffer);
             }
             Effect::SearchLandIfTempted => {
-                if std::mem::take(&mut self.tempt_accepted) {
+                // More than two players: once for each opponent who searched.
+                let n = if self.n_players() > 2 {
+                    std::mem::take(&mut self.tempt_who).len().min(u8::MAX as usize) as u8
+                } else {
+                    u8::from(self.tempt_accepted)
+                };
+                if std::mem::take(&mut self.tempt_accepted) && n > 0 {
                     let land = Decision::Search {
                         what: SearchFor::Land,
                         to: SearchTo::Battlefield { tapped: false },
-                        left: 1,
+                        left: n,
                     };
                     self.ask(item.controller, land);
                 }
             }
+            Effect::TemptExpand => self.tempt_expand(),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -33000,8 +33059,10 @@ impl Game {
                 }
             }
             Effect::OpponentSeparatesCreaturesYouChoosePile => {
-                // "target opponent" (Make an Example is each opponent): approximation, phase 2.
-                let q = self.some_opponent(item.controller);
+                // Make an Example: each opponent separates, in turn order.
+                let Some(q) = self.effect_each_opponent(item.controller, e) else {
+                    return;
+                };
                 let rest: Vec<ObjId> = self.creatures(q).collect();
                 if !rest.is_empty() {
                     self.ask(
@@ -34073,8 +34134,8 @@ impl Game {
                 }
             }
             Effect::OpponentExilesPermanents(n) => {
-                // Each opponent (phase 2 asks them in turn); the first in turn order for now.
-                self.exile_own_permanents(self.some_opponent(item.controller), n);
+                // Bane of Bala Ged: the defending player.
+                self.exile_own_permanents(self.defending_player(src), n);
             }
             Effect::ReanimateWithSubtype { slot, subtype } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -36417,6 +36478,17 @@ impl Game {
     fn give_priority(&mut self, p: PlayerId) {
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
+        // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
+        if !self.choices_due.is_empty() && !self.is_over() {
+            let (chooser, k) = self.choices_due.remove(0);
+            self.after_choice = Some((k, p));
+            let purpose = PlayerPurpose::Opponent;
+            self.ask(chooser, Decision::ChooseOpponent { purpose });
+            if self.decision.is_some() {
+                return;
+            }
+            self.after_choice = None;
+        }
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }
@@ -38179,8 +38251,9 @@ impl Game {
                 let controller = self.obj(x).controller;
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
-                    // The other chosen player: approximation (next seat) beyond two players.
-                    targets: vec![Chosen::Player(self.some_opponent(p))],
+                    // The other chosen player. MULTIPLAYER APPROXIMATION (Sower of Discord): the two
+                    // players aren't chosen as it enters; the next seat after the damaged one.
+                    targets: vec![Chosen::Player(self.next_seat(p))],
                     amount,
                     ..Game::casting(x, controller)
                 });
@@ -38274,7 +38347,13 @@ impl Game {
                     }
                     self.fill_triggering(before, source);
                     if controller != p {
+                        let b = self.triggered.len();
                         self.fire_source(source, When::DealsDamageToOpponent);
+                        if self.n_players() > 2 {
+                            for t in &mut self.triggered[b..] {
+                                t.about = Some(p); // "that player"
+                            }
+                        }
                         // Tandem Lookout: "each of those creatures has 'Whenever this creature deals
                         // damage to an opponent, draw a card.'"
                         if let Some(x) = self.paired_partner(source) {

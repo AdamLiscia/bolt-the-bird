@@ -923,3 +923,9 @@ def test_multiplayer_choose_opponent_names_the_seat():
     assert label(dec, "ChoosePlayer", 1) == "Thriving Heath: choose player 2"
     assert label({"kind": "ChooseOpponent", "purpose": "Opponent"}, "ChoosePlayer", 0) == "Choose player 1"
     assert sv._label("ChoosePlayer", [], (3,), 0, (3, -1, -1)) == "Choose player 4"
+
+
+def test_multiplayer_tempting_offer_reads_as_accept_or_decline():
+    dec = {"kind": "AcceptTemptingOffer", "source": [7, 1]}
+    assert label(dec, "Yes", 0) == "Accept the tempting offer (Thriving Heath)"
+    assert label(dec, "No", 0) == "Decline the tempting offer (Thriving Heath)"

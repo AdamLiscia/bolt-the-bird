@@ -270,7 +270,10 @@ fn attack(g: &Game, p: PlayerId, legal: &[Action]) -> Action {
         })
         .collect();
     let declared: Vec<ObjId> = g.combat.as_ref().map(|c| c.attackers.clone()).unwrap_or_default();
-    let power: i32 = ready.iter().chain(&declared).map(|&c| g.power(c).max(0)).sum();
+    let power: i32 = ready
+        .iter()
+        .chain(&declared)
+        .fold(0i32, |s, &c| s.saturating_add(g.power(c).max(0)));
     let blockers: Vec<ObjId> = g.creatures(opp).filter(|&b| !g.obj(b).tapped).collect();
     let lethal = blockers.is_empty() && power >= g.players[opp].life;
     for c in ready {
@@ -304,8 +307,7 @@ fn block(g: &Game, p: PlayerId, legal: &[Action]) -> Action {
         .attackers
         .iter()
         .filter(|&&a| !combat.is_blocked(a))
-        .map(|&a| g.power(a).max(0))
-        .sum();
+        .fold(0i32, |s, &a| s.saturating_add(g.power(a).max(0)));
     let in_danger = unblocked >= g.players[p].life;
     let kills = |x: ObjId, y: ObjId| g.power(x) >= g.toughness(y) || g.keywords(x).has(Keywords::DEATHTOUCH);
     // A declaration that isn't legal yet (a requirement or menace): keep adding blockers, and
