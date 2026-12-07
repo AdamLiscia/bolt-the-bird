@@ -32,6 +32,8 @@ pub struct LpGuState {
     /// for every spell cast, since "has cast ... this turn" counts spells cast before a Canonist
     /// arrived too.
     pub nonartifact_cast_turn: [u32; 2],
+    /// Losheel's "triggers only once each turn": (source, its zcc, the turn it triggered).
+    pub once_triggered: Vec<(ObjId, u32, u32)>,
 }
 
 impl Game {
@@ -377,6 +379,56 @@ impl Game {
                 .battlefield
                 .iter()
                 .any(|&x| self.def_of(x).lp_gu.nonartifact_spell_limit && !self.lost_abilities(x))
+    }
+
+    /// The enter path's hook for an artifact that entered (`id`): if it's a creature, its
+    /// controller's "whenever one or more artifact creatures you control enter" triggers, once per
+    /// batch (`batch_trigger`) and only once each turn per source (CR 603.2h: a new object, a new
+    /// ability).
+    pub(super) fn lpgu_artifact_creature_entered(&mut self, id: ObjId) {
+        if !self.types_of(id).creature {
+            return;
+        }
+        let c = self.obj(id).controller;
+        let turn = self.turn;
+        for src in self.permanents(c).collect::<Vec<_>>() {
+            if self.lost_abilities(src) {
+                continue;
+            }
+            let Some(n) = self
+                .def_of(src)
+                .triggers
+                .iter()
+                .position(|t| t.when == When::LpGuArtifactCreaturesYouControlEnterOnceEachTurn)
+            else {
+                continue;
+            };
+            let zcc = self.obj(src).zcc;
+            self.lpgu.once_triggered.retain(|e| e.2 == turn);
+            if self.lpgu.once_triggered.iter().any(|e| e.0 == src && e.1 == zcc) {
+                continue;
+            }
+            self.lpgu.once_triggered.push((src, zcc, turn));
+            self.batch_trigger(src, n, c);
+        }
+    }
+
+    /// Losheel (CR 615.1): combat damage to `id`, an attacking artifact creature whose controller
+    /// controls a permanent preventing it, is prevented.
+    pub(super) fn lpgu_prevents_combat_damage_to(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        if o.zone != Zone::Battlefield || !self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id)) {
+            return false;
+        }
+        let t = self.types_of(id);
+        t.artifact
+            && t.creature
+            && self.permanents(o.controller).any(|x| {
+                self.def_of(x)
+                    .lp_gu
+                    .prevent_combat_damage_to_attacking_artifact_creatures
+                    && !self.lost_abilities(x)
+            })
     }
 
     /// Affinity for artifact creatures: the artifact creatures `p` controls.

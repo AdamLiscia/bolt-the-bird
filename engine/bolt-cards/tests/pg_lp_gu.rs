@@ -1191,3 +1191,94 @@ fn without_canonist_nonartifact_spells_are_unlimited() {
     play(&mut g, a, &[]);
     assert!(castable(&g, b));
 }
+
+// ---- engine-wide: Losheel, Clockwork Scholar ----
+
+#[test]
+fn losheel_prevents_combat_damage_to_your_attacking_artifact_creatures() {
+    let mut g = table();
+    put(&mut g, 0, "Losheel, Clockwork Scholar");
+    let solemn = put(&mut g, 0, "Solemn Simulacrum"); // 2/2 artifact creature
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let blocker = put(&mut g, 1, "Serra Angel"); // 4/4
+    let blocker2 = put(&mut g, 1, "Serra Angel");
+    attack_with(&mut g, &[solemn, bears]);
+    advance(&mut g, |g| g.pending == Pending::DeclareBlockers(1));
+    act(
+        &mut g,
+        Action::Block {
+            blocker,
+            attacker: solemn,
+        },
+    );
+    act(
+        &mut g,
+        Action::Block {
+            blocker: blocker2,
+            attacker: bears,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(
+        g.objects[solemn.0 as usize].zone,
+        Zone::Battlefield,
+        "damage prevented"
+    );
+    assert_eq!(
+        g.objects[bears.0 as usize].zone,
+        Zone::Graveyard,
+        "not an artifact"
+    );
+}
+
+#[test]
+fn losheel_doesnt_protect_blocking_artifact_creatures() {
+    let mut g = table();
+    put(&mut g, 0, "Losheel, Clockwork Scholar");
+    let solemn = put(&mut g, 0, "Solemn Simulacrum");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.pending == Pending::DeclareBlockers(0));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: solemn,
+            attacker: bears,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(
+        g.objects[solemn.0 as usize].zone,
+        Zone::Graveyard,
+        "blocking, not attacking"
+    );
+}
+
+#[test]
+fn losheel_draws_once_each_turn_when_artifact_creatures_enter() {
+    let mut g = table();
+    put(&mut g, 0, "Losheel, Clockwork Scholar");
+    let n = g.players[0].hand.len();
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    play(&mut g, bears, &[]);
+    assert_eq!(g.players[0].hand.len(), n, "not an artifact creature");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    play(&mut g, ring, &[]);
+    assert_eq!(g.players[0].hand.len(), n, "not a creature");
+    let mbs = hand(&mut g, 0, "Myr Battlesphere");
+    play(&mut g, mbs, &[]); // the Battlesphere, then four Myr: one draw
+    assert_eq!(g.players[0].hand.len(), n + 1);
+    let memnite = hand(&mut g, 0, "Memnite");
+    play(&mut g, memnite, &[]);
+    assert_eq!(g.players[0].hand.len(), n + 1, "only once each turn");
+    advance(&mut g, |g| g.turn == 5 && g.step == Step::Main1);
+    let n = g.players[0].hand.len();
+    let memnite = hand(&mut g, 0, "Memnite");
+    play(&mut g, memnite, &[]);
+    assert_eq!(g.players[0].hand.len(), n + 1, "a new turn: it triggers again");
+}

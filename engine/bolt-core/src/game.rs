@@ -8131,6 +8131,7 @@ impl Game {
                     }
                 }
             }
+            self.lpgu_artifact_creature_entered(id); // Losheel (game/lp_gu.rs)
         }
         if to == Zone::Battlefield && from != Zone::Battlefield && self.types_of(id).enchantment {
             let c = self.obj(id).controller;
@@ -37678,6 +37679,9 @@ impl Game {
             let zcc = self.obj(id).zcc;
             if self.in_combat_damage && self.combat_damage_prevented.contains(&(id, zcc)) {
                 return;
+            }
+            if self.in_combat_damage && amount > 0 && self.lpgu_prevents_combat_damage_to(id) {
+                return; // Losheel, Clockwork Scholar (game/lp_gu.rs)
             }
             if amount > 0 && self.lph_protean_prevents(id, amount) {
                 return; // Protean Hydra (game/lp_h.rs)

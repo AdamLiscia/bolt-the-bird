@@ -3524,4 +3524,8 @@ pub struct LpGuExt {
     /// spells." (Ethersworn Canonist), checked in `Game::cast_modes` through
     /// `Game::lpgu_nonartifact_locked`.
     pub nonartifact_spell_limit: bool,
+    /// "Prevent all combat damage that would be dealt to attacking artifact creatures you
+    /// control." (Losheel, Clockwork Scholar), checked in `Game::deal_damage` through
+    /// `Game::lpgu_prevents_combat_damage_to`.
+    pub prevent_combat_damage_to_attacking_artifact_creatures: bool,
 }

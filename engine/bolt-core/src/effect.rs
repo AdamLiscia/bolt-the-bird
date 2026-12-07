@@ -5555,6 +5555,10 @@ pub enum When {
     /// `Game::fire`; put on the stack by `Game::lpns_miracle_answer` when the owner reveals the
     /// card (in hand) as the first card they drew this turn.
     LpNsMiracle,
+    /// Lane GU: "Whenever one or more artifact creatures you control enter, ... This ability
+    /// triggers only once each turn." (Losheel, Clockwork Scholar), fired by
+    /// `Game::lpgu_artifact_creature_entered`.
+    LpGuArtifactCreaturesYouControlEnterOnceEachTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

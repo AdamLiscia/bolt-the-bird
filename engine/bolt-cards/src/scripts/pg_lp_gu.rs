@@ -305,6 +305,17 @@ pub fn script(name: &str) -> Option<Script> {
             &["Each player who has cast a nonartifact spell this turn can't cast additional nonartifact spells."],
             |d, _| d.lp_gu.nonartifact_spell_limit = true,
         ),
+        // ---- engine-wide (damage prevention, enter trigger) ----
+        "Losheel, Clockwork Scholar" => s(
+            &[
+                "Prevent all combat damage that would be dealt to attacking artifact creatures you control.",
+                "Whenever one or more artifact creatures you control enter, draw a card. This ability triggers only once each turn.",
+            ],
+            |d, _| {
+                d.lp_gu.prevent_combat_damage_to_attacking_artifact_creatures = true;
+                on(d, When::LpGuArtifactCreaturesYouControlEnterOnceEachTurn, vec![], vec![draw(1)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -350,4 +361,5 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Unwinding Clock",
     "Blinkmoth Urn",
     "Ethersworn Canonist",
+    "Losheel, Clockwork Scholar",
 ];
