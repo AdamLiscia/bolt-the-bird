@@ -221,6 +221,29 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![target], vec![e]);
             },
         ),
+        // ---- batch 3: the player's picks ----
+        "Metalworker" => s(
+            &["{T}: Reveal any number of artifact cards in your hand. Add {C}{C} for each card revealed this way."],
+            |d, _| {
+                activated(d, "", true, vec![], vec![lane(LpGuEffect::RevealArtifactsAddTwoColorlessEach)]);
+            },
+        ),
+        "Myr Battlesphere" => s(
+            &[
+                "When this creature enters, create four 1/1 colorless Myr artifact creature tokens.",
+                "Whenever this creature attacks, you may tap X untapped Myr you control. If you do, this creature gets +X/+0 until end of turn and deals X damage to the player or planeswalker it's attacking.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.myr, n: 4 }]);
+                on(d, When::Attacks, vec![], vec![lane(LpGuEffect::MayTapMyrPumpAndDamageDefender)]);
+            },
+        ),
+        "Muzzio, Visionary Architect" => s(
+            &["{3}{U}, {T}: Look at the top X cards of your library, where X is the greatest mana value among artifacts you control. You may put an artifact card from among them onto the battlefield. Put the rest on the bottom of your library in any order."],
+            |d, _| {
+                activated(d, "{3}{U}", true, vec![], vec![lane(LpGuEffect::LookTopGreatestArtifactMvMayPutArtifact)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -253,4 +276,7 @@ pub const PG_LP_GU_SCRIPTED: &[&str] = &[
     "Memnarch",
     "March of Progress",
     "Arcum Dagsson",
+    "Metalworker",
+    "Myr Battlesphere",
+    "Muzzio, Visionary Architect",
 ];

@@ -2261,6 +2261,13 @@ pub enum Decision {
     /// Miracle (lane NS, CR 702.94a): `card`, the first card its owner drew this turn, is in their
     /// hand; `Yes` reveals it (its miracle trigger goes on the stack), `No` keeps it hidden.
     LpNsMiracleReveal { card: ObjId },
+    /// Metalworker (lane GU, game/lp_gu.rs): `Pick` an artifact card in your hand to reveal (one at
+    /// a time); `Yes` reveals the `chosen` ones and adds {C}{C} for each; `No` reveals none.
+    LpGuRevealArtifacts { source: ObjId, chosen: Vec<ObjId> },
+    /// Myr Battlesphere (lane GU, game/lp_gu.rs): `Pick` an untapped Myr you control to tap (one at
+    /// a time); `Yes` taps the `chosen` ones (X of them): the Battlesphere gets +X/+0 and deals X
+    /// damage to what it's attacking; `No` taps none.
+    LpGuTapMyr { source: ObjId, chosen: Vec<ObjId> },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -13335,6 +13342,8 @@ impl Game {
                 | Effect::LaneS16(crate::effect::S16Effect::AddColorlessForColoredSpells)
                 // Lane G: Squandered Resources.
                 | Effect::LaneLpG(crate::effect::LpGEffect::AddManaSacrificedLandCouldProduce)
+                // Lane GU: Metalworker.
+                | Effect::LaneLpGu(crate::effect::LpGuEffect::RevealArtifactsAddTwoColorlessEach)
         )
     }
 
@@ -19356,6 +19365,7 @@ impl Game {
                 d.subtypes.iter().any(|s| s == sub) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&sub))
             }),
             Pick::Permanent => d.types.is_permanent(),
+            Pick::LpGuArtifact => d.types.artifact, // Muzzio (lane GU)
         }
     }
 
@@ -21200,6 +21210,9 @@ impl Game {
             d @ (Decision::LpNsFeatherCopies { .. } | Decision::LpNsMiracleReveal { .. }) => {
                 self.lpns_answers(p, d)
             }
+            d @ (Decision::LpGuRevealArtifacts { .. } | Decision::LpGuTapMyr { .. }) => {
+                self.lpgu_answers(p, d)
+            }
         }
     }
 
@@ -22231,6 +22244,7 @@ impl Game {
                         }
                     }
                     Some(LookRest::BottomAnyOrderTakeOne) => self.bottom_in_order(p, others),
+                    Some(LookRest::LpGuBottomAnyOrder) => self.bottom_in_order(p, others), // Muzzio (lane GU)
                     Some(LookRest::MayGraveyard) => {
                         if !others.is_empty() {
                             self.ask(p, Decision::Surveil { cards: others });
@@ -24034,6 +24048,9 @@ impl Game {
             }
             (d @ Decision::LpClAttachEquipment { .. }, a) => self.lpcl_decide(p, d, a),
             (d @ Decision::LpNsFeatherCopies { .. }, a) => self.lpns_decide(p, d, a),
+            (d @ (Decision::LpGuRevealArtifacts { .. } | Decision::LpGuTapMyr { .. }), a) => {
+                self.lpgu_decide(p, d, a)
+            }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {

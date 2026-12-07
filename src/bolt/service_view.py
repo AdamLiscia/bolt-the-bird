@@ -430,6 +430,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpOChoosePermanentForDamage": "Deal this turn's damage to you and yours to"}.get(d)
         verb = verb or {"LpClAttachEquipment": "Attach to Yuffie:"}.get(d)
         verb = verb or {"LpNsFeatherCopies": "Copy the spell (pay {2}) targeting"}.get(d)
+        verb = verb or {"LpGuRevealArtifacts": "Reveal (adds {C}{C}):", "LpGuTapMyr": "Tap (Myr Battlesphere):"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -503,6 +504,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             f"Pay {{{2 * len(dec.get('chosen') or [])}}}: copy the spell for each chosen creature",
             "Don't copy the spell",
         ),
+        "LpGuRevealArtifacts": ("Reveal the chosen cards", "Reveal none"),
+        "LpGuTapMyr": ("Tap the chosen Myr", "Don't tap any Myr"),
         "LpWSacrificeMoreCreatures": ("Done sacrificing: cast it", "Done sacrificing: cast it"),
         "PayUpkeep": (f"Pay the upkeep {dec.get('cost', '')}", f"Don't pay (sacrifice {subject or src})"),
         "LpGPayLifeUpkeep": (

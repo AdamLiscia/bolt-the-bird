@@ -4380,6 +4380,8 @@ pub enum Pick {
     SubtypesAny(&'static [&'static str]),
     /// A permanent card (Midnight Tilling; lane S).
     Permanent,
+    /// Lane GU: an artifact card (Muzzio, Visionary Architect).
+    LpGuArtifact,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4421,6 +4423,9 @@ pub enum LookRest {
     MayGraveyard,
     /// The bottom of the library in the order you choose; one card must be taken if any can.
     BottomAnyOrderTakeOne,
+    /// Lane GU: the bottom of the library in the order you choose; taking one is optional (Muzzio,
+    /// Visionary Architect).
+    LpGuBottomAnyOrder,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution
@@ -6521,4 +6526,16 @@ pub enum LpGuEffect {
     /// for a noncreature artifact card, put it onto the battlefield, then shuffle." (Arcum
     /// Dagsson): the creature in the slot; the search is `Decision::Search` for that player.
     ControllerSacrificesSlotMaySearchNoncreatureArtifact(u8),
+    /// "Reveal any number of artifact cards in your hand. Add {C}{C} for each card revealed this
+    /// way." (Metalworker): a mana ability (CR 605.1a); the player picks the cards
+    /// (`Decision::LpGuRevealArtifacts`).
+    RevealArtifactsAddTwoColorlessEach,
+    /// "You may tap X untapped Myr you control. If you do, this creature gets +X/+0 until end of
+    /// turn and deals X damage to the player or planeswalker it's attacking." (Myr Battlesphere):
+    /// the player picks the Myr (`Decision::LpGuTapMyr`).
+    MayTapMyrPumpAndDamageDefender,
+    /// "Look at the top X cards of your library, where X is the greatest mana value among
+    /// artifacts you control. You may put an artifact card from among them onto the battlefield.
+    /// Put the rest on the bottom of your library in any order." (Muzzio, Visionary Architect)
+    LookTopGreatestArtifactMvMayPutArtifact,
 }

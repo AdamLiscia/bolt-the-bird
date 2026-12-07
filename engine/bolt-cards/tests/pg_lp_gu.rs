@@ -691,3 +691,149 @@ fn arcum_dagsson_on_an_opponents_creature_lets_them_search() {
     resolve_all(&mut g, &[]);
     assert_eq!(g.objects[theirs.0 as usize].zone, Zone::Graveyard);
 }
+
+// ---- batch 3: the player's picks ----
+
+#[test]
+fn metalworker_adds_two_colorless_per_artifact_card_the_player_reveals() {
+    let mut g = table();
+    let mw = put(&mut g, 0, "Metalworker");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(mw, 0));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Pick(ring)) && legal.contains(&Action::Pick(stone)));
+    assert!(!legal.contains(&Action::Pick(bears)), "artifact cards only");
+    assert!(!legal.contains(&Action::Yes), "nothing chosen yet");
+    act(&mut g, Action::Pick(ring));
+    assert!(!g.legal_actions().contains(&Action::Pick(ring)), "not twice");
+    act(&mut g, Action::Yes); // reveals only Sol Ring
+    assert_eq!(g.players[0].pool.len(), 2, "{{C}}{{C}}");
+    assert!(g.players[0].pool.iter().all(|m| m.colorless));
+    assert!(g.items.is_empty(), "a mana ability: no stack");
+    assert_eq!(g.objects[ring.0 as usize].zone, Zone::Hand, "revealed, not moved");
+}
+
+#[test]
+fn metalworker_reveals_two_or_none() {
+    let mut g = table();
+    let mw = put(&mut g, 0, "Metalworker");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let stone = hand(&mut g, 0, "Mind Stone");
+    act(&mut g, Action::Activate(mw, 0));
+    act(&mut g, Action::Pick(stone));
+    act(&mut g, Action::Pick(ring));
+    act(&mut g, Action::Yes);
+    assert_eq!(g.players[0].pool.len(), 4);
+    let mut g = table();
+    let mw = put(&mut g, 0, "Metalworker");
+    hand(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::Activate(mw, 0));
+    act(&mut g, Action::No);
+    assert!(g.players[0].pool.is_empty(), "revealed none");
+    assert!(g.objects[mw.0 as usize].tapped);
+}
+
+#[test]
+fn myr_battlesphere_makes_four_myr_and_taps_the_chosen_ones_when_attacking() {
+    let mut g = table();
+    let mbs = hand(&mut g, 0, "Myr Battlesphere");
+    play(&mut g, mbs, &[]);
+    let myr = tokens(&g, 0, "Myr");
+    assert_eq!(myr.len(), 4);
+    assert!(myr
+        .iter()
+        .all(|&m| g.types_of(m).artifact && g.types_of(m).creature && g.power(m) == 1));
+    for &c in myr.iter().chain([&mbs]) {
+        g.objects[c.0 as usize].since_turn = 0; // no summoning sickness
+    }
+    let opp = g.players[1].life;
+    attack_with(&mut g, &[mbs, myr[0]]);
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::LpGuTapMyr { .. }))
+    });
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::Pick(myr[0])),
+        "an attacking Myr is tapped"
+    );
+    assert!(
+        !legal.contains(&Action::Pick(mbs)),
+        "the Battlesphere itself is tapped"
+    );
+    assert!(legal.contains(&Action::Pick(myr[1])));
+    act(&mut g, Action::Pick(myr[1]));
+    act(&mut g, Action::Pick(myr[2]));
+    act(&mut g, Action::Yes);
+    assert!(g.objects[myr[1].0 as usize].tapped && g.objects[myr[2].0 as usize].tapped);
+    assert!(!g.objects[myr[3].0 as usize].tapped, "not chosen");
+    assert_eq!(g.power(mbs), 6, "+2/+0");
+    assert_eq!(g.players[1].life, opp - 2, "2 damage to the defending player");
+}
+
+#[test]
+fn myr_battlesphere_may_tap_none() {
+    let mut g = table();
+    let mbs = put(&mut g, 0, "Myr Battlesphere");
+    let m = put(&mut g, 0, "Memnite"); // a Construct, not a Myr
+    let opp = g.players[1].life;
+    attack_with(&mut g, &[mbs]);
+    resolve_all(&mut g, &[]); // no untapped Myr: no question
+    assert_eq!(g.power(mbs), 4);
+    assert!(!g.objects[m.0 as usize].tapped);
+    assert_eq!(g.players[1].life, opp);
+}
+
+#[test]
+fn muzzio_looks_at_greatest_artifact_mana_value_and_may_put_an_artifact() {
+    let mut g = table();
+    let mz = put(&mut g, 0, "Muzzio, Visionary Architect");
+    put(&mut g, 0, "Mind Stone"); // mana value 2
+    put(&mut g, 0, "Sol Ring"); // 1
+                                // Top of the library, top first: Grizzly Bears, Solemn Simulacrum, (then) Ornithopter.
+    let orni = g.add_card(0, cid("Ornithopter"), Zone::Library);
+    let solemn = g.add_card(0, cid("Solemn Simulacrum"), Zone::Library);
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    act(&mut g, Action::Activate(mz, 0));
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::LookPick { .. })));
+    let Decision::LookPick { cards, .. } = decision(&g) else {
+        unreachable!()
+    };
+    assert_eq!(cards.len(), 2, "X = 2: {cards:?}");
+    assert!(!cards.contains(&orni));
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::Pick(bears)), "artifact cards only");
+    assert!(legal.contains(&Action::No), "may");
+    act(&mut g, Action::Pick(solemn));
+    resolve_all(&mut g, &[Action::No]); // Solemn's own "may search" trigger
+    assert_eq!(g.objects[solemn.0 as usize].zone, Zone::Battlefield);
+    assert_eq!(
+        g.players[0].library.first(),
+        Some(&bears),
+        "the rest on the bottom"
+    );
+}
+
+#[test]
+fn muzzio_puts_the_rest_on_the_bottom_in_the_players_order() {
+    let mut g = table();
+    let mz = put(&mut g, 0, "Muzzio, Visionary Architect");
+    put(&mut g, 0, "Mind Stone"); // mana value 2
+    let a = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let b = g.add_card(0, cid("Typhoid Rats"), Zone::Library);
+    act(&mut g, Action::Activate(mz, 0));
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::LookPick { .. })));
+    act(&mut g, Action::No);
+    assert!(
+        matches!(decision(&g), Decision::BottomOrder { .. }),
+        "the player orders them"
+    );
+    act(&mut g, Action::Pick(b));
+    if g.decision.is_some() {
+        act(&mut g, Action::Pick(a));
+    }
+    resolve_all(&mut g, &[]);
+    // Each goes under the one before: Typhoid Rats first, then Grizzly Bears beneath it.
+    assert_eq!(&g.players[0].library[..2], &[a, b]);
+}

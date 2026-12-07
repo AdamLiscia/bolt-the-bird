@@ -934,6 +934,12 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [false, false, false, false, true];
             t
         },
+        {
+            // 185, lane GU: Myr Battlesphere's "1/1 colorless Myr artifact creature tokens".
+            let mut t = token("Myr", "Myr", 1, 1, Keywords::NONE);
+            t.types.artifact = true;
+            t
+        },
     ]
 }
 
@@ -1314,6 +1320,8 @@ pub struct Tokens {
     pub cat_green_haste: usize,
     /// 184, lane JN: Jinnie Fay, Jetmir's Second's 3/1 green Dog with vigilance.
     pub dog_green_vigilance: usize,
+    /// 185, lane GU: Myr Battlesphere's 1/1 colorless Myr artifact creature.
+    pub myr: usize,
 }
 
 impl Tokens {
@@ -1504,6 +1512,7 @@ impl Tokens {
             vampire_black: base + 182,
             cat_green_haste: base + 183,
             dog_green_vigilance: base + 184,
+            myr: base + 185,
         }
     }
 }

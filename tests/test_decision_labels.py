@@ -896,3 +896,14 @@ def test_miracle_lane_ns(monkeypatch):
     miracle = {"kind": "LpNsMiracleReveal", "card": [7, 5]}
     assert label(miracle, "Yes", 0) == "Reveal Entreat the Angels (miracle)"
     assert label(miracle, "No", 0) == "Keep Entreat the Angels hidden"
+
+
+def test_metalworker_and_battlesphere_lane_gu():
+    reveal = {"kind": "LpGuRevealArtifacts", "source": [3, 1], "chosen": [[4, 1]]}  # Metalworker
+    assert sv._decision_label(reveal, "Pick", 0, "Sol Ring") == "Reveal (adds {C}{C}): Sol Ring"
+    assert label(reveal, "Yes", 0) == "Reveal the chosen cards"
+    assert label(reveal, "No", 0) == "Reveal none"
+    tap = {"kind": "LpGuTapMyr", "source": [3, 1], "chosen": []}  # Myr Battlesphere
+    assert sv._decision_label(tap, "Pick", 0, "Myr") == "Tap (Myr Battlesphere): Myr"
+    assert label(tap, "Yes", 0) == "Tap the chosen Myr"
+    assert label(tap, "No", 0) == "Don't tap any Myr"

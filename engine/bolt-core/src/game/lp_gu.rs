@@ -12,6 +12,13 @@
 //! - Steel Overseer's counters, Scourglass's wrath, Memnarch's "becomes an artifact" (a
 //!   `TypeChange` lasting while it's the same object, CR 400.7, 611.2c), March of Progress's
 //!   overloaded copies, Arcum Dagsson's sacrifice and search.
+//! - Metalworker: a mana ability (CR 605.1a) whose player picks the artifact cards to reveal, one at
+//!   a time (`Decision::LpGuRevealArtifacts`); {C}{C} for each.
+//! - Myr Battlesphere's attack trigger: the player picks the untapped Myr to tap, one at a time
+//!   (`Decision::LpGuTapMyr`); X is how many. +X/+0 until end of turn, and X damage to the player
+//!   or planeswalker it's attacking if it's still attacking.
+//! - Muzzio: X counted as it resolves (CR 608.2h); `Decision::LookPick` with `Pick::LpGuArtifact`
+//!   (optional) and `LookRest::LpGuBottomAnyOrder` (the player orders the rest, `BottomOrder`).
 
 use super::*;
 use crate::effect::LpGuEffect;
@@ -79,6 +86,145 @@ impl Game {
                     },
                 );
             }
+            LpGuEffect::RevealArtifactsAddTwoColorlessEach => {
+                if !self.lpgu_reveal_options(p, &[]).is_empty() {
+                    let source = item.source;
+                    self.ask(
+                        p,
+                        Decision::LpGuRevealArtifacts {
+                            source,
+                            chosen: Vec::new(),
+                        },
+                    );
+                }
+            }
+            LpGuEffect::MayTapMyrPumpAndDamageDefender => {
+                if !self.lpgu_myr_options(p, &[]).is_empty() {
+                    let source = item.source;
+                    self.ask(
+                        p,
+                        Decision::LpGuTapMyr {
+                            source,
+                            chosen: Vec::new(),
+                        },
+                    );
+                }
+            }
+            LpGuEffect::LookTopGreatestArtifactMvMayPutArtifact => {
+                let x = self
+                    .permanents(p)
+                    .filter(|&a| self.types_of(a).artifact)
+                    .map(|a| self.def_of(a).cost.mana_value())
+                    .max()
+                    .unwrap_or(0);
+                let cards: Vec<ObjId> = self.players[p]
+                    .library
+                    .iter()
+                    .rev()
+                    .take(x as usize)
+                    .copied()
+                    .collect();
+                if !cards.is_empty() {
+                    let look = Decision::LookPick {
+                        cards,
+                        pick: Pick::LpGuArtifact,
+                        to: LookTo::Battlefield,
+                        rest: Some(LookRest::LpGuBottomAnyOrder),
+                    };
+                    self.ask(p, look);
+                }
+            }
+        }
+    }
+
+    /// Metalworker: the artifact cards in `p`'s hand not yet `chosen`.
+    fn lpgu_reveal_options(&self, p: PlayerId, chosen: &[ObjId]) -> Vec<ObjId> {
+        self.players[p]
+            .hand
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).types.artifact && !chosen.contains(&c))
+            .collect()
+    }
+
+    /// Myr Battlesphere: the untapped Myr `p` controls not yet `chosen`.
+    fn lpgu_myr_options(&self, p: PlayerId, chosen: &[ObjId]) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&c| !self.obj(c).tapped && self.has_subtype(c, "Myr") && !chosen.contains(&c))
+            .collect()
+    }
+
+    pub(super) fn lpgu_answers(&self, p: PlayerId, d: &Decision) -> Vec<Action> {
+        let (options, chosen) = match d {
+            Decision::LpGuRevealArtifacts { chosen, .. } => (self.lpgu_reveal_options(p, chosen), chosen),
+            Decision::LpGuTapMyr { chosen, .. } => (self.lpgu_myr_options(p, chosen), chosen),
+            _ => return Vec::new(),
+        };
+        let mut v: Vec<Action> = options.into_iter().map(Action::Pick).collect();
+        if !chosen.is_empty() {
+            v.push(Action::Yes);
+        }
+        v.push(Action::No);
+        v
+    }
+
+    pub(super) fn lpgu_decide(&mut self, p: PlayerId, d: Decision, a: Action) {
+        match (d, a) {
+            (Decision::LpGuRevealArtifacts { source, mut chosen }, Action::Pick(c)) => {
+                chosen.push(c);
+                self.ask(p, Decision::LpGuRevealArtifacts { source, chosen });
+            }
+            (Decision::LpGuTapMyr { source, mut chosen }, Action::Pick(c)) => {
+                chosen.push(c);
+                self.ask(p, Decision::LpGuTapMyr { source, chosen });
+            }
+            (Decision::LpGuRevealArtifacts { chosen, .. }, Action::Yes) => {
+                for _ in 0..2 * chosen.len() {
+                    self.players[p].pool.push(ManaSource {
+                        colorless: true,
+                        ..ManaSource::default()
+                    });
+                }
+            }
+            (Decision::LpGuTapMyr { source, chosen }, Action::Yes) => {
+                let mut x = 0;
+                for c in chosen {
+                    // Still an untapped Myr of yours (nothing else acts mid-resolution).
+                    if self.obj(c).zone == Zone::Battlefield && !self.obj(c).tapped {
+                        self.obj_mut(c).tapped = true;
+                        x += 1;
+                    }
+                }
+                if x == 0 {
+                    return;
+                }
+                if self.obj(source).zone == Zone::Battlefield {
+                    let zcc = self.obj(source).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: source,
+                        zcc,
+                        power: x,
+                        toughness: 0,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+                let attacking = self.combat.as_ref().and_then(|c| {
+                    c.attackers.contains(&source).then(|| {
+                        c.at_planeswalker
+                            .iter()
+                            .find(|(a, _)| *a == source)
+                            .map(|&(_, pw)| pw)
+                    })
+                });
+                match attacking {
+                    Some(Some(pw)) => self.deal_damage(source, Target::Object(pw), x),
+                    Some(None) => self.deal_damage(source, Target::Player(opponent(p)), x),
+                    None => {} // no longer attacking: nothing to deal damage to
+                }
+            }
+            (Decision::LpGuRevealArtifacts { .. } | Decision::LpGuTapMyr { .. }, Action::No) => {}
+            (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
     }
 
