@@ -142,6 +142,8 @@ impl Game {
         if self.n_players == 2 {
             return 1 - self.active;
         }
+        // Multiplayer fuzz invariant: an opponent effect never lands on its own controller.
+        debug_assert!(self.attack_target != self.active, "the active player defends");
         self.attack_target
     }
 
@@ -272,7 +274,19 @@ impl Game {
                 self.move_to(i.source, to);
             }
         }
-        // Everything they own leaves the game.
+        // Everything they own leaves the game (phased-out permanents too: back in the list first).
+        let back: Vec<ObjId> = self
+            .phased_out
+            .iter()
+            .filter(|e| gone(self.obj(e.0).owner))
+            .map(|e| e.0)
+            .collect();
+        self.phased_out.retain(|e| !back.contains(&e.0));
+        for x in back {
+            if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
+                self.battlefield.push(x);
+            }
+        }
         let owned: Vec<ObjId> = (0..self.objects.len())
             .map(|i| ObjId(i as u32))
             .filter(|&x| {

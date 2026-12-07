@@ -38804,8 +38804,20 @@ impl Game {
         mark(&self.exile, Zone::Exile, None)?;
         mark(&self.gone, Zone::Gone, None)?;
         mark(&self.left_game, Zone::Left, None)?;
+        mark(&self.command, Zone::Command, None)?;
+        // A phased-out permanent is in no list (CR 702.26): count it once.
+        for &(x, _) in &self.phased_out {
+            if self.objects[x.0 as usize].zone == Zone::Battlefield {
+                seen[x.0 as usize] += 1;
+            }
+        }
         if let Some(i) = seen.iter().position(|&n| n != 1) {
-            return Err(format!("object {i} is listed in {} zones", seen[i]));
+            let z = self.objects[i].zone;
+            let phased = z == Zone::Battlefield && self.phased_out.iter().any(|e| e.0 .0 as usize == i);
+            return Err(format!(
+                "object {i} is listed in {} zones (zone {z:?}, phased out {phased})",
+                seen[i]
+            ));
         }
         for o in &self.objects {
             if o.damage < 0 {
