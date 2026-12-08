@@ -24,6 +24,13 @@ Every machine-specific path is an env var or an argument (the argument wins), de
   --ladder     BOLT_LADDER              ~/farm-ops/ladder.json ("best" = Bolt's best iteration; optional,
                                         "none" skips it and best_iter comes from the eval lines)
   --log        BOLT_STATS_LOG           ~/farm-ops/export_training_stats.log
+  --wipes N    BOLT_STATS_WIPES         0 (off): replay up to N recent 3+ seat games for the board-wipe table
+
+Multiplayer runs (a game record with 3+ seats, or results/ppo_play_<run>.json args.seat_mix naming 3+): the
+payload gains only the optional fields of Nerd Leagues' contract (blueprints/bolt_training.py docstring):
+seat_mix, tables, learning, pod_cards, wipes; per deck by_seats; per card cast_wins and cast_fair. In 3+ seat
+games a win is the last deck standing (a draw or timeout is no one's), a matchup pair counts only when one of
+the two won (so Bolt Elo has the winner beat every other seat), and lift counts wins only. A 2-player run's payload is byte for byte what it was.
 """
 
 import argparse
@@ -32,6 +39,7 @@ import contextlib
 import datetime as dt
 import glob
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -47,6 +55,8 @@ TOKEN = os.environ.get("BOLT_STATS_TOKEN_FILE") or os.path.join(HOME, ".config/b
 NLMAP = os.environ.get("BOLT_NL_DECKS") or os.path.join(HOME, ".config/bolt/nl_decks.json")
 LOG = os.environ.get("BOLT_STATS_LOG") or os.path.join(HOME, "farm-ops/export_training_stats.log")
 LADDER = os.environ.get("BOLT_LADDER") or os.path.join(HOME, "farm-ops/ladder.json")
+WIPES = os.environ.get("BOLT_STATS_WIPES") or "0"  # games to replay for the wipe table (0 = off)
+PLAY_SET = os.environ.get("BOLT_PLAY_SET") or "CMD"  # the card set the farm's Commander games use
 RUN = os.environ.get("STATS_RUN")  # pilot: post this run instead of the config's (--run sets it too)
 MAX_BYTES = 2_000_000
 
@@ -265,6 +275,182 @@ def status_and_workers(its, now_ts, run="cmd_play_1"):
     return status, workers
 
 
+# ---- multiplayer (3+ seat) extras -------------------------------------------------------------------------
+
+
+def seat_mix_of(run):
+    """{"2": 0.4, ...} from results/ppo_play_<run>.json args.seat_mix ("2:0.4,3:0.2,4:0.4"), else None."""
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+        txt = ppo_json(run)["args"]["seat_mix"]
+        mix = {}
+        for part in str(txt).split(","):
+            k, _, w = part.partition(":")
+            if k.strip():
+                mix[str(int(k))] = float(w)
+        return mix or None
+    return None
+
+
+_ppo = {}  # run -> (mtime, parsed): the trainer rewrites the file every iteration
+
+
+def ppo_json(run):
+    path = os.path.join(REPO, f"results/ppo_play_{run}.json")
+    m = os.path.getmtime(path)
+    hit = _ppo.get(run)
+    if not hit or hit[0] != m:
+        _ppo[run] = hit = (m, _json(path))
+    return hit[1]
+
+
+def learning_of(run, cap=2000):
+    """[{"iter", "choose_opponent"}]: history[i].by_kind.ChooseOpponent.entropy_norm (1.0 = random targets), thinned
+    evenly to at most `cap` rows (the last kept); None without the file or any such row."""
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+        rows = []
+        for h in ppo_json(run).get("history") or []:
+            v = ((h.get("by_kind") or {}).get("ChooseOpponent") or {}).get("entropy_norm")
+            if v is not None and h.get("iter") is not None:
+                rows.append({"iter": int(h["iter"]), "choose_opponent": round(min(1.0, max(0.0, float(v))), 4)})
+        if len(rows) > cap:
+            step = len(rows) / cap
+            rows = [rows[int(i * step)] for i in range(cap - 1)] + rows[-1:]
+        return rows or None
+    return None
+
+
+def winner_of(r, n):
+    """The winning seat of a record, or None (a draw, a timeout or an error)."""
+    res = r.get("result")
+    if isinstance(res, str) and res[:1] == "p" and res[1:].isdigit() and int(res[1:]) < n:
+        return None if r.get("error") else int(res[1:])
+    return None
+
+
+ACTIVATE_KINDS = {"Activate", "ActivateWith", "ActivateX", "Loyalty"}
+_wipe_cache = {}  # (iter, seed, first) -> [wipe dicts] (a game is replayed once per process)
+
+
+def decode_actions(text):
+    """bolt.play_runner.decode_actions: one base-36 digit per action, "(" + base 36 + ")" past 35."""
+    out, k = [], 0
+    while k < len(text):
+        if text[k] == "(":
+            j = text.index(")", k)
+            out.append(int(text[k + 1 : j], 36))
+            k = j + 1
+        else:
+            out.append(int(text[k], 36))
+            k += 1
+    return out
+
+
+def replay_wipes(be, rec, deck_list, wipes, cast_kinds):
+    """The board wipes in one recorded 3+ seat game, by replaying its actions from its seed (the attribution of
+    scripts/mp_card_stats.py on origin/mp-svc: removed = permanents on the battlefield at the cast or activation that
+    are gone the next time the stack is empty, the source itself never counted). None if it can't be replayed."""
+    ds = [deck_list[d["key"]] for d in rec["decks"]]
+    g = be.Game.commander_seats([d[1] for d in ds], [d[0] for d in ds], rec["seed"], first=rec["first"], set=PLAY_SET)
+    open_, done = [], []
+
+    def board(obs):
+        return {e["id"]: e["controller"] for e in obs["battlefield"]}
+
+    def close(obs):
+        now = board(obs)
+        for w in open_:
+            src = w["source"]
+            gone = collections.Counter(c for i, c in w["before"].items() if i not in now and i != src)
+            seat = w["seat"]
+            done.append({"card": w["card"], "seat": seat, "opp_removed": sum(v for p, v in gone.items() if p != seat),
+                         "own_removed": gone.get(seat, 0), "opp_hit": sum(1 for p, v in gone.items() if p != seat and v)})  # fmt: skip
+        open_.clear()
+
+    for i in decode_actions(rec.get("actions") or ""):
+        who = g.to_act()
+        obs = g.observation(who)
+        legal = obs["legal_actions"]
+        if i >= len(legal):
+            return None  # a different engine or deck file: the replay went its own way
+        kind = legal[i][0]
+        card = next((c for c in obs["legal_cards"][i] if c >= 0), None)
+        if card is not None and card in wipes and (kind in cast_kinds or kind in ACTIVATE_KINDS):
+            src = legal[i][1] if kind in ACTIVATE_KINDS else None
+            open_.append({"seat": who, "card": card, "source": src, "before": board(obs)})
+        g.step(i)
+        if open_:
+            o = g.observation(who)
+            if not o["stack"]:
+                close(o)
+    if open_:
+        close(dict(g.observation(0), stack=[]))
+    return done
+
+
+def wipes_of(records, deck_ident, sample, engine=None):
+    """{"sampled_games", "cards": [{name, deck_id-less ident, casts, opp_removed, own_removed, opp_hit}]} from
+    replaying up to `sample` of the most recent 3+ seat records on the current deck file, or None when off or the
+    engine isn't importable. `deck_ident(rec, seat)` -> the deck identity; card names come from the engine."""
+    if sample <= 0:
+        return None
+    try:
+        if engine is None:
+            if os.path.join(REPO, "src") not in sys.path:
+                sys.path.insert(0, os.path.join(REPO, "src"))
+            import bolt_engine as engine  # lazy: off by default, and only the farm has the wheel
+        from bolt.cmd_decks import read
+        from bolt.effect_tags import TAGS
+        from bolt.effect_tags import rows as tag_rows
+    except Exception as e:  # no engine here, or an older checkout: the table just waits
+        log(f"wipe replay skipped: {type(e).__name__}: {str(e)[:120]}")
+        return None
+    deck_path = os.path.join(REPO, "handoff/cmd/playable_decks.txt")
+    with open(deck_path, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()[:16]
+    deck_list = read(deck_path)
+    names = engine.card_names(PLAY_SET)
+    w = TAGS.index("wipe")
+    wipes = {c for c, r in enumerate(tag_rows(PLAY_SET, names)) if r[w]}
+    cast_kinds = {
+        "Cast",
+        "CastKicked",
+        "CastWith",
+        "CastFlashback",
+        "CastModal",
+        "CastAlternative",
+        "CastX",
+        "CastFromGraveyard",
+        "CastFromGraveyardAs",
+        "CastHarmonize",
+        "CastOmen",
+    }  # fmt: skip (play_runner)
+    pool = [r for r in records if r.get("deck_file_sha") == sha and r.get("actions") and not r.get("error")]
+    pool = pool[-sample:]
+    agg, games = {}, 0
+    for r in pool:
+        key = (r.get("iter"), r.get("seed"), r.get("first"))
+        if key not in _wipe_cache:
+            try:
+                _wipe_cache[key] = replay_wipes(engine, r, deck_list, wipes, cast_kinds)
+            except BaseException as e:  # a Rust panic too: skip that game
+                if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                    raise
+                _wipe_cache[key] = None
+        got = _wipe_cache[key]
+        if got is None:
+            continue
+        games += 1
+        for x in got:
+            k = (deck_ident(r, x["seat"]), x["card"])
+            a = agg.setdefault(k, {"casts": 0, "opp_removed": 0, "own_removed": 0, "opp_hit": 0})
+            a["casts"] += 1
+            for f_ in ("opp_removed", "own_removed", "opp_hit"):
+                a[f_] += x[f_]
+    rows = [{"ident": k[0], "name": names[k[1]] if 0 <= k[1] < len(names) else str(k[1]), **v} for k, v in agg.items()]
+    rows.sort(key=lambda x: (-x["casts"], x["name"]))
+    return {"sampled_games": games, "cards": rows[:200]}
+
+
 def build(run):
     now = dt.datetime.now()
     orc = oracle()
@@ -297,8 +483,13 @@ def build(run):
             "opp": collections.defaultdict(lambda: [0, 0]),
             "wpts": 0.0,  # win points (draw = 0.5), for lift
             "cards": collections.defaultdict(lambda: [0, 0, 0, 0.0]),
+            "seats": {},  # table size -> {"games", "wins", "places": [n counts]} (multiplayer runs only)
+            "pod": collections.defaultdict(lambda: [0, 0.0]),  # card id -> [wins when cast, sum of 1/N when cast]
         }
     )  # card id -> [drawn, cast, dead, win pts when cast]
+    tables = {}  # table size -> counts (multiplayer runs only)
+    pod = collections.defaultdict(lambda: [0, 0, 0.0])  # card name -> [games cast, wins, sum 1/N], 3+ seats
+    multi = []  # the 3+ seat records (for the wipe replay)
     for r in games(run):
         if r.get("phase") not in ("opp", "self"):
             continue
@@ -310,14 +501,37 @@ def build(run):
         tot["loops"] += er in ("loop", "loop_cap")
         tot["board_cap"] += er == "board_too_large"
         when = times.get(r.get("iter"))
-        sides = (r["deck_a"], r["deck_b"])
+        sides = r.get("decks") or (r["deck_a"], r["deck_b"])  # a 3+ seat record lists every seat's deck
+        n = len(sides)
+        win_seat = winner_of(r, n)
+        t = tables.setdefault(n, collections.Counter())
+        t["games"] += 1
+        if r.get("turn") is not None:
+            t["turns"] += r["turn"]
+            t["turned"] += 1
+        timed = bool(r.get("timeout")) or er in ("timeout", "move_cap", "turn_cap")
+        t["timeouts"] += timed
+        t["errors"] += er == "error" or bool(r.get("error"))
+        t["draws"] += r.get("result") == "draw" and not timed and not r.get("error")
+        t["board_cap"] += bool(r.get("board_too_large")) or er == "board_too_large"
+        t["loop_capped"] += bool(r.get("loop_capped")) or er in ("loop", "loop_cap")
+        if win_seat is not None:
+            t[("pos", (win_seat - (r.get("first") or 0)) % n)] += 1
+        if n > 2:
+            multi.append(r)
+        idents = [resolve(x, r.get("iter")) for x in sides] if n > 2 else None
         for i, d in enumerate(sides):
             if r["seats"][i] != "net":
                 continue
             k = resolve(d, r.get("iter"))
-            o = resolve(sides[1 - i], r.get("iter"))
             s = D[k]
-            win = r.get("result") == f"p{i}"
+            win = r.get("result") == f"p{i}" if n == 2 else win_seat == i
+            st = s["seats"].setdefault(n, {"games": 0, "wins": 0, "places": [0] * n})
+            st["games"] += 1
+            st["wins"] += win
+            pl = (r.get("placements") or [None] * n)[i] if n > 2 else None
+            if isinstance(pl, int) and 1 <= pl <= n:
+                st["places"][pl - 1] += 1
             s["games"] += 1
             s["wins"] += win
             s["turns"] += r.get("turn", 0)
@@ -326,13 +540,23 @@ def build(run):
             if when and when >= cut24:
                 s["games_24h"] += 1
                 s["wins_24h"] += win
-            s["opp"][o][0] += 1
-            s["opp"][o][1] += win
+            if n == 2:
+                o = resolve(sides[1 - i], r.get("iter"))
+                s["opp"][o][0] += 1
+                s["opp"][o][1] += win
+            else:  # a pair counts only when one of the two won: the winner beats every other seat
+                for j, o in enumerate(idents):
+                    if j != i and win_seat in (i, j):
+                        s["opp"][o][0] += 1
+                        s["opp"][o][1] += win
             # per-card (same definitions as game_report --cards: cast = cast or played; dead = drawn, never cast;
             # lift = win rate when cast - when not cast, a draw counting 0.5). cards_drawn exists from next10 on.
-            pts = 1.0 if win else (0.5 if r.get("result") not in ("p0", "p1") else 0.0)
+            if n == 2:
+                pts = 1.0 if win else (0.5 if r.get("result") not in ("p0", "p1") else 0.0)
+            else:  # win-only past two seats
+                pts = 1.0 if win else 0.0
             s["wpts"] += pts
-            cast = {c for _t, c in ((r.get("cards_played") or [[], []])[i])}
+            cast = {c for _t, c in ((r.get("cards_played") or [[]] * n)[i])}
             drawn_l = r.get("cards_drawn")
             drawn = {c for _t, c in drawn_l[i]} if drawn_l else set()
             # Only the deck's own cards (its line in the deck file, commanders included): the game record's per-seat
@@ -351,6 +575,18 @@ def build(run):
                     e[3] += pts
                 if c in drawn and c not in cast:
                     e[2] += 1
+            for c in cast:
+                p_ = s["pod"][c]
+                p_[0] += win
+                p_[1] += 1 / n
+                if n > 2:
+                    q = pod[orc[c]["name"] if 0 <= c < len(orc) else str(c)]
+                    q[0] += 1
+                    q[1] += win
+                    q[2] += 1 / n
+
+    seat_mix = seat_mix_of(run) if multi or run.startswith("cmd_mp_") else None
+    mp = bool(multi) or any(int(k) > 2 for k in seat_mix or {})
 
     # nl_decks.json: {commander: deck_id} (flat) or {commander: {"deck_id", "owner"}}. Match the exact name, else
     # by faces/partners (a DFC's front face, or each of "A + B"); log anything unmatched for the orchestrator.
@@ -397,6 +633,9 @@ def build(run):
                     "lift": lift,
                 }
             )
+            if mp:
+                rows[-1]["cast_wins"] = s["pod"][c][0]
+                rows[-1]["cast_fair"] = round(s["pod"][c][1], 3)
         rows.sort(key=lambda x: (-x["drawn"], -x["cast"], x["name"]))
         return rows[:120]
 
@@ -431,6 +670,11 @@ def build(run):
                 "cards": cards_of(s),
             }
         )
+        if mp:
+            out_decks[-1]["by_seats"] = {
+                str(m): {"games": v["games"], "wins": v["wins"], **({"places": v["places"]} if m > 2 else {})}
+                for m, v in sorted(s["seats"].items())
+            }
     body = {
         "run": run,
         "iteration": last.get("iter"),
@@ -444,6 +688,48 @@ def build(run):
         "totals": dict(tot),
         "decks": out_decks,
     }
+    if mp:  # the optional multiplayer fields; a 2-player run's body above is unchanged
+        if seat_mix:
+            body["seat_mix"] = seat_mix
+        body["tables"] = {
+            str(m): {
+                "games": t["games"],
+                "avg_turns": round(t["turns"] / t["turned"], 1) if t["turned"] else None,
+                "draws": t["draws"],
+                "timeouts": t["timeouts"],
+                "board_cap": t["board_cap"],
+                "loop_capped": t["loop_capped"],
+                "errors": t["errors"],
+                "seat_wins": [t[("pos", k)] for k in range(m)],
+            }
+            for m, t in sorted(tables.items())
+        }
+        learning = learning_of(run)
+        if learning:
+            body["learning"] = learning
+        pc = [{"name": k, "games": g, "wins": w, "fair": round(f, 3)} for k, (g, w, f) in pod.items()]
+        pc.sort(key=lambda x: (-x["games"], x["name"]))
+        body["pod_cards"] = pc[:400]
+        try:
+            sample = int(WIPES)
+        except ValueError:
+            sample = 0
+        wp = wipes_of(multi, lambda rec, seat: resolve(rec["decks"][seat], rec.get("iter")), sample)
+        if wp is not None:
+            body["wipes"] = {
+                "sampled_games": wp["sampled_games"],
+                "cards": [
+                    {
+                        "name": x["name"],
+                        "casts": x["casts"],
+                        "opp_removed": x["opp_removed"],
+                        "own_removed": x["own_removed"],
+                        "opp_hit": x["opp_hit"],
+                        **({"deck_id": did(x["ident"])} if did(x["ident"]) else {}),
+                    }  # fmt: skip
+                    for x in wp["cards"]
+                ],
+            }
     return body
 
 
@@ -481,6 +767,7 @@ PATH_ARGS = {  # --flag: the module global it overrides (each also has an env va
     "epochs": "EPOCHS",
     "ladder": "LADDER",
     "log": "LOG",
+    "wipes": "WIPES",
 }
 
 
