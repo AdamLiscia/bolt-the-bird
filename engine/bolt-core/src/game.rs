@@ -12448,7 +12448,11 @@ impl Game {
                         if self.def_of(id).mana_ext.counter_mana_no_tap {
                             let o = self.obj_mut(id);
                             o.kind_counters = (o.kind_counters - 1).max(0); // Druids' Repository
-                        } else if !self.def_of(id).mana_ext.sac_mana_no_tap {
+                        } else if !self.def_of(id).mana_ext.sac_mana_no_tap
+                            && self.obj(id).zone == Zone::Battlefield
+                        {
+                            // A Treasure's second unit of mana: it's already sacrificed, so not tapped
+                            // again in the graveyard.
                             self.become_tapped(id);
                         }
                         // (A Treasure making two mana is sacrificed once.)
@@ -12578,12 +12582,15 @@ impl Game {
             if life_cost > 0 && !self.obj(id).tapped {
                 self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
             }
+            // A Treasure making two mana (a doubler) is sacrificed with its first unit: the second
+            // neither taps it in the graveyard nor counts as a new tap.
+            let gone = self.obj(id).zone != Zone::Battlefield;
             // Forbidden Orchard: once for the tap, not for each mana it makes.
-            let first_unit = !self.obj(id).tapped;
+            let first_unit = !self.obj(id).tapped && !gone;
             if self.def_of(id).mana_ext.counter_mana_no_tap {
                 let o = self.obj_mut(id);
                 o.kind_counters = (o.kind_counters - 1).max(0); // Druids' Repository
-            } else if !self.def_of(id).mana_ext.sac_mana_no_tap {
+            } else if !self.def_of(id).mana_ext.sac_mana_no_tap && !gone {
                 self.become_tapped(id);
             }
             self.land_tapped_for_mana(p, id);
