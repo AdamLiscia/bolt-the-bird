@@ -5,6 +5,7 @@ stable object ids and readable move labels. No game logic here.
 """
 
 import os
+import re
 
 import bolt_engine as be
 
@@ -608,7 +609,26 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     return None
 
 
-def actions(obs: dict, me: int) -> list[dict]:
+def _viewer_side(label: str, kind: str, a: int, me: int, viewer: int) -> str:
+    """A label written for seat `me`, rewritten for `viewer`, who answers for `me` during a turn it controls
+    (CR 722.2): "your" becomes "their", and players are named from the viewer's side."""
+
+    def who(q: int) -> str:
+        return "yourself" if q == viewer else f"player {q + 1}"
+
+    label = re.sub(r"\byourself\b", f"player {me + 1}", label)
+    label = re.sub(r"\byour\b", "their", re.sub(r"\bYour\b", "Their", label))
+    if kind == "TargetPlayer":
+        if label.startswith("Change the target of "):
+            return re.sub(r" to [^ ].*$", f" to {who(a)}", label)
+        return f"Target {who(a)}"
+    if kind == "ChoosePlayer":
+        return re.sub(rf"\bplayer {a + 1}\b", who(a), label)
+    return label
+
+
+def actions(obs: dict, me: int, viewer: int | None = None) -> list[dict]:
+    """`me`'s moves, labelled for `me`; for `viewer` instead when it answers for `me` (a controlled turn)."""
     dec = obs.get("decision") or {}
     out = []
     for k, ((kind, a, b, c), cards) in enumerate(zip(obs["legal_actions"], obs["legal_cards"], strict=True)):
@@ -648,11 +668,15 @@ def actions(obs: dict, me: int) -> list[dict]:
         mode = mode_text(names[0], nums[0] if nums else 0) if kind == "CastModal" and names else None
         if mode:
             label = f"Cast {names[0]}: {mode}"
+        if viewer is not None and viewer != me:
+            label = _viewer_side(label, kind, a, me, viewer)
         act = {"index": k, "kind": kind, "label": label, "objects": objects, "cards": names}
         if mode:
             act["mode_text"] = mode
-        if kind == "TargetPlayer":
+        if kind in ("TargetPlayer", "ChoosePlayer"):  # the seat chosen, 0-based
             act["player"] = a
+        elif kind == "AttackPlayer":
+            act["player"] = b
         elif kind == "TapForMana":
             act["color"] = "WUBRGC"[b] if 0 <= b <= 5 else "B" if b == 6 else "C"
         elif kind in ("Mode", "Amount"):
@@ -769,10 +793,13 @@ def state(game, seat: int, version: int, game_id: str, spectate: bool = False) -
             "combat": None if not combat else {"attackers": list(combat["attackers"]),
                                                "blocks": [list(x) for x in combat["blocks"]]},
         },
-        "legal_actions": [] if seat != chooser or over else actions(dec_obs, owner),
+        "legal_actions": [] if seat != chooser or over else actions(dec_obs, owner, viewer=seat),
     }  # fmt: skip
     if controlled is not None:
         out["view"]["controlling"] = {"seat": controlled, "until": "end of turn", "acting": acting}
+    controller = None if over or not hasattr(game, "controlled_by") else game.controlled_by(seat)
+    if controller is not None:  # this seat's turn is controlled (spectate too: no hand comes with it)
+        out["view"]["controlled_by"] = {"seat": controller, "until": "end of turn"}
     _commander_view(out, obs)
     _faces(out)
     return out

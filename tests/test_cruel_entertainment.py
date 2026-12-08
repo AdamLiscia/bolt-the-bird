@@ -71,18 +71,40 @@ def test_the_controller_sees_that_hand_and_those_moves_that_turn_only(cmd_names)
     assert s["view"]["controlling"] == {"seat": d, "until": "end of turn", "acting": True}
     own = g.observation(d)
     assert [c["id"] for c in s["view"]["players"][d]["hand"]] == [x[0] for x in own["players"][d]["hand"]]
-    assert s["legal_actions"] == sv.actions(own, d)
+    assert s["legal_actions"] == sv.actions(own, d, viewer=k)
+    assert not any(" your " in f" {a['label']} " or a["label"].startswith("Your") for a in s["legal_actions"])
     assert s["pending"]["player"] == d
     # The controlled seat neither answers nor sees the controller's hand.
     mine = sv.state(g, d, version=1, game_id="t")
     assert mine["legal_actions"] == [] and mine["to_act"] == k and "controlling" not in mine["view"]
     assert mine["view"]["players"][k]["hand"] is None
+    assert mine["view"]["controlled_by"] == {"seat": k, "until": "end of turn"}
     # A spectator watching the controller's seat (Bolt TV) never sees the controlled human's hand.
     watch = sv.state(g, k, version=1, game_id="t", spectate=True)
     assert "controlling" not in watch["view"] and watch["view"]["players"][d]["hand"] is None
+    watched = sv.state(g, d, version=1, game_id="t", spectate=True)  # the controlled seat, watched
+    assert watched["view"]["controlled_by"] == {"seat": k, "until": "end of turn"}
+    assert watched["view"]["players"][k]["hand"] is None
     finish_turn(g, lambda g: g.baseline())
     after = sv.state(g, k, version=2, game_id="t")
     assert "controlling" not in after["view"] and after["view"]["players"][d]["hand"] is None
+    # At two seats the next turn is k's, controlled by d; d's turn is over and no longer controlled.
+    assert after["view"]["controlled_by"] == {"seat": d, "until": "end of turn"}
+    assert "controlled_by" not in sv.state(g, d, version=2, game_id="t")["view"]
+
+
+def test_labels_are_written_for_the_controller_while_it_answers():
+    """Seat 1's moves, answered by seat 0 (CR 722.2): players named from seat 0's side, "your" is theirs."""
+    v = sv._viewer_side
+    assert v("Target yourself", "TargetPlayer", 1, 1, 0) == "Target player 2"
+    assert v("Target opponent", "TargetPlayer", 0, 1, 0) == "Target yourself"
+    assert v("Choose yourself", "ChoosePlayer", 1, 1, 0) == "Choose player 2"
+    assert v("Choose player 1", "ChoosePlayer", 0, 1, 0) == "Choose yourself"
+    assert v("Choose player 3", "ChoosePlayer", 2, 1, 0) == "Choose player 3"
+    assert v("Return Bear to your hand", "Pick", -1, 1, 0) == "Return Bear to their hand"
+    assert v("Change the target of Shock to your opponent", "TargetPlayer", 0, 1, 0) == (
+        "Change the target of Shock to yourself"
+    )
 
 
 def test_bolt_controlling_a_human_turn_plays_the_minimal_line(monkeypatch):
