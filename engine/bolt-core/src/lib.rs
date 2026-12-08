@@ -74,9 +74,9 @@ pub use effect::{LpEEffect, LpSEffect, OneTypeMana, S13Effect, S15Effect, S16Eff
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
-    Action, Chosen, Decision, Event, FaceDownSlot, Game, Modifier, ObjId, Outcome, Pending, PlayerId,
-    PlayerPurpose, Resolving, RulesError, StackItem, StackKind, Step, Target, Zone, COMMANDER_DAMAGE_LOSS,
-    COMMANDER_LIFE,
+    Action, Chosen, Decision, Event, FaceDownSlot, Game, LpPbWhy, Modifier, ObjId, Outcome, Pending,
+    PlayerId, PlayerPurpose, Resolving, RulesError, StackItem, StackKind, Step, Target, Zone,
+    COMMANDER_DAMAGE_LOSS, COMMANDER_LIFE,
 };
 pub use mana::{ManaCost, ManaSource};
 

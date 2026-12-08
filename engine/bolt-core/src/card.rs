@@ -3612,6 +3612,8 @@ pub struct LpPbExt {
     pub mana_gate_types: Option<bool>,
     /// Gond Gate: "Gates you control enter untapped."
     pub gates_enter_untapped: bool,
+    /// Crawlspace: "No more than two creatures can attack you each combat." (CR 508.1c)
+    pub at_most_two_attack_you: bool,
 }
 
 /// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the

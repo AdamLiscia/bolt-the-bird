@@ -441,6 +441,9 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpGuRevealArtifacts": "Reveal (adds {C}{C}):", "LpGuTapMyr": "Tap (Myr Battlesphere):"}.get(d)
         verb = verb or {"LpGuArtifactFromHand": "Put onto the battlefield:"}.get(d)
         verb = verb or {"LpPbPlayerOrPlaneswalker": "Deal the damage to"}.get(d)  # Vial Smasher
+        if d == "LpPbAsk":  # Mogis: the creature to sacrifice
+            verb = "Sacrifice"
+
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -585,6 +588,15 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["LpClAttachEquipment"] = "Don't attach an Equipment"
     d3_no["LpGuArtifactFromHand"] = "Put nothing onto the battlefield"
     d3_no["LpPbPlayerOrPlaneswalker"] = "Deal the damage to the player"  # Vial Smasher
+    if d == "LpPbAsk":  # lane PB: Khorvath's Fury, Sycorax Commander, Mogis
+        why, seat = dec.get("why"), dec.get("player")
+        who = f"player {seat + 1}" if isinstance(seat, int) else "that player"
+        if why == "FriendOrFoe":
+            return f"{who.capitalize()} is a friend" if yes else f"{who.capitalize()} is a foe"
+        if why == "VillainousChoice":
+            return "Discard your hand and draw one fewer" if yes else "Take damage equal to your hand size"
+        if why == "SacrificeOrDamage" and not yes:
+            return "Don't sacrifice (take 2 damage)"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

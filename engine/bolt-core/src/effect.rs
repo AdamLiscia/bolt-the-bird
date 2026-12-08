@@ -5644,6 +5644,11 @@ pub enum When {
     /// "Whenever you cast a spell from anywhere other than your hand" (Keeper of Secrets; lane PB):
     /// the spell's mana value as `amount`.
     LpPbYouCastNotFromHand,
+    /// Keranos: "Reveal the first card you draw on each of your turns. Whenever you reveal a land
+    /// card this way, ..." (lane PB; the card as `extra`).
+    LpPbFirstDrawRevealedLand,
+    /// Keranos: "... Whenever you reveal a nonland card this way, ..." (lane PB).
+    LpPbFirstDrawRevealedNonland,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6801,4 +6806,30 @@ pub enum LpPbEffect {
     /// "Create a `def` token for each `sub` you control" (Honden of Life's Web, Go-Shintai of
     /// Shared Purpose: Shrines).
     CreateTokensPerSubtype { def: usize, sub: &'static str },
+    /// Join forces (Minds Aglow): "Starting with you, each player may pay any amount of mana.
+    /// Each player draws X cards, where X is the total amount of mana paid this way." Asked as
+    /// `Decision::PayAnyAmountForTokens` with `def` = `LPPB_JOIN_FORCES_DRAW`.
+    JoinForcesDraw,
+    /// Khorvath's Fury: "For each player, choose friend or foe. Each friend discards all cards
+    /// from their hand, then draws that many cards plus one. [It] deals damage to each foe equal
+    /// to the number of cards in their hand." (`Decision::LpPbAsk`, `LpPbWhy::FriendOrFoe`)
+    FriendOrFoeFury,
+    /// Sycorax Commander: "each opponent faces a villainous choice" (CR 701.56): discard their
+    /// hand and draw that many minus one, or take damage equal to the cards in their hand.
+    VillainousDiscardOrDamage,
+    /// Mogis: "deals `n` damage to that player unless they sacrifice a creature of their choice"
+    /// (the active player, at their upkeep).
+    ActivePlayerSacrificesCreatureOrDamage(i32),
+    /// Wheel of Misfortune: each player secretly chooses a number (`Decision::ChooseNumber`, APNAP
+    /// order, unseen by the others), then the highest deals damage and the not-lowest wheel.
+    SecretNumbersWheel,
+    /// Diminishing Returns: "Each player shuffles their hand and graveyard into their library.
+    /// You exile the top ten cards of your library."
+    ShuffleHandGraveyardExileTen,
+    /// "Then each player draws up to `n` cards": each chooses 0 to `n` (`Decision::ChooseNumber`,
+    /// APNAP), then they draw.
+    EachPlayerDrawsUpTo(u8),
 }
+
+/// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
+pub const LPPB_JOIN_FORCES_DRAW: usize = usize::MAX;

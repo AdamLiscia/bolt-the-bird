@@ -2333,6 +2333,26 @@ pub enum Decision {
         player: PlayerId,
         amount: i32,
     },
+    /// Lane PB (game/lp_pb.rs), a choice about `player` for `source`'s resolving effect, `why`:
+    /// Khorvath's Fury (`Yes` friend, `No` foe; asked of its controller), Sycorax Commander's
+    /// villainous choice (`Yes` discard and draw, `No` the damage; asked of `player`), Mogis
+    /// (`Pick` a creature to sacrifice, `No` the damage; asked of `player`).
+    LpPbAsk {
+        source: ObjId,
+        player: PlayerId,
+        why: LpPbWhy,
+    },
+}
+
+/// What a `Decision::LpPbAsk` is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbWhy {
+    /// Khorvath's Fury: is `player` a friend?
+    FriendOrFoe,
+    /// Sycorax Commander (CR 701.56): discard and draw, or the damage?
+    VillainousChoice,
+    /// Mogis: sacrifice a creature, or take the damage?
+    SacrificeOrDamage,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -9465,6 +9485,9 @@ impl Game {
                 self.drawn_this_turn.push((card, zcc, turn));
                 self.draws_this_turn[p] += 1;
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
+                if self.draws_this_turn[p] == 1 && p == self.active {
+                    self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
+                }
                 self.fire(p, When::YouDraw, None);
                 self.fire_opponents_of(p, When::OpponentDraws, None);
                 if !self.in_draw_step_draw {
@@ -9560,8 +9583,10 @@ impl Game {
                     self.attack_tax_payable(p, false),
                     self.attack_tax_payable(p, true),
                 );
+                // Crawlspace (game/lp_pb.rs): no third attacker at its controller (CR 508.1c).
+                let crawl = self.lppb_attack_you_full(self.defender());
                 for c in self.attack_candidates(p) {
-                    if at_player {
+                    if at_player && !crawl {
                         v.push(Action::Attack(c));
                     }
                     if at_walker {
@@ -9573,10 +9598,12 @@ impl Game {
                 let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
                 // CR 508.1d: no player is required to pay an attack tax to meet a requirement
                 // (game/lp_tax.rs).
+                // CR 508.1d: with Crawlspace full, a requirement only asks what's still possible.
+                let can_still = !crawl || !walkers.is_empty() || !battles.is_empty();
                 if !self.lptax_attack_free(p, &walkers, &battles)
                     || !self
                         .attack_candidates(p)
-                        .any(|c| self.def_of(c).must_attack || forced || self.is_goaded(c))
+                        .any(|c| (self.def_of(c).must_attack || forced || self.is_goaded(c)) && can_still)
                 {
                     v.push(Action::FinishAttacks);
                 }
@@ -21589,7 +21616,7 @@ impl Game {
             d @ (Decision::LpGuRevealArtifacts { .. }
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
-            d @ Decision::LpPbPlayerOrPlaneswalker { .. } => self.lppb_legal(d),
+            d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
             Decision::ChooseOpponent { .. } => self.opponents(p).map(Action::ChoosePlayer).collect(),
             Decision::ChoosePlayer { .. } => self.apnap().map(Action::ChoosePlayer).collect(),
         }
@@ -22203,6 +22230,14 @@ impl Game {
                     self.ask_pay_any_amount(self.next_seat(player), def, paid);
                     return;
                 }
+                // Join forces (game/lp_pb.rs): each player draws the total paid.
+                if def == crate::effect::LPPB_JOIN_FORCES_DRAW {
+                    self.lppb_join_forces_draw(&paid);
+                    if self.decision.is_none() {
+                        self.continue_resolving();
+                    }
+                    return;
+                }
                 // "Then each player creates" that many tokens.
                 for (q, n) in paid {
                     for _ in 0..n {
@@ -22252,6 +22287,13 @@ impl Game {
             return;
         }
         if let (Decision::ChooseNumber { card, .. }, Action::Amount(n)) = (&d, a) {
+            // Wheel of Misfortune, Diminishing Returns (game/lp_pb.rs): a resolving spell's round.
+            if self.lppb_number_answered(*card, p, n) {
+                if self.decision.is_none() {
+                    self.continue_resolving();
+                }
+                return;
+            }
             self.obj_mut(*card).chosen_number = Some(n);
             if self.end_turn {
                 self.end_the_turn();
@@ -24476,7 +24518,9 @@ impl Game {
                 | Decision::LpGuArtifactFromHand),
                 a,
             ) => self.lpgu_decide(p, d, a),
-            (d @ Decision::LpPbPlayerOrPlaneswalker { .. }, a) => self.lppb_decide(p, d, a),
+            (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
+                self.lppb_decide(p, d, a)
+            }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {

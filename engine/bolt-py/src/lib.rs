@@ -928,6 +928,11 @@ impl Game {
                     D::LetDrawOrMill { x, .. } => e.set_item("x", *x)?,
                     // Jinnie Fay: how many tokens the event would create (public).
                     D::LpJnTokensInstead { tokens, .. } => e.set_item("n", tokens.len())?,
+                    // Lane PB: what the choice is for, and the player it's about (public).
+                    D::LpPbAsk { player, why, .. } => {
+                        e.set_item("why", format!("{why:?}"))?;
+                        e.set_item("player", *player)?;
+                    }
                     _ => {}
                 }
                 d.set_item("decision", e)?;

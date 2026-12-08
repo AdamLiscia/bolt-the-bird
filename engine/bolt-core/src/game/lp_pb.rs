@@ -22,6 +22,7 @@
 use super::*;
 use crate::card::{LpPbGrant, LpPbManaUse};
 use crate::effect::LpPbEffect;
+use crate::game::LpPbWhy;
 
 /// Lane PB's state on [`Game`].
 #[derive(Clone, Debug, Default)]
@@ -34,6 +35,26 @@ pub struct LpPbState {
     pub destroy_at_end_of_combat: Vec<(ObjId, usize, ObjId, u32)>,
     /// Yidris: (player, turn, Yidris) for each resolved "they gain cascade" this turn.
     pub cascade_turns: Vec<(PlayerId, u32, ObjId)>,
+    /// Wheel of Misfortune / Diminishing Returns: the resolving spell's number round.
+    pub numbers: Option<LpPbNumbers>,
+    /// Khorvath's Fury: the players still to classify, and the foes so far.
+    pub fury: Option<(Vec<PlayerId>, Vec<PlayerId>)>,
+    /// Sycorax Commander: the opponents still to face the villainous choice.
+    pub villains: Vec<PlayerId>,
+}
+
+/// A round of numbers chosen one player at a time (APNAP), each unseen by the others until all
+/// are chosen (CR 101.4: choices in APNAP order; the hidden answers make it simultaneous).
+#[derive(Clone, Debug)]
+pub struct LpPbNumbers {
+    /// The spell asking (`Decision::ChooseNumber`'s `card`).
+    pub card: ObjId,
+    /// `None`: Wheel of Misfortune; `Some(n)`: "draws up to n cards".
+    pub up_to: Option<u8>,
+    /// Players still to choose, in order.
+    pub left: Vec<PlayerId>,
+    /// (player, number) so far.
+    pub chosen: Vec<(PlayerId, u8)>,
 }
 
 impl Game {
@@ -438,6 +459,73 @@ impl Game {
                 let with_x = StackItem { x, ..item.clone() };
                 self.run_effect(&with_x, legal, e);
             }
+            LpPbEffect::JoinForcesDraw => {
+                // CR 101.4: starting with you, in turn order.
+                self.ask_pay_any_amount(p, crate::effect::LPPB_JOIN_FORCES_DRAW, Vec::new());
+            }
+            LpPbEffect::FriendOrFoeFury => {
+                let order = self.lppb_each_player(p);
+                self.lppb.fury = Some((order, Vec::new()));
+                self.lppb_fury_next(src, p);
+            }
+            LpPbEffect::VillainousDiscardOrDamage => {
+                self.lppb.villains = self.opponents(p).collect();
+                self.lppb_villain_next(src);
+            }
+            LpPbEffect::ActivePlayerSacrificesCreatureOrDamage(n) => {
+                let a = self.active;
+                if self.creatures(a).next().is_some() {
+                    self.ask(
+                        a,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: a,
+                            why: LpPbWhy::SacrificeOrDamage,
+                        },
+                    );
+                } else {
+                    self.deal_damage(src, Target::Player(a), n);
+                }
+            }
+            LpPbEffect::SecretNumbersWheel => {
+                let left: Vec<PlayerId> = self.apnap().collect();
+                self.lppb.numbers = Some(LpPbNumbers {
+                    card: src,
+                    up_to: None,
+                    left,
+                    chosen: Vec::new(),
+                });
+                self.lppb_number_next();
+            }
+            LpPbEffect::EachPlayerDrawsUpTo(n) => {
+                let left: Vec<PlayerId> = self.apnap().collect();
+                self.lppb.numbers = Some(LpPbNumbers {
+                    card: src,
+                    up_to: Some(n),
+                    left,
+                    chosen: Vec::new(),
+                });
+                self.lppb_number_next();
+            }
+            LpPbEffect::ShuffleHandGraveyardExileTen => {
+                for q in self.lppb_each_player(p) {
+                    let cards: Vec<ObjId> = self.players[q]
+                        .hand
+                        .iter()
+                        .chain(self.players[q].graveyard.iter())
+                        .copied()
+                        .collect();
+                    for c in cards {
+                        self.move_to(c, Zone::Library);
+                    }
+                    self.shuffle_library(q);
+                }
+                for _ in 0..10 {
+                    if let Some(&c) = self.players[p].library.last() {
+                        self.move_to(c, Zone::Exile);
+                    }
+                }
+            }
             LpPbEffect::CreateTokensPerSubtype { def, sub } => {
                 let n = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count();
                 for _ in 0..n {
@@ -513,6 +601,46 @@ impl Game {
     /// `Decision::LpPbPlayerOrPlaneswalker`: `Pick` a planeswalker of `player`'s, or `No` for the
     /// player.
     pub(super) fn lppb_decide(&mut self, _p: PlayerId, d: Decision, a: Action) {
+        if let Decision::LpPbAsk { source, player, why } = d {
+            match why {
+                LpPbWhy::FriendOrFoe => {
+                    if a == Action::No {
+                        if let Some((_, foes)) = self.lppb.fury.as_mut() {
+                            foes.push(player);
+                        }
+                    }
+                    let caster = _p;
+                    self.lppb_fury_next(source, caster);
+                }
+                LpPbWhy::VillainousChoice => {
+                    if a == Action::Yes {
+                        // Discard the hand, then draw that many minus one.
+                        let hand = self.players[player].hand.clone();
+                        let n = hand.len();
+                        for c in hand {
+                            self.move_to(c, Zone::Graveyard);
+                        }
+                        for _ in 0..n.saturating_sub(1) {
+                            self.draw(player);
+                        }
+                    } else {
+                        let n = self.players[player].hand.len() as i32;
+                        if n > 0 {
+                            self.deal_damage(source, Target::Player(player), n);
+                        }
+                    }
+                    self.lppb_villain_next(source);
+                }
+                LpPbWhy::SacrificeOrDamage => match a {
+                    Action::Pick(c) if self.obj(c).zone == Zone::Battlefield => {
+                        self.move_to(c, Zone::Graveyard);
+                        self.sacrificed(c, player);
+                    }
+                    _ => self.deal_damage(source, Target::Player(player), 2), // Mogis's 2
+                },
+            }
+            return;
+        }
         if let Decision::LpPbPlayerOrPlaneswalker {
             source,
             player,
@@ -530,6 +658,14 @@ impl Game {
     /// The legal answers to lane PB's decisions.
     pub(super) fn lppb_legal(&self, d: &Decision) -> Vec<Action> {
         match d {
+            Decision::LpPbAsk { player, why, .. } => match why {
+                LpPbWhy::SacrificeOrDamage => self
+                    .creatures(*player)
+                    .map(Action::Pick)
+                    .chain(std::iter::once(Action::No))
+                    .collect(),
+                LpPbWhy::FriendOrFoe | LpPbWhy::VillainousChoice => vec![Action::Yes, Action::No],
+            },
             Decision::LpPbPlayerOrPlaneswalker { player, .. } => self
                 .permanents(*player)
                 .filter(|&x| self.types_of(x).planeswalker)
@@ -843,5 +979,180 @@ impl Game {
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).lp_pb.gates_enter_untapped && !self.lost_abilities(x))
+    }
+
+    /// Crawlspace: two creatures are already attacking `q` (the player, not their planeswalkers
+    /// or battles) while `q` controls one (CR 508.1c).
+    pub(super) fn lppb_attack_you_full(&self, q: PlayerId) -> bool {
+        if !self
+            .permanents(q)
+            .any(|x| self.def_of(x).lp_pb.at_most_two_attack_you && !self.lost_abilities(x))
+        {
+            return false;
+        }
+        let Some(c) = self.combat.as_ref() else {
+            return false;
+        };
+        c.attackers
+            .iter()
+            .filter(|&&a| !c.at_planeswalker.iter().any(|e| e.0 == a) && self.defending_player(a) == q)
+            .count()
+            >= 2
+    }
+
+    /// Keranos: `p` drew `card`, their first draw of their own turn: it's revealed (CR 701.20).
+    pub(super) fn lppb_first_draw(&mut self, p: PlayerId, card: ObjId) {
+        let when = if self.types_of(card).land {
+            When::LpPbFirstDrawRevealedLand
+        } else {
+            When::LpPbFirstDrawRevealedNonland
+        };
+        if self
+            .permanents(p)
+            .any(|x| self.def_of(x).triggers.iter().any(|t| t.when == when))
+        {
+            let _ = card; // the reveal is public; no event kind for it yet
+            self.fire(p, when, None);
+        }
+    }
+
+    /// Join forces (an ability word, CR 207.2c): every player draws the total paid.
+    pub(super) fn lppb_join_forces_draw(&mut self, paid: &[(PlayerId, u8)]) {
+        let total: u32 = paid.iter().map(|&(_, n)| n as u32).sum();
+        let first = paid.first().map(|e| e.0).unwrap_or(self.active);
+        for q in self.lppb_each_player(first) {
+            for _ in 0..total {
+                self.draw(q);
+            }
+        }
+    }
+
+    /// Khorvath's Fury: ask the caster about the next player, or finish (friends wheel first,
+    /// then the damage to foes, as written).
+    fn lppb_fury_next(&mut self, src: ObjId, caster: PlayerId) {
+        let Some((left, _)) = self.lppb.fury.as_mut() else {
+            return;
+        };
+        if !left.is_empty() {
+            let q = left.remove(0);
+            self.ask(
+                caster,
+                Decision::LpPbAsk {
+                    source: src,
+                    player: q,
+                    why: LpPbWhy::FriendOrFoe,
+                },
+            );
+            return;
+        }
+        let (_, foes) = self.lppb.fury.take().expect("fury");
+        let friends: Vec<PlayerId> = self
+            .lppb_each_player(caster)
+            .into_iter()
+            .filter(|q| !foes.contains(q))
+            .collect();
+        let counts: Vec<(PlayerId, usize)> =
+            friends.iter().map(|&q| (q, self.players[q].hand.len())).collect();
+        for &(q, _) in &counts {
+            for c in self.players[q].hand.clone() {
+                self.move_to(c, Zone::Graveyard);
+            }
+        }
+        for &(q, n) in &counts {
+            for _ in 0..n + 1 {
+                self.draw(q);
+            }
+        }
+        for q in foes {
+            let n = self.players[q].hand.len() as i32;
+            if n > 0 && !self.players[q].lost {
+                self.deal_damage(src, Target::Player(q), n);
+            }
+        }
+    }
+
+    /// Sycorax Commander: the next opponent faces the villainous choice.
+    fn lppb_villain_next(&mut self, src: ObjId) {
+        while !self.lppb.villains.is_empty() {
+            let q = self.lppb.villains.remove(0);
+            if !self.players[q].lost {
+                self.ask(
+                    q,
+                    Decision::LpPbAsk {
+                        source: src,
+                        player: q,
+                        why: LpPbWhy::VillainousChoice,
+                    },
+                );
+                return;
+            }
+        }
+    }
+
+    /// Asks the next player of the number round, or finishes it.
+    fn lppb_number_next(&mut self) {
+        let Some(r) = self.lppb.numbers.as_mut() else {
+            return;
+        };
+        if !r.left.is_empty() {
+            let q = r.left.remove(0);
+            let card = r.card;
+            let max = match r.up_to {
+                Some(n) => n,
+                // "a number 0 or greater": any number above every life total acts as that one
+                // (it kills whoever chose it alone, and is still the highest), so up to the
+                // highest life total + 1, at most 255.
+                None => {
+                    let top = self.seats().map(|x| self.players[x].life).max().unwrap_or(0);
+                    (top.max(0) + 1).min(255) as u8
+                }
+            };
+            self.ask(q, Decision::ChooseNumber { card, min: 0, max });
+            return;
+        }
+        let r = self.lppb.numbers.take().expect("numbers");
+        match r.up_to {
+            Some(_) => {
+                for (q, n) in r.chosen {
+                    for _ in 0..n {
+                        self.draw(q);
+                    }
+                }
+            }
+            None => {
+                let hi = r.chosen.iter().map(|e| e.1).max().unwrap_or(0);
+                let lo = r.chosen.iter().map(|e| e.1).min().unwrap_or(0);
+                if hi > 0 {
+                    for &(q, n) in &r.chosen {
+                        if n == hi {
+                            self.deal_damage(r.card, Target::Player(q), hi as i32);
+                        }
+                    }
+                }
+                let wheel: Vec<PlayerId> = r.chosen.iter().filter(|e| e.1 != lo).map(|e| e.0).collect();
+                for &q in &wheel {
+                    for c in self.players[q].hand.clone() {
+                        self.move_to(c, Zone::Graveyard);
+                    }
+                }
+                for &q in &wheel {
+                    for _ in 0..7 {
+                        self.draw(q);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `Decision::ChooseNumber` answered: part of a lane-PB round (then true), else false.
+    pub(super) fn lppb_number_answered(&mut self, card: ObjId, p: PlayerId, n: u8) -> bool {
+        match self.lppb.numbers.as_mut() {
+            Some(r) if r.card == card => {
+                r.chosen.push((p, n));
+                self.lppb_number_next();
+                true
+            }
+            _ => false,
+        }
     }
 }

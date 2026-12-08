@@ -946,3 +946,15 @@ def test_multiplayer_myriad_copy_names_the_seat():
     dec = {"kind": "MyriadCopy", "source": [7, 1], "player": 2}
     assert label(dec, "Yes", 0) == "Thriving Heath: myriad copy attacking player 3"
     assert label(dec, "No", 0) == "Thriving Heath: no copy for player 3"
+
+
+def test_lane_pb_ask():
+    fury = {"kind": "LpPbAsk", "why": "FriendOrFoe", "player": 2}  # Khorvath's Fury
+    assert label(fury, "Yes", 0) == "Player 3 is a friend"
+    assert label(fury, "No", 0) == "Player 3 is a foe"
+    vil = {"kind": "LpPbAsk", "why": "VillainousChoice", "player": 1}  # Sycorax Commander
+    assert label(vil, "Yes", 0) == "Discard your hand and draw one fewer"
+    assert label(vil, "No", 0) == "Take damage equal to your hand size"
+    mogis = {"kind": "LpPbAsk", "why": "SacrificeOrDamage", "player": 1}
+    assert sv._decision_label(mogis, "Pick", 0, "Llanowar Elves") == "Sacrifice Llanowar Elves"
+    assert label(mogis, "No", 0) == "Don't sacrifice (take 2 damage)"
