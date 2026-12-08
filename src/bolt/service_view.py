@@ -70,6 +70,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c} from exile (Dawnhand Dissident, removing three counters)"
     if kind == "CastFromGraveyardAs" and n == 8:  # DISTURB_CAST: its back face, for its disturb cost
         return f"Cast {c.split(' // ', 1)[-1]} from your graveyard with disturb"
+    if kind == "CastFromGraveyardAs" and n == 9:  # KESS_CAST: Kess's once-each-turn instant or sorcery
+        return f"Cast {c} from your graveyard (Kess, exiled after)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",

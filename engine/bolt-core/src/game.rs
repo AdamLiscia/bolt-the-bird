@@ -3351,6 +3351,10 @@ pub const DISSIDENT_CAST: u8 = 7;
 /// graveyard for its disturb cost (CR 702.146a; game/lp_dk.rs).
 pub const DISTURB_CAST: u8 = 8;
 
+/// `Action::CastFromGraveyardAs`'s second number for an instant or sorcery cast with Kess,
+/// Dissident Mage's once-each-turn permission (pool-grow; game/lp_pa.rs).
+pub const KESS_CAST: u8 = 9;
+
 impl Game {
     /// Starts a game: shuffles both decks, draws opening hands, and asks `first` about a mulligan.
     /// `decks` hold indices into `defs`.
@@ -6153,6 +6157,9 @@ impl Game {
         self.obj_mut(id).tapped = true;
         if self.obj(id).zone == Zone::Battlefield {
             self.fire_source(id, When::BecomesTapped);
+            if !self.lppa.watch.is_empty() {
+                self.lppa_became_tapped(id); // Magda, Brazen Outlaw (game/lp_pa.rs)
+            }
             let (zcc, turn) = (self.obj(id).zcc, self.turn);
             for (c, z, src, n, t) in self.granted_tapped.clone() {
                 if c == id && z == zcc && t == turn {
@@ -7993,6 +8000,14 @@ impl Game {
         if to == Zone::Graveyard && self.lpdk_exiled_instead(id) {
             to = Zone::Exile;
         }
+        // Kess, Dissident Mage: a spell cast with its permission is exiled instead (game/lp_pa.rs).
+        if !self.lppa.kess_cast.is_empty()
+            && to != Zone::Stack
+            && self.lppa_kess_exiled_instead(id, from)
+            && to == Zone::Graveyard
+        {
+            to = Zone::Exile;
+        }
         // Rest in Peace, Leyline of the Void (CR 614.1a; game/lp_pb.rs).
         if to == Zone::Graveyard && self.lppb.lock_seen && self.lppb_exiled_instead(id, owner) {
             to = Zone::Exile;
@@ -8552,6 +8567,9 @@ impl Game {
                     When::CreatureYouControlLeavesBattlefield,
                     Some(id),
                 );
+                if !self.lppa.watch.is_empty() {
+                    self.lppa_drop_counterless_leaves(before, id); // Leader's Talent (game/lp_pa.rs)
+                }
                 // The Ozolith: "those counters", the +1/+1 counters it had as it left.
                 let plus = self.obj(id).last_counters.0;
                 for t in &mut self.triggered[before..] {
@@ -9400,6 +9418,7 @@ impl Game {
                 self.fire(controller, When::LandYouControlEnters, None);
                 self.fire_opponents_of(controller, When::LandOpponentControlsEnters, None);
                 self.lpa_land_entered(controller, id); // Emeria Shepherd (game/lp_a.rs)
+                self.lppa_land_entered(controller, id); // Necklace of Girion (game/lp_pa.rs)
                 self.lpo_land_entered(controller); // Smuggler's Share (game/lp_o.rs)
                 if self.resolving.is_some() {
                     // Deep Gnome Terramancer: put onto the battlefield by a spell or ability.
@@ -9752,6 +9771,7 @@ impl Game {
         }
         match self.players[p].library.last().copied() {
             Some(card) => {
+                let krang_from = self.triggered.len();
                 self.move_to(card, Zone::Hand);
                 self.events.push(Event::Drew { player: p, card });
                 let (zcc, turn) = (self.obj(card).zcc, self.turn);
@@ -9775,6 +9795,9 @@ impl Game {
                     if self.lppc.chaos_game {
                         self.lppc_second_draw(p); // Ian Malcolm (game/lp_pc.rs)
                     }
+                }
+                if !self.lppa.watch.is_empty() {
+                    self.lppa_draw_triggers_again(krang_from); // Krang (game/lp_pa.rs)
                 }
             }
             None => {
@@ -11054,7 +11077,7 @@ impl Game {
                 continue; // Grid Monitor (game/lp_pd.rs)
             }
             // CR 307.1, 302.1, 304.1, 702.8a: only instants and flash ignore sorcery timing.
-            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            let flash_all = self.flash_all(p);
             // An Omen half from hand, with its own type's timing and targets; an aftermath half
             // from the graveyard instead.
             let omen_zone = if def.aftermath {
@@ -11197,7 +11220,7 @@ impl Game {
         }
         // Muldrotha: one permanent spell of each permanent type from your graveyard.
         if muldrotha {
-            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            let flash_all = self.flash_all(p);
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
@@ -11226,7 +11249,7 @@ impl Game {
                 self.def_of(x).mana_ext.creature_from_graveyard_once_each_turn && !self.lost_abilities(x)
             })
         {
-            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            let flash_all = self.flash_all(p);
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
@@ -11241,7 +11264,7 @@ impl Game {
         }
         // Yawgmoth's Will: spells from your graveyard this turn, at their normal timing.
         if self.yawgmoth_now(p) {
-            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            let flash_all = self.flash_all(p);
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing =
@@ -11263,6 +11286,10 @@ impl Game {
                     v.push(Action::CastFromGraveyardAs(c, YAWGMOTH_CAST));
                 }
             }
+        }
+        // Kess, Dissident Mage: once each turn, an instant or sorcery from your graveyard.
+        if !cant_cast {
+            self.lppa_kess_actions(p, sorcery_timing, &mut v); // game/lp_pa.rs
         }
         // Disturb (CR 702.146a): cast transformed from your graveyard (game/lp_dk.rs).
         if !cant_cast {
@@ -11287,7 +11314,7 @@ impl Game {
             }
         }
         // Dawnhand Dissident: creature cards you own exiled with it, during your turn.
-        let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        let flash_all = self.flash_all(p);
         for &c in &self.exile {
             let n = self.dissident_cast_counters(p, c);
             let def = self.def_of(c);
@@ -11302,7 +11329,7 @@ impl Game {
         // Underworld Breach: each nonland card has escape (its mana cost, plus exiling others).
         let breach = self.breach_exile_count(p);
         if breach > 0 && self.players[p].graveyard.len() > breach as usize {
-            let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+            let flash_all = self.flash_all(p);
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing =
@@ -17139,6 +17166,9 @@ impl Game {
                 let need = self.dissident_cast_counters(p, c);
                 self.ask_remove_counters_for_cast(p, c, Vec::new(), need);
             }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, KESS_CAST)) => {
+                self.lppa_kess_cast(p, c); // Kess, Dissident Mage (game/lp_pa.rs)
+            }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISTURB_CAST)) => {
                 self.lpdk_cast_disturbed(p, c); // disturb (CR 702.146a; game/lp_dk.rs)
             }
@@ -20826,6 +20856,9 @@ impl Game {
                         false // resolved first
                     }
                     SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
+                    SearchFor::LpPaArtifactOrSubtype(sub) => {
+                        d.types.artifact || d.subtypes.iter().any(|s| s == sub)
+                    }
                 }
             })
             .collect()
@@ -21305,6 +21338,11 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|&x| self.def_of(x).types.creature)
+                    .filter(|&x| {
+                        self.lppa
+                            .vial_mv
+                            .is_none_or(|mv| self.def_of(x).cost.mana_value() == mv)
+                    })
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -24259,8 +24297,11 @@ impl Game {
                     self.obj_mut(c).tapped = true; // Black Sun's Twilight (game/lp_pa.rs)
                 }
             }
-            (Decision::MayCreatureFromHand, Action::Pick(c)) => self.move_to(c, Zone::Battlefield),
-            (Decision::MayCreatureFromHand, Action::No) => {}
+            (Decision::MayCreatureFromHand, Action::Pick(c)) => {
+                self.lppa.vial_mv = None; // Aether Vial (game/lp_pa.rs)
+                self.move_to(c, Zone::Battlefield)
+            }
+            (Decision::MayCreatureFromHand, Action::No) => self.lppa.vial_mv = None,
             (Decision::HideawayPick { source, cards }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
                 self.obj_mut(source).hideaway = Some(c);

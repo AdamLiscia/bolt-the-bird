@@ -94,7 +94,7 @@ impl Game {
     /// The disturb casts `p` may begin now: `Action::CastFromGraveyardAs(card, DISTURB_CAST)` for
     /// each card in their graveyard that `lpdk_disturb_castable` allows.
     pub(super) fn lpdk_disturb_actions(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
-        let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        let flash_all = self.flash_all(p);
         for &c in &self.players[p].graveyard {
             if self.defs[self.obj(c).def].lp_dk.disturb.is_some()
                 && self.lpdk_disturb_castable(p, c, sorcery_timing || flash_all)
