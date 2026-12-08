@@ -6774,6 +6774,19 @@ pub enum LpPdEffect {
     NextSpellImprovise,
     /// "exchange control of this [permanent] and target permanent [slot]" (Conjured Currency).
     ExchangeSourceWith(u8),
+    /// "Draw cards equal to the sacrificed creature's power." (Life's Legacy; the item's `extra`.)
+    DrawSacrificedPower,
+    /// "Draw two cards. If the sacrificed creature was legendary, draw three cards instead."
+    /// (Nasty End)
+    DrawTwoThreeIfSacrificedLegendary,
+    /// "When this enters, you may exile [slot]. When this leaves the battlefield, return the exiled
+    /// card" as two abilities (Fiend Hunter, Leonin Relic-Warder): as `ExileUntilSourceLeaves`,
+    /// except that if the source already left, the card is exiled for good (the leaves trigger
+    /// came and went first; CR 610.3c is only for "until").
+    ExileReturnWhenLeaves(u8),
+    /// Rocco: "search your library for a creature card with mana value X or less, put it onto the
+    /// battlefield", X as the source was cast (CR 107.3m).
+    SearchCreatureMvAtMostSourceX,
     /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
     /// the permanents with `subtype` you control (Equipment).
     DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },

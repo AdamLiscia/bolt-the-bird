@@ -376,6 +376,43 @@ impl Game {
                     }
                 }
             }
+            LpPdEffect::DrawSacrificedPower => {
+                let n = item.extra.map_or(0, |v| self.obj(v).last_power).max(0);
+                for _ in 0..n {
+                    self.draw(p);
+                }
+            }
+            LpPdEffect::DrawTwoThreeIfSacrificedLegendary => {
+                let legendary = item.extra.is_some_and(|v| self.types_of(v).legendary);
+                for _ in 0..if legendary { 3 } else { 2 } {
+                    self.draw(p);
+                }
+            }
+            LpPdEffect::SearchCreatureMvAtMostSourceX => {
+                let x = self.obj(item.source).x as u32;
+                let to = SearchTo::Battlefield { tapped: false };
+                let what = SearchFor::CreatureMvAtMost(x);
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::Search {
+                        what,
+                        to,
+                        n: 1,
+                        kicked_n: None,
+                    },
+                );
+            }
+            LpPdEffect::ExileReturnWhenLeaves(slot) => {
+                let src = item.source;
+                let here = self.obj(src).zone == Zone::Battlefield
+                    && item.source_zcc.is_none_or(|z| self.obj(src).zcc == z);
+                if here {
+                    self.run_effect(item, legal, Effect::ExileUntilSourceLeaves(slot));
+                } else if let Some(x) = Game::slot_object(item, legal, slot) {
+                    self.move_to(x, Zone::Exile);
+                }
+            }
             LpPdEffect::NextSpellImprovise => {
                 let turn = self.turn;
                 self.lppd.improvise_next.retain(|e| e.1 == turn);
