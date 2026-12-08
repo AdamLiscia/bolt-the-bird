@@ -75,7 +75,10 @@ impl Game {
         if o.zone != Zone::Graveyard || o.owner != p || o.transformed || b.types.land {
             return false;
         }
-        if !(timing_ok || b.types.instant || b.keywords.has(Keywords::FLASH)) || self.cant_cast_now(p) {
+        if !(timing_ok || b.types.instant || b.keywords.has(Keywords::FLASH))
+            || self.cant_cast_now(p)
+            || (self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature))
+        {
             return false;
         }
         let mut h = self.clone();

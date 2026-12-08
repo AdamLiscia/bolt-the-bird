@@ -250,6 +250,67 @@ fn deafening_silence_one_noncreature_spell_each_turn() {
     }
 }
 
+/// Puts a new `name` card on top of seat `p`'s library.
+fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(p, cid(name), Zone::Library);
+    let lib = &mut g.players[p].library;
+    lib.retain(|&x| x != c);
+    lib.push(c);
+    c
+}
+
+/// Seat 0 casts `ench` with Wildsear out (its cascade, CR 702.85a); whether the cascade's free-cast
+/// window offered `top`. The window is passed.
+fn cascade_offers(g: &mut Game, ench: ObjId, top: ObjId) -> bool {
+    act(g, Action::Cast(ench));
+    let mut offered = false;
+    for _ in 0..500 {
+        match g.pending {
+            Pending::FreeCast(_) => {
+                offered |= g
+                    .legal_actions()
+                    .iter()
+                    .any(|a| matches!(a, Action::Cast(c) if *c == top));
+                act(g, Action::PassPriority);
+            }
+            Pending::Decide(_) | Pending::ChooseTarget(_) => {
+                let a = g.legal_actions()[0];
+                act(g, a);
+            }
+            _ if g.items.is_empty() && g.triggered.is_empty() => return offered,
+            _ => step(g),
+        }
+    }
+    panic!("the cascade never settled");
+}
+
+#[test]
+fn rule_of_law_and_deafening_silence_stop_free_casts_too() {
+    for seats in [2, 4] {
+        // (lock, the cascaded card, offered?)
+        for (lock, top, offered) in [
+            (None, "Llanowar Elves", true),
+            (Some("Rule of Law"), "Llanowar Elves", false),
+            (Some("Archon of Emeria"), "Llanowar Elves", false),
+            (Some("Deafening Silence"), "Lightning Bolt", false),
+            (Some("Deafening Silence"), "Llanowar Elves", true),
+        ] {
+            let mut g = game(seats);
+            ready(&mut g, 0, "Wildsear, Scouring Maw");
+            if let Some(lock) = lock {
+                put(&mut g, 1, lock);
+            }
+            let card = on_top(&mut g, 0, top);
+            let ench = hand(&mut g, 0, "Rest in Peace");
+            assert_eq!(
+                cascade_offers(&mut g, ench, card),
+                offered,
+                "{lock:?} vs a cascaded {top}, {seats} seats"
+            );
+        }
+    }
+}
+
 #[test]
 fn archon_of_emeria_taps_opponents_nonbasics() {
     for seats in [2, 4] {
@@ -569,6 +630,8 @@ fn shuri_discounts_artifacts_and_copies_without_the_legend_rule() {
             "not legendary: no legend rule"
         );
         assert_eq!(g.obj(mind).zone, Zone::Battlefield);
+        assert!(!g.types_of(mind).legendary, "not legendary for every check");
+        assert!(g.types_of(stone).legendary, "the original still is");
         let _ = shuri;
     }
 }
@@ -603,5 +666,152 @@ fn aven_mindcensor_limits_opponents_searches_to_the_top_four() {
                 assert!(picks > 4 && deep_ok, "own Mindcensor: the whole library");
             }
         }
+    }
+}
+
+#[test]
+fn aven_mindcensor_fixes_the_top_four_for_the_whole_search() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 1, "Aven Mindcensor");
+        let fifth = on_top(&mut g, 0, "Forest");
+        for _ in 0..3 {
+            on_top(&mut g, 0, "Plains");
+        }
+        let first = on_top(&mut g, 0, "Forest");
+        let claim = hand(&mut g, 0, "Skyshroud Claim");
+        act(&mut g, Action::Cast(claim));
+        let mut asks = Vec::new();
+        settle_with(&mut g, |g, _| {
+            if matches!(g.decision, Some(Decision::Search { .. })) {
+                let legal = g.legal_actions();
+                asks.push((
+                    legal.contains(&Action::Pick(first)),
+                    legal.contains(&Action::Pick(fifth)),
+                ));
+                Some(if legal.contains(&Action::Pick(first)) {
+                    Action::Pick(first)
+                } else {
+                    Action::No
+                })
+            } else {
+                None
+            }
+        });
+        assert_eq!(asks.first(), Some(&(true, false)), "{seats} seats: the top four");
+        assert!(
+            asks.iter().all(|&(_, fifth_ok)| !fifth_ok),
+            "{seats} seats: the fifth card stays out after a pick: {asks:?}"
+        );
+        assert_eq!(g.obj(first).zone, Zone::Battlefield);
+        assert_eq!(asks.len(), 2, "a second pick was asked");
+    }
+}
+
+#[test]
+fn chameleon_copies_your_creature_keeping_his_name() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let whacker = ready(&mut g, 0, "Goblin Bushwhacker");
+        ready(&mut g, 1, "Llanowar Elves");
+        let cham = hand(&mut g, 0, "Chameleon, Master of Disguise");
+        act(&mut g, Action::Cast(cham));
+        let mut offered = Vec::new();
+        settle_with(&mut g, |g, _| {
+            offered = g.legal_actions();
+            g.legal_actions()
+                .contains(&Action::Pick(whacker))
+                .then_some(Action::Pick(whacker))
+        });
+        assert_eq!(g.name_of(cham), "Chameleon, Master of Disguise", "{seats} seats");
+        assert!(
+            g.has_subtype(cham, "Goblin"),
+            "a copy of the Bushwhacker: {offered:?}"
+        );
+    }
+}
+
+#[test]
+fn chameleon_mayhem_casts_from_the_graveyard_the_turn_it_was_discarded() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let cham = hand(&mut g, 0, "Chameleon, Master of Disguise");
+        let thrill = hand(&mut g, 0, "Thrill of Possibility");
+        play(&mut g, Action::CastWith(thrill, cham), &[]);
+        assert_eq!(g.obj(cham).zone, Zone::Graveyard);
+        assert!(
+            can(&g, Action::CastAlternative(cham)),
+            "{seats} seats: {:?}",
+            g.legal_actions()
+        );
+        let other = g.add_card(0, cid("Chameleon, Master of Disguise"), Zone::Graveyard);
+        assert!(!can(&g, Action::CastAlternative(other)), "not discarded");
+    }
+}
+
+fn grenzo_hit(seats: usize, mode: u8, setup: impl Fn(&mut Game)) -> (Game, ObjId) {
+    let mut g = game(seats);
+    setup(&mut g);
+    ready(&mut g, 0, "Grenzo, Havoc Raiser");
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    to_main1(&mut g, 5, 0);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    if g.multi_combat {
+        act(&mut g, Action::AttackPlayer(elf, 1));
+    } else {
+        act(&mut g, Action::Attack(elf));
+    }
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.decision, Some(Decision::ChooseMode)) {
+        assert!(g.step != Step::End, "no Grenzo trigger");
+        step(&mut g);
+    }
+    act(&mut g, Action::Mode(mode));
+    (g, elf)
+}
+
+#[test]
+fn grenzo_exiles_that_players_top_card_to_cast_this_turn() {
+    for seats in [2, 4] {
+        let (mut g, _) = grenzo_hit(seats, 1, |_| {});
+        settle(&mut g);
+        let exiled: Vec<ObjId> = g.exile.iter().copied().filter(|&c| g.obj(c).owner == 1).collect();
+        assert_eq!(exiled.len(), 1, "{seats} seats");
+        let c = exiled[0];
+        assert_eq!(
+            g.obj(c).playable.map(|p| p.0),
+            if g.def_of(c).types.land { None } else { Some(0) }
+        );
+    }
+}
+
+#[test]
+fn grenzo_goads_only_a_creature_that_player_controls() {
+    for seats in [2, 4] {
+        let (mut g, _) = grenzo_hit(seats, 0, |g| {
+            ready(g, 1, "Goblin Bushwhacker");
+            if g.n_players() > 2 {
+                ready(g, 2, "Goblin Bushwhacker");
+            }
+        });
+        let mut seen = 0;
+        settle_with(&mut g, |g, _| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                for a in g.legal_actions() {
+                    if let Action::Target(Target::Object(x)) = a {
+                        seen += 1;
+                        assert_eq!(
+                            g.obj(x).controller,
+                            1,
+                            "{seats} seats: only that player's creatures"
+                        );
+                    }
+                }
+            }
+            None
+        });
+        assert!(seen > 0, "{seats} seats: a target was offered");
     }
 }

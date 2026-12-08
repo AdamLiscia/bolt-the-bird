@@ -809,3 +809,71 @@ fn war_of_the_last_alliance_tutors_legends() {
         assert_eq!(g.obj(thalia).zone, Zone::Hand, "{seats} seats: chapter I");
     }
 }
+
+/// Puts a new `name` card on top of seat `p`'s library.
+fn on_top_of(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(p, cid(name), Zone::Library);
+    let lib = &mut g.players[p].library;
+    lib.retain(|&x| x != c);
+    lib.push(c);
+    c
+}
+
+/// Integration (p2-r4): Leonin Arbiter (lane PD) and Aven Mindcensor (lane PB) both out. Not paid:
+/// nothing from the library; paid: only the top four as the search began.
+#[test]
+fn leonin_arbiter_and_aven_mindcensor_together() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        put(&mut g, seats - 1, "Leonin Arbiter");
+        put(&mut g, seats - 1, "Aven Mindcensor");
+        let fifth = on_top_of(&mut g, 0, "Serra Angel");
+        let mut top = Vec::new();
+        for name in ["Mind Stone", "Arcane Signet", "Llanowar Elves", "Sol Ring"] {
+            top.push(on_top_of(&mut g, 0, name));
+        }
+        for paid in [false, true] {
+            let dt = hand(&mut g, 0, "Demonic Tutor");
+            let mut offered: Vec<Action> = Vec::new();
+            act(&mut g, Action::Cast(dt));
+            settle(&mut g, &mut |g: &Game| {
+                match g.decision {
+                    Some(Decision::MayPay { .. }) => return if paid { Action::Yes } else { Action::No },
+                    Some(Decision::Search { .. }) if offered.is_empty() => offered = g.legal_actions(),
+                    _ => {}
+                }
+                first(g)
+            });
+            let picks: Vec<ObjId> = offered
+                .iter()
+                .filter_map(|a| match *a {
+                    Action::Pick(c) if g.obj(c).owner == 0 => Some(c),
+                    _ => None,
+                })
+                .collect();
+            if paid {
+                assert!(
+                    !picks.is_empty(),
+                    "{seats} seats: paid, the search finds something"
+                );
+                assert!(!picks.contains(&fifth), "{seats} seats: not the fifth card");
+                assert!(
+                    picks.iter().all(|c| top.contains(c)),
+                    "{seats} seats: only the top four: {picks:?}"
+                );
+            } else {
+                assert_eq!(
+                    offered,
+                    vec![Action::No],
+                    "{seats} seats: not paid, nothing found"
+                );
+                // The unpaid search shuffled: put the five back on top for the paid round.
+                for &c in std::iter::once(&fifth).chain(&top) {
+                    let lib = &mut g.players[0].library;
+                    lib.retain(|&x| x != c);
+                    lib.push(c);
+                }
+            }
+        }
+    }
+}

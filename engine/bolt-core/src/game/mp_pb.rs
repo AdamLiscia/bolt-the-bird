@@ -267,6 +267,9 @@ impl Game {
         if f.mppb_active_player && self.obj(x).controller != self.active {
             return false;
         }
+        if f.mppb_about_player && item.about.is_some_and(|q| self.obj(x).controller != q) {
+            return false;
+        }
         if f.mppb_attacking_you {
             let at_walker = self
                 .combat

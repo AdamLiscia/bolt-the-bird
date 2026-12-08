@@ -4266,8 +4266,8 @@ impl Game {
             t.artifact |= p.copy_artifact; // "except it's an artifact in addition"
             t.legendary |= p.copy_keeps_name; // "it's legendary in addition"
         }
-        if o.not_legendary {
-            t.legendary = false;
+        if o.not_legendary || self.lppb_not_legendary(id) {
+            t.legendary = false; // Shuri's copies (game/lp_pb.rs)
         }
         t.artifact |= o.also_artifact; // Feldon of the Third Path's copies
         if o.attached_to.is_some() && t.creature && self.lppa_reconfigured(id) {
@@ -4529,7 +4529,7 @@ impl Game {
     /// Its name now: its card's, or a copy's that keeps its own name (Sakashima the Impostor).
     pub fn name_of(&self, id: ObjId) -> &str {
         match self.copy_printed(id) {
-            Some(p) if p.copy_keeps_name => &p.name,
+            Some(p) if p.copy_keeps_name || p.lp_pb.copy_keeps_name_only => &p.name,
             _ => &self.def_of(id).name,
         }
     }
@@ -7174,6 +7174,7 @@ impl Game {
         (self.turn > 0 && self.no_more_spells_turn[p] == self.turn)
             || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
             || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
+            || self.lppb_one_spell_locked(p) // Rule of Law, Archon of Emeria (game/lp_pb.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -8476,6 +8477,10 @@ impl Game {
             let (t, n) = self.discarded_turn[owner];
             self.discarded_turn[owner] = (self.turn, if t == self.turn { n + 1 } else { 1 });
             self.t8_discarded(id); // The Ancient One: "a card discarded this way"
+            if self.def_of(id).lp_pb.mayhem.is_some() {
+                let turn = self.turn;
+                self.lppb.mayhem.push((id, now, turn)); // mayhem (game/lp_pb.rs)
+            }
             let before = self.triggered.len();
             self.fire_opponents_of(owner, When::OpponentDiscards, None);
             for t in &mut self.triggered[before..] {
@@ -10937,8 +10942,10 @@ impl Game {
         // Cards an effect lets you cast from your graveyard this turn (Zul Ashur).
         let conduit_ok = self.spells_cast[p] == 0;
         let from_graveyard = self.players[p].graveyard.iter().copied().filter(move |&c| {
-            self.graveyard_cast_permitted(p, c, conduit_ok) || self.def_of(c).mana_ext.warp_from_graveyard
-            // Timeline Culler: its warp only
+            self.graveyard_cast_permitted(p, c, conduit_ok)
+                || self.def_of(c).mana_ext.warp_from_graveyard
+                || self.lppb_mayhem_ok(p, c) // mayhem (game/lp_pb.rs)
+                                             // Timeline Culler: its warp only
         });
         // Aftermath halves, cast from your graveyard (CR 702.127a).
         let aftermath = self.players[p]
@@ -11325,7 +11332,7 @@ impl Game {
             | Action::CastHarmonize(c, _)
             | Action::CastOmen(c) => {
                 !self.cast_zone_blocked(p, self.obj(c).zone)
-                    && !self.lppb_spell_locked(p, c) // Rule of Law, Deafening Silence (game/lp_pb.rs)
+                    && !self.lppb_offer_locked(p, a) // Rule of Law, Deafening Silence (game/lp_pb.rs)
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.creature_walker_spell_locked(c)
                     && !self.lppd_jailer_blocks_cast(c) // Soulless Jailer (game/lp_pd.rs)
@@ -11579,6 +11586,16 @@ impl Game {
                     )
                 })
                 .collect();
+        }
+        if self.lppb_mayhem_ok(p, c) {
+            // Mayhem (CR 702.187a): its mayhem cost, an alternative cost.
+            return vec![(
+                Action::CastAlternative(c),
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            )];
         }
         if let (true, Some((_, n, _)), None) = (from_graveyard, def.mana_ext.escape, def.flashback) {
             // Escape: its cost plus exiling `n` other cards from your graveyard.
@@ -12064,6 +12081,7 @@ impl Game {
             match def.alt_cost {
                 Some((c, _)) => c,
                 None if def.lp_pb.sneak.is_some() => def.lp_pb.sneak.expect("sneak"), // game/lp_pb.rs
+                None if def.lp_pb.mayhem.is_some() => def.lp_pb.mayhem.expect("mayhem"), // game/lp_pb.rs
                 None if def.mana_ext.alt_cost_ext.is_some() => {
                     def.mana_ext.alt_cost_ext.expect("alt cost").mana
                 }
@@ -17452,7 +17470,19 @@ impl Game {
                 self.choosing.as_mut().expect("dividing").item.division.push(n);
                 self.finish_choosing();
             }
-            (Pending::Decide(p), a) => self.decide(p, a),
+            (Pending::Decide(p), a) => {
+                // Aven Mindcensor: a search re-asked while answering itself keeps its top four.
+                let searching = self.lppb.lock_seen
+                    && self
+                        .decision
+                        .as_ref()
+                        .is_some_and(|d| self.lppb_censor_search(p, d));
+                self.lppb.censor_continuing = searching;
+                self.decide(p, a);
+                if searching {
+                    self.lppb.censor_continuing = false;
+                }
+            }
             (Pending::DeclareAttackers(_), Action::Attack(c)) => {
                 // CR 508.1g: pay the attack tax (Sphere of Safety, Ghostly Prison) as it's declared.
                 let tax = self.attack_tax_cost(self.active, self.attacking_planeswalker);
@@ -19175,6 +19205,7 @@ impl Game {
                 d.castable_while_searching
                     && d.spell.as_ref().is_none_or(|s| s.targets.is_empty())
                     && !self.legendary_sorcery_blocked(p, c)
+                    && !self.lppb_spell_locked(p, c) // Deafening Silence (game/lp_pb.rs)
                     && self.mode_affordable(p, c, CastMode::default())
             })
             .collect()
@@ -19320,6 +19351,10 @@ impl Game {
                     v.push(action);
                 }
             }
+        }
+        // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
+        if self.lppb.lock_seen {
+            v.retain(|a| !self.lppb_offer_locked(p, a));
         }
         v
     }
@@ -20617,6 +20652,9 @@ impl Game {
         if self.lppd.seen2 & lp_pd::SEEN2_ARBITER != 0 && self.lppd_arbiter_stashes(p, &d) {
             return; // asked once Leonin Arbiter's {2} is answered (game/lp_pd.rs)
         }
+        if self.lppb.lock_seen && self.lppb_censor_search(p, &d) {
+            self.lppb_search_asked(p); // Aven Mindcensor's top four (game/lp_pb.rs)
+        }
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
     }
@@ -20734,7 +20772,12 @@ impl Game {
 
     fn decision_actions(&self, p: PlayerId) -> Vec<Action> {
         let mut v = self.decision_answers(p);
-        if self.lppb.lock_seen && self.decision.as_ref().is_some_and(Game::is_library_search) {
+        if self.lppb.lock_seen
+            && self
+                .decision
+                .as_ref()
+                .is_some_and(|d| self.lppb_censor_search(p, d))
+        {
             self.lppb_mindcensor(p, &mut v); // Aven Mindcensor (game/lp_pb.rs)
         }
         // Panglacial Wurm: "While you're searching your library, you may cast this card from your
@@ -20747,6 +20790,14 @@ impl Game {
 
     /// Whether answering `d` is its player searching their own library (CR 701.19), which
     /// Panglacial Wurm can be cast during. Looking at the top cards isn't a search.
+    /// Aven Mindcensor (game/lp_pb.rs): `d`, asked of `p`, searches `p`'s own library: every
+    /// library-search decision, including the ones lane PD's Leonin Arbiter recognizes
+    /// (`lppd_searched_library`: tutors with their own decisions, and a `LookPick` marked as a search).
+    #[cold]
+    fn lppb_censor_search(&self, p: PlayerId, d: &Decision) -> bool {
+        Game::is_library_search(d) || self.lppd_searched_library(p, d) == Some(p)
+    }
+
     fn is_library_search(d: &Decision) -> bool {
         matches!(
             d,
@@ -25805,7 +25856,8 @@ impl Game {
                 .as_ref()
                 .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
             let prelate = self.lppd_prelate_forbids(c, 0); // Sanctum Prelate (game/lp_pd.rs)
-            (ready && targets && !self.cant_cast_now(a) && !prelate).then_some(c)
+            let locked = self.lppb_spell_locked(a, c); // Deafening Silence (game/lp_pb.rs)
+            (ready && targets && !self.cant_cast_now(a) && !prelate && !locked).then_some(c)
         })?;
         Some(Decision::ParadigmCast { card, asked })
     }
@@ -39153,6 +39205,9 @@ impl Game {
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)
         self.mppb_combat_hits(&hit_player); // Edric, Nelly, Super State, 3+ players (game/mp_pb.rs)
         self.lppb_cipher_hits(&hit_player); // cipher (game/lp_pb.rs)
+        if self.lppb.events_seen {
+            self.lppb_grenzo_hits(&hit_player); // Grenzo (game/lp_pb.rs)
+        }
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
