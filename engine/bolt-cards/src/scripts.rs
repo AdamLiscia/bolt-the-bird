@@ -1053,6 +1053,22 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        {
+            // 201, lane PB: Chocobo Camp's "2/2 green Bird creature token with \"Whenever a land
+            // you control enters, this token gets +1/+0 until end of turn.\""
+            let mut t = token("Bird", "Bird", 2, 2, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            on(
+                &mut t,
+                When::LandYouControlEnters,
+                vec![],
+                vec![Effect::PumpSelf {
+                    power: 1,
+                    toughness: 0,
+                }],
+            );
+            t
+        },
     ]
 }
 
@@ -1465,6 +1481,9 @@ pub struct Tokens {
     pub urami: usize,
     /// 200, lane PA: Brudiclad's 2/1 blue Phyrexian Myr artifact.
     pub phyrexian_myr: usize,
+    /// 201, lane PB: Chocobo Camp's 2/2 green Bird with "whenever a land you control enters, this
+    /// token gets +1/+0 until end of turn".
+    pub bird_landfall: usize,
 }
 
 impl Tokens {
@@ -1671,6 +1690,7 @@ impl Tokens {
             dog_white: base + 198,
             urami: base + 199,
             phyrexian_myr: base + 200,
+            bird_landfall: base + 201,
         }
     }
 }
@@ -2168,6 +2188,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_misc::script(name))
         .or_else(|| pg_p3_chaos2::script(name))
         .or_else(|| pg_p3_wide_pa::script(name))
+        .or_else(|| pg_p3_mana::script(name))
+        .or_else(|| pg_p3_wide::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2356,6 +2378,10 @@ pub use pg_p3_misc::PG_P3_MISC_SCRIPTED;
 // Lane PC: Adam's Chaos deck (NL 44, Yidris), the cards lane PB parked.
 mod pg_p3_chaos2;
 pub use pg_p3_chaos2::PG_P3_CHAOS2_SCRIPTED;
+mod pg_p3_mana;
+pub use pg_p3_mana::PG_P3_MANA_SCRIPTED;
+mod pg_p3_wide;
+pub use pg_p3_wide::PG_P3_WIDE_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6108,6 +6134,8 @@ mod one_script_per_card {
             ("pg_p3_misc", PG_P3_MISC_SCRIPTED),
             ("pg_p3_chaos2", PG_P3_CHAOS2_SCRIPTED),
             ("pg_p3_wide_pa", PG_P3_WIDE_PA_SCRIPTED),
+            ("pg_p3_mana", PG_P3_MANA_SCRIPTED),
+            ("pg_p3_wide", PG_P3_WIDE_SCRIPTED),
         ]
     }
 

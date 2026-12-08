@@ -472,6 +472,63 @@ fn sanctum_of_all_fetches_a_shrine_from_the_graveyard_four_seats() {
     );
 }
 
+/// Turn `turn` for seat `active` to its first main phase, answering Sanctum of All's "search
+/// your library too?" with `library` (and the Shrine pick with `pick` if given).
+fn to_main1_searching(g: &mut Game, turn: u32, active: usize, library: bool, pick: Option<ObjId>) -> usize {
+    g.start_turn(turn, active);
+    let mut asked = 0;
+    while g.step != Step::Main1 || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        match g.decision {
+            Some(Decision::LpPbAsk {
+                why: bolt_core::LpPbWhy::SearchLibraryToo,
+                ..
+            }) => {
+                asked += 1;
+                act(g, if library { Action::Yes } else { Action::No });
+            }
+            Some(Decision::LookPick { .. }) if pick.is_some() => {
+                act(g, Action::Pick(pick.unwrap()));
+            }
+            _ => step(g),
+        }
+    }
+    asked
+}
+
+#[test]
+fn sanctum_of_all_searches_the_graveyard_alone_without_shuffling() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Sanctum of All");
+        let fangs = g.add_card(0, cid("Sanctum of Stone Fangs"), Zone::Graveyard);
+        let honden = g.add_card(0, cid("Honden of Seeing Winds"), Zone::Library);
+        let before = g.players[0].library.clone();
+        assert_eq!(to_main1_searching(&mut g, 5, 0, false, None), 1);
+        assert_eq!(g.obj(fangs).zone, Zone::Battlefield);
+        assert_ne!(
+            g.obj(honden).zone,
+            Zone::Battlefield,
+            "the library wasn't searched"
+        );
+        let after = &g.players[0].library;
+        let kept: Vec<ObjId> = before.iter().copied().filter(|c| after.contains(c)).collect();
+        assert_eq!(&kept, after, "and not shuffled ({seats} seats)");
+    }
+}
+
+#[test]
+fn sanctum_of_all_searches_the_library_too() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Sanctum of All");
+        let fangs = g.add_card(0, cid("Sanctum of Stone Fangs"), Zone::Graveyard);
+        let honden = g.add_card(0, cid("Honden of Seeing Winds"), Zone::Library);
+        assert_eq!(to_main1_searching(&mut g, 5, 0, true, Some(honden)), 1);
+        assert_eq!(g.obj(honden).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.obj(fangs).zone, Zone::Graveyard);
+    }
+}
+
 #[test]
 fn sanctum_of_all_doubles_other_shrines_at_six() {
     for (seats, extra) in [(2usize, true), (4, true), (4, false)] {

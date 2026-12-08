@@ -104,6 +104,25 @@ def test_service_bot_path_answers_lppb_ask():
     g.step(i)
 
 
+def sanctum_game(seed=7):
+    lands = [IDX[n] for n in ("Plains", "Island", "Swamp", "Mountain", "Forest")]
+    deck = lands * 16 + [IDX["Sanctum of All"]] * 12 + [IDX["Sanctum of Stone Fangs"]] * 7
+    dragon = IDX["The Ur-Dragon"]
+    return be.Game.commander(deck, deck, [dragon], [dragon], seed, first=0, set="CMD")
+
+
+def test_net_answers_sanctum_of_all_library_or_graveyard():
+    try:
+        g = sanctum_game()
+    except ValueError:
+        pytest.skip("this engine doesn't support Sanctum of All's deck")
+    want = lambda o, w: decision(o).get("kind") == "LpPbAsk" and decision(o).get("why") == "SearchLibraryToo"
+    who = reach(g, want, steps=20000)
+    a = net_step(g, who)
+    assert a[0] in ("Yes", "No")
+    assert not want(g.observation(g.to_act()), g.to_act())
+
+
 def test_play_encoding_lists_have_no_lane_pb_names():
     # The encoding is frozen: new decisions reach the net as the generic Decide pending.
     assert "LpPbAsk" not in KINDS and "LpPbAsk" not in PENDING

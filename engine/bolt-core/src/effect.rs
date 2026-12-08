@@ -4889,6 +4889,8 @@ pub enum Pick {
     LpGuArtifact,
     /// Lane PA: an Aura, creature, or planeswalker card (Ajani, Mentor of Heroes).
     LpPaAuraCreatureOrPlaneswalker,
+    /// Lane PB: a historic card (artifact, legendary or Saga; CR 700.6) (Monumental Henge).
+    LpPbHistoric,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5156,6 +5158,8 @@ pub enum Condition {
     /// Lane PD: you control a legendary creature (Rivendell: "Activate only if you control a
     /// legendary creature.").
     LpPdControlLegendaryCreature,
+    /// Lane PB: the source is harnessed (The Soul Stone's ∞ ability).
+    LpPbHarnessed,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6139,6 +6143,20 @@ pub enum When {
     LpPcYouCastHistoric,
     /// "Whenever day becomes night or night becomes day" (CR 726.2; lane PC, The Celestus).
     LpPcDayNightChanges,
+    /// Lane PB: never fires by itself; a trigger another creature is granted
+    /// (`Effect::GrantAttackTrigger`: Fire Nation Palace's firebending).
+    LpPbGrantedOnly,
+    /// Lane PB: see `LpPbExt::on_creature_ability` (Elrond, Moon-Reader).
+    LpPbCreatureAbilityActivated,
+    /// Lane PB: see `LpPbExt::counters_on_subtypes` (The Great Goblin).
+    LpPbCountersOnSubtype,
+    /// Lane PB: see `LpPbExt::another_dies_subtypes` (The Great Goblin).
+    LpPbAnotherSubtypeDies,
+    /// Lane PB: see `LpPbExt::on_nontoken_artifact` (Ultron).
+    LpPbAnotherNontokenArtifactEnters,
+    /// "When you spend this mana to cast ..." (lane PB): the source's mana paid for a qualifying
+    /// spell (the spell as `extra`).
+    LpPbManaSpent,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -7494,6 +7512,28 @@ pub enum LpPbEffect {
     /// is `min_x` or more, each is a 4/4 creature in addition to its other types (for as long as it
     /// stays, as Storm of Souls).
     ReturnTargetsAnimatedIfX { min_x: u8 },
+    /// Shuffle the controller's library (after a search that included it).
+    ShuffleYourLibrary,
+    /// Exile the top card of your library; you may play it until the end of your next turn
+    /// (CR 611.2c), or, with `creature_subtype`, cast it only if it's a creature card of that
+    /// subtype (Rundvelt Hordemaster, The Great Goblin).
+    ExileTopPlayableUntilYourNextTurn { creature_subtype: Option<&'static str> },
+    /// Scouring Swarm: a tapped token copy of the source if seven or more land cards are in your
+    /// graveyard, else a tapped `insect` token.
+    SwarmToken { insect: usize },
+    /// The Soul Stone: harness the source (its ∞ abilities work from now on).
+    Harness,
+    /// Ultron: a token copy of the artifact in `extra`; if the token isn't a creature, it becomes a
+    /// 2/2 Robot Villain creature in addition to its other types.
+    TokenCopyOfExtraRobot,
+    /// "Target [slot `to`] becomes a copy of [slot `of`] until end of turn", with "it's an artifact
+    /// in addition" or "it isn't legendary" (Saheeli, Sublime Artificer; Shuri).
+    SlotBecomesCopyEot {
+        to: u8,
+        of: u8,
+        artifact: bool,
+        nonlegendary: bool,
+    },
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

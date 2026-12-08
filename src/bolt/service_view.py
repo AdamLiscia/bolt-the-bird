@@ -609,6 +609,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return "Discard your hand and draw one fewer" if yes else "Take damage equal to your hand size"
         if why == "TapToDraw" and not yes:
             return "Done tapping Gates"
+        if why == "SearchLibraryToo":  # Sanctum of All
+            return "Search your library and graveyard (then shuffle)" if yes else "Search only your graveyard"
         if why == "KeeneGate" and not yes:
             return "Put no Gate onto the battlefield"
         if why == "CipherOnto" and not yes:

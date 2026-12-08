@@ -3898,6 +3898,67 @@ pub struct LpPbExt {
     /// Ojer Axonil: "If a red source you control would deal an amount of noncombat damage less
     /// than [its] power to an opponent, that source deals damage equal to [its] power instead."
     pub noncombat_damage_at_least_power: bool,
+    /// Nardole: "{T}: Add {U} for each counter on [this]." (any kind of counter)
+    pub mana_per_counter: bool,
+    /// Overgrown Zealot: "{T}: Add two mana of any one color. Spend this mana only to turn
+    /// permanents face up." beside its unrestricted one-mana ability: paying to turn a permanent
+    /// face up, it offers a second mana of any color.
+    pub face_up_extra_any: bool,
+    /// Primal Beyond: its "{T}: Add one mana of any color. Spend this mana only to cast a
+    /// [subtype] spell or activate an ability of a [subtype]." beside `mana` ({C}).
+    pub any_color_for_subtype: Option<&'static str>,
+    /// "When you spend this mana to cast ..." (CR 106.6, 603.2): the source's
+    /// `When::LpPbManaSpent` trigger, if the spell qualifies (Scaled Nurturer, Gilanra).
+    pub spend_trigger: Option<LpPbSpend>,
+    /// Chocobo Camp: "{T}: Add {G}. When you next cast a Bird creature spell this turn, it enters
+    /// with an additional +1/+1 counter on it."
+    pub next_bird_counter: bool,
+    /// Nexos: "Basic lands you control have \"{T}: Add {C}{C}. Spend this mana only on costs that
+    /// contain {X}.\"" (CR 106.6, 613.1f).
+    pub basics_cc_for_x: bool,
+    /// Sneak (CR 702.190): cast it for this cost and by returning an unblocked attacker you control
+    /// to its owner's hand, any time you could cast an instant during your declare blockers step.
+    /// (Instants and sorceries only: a sneaked permanent's "tapped and attacking" isn't modelled.)
+    pub sneak: Option<ManaCost>,
+    /// Rest in Peace: "If a card or token would be put into a graveyard from anywhere, exile it
+    /// instead." (CR 614.1a)
+    pub all_graveyard_exiled: bool,
+    /// Leyline of the Void: "If a card would be put into an opponent's graveyard from anywhere,
+    /// exile it instead." (CR 614.1a)
+    pub opponents_cards_exiled: bool,
+    /// Rule of Law, Archon of Emeria: "Each player can't cast more than one spell each turn."
+    pub one_spell_each_turn: bool,
+    /// Deafening Silence: "Each player can't cast more than one noncreature spell each turn."
+    pub one_noncreature_spell_each_turn: bool,
+    /// Archon of Emeria: "Nonbasic lands your opponents control enter tapped." (CR 614.1c)
+    pub opponents_nonbasics_enter_tapped: bool,
+    /// Grafdigger's Cage: "Creature cards in graveyards and libraries can't enter the battlefield.
+    /// Players can't cast spells from graveyards or libraries."
+    pub graveyard_library_cage: bool,
+    /// Elrond, Moon-Reader: "Whenever you activate an ability of a creature, ... This ability
+    /// triggers only once each turn." (its `When::LpPbCreatureAbilityActivated` trigger)
+    pub on_creature_ability: bool,
+    /// The Great Goblin: "Whenever you put one or more counters on a [subtype] you control" (its
+    /// `When::LpPbCountersOnSubtype` trigger).
+    pub counters_on_subtypes: Option<&'static [&'static str]>,
+    /// The Great Goblin: "Whenever another [subtype] you control dies" (its
+    /// `When::LpPbAnotherSubtypeDies` trigger).
+    pub another_dies_subtypes: Option<&'static [&'static str]>,
+    /// Ultron: "Whenever another nontoken artifact you control enters" (its
+    /// `When::LpPbAnotherNontokenArtifactEnters` trigger; the artifact as `extra`).
+    pub on_nontoken_artifact: bool,
+    /// Aven Mindcensor: "If an opponent would search a library, that player searches the top four
+    /// cards of that library instead." (CR 701.19, 614.1a)
+    pub opponents_search_top_four: bool,
+}
+
+/// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbSpend {
+    /// "to cast a Dragon creature spell" (Scaled Nurturer).
+    DragonCreatureSpell,
+    /// "to cast a spell with mana value `n` or greater" (Gilanra).
+    SpellMvAtLeast(u32),
 }
 
 /// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the
@@ -3925,6 +3986,8 @@ pub enum LpPbManaUse {
     SubtypeSpellsOrAbilities(&'static str),
     /// "to cast an Elemental spell or a Chandra planeswalker spell" (Chandra's Embercat).
     ElementalOrChandraPlaneswalkerSpell,
+    /// "to cast noncreature spells" (Nardole).
+    NoncreatureSpells,
 }
 
 /// A card's lane PC multiplayer pieces (see [`CardDef::mp_pc`]), read only in games of more than

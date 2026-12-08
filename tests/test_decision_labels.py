@@ -993,3 +993,9 @@ def test_lane_pb_gates():
     keene = {"kind": "LpPbAsk", "why": "KeeneGate", "player": 0}  # Nine-Fingers Keene
     assert sv._decision_label(keene, "Pick", 0, "Izzet Guildgate") == "Put onto the battlefield: Izzet Guildgate"
     assert label(keene, "No", 0) == "Put no Gate onto the battlefield"
+
+
+def test_lane_pb_search_library_too():
+    dec = {"kind": "LpPbAsk", "why": "SearchLibraryToo", "player": 0}  # Sanctum of All
+    assert label(dec, "Yes", 0) == "Search your library and graveyard (then shuffle)"
+    assert label(dec, "No", 0) == "Search only your graveyard"

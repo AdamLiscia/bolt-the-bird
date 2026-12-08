@@ -2391,6 +2391,9 @@ pub enum LpPbWhy {
     /// Nine-Fingers Keene: `Pick` a Gate card from among the looked-at cards to put onto the
     /// battlefield, or `No`.
     KeeneGate,
+    /// Sanctum of All: "search your library and/or graveyard": `Yes` searches the library too (then
+    /// shuffles), `No` only the graveyard.
+    SearchLibraryToo,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -6245,6 +6248,9 @@ impl Game {
 
     /// Whether Drannith Magistrate stops `p` casting the card in `zone` (anywhere but a hand).
     fn cast_zone_blocked(&self, p: PlayerId, zone: Zone) -> bool {
+        if matches!(zone, Zone::Graveyard | Zone::Library) && self.lppb.lock_seen && self.lppb_cage_on() {
+            return true; // Grafdigger's Cage (game/lp_pb.rs)
+        }
         zone != Zone::Hand
             && (self
                 .opponents_permanents(p)
@@ -7167,6 +7173,9 @@ impl Game {
         if !self.types_of(id).creature || self.obj(id).zone != Zone::Battlefield {
             return;
         }
+        if self.lppb.events_seen {
+            self.lppb_counters_put(id); // The Great Goblin (game/lp_pb.rs)
+        }
         let p = self.obj(id).controller;
         let turn = self.turn;
         if self.obj(id).counters_put_turn != turn {
@@ -7848,6 +7857,10 @@ impl Game {
             self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
             self.lppd_note_entering(self.obj(id).def); // lane PD (game/lp_pd.rs)
         }
+        // Grafdigger's Cage: a creature card in a graveyard or library stays there (game/lp_pb.rs).
+        if to == Zone::Battlefield && self.lppb.lock_seen && self.lppb_caged(id) {
+            return;
+        }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
             if self.obj(id).zone == Zone::Exile {
                 return;
@@ -7910,6 +7923,10 @@ impl Game {
         // A disturb card's back face (Katilda's Rising Dawn): "If [this] would be put into a
         // graveyard from anywhere, exile it instead." (CR 614.1a; game/lp_dk.rs)
         if to == Zone::Graveyard && self.lpdk_exiled_instead(id) {
+            to = Zone::Exile;
+        }
+        // Rest in Peace, Leyline of the Void (CR 614.1a; game/lp_pb.rs).
+        if to == Zone::Graveyard && self.lppb.lock_seen && self.lppb_exiled_instead(id, owner) {
             to = Zone::Exile;
         }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
@@ -8741,6 +8758,9 @@ impl Game {
                 }
             }
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
+            if self.lppb.events_seen {
+                self.lppb_another_died(last_controller, id); // The Great Goblin (game/lp_pb.rs)
+            }
             let before = self.triggered.len();
             self.fire_opponents_of(last_controller, When::OpponentCreatureDies, None);
             self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
@@ -8946,6 +8966,9 @@ impl Game {
                 self.fire(c, When::NonartifactPermanentYouControlEnters, None);
             }
             self.fill_triggering(before, id);
+            if self.lppb.events_seen && self.types_of(id).artifact {
+                self.lppb_artifact_entered(c, id); // Ultron (game/lp_pb.rs)
+            }
             self.lps_equipment_entered(c, id); // Sigarda's Aid (game/lp_s.rs)
             self.lpf_equipment_entered(c, id); // Firion (game/lp_f.rs)
             self.lpa_commander_event(id); // Tome of Legends (game/lp_a.rs)
@@ -8997,6 +9020,8 @@ impl Game {
                 || self.lpf_enters_tapped(id, controller_now)
                 || (!self.lppa.watch.is_empty() && self.lppa_censor_taps(id))
             // Phyrexian Censor
+                || self.lppb_enters_tapped(id, controller_now)
+            // Archon of Emeria (game/lp_pb.rs)
             // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;
@@ -11211,7 +11236,8 @@ impl Game {
                 }
             }
         }
-        // Drannith Magistrate: no casting from anywhere but the hand.
+        self.lppb_sneak_actions(p, &mut v); // Sneak (game/lp_pb.rs)
+                                            // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
             Action::Cast(c)
             | Action::CastKicked(c)
@@ -11225,6 +11251,7 @@ impl Game {
             | Action::CastHarmonize(c, _)
             | Action::CastOmen(c) => {
                 !self.cast_zone_blocked(p, self.obj(c).zone)
+                    && !self.lppb_spell_locked(p, c) // Rule of Law, Deafening Silence (game/lp_pb.rs)
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.creature_walker_spell_locked(c)
                     && !self.lppd_jailer_blocks_cast(c) // Soulless Jailer (game/lp_pd.rs)
@@ -11442,8 +11469,9 @@ impl Game {
             // One mode per affordable X (capped by the mana available, convoke's creatures included).
             let convoke = self.convoke_sources(p, None, PayFor::Spell(c)).len();
             let blue = self.lpc_blue_discount_available(p, c) as usize; // March of Swirling Mist
-            let max =
-                (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue).min(30) as u8;
+            let nexos = self.lppb_x_extra(p); // Nexos (game/lp_pb.rs)
+            let max = (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue + nexos)
+                .min(30) as u8;
             let min = def.zones.lpn_x_cant_be_zero as u8; // "X can't be 0." (Mind Grind, lane N)
             if matches!(def.extra_cost, Some(ExtraCost::LpPaSacrificeArtifactX)) {
                 // Reshape: only an X some artifact to sacrifice leaves affordable (game/lp_pa.rs).
@@ -11942,6 +11970,7 @@ impl Game {
         } else if mode.alt {
             match def.alt_cost {
                 Some((c, _)) => c,
+                None if def.lp_pb.sneak.is_some() => def.lp_pb.sneak.expect("sneak"), // game/lp_pb.rs
                 None if def.mana_ext.alt_cost_ext.is_some() => {
                     def.mana_ext.alt_cost_ext.expect("alt cost").mana
                 }
@@ -12501,7 +12530,8 @@ impl Game {
     /// The largest X a `Decision::ChooseCastX` offers `p`: one per untapped mana source and mana in
     /// the pool (at most 30).
     fn cast_x_max(&self, p: PlayerId) -> u8 {
-        (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8
+        // Nexos: each basic land's second {C} for a cost with {X} (game/lp_pb.rs).
+        (self.untapped_sources(p).len() + self.players[p].pool.len() + self.lppb_x_extra(p)).min(30) as u8
     }
 
     /// Whether `card` can be cast in `mode` with this X: affordable, and a mode whose targets depend
@@ -12782,6 +12812,9 @@ impl Game {
                         self.note_haste_mana(id, spell);
                         self.note_treasure_mana(id, spell);
                         self.note_path_mana(id, spell);
+                        if !self.obj(id).tapped {
+                            self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
+                        }
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
                             self.pay_life(p, life_cost); // Mana Confluence
@@ -12949,7 +12982,8 @@ impl Game {
     /// Hall of the Bandit Lord: mana from `source` spent on a creature spell gives it haste once it
     /// enters (see [`Game::haste_from_mana`]).
     fn note_haste_mana(&mut self, source: ObjId, spell: PayFor) {
-        // Cavern of Souls: a creature spell of the chosen type its mana pays for can't be countered.
+        self.lppb_note_spent(source, spell); // Scaled Nurturer, Gilanra (game/lp_pb.rs)
+                                             // Cavern of Souls: a creature spell of the chosen type its mana pays for can't be countered.
         if let PayFor::Spell(c) = spell {
             let chosen = self.obj(source).chosen_type.clone();
             if self.def_of(source).chosen_type_mana_uncounterable
@@ -13033,6 +13067,9 @@ impl Game {
                 || d.mana_ext.any_color_for_subtype_creature.is_some()
                 || d.mana_only_for_creatures
                 || d.lp_pb.mana_only_for.is_some()
+                || d.lp_pb.face_up_extra_any
+                || d.lp_pb.any_color_for_subtype.is_some()
+                || d.lp_pb.spend_trigger.is_some()
                 || d.lp_r.mana_only_monocolored_chosen_color
                 || d.any_color_for_dragon_or_omen
                 || d.any_color_for_legendary
@@ -13086,6 +13123,7 @@ impl Game {
     /// Vorinclex: an opponent's land tapped for mana doesn't untap during its controller's next
     /// untap step.
     fn land_tapped_for_mana(&mut self, p: PlayerId, id: ObjId) {
+        self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
         if self.types_of(id).land
             && self
                 .opponents_permanents(p)
@@ -13331,6 +13369,8 @@ impl Game {
                 }
             })
             .filter_map(|(id, m)| self.lpr_chosen_color_only(id, m, spell)) // Throne of Eldraine
+            .map(|(id, m)| self.lppb_widen_source(id, m, spell)) // Primal Beyond (game/lp_pb.rs)
+            .chain(self.lppb_extra_sources(p, exclude, spell)) // Overgrown Zealot (game/lp_pb.rs)
             .chain(self.convoke_sources(p, exclude, spell))
             .chain(self.eldrazi_temple_extra(p, exclude, spell))
             .collect();
@@ -13715,6 +13755,9 @@ impl Game {
         self.fire(p, When::YouActivateNonManaAbility, None);
         for t in &mut self.triggered[before..] {
             t.extra = Some(id);
+        }
+        if self.lppb.events_seen {
+            self.lppb_creature_ability(p, id); // Elrond (game/lp_pb.rs)
         }
         // Illusionist's Bracers: only the equipped creature's abilities.
         let mut i = before;
@@ -15296,6 +15339,11 @@ impl Game {
                 n
             };
             let n = n.max(self.def_of(id).mana_amount as usize); // Sol Ring: {C}{C}
+            let n = if self.def_of(id).lp_pb.mana_per_counter {
+                self.lppb_counters_on(id) // Nardole (game/lp_pb.rs)
+            } else {
+                n
+            };
             let n = if self.def_of(id).mana_ext.mana_per_kind_counter {
                 self.obj(id).kind_counters.max(0) as usize // Everflowing Chalice: per charge counter
             } else {
@@ -17018,6 +17066,18 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::CastWith(c, x)) if self.lppb_sneaks(c) => {
+                // Sneak: return the unblocked attacker as part of the cost (game/lp_pb.rs).
+                self.lppb_pay_sneak(x);
+                self.cast(
+                    p,
+                    c,
+                    CastMode {
+                        alt: true,
+                        ..CastMode::default()
+                    },
+                )
+            }
             (Pending::Priority(p), Action::CastWith(c, x))
                 if self.def_of(c).zones.sacrifice_any_number_for_copies =>
             {
@@ -20209,6 +20269,9 @@ impl Game {
             Pick::LpPaAuraCreatureOrPlaneswalker => {
                 d.types.creature || d.types.planeswalker || d.subtypes.iter().any(|s| s == "Aura")
             } // Ajani, Mentor of Heroes (lane PA)
+            Pick::LpPbHistoric => {
+                d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
+            }
         }
     }
 
@@ -20541,6 +20604,9 @@ impl Game {
 
     fn decision_actions(&self, p: PlayerId) -> Vec<Action> {
         let mut v = self.decision_answers(p);
+        if self.lppb.lock_seen && self.decision.as_ref().is_some_and(Game::is_library_search) {
+            self.lppb_mindcensor(p, &mut v); // Aven Mindcensor (game/lp_pb.rs)
+        }
         // Panglacial Wurm: "While you're searching your library, you may cast this card from your
         // library."
         if self.decision.as_ref().is_some_and(Game::is_library_search) {
@@ -36800,6 +36866,7 @@ impl Game {
             } // game/lp_pa.rs
             Some(Condition::LpPbControlRedPermanent) => self.lppb_controls_red(controller), // lane PB
             Some(Condition::LpPbActivePlayerHandEmpty) => self.players[self.active].hand.is_empty(), // lane PB
+            Some(Condition::LpPbHarnessed) => self.lppb_harnessed(source), // lane PB
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J
@@ -39886,7 +39953,10 @@ impl Game {
     fn legend_rule_losers(&self) -> Vec<ObjId> {
         let mut out = Vec::new();
         for (i, &a) in self.battlefield.iter().enumerate() {
-            if !self.types_of(a).legendary || self.legend_rule_off(self.obj(a).controller) {
+            if !self.types_of(a).legendary
+                || self.legend_rule_off(self.obj(a).controller)
+                || self.lppb_not_legendary(a)
+            {
                 continue;
             }
             let name = self.name_of(a);
@@ -39894,6 +39964,7 @@ impl Game {
                 self.obj(b).controller == self.obj(a).controller
                     && self.name_of(b) == name
                     && self.types_of(b).legendary
+                    && !self.lppb_not_legendary(b)
             });
             if newer {
                 out.push(a);
