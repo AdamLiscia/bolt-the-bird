@@ -1622,6 +1622,31 @@ const fn graveyard_cards(creatures_only: bool, controller: Controller) -> Filter
     }
 }
 
+/// Lane PD: per-player target slots (`Filter::lp_pd_slot`, game/lp_pd.rs): `f` once per possible
+/// player (one fewer for opponents). In a two-player game they offer exactly what one target `f`
+/// did: the slots after the first have nothing left to choose.
+fn per_player(f: Filter, slot: bolt_core::LpPdSlot) -> Vec<Filter> {
+    let n = if f.controller == Controller::Opponent {
+        bolt_core::game::MAX_SEATS - 1
+    } else {
+        bolt_core::game::MAX_SEATS
+    };
+    vec![
+        Filter {
+            lp_pd_slot: slot,
+            ..f
+        };
+        n
+    ]
+}
+
+/// `effect(k)` for each per-player slot `k` of `per_player(f, _)`.
+fn per_slot(f: Filter, effect: impl Fn(u8) -> Effect) -> Vec<Effect> {
+    (0..per_player(f, bolt_core::LpPdSlot::EachUpTo).len() as u8)
+        .map(effect)
+        .collect()
+}
+
 fn up_to(targets: Vec<Filter>, effects: Vec<Effect>) -> Ability {
     let mut a = Ability::new(targets, effects);
     a.min_targets = Some(0);

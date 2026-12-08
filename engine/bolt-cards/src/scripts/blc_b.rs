@@ -1395,10 +1395,11 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you cast a creature spell, that creature enters with X additional +1/+1 counters on it, where X is the number of ingredient counters on this enchantment.",
             ],
             |d, _| {
-                // Two players: "any number of target opponents" is up to one. Ingredient counters are
-                // its own kind (`Object::kind_counters`).
+                // "Any number of target opponents": lane PD's per-player slots (up to one in a 1v1
+                // game). Ingredient counters are its own kind (`Object::kind_counters`).
                 let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
-                let brew = up_to(vec![opp], vec![Effect::KindCounterSelfThenPerTargetDraw(0)]);
+                let each = Effect::LaneLpPd(bolt_core::LpPdEffect::KindCounterSelfThenEachTargetDraws);
+                let brew = up_to(per_player(opp, bolt_core::LpPdSlot::EachUpTo), vec![each]);
                 d.triggers.push(Trigger { when: When::Enters, ability: brew });
                 on(d, When::YouCastCreature, vec![], vec![Effect::CastSpellEntersWithCountersPerKindCounter]);
             },

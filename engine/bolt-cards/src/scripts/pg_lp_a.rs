@@ -333,9 +333,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "When you cycle this card, destroy all artifacts and enchantments.",
             ],
             |d, _| {
-                // 1v1: one opponent, so up to one target.
+                // Per opponent, up to one target (lane PD's per-player slots; one in a 1v1 game).
                 let theirs = ARTIFACT_OR_ENCHANTMENT.controlled_by(Controller::Opponent);
-                d.spell = Some(up_to(vec![theirs], vec![Effect::Destroy(0)]));
+                d.spell = Some(up_to(per_player(theirs, bolt_core::LpPdSlot::EachUpTo), per_slot(theirs, Effect::Destroy)));
                 cycling(d, "{6}{W}{W}");
                 on(d, When::YouCycleThis, vec![], vec![DESTROY_ALL_ARTIFACTS_AND_ENCHANTMENTS]);
             },
