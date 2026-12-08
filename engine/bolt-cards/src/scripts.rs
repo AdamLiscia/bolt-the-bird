@@ -940,7 +940,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
-        // Lane PA's tokens, 186-194, one contiguous block (no identical earlier token exists:
+        // Lane PA's tokens, 186-195, one contiguous block (no identical earlier token exists:
         // checked against every Elf, Worm, Insect and Bird above).
         {
             // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
@@ -1011,6 +1011,14 @@ pub fn token_defs() -> Vec<CardDef> {
             // token with flying".
             let mut t = black(token("Urami", "Demon Spirit", 5, 5, Keywords::FLYING));
             t.types.legendary = true;
+            t
+        },
+        {
+            // 195, lane PA: Brudiclad, Telchor Engineer's "2/1 blue Phyrexian Myr artifact creature
+            // token".
+            let mut t = token("Phyrexian Myr", "Phyrexian Myr", 2, 1, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
+            t.types.artifact = true;
             t
         },
     ]
@@ -1413,6 +1421,8 @@ pub struct Tokens {
     pub necron_warrior: usize,
     /// 194, lane PA: Tomb of Urami's Urami, a legendary 5/5 black Demon Spirit with flying.
     pub urami: usize,
+    /// 195, lane PA: Brudiclad's 2/1 blue Phyrexian Myr artifact.
+    pub phyrexian_myr: usize,
 }
 
 impl Tokens {
@@ -1613,6 +1623,7 @@ impl Tokens {
             human_wizard_blue: base + 192,
             necron_warrior: base + 193,
             urami: base + 194,
+            phyrexian_myr: base + 195,
         }
     }
 }
