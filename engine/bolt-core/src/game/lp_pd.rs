@@ -64,7 +64,37 @@ pub struct LpPdState {
     pub enter_then: Option<PlayerId>,
     /// "The next spell you cast this turn has improvise" (Archway of Innovation): player, turn.
     pub improvise_next: Vec<(PlayerId, u32)>,
+    /// More `SEEN2_*` bits (the final sweep's statics), like `seen`.
+    pub seen2: u32,
+    /// Leonin Arbiter: players who paid {2} to ignore it, and the turn they did.
+    pub arbiter_paid: Vec<(PlayerId, u32)>,
+    /// Leonin Arbiter: the search held while its player is asked whether to pay {2}.
+    pub arbiter_wait: Option<(PlayerId, Decision)>,
+    /// Leonin Arbiter: a search `p` didn't pay for (`Game::lppd_search_key`): its library cards
+    /// aren't offered, so it finds nothing and still shuffles.
+    pub arbiter_refused: Option<SearchKey>,
+    /// A `Decision::LookPick` asked during this search is a library search (`Game::lppd_searching`;
+    /// keyed, so it never applies to a later look).
+    pub search_ctx: Option<SearchKey>,
+    /// Kataki, War's Wage: artifacts still to ask "sacrifice this artifact unless you pay {1}".
+    pub kataki_left: Vec<ObjId>,
+    /// -0/-1 counters (Shield Sphere): object, zone-change count, how many.
+    pub toughness_counters: Vec<(ObjId, u32, i32)>,
 }
+
+/// One search: the searching player, the turn, and what's resolving (source, stack depth).
+pub type SearchKey = (PlayerId, u32, Option<ObjId>, usize);
+
+/// `LpPdState::seen2`: a Leonin Arbiter.
+pub(super) const SEEN2_ARBITER: u32 = 1;
+/// `LpPdState::seen2`: a Sanctum Prelate.
+pub(super) const SEEN2_PRELATE: u32 = 2;
+/// `LpPdState::seen2`: a Ratadrabik of Urborg.
+pub(super) const SEEN2_RATADRABIK: u32 = 4;
+/// `LpPdState::seen2`: a Gandalf the White.
+pub(super) const SEEN2_GANDALF: u32 = 8;
+/// `LpPdState::seen2`: a Tenuous Truce.
+pub(super) const SEEN2_TRUCE: u32 = 16;
 
 /// `LpPdState::seen`: a Soulless Jailer.
 pub(super) const SEEN_JAILER: u8 = 1;
@@ -377,6 +407,43 @@ impl Game {
                     }
                 }
             }
+            LpPdEffect::DrawSacrificedPower => {
+                let n = item.extra.map_or(0, |v| self.obj(v).last_power).max(0);
+                for _ in 0..n {
+                    self.draw(p);
+                }
+            }
+            LpPdEffect::DrawTwoThreeIfSacrificedLegendary => {
+                let legendary = item.extra.is_some_and(|v| self.types_of(v).legendary);
+                for _ in 0..if legendary { 3 } else { 2 } {
+                    self.draw(p);
+                }
+            }
+            LpPdEffect::SearchCreatureMvAtMostSourceX => {
+                let x = self.obj(item.source).x as u32;
+                let to = SearchTo::Battlefield { tapped: false };
+                let what = SearchFor::CreatureMvAtMost(x);
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::Search {
+                        what,
+                        to,
+                        n: 1,
+                        kicked_n: None,
+                    },
+                );
+            }
+            LpPdEffect::ExileReturnWhenLeaves(slot) => {
+                let src = item.source;
+                let here = self.obj(src).zone == Zone::Battlefield
+                    && item.source_zcc.is_none_or(|z| self.obj(src).zcc == z);
+                if here {
+                    self.run_effect(item, legal, Effect::ExileUntilSourceLeaves(slot));
+                } else if let Some(x) = Game::slot_object(item, legal, slot) {
+                    self.move_to(x, Zone::Exile);
+                }
+            }
             LpPdEffect::NextSpellImprovise => {
                 let turn = self.turn;
                 self.lppd.improvise_next.retain(|e| e.1 == turn);
@@ -535,6 +602,314 @@ impl Game {
                 for t in self.last_created.clone() {
                     self.obj_mut(t).tapped = true;
                 }
+            }
+            LpPdEffect::KatakiUpkeep => {
+                let a = self.active;
+                let arts: Vec<ObjId> = self
+                    .permanents(a)
+                    .filter(|&x| self.types_of(x).artifact)
+                    .collect();
+                self.lppd.kataki_left.extend(arts);
+                self.lppd_kataki_next();
+            }
+            LpPdEffect::MinusToughnessCounterSelf => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    let zcc = self.obj(src).zcc;
+                    let c = &mut self.lppd.toughness_counters;
+                    c.retain(|e| e.0 != src || e.1 == zcc);
+                    match c.iter_mut().find(|e| e.0 == src) {
+                        Some(e) => e.2 += 1,
+                        None => c.push((src, zcc, 1)),
+                    }
+                    self.counters_placed(p, 1);
+                }
+            }
+            LpPdEffect::RatadrabikCopy => {
+                if let Some(dead) = item.extra {
+                    self.lppd_ratadrabik_copy(p, dead);
+                }
+            }
+            LpPdEffect::YouAndEnchantedPlayerDraw => {
+                self.draw(p);
+                if let Some(q) = self.obj(src).enchanted_player.filter(|&q| !self.has_left(q)) {
+                    self.draw(q);
+                }
+            }
+        }
+    }
+
+    // ---- The final sweep's statics (each behind a `SEEN2_*` bit) ----
+
+    /// Leonin Arbiter: this search, by `p`.
+    pub(super) fn lppd_search_key(&self, p: PlayerId) -> SearchKey {
+        let source = self.resolving.as_ref().map(|r| r.item.source);
+        (p, self.turn, source, self.items.len())
+    }
+
+    /// A mixed library-and-graveyard effect is about to ask `p` a `Decision::LookPick` that is a
+    /// library search (Leonin Arbiter).
+    pub(super) fn lppd_searching(&mut self, p: PlayerId) {
+        if self.lppd.seen2 & SEEN2_ARBITER != 0 {
+            self.lppd.search_ctx = Some(self.lppd_search_key(p));
+        }
+    }
+
+    /// Whose library decision `d`, asked of `p`, searches (CR 701.23): every library-search
+    /// decision, the opponent's for Bribery, and an Aura or `LookPick` choice that searches.
+    fn lppd_searched_library(&self, p: PlayerId, d: &Decision) -> Option<PlayerId> {
+        match d {
+            Decision::Search { .. }
+            | Decision::SearchMonoNames { .. }
+            | Decision::HulkSearch { .. }
+            | Decision::SearchToGraveyardCounter { .. }
+            | Decision::BasicsTappedUpTo { .. }
+            | Decision::SignalTheClans { .. }
+            | Decision::SearchLibraryOrGraveyardInstantOrSorcery
+            | Decision::SearchDifferentNames { .. }
+            | Decision::LpHAppreciationSearch { .. }
+            | Decision::LpGRealmsSearch { .. }
+            | Decision::LpUScionSearch => Some(p),
+            Decision::SearchOpponentLibraryCreature { opponent } => Some(*opponent),
+            Decision::AttachAura { library: true, .. } => Some(p),
+            Decision::LookPick { .. } if self.lppd.search_ctx == Some(self.lppd_search_key(p)) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// Leonin Arbiter (CR 701.23): before `p` searches, if an Arbiter is on the battlefield and
+    /// `p` hasn't paid this turn, hold the search and ask `p` to pay {2} (`Decision::MayPay`). Paid:
+    /// the search goes on, and `p` ignores Arbiters until end of turn. Not paid: the search is
+    /// asked with no library card on offer, so it finds nothing; "then shuffle" still happens
+    /// (the card's rulings), through the decision's own "find nothing" answer.
+    pub(super) fn lppd_arbiter_stashes(&mut self, p: PlayerId, d: &Decision) -> bool {
+        if self.lppd_searched_library(p, d).is_none() || self.lppd.arbiter_wait.is_some() {
+            return false;
+        }
+        let turn = self.turn;
+        if self.lppd.arbiter_paid.iter().any(|&(q, t)| q == p && t == turn) {
+            return false;
+        }
+        if self.lppd.arbiter_refused == Some(self.lppd_search_key(p)) {
+            return false; // the same search, asked again: still not paid for
+        }
+        let arbiter = self
+            .battlefield
+            .iter()
+            .any(|&x| self.def_of(x).lp_pd.leonin_arbiter && !self.lost_abilities(x));
+        if !arbiter {
+            return false;
+        }
+        self.lppd.arbiter_wait = Some((p, d.clone()));
+        let cost = ManaCost {
+            generic: 2,
+            ..ManaCost::default()
+        };
+        self.ask(p, Decision::MayPay { cost });
+        true
+    }
+
+    /// The answer to Leonin Arbiter's {2} (after the payment, if paid): true if this `MayPay` was
+    /// the Arbiter's. Either way the held search is asked now.
+    pub(super) fn lppd_arbiter_answered(&mut self, paid: bool) -> bool {
+        let Some((q, d)) = self.lppd.arbiter_wait.take() else {
+            return false;
+        };
+        if paid {
+            let turn = self.turn;
+            self.lppd.arbiter_paid.retain(|e| e.1 == turn);
+            self.lppd.arbiter_paid.push((q, turn));
+            self.lppd.arbiter_refused = None;
+        } else {
+            self.lppd.arbiter_refused = Some(self.lppd_search_key(q));
+        }
+        self.ask(q, d);
+        true
+    }
+
+    /// Leonin Arbiter: while an unpaid search is being asked, its library cards aren't choices.
+    pub(super) fn lppd_arbiter_filter(&self, v: &mut Vec<Action>) {
+        let Pending::Decide(p) = self.pending else {
+            return;
+        };
+        let Some(d) = self.decision.as_ref() else {
+            return;
+        };
+        if self.lppd.arbiter_refused != Some(self.lppd_search_key(p))
+            || self.lppd_searched_library(p, d).is_none()
+        {
+            return;
+        }
+        v.retain(|a| !matches!(*a, Action::Pick(c) if self.obj(c).zone == Zone::Library));
+        if v.is_empty() {
+            v.push(Action::No);
+        }
+    }
+
+    /// Sanctum Prelate: whether casting `c` with X = `x` is forbidden (any way it's cast, free casts
+    /// included: CR 601.2, a spell that can't be cast isn't).
+    pub(super) fn lppd_prelate_forbids(&self, c: ObjId, x: u8) -> bool {
+        let d = self.def_of(c);
+        self.lppd.seen2 & SEEN2_PRELATE != 0
+            && !d.types.creature
+            && self.lppd_prelate_locked(d.cost.mana_value() + u32::from(x) * u32::from(d.cost.x))
+    }
+
+    /// Kataki, War's Wage: asks about the next artifact still on the battlefield (its controller
+    /// pays {1} or sacrifices it, `Decision::PayUpkeep`).
+    pub(super) fn lppd_kataki_next(&mut self) {
+        while !self.lppd.kataki_left.is_empty() {
+            let x = self.lppd.kataki_left.remove(0);
+            if self.obj(x).zone == Zone::Battlefield && self.types_of(x).artifact {
+                let cost = ManaCost {
+                    generic: 1,
+                    ..ManaCost::default()
+                };
+                let q = self.obj(x).controller;
+                self.ask(q, Decision::PayUpkeep { cost, source: x });
+                return;
+            }
+        }
+    }
+
+    /// Shield Sphere's -0/-1 counters on `id` (as a toughness change).
+    pub(super) fn lppd_toughness_counters(&self, id: ObjId) -> i32 {
+        let zcc = self.obj(id).zcc;
+        self.lppd
+            .toughness_counters
+            .iter()
+            .filter(|e| e.0 == id && e.1 == zcc)
+            .map(|e| -e.2)
+            .sum()
+    }
+
+    /// Sanctum Prelate: whether a noncreature spell with mana value `mv` can't be cast.
+    pub(super) fn lppd_prelate_locked(&self, mv: u32) -> bool {
+        self.battlefield.iter().any(|&x| {
+            self.def_of(x).lp_pd.sanctum_prelate
+                && !self.lost_abilities(x)
+                && self.obj(x).chosen_number.is_some_and(|n| u32::from(n) == mv)
+        })
+    }
+
+    /// Gandalf the White: `p` may cast legendary and artifact spells as though they had flash.
+    pub(super) fn lppd_gandalf_flash(&self, p: PlayerId, c: ObjId) -> bool {
+        let t = &self.def_of(c).types;
+        (t.legendary || t.artifact) && self.lppd_has(p, |e| e.gandalf)
+    }
+
+    /// Gandalf the White: `id` (a legendary permanent or an artifact) left the battlefield, so the
+    /// triggers it caused (added since `before`) of permanents a Gandalf's controller controls
+    /// trigger an additional time each (the leaving permanent's own included: CR 603.10a).
+    pub(super) fn lppd_gandalf_leaving(&mut self, before: usize, id: ObjId) {
+        let t = self.types_of(id);
+        if !(t.legendary || t.artifact || self.obj(id).left_as_artifact) || self.triggered.len() == before {
+            return;
+        }
+        let gandalfs: Vec<PlayerId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pd.gandalf && !self.lost_abilities(x))
+            .map(|x| self.obj(x).controller)
+            .collect();
+        let new: Vec<StackItem> = self.triggered[before..].to_vec();
+        for p in gandalfs {
+            for t in &new {
+                let src = self.obj(t.source);
+                if t.controller == p
+                    && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)
+                {
+                    self.triggered.push(t.clone());
+                }
+            }
+        }
+    }
+
+    /// Ratadrabik of Urborg: another legendary creature `id` that `p` controlled died, so each
+    /// Ratadrabik `p` controls triggers (its `When::Never` trigger, the dead creature as `extra`).
+    pub(super) fn lppd_legend_died(&mut self, id: ObjId, p: PlayerId) {
+        if !self.types_of(id).legendary {
+            return;
+        }
+        let sources: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| x != id && self.def_of(x).lp_pd.ratadrabik && !self.lost_abilities(x))
+            .collect();
+        for x in sources {
+            if let Some(n) = self
+                .def_of(x)
+                .triggers
+                .iter()
+                .position(|tr| tr.when == When::Never)
+            {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(id),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// Ratadrabik's token: a copy of `dead`'s card (CR 707.2), not legendary, a 2/2 black Zombie
+    /// in addition to its other colors and types (exceptions are copiable values, CR 707.9b).
+    fn lppd_ratadrabik_copy(&mut self, p: PlayerId, dead: ObjId) {
+        let def = self.obj(dead).def;
+        let mut colors = self.defs[def].colors;
+        colors[2] = true; // black (WUBRG)
+        for _ in 0..self.token_doubling(p) {
+            let id = self.add_card(p, def, Zone::Hand);
+            // The exceptions are copiable values as it's created (CR 707.9b), so they hold as it
+            // enters: for the object it becomes on the battlefield (zone-change count + 1).
+            let zcc = self.obj(id).zcc + 1;
+            let o = self.obj_mut(id);
+            o.copy_token = true;
+            o.not_legendary = true;
+            o.type_changes.push(TypeChange {
+                zcc,
+                turn: u32::MAX,
+                base_pt: Some((2, 2)),
+                colors: Some(colors),
+                subtypes: &["Zombie"],
+                ..TypeChange::default()
+            });
+            self.move_to(id, Zone::Battlefield);
+        }
+    }
+
+    /// Tenuous Truce: attackers were just declared. A Truce whose controller attacked its enchanted
+    /// player (or their planeswalker), or whose enchanted player attacked its controller, triggers
+    /// (its `When::Never` trigger: sacrifice it).
+    pub(super) fn lppd_truce_attacks(&mut self) {
+        let a = self.active;
+        let defenders: Vec<PlayerId> = match self.combat.as_ref() {
+            Some(c) if self.multi_combat_now() => c.attacked.iter().map(|e| e.1).collect(),
+            _ => vec![self.defender()],
+        };
+        let truces: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pd.tenuous_truce && !self.lost_abilities(x))
+            .collect();
+        for x in truces {
+            let (c, Some(q)) = (self.obj(x).controller, self.obj(x).enchanted_player) else {
+                continue;
+            };
+            let war = (a == c && defenders.contains(&q)) || (a == q && defenders.contains(&c));
+            if !war {
+                continue;
+            }
+            if let Some(n) = self
+                .def_of(x)
+                .triggers
+                .iter()
+                .position(|tr| tr.when == When::Never)
+            {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(x, c)
+                });
             }
         }
     }
@@ -980,6 +1355,7 @@ impl Game {
         let d = &self.defs[def];
         let faces = std::iter::once(d).chain(d.back.as_deref());
         let mut seen = 0;
+        let mut seen2 = 0;
         for f in faces {
             if f.lp_pd.jailer {
                 seen |= SEEN_JAILER;
@@ -999,8 +1375,21 @@ impl Game {
             if f.lp_pd.confusion_in_the_ranks {
                 seen |= SEEN_CONFUSION;
             }
+            let e = &f.lp_pd;
+            for (on, bit) in [
+                (e.leonin_arbiter, SEEN2_ARBITER),
+                (e.sanctum_prelate, SEEN2_PRELATE),
+                (e.ratadrabik, SEEN2_RATADRABIK),
+                (e.gandalf, SEEN2_GANDALF),
+                (e.tenuous_truce, SEEN2_TRUCE),
+            ] {
+                if on {
+                    seen2 |= bit;
+                }
+            }
         }
         self.lppd.seen |= seen;
+        self.lppd.seen2 |= seen2;
     }
 
     // ---- Soulless Jailer ----

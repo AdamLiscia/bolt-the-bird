@@ -1086,6 +1086,7 @@ mod tests {
             scripts::PG_P3_MANA_SCRIPTED,
             scripts::PG_P3_WIDE_SCRIPTED,
             scripts::PG_P3_WIDE_PA_SCRIPTED,
+            scripts::PG_P3_FINAL_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t

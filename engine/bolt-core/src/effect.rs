@@ -4505,6 +4505,8 @@ pub enum SearchFor {
     LpPaSnowLand,
     /// Lane PA (Secret Salvage): a card with the same name as this card.
     LpPaSameNameAs(crate::ObjId),
+    /// Lane PD: a legendary creature card (War of the Last Alliance).
+    LpPdLegendaryCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5170,6 +5172,9 @@ pub enum Condition {
     LpPdControlLegendaryCreature,
     /// Lane PB: the source is harnessed (The Soul Stone's ∞ ability).
     LpPbHarnessed,
+    /// Lane PD: it's the enchanted player's turn (Tenuous Truce: "At the beginning of enchanted
+    /// opponent's end step").
+    LpPdEnchantedPlayersTurn,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -7270,6 +7275,19 @@ pub enum LpPdEffect {
     NextSpellImprovise,
     /// "exchange control of this [permanent] and target permanent [slot]" (Conjured Currency).
     ExchangeSourceWith(u8),
+    /// "Draw cards equal to the sacrificed creature's power." (Life's Legacy; the item's `extra`.)
+    DrawSacrificedPower,
+    /// "Draw two cards. If the sacrificed creature was legendary, draw three cards instead."
+    /// (Nasty End)
+    DrawTwoThreeIfSacrificedLegendary,
+    /// "When this enters, you may exile [slot]. When this leaves the battlefield, return the exiled
+    /// card" as two abilities (Fiend Hunter, Leonin Relic-Warder): as `ExileUntilSourceLeaves`,
+    /// except that if the source already left, the card is exiled for good (the leaves trigger
+    /// came and went first; CR 610.3c is only for "until").
+    ExileReturnWhenLeaves(u8),
+    /// Rocco: "search your library for a creature card with mana value X or less, put it onto the
+    /// battlefield", X as the source was cast (CR 107.3m).
+    SearchCreatureMvAtMostSourceX,
     /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
     /// the permanents with `subtype` you control (Equipment).
     DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },
@@ -7309,6 +7327,17 @@ pub enum LpPdEffect {
     /// Tataru Taru: "create a tapped Treasure token" (the intervening "if it isn't that player's
     /// turn" and "only once each turn" are checked as it triggers).
     CreateTapped { def: usize },
+    /// Kataki, War's Wage: the active player's artifacts each ask "sacrifice this artifact unless
+    /// you pay {1}" (`Decision::PayUpkeep`, one at a time).
+    KatakiUpkeep,
+    /// Shield Sphere: "put a -0/-1 counter on it" (CR 122.1a; `LpPdState::toughness_counters`).
+    MinusToughnessCounterSelf,
+    /// Ratadrabik of Urborg: "create a token that's a copy of that creature [the item's `extra`,
+    /// as it last existed: CR 608.2h], except it's not legendary and it's a 2/2 black Zombie in
+    /// addition to its other colors and types." (CR 707.9b)
+    RatadrabikCopy,
+    /// Tenuous Truce: "you and that player [the enchanted player] each draw a card."
+    YouAndEnchantedPlayerDraw,
 }
 
 /// Lane PB's multiplayer effects ([`Effect::MpPb`]), resolved in game/mp_pb.rs. Each is reached

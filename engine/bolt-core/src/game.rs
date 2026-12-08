@@ -6113,7 +6113,12 @@ impl Game {
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.toughness as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
-            + self.next_turn_pt(id).1 as i64;
+            + self.next_turn_pt(id).1 as i64
+            + if self.lppd.toughness_counters.is_empty() {
+                0
+            } else {
+                self.lppd_toughness_counters(id) as i64 // Shield Sphere (game/lp_pd.rs)
+            };
         total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
@@ -8354,6 +8359,10 @@ impl Game {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
         self.suppress_zone_triggers(before, id, from, to);
+        if from == Zone::Battlefield && to != Zone::Battlefield && self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0
+        {
+            self.lppd_gandalf_leaving(before, id); // Gandalf the White (game/lp_pd.rs)
+        }
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
         }
@@ -8375,6 +8384,9 @@ impl Game {
                 }
                 Some(EntryDoubler::LpPaSubtypeYouControl(sub)) => {
                     self.has_subtype(id, sub) && self.obj(id).controller == self.obj(x).controller
+                }
+                Some(EntryDoubler::LegendaryOrArtifact) => {
+                    self.types_of(id).legendary || self.types_of(id).artifact // Gandalf the White
                 }
                 None => false,
             })
@@ -8419,6 +8431,7 @@ impl Game {
                 Suppression::CreaturesEnteringOrDying => t.creature,
                 Suppression::ArtifactsOrCreaturesEntering => entering && (t.artifact || t.creature),
                 Suppression::PermanentsEnteringForOpponents => false,
+                Suppression::CreaturesEntering => entering && t.creature, // Torpor Orb
             };
             let opponents_only = kind == Suppression::PermanentsEnteringForOpponents && entering;
             if !all && !opponents_only {
@@ -8801,6 +8814,9 @@ impl Game {
             self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
             self.lpv_opponent_creature_died(id, last_controller); // Patron of the Vein (lane V)
             self.fire(last_controller, When::AnotherCreatureYouControlDies, Some(id));
+            if self.lppd.seen2 & lp_pd::SEEN2_RATADRABIK != 0 {
+                self.lppd_legend_died(id, last_controller); // Ratadrabik of Urborg (game/lp_pd.rs)
+            }
             self.lph_nontoken_hydra_died(id, last_controller); // Polukranos (game/lp_h.rs)
             self.lpq_died_or_command(id, last_controller, true); // Reyhan, Predator Ooze (game/lp_q.rs)
                                                                  // "this creature or another [subtype] you control": as it last existed. (Its own
@@ -9750,6 +9766,9 @@ impl Game {
         }
         if !self.neutral_untaps.is_empty() {
             v.retain(|&a| !self.neutral_untap_spent(a));
+        }
+        if self.lppd.arbiter_refused.is_some() {
+            self.lppd_arbiter_filter(&mut v); // Leonin Arbiter, not paid (game/lp_pd.rs)
         }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
@@ -11045,8 +11064,9 @@ impl Game {
                 || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
                 || self.colorless_or_artifact_flash(p, c)
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
-                || (!def.types.creature && self.lppd_noncreature_flash(p)); // Valley Floodcaller
-                                                                            // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
+                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)); // Gandalf
+                                                                                                   // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -11302,6 +11322,23 @@ impl Game {
             }
             _ => true,
         });
+        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 {
+            // Sanctum Prelate (game/lp_pd.rs): an X spell's mana value on the stack (CR 202.3e).
+            v.retain(|a| match *a {
+                Action::CastX(c, x) => !self.lppd_prelate_forbids(c, x),
+                Action::Cast(c)
+                | Action::CastKicked(c)
+                | Action::CastWith(c, _)
+                | Action::CastFlashback(c)
+                | Action::CastModal(c, _)
+                | Action::CastAlternative(c)
+                | Action::CastFromGraveyard(c)
+                | Action::CastFromGraveyardAs(c, _)
+                | Action::CastHarmonize(c, _)
+                | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
+                _ => true,
+            });
+        }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
@@ -17439,7 +17476,10 @@ impl Game {
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
                     self.mppb_attacks_declared(); // Frontier Warmonger, 3+ players (game/mp_pb.rs)
                     self.lppb_attacks_declared(); // Roar of Resistance (game/lp_pb.rs)
-                                                  // Hermes: "Whenever you attack with one or more Birds".
+                    if self.lppd.seen2 & lp_pd::SEEN2_TRUCE != 0 {
+                        self.lppd_truce_attacks(); // Tenuous Truce (game/lp_pd.rs)
+                    }
+                    // Hermes: "Whenever you attack with one or more Birds".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for id in self.permanents(self.active).collect::<Vec<_>>() {
                         if self.lost_abilities(id) {
@@ -18232,6 +18272,14 @@ impl Game {
     }
 
     fn cast_now(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 && self.lppd_prelate_forbids(card, mode.x) {
+            // Sanctum Prelate (game/lp_pd.rs): every way to cast is checked before this; a cast
+            // that reaches here anyway doesn't happen (CR 601.2).
+            if let Some((q, d)) = self.cast_return.take() {
+                return self.ask(q, d);
+            }
+            return self.give_priority(p);
+        }
         // Offspring is paid "as you cast" (CR 702.175a): fixed now, even if Zinnia leaves.
         let offspring = mode.kicked && self.offspring_cost(p, card).is_some();
         self.obj_mut(card).offspring_paid = offspring;
@@ -19243,7 +19291,8 @@ impl Game {
                 || self.legendary_sorcery_blocked(p, c)
                 || self.creature_walker_spell_locked(c)
                 || self.lppd_jailer_blocks_cast(c)
-            // Soulless Jailer (game/lp_pd.rs)
+                || self.lppd_prelate_forbids(c, 0)
+            // Soulless Jailer, Sanctum Prelate (game/lp_pd.rs); a free cast's X is 0 (CR 107.3b)
             {
                 continue;
             }
@@ -20552,6 +20601,9 @@ impl Game {
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
         }
+        if self.lppd.seen2 & lp_pd::SEEN2_ARBITER != 0 && self.lppd_arbiter_stashes(p, &d) {
+            return; // asked once Leonin Arbiter's {2} is answered (game/lp_pd.rs)
+        }
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
     }
@@ -20661,6 +20713,7 @@ impl Game {
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
                         false // resolved first
                     }
+                    SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
                 }
             })
             .collect()
@@ -23165,7 +23218,12 @@ impl Game {
                 };
                 self.demonic_consultation(p, name);
             }
-            (Decision::MayPay { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
+            (Decision::MayPay { cost }, Action::Yes) => {
+                self.pay_mana(p, &cost, None);
+                if self.lppd.arbiter_wait.is_some() {
+                    self.lppd_arbiter_answered(true); // Leonin Arbiter (game/lp_pd.rs)
+                }
+            }
             (Decision::MayPayCopyAttachedElseToken { cost, creature, def }, Action::Yes) => {
                 self.pay_mana(p, &cost, None);
                 // "If you didn't create a token this way": the creature may be gone by now.
@@ -23262,7 +23320,10 @@ impl Game {
                 }
             }
             (Decision::MayPay { .. }, Action::No) => {
-                self.resolving.as_mut().expect("resolving").remaining.clear();
+                // Leonin Arbiter: not paid, so that search doesn't happen (game/lp_pd.rs).
+                if !(self.lppd.arbiter_wait.is_some() && self.lppd_arbiter_answered(false)) {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
             }
             (Decision::LoseOrDiscard { .. }, Action::Discard(c)) => self.move_to(c, Zone::Graveyard),
             (Decision::LoseOrDiscard { .. }, Action::Pick(c)) => self.move_to(c, Zone::Graveyard),
@@ -24496,10 +24557,18 @@ impl Game {
                     self.ask(q, Decision::MayDrawGainOne { next: after });
                 }
             }
-            (Decision::PayUpkeep { cost, .. }, Action::Yes) => self.pay_mana(p, &cost, None),
+            (Decision::PayUpkeep { cost, .. }, Action::Yes) => {
+                self.pay_mana(p, &cost, None);
+                if !self.lppd.kataki_left.is_empty() {
+                    self.lppd_kataki_next(); // Kataki, War's Wage (game/lp_pd.rs)
+                }
+            }
             (Decision::PayUpkeep { source, .. }, _) => {
                 if self.obj(source).zone == Zone::Battlefield && !self.cant_be_sacrificed(source) {
                     self.move_to(source, Zone::Graveyard);
+                }
+                if !self.lppd.kataki_left.is_empty() {
+                    self.lppd_kataki_next(); // Kataki, War's Wage (game/lp_pd.rs)
                 }
             }
             (Decision::DistributeCounters { left }, Action::Pick(c)) => {
@@ -25721,7 +25790,8 @@ impl Game {
                 .spell
                 .as_ref()
                 .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
-            (ready && targets && !self.cant_cast_now(a)).then_some(c)
+            let prelate = self.lppd_prelate_forbids(c, 0); // Sanctum Prelate (game/lp_pd.rs)
+            (ready && targets && !self.cant_cast_now(a) && !prelate).then_some(c)
         })?;
         Some(Decision::ParadigmCast { card, asked })
     }
@@ -34688,6 +34758,7 @@ impl Game {
             }
             Effect::NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX => {
                 let p = item.controller;
+                self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::NonHumanCreatureManaValueAtMost(self.obj(item.source).x as u32);
                 self.shuffle_library(p);
                 let cards: Vec<ObjId> = self.players[p]
@@ -34711,6 +34782,7 @@ impl Game {
             }
             Effect::CreatureFromLibraryOrGraveyardMvAtMostX => {
                 let p = item.controller;
+                self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::CreatureManaValueAtMost(item.x as u32);
                 self.shuffle_library(p);
                 let cards: Vec<ObjId> = self.players[p]
@@ -36946,6 +37018,9 @@ impl Game {
             }
             Some(Condition::LpPdControlLegendaryCreature) => {
                 self.creatures(controller).any(|x| self.types_of(x).legendary) // Rivendell
+            }
+            Some(Condition::LpPdEnchantedPlayersTurn) => {
+                self.obj(source).enchanted_player == Some(self.active)
             }
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
