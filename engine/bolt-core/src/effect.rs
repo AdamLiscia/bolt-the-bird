@@ -4028,6 +4028,35 @@ pub enum LpPaEffect {
     /// Secret Salvage: exile the card in `slot` from your graveyard, then search for any number of
     /// cards with its name, to your hand.
     ExileSlotSearchSameName(u8),
+    /// Damage to the player in `slot` equal to the number of nonbasic lands they control
+    /// (Anathemancer).
+    DamageSlotPerNonbasicLands(u8),
+    /// Return the creature card in `slot` from your graveyard to the battlefield; it gains haste,
+    /// and you sacrifice it at the beginning of the next end step (Apprentice Necromancer).
+    ReanimateHasteSacrificeAtEnd(u8),
+    /// Damage to `slot` equal to the greatest number of creatures you control that have a creature
+    /// type in common (Basalt Ravager).
+    DamageSlotGreatestSharedType(u8),
+    /// Each player loses a third of their life, rounded up (Dire Fleet Ravager).
+    EachPlayerLosesThirdRoundedUp,
+    /// Damage to `slot` equal to the number of `sub`s you control (Firefist Adept).
+    DamageSlotPerSubtypeYouControl { slot: u8, sub: &'static str },
+    /// Stop here unless you control `n` or more `sub`s (Docent of Perfection).
+    StopUnlessControlSubtype { sub: &'static str, n: u8 },
+    /// A token copy of the creature in `slot`; it gains haste and is exiled at the beginning of
+    /// the next end step (Inalla).
+    CopyTokenHasteExileAtEnd(u8),
+    /// "The player whose turn it is may end the turn." (Obeka): `Decision::May` to the active
+    /// player.
+    ActivePlayerMayEndTurn,
+    /// Tap all creatures the player in `slot` controls (Tempest Caller).
+    TapAllCreaturesOfSlotPlayer(u8),
+    /// Put the card exiled with the source's hideaway into its owner's hand (Watcher for
+    /// Tomorrow).
+    HideawayToHand,
+    /// Gain control of the creature in `slot` for as long as the source remains on the battlefield
+    /// (Sower of Temptation; not "as long as you control it").
+    GainControlWhileSourceOnBattlefield(u8),
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

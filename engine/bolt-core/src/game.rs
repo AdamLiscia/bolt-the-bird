@@ -8137,6 +8137,9 @@ impl Game {
                 Some(EntryDoubler::ArtifactOrCreature) => {
                     self.types_of(id).artifact || self.types_of(id).creature
                 }
+                Some(EntryDoubler::LpPaSubtypeYouControl(sub)) => {
+                    self.has_subtype(id, sub) && self.obj(id).controller == self.obj(x).controller
+                }
                 None => false,
             })
             .map(|x| self.obj(x).controller)
@@ -9047,7 +9050,8 @@ impl Game {
             self.lppa_impending_enters(id, controller); // impending's time counters (game/lp_pa.rs)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
-            let bonus = bonus + flat + non + chauffeur + arwen + lpq;
+            let lppa = self.lppa_enter_bonus(id); // Academy Elite (game/lp_pa.rs)
+            let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Every counter replacement, Lae'zel's included (game/lp_hs.rs).
             let n = if bonus > 0 {
                 self.enter_plus_counters(id, bonus)
@@ -9101,6 +9105,7 @@ impl Game {
                 let controller = self.obj(id).controller;
                 let before = self.triggered.len();
                 self.fire(controller, When::AnotherCreatureYouControlEnters, Some(id));
+                self.lppa_creature_entered(controller, id); // Inalla's eminence (game/lp_pa.rs)
                 let turn = self.turn;
                 for (w, src, n, who, t) in self.delayed_this_turn.clone() {
                     if w == When::CreatureYouControlEntersThisTurn && who == controller && t == turn {
@@ -11251,6 +11256,7 @@ impl Game {
             let blight_both = def.mana_ext.blight_chooses_last_mode;
             let mut v: Vec<(Action, CastMode)> = (0..def.modes.len())
                 .filter(|&m| !(def.last_mode_needs_commander && m == last && !commander))
+                .filter(|&m| self.lppa_mode_ok(p, def, m)) // Flame of Anor (game/lp_pa.rs)
                 .filter(|&m| m != last || self.opponent_graveyard_allows_both(p, def))
                 .filter(|&m| !(blight_both && m == last))
                 .filter(|&m| {
@@ -14690,6 +14696,9 @@ impl Game {
             self.move_to(id, Zone::Exile); // renew: "Exile this card from your graveyard"
         } else if a.exile_self && self.obj(id).zone == Zone::Battlefield {
             self.move_to(id, Zone::Exile); // "Exile this creature"
+        }
+        if a.lppa_bottom_self && self.obj(id).zone == Zone::Battlefield {
+            self.lppa_to_library_bottom(id); // Timestream Navigator (game/lp_pa.rs)
         }
         if a.from_hand_exile && self.obj(id).zone == Zone::Hand {
             self.move_to(id, Zone::Exile); // Elvish Spirit Guide: "Exile this card from your hand"
@@ -22122,6 +22131,17 @@ impl Game {
             }
             let then = self.commander_choice_then;
             self.give_priority(then);
+            return;
+        }
+        if let (Decision::May, true) = (&d, self.lppa.may_end_turn) {
+            // Obeka: the player whose turn it is may end the turn (game/lp_pa.rs).
+            self.lppa.may_end_turn = false;
+            if a == Action::Yes {
+                self.end_turn = true;
+            }
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
             return;
         }
         if let (Decision::May, Some(c)) = (&d, self.lppa.choosing) {
@@ -38844,6 +38864,9 @@ impl Game {
                 }
             }
             self.control_while = keep;
+        }
+        if !self.lppa.control_while_on_battlefield.is_empty() {
+            self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
             self.work();

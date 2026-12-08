@@ -940,7 +940,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
-        // Lane PA's tokens, 186-191, one contiguous block (no identical earlier token exists:
+        // Lane PA's tokens, 186-192, one contiguous block (no identical earlier token exists:
         // checked against every Elf, Worm, Insect and Bird above).
         {
             // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
@@ -991,6 +991,12 @@ pub fn token_defs() -> Vec<CardDef> {
             // 191, lane PA: Tend the Sprigs' "3/4 green Treefolk creature token with reach".
             let mut t = token("Treefolk", "Treefolk", 3, 4, Keywords::REACH);
             t.colors = [false, false, false, false, true];
+            t
+        },
+        {
+            // 192, lane PA: Docent of Perfection's "1/1 blue Human Wizard creature token".
+            let mut t = token("Human Wizard", "Human Wizard", 1, 1, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
             t
         },
     ]
@@ -1387,6 +1393,8 @@ pub struct Tokens {
     pub everywhere: usize,
     /// 191, lane PA: Tend the Sprigs' 3/4 green Treefolk with reach.
     pub treefolk_reach_3_4: usize,
+    /// 192, lane PA: Docent of Perfection's 1/1 blue Human Wizard.
+    pub human_wizard_blue: usize,
 }
 
 impl Tokens {
@@ -1584,6 +1592,7 @@ impl Tokens {
             bird_black_flying_2: base + 189,
             everywhere: base + 190,
             treefolk_reach_3_4: base + 191,
+            human_wizard_blue: base + 192,
         }
     }
 }
@@ -2035,6 +2044,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_pa::script(name))
         .or_else(|| pg_p3_search::script(name))
         .or_else(|| pg_p3_lands2::script(name))
+        .or_else(|| pg_p3_wizards::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2174,6 +2184,8 @@ mod pg_p3_search;
 pub use pg_p3_search::PG_P3_SEARCH_SCRIPTED;
 mod pg_p3_lands2;
 pub use pg_p3_lands2::PG_P3_LANDS2_SCRIPTED;
+mod pg_p3_wizards;
+pub use pg_p3_wizards::PG_P3_WIZARDS_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5905,6 +5917,7 @@ mod one_script_per_card {
             ("pg_lp_pa", PG_LP_PA_SCRIPTED),
             ("pg_p3_search", PG_P3_SEARCH_SCRIPTED),
             ("pg_p3_lands2", PG_P3_LANDS2_SCRIPTED),
+            ("pg_p3_wizards", PG_P3_WIZARDS_SCRIPTED),
         ]
     }
 

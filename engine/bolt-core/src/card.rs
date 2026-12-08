@@ -525,6 +525,9 @@ pub struct Activated {
     /// hand once blockers are declared, as `Action::ActivateWith` naming the attacker returned
     /// (the player's choice); see game/lp_cl.rs.
     pub lpcl_ninjutsu: bool,
+    /// Lane PA: "Put this creature on the bottom of its owner's library" in the cost (Timestream
+    /// Navigator).
+    pub lppa_bottom_self: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1926,6 +1929,8 @@ pub enum EntryDoubler {
     LandOrSubtype(&'static str),
     /// An artifact or a creature, anyone's (Panharmonicon).
     ArtifactOrCreature,
+    /// Lane PA: a permanent with this subtype you control (Naban: Wizard).
+    LpPaSubtypeYouControl(&'static str),
 }
 
 /// An Omen spell half: its name, cost, whether it's an instant, and what it does.
@@ -3550,6 +3555,18 @@ pub struct LpPaExt {
     /// cost; cast that way it enters with this many time counters and isn't a creature while it
     /// has one.
     pub impending: u8,
+    /// "This creature enters with X +1/+1 counters on it, where X is the number of instant and
+    /// sorcery cards in all graveyards." (Academy Elite)
+    pub enters_counters_per_graveyard_spells: bool,
+    /// Flame of Anor: modes from this index on (the combinations of two) need a permanent of this
+    /// subtype you control as you cast it.
+    pub modes_from_need_subtype: Option<(usize, &'static str)>,
+    /// Reflections of Littjara: its `When::Never` trigger for "whenever you cast a spell of the
+    /// chosen type" (the spell in `extra`).
+    pub copy_chosen_type_spell_trigger: Option<usize>,
+    /// Inalla's eminence: its `When::Never` trigger for "whenever another nontoken Wizard you
+    /// control enters" (from the command zone or the battlefield), that Wizard its target.
+    pub eminence_wizard_enters_trigger: Option<usize>,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

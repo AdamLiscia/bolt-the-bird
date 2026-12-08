@@ -54,6 +54,11 @@ pub struct LpPaState {
     pub found: Option<ObjId>,
     /// Dina's Guidance: the card whose destination `Decision::May` is asking about.
     pub choosing: Option<ObjId>,
+    /// Obeka: `Decision::May` is asking the active player whether to end the turn.
+    pub may_end_turn: bool,
+    /// Sower of Temptation: (creature, its zcc, source, source zcc, new controller, old
+    /// controller), for as long as the source remains on the battlefield.
+    pub control_while_on_battlefield: Vec<(ObjId, u32, ObjId, u32, PlayerId, PlayerId)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -446,6 +451,102 @@ impl Game {
                     self.lppa_search(item, legal, SearchFor::LpPaSameNameAs(c), SearchTo::Hand, n);
                 }
             }
+            LpPaEffect::DamageSlotPerNonbasicLands(slot) => {
+                let Some(q) = self
+                    .players_for(item, legal, Who::TargetPlayer(slot))
+                    .into_iter()
+                    .next()
+                else {
+                    return;
+                };
+                let n = self
+                    .permanents(q)
+                    .filter(|&x| self.types_of(x).land && !self.types_of(x).basic)
+                    .count() as i32;
+                if n > 0 {
+                    self.deal_damage(src, Target::Player(q), n);
+                }
+            }
+            LpPaEffect::ReanimateHasteSacrificeAtEnd(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Graveyard || !self.def_of(c).types.creature {
+                    return;
+                }
+                self.move_to_under(c, p);
+                if self.obj(c).zone == Zone::Battlefield {
+                    let o = self.obj_mut(c);
+                    o.granted = o.granted.with(Keywords::HASTE);
+                    o.sacrifice_at_end = true;
+                }
+            }
+            LpPaEffect::DamageSlotGreatestSharedType(slot) => {
+                let n = self.lppa_greatest_shared_type(p);
+                self.lppa_damage_slot(item, legal, src, slot, n);
+            }
+            LpPaEffect::EachPlayerLosesThirdRoundedUp => {
+                for q in self.apnap() {
+                    let life = self.players[q].life;
+                    if life > 0 {
+                        self.lose_life(q, (life + 2) / 3);
+                    }
+                }
+            }
+            LpPaEffect::DamageSlotPerSubtypeYouControl { slot, sub } => {
+                let n = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count() as i32;
+                self.lppa_damage_slot(item, legal, src, slot, n);
+            }
+            LpPaEffect::StopUnlessControlSubtype { sub, n } => {
+                if self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count() < n as usize {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
+                }
+            }
+            LpPaEffect::CopyTokenHasteExileAtEnd(slot) => self.copies_exile_at_end(item, legal, slot, 1),
+            LpPaEffect::ActivePlayerMayEndTurn => {
+                self.lppa.may_end_turn = true;
+                let active = self.active;
+                self.ask(active, Decision::May);
+                if self.decision.is_none() {
+                    self.lppa.may_end_turn = false; // the active player left the game
+                }
+            }
+            LpPaEffect::TapAllCreaturesOfSlotPlayer(slot) => {
+                let Some(q) = self
+                    .players_for(item, legal, Who::TargetPlayer(slot))
+                    .into_iter()
+                    .next()
+                else {
+                    return;
+                };
+                for c in self.creatures(q).collect::<Vec<_>>() {
+                    self.become_tapped(c);
+                }
+            }
+            LpPaEffect::HideawayToHand => {
+                if let Some(c) = self.obj(src).hideaway {
+                    if self.obj(c).zone == Zone::Exile {
+                        self.obj_mut(c).face_down = false;
+                        self.move_to(c, Zone::Hand);
+                    }
+                }
+            }
+            LpPaEffect::GainControlWhileSourceOnBattlefield(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                let before = self.obj(c).controller;
+                if self.obj(src).zone == Zone::Battlefield && before != p {
+                    let entry = (c, self.obj(c).zcc, src, self.obj(src).zcc, p, before);
+                    self.lppa.control_while_on_battlefield.push(entry);
+                    let turn = self.turn;
+                    let o = self.obj_mut(c);
+                    o.controller = p;
+                    o.since_turn = turn; // CR 302.6
+                }
+            }
             LpPaEffect::MayExileElfCardFromYourGraveyard => {
                 if self.lppa_elf_card_in_graveyard(p) {
                     self.ask(
@@ -716,6 +817,126 @@ impl Game {
         }
     }
 
+    /// Damage `n` from `src` to the target in `slot`, if it's still legal.
+    fn lppa_damage_slot(&mut self, item: &StackItem, legal: &[bool], src: ObjId, slot: u8, n: i32) {
+        if n <= 0 || !legal.get(slot as usize).copied().unwrap_or(false) {
+            return;
+        }
+        let to = match item.targets.get(slot as usize) {
+            Some(&Chosen::Player(q)) => Target::Player(q),
+            Some(&Chosen::Object(id, _)) => Target::Object(id),
+            None => return,
+        };
+        self.deal_damage(src, to, n);
+    }
+
+    /// Basalt Ravager: the greatest number of creatures `p` controls that share a creature type.
+    fn lppa_greatest_shared_type(&self, p: PlayerId) -> i32 {
+        let creatures: Vec<ObjId> = self.creatures(p).collect();
+        let mut types: Vec<String> = Vec::new();
+        for &c in &creatures {
+            for t in &self.def_of(c).subtypes {
+                if !types.contains(t) {
+                    types.push(t.clone());
+                }
+            }
+        }
+        let best = types
+            .iter()
+            .map(|t| creatures.iter().filter(|&&c| self.has_subtype(c, t)).count())
+            .max()
+            .unwrap_or(0);
+        // Changelings share every type with each other (CR 702.73a).
+        let changelings = creatures.iter().filter(|&&c| self.def_of(c).changeling).count();
+        best.max(changelings) as i32
+    }
+
+    /// Academy Elite: +1/+1 counters it enters with (the instant and sorcery cards in all
+    /// graveyards).
+    pub(super) fn lppa_enter_bonus(&self, id: ObjId) -> i32 {
+        if !self.def_of(id).lp_pa.enters_counters_per_graveyard_spells {
+            return 0;
+        }
+        self.seats()
+            .flat_map(|q| self.players[q].graveyard.iter())
+            .filter(|&&c| self.def_of(c).types.instant || self.def_of(c).types.sorcery)
+            .count() as i32
+    }
+
+    /// Flame of Anor: its two-mode combinations only with a Wizard as you cast it.
+    pub(super) fn lppa_mode_ok(&self, p: PlayerId, def: &CardDef, m: usize) -> bool {
+        match def.lp_pa.modes_from_need_subtype {
+            Some((from, sub)) if m >= from => self.permanents(p).any(|x| self.has_subtype(x, sub)),
+            _ => true,
+        }
+    }
+
+    /// Creature `id` entered under `p`'s control: Inalla's eminence, from the command zone or the
+    /// battlefield ("another nontoken Wizard you control").
+    pub(super) fn lppa_creature_entered(&mut self, p: PlayerId, id: ObjId) {
+        if self.is_token(id) || !self.has_subtype(id, "Wizard") {
+            return;
+        }
+        let sources: Vec<(ObjId, usize)> = self
+            .permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .chain(
+                self.command
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.obj(x).owner == p && self.obj(x).zone == Zone::Command),
+            )
+            .filter(|&x| x != id)
+            .filter_map(|x| {
+                self.def_of(x)
+                    .lp_pa
+                    .eminence_wizard_enters_trigger
+                    .map(|n| (x, n))
+            })
+            .collect();
+        let zcc = self.obj(id).zcc;
+        for (x, n) in sources {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                targets: vec![Chosen::Object(id, zcc)],
+                ..Game::casting(x, p)
+            });
+        }
+    }
+
+    /// Puts permanent `id` on the bottom of its owner's library (a cost).
+    pub(super) fn lppa_to_library_bottom(&mut self, id: ObjId) {
+        let owner = self.obj(id).owner;
+        self.move_to(id, Zone::Library);
+        let lib = &mut self.players[owner].library;
+        if lib.last() == Some(&id) {
+            lib.pop();
+            lib.insert(0, id);
+        }
+    }
+
+    /// Sower of Temptation: control lasts while the source remains on the battlefield.
+    pub(super) fn lppa_control_while(&mut self) {
+        let mut keep = Vec::new();
+        for e in std::mem::take(&mut self.lppa.control_while_on_battlefield) {
+            let (id, zcc, src, src_zcc, _, before) = e;
+            let o = self.obj(id);
+            if o.zcc != zcc || o.zone != Zone::Battlefield {
+                continue; // it left: the effect ends
+            }
+            let s = self.obj(src);
+            if s.zcc == src_zcc && s.zone == Zone::Battlefield {
+                keep.push(e);
+            } else {
+                let turn = self.turn;
+                let o = self.obj_mut(id);
+                o.controller = before;
+                o.since_turn = turn;
+            }
+        }
+        self.lppa.control_while_on_battlefield = keep;
+    }
+
     /// Ringsight: the colors of the legendary creatures `p` controls.
     pub(super) fn lppa_legendary_colors(&self, p: PlayerId) -> SearchFor {
         let mut cs = [false; 5];
@@ -773,6 +994,30 @@ impl Game {
     /// each turn" is used.
     pub(super) fn lppa_spell_cast(&mut self, p: PlayerId, card: ObjId) {
         self.lppa_card_played(p, card); // Rendmaw
+                                        // Reflections of Littjara: "whenever you cast a spell of the chosen type, copy that spell".
+        let reflections: Vec<(ObjId, usize)> = self
+            .permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .filter(|&x| {
+                self.obj(x)
+                    .chosen_type
+                    .as_ref()
+                    .is_some_and(|t| self.has_subtype(card, t))
+            })
+            .filter_map(|x| {
+                self.def_of(x)
+                    .lp_pa
+                    .copy_chosen_type_spell_trigger
+                    .map(|n| (x, n))
+            })
+            .collect();
+        for (x, n) in reflections {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(card),
+                ..Game::casting(x, p)
+            });
+        }
         let turn = self.turn;
         let Some(&(_, m, zcc, _)) = self
             .lppa
