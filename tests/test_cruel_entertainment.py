@@ -85,34 +85,36 @@ def test_the_controller_sees_that_hand_and_those_moves_that_turn_only(cmd_names)
     assert "controlling" not in after["view"] and after["view"]["players"][d]["hand"] is None
 
 
-def test_bolt_controlling_a_human_turn_picks_legal_moves_as_that_seat(monkeypatch):
-    """The net-proof: Bolt (the controller) answers through `bot_move` from the controlled seat's own
-    observation, encoded as that seat; nothing in the encoder or the network changes."""
-    from pathlib import Path
-
+def test_bolt_controlling_a_human_turn_plays_the_minimal_line(monkeypatch):
+    """Bolt as the controller (ae's option c): `bot_move` never asks the network; it plays the rules
+    player's minimal line for the controlled seat (pass, no attacks or blocks, decline), legal moves only.
+    Known simplification: revisit a learned adversarial policy if Bolt trains on Chaos."""
     import bolt.play_encoding as pe
-    from bolt.play_net import load_checkpoint
     from bolt.service import bot_move
 
-    ckpt = Path(__file__).resolve().parents[1] / "checkpoints" / "play" / "cmd_play_1" / "iter_1500.pt"
-    if not ckpt.exists():
-        pytest.skip("no Commander play checkpoint")
-    monkeypatch.setenv("BOLT_PLAY_SET", "CMD")
-    g, human, bolt = controlled_game()
-    kit = SimpleNamespace(net=load_checkpoint(str(ckpt), set_name="CMD"))
-    rec = {"game": g, "pilot": "network", "seed": 3, "moves": 0, "humans": {human}}
-    encoded_as = []
-    real = pe.encode
-    monkeypatch.setattr(pe, "encode", lambda obs, me, *a, **kw: (encoded_as.append(me), real(obs, me, *a, **kw))[1])
-    lock, turn, picked = threading.Lock(), g.turn, 0
-    while g.turn == turn and not g.is_over():
-        assert g.chooser() == bolt or g.to_act() != human
-        if g.to_act() == human and len(g.legal_actions()) > 1 and g.pending() != "ChooseTarget":
-            i = bot_move(rec, kit, lock)
-            assert 0 <= i < len(g.legal_actions())
-            picked += 1
-        else:
-            i = g.baseline()
-        g.step(i)
-        rec["moves"] += 1
-    assert picked > 0 and set(encoded_as) == {human}
+    real = ("Cast", "Activate", "PlayLand", "Attack", "DeclareAttacker")
+    kit = SimpleNamespace(net=None)  # it must not be called
+    encoded = []
+    monkeypatch.setattr(pe, "encode", lambda *a, **kw: encoded.append(a))
+    lock, tested = threading.Lock(), 0
+    for seed in range(5, 15):  # games where the controlled seat had something it could have played
+        g, human, bolt = controlled_game(seed)
+        rec = {"game": g, "pilot": "network", "seed": 3, "moves": 0, "humans": {human}}
+        turn, kinds, offered = g.turn, [], False
+        while g.turn == turn and not g.is_over():
+            if g.to_act() == human:
+                assert g.chooser() == bolt
+                legal = g.legal_actions()
+                offered |= any(a[0].startswith(real) for a in legal)
+                i = bot_move(rec, kit, lock)
+                assert 0 <= i < len(legal)
+                kinds.append(legal[i][0])
+            else:
+                i = g.baseline()
+            g.step(i)
+            rec["moves"] += 1
+        assert not encoded
+        played = [k for k in kinds if k.startswith(real)]
+        assert played == [], played
+        tested += offered
+    assert tested >= 2, "no controlled turn with a spell, land or attack on offer"

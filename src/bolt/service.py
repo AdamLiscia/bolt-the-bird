@@ -332,11 +332,15 @@ def smart(g, rollouts: int, candidates: int, seed: int) -> int:
 def bot_move(rec, kit: Kit, model_lock: threading.Lock) -> int:
     """The bot seat's move (index into the legal actions). The engine releases Python's lock while the
     smart pilot searches, so other games and requests carry on meanwhile. When Bolt controls another
-    seat's turn (CR 722, Cruel Entertainment) the network decides from that seat's own observation,
-    encoded as that seat (`to_act()`, the seat the choice belongs to); the rules and smart pilots
-    already answer for the controller (`chooser()`)."""
+    seat's turn (CR 722, Cruel Entertainment), every pilot plays the rules player's minimal line for
+    that seat (the engine's `baseline()` answers for `chooser()`)."""
     g, pilot = rec["game"], rec["pilot"]
     seed = (rec["seed"] * 1_000_003 + rec["moves"]) % 2**64
+    if chooser_of(g) != g.to_act():
+        # Bolt controls another seat's turn (CR 722.2, Cruel Entertainment): the rules player's minimal
+        # line for that seat (pass, no attacks or blocks, decline), never the network. Known
+        # simplification: revisit a learned adversarial policy if Bolt trains on Chaos.
+        return g.baseline()
     if pilot == "rules":
         return g.baseline()
     if pilot == "smart":

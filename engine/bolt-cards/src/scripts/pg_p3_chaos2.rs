@@ -212,6 +212,8 @@ pub fn script(name: &str) -> Option<Script> {
             &["Choose target player and another target player. The first player controls the second player during the second player's next turn, and the second player controls the first player during the first player's next turn."],
             |d, _| {
                 // CR 722: who answers is `Game::chooser`; state in game/lp_pc_l.rs, behind the gate.
+                // Known simplification: Bolt as controller plays the minimal line (baseline.rs);
+                // revisit a learned adversarial policy if Bolt trains on Chaos.
                 d.lp_pc.chaos = ChaosHook::TurnControl;
                 let e = lane(LpPcEffect::ControlEachOthersNextTurn);
                 spell(d, vec![Filter::PLAYER, Filter::PLAYER], vec![e]);
