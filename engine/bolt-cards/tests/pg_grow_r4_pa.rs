@@ -1311,3 +1311,36 @@ fn naktamun_lorespinner_prepares_with_a_small_hand_and_casts_wheel_of_fortune() 
         }
     }
 }
+
+#[test]
+fn winter_orb_untapped_lets_each_player_untap_one_land() {
+    for n in [2, 4] {
+        for orb_tapped in [false, true] {
+            let mut g = game_n(n);
+            let orb = put(&mut g, n - 1, "Winter Orb"); // anyone's
+            let plains = put(&mut g, 0, "Plains");
+            let tower = put(&mut g, 0, "Command Tower");
+            let forest = put(&mut g, 0, "Forest");
+            for x in [plains, tower, forest] {
+                g.objects[x.0 as usize].tapped = true;
+            }
+            g.objects[orb.0 as usize].tapped = orb_tapped;
+            advance(&mut g, |g| g.step == Step::Cleanup);
+            g.start_turn(5, 0);
+            if orb_tapped {
+                assert!(g.decision.is_none(), "{n} seats: a tapped Orb does nothing");
+                assert!([plains, tower, forest].iter().all(|&x| !g.obj(x).tapped));
+                continue;
+            }
+            assert!(
+                matches!(g.decision, Some(Decision::GrowUntapOneNonbasic { .. })),
+                "{n} seats: {:?}",
+                g.decision
+            );
+            assert_eq!(g.legal_actions().len(), 3, "basics too, no passing");
+            act(&mut g, Action::Pick(forest));
+            assert!(!g.obj(forest).tapped && g.obj(plains).tapped && g.obj(tower).tapped);
+            assert_eq!(g.step, Step::Upkeep);
+        }
+    }
+}
