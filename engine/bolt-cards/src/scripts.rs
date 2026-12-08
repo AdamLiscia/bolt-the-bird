@@ -61,7 +61,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [false, true, false, false, false];
             t
         },
-        token("Rat", "Rat", 1, 1, Keywords::NONE),
+        black(token("Rat", "Rat", 1, 1, Keywords::NONE)), // "1/1 black Rat" (every maker)
         black(token("Zombie", "Zombie", 2, 2, Keywords::NONE)), // "2/2 black Zombie" (every maker)
         token("Ninja", "Ninja", 2, 1, Keywords::NONE),
         token("Cat", "Cat", 2, 2, Keywords::NONE),
@@ -1710,9 +1710,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "elemental_4_4_blue_red", // Resculpt: "a 4/4 blue and red Elemental creature token"
     "sculpture_treasure_1_1", // Vraska, Soul of Stone: "a 1/1 colorless Sculpture Treasure artifact creature token"
     "illusion_1_1_blue",      // The Theorist, Jace Beleren: "a 1/1 blue Illusion creature token"
-    "illusion_minn",          // Minn, Wily Illusionist: a 1/1 blue Illusion, +1/+0 for each other Illusion you control
-    "toy_1_1_white",          // Dollmaker's Shop: "a 1/1 white Toy artifact creature token"
-    "jace_empower",           // Empower Jace (Fatehold Charm): the blue Jace planeswalker token
+    "illusion_minn", // Minn, Wily Illusionist: a 1/1 blue Illusion, +1/+0 for each other Illusion you control
+    "toy_1_1_white", // Dollmaker's Shop: "a 1/1 white Toy artifact creature token"
+    "jace_empower",  // Empower Jace (Fatehold Charm): the blue Jace planeswalker token
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2293,6 +2293,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_grow_r1_pb::script(name))
         .or_else(|| pg_grow_r5_pb::script(name))
         .or_else(|| pg_grow_r9_pb::script(name))
+        .or_else(|| pg_grow_r13_pb::script(name))
         .or_else(|| pg_p3_final::script(name))
         .or_else(|| pg_p3_ctl_pa::script(name))
         .or_else(|| pg_grow_r1_pa::script(name))
@@ -2496,6 +2497,8 @@ mod pg_grow_r5_pb;
 pub use pg_grow_r5_pb::PG_GROW_R5_PB_SCRIPTED;
 mod pg_grow_r9_pb;
 pub use pg_grow_r9_pb::PG_GROW_R9_PB_SCRIPTED;
+mod pg_grow_r13_pb;
+pub use pg_grow_r13_pb::PG_GROW_R13_PB_SCRIPTED;
 mod pg_p3_final;
 pub use pg_p3_final::PG_P3_FINAL_SCRIPTED;
 mod pg_p3_ctl_pa;
@@ -6262,6 +6265,7 @@ mod one_script_per_card {
             ("pg_grow_r1_pb", PG_GROW_R1_PB_SCRIPTED),
             ("pg_grow_r5_pb", PG_GROW_R5_PB_SCRIPTED),
             ("pg_grow_r9_pb", PG_GROW_R9_PB_SCRIPTED),
+            ("pg_grow_r13_pb", PG_GROW_R13_PB_SCRIPTED),
         ]
     }
 
