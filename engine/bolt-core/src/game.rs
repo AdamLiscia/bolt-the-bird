@@ -115,6 +115,10 @@ pub mod lp_hz;
 pub mod lp_gu;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
+// Lane PD (multiplayer phase 2): "that player", per-player attacks and choices for lane PD's cards
+// (game/mp_pd.rs).
+pub mod lp_pd;
+pub mod mp_pd;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3191,6 +3195,10 @@ pub struct Game {
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
     /// player (O-Kagachi): game/lp_u.rs.
     pub lpu: lp_u::LpUState,
+    /// Lane PD's multiplayer state (game/mp_pd.rs).
+    pub mppd: mp_pd::MpPdState,
+    /// Lane PD's state for The Goat (game/lp_pd.rs).
+    pub lppd: lp_pd::LpPdState,
     /// Lane Q (Counter Proliferation): Predator Ooze's damaged creatures: game/lp_q.rs.
     pub lpq: lp_q::LpQState,
     /// Lane V (Edgar Markov's Vampires): bloodthirst granted to spells: game/lp_v.rs.
@@ -3338,6 +3346,10 @@ impl Game {
     /// A game with no cards, for building test positions with [`Game::add_card`] and
     /// [`Game::start_turn`].
     pub fn empty(defs: Arc<Vec<CardDef>>, seed: u64, first: PlayerId) -> Game {
+        let lppd = lp_pd::LpPdState {
+            godhead: defs.iter().any(|d| d.lp_pd.other_creatures_base_one_one),
+            ..Default::default()
+        };
         Game {
             defs,
             objects: Vec::new(),
@@ -3668,6 +3680,8 @@ impl Game {
             lpa: lp_a::LpAState::default(),
             lpo: lp_o::LpOState::default(),
             lpu: lp_u::LpUState::default(),
+            mppd: mp_pd::MpPdState::default(),
+            lppd,
             lpq: lp_q::LpQState::default(),
             lpv: lp_v::LpVState::default(),
             lphs: lp_hs::LpHsState::default(),
@@ -5808,6 +5822,9 @@ impl Game {
     }
 
     fn base_pt_set(&self, id: ObjId) -> (i32, i32) {
+        if self.lppd.godhead && self.lppd_base_one_one(id) {
+            return (1, 1); // Godhead of Awe (game/lp_pd.rs)
+        }
         let o = self.obj(id);
         let d = self.def_of(id);
         if let Some(pt) = self.type_changes(id).filter_map(|c| c.base_pt).last() {
@@ -6908,6 +6925,9 @@ impl Game {
 
     /// Permanents that can't be sacrificed at all right now, whoever asks (Zurgo, Thunder's Decree's Warrior tokens).
     fn unsacrificeable(&self, id: ObjId) -> bool {
+        if self.lppd_unsacrificeable(id) {
+            return true; // Hithlain Rope (game/lp_pd.rs)
+        }
         let p = self.obj(id).controller;
         self.step == Step::End
             && self.active == p
@@ -8084,6 +8104,9 @@ impl Game {
     }
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
+        if to == Zone::Battlefield {
+            self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+        }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
@@ -8781,6 +8804,7 @@ impl Game {
                 || few_basics
                 || many_lands
                 || self.mana_ext_enters_tapped(id, controller_now)
+                || self.lppd_enters_tapped(id, controller_now) // the Annexes and Commons (game/lp_pd.rs)
                 || self.lpf_enters_tapped(id, controller_now)
             // Starting Town (game/lp_f.rs)
             {
@@ -9422,7 +9446,9 @@ impl Game {
                 self.draws_this_turn[p] += 1;
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 self.fire(p, When::YouDraw, None);
+                let before = self.triggered.len();
                 self.fire_opponents_of(p, When::OpponentDraws, None);
+                self.lppd_filter_draw_triggers(p, before); // Tataru Taru (game/lp_pd.rs)
                 if !self.in_draw_step_draw {
                     self.fire_opponents_of(p, When::OpponentDrawsExceptFirstInDrawStep, None);
                 }
@@ -9973,6 +9999,7 @@ impl Game {
                 let kind_ok = creature_ok
                     || (ty.planeswalker && f.planeswalkers)
                     || (ty.battle && any_target)
+                    || (ty.battle && f.lp_pd_check == crate::effect::LpPdCheck::OrBattle)
                     || (ty.artifact && f.artifacts)
                     || (ty.land && f.lands)
                     || (ty.enchantment && f.enchantments)
@@ -10001,6 +10028,9 @@ impl Game {
     /// The filter restrictions lane d3 added (color, nonartifact, spell mana value and types, what a
     /// spell or ability targets). Each is off by default, so filters without them pass.
     fn filter_extras_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
+        if f.lp_pd_check != crate::effect::LpPdCheck::None && !self.lppd_target_ok(f, controller, id) {
+            return false; // lane PD (game/lp_pd.rs)
+        }
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
         }
@@ -10276,6 +10306,9 @@ impl Game {
             }
         }
         let Target::Object(x) = t else { return true };
+        if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
+            return false; // paired targets (game/lp_pd.rs)
+        }
         if self.protected_from(x, item.source) {
             return false; // CR 702.16c
         }
@@ -10356,6 +10389,9 @@ impl Game {
         }
         if f.lpu_toughness_at_most_x && self.toughness(x) > item.x as i32 {
             return false; // Finale of Eternity (lane U)
+        }
+        if f.mp_that_player && !self.mppd_that_player_controls(item, x) {
+            return false; // "that player controls" (game/mp_pd.rs)
         }
         if f.mana_value_at_most_your_graveyard_permanents
             && self.def_of(x).cost.mana_value() > self.s13_graveyard_permanents(item.controller)
@@ -10636,6 +10672,9 @@ impl Game {
             if cant_cast {
                 continue; // Voice of Victory
             }
+            if def.types.creature && self.lppd_cant_cast_creatures(p) {
+                continue; // Grid Monitor (game/lp_pd.rs)
+            }
             // CR 307.1, 302.1, 304.1, 702.8a: only instants and flash ignore sorcery timing.
             let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
             // An Omen half from hand, with its own type's timing and targets; an aftermath half
@@ -10687,8 +10726,9 @@ impl Game {
                 || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
                 || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
                 || self.colorless_or_artifact_flash(p, c)
-                || self.lps_flash(p, c); // Sigarda's Aid, Timely Ward (game/lp_s.rs)
-                                         // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
+                || (!def.types.creature && self.lppd_noncreature_flash(p)); // Valley Floodcaller
+                                                                            // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -12114,6 +12154,7 @@ impl Game {
             }
             n += self.lpa_spell_discount_from(x, c, creature); // Oketra's Monument (game/lp_a.rs)
             n += self.lpgu_spell_discount_from(p, x, c, creature); // Etherium Sculptor (game/lp_gu.rs)
+            n += self.lppd_spell_discount_from(x, c, creature); // the Monuments (game/lp_pd.rs)
             if creature && def.colors[2] {
                 n += e.black_creature_spell_discount as usize;
             }
@@ -15329,8 +15370,7 @@ impl Game {
                 // Master of Cruelties: "This creature can only attack alone."
                 && (!self.def_of(id).mana_ext.attacks_only_alone || declared.is_empty())
                 && !declared.iter().any(|&a| self.def_of(a).mana_ext.attacks_only_alone)
-                && !(self.def_of(id).cant_attack_twice_per_turn
-                    && self.attacked_creatures_this_turn.contains(&id))
+                && !(self.def_of(id).cant_attack_twice_per_turn && self.mppd_attacked_already(id))
                 && (self.def_of(id).attacks_only_with_artifacts == 0
                     || self.permanents(p).filter(|&x| self.types_of(x).artifact).count()
                         >= self.def_of(id).attacks_only_with_artifacts as usize)
@@ -15403,8 +15443,9 @@ impl Game {
         self.lpn_creature_attacks(c);
         // Kindred Discovery, O-Kagachi (lane U, game/lp_u.rs).
         self.lpu_creature_attacks(c);
-        // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
-        // by the attacker's controller.
+        self.mppd_creature_attacks(c); // Port Razer, more than two players (game/mp_pd.rs)
+                                       // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
+                                       // by the attacker's controller.
         let granters: Vec<(ObjId, usize)> = self
             .battlefield
             .iter()
@@ -15519,8 +15560,11 @@ impl Game {
                 if let When::SubtypeYouControlAttacks(sub) = w {
                     if self.has_subtype(c, sub) {
                         let before = self.triggered.len();
+                        // More than two players: "defending player" is the attacker's (Silumgar).
+                        let about = (self.n_players() > 2).then(|| self.defending_player(c));
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
+                            about,
                             ..Game::casting(any, q)
                         });
                         self.fill_triggering(before, c);
@@ -15564,6 +15608,9 @@ impl Game {
         }
         if self.lph_blocker_limit_reached(blocker, attacker) {
             return false; // Hungering Hydra (game/lp_h.rs)
+        }
+        if self.lppd_cant_block(blocker) {
+            return false; // Taunt from the Rampart (game/lp_pd.rs)
         }
         if self.lpo_cant_block(blocker, attacker) {
             return false; // suspected; Immortal Obligation's duty counter (game/lp_o.rs)
@@ -16847,7 +16894,8 @@ impl Game {
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
                                                    // Fighter Class (game/lp_cl.rs).
                     self.lpcl_attackers_declared();
-                    // Raggadragga: "Whenever a creature you control with a mana ability attacks".
+                    self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
+                                                  // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for a in attackers {
                         if Game::has_mana_ability(self.def_of(a)) {
@@ -18472,7 +18520,7 @@ impl Game {
                 .iter()
                 .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
                 .count() as u8;
-        self.players[p].lands_played < drops
+        self.players[p].lands_played < drops && !self.lppd_cant_play_lands(p) // Aggressive Mining
     }
 
     /// How many other cards Underworld Breach's escape exiles for `p` (0: no Breach).
@@ -22149,6 +22197,9 @@ impl Game {
         }
         if let (Decision::ChooseEnterMode { card }, Action::Mode(m)) = (&d, a) {
             self.obj_mut(*card).chosen_mode = Some(m);
+            if m == 0 && self.mppd_enter_mode_opponent(*card) {
+                return; // which opponent, more than two players (game/mp_pd.rs)
+            }
             if self.end_turn {
                 self.end_the_turn();
             } else {
@@ -24039,7 +24090,9 @@ impl Game {
             (Decision::CreatureFromHandAttacking { .. }, a) => {
                 if let Action::Pick(c) = a {
                     self.put_onto_battlefield_attacking(c, p);
+                    self.mppd_put_attacking(c); // more than two players (game/mp_pd.rs)
                 }
+                self.mppd.attack_as = None;
             }
             (Decision::PatronOfChaosSacrifice { controller, first }, a) => {
                 self.patron_of_chaos_decide(p, controller, first, a)
@@ -24092,7 +24145,7 @@ impl Game {
                 },
                 Action::Mode(q),
             ) => {
-                players[q as usize % 2] = true;
+                players[q as usize % MAX_SEATS] = true;
                 self.ask(
                     p,
                     Decision::Proliferate {
@@ -25391,7 +25444,7 @@ impl Game {
     /// Korvold: the permanents `p` could sacrifice other than `keep`.
     fn sacrifice_another_options(&self, p: PlayerId, keep: ObjId) -> Vec<ObjId> {
         self.permanents(p)
-            .filter(|&x| x != keep && !self.cant_be_sacrificed(x))
+            .filter(|&x| x != keep && !self.cant_be_sacrificed(x) && self.lppd_sacrifice_another_ok(keep, x))
             .collect()
     }
 
@@ -25437,6 +25490,7 @@ impl Game {
             Who::TargetPlayer(n) | Who::ControllerOf(n) => slot_player(n).into_iter().collect(),
             Who::ActivePlayer => vec![self.active],
             Who::Seat(q) => vec![q as PlayerId],
+            Who::OpponentThatPlayer => self.mppd_that_players(item), // game/mp_pd.rs
         }
     }
 
@@ -25468,6 +25522,11 @@ impl Game {
                         None => vec![],
                     },
                     Recipient::EachOpponent => self.opponents(item.controller).map(Target::Player).collect(),
+                    Recipient::OpponentThatPlayer => self
+                        .mppd_that_players(item)
+                        .into_iter()
+                        .map(Target::Player)
+                        .collect(),
                     Recipient::You => vec![Target::Player(item.controller)],
                     Recipient::EachPlayer => std::iter::once(item.controller)
                         .chain(self.opponents(item.controller))
@@ -27672,7 +27731,14 @@ impl Game {
                     }
                     self.shuffle_library(q);
                 }
-                for c in hits.into_iter().take(x) {
+                // More than two players: up to X of every opponent's hits, the caster's pick.
+                let take = if self.n_players() > 2 {
+                    self.free_casts_max = x as u8;
+                    hits.len()
+                } else {
+                    x
+                };
+                for c in hits.into_iter().take(take) {
                     self.obj_mut(c).cast_free = true;
                     self.free_casts.push(c);
                 }
@@ -33552,6 +33618,8 @@ impl Game {
             Effect::LaneLpNs(e) => self.lpns_effect(item, legal, e),
             Effect::LaneLpHz(e) => self.lphz_effect(item, e),
             Effect::LaneLpGu(e) => self.lpgu_effect(item, legal, e),
+            Effect::LaneMpPd(e) => self.mppd_effect(item, legal, e), // game/mp_pd.rs
+            Effect::LaneLpPd(e) => self.lppd_effect(item, legal, e), // game/lp_pd.rs
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -35551,6 +35619,7 @@ impl Game {
             Effect::ReturnAttackingUntilNoLegendaryVampire(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     self.return_attacking_until_no_legendary_vampire(c, item.controller);
+                    self.mppd_choose_attacked(c); // CR 508.4, per-attacker combat (game/mp_pd.rs)
                 }
             }
             Effect::ExileTopPowerFourPlayableUntilNextEndStep { trigger } => {
@@ -35584,6 +35653,7 @@ impl Game {
                     .is_some_and(|c| c.at_planeswalker.iter().any(|&(a, _)| a == src));
                 if !at_walker && !self.creatures_in_hand_with(p, subtypes).is_empty() {
                     self.ask(p, Decision::CreatureFromHandAttacking { subtypes });
+                    self.mppd_attack_as_source(src); // Kaalia: "attacking that opponent"
                 }
             }
             Effect::CommanderFromCommandZoneToHand => {
@@ -37960,6 +38030,7 @@ impl Game {
             }
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
+        self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
@@ -38226,6 +38297,9 @@ impl Game {
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }
+            if self.lppd_nine_lives(q) {
+                return self.lpns_damage_prevented(target, amount); // Nine Lives (game/lp_pd.rs)
+            }
             let turn = self.turn;
             let shield = self
                 .combat_shield_tokens
@@ -38467,8 +38541,12 @@ impl Game {
                 if !self.in_combat_damage && controller != p {
                     let before = self.triggered.len();
                     self.fire(controller, When::YourSourceDealsNoncombatDamageToOpponent, None);
+                    let many = self.n_players() > 2;
                     for t in &mut self.triggered[before..] {
                         t.amount = amount;
+                        if many {
+                            t.about = Some(p); // "that player" (Chandra's Incinerator)
+                        }
                     }
                 }
                 if amount > 0 {

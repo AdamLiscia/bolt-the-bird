@@ -802,7 +802,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
                 on(d, When::CastThisSpell, vec![any], vec![Effect::Destroy(0)]);
-                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 4 }]);
+                // Annihilator 4: the defending player (game/mp_pd.rs).
+                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::OpponentThatPlayer, n: 4 }]);
                 on(d, When::PutIntoGraveyardFromAnywhere, vec![], vec![Effect::OwnerShufflesGraveyardIntoLibrary]);
             },
         ),
@@ -852,7 +853,9 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 d.reduction = Some(Reduction::GreatestArtifactsAnOpponentControls);
-                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::TreasuresPerOpponentArtifact { def: t.treasure }]);
+                // "That player": the damaged player (more than two players: game/mp_pd.rs).
+                let treasures = bolt_core::MpPdEffect::TreasuresPerThatPlayersArtifact { def: t.treasure };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::LaneMpPd(treasures)]);
             },
         ),
         "Displaced Dinosaurs" => s(
@@ -1618,8 +1621,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 on(d, When::Enters, vec![], vec![Effect::PumpAll { who: Who::EachOpponent, power: -2, toughness: -2 }]);
-                // "That player": the one opponent.
-                on(d, When::OpponentCreatureDies, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }]);
+                // "That player": the creature's controller (more than two players: game/mp_pd.rs).
+                on(d, When::OpponentCreatureDies, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 2 }]);
             },
         ),
         "Butcher of Malakir" => s(
@@ -2005,7 +2008,7 @@ pub fn script(name: &str) -> Option<Script> {
                 attached(d, false, 10, 10, Keywords::TRAMPLE);
                 // Annihilator 2 (CR 702.86a), granted: "Whenever this creature attacks, defending
                 // player sacrifices two permanents of their choice."
-                on(d, When::EquippedAttacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 2 }]);
+                on(d, When::EquippedAttacks, vec![], vec![Effect::SacrificePermanents { who: Who::OpponentThatPlayer, n: 2 }]);
             },
         ),
         // ---- Malik: Gisa, on lane B's die-to-exile replacement ----

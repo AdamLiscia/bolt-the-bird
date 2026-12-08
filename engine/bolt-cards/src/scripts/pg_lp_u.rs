@@ -93,7 +93,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever a Dragon you control attacks, creatures defending player controls get -1/-1 until end of turn."],
             |d, _| {
                 // Two players: the defending player is the one opponent.
-                let shrink = Effect::PumpAll { who: Who::EachOpponent, power: -1, toughness: -1 };
+                let shrink = Effect::PumpAll { who: Who::OpponentThatPlayer, power: -1, toughness: -1 };
                 on(d, When::SubtypeYouControlAttacks("Dragon"), vec![], vec![shrink]);
             },
         ),
@@ -113,7 +113,8 @@ pub fn script(name: &str) -> Option<Script> {
                 anthem(d, Scope::This, 2, 2, Keywords::NONE, Some(StaticCondition::LpJControlCommander));
                 // The granted trigger exists only while you control your commander: checked as it
                 // triggers and as it resolves. Two players: the defending player is the opponent.
-                conditional(d, When::Attacks, Condition::ControlCommander, vec![OPP_CREATURE], vec![damage(7, Recipient::Target(0))]);
+                let theirs = Filter { mp_that_player: true, ..OPP_CREATURE }; // the defending player's (game/mp_pd.rs)
+                conditional(d, When::Attacks, Condition::ControlCommander, vec![theirs], vec![damage(7, Recipient::Target(0))]);
             },
         ),
         "Carnelian Orb of Dragonkind" => s(
@@ -195,7 +196,8 @@ pub fn script(name: &str) -> Option<Script> {
                 // Two players: "that player" is the opponent. The trigger fires only when the "if"
                 // holds, and that can't change before it resolves (their last turn is over).
                 let when = When::LpUDealsCombatDamageToPlayerWhoAttackedYouLastTurn;
-                on(d, when, vec![OPP_NONLAND], vec![Effect::Exile(0)]);
+                let theirs = Filter { mp_that_player: true, ..OPP_NONLAND }; // that player's (game/mp_pd.rs)
+                on(d, when, vec![theirs], vec![Effect::Exile(0)]);
             },
         ),
         "Ramos, Dragon Engine" => s(
@@ -219,7 +221,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 // Two players: "that player" is the opponent.
                 let when = When::LpUSubtypeYouControlTargetedByOpponent("Dragon");
-                on(d, when, vec![OPP_NONLAND], vec![Effect::Destroy(0)]);
+                let theirs = Filter { mp_that_player: true, ..OPP_NONLAND }; // that player's (game/mp_pd.rs)
+                on(d, when, vec![theirs], vec![Effect::Destroy(0)]);
             },
         ),
         "Scion of the Ur-Dragon" => s(

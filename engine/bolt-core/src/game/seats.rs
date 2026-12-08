@@ -741,6 +741,9 @@ pub enum AfterChoice {
     },
     /// "As a Siege enters, choose an opponent to protect it" (CR 310.11a [CR?]): the battle, zcc.
     Protector(ObjId, u32),
+    /// Lane PD's choices (game/mp_pd.rs).
+    MpPd(super::mp_pd::MpPdChoice),
+    LpPd(super::lp_pd::LpPdChoice),
 }
 
 impl Game {
@@ -795,6 +798,8 @@ impl Game {
                 self.protectors.retain(|e| e.0 != b);
                 self.protectors.push((b, zcc, q));
             }
+            AfterChoice::MpPd(c) => self.mppd_after_choice(q, c),
+            AfterChoice::LpPd(c) => self.lppd_after_choice(q, c),
         }
     }
 }

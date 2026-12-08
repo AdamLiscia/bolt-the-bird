@@ -492,7 +492,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 on(d, When::CastThisSpell, vec![], vec![draw(4)]);
-                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 4 }]);
+                // Annihilator 4: the defending player (game/mp_pd.rs).
+                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::OpponentThatPlayer, n: 4 }]);
                 on(d, When::PutIntoGraveyardFromAnywhere, vec![], vec![Effect::OwnerShufflesGraveyardIntoLibrary]);
             },
         ),
@@ -520,8 +521,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Nature's Will" => s(
             &["Whenever one or more creatures you control deal combat damage to a player, tap all lands that player controls and untap all lands you control."],
             |d, _| {
-                // One opponent: "that player" is the opponent.
-                on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![Effect::TapOpponentsLands, Effect::UntapLandsYouControl]);
+                // "That player": the damaged player (more than two players: game/mp_pd.rs).
+                let tap = Effect::LaneMpPd(bolt_core::MpPdEffect::TapThatPlayersLands);
+                on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![tap, Effect::UntapLandsYouControl]);
             },
         ),
         "Jeska's Will" => s(
@@ -917,7 +919,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.mana_ext.first_creature_spell_discount = 2;
-                on(d, When::OpponentCastsFirstNoncreature, vec![], vec![damage(2, Recipient::EachOpponent)]);
+                on(d, When::OpponentCastsFirstNoncreature, vec![], vec![damage(2, Recipient::OpponentThatPlayer)]);
             },
         ),
         // ---- d1 core, batch 7: return-lands alternative costs, sacrifice-a-land, land costs on
@@ -1249,8 +1251,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.reduction = Some(Reduction::NoncombatDamageToOpponentsThisTurn);
-                // One opponent: "that player" is them.
-                let theirs = Filter { players: false, ..Filter::ANY }.controlled_by(Controller::Opponent);
+                // "That player": the damaged opponent (more than two players: game/mp_pd.rs).
+                let theirs = Filter { players: false, mp_that_player: true, ..Filter::ANY }.controlled_by(Controller::Opponent);
                 on(d, When::YourSourceDealsNoncombatDamageToOpponent, vec![theirs], vec![Effect::DamageAmountTo(0)]);
             },
         ),
@@ -2446,10 +2448,11 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Carpet of Flowers" => s(
             &["At the beginning of each of your main phases, if you haven't added mana with this ability this turn, you may add X mana of any one color, where X is the number of Islands target opponent controls."],
-            // 1v1: "target opponent" is the opponent.
+            // "Target opponent" (no target): the opponent chosen as it resolves (game/mp_pd.rs).
             |d, _| {
                 for when in [When::FirstMainPhaseYourTurn, When::PostcombatMainYourTurn] {
-                    may(d, when, vec![], vec![Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn("Island")]);
+                    let add = bolt_core::MpPdEffect::AddManaOneColorPerChosenOpponentSubtype("Island");
+                    may(d, when, vec![], vec![Effect::LaneMpPd(add)]);
                 }
             },
         ),
@@ -2535,7 +2538,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // Afflict 3 (CR 702.130): "Whenever this creature becomes blocked, defending player loses 3 life."
-                on(d, When::BecomesBlocked, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 3 }]);
+                on(d, When::BecomesBlocked, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 3 }]);
                 on(d, When::PostcombatMainYourTurn, vec![], vec![Effect::AddRedPerOpponentLifeLostThisTurn]);
             },
         ),

@@ -213,6 +213,55 @@ pub struct Filter {
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
+    /// Lane PD (multiplayer): a permanent "that player" / "defending player" controls (the
+    /// trigger's player, as `Who::OpponentThatPlayer`), in `Game::slot_ok`. Two players: no extra check
+    /// (the filter's `Controller::Opponent` is that player).
+    pub mp_that_player: bool,
+    /// Lane PD: a target that must pair with another target of the same ability (game/lp_pd.rs,
+    /// `Game::lppd_pair_ok`). Low bits, the relation: 1 shares a permanent type (CR 110.4), 2 shares
+    /// artifact or creature with an artifact or creature, 3 controlled by a different player. 0x10
+    /// set: the first of the pair (it needs a partner among the second slot's candidates); clear:
+    /// the second (checked against the first chosen target). 0: no pairing.
+    pub lp_pd_pair: u8,
+    /// Lane PD: one more target restriction (`Game::lppd_target_ok`, game/lp_pd.rs).
+    pub lp_pd_check: LpPdCheck,
+}
+
+/// Lane PD target restrictions (`Filter::lp_pd_check`). Spell checks apply only to spells on the
+/// stack; permanent checks only to permanents.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LpPdCheck {
+    #[default]
+    None,
+    /// "non-outlaw creature" (Assassins, Mercenaries, Pirates, Rogues and Warlocks are outlaws).
+    NonOutlaw,
+    /// "non-Angel, non-Demon, non-Devil, non-Dragon creature" (Power Word Kill).
+    NotAngelDemonDevilDragon,
+    /// "non-Vampire, non-Werewolf, non-Zombie creature" (Victim of Night).
+    NotVampireWerewolfZombie,
+    /// "creature with total power and toughness 5 or less" (Cut Down).
+    TotalPowerToughnessAtMost5,
+    /// "if its toughness is less than or equal to the number of cards in your graveyard" (Ghastly
+    /// Demise; checked as a target restriction, so on cast and on resolution).
+    ToughnessAtMostYourGraveyard,
+    /// "creature with power or toughness 4 or greater" (Repel Calamity).
+    PowerOrToughnessAtLeast4,
+    /// Also a battle (Atraxa's Fall: "artifact, battle, enchantment, or creature with flying").
+    OrBattle,
+    /// "instant spell" (Dispel; Guttural Response with `color`).
+    InstantSpell,
+    /// "creature spell with power or toughness 2 or less" (Stern Scolding).
+    CreatureSpellPowerOrToughnessAtMost2,
+    /// "instant or Aura spell" (Avoid Fate).
+    InstantOrAuraSpell,
+    /// "artifact or enchantment spell" (Annul).
+    ArtifactOrEnchantmentSpell,
+    /// "legendary spell" (Tale's End; abilities pass).
+    LegendarySpell,
+    /// "multicolored spell" (Neutralizing Blast).
+    Multicolored,
+    /// "red or green spell" (Flashfreeze).
+    RedOrGreen,
 }
 
 impl Filter {
@@ -304,6 +353,9 @@ impl Filter {
         lpo_attacking_or_blocking: false,
         lpo_dealt_damage_to_you_this_turn: false,
         lpu_toughness_at_most_x: false,
+        mp_that_player: false,
+        lp_pd_pair: 0,
+        lp_pd_check: LpPdCheck::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -340,6 +392,12 @@ pub enum Who {
     /// Multiplayer, core only (never scripted): this one seat. An "each opponent" effect that asks
     /// each of them something is run once per opponent with it (game/seats.rs).
     Seat(u8),
+    /// "That player" / "defending player" of a triggered ability (lane PD, game/mp_pd.rs): the
+    /// player the trigger is about (`StackItem::about`), else the defending player of the
+    /// attacking source (or of the creature it's attached to). Two players: exactly
+    /// `Who::EachOpponent` (the one opponent). (Named so the frozen effect tags read it as an
+    /// opponent, as they read `EachOpponent`.)
+    OpponentThatPlayer,
 }
 
 /// Where damage goes.
@@ -358,6 +416,9 @@ pub enum Recipient {
     You,
     /// Each creature with flying and each player (Squall Line).
     FliersAndEachPlayer,
+    /// "That player" of a triggered ability, as `Who::OpponentThatPlayer` (lane PD, game/mp_pd.rs). Two
+    /// players: exactly `Recipient::EachOpponent`.
+    OpponentThatPlayer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3911,6 +3972,11 @@ pub enum Effect {
     /// attacking each opponent other than the defending player (`StackItem::about`), exiled at end
     /// of combat.
     MyriadCopies,
+    /// Lane PD's multiplayer effects (phase 2): game/mp_pd.rs. Each runs its card's original
+    /// two-player effect unchanged when two players are in the game.
+    LaneMpPd(MpPdEffect),
+    /// Lane PD's playgroup deck (DonSpider's The Goat), resolved in game/lp_pd.rs.
+    LaneLpPd(LpPdEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5570,6 +5636,15 @@ pub enum When {
     /// triggers only once each turn." (Losheel, Clockwork Scholar), fired by
     /// `Game::lpgu_artifact_creature_entered`.
     LpGuArtifactCreaturesYouControlEnterOnceEachTurn,
+    /// Lane PD, more than two players only: "Whenever this creature deals combat damage to an
+    /// opponent" (Hydra Omnivore), fired by `Game::mppd_hit_players` with the damage as the item's
+    /// amount and the damaged player as `about`. Never fired in a two-player game.
+    MpPdDealsCombatDamageToOpponent,
+    /// Lane PD, more than two players only: "Whenever a player attacks one or more of your
+    /// opponents" for an attacking player other than you (Jolene, the Plunder Queen; your own
+    /// attacks are `When::YouAttack`), fired by `Game::mppd_attacks_declared`. Never fired in a
+    /// two-player game.
+    MpPdOtherPlayerAttacksYourOpponents,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6562,4 +6637,123 @@ pub enum LpGuEffect {
     /// "You may put an artifact card from your hand onto the battlefield." (Master Transmuter):
     /// `Decision::LpGuArtifactFromHand`.
     MayPutArtifactFromHand,
+}
+
+/// Lane PD's multiplayer effects ([`Effect::LaneMpPd`]), resolved in game/mp_pd.rs. With two
+/// players each runs the two-player effect its card was scripted with before (named in its doc).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPdEffect {
+    /// Cavern-Hoard Dragon: "you create a Treasure token for each artifact that player controls".
+    /// Two players: `Effect::TreasuresPerOpponentArtifact`.
+    TreasuresPerThatPlayersArtifact { def: usize },
+    /// Nature's Will: "tap all lands that player controls". Two players:
+    /// `Effect::TapOpponentsLands`.
+    TapThatPlayersLands,
+    /// Carpet of Flowers: "add X mana of any one color, where X is the number of [subtype]s target
+    /// opponent controls" (the opponent chosen as it resolves). Two players:
+    /// `Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn`.
+    AddManaOneColorPerChosenOpponentSubtype(&'static str),
+    /// Hydra Omnivore: "it deals that much damage to each other opponent" (the item's amount, to
+    /// each opponent but `about`). Only ever on the stack with more than two players. (Named
+    /// without "Damage" so the card's frozen effect tags, from before it had this, don't move.)
+    ThatMuchToEachOtherOpponent,
+    /// Sewer Nemesis: "Whenever the chosen player casts a spell, that player mills a card." (an
+    /// opponent chose with mode 0). Two players: `Effect::Mill { who: Who::EachOpponent, n: 1 }`.
+    ChosenOpponentCasterMills,
+}
+
+/// Lane PD's effects for DonSpider's The Goat ([`Effect::LaneLpPd`]), resolved in game/lp_pd.rs.
+/// Control changes are `Game::lppd_give_control` (CR 108.4, 302.6, 506.4) and
+/// `Game::lppd_exchange_control` (CR 701.12b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPdEffect {
+    /// "Target player gains control of target permanent you control." (Donate, Bazaar Trader,
+    /// Harmless Offering, Zedruu; Wrong Turn's creature need not be yours).
+    GiveControl { player: u8, perm: u8 },
+    /// "Target opponent gains control of another target permanent you control. If they do, you
+    /// draw a card." (Stiltzkin, Moogle Merchant)
+    GiveControlThenDraw { player: u8, perm: u8, n: u8 },
+    /// "The player to your right gains control of this artifact." (Bucknard's Everfull Purse,
+    /// Hithlain Rope): the previous player in turn order (CR 101.4: turns pass to the left).
+    SourceToPlayerOnRight,
+    /// "Target opponent gains control of this artifact and puts a charge counter on it." (Jinxed
+    /// Choker)
+    SourceToTargetWithCounter(u8),
+    /// Pumpkin Bombs: "put a fuse counter on this artifact. It deals damage equal to the number of
+    /// fuse counters on it to target opponent. They gain control of this artifact."
+    FuseCounterDamageThenGive(u8),
+    /// Yes Man: "Target opponent gains control of Yes Man. When they do, you draw two cards and put
+    /// a quest counter on Yes Man."
+    GiveSourceDrawTwoQuest(u8),
+    /// "Exchange control of" the two targets (Vedalken Plotter, Legerdemain, Role Reversal,
+    /// Shifting Grift).
+    Exchange { a: u8, b: u8 },
+    /// Modify Memory: the exchange, then "If you control neither creature, draw three cards."
+    ExchangeDrawIfNeither { a: u8, b: u8, n: u8 },
+    /// Reins of Power: "Untap all creatures you control and all creatures target opponent controls.
+    /// You and that opponent each gain control of all creatures the other controls until end of
+    /// turn. Those creatures gain haste until end of turn."
+    SwapCreaturesUntilEot(u8),
+    /// Rust Elemental: "sacrifice another artifact. If you can't, tap this creature and you lose 4
+    /// life." (`Decision::SacrificeAnotherPermanent`, limited to artifacts by `LpPdExt`)
+    SacrificeAnotherArtifactElseTapLose(i32),
+    /// Zedruu: "you gain X life and draw X cards, where X is the number of permanents you own that
+    /// your opponents control."
+    GainAndDrawPerOwnedOpponentsControl,
+    /// Taunt from the Rampart: "Goad all creatures your opponents control. Until your next turn,
+    /// those creatures can't block."
+    GoadOpponentsCreaturesCantBlock,
+    /// Jinxed Choker: "this artifact deals damage to you equal to the number of charge counters on
+    /// it."
+    DamageYouPerCounter,
+    /// Jinxed Choker: "remove one from it" (a charge counter; nothing if there's none).
+    RemoveCounter,
+    /// Pendant of Prosperity: "This artifact's owner draws a card, then that player may put a land
+    /// card from their hand onto the battlefield."
+    OwnerDrawsMayPutLand,
+    /// Yes Man's leaves-the-battlefield trigger: "its owner creates a tapped 1/1 white Soldier
+    /// creature token for each quest counter on it".
+    OwnerTappedTokensPerQuest { def: usize },
+    /// Contested War Zone: "that creature's controller gains control of this land" (the creature in
+    /// this slot).
+    SourceToControllerOf(u8),
+    /// Nine Lives: "When this enchantment leaves the battlefield, you lose the game." (its controller
+    /// as it left, unless they can't lose)
+    YouLoseTheGame,
+    /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
+    /// step" (not tapped by this).
+    SkipNextUntap(u8),
+    /// Planar Incision: exile the permanent in `slot`, then return it under its owner's control
+    /// with a +1/+1 counter on it (CR 610.3).
+    BlinkToOwnerWithCounter(u8),
+    /// Legions to Ashes / Echoing Calm: `exile` (else destroy) the permanent in `slot`, and every
+    /// other permanent with its name, tokens of its controller only if `tokens_of_controller`
+    /// (Legions to Ashes), else every other permanent of its types among enchantments (Echoing
+    /// Calm: all enchantments with that name).
+    AndSameName {
+        slot: u8,
+        exile: bool,
+        tokens_of_controller: bool,
+    },
+    /// Roiling Terrain: destroy the land in `slot`, then deal damage to its controller equal to
+    /// the land cards in that player's graveyard.
+    DestroyLandDamagePerGraveyardLands(u8),
+    /// Spell Stutter: counter the spell in `slot` unless its controller pays {n} plus {1} for each
+    /// permanent of `subtype` you control.
+    CounterUnlessPaysPlusPerSubtype { slot: u8, n: u8, subtype: &'static str },
+    /// Gateway Plaza: "sacrifice it unless you pay {N}" (`Decision::PayUpkeep`, CR 118.12).
+    SacrificeUnlessPay(u8),
+    /// Keening Stone: "Target player mills X cards, where X is the number of cards in that
+    /// player's graveyard."
+    MillPerGraveyard(u8),
+    /// Contested War Zone: "Attacking creatures get +N/+0 until end of turn." (anyone's)
+    PumpAllAttackers(i32),
+    /// "Target opponent may [do the rest]" (Tataru Taru's draw): `Decision::May` for the player in
+    /// this slot; no skips the rest of the ability.
+    TargetMay(u8),
+    /// Valley Floodcaller: "[subtypes] you control get +1/+1 until end of turn. Untap them."
+    PumpUntapYourSubtypes(&'static [&'static str]),
+    /// Tataru Taru: "create a tapped Treasure token" (the intervening "if it isn't that player's
+    /// turn" and "only once each turn" are checked as it triggers).
+    CreateTapped { def: usize },
 }

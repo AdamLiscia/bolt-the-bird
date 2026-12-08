@@ -1391,6 +1391,9 @@ pub struct CardDef {
     pub lp_hz: LpHzExt,
     /// Lane GU's pieces (Gears of Urza), grouped so adding one touches only [`LpGuExt`].
     pub lp_gu: LpGuExt,
+    /// Lane PD's pieces (multiplayer fixes, The Goat), grouped so adding one touches only
+    /// [`LpPdExt`].
+    pub lp_pd: LpPdExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2288,6 +2291,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pd: LpPdExt::default(),
         }
     }
 
@@ -2638,6 +2642,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pd: LpPdExt::default(),
         }
     }
 
@@ -2988,6 +2993,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pd: LpPdExt::default(),
         }
     }
 }
@@ -3552,4 +3558,41 @@ pub enum LpGuCost {
     /// "Return an artifact you control to its owner's hand" (Master Transmuter): the source may be
     /// it.
     ReturnArtifact,
+}
+
+/// A card's lane PD pieces (see [`CardDef::lp_pd`]), read in game/mp_pd.rs and game/lp_pd.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpPdExt {
+    /// "As this creature enters, choose a player." scripted as `enter_modes` (mode 0: an opponent,
+    /// 1: you; Sewer Nemesis). More than two players: after mode 0 the controller chooses which
+    /// opponent (`Decision::ChooseOpponent`), kept in `MpPdState::chosen_opponent`.
+    pub enter_mode_opponent_chosen: bool,
+    /// "You can't play lands." (Aggressive Mining)
+    pub cant_play_lands: bool,
+    /// "You can't cast creature spells." (Grid Monitor)
+    pub cant_cast_creature_spells: bool,
+    /// "You may cast noncreature spells as though they had flash." (Valley Floodcaller)
+    pub noncreature_flash: bool,
+    /// "Other creatures have base power and toughness 1/1." (Godhead of Awe, CR 613.4b)
+    pub other_creatures_base_one_one: bool,
+    /// Its `Effect::SacrificeAnotherPermanent` sacrifices another artifact (Rust Elemental).
+    pub sacrifice_another_is_artifact: bool,
+    /// "This artifact enters under the control of an opponent of your choice." (Pendant of
+    /// Prosperity, CR 614.12)
+    pub enters_under_chosen_opponent: bool,
+    /// Its `When::OpponentDraws` triggers only "if it isn't that player's turn" and "only once each
+    /// turn" (Tataru Taru, CR 603.4).
+    pub opponent_draws_off_turn_once: bool,
+    /// "This artifact can't be sacrificed." (Hithlain Rope)
+    pub cant_be_sacrificed: bool,
+    /// Nine Lives: "If a source would deal damage to you, prevent that damage and put an incarnation
+    /// counter on this enchantment." and "When there are nine or more incarnation counters on this
+    /// enchantment, exile it." (`Game::lppd_nine_lives`)
+    pub prevents_damage_to_you_counting: bool,
+    /// "This land enters tapped unless you control a planeswalker." (the Strixhaven Annexes and
+    /// Commons, CR 614.1d)
+    pub enters_tapped_unless_planeswalker: bool,
+    /// "[Color] creature spells you cast cost {1} less to cast." (Kefnet's, Hazoret's and Rhonas's
+    /// Monuments): the color's WUBRG index.
+    pub creature_spell_discount_color: Option<u8>,
 }

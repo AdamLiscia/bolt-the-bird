@@ -1,0 +1,677 @@
+//! Lane PD: the pieces DonSpider's The Goat (NL 55) needs, a deck that gives its permanents away.
+//! Each is reached only through its own data (`Effect::LaneLpPd`, `CardDef::lp_pd`,
+//! `Filter::lp_pd_pair`), so every other card plays exactly as before.
+//!
+//! - Control changes (CR 108.4, 613.1b): `Game::lppd_give_control` and
+//!   `Game::lppd_exchange_control` (CR 701.12b: nothing happens unless both are on the battlefield
+//!   under different controllers). A permanent that changes controller is removed from combat
+//!   (CR 506.4) and has summoning sickness for its new controller (CR 302.6). The newest control
+//!   effect wins (CR 613.7), so older temporary control effects on it are dropped.
+//! - "The player to your right" (Bucknard's Everfull Purse, Hithlain Rope): the previous player in
+//!   turn order (CR 101.4: turns pass to the left).
+//! - Paired targets (`Filter::lp_pd_pair`): "another target permanent that shares a type with it"
+//!   (Legerdemain, Role Reversal), "two target creatures controlled by different players" (Modify
+//!   Memory). The first slot only offers objects with a legal partner, so the second never has
+//!   no choices.
+//! - Statics: "You can't play lands." (Aggressive Mining, CR 305.2), "You can't cast creature
+//!   spells." (Grid Monitor), noncreature spells as though they had flash (Valley Floodcaller),
+//!   "Other creatures have base power and toughness 1/1." (Godhead of Awe, layer 7b), "This
+//!   artifact can't be sacrificed." (Hithlain Rope), "enters under the control of an opponent of
+//!   your choice" (Pendant of Prosperity, CR 614.12: with more than two players asked as it
+//!   enters).
+//! - "Until your next turn, those creatures can't block." (Taunt from the Rampart).
+//! - Tataru Taru's intervening "if it isn't that player's turn", once each turn (CR 603.4).
+
+use super::*;
+use crate::effect::LpPdEffect;
+use crate::LpPdExt;
+
+/// Lane PD's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct LpPdState {
+    /// Creatures that can't block until a turn begins: object, zone-change count, that turn's
+    /// number (Taunt from the Rampart: "until your next turn").
+    pub cant_block: Vec<(ObjId, u32, u32)>,
+    /// Quest counters Yes Man had (object, count), kept so its leaves-the-battlefield trigger
+    /// counts them (CR 603.10a: last known information).
+    pub quest: Vec<(ObjId, i32)>,
+    /// Tataru Taru's last trigger: object, zone-change count, turn ("only once each turn").
+    pub triggered_turn: Vec<(ObjId, u32, u32)>,
+    /// Some card in the pool has Godhead of Awe's static (so base power and toughness look for it).
+    pub godhead: bool,
+}
+
+/// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPdChoice {
+    /// Pendant of Prosperity entered (object, zone-change count): the opponent who controls it.
+    EntersUnder(ObjId, u32),
+}
+
+impl Game {
+    fn lppd_slot_player(item: &StackItem, legal: &[bool], n: u8) -> Option<PlayerId> {
+        match item.targets.get(n as usize) {
+            Some(&Chosen::Player(q)) if legal[n as usize] => Some(q),
+            _ => None,
+        }
+    }
+
+    pub(super) fn lppd_effect(&mut self, item: &StackItem, legal: &[bool], e: LpPdEffect) {
+        let (p, src) = (item.controller, item.source);
+        match e {
+            LpPdEffect::GiveControl { player, perm } => {
+                let q = Game::lppd_slot_player(item, legal, player);
+                if let (Some(q), Some(x)) = (q, Game::slot_object(item, legal, perm)) {
+                    self.lppd_give_control(x, q);
+                }
+            }
+            LpPdEffect::GiveControlThenDraw { player, perm, n } => {
+                let q = Game::lppd_slot_player(item, legal, player);
+                if let (Some(q), Some(x)) = (q, Game::slot_object(item, legal, perm)) {
+                    if self.lppd_give_control(x, q) {
+                        for _ in 0..n {
+                            self.draw(p);
+                        }
+                    }
+                }
+            }
+            LpPdEffect::SourceToPlayerOnRight => {
+                let q = self.lppd_player_on_right(p);
+                self.lppd_give_control(src, q);
+            }
+            LpPdEffect::SourceToTargetWithCounter(slot) => {
+                if let Some(q) = Game::lppd_slot_player(item, legal, slot) {
+                    if self.lppd_give_control(src, q) {
+                        self.lppd_add_kind_counter(src, q);
+                    }
+                }
+            }
+            LpPdEffect::FuseCounterDamageThenGive(slot) => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    self.lppd_add_kind_counter(src, p);
+                }
+                if let Some(q) = Game::lppd_slot_player(item, legal, slot) {
+                    let n = self.obj(src).kind_counters;
+                    if n > 0 {
+                        self.deal_damage(src, Target::Player(q), n);
+                    }
+                    self.lppd_give_control(src, q);
+                }
+            }
+            LpPdEffect::GiveSourceDrawTwoQuest(slot) => {
+                if let Some(q) = Game::lppd_slot_player(item, legal, slot) {
+                    if self.lppd_give_control(src, q) {
+                        // "When they do" (a reflexive trigger, CR 603.12): resolved at once.
+                        self.draw(p);
+                        self.draw(p);
+                        self.obj_mut(src).quest += 1;
+                        let n = self.obj(src).quest;
+                        self.lppd.quest.retain(|e| e.0 != src);
+                        self.lppd.quest.push((src, n));
+                    }
+                }
+            }
+            LpPdEffect::Exchange { a, b } => {
+                if let (Some(x), Some(y)) = (
+                    Game::slot_object(item, legal, a),
+                    Game::slot_object(item, legal, b),
+                ) {
+                    self.lppd_exchange_control(x, y);
+                }
+            }
+            LpPdEffect::ExchangeDrawIfNeither { a, b, n } => {
+                let (x, y) = (
+                    Game::slot_object(item, legal, a),
+                    Game::slot_object(item, legal, b),
+                );
+                if let (Some(x), Some(y)) = (x, y) {
+                    self.lppd_exchange_control(x, y);
+                }
+                let mine = |g: &Game, o: Option<ObjId>| {
+                    o.is_some_and(|o| g.obj(o).zone == Zone::Battlefield && g.obj(o).controller == p)
+                };
+                if !mine(self, x) && !mine(self, y) {
+                    for _ in 0..n {
+                        self.draw(p);
+                    }
+                }
+            }
+            LpPdEffect::SwapCreaturesUntilEot(slot) => {
+                let Some(q) = Game::lppd_slot_player(item, legal, slot) else {
+                    return;
+                };
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                let theirs: Vec<ObjId> = self.creatures(q).collect();
+                for &c in mine.iter().chain(&theirs) {
+                    self.untap_by_effect(c);
+                }
+                for (list, from, to) in [(&mine, p, q), (&theirs, q, p)] {
+                    for &c in list {
+                        if self.lppd_give_control(c, to) {
+                            let zcc = self.obj(c).zcc;
+                            self.control_until_eot.push((c, zcc, from));
+                            self.until_eot.push(Modifier {
+                                obj: c,
+                                zcc,
+                                power: 0,
+                                toughness: 0,
+                                keywords: Keywords::HASTE,
+                                dies: None,
+                            });
+                        }
+                    }
+                }
+            }
+            LpPdEffect::SacrificeAnotherArtifactElseTapLose(n) => {
+                let options = self.sacrifice_another_options(p, src);
+                match options.len() {
+                    0 => {
+                        if self.obj(src).zone == Zone::Battlefield {
+                            self.obj_mut(src).tapped = true;
+                        }
+                        self.lose_life(p, n);
+                    }
+                    1 => {
+                        self.move_to(options[0], Zone::Graveyard);
+                        self.sacrificed(options[0], p);
+                    }
+                    _ => self.ask(p, Decision::SacrificeAnotherPermanent { keep: src }),
+                }
+            }
+            LpPdEffect::GainAndDrawPerOwnedOpponentsControl => {
+                let x = self
+                    .battlefield
+                    .iter()
+                    .filter(|&&o| {
+                        let ob = self.obj(o);
+                        ob.owner == p && ob.controller != p
+                    })
+                    .count() as i32;
+                if x > 0 {
+                    self.gain_life(p, x);
+                    for _ in 0..x {
+                        self.draw(p);
+                    }
+                }
+            }
+            LpPdEffect::GoadOpponentsCreaturesCantBlock => {
+                let until = self.next_turn_of(p);
+                let theirs: Vec<ObjId> = self.opponents_creatures(p).collect();
+                for c in theirs {
+                    let zcc = self.obj(c).zcc;
+                    self.goaded.push((c, zcc, until, p)); // CR 701.38
+                    self.lppd.cant_block.push((c, zcc, until));
+                }
+            }
+            LpPdEffect::DamageYouPerCounter => {
+                let n = self.obj(src).kind_counters;
+                if n > 0 {
+                    self.deal_damage(src, Target::Player(p), n);
+                }
+            }
+            LpPdEffect::RemoveCounter => {
+                if self.obj(src).zone == Zone::Battlefield && self.obj(src).kind_counters > 0 {
+                    self.obj_mut(src).kind_counters -= 1;
+                }
+            }
+            LpPdEffect::OwnerDrawsMayPutLand => {
+                let owner = self.obj(src).owner;
+                if self.has_left(owner) {
+                    return;
+                }
+                self.draw(owner);
+                if self.players[owner]
+                    .hand
+                    .iter()
+                    .any(|&x| self.def_of(x).types.land)
+                {
+                    self.ask(owner, Decision::LandFromHand);
+                }
+            }
+            LpPdEffect::OwnerTappedTokensPerQuest { def } => {
+                let owner = self.obj(src).owner;
+                let n = self.lppd.quest.iter().find(|e| e.0 == src).map_or(0, |e| e.1);
+                self.lppd.quest.retain(|e| e.0 != src);
+                if self.has_left(owner) {
+                    return;
+                }
+                for _ in 0..n {
+                    self.create_token(owner, def);
+                    for t in self.last_created.clone() {
+                        self.obj_mut(t).tapped = true;
+                    }
+                }
+            }
+            LpPdEffect::SourceToControllerOf(slot) => {
+                if let Some(&Chosen::Object(c, _)) = item.targets.get(slot as usize) {
+                    let q = self.obj(c).controller;
+                    self.lppd_give_control(src, q);
+                }
+            }
+            LpPdEffect::PumpAllAttackers(n) => {
+                let attackers = self
+                    .combat
+                    .as_ref()
+                    .map(|c| c.attackers.clone())
+                    .unwrap_or_default();
+                for c in attackers {
+                    let zcc = self.obj(c).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: c,
+                        zcc,
+                        power: n,
+                        toughness: 0,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
+            LpPdEffect::YouLoseTheGame => {
+                let protected = self.permanents(p).any(|c| self.cant_lose_from(c));
+                if !protected && !self.players[p].lost && !self.has_left(p) {
+                    self.lose_game_now(p);
+                }
+            }
+            LpPdEffect::BlinkToOwnerWithCounter(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    if self.obj(x).zone == Zone::Battlefield {
+                        self.move_to(x, Zone::Exile);
+                        let owner = self.obj(x).owner;
+                        self.move_to_under(x, owner);
+                        if self.obj(x).zone == Zone::Battlefield {
+                            self.add_counters(x, 1);
+                        }
+                    }
+                }
+            }
+            LpPdEffect::AndSameName {
+                slot,
+                exile,
+                tokens_of_controller,
+            } => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let name = self.name_of(x).to_string();
+                    let q = self.obj(x).controller;
+                    let others: Vec<ObjId> = self
+                        .battlefield
+                        .iter()
+                        .copied()
+                        .filter(|&y| y != x && self.name_of(y) == name)
+                        .filter(|&y| {
+                            if tokens_of_controller {
+                                self.is_token(y) && self.obj(y).controller == q
+                            } else {
+                                self.types_of(y).enchantment
+                            }
+                        })
+                        .collect();
+                    for y in std::iter::once(x).chain(others) {
+                        if self.obj(y).zone != Zone::Battlefield {
+                            continue;
+                        }
+                        if exile {
+                            self.move_to(y, Zone::Exile);
+                        } else {
+                            self.destroy(y);
+                        }
+                    }
+                }
+            }
+            LpPdEffect::DestroyLandDamagePerGraveyardLands(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(x).controller;
+                    self.destroy(x);
+                    let n = self.players[q]
+                        .graveyard
+                        .iter()
+                        .filter(|&&c| self.def_of(c).types.land)
+                        .count() as i32;
+                    if n > 0 {
+                        self.deal_damage(src, Target::Player(q), n);
+                    }
+                }
+            }
+            LpPdEffect::CounterUnlessPaysPlusPerSubtype { slot, n, subtype } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    let spell = self
+                        .items
+                        .iter()
+                        .rev()
+                        .find(|i| i.kind == StackKind::Spell && i.source == id)
+                        .map(|i| i.controller);
+                    if let Some(payer) = spell {
+                        if self.uncounterable(id) {
+                            return;
+                        }
+                        let k = self
+                            .permanents(p)
+                            .filter(|&y| self.has_subtype(y, subtype))
+                            .count();
+                        let cost = crate::mana::ManaCost {
+                            generic: n.saturating_add(k.min(255) as u8),
+                            ..crate::mana::ManaCost::default()
+                        };
+                        self.ask(payer, Decision::PayOrCountered { cost, against: id });
+                    }
+                }
+            }
+            LpPdEffect::SacrificeUnlessPay(n) => {
+                // CR 118.12: the controller may pay; if they don't, sacrifice the source.
+                if self.obj(src).zone == Zone::Battlefield {
+                    let cost = crate::mana::ManaCost {
+                        generic: n,
+                        ..crate::mana::ManaCost::default()
+                    };
+                    self.ask(item.controller, Decision::PayUpkeep { cost, source: src });
+                }
+            }
+            LpPdEffect::SkipNextUntap(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    self.obj_mut(x).skip_untap = true;
+                }
+            }
+            LpPdEffect::MillPerGraveyard(slot) => {
+                if let Some(q) = Game::lppd_slot_player(item, legal, slot) {
+                    let n = self.players[q].graveyard.len();
+                    self.mill(q, n);
+                }
+            }
+            LpPdEffect::TargetMay(slot) => match Game::lppd_slot_player(item, legal, slot) {
+                Some(q) => self.ask(q, Decision::May),
+                None => {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
+                }
+            },
+            LpPdEffect::PumpUntapYourSubtypes(subs) => {
+                let them: Vec<ObjId> = self
+                    .creatures(p)
+                    .filter(|&c| subs.iter().any(|s| self.has_subtype(c, s)))
+                    .collect();
+                for c in them {
+                    let zcc = self.obj(c).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: c,
+                        zcc,
+                        power: 1,
+                        toughness: 1,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                    self.untap_by_effect(c);
+                }
+            }
+            LpPdEffect::CreateTapped { def } => {
+                self.create_token(p, def);
+                for t in self.last_created.clone() {
+                    self.obj_mut(t).tapped = true;
+                }
+            }
+        }
+    }
+
+    /// `q` gains control of permanent `x` (CR 108.4). False if it can't: not on the battlefield,
+    /// already theirs, or `q` has left the game.
+    pub(crate) fn lppd_give_control(&mut self, x: ObjId, q: PlayerId) -> bool {
+        if self.obj(x).zone != Zone::Battlefield || self.obj(x).controller == q || self.has_left(q) {
+            return false;
+        }
+        // CR 613.7: the newest control effect wins; an older one ending later mustn't undo it.
+        self.control_until_eot.retain(|e| e.0 != x);
+        self.control_while.retain(|e| e.0 != x);
+        self.control_until_your_next_turn.retain(|e| e.0 != x);
+        let turn = self.turn;
+        let o = self.obj_mut(x);
+        o.controller = q;
+        o.since_turn = turn; // CR 302.6
+        if let Some(c) = self.combat.as_mut() {
+            // CR 506.4: a permanent that changes controller is removed from combat.
+            c.attackers.retain(|&a| a != x);
+            c.blocks.retain(|b| b.0 != x && b.1 != x);
+            c.at_planeswalker.retain(|e| e.0 != x);
+            c.attacked.retain(|e| e.0 != x);
+            c.unblocked_damage.retain(|&a| a != x);
+        }
+        true
+    }
+
+    /// Exchange control of `x` and `y` (CR 701.12b): only if both are on the battlefield under
+    /// different controllers.
+    pub(crate) fn lppd_exchange_control(&mut self, x: ObjId, y: ObjId) -> bool {
+        let on = |g: &Game, o: ObjId| g.obj(o).zone == Zone::Battlefield;
+        if x == y || !on(self, x) || !on(self, y) {
+            return false;
+        }
+        let (a, b) = (self.obj(x).controller, self.obj(y).controller);
+        if a == b {
+            return false;
+        }
+        self.lppd_give_control(x, b);
+        self.lppd_give_control(y, a);
+        true
+    }
+
+    /// "The player to your right": the previous player still in the game in turn order (two
+    /// players: the opponent).
+    pub(crate) fn lppd_player_on_right(&self, p: PlayerId) -> PlayerId {
+        self.opponents(p).last().unwrap_or(p)
+    }
+
+    /// A charge or fuse counter on `src` (doubled as counters are, CR 122.6).
+    fn lppd_add_kind_counter(&mut self, src: ObjId, by: PlayerId) {
+        let n = self.doubling(by);
+        let before = self.obj(src).kind_counters;
+        self.obj_mut(src).kind_counters += n;
+        self.counters_placed(by, n);
+        self.kind_counters_reached(src, before);
+    }
+
+    fn lppd_has(&self, p: PlayerId, f: impl Fn(&LpPdExt) -> bool) -> bool {
+        self.permanents(p)
+            .any(|x| f(&self.def_of(x).lp_pd) && !self.lost_abilities(x))
+    }
+
+    /// Aggressive Mining: "You can't play lands."
+    pub(super) fn lppd_cant_play_lands(&self, p: PlayerId) -> bool {
+        self.lppd_has(p, |e| e.cant_play_lands)
+    }
+
+    /// Grid Monitor: "You can't cast creature spells."
+    pub(super) fn lppd_cant_cast_creatures(&self, p: PlayerId) -> bool {
+        self.lppd_has(p, |e| e.cant_cast_creature_spells)
+    }
+
+    /// Valley Floodcaller: "You may cast noncreature spells as though they had flash."
+    pub(super) fn lppd_noncreature_flash(&self, p: PlayerId) -> bool {
+        self.lppd_has(p, |e| e.noncreature_flash)
+    }
+
+    /// Godhead of Awe: "Other creatures have base power and toughness 1/1." (layer 7b)
+    pub(super) fn lppd_base_one_one(&self, id: ObjId) -> bool {
+        self.obj(id).zone == Zone::Battlefield
+            && self.types_of(id).creature
+            && self.battlefield.iter().any(|&g| {
+                g != id && self.def_of(g).lp_pd.other_creatures_base_one_one && !self.lost_abilities(g)
+            })
+    }
+
+    /// Hithlain Rope: "This artifact can't be sacrificed."
+    pub(super) fn lppd_unsacrificeable(&self, id: ObjId) -> bool {
+        self.def_of(id).lp_pd.cant_be_sacrificed && !self.lost_abilities(id)
+    }
+
+    /// Rust Elemental: its "sacrifice another" is another artifact.
+    pub(super) fn lppd_sacrifice_another_ok(&self, keep: ObjId, x: ObjId) -> bool {
+        !self.def_of(keep).lp_pd.sacrifice_another_is_artifact || self.types_of(x).artifact
+    }
+
+    /// Taunt from the Rampart: "Until your next turn, those creatures can't block."
+    pub(super) fn lppd_cant_block(&self, c: ObjId) -> bool {
+        let (zcc, turn) = (self.obj(c).zcc, self.turn);
+        self.lppd
+            .cant_block
+            .iter()
+            .any(|&(x, z, until)| x == c && z == zcc && turn < until)
+    }
+
+    /// Two-player relation of a paired target (`Filter::lp_pd_pair`'s low bits) between `x` and
+    /// its partner `y`.
+    fn lppd_related(&self, kind: u8, x: ObjId, y: ObjId) -> bool {
+        let (a, b) = (self.types_of(x), self.types_of(y));
+        match kind {
+            1 => {
+                (a.artifact && b.artifact)
+                    || (a.creature && b.creature)
+                    || (a.enchantment && b.enchantment)
+                    || (a.land && b.land)
+                    || (a.planeswalker && b.planeswalker)
+                    || (a.battle && b.battle)
+            }
+            2 => (a.artifact && b.artifact) || (a.creature && b.creature),
+            3 => self.obj(x).controller != self.obj(y).controller,
+            _ => true,
+        }
+    }
+
+    /// `Filter::lp_pd_pair` for target `x` of `item` (see the module doc).
+    pub(super) fn lppd_pair_ok(&self, item: &StackItem, f: &Filter, x: ObjId) -> bool {
+        let kind = f.lp_pd_pair & 0x0f;
+        if f.lp_pd_pair & 0x10 == 0 {
+            // The second of the pair: against the first target, once it's chosen.
+            return match item.targets.first() {
+                Some(&Chosen::Object(first, _)) if first != x => self.lppd_related(kind, first, x),
+                Some(&Chosen::Object(..)) => false,
+                _ => true,
+            };
+        }
+        // The first: some candidate for the second slot pairs with it.
+        let Some(&second) = self.ability_of(item).targets.get(1) else {
+            return true;
+        };
+        let mut probe = item.clone();
+        probe.targets = vec![Chosen::Object(x, self.obj(x).zcc)];
+        self.candidates(&second, item.controller)
+            .into_iter()
+            .any(|t| matches!(t, Target::Object(y) if y != x && self.slot_ok(&probe, &second, t)))
+    }
+
+    /// Pendant of Prosperity entered: under an opponent of its controller's choice (two players: the
+    /// opponent, at once; more: asked before the next priority, `Game::opponent_then_later`).
+    pub(super) fn lppd_entered(&mut self, id: ObjId) {
+        if !self.def_of(id).lp_pd.enters_under_chosen_opponent {
+            return;
+        }
+        let (p, zcc) = (self.obj(id).controller, self.obj(id).zcc);
+        self.opponent_then_later(p, AfterChoice::LpPd(LpPdChoice::EntersUnder(id, zcc)));
+    }
+
+    pub(super) fn lppd_after_choice(&mut self, q: PlayerId, c: LpPdChoice) {
+        match c {
+            LpPdChoice::EntersUnder(id, zcc) => {
+                if self.obj(id).zcc == zcc {
+                    let turn = self.turn;
+                    if self.obj(id).zone == Zone::Battlefield && !self.has_left(q) {
+                        let o = self.obj_mut(id);
+                        o.controller = q;
+                        o.since_turn = turn;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Tataru Taru: drop its `When::OpponentDraws` triggers (from `before` on) when the drawing
+    /// player `p` is the active player, or it already triggered this turn.
+    pub(super) fn lppd_filter_draw_triggers(&mut self, p: PlayerId, before: usize) {
+        if self.triggered.len() <= before {
+            return;
+        }
+        let turn = self.turn;
+        let mut i = before;
+        while i < self.triggered.len() {
+            let src = self.triggered[i].source;
+            if self.def_of(src).lp_pd.opponent_draws_off_turn_once {
+                let zcc = self.obj(src).zcc;
+                let done = self
+                    .lppd
+                    .triggered_turn
+                    .iter()
+                    .any(|&(x, z, t)| x == src && z == zcc && t == turn);
+                if p == self.active || done {
+                    self.triggered.remove(i);
+                    continue;
+                }
+                self.lppd.triggered_turn.retain(|e| e.0 != src);
+                self.lppd.triggered_turn.push((src, zcc, turn));
+            }
+            i += 1;
+        }
+    }
+
+    /// Nine Lives: damage `amount` to player `q` is prevented by a Nine Lives they control, which
+    /// gets an incarnation counter (CR 615); at nine it's exiled (its state trigger, CR 603.8,
+    /// resolved at once). True if prevented.
+    pub(super) fn lppd_nine_lives(&mut self, q: PlayerId) -> bool {
+        let Some(n) = self
+            .permanents(q)
+            .find(|&x| self.def_of(x).lp_pd.prevents_damage_to_you_counting && !self.lost_abilities(x))
+        else {
+            return false;
+        };
+        self.lppd_add_kind_counter(n, q);
+        if self.obj(n).kind_counters >= 9 && self.obj(n).zone == Zone::Battlefield {
+            self.move_to(n, Zone::Exile);
+        }
+        true
+    }
+
+    /// "This land enters tapped unless you control a planeswalker." for `id` entering under `p`.
+    pub(super) fn lppd_enters_tapped(&self, id: ObjId, p: PlayerId) -> bool {
+        self.def_of(id).lp_pd.enters_tapped_unless_planeswalker
+            && !self
+                .permanents(p)
+                .any(|x| x != id && self.types_of(x).planeswalker)
+    }
+
+    /// Kefnet's, Hazoret's and Rhonas's Monuments: {1} off a creature spell `c` of their color for
+    /// the permanent `x`'s controller.
+    pub(super) fn lppd_spell_discount_from(&self, x: ObjId, c: ObjId, creature: bool) -> usize {
+        match self.def_of(x).lp_pd.creature_spell_discount_color {
+            Some(k) if creature && self.def_of(c).colors[k as usize] => 1,
+            _ => 0,
+        }
+    }
+
+    /// `Filter::lp_pd_check` for `x`, chosen by `p` (see `LpPdCheck`).
+    pub(super) fn lppd_target_ok(&self, f: &Filter, p: PlayerId, x: ObjId) -> bool {
+        use crate::effect::LpPdCheck as C;
+        let on_stack = self.obj(x).zone == Zone::Stack;
+        let none_of = |subs: &[&str]| !subs.iter().any(|s| self.has_subtype(x, s));
+        let ty = self.types_of(x);
+        let creature_here = !on_stack && ty.creature;
+        match f.lp_pd_check {
+            C::None | C::OrBattle => true,
+            C::NonOutlaw => none_of(&["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]),
+            C::NotAngelDemonDevilDragon => none_of(&["Angel", "Demon", "Devil", "Dragon"]),
+            C::NotVampireWerewolfZombie => none_of(&["Vampire", "Werewolf", "Zombie"]),
+            C::TotalPowerToughnessAtMost5 => !creature_here || self.power(x) + self.toughness(x) <= 5,
+            C::ToughnessAtMostYourGraveyard => {
+                !creature_here || self.toughness(x) <= self.players[p].graveyard.len() as i32
+            }
+            C::PowerOrToughnessAtLeast4 => !creature_here || self.power(x) >= 4 || self.toughness(x) >= 4,
+            C::InstantSpell => on_stack && ty.instant,
+            C::CreatureSpellPowerOrToughnessAtMost2 => {
+                on_stack && ty.creature && (self.def_of(x).power <= 2 || self.def_of(x).toughness <= 2)
+            }
+            C::InstantOrAuraSpell => on_stack && (ty.instant || self.has_subtype(x, "Aura")),
+            C::ArtifactOrEnchantmentSpell => on_stack && (ty.artifact || ty.enchantment),
+            C::LegendarySpell => !on_stack || ty.legendary,
+            C::Multicolored => self.colors_of(x).iter().filter(|&&c| c).count() >= 2,
+            C::RedOrGreen => {
+                let c = self.colors_of(x);
+                c[3] || c[4]
+            }
+        }
+    }
+}
