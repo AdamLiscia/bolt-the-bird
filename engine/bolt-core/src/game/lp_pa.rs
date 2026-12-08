@@ -560,18 +560,34 @@ impl Game {
                     o.since_turn = turn; // CR 302.6
                 }
             }
-            LpPaEffect::GoadAllOfSlotPlayer(slot) => {
-                let Some(q) = self
-                    .players_for(item, legal, Who::TargetPlayer(slot))
-                    .into_iter()
-                    .next()
-                else {
+            LpPaEffect::GoadAllOfSlotPlayer(_) | LpPaEffect::GoadAllOfDamagedPlayer => {
+                let who = match e {
+                    LpPaEffect::GoadAllOfSlotPlayer(slot) => Who::TargetPlayer(slot),
+                    _ => Who::DefendingPlayer,
+                };
+                let Some(q) = self.players_for(item, legal, who).into_iter().next() else {
                     return;
                 };
                 let until = self.next_turn_of(p);
                 for c in self.creatures(q).collect::<Vec<_>>() {
                     let zcc = self.obj(c).zcc;
                     self.goaded.push((c, zcc, until, p));
+                }
+            }
+            LpPaEffect::ReconfigureAttach(slot) => {
+                // CR 701.3: attach the source if it's still on the battlefield.
+                let src = item.source;
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if id != src && self.obj(src).zone == Zone::Battlefield {
+                        let zcc = self.obj(id).zcc;
+                        self.obj_mut(src).attached_to = Some((id, zcc));
+                    }
+                }
+            }
+            LpPaEffect::ReconfigureUnattach => {
+                let src = item.source;
+                if self.obj(src).zone == Zone::Battlefield {
+                    self.obj_mut(src).attached_to = None; // a creature again (CR 702.151b)
                 }
             }
             LpPaEffect::OpponentsBlockWithOneThisCombat => {

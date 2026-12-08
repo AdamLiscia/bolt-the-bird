@@ -4089,6 +4089,14 @@ pub enum LpPaEffect {
     /// Stop resolving unless the item's `amount` is at least `n` (Baba Lysaga: three card types
     /// among the sacrificed permanents).
     StopUnlessAmountAtLeast(i32),
+    /// Reconfigure's "Attach to target creature you control" (CR 702.151a): attaches the source
+    /// to the creature in `slot`, like `Effect::Attach`, but isn't an equip ability (CR 702.6).
+    ReconfigureAttach(u8),
+    /// Reconfigure's "unattach from a creature" (CR 702.151a): the source becomes unattached.
+    ReconfigureUnattach,
+    /// "Goad each creature that player controls" of a combat damage trigger (`Who::DefendingPlayer`:
+    /// Komainu Battle Armor), until your next turn.
+    GoadAllOfDamagedPlayer,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4893,6 +4901,8 @@ pub enum Condition {
     /// Lane PA: a creature with this subtype died under your control this turn (Brimaz, Blight of
     /// Oreskos: Phyrexian), as it last existed.
     LpPaSubtypeDiedUnderYouThisTurn(&'static str),
+    /// Lane PA: the source is attached to a creature (reconfigure's unattach, CR 702.151a).
+    LpPaSourceAttachedToCreature,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

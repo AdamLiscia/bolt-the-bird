@@ -3608,6 +3608,9 @@ pub struct LpPaExt {
     /// creature spells you control and creature cards you own that aren't on the battlefield."
     /// (Biotransference), in `Game::types_of`.
     pub creatures_are_artifacts: bool,
+    /// Reconfigure (CR 702.151): while this Equipment is attached to a creature it isn't a creature
+    /// (CR 702.151b, even if it later loses reconfigure), in `Game::types_of`.
+    pub reconfigure: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

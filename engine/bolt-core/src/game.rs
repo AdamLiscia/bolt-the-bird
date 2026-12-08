@@ -4133,6 +4133,9 @@ impl Game {
             t.legendary = false;
         }
         t.artifact |= o.also_artifact; // Feldon of the Third Path's copies
+        if o.attached_to.is_some() && self.def_of(id).lp_pa.reconfigure {
+            t.creature = false; // CR 702.151b: reconfigure, attached
+        }
         if o.bestowed {
             // CR 702.103b: an Aura enchantment, not a creature.
             t.creature = false;
@@ -36176,6 +36179,11 @@ impl Game {
             }
             Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
             Some(Condition::LpPaSubtypeDiedUnderYouThisTurn(sub)) => self.lppa_subtype_died(controller, sub),
+            Some(Condition::LpPaSourceAttachedToCreature) => {
+                self.obj(source).attached_to.is_some_and(|(c, z)| {
+                    self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == z && self.types_of(c).creature
+                })
+            }
             Some(Condition::LpPaElfCardAndSourceMinusCounter) => {
                 self.lppa_elf_and_minus_counter(source, controller)
             } // game/lp_pa.rs
@@ -38252,11 +38260,15 @@ impl Game {
                 .copied()
                 .filter(|&e| self.obj(e).attached_to == Some((a, zcc)))
                 .collect();
+            let q = (self.n_players() > 2).then(|| self.defending_player(a));
             for e in gear {
                 let before = self.triggered.len();
                 self.fire_source(e, When::EquippedDealsCombatDamageToPlayer);
                 for t in &mut self.triggered[before..] {
                     t.amount = amount; // "that many" (The Reaver Cleaver)
+                    if q.is_some() {
+                        t.about = q; // "that player" (Komainu Battle Armor)
+                    }
                 }
             }
         }
