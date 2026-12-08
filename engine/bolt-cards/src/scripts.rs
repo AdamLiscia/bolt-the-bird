@@ -1973,6 +1973,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_pc::script(name))
         .or_else(|| pg_p3_misc::script(name))
         .or_else(|| pg_p3_chaos2::script(name))
+        .or_else(|| pg_p3_ctl_pa::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2114,6 +2115,8 @@ pub use pg_p3_misc::PG_P3_MISC_SCRIPTED;
 // Lane PC: Adam's Chaos deck (NL 44, Yidris), the cards lane PB parked.
 mod pg_p3_chaos2;
 pub use pg_p3_chaos2::PG_P3_CHAOS2_SCRIPTED;
+mod pg_p3_ctl_pa;
+pub use pg_p3_ctl_pa::PG_P3_CTL_PA_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5845,6 +5848,7 @@ mod one_script_per_card {
             ("pg_lp_pc", PG_LP_PC_SCRIPTED),
             ("pg_p3_misc", PG_P3_MISC_SCRIPTED),
             ("pg_p3_chaos2", PG_P3_CHAOS2_SCRIPTED),
+            ("pg_p3_ctl_pa", PG_P3_CTL_PA_SCRIPTED),
         ]
     }
 
