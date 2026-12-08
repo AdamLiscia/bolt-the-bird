@@ -1024,8 +1024,11 @@ mod tests {
         // tokens, and every base card and token keeps its number and definition.
         let base = CardSet::load("CMD", CMD_ORACLE, "[]");
         let cmd = set("CMD").unwrap();
-        assert_eq!(cmd.supported, base.supported);
-        assert_eq!(cmd.defs.len(), base.defs.len());
+        // The live set (with whatever is grown) keeps the base's numbers and definitions.
+        assert_eq!(&cmd.supported[..base.base], &base.supported[..]);
+        for (i, d) in base.defs.iter().enumerate() {
+            assert_eq!(format!("{:?}", cmd.defs[i]), format!("{d:?}"), "card {i}");
+        }
         // Two copies of pool cards under new names stand in for grown cards.
         let rows: Vec<serde_json::Value> = serde_json::from_str(CMD_ORACLE).unwrap();
         let renamed = |from: &str, to: &str| {
