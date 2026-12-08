@@ -7602,6 +7602,10 @@ pub enum LpPbEffect {
     /// Grenzo: "Exile the top card of that player's library. Until end of turn, you may cast that
     /// card and you may spend mana as though it were mana of any color to cast that spell."
     ExileThatPlayersTopCastThisTurnAnyColor,
+    /// Aminatou, the Fateshifter's −6: "Choose left or right. Each player gains control of all
+    /// nonland permanents other than Aminatou controlled by the next player in the chosen
+    /// direction." Asks `LpPbWhy::LeftOrRight` at 3+ seats (Yes = left); two seats go left.
+    AminatouRotate,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

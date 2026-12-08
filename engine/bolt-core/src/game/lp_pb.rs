@@ -101,6 +101,8 @@ pub struct LpPbState {
     pub nonlegendary: Vec<(ObjId, u32, u32)>,
     /// Cards with mayhem discarded: (card, its zcc in the graveyard, the turn).
     pub mayhem: Vec<(ObjId, u32, u32)>,
+    /// Aminatou's −6 asked `LpPbWhy::LeftOrRight` (Order of Succession asks it too).
+    pub rotating: bool,
     /// Noncreature spells each player has cast: (turn, count) (Deafening Silence).
     pub noncreature_cast: [(u32, u32); crate::game::MAX_SEATS],
     /// "When you spend this mana" sources' mana paid for a spell: (source, spell), until the spell
@@ -559,6 +561,22 @@ impl Game {
                     }
                 }
             }
+            LpPbEffect::AminatouRotate => {
+                if self.n_players() > 2 {
+                    self.lppb.rotating = true;
+                    let why = LpPbWhy::LeftOrRight;
+                    self.ask(
+                        p,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: p,
+                            why,
+                        },
+                    );
+                } else {
+                    self.lppb_rotate(src, true); // two seats: left and right are the same player
+                }
+            }
             LpPbEffect::Harness => {
                 if self.obj(src).zone == Zone::Battlefield && !self.lppb_harnessed(src) {
                     let zcc = self.obj(src).zcc;
@@ -955,6 +973,10 @@ impl Game {
                     self.pdv_voted(source, player, why, a) // lane PD (game/pd_vote.rs)
                 }
                 // Order of Succession (lane PC, game/lp_pc_l.rs).
+                // Aminatou's −6 (`lppb.rotating`) or Order of Succession (lane PC, game/lp_pc_l.rs).
+                LpPbWhy::LeftOrRight if std::mem::take(&mut self.lppb.rotating) => {
+                    self.lppb_rotate(source, a == Action::Yes)
+                }
                 LpPbWhy::LeftOrRight => self.lpl_succession(player, a == Action::Yes),
                 LpPbWhy::TapToDraw => match a {
                     Action::Pick(c) => {
@@ -2331,6 +2353,28 @@ impl Game {
             return;
         }
         let _ = self.lppb_push_triggers(p, When::LpPbAnotherNontokenArtifactEnters, Some(id), Some(id));
+    }
+
+    /// Aminatou's −6 in direction `left`: each player gains control of the nonland permanents,
+    /// other than Aminatou (`src`), that the next player that way controls, all at once (CR 613.1b;
+    /// CR 302.6 for the new controllers). Every change goes through `lppd_give_control`.
+    pub(super) fn lppb_rotate(&mut self, src: ObjId, left: bool) {
+        let n = self.n_players();
+        let mut gets: Vec<(ObjId, PlayerId)> = Vec::new();
+        for q in (0..n).filter(|&q| !self.has_left(q)) {
+            let from = self.lpl_neighbor(q, left);
+            if from == q {
+                continue;
+            }
+            gets.extend(
+                self.permanents(from)
+                    .filter(|&x| x != src && !self.types_of(x).land)
+                    .map(|x| (x, q)),
+            );
+        }
+        for (x, q) in gets {
+            self.lppd_give_control(x, q);
+        }
     }
 
     /// Shuri's copy: not legendary this turn (`types_of` and the legend rule read it).
