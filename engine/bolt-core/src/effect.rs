@@ -6758,6 +6758,8 @@ pub enum LpPdEffect {
     /// creature would deal combat damage to a player, prevent that damage. This creature's
     /// controller and that player each draw half that many cards, rounded down."
     SokraticDialogue(u8),
+    /// Cultural Exchange: the players in slots 0 and 1; `Decision::ExchangeCreaturesPick`.
+    CulturalExchange,
     /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
     /// the permanents with `subtype` you control (Equipment).
     DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },

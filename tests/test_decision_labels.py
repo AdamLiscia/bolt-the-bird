@@ -940,3 +940,9 @@ def test_multiplayer_myriad_copy_names_the_seat():
     dec = {"kind": "MyriadCopy", "source": [7, 1], "player": 2}
     assert label(dec, "Yes", 0) == "Thriving Heath: myriad copy attacking player 3"
     assert label(dec, "No", 0) == "Thriving Heath: no copy for player 3"
+
+
+def test_cultural_exchange_picks_then_stops():
+    dec = {"kind": "ExchangeCreaturesPick"}
+    assert sv._decision_label(dec, "Pick", 0, "Grizzly Bears") == "Exchange control of: Grizzly Bears"
+    assert label(dec, "No", 0) == "Done choosing (match as many of theirs)"

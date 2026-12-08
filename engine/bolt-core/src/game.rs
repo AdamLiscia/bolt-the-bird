@@ -2324,6 +2324,17 @@ pub enum Decision {
         to: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Cultural Exchange (lane PD, game/lp_pd.rs): "Choose any number of creatures target player
+    /// controls. Choose the same number of creatures another target player controls." First
+    /// (`second` false) `Pick` creatures `a` controls one at a time, or `No` to stop; then `Pick`
+    /// as many creatures `b` controls (no `No`). Then `a` and `b` exchange control of them.
+    ExchangeCreaturesPick {
+        a: PlayerId,
+        b: PlayerId,
+        picked_a: Vec<ObjId>,
+        picked_b: Vec<ObjId>,
+        second: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -20657,6 +20668,7 @@ impl Game {
             }
             Decision::MayDrawGainOne { .. } => vec![Action::Yes, Action::No],
             Decision::MyriadCopy { .. } => vec![Action::Yes, Action::No],
+            d @ Decision::ExchangeCreaturesPick { .. } => self.lppd_exchange_pick_actions(d), // game/lp_pd.rs
             Decision::SylvanDraw => vec![Action::Yes, Action::No],
             Decision::SylvanPick { chosen, .. } => self
                 .drawn_in_hand(p)
@@ -23671,6 +23683,16 @@ impl Game {
                 },
                 a,
             ) => self.vastlands_answer(p, cards, land, spell, next, a),
+            (
+                Decision::ExchangeCreaturesPick {
+                    a: first,
+                    b,
+                    picked_a,
+                    picked_b,
+                    second,
+                },
+                a,
+            ) => self.lppd_exchange_pick(p, first, b, picked_a, picked_b, second, a), // game/lp_pd.rs
             (Decision::MyriadCopy { source, to, mut rest }, a) => {
                 if a == Action::Yes {
                     self.myriad_copy(p, source, to);

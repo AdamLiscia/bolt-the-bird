@@ -342,6 +342,15 @@ impl Game {
                     self.lppd.sokratic.push((x, zcc, turn));
                 }
             }
+            LpPdEffect::CulturalExchange => {
+                let (Some(x), Some(y)) = (
+                    Game::lppd_slot_player(item, legal, 0),
+                    Game::lppd_slot_player(item, legal, 1),
+                ) else {
+                    return;
+                };
+                self.lppd_exchange_ask(p, x, y, Vec::new(), Vec::new(), false);
+            }
             LpPdEffect::DamageSlotControllerPerYourSubtype { slot, subtype } => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     let q = self.obj(x).controller;
@@ -1172,5 +1181,106 @@ impl Game {
             }
         }
         v
+    }
+
+    // ---- Cultural Exchange ----
+
+    fn lppd_exchange_options(
+        &self,
+        a: PlayerId,
+        b: PlayerId,
+        pa: &[ObjId],
+        pb: &[ObjId],
+        second: bool,
+    ) -> Vec<ObjId> {
+        if second {
+            self.creatures(b).filter(|c| !pb.contains(c)).collect()
+        } else if pa.len() < self.creatures(b).count() {
+            self.creatures(a).filter(|c| !pa.contains(c)).collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Asks `p` for the next creature, or exchanges once both sides are chosen (CR 701.12a: the
+    /// players exchange control of them, all at once).
+    fn lppd_exchange_ask(
+        &mut self,
+        p: PlayerId,
+        a: PlayerId,
+        b: PlayerId,
+        pa: Vec<ObjId>,
+        pb: Vec<ObjId>,
+        second: bool,
+    ) {
+        // First side: stop by itself once no more can be matched (or none are left to choose).
+        let second =
+            second || (!pa.is_empty() && self.lppd_exchange_options(a, b, &pa, &pb, false).is_empty());
+        if pa.is_empty() && self.lppd_exchange_options(a, b, &pa, &pb, false).is_empty() {
+            return; // nothing to exchange
+        }
+        if second && pb.len() >= pa.len() {
+            for &x in &pa {
+                self.lppd_give_control(x, b);
+            }
+            for &y in &pb {
+                self.lppd_give_control(y, a);
+            }
+            return;
+        }
+        let d = Decision::ExchangeCreaturesPick {
+            a,
+            b,
+            picked_a: pa,
+            picked_b: pb,
+            second,
+        };
+        self.ask(p, d);
+    }
+
+    pub(super) fn lppd_exchange_pick_actions(&self, d: &Decision) -> Vec<Action> {
+        let Decision::ExchangeCreaturesPick {
+            a,
+            b,
+            picked_a,
+            picked_b,
+            second,
+        } = d
+        else {
+            return Vec::new();
+        };
+        let mut v: Vec<Action> = self
+            .lppd_exchange_options(*a, *b, picked_a, picked_b, *second)
+            .into_iter()
+            .map(Action::Pick)
+            .collect();
+        if !*second {
+            v.push(Action::No);
+        }
+        v
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn lppd_exchange_pick(
+        &mut self,
+        p: PlayerId,
+        a: PlayerId,
+        b: PlayerId,
+        mut pa: Vec<ObjId>,
+        mut pb: Vec<ObjId>,
+        second: bool,
+        act: Action,
+    ) {
+        match (act, second) {
+            (Action::Pick(c), false) => pa.push(c),
+            (Action::Pick(c), true) => pb.push(c),
+            _ => {
+                if pa.is_empty() {
+                    return; // chose none
+                }
+                return self.lppd_exchange_ask(p, a, b, pa, pb, true);
+            }
+        }
+        self.lppd_exchange_ask(p, a, b, pa, pb, second);
     }
 }

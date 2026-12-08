@@ -358,6 +358,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"Dredge": "Dredge instead of drawing:"}.get(d)
         verb = verb or {"ReturnCreatureInsteadOfDraw": "Return to the battlefield instead of drawing:"}.get(d)
         verb = verb or {"GemstoneCaverns": "Exile from your hand:"}.get(d)
+        verb = verb or {"ExchangeCreaturesPick": "Exchange control of:"}.get(d)
         verb = verb or {"SacrificeSaddler": "Sacrifice (it saddled the Mount):"}.get(d)
         verb = verb or {"ChooseCreatureForTrigger": f"{src or 'It'}: choose"}.get(d)
         verb = verb or {"CopyOneFromGraveyardBatch": "Create a token copy of"}.get(d)
@@ -566,6 +567,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["ReturnSharingType"] = "Return nothing"
     d3_no["ReanimateTotalManaValue"] = "Done choosing"
     d3_no["ExileThreeForFood"] = "Don't exile (no more Food)"
+    d3_no["ExchangeCreaturesPick"] = "Done choosing (match as many of theirs)"
     d3_no["SacrificeLandToCopy"] = "Don't sacrifice (no copy)"
     d3_no["SearchDifferentNames"] = "Done searching"
     d3_no["SearchOpponentLibraryCreature"] = "Find nothing"
