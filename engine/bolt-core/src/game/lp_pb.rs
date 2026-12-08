@@ -114,6 +114,8 @@ pub struct LpPbState {
     pub talent_seen: bool,
     pub tifa_seen: bool,
     pub wedding_seen: bool,
+    /// pool-grow round 5 (game/grow5.rs).
+    pub g5: super::grow5::G5State,
     /// Scavenger's Talent: the permanents chosen so far to sacrifice.
     pub talent: Vec<ObjId>,
     /// The power of the creature last sacrificed to `Decision::SacrificeAnother`, as it last
@@ -718,6 +720,7 @@ impl Game {
                     }
                 }
             }
+            LpPbEffect::G5(g) => self.g5_effect(item, legal, g),
             LpPbEffect::GrowReflexiveSacrificedPower(n) => {
                 let amount = self.lppb.sacrificed_power.max(0);
                 self.triggered.push(StackItem {
@@ -1174,6 +1177,7 @@ impl Game {
                         }
                     }
                 }
+                LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1279,6 +1283,7 @@ impl Game {
                 | LpPbWhy::LeftOrRight
                 | LpPbWhy::GrowArtifactOrEnchantment => vec![Action::Yes, Action::No],
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
+                LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -1919,6 +1924,7 @@ impl Game {
             st.talent_seen |= x.dies_once_each_turn;
             st.tifa_seen |= x.power7_hits_trigger.is_some();
             st.wedding_seen |= x.wedding_ring;
+            st.g5.traitors_seen |= x.g5_on_other_land_played.is_some();
             for t in &f.triggers {
                 st.leave_seen |= matches!(t.ability.condition, Some(Condition::GrowNoPermanentLeftThisTurn));
                 st.cast_mv_seen |= matches!(t.when, When::LpPbYouCastMvAtLeast(_));

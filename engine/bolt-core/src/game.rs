@@ -133,6 +133,7 @@ pub mod lp_pa;
 pub mod mp_pb;
 // Lane PB (DonSpider's The Lich King, NL 138; Spr3adsh33t's Wheel of Snakes, NL 82):
 // game/lp_pb.rs.
+pub mod grow5;
 pub mod lp_pb;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
@@ -2443,6 +2444,9 @@ pub enum LpPbWhy {
     GrowCounterOnto,
     /// Season of Gathering: `Yes` destroys all artifacts, `No` all enchantments.
     GrowArtifactOrEnchantment,
+    /// pool-grow round 5 (game/grow5.rs): `Pick` one of the cards on offer (`G5State::pick`), or `No`
+    /// to stop, when the effect allows it.
+    G5Pick,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -10802,6 +10806,11 @@ impl Game {
                 return false;
             }
         }
+        if f.g5_mv_at_most_plains
+            && self.def_of(x).cost.mana_value() as usize > self.g5_plains(item.controller)
+        {
+            return false;
+        }
         if f.grow_power_at_most_x && self.grow_power_of(x) > item.x as i32 {
             return false;
         }
@@ -16058,6 +16067,7 @@ impl Game {
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
                 && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
+                && self.lppb.g5.no_attacks_turn != self.turn // Orim's Chant (game/grow5.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, self.defender())
                 && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
@@ -17123,6 +17133,9 @@ impl Game {
                 self.passes = 0;
                 for q in self.seats() {
                     self.fire(q, When::PlayerPlaysLand, None); // Horn of Greed
+                }
+                if self.lppb.g5.traitors_seen {
+                    self.g5_land_played(p, c); // City of Traitors (game/grow5.rs)
                 }
                 if from_window {
                     self.close_free_casts(); // the rest stay hidden away
@@ -20891,6 +20904,7 @@ impl Game {
                         d.types.artifact || d.subtypes.iter().any(|s| s == sub)
                     }
                     SearchFor::GrowLegendary => d.types.legendary,
+                    SearchFor::G5BlueInstant => d.types.instant && d.colors[1],
                 }
             })
             .collect()

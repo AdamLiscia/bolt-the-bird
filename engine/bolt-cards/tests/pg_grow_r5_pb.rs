@@ -1,0 +1,543 @@
+//! pool-grow round 5 (pb). Scripts in src/scripts/pg_grow_r5_pb.rs, engine in bolt-core game/grow5.rs.
+#![allow(dead_code, unused_imports, clippy::needless_range_loop)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+/// A Commander game on the CMD pool (99 Plains each, 40 life) with `seats` seats, at seat 0's
+/// first main phase on turn 3. Every seat has 5 of each basic land.
+fn game(seats: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = vec![&plains; seats];
+    let (a, b) = ([cid("Bello, Bard of the Brambles")], [cid("Ms. Bumbleflower")]);
+    let cms: Vec<&[usize]> = (0..seats)
+        .map(|i| if i % 2 == 0 { &a[..] } else { &b[..] })
+        .collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; bolt_core::game::MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cms, options, 7, 0);
+    g.auto_pass = false;
+    g.multi_combat = seats > 2;
+    for p in 0..seats {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..5 {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    to_main1(&mut g, 3, 0);
+    g
+}
+
+fn game4() -> Game {
+    game(4)
+}
+
+fn to_main1(g: &mut Game, turn: u32, active: usize) {
+    g.start_turn(turn, active);
+    while g.step != Step::Main1 || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        step(g);
+    }
+}
+
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Battlefield)
+}
+
+fn ready(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = put(g, p, name);
+    g.objects[c.0 as usize].since_turn = 0;
+    c
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    g.players.iter().take(g.n_players()).map(|p| p.life).collect()
+}
+
+fn hands(g: &Game) -> Vec<usize> {
+    g.players
+        .iter()
+        .take(g.n_players())
+        .map(|p| p.hand.len())
+        .collect()
+}
+
+fn named(g: &Game, q: usize, name: &str) -> usize {
+    g.permanents(q).filter(|&x| g.def_of(x).name == name).count()
+}
+
+fn player(q: usize) -> Target {
+    Target::Player(q)
+}
+
+fn untapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count()
+}
+
+/// One step with no choice of ours: pass, no attacks, no blocks, the first legal answer.
+fn step(g: &mut Game) {
+    let a = match g.pending {
+        Pending::Priority(_) => Action::PassPriority,
+        Pending::DeclareAttackers(_) => Action::FinishAttacks,
+        Pending::DeclareBlockers(_) => Action::FinishBlocks,
+        _ => *g
+            .legal_actions()
+            .first()
+            .unwrap_or_else(|| panic!("nothing legal at {:?} {:?} {:?}", g.pending, g.step, g.decision)),
+    };
+    act(g, a);
+}
+
+/// Resolves everything; each decision or target answered by `answer(seat, legal)` (None: the first
+/// legal answer). Returns the seats asked, in order.
+fn settle_with(g: &mut Game, mut answer: impl FnMut(&Game, usize) -> Option<Action>) -> Vec<usize> {
+    let mut asked = Vec::new();
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_))
+    {
+        match g.pending {
+            Pending::Decide(p) | Pending::ChooseTarget(p) => {
+                asked.push(p);
+                let a = answer(g, p).unwrap_or_else(|| g.legal_actions()[0]);
+                act(g, a);
+            }
+            _ => step(g),
+        }
+    }
+    asked
+}
+
+fn settle(g: &mut Game) -> Vec<usize> {
+    settle_with(g, |_, _| None)
+}
+
+/// Acts with `a` and `targets`, then resolves everything (first legal answers).
+fn play(g: &mut Game, a: Action, targets: &[Target]) -> Vec<usize> {
+    act(g, a);
+    for &t in targets {
+        act(g, Action::Target(t));
+    }
+    settle(g)
+}
+
+fn priority_to(g: &mut Game, p: usize) {
+    while g.pending != Pending::Priority(p) || !g.items.is_empty() {
+        step(g);
+    }
+}
+
+/// Seat `q`'s permanent named `name`.
+fn find(g: &Game, q: usize, name: &str) -> ObjId {
+    g.permanents(q)
+        .find(|&x| g.def_of(x).name == name)
+        .unwrap_or_else(|| panic!("seat {q} has no {name}"))
+}
+
+fn tap_lands(g: &mut Game, p: usize, keep: &[&str]) {
+    let mut keep: Vec<&str> = keep.to_vec();
+    for x in g.permanents(p).collect::<Vec<_>>() {
+        if !g.types_of(x).land {
+            continue;
+        }
+        let name = g.def_of(x).name.clone();
+        if let Some(i) = keep.iter().position(|k| *k == name) {
+            keep.remove(i);
+            continue;
+        }
+        g.objects[x.0 as usize].tapped = true;
+    }
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+fn through_end(g: &mut Game) {
+    while g.step != Step::Cleanup {
+        step(g);
+    }
+}
+
+/// Puts a new `name` card on top of seat `p`'s library.
+fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(p, cid(name), Zone::Library);
+    let lib = &mut g.players[p].library;
+    lib.retain(|&x| x != c);
+    lib.push(c);
+    c
+}
+
+fn attach(g: &mut Game, gear: ObjId, to: ObjId) {
+    let zcc = g.obj(to).zcc;
+    g.objects[gear.0 as usize].attached_to = Some((to, zcc));
+}
+
+/// Seat 0 attacks seat `q` with `attacker` (no blocks), through combat damage, answering every
+/// choice with `answer` (None: the first legal one).
+fn attack(g: &mut Game, attacker: ObjId, q: usize, mut answer: impl FnMut(&Game) -> Option<Action>) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    if g.multi_combat {
+        act(g, Action::AttackPlayer(attacker, q));
+    } else {
+        act(g, Action::Attack(attacker));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        match g.pending {
+            Pending::Decide(_) | Pending::ChooseTarget(_) => {
+                let a = answer(g).unwrap_or_else(|| g.legal_actions()[0]);
+                act(g, a);
+            }
+            _ => step(g),
+        }
+    }
+}
+
+fn why(g: &Game) -> String {
+    match &g.decision {
+        Some(Decision::LpPbAsk { why, .. }) => format!("{why:?}"),
+        _ => String::new(),
+    }
+}
+
+fn kind(g: &Game) -> String {
+    g.decision
+        .as_ref()
+        .map(|d| {
+            format!("{d:?}")
+                .split([' ', '{', '('])
+                .next()
+                .unwrap_or("")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
+/// Passes until seat `p`'s next turn begins (its untap step done).
+fn next_turn_of(g: &mut Game) -> (u32, usize) {
+    let t = g.turn;
+    while g.turn == t {
+        step(g);
+    }
+    (g.turn, g.active)
+}
+
+#[test]
+fn every_round_five_card_is_supported_and_grown() {
+    let set = set("CMD").unwrap();
+    for &name in bolt_cards::scripts::PG_GROW_R5_PB_SCRIPTED {
+        let c = cid(name);
+        assert!(c >= 4108, "{name} is grown: {c}");
+        assert!(set.supported[c], "{name}");
+    }
+}
+
+#[test]
+fn extra_turn_spells() {
+    for seats in [2, 4] {
+        for name in [
+            "Capture of Jingzhou",
+            "Nexus of Fate",
+            "Temporal Trespass",
+            "Alrund's Epiphany",
+        ] {
+            let mut g = game(seats);
+            for _ in 0..8 {
+                g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard); // Temporal Trespass's delve
+            }
+            let c = hand(&mut g, 0, name);
+            play(&mut g, Action::Cast(c), &[]);
+            match name {
+                "Nexus of Fate" => assert_eq!(g.obj(c).zone, Zone::Library, "shuffled in instead"),
+                "Temporal Trespass" | "Alrund's Epiphany" => assert_eq!(g.obj(c).zone, Zone::Exile, "{name}"),
+                _ => assert_eq!(g.obj(c).zone, Zone::Graveyard),
+            }
+            if name == "Alrund's Epiphany" {
+                assert_eq!(named(&g, 0, "Bird"), 2);
+            }
+            assert_eq!(
+                next_turn_of(&mut g).1,
+                0,
+                "{seats} seats: {name} gives seat 0 another turn"
+            );
+        }
+    }
+}
+
+#[test]
+fn city_of_traitors_goes_when_you_play_another_land() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let city = put(&mut g, 0, "City of Traitors");
+        let theirs = put(&mut g, 1, "City of Traitors");
+        let land = hand(&mut g, 0, "Wastes");
+        act(&mut g, Action::PlayLand(land));
+        settle(&mut g);
+        assert_eq!(g.obj(city).zone, Zone::Graveyard, "{seats} seats");
+        assert_eq!(
+            g.obj(theirs).zone,
+            Zone::Battlefield,
+            "only its controller's land plays"
+        );
+        assert_eq!(g.obj(land).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn orims_chant_kicked_stops_spells_and_attacks() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let bears = ready(&mut g, 0, "Grizzly Bears");
+        let chant = hand(&mut g, 0, "Orim's Chant");
+        play(&mut g, Action::CastKicked(chant), &[player(0)]);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(bolt)),
+            "{seats} seats: can't cast"
+        );
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) && g.step != Step::Main2 {
+            step(&mut g);
+        }
+        let legal = g.legal_actions();
+        assert!(
+            !legal.contains(&Action::Attack(bears)) && !legal.contains(&Action::AttackPlayer(bears, 1)),
+            "{seats} seats: kicked, nothing attacks"
+        );
+    }
+}
+
+#[test]
+fn stubborn_denial_taxes_unless_ferocious() {
+    for ferocious in [false, true] {
+        let mut g = game(2);
+        if ferocious {
+            put(&mut g, 1, "Colossal Dreadmaw");
+        }
+        let div = hand(&mut g, 0, "Divination");
+        act(&mut g, Action::Cast(div));
+        let denial = hand(&mut g, 1, "Stubborn Denial");
+        while g.pending != Pending::Priority(1) {
+            step(&mut g);
+        }
+        act(&mut g, Action::Cast(denial));
+        act(&mut g, Action::Target(Target::Object(div)));
+        let mut asked = false;
+        settle_with(&mut g, |g, _| {
+            if kind(g) == "PayOrCountered" {
+                asked = true;
+                return Some(Action::No);
+            }
+            None
+        });
+        assert_eq!(asked, !ferocious, "ferocious: no chance to pay");
+        assert_eq!(g.obj(div).zone, Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len() > 0, true);
+    }
+}
+
+#[test]
+fn lay_down_arms_counts_plains() {
+    for seats in [2, 4] {
+        let mut g = game(seats); // five Plains each
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let hoof = put(&mut g, 1, "Craterhoof Behemoth");
+        let arms = hand(&mut g, 0, "Lay Down Arms");
+        act(&mut g, Action::Cast(arms));
+        let legal = g.legal_actions();
+        assert!(legal.contains(&Action::Target(Target::Object(bears))));
+        assert!(
+            !legal.contains(&Action::Target(Target::Object(hoof))),
+            "mana value 8 > 5 Plains"
+        );
+        let before = g.players[1].life;
+        act(&mut g, Action::Target(Target::Object(bears)));
+        settle(&mut g);
+        assert_eq!(g.obj(bears).zone, Zone::Exile, "{seats} seats");
+        assert_eq!(g.players[1].life, before + 3);
+    }
+}
+
+#[test]
+fn merchant_scroll_finds_a_blue_instant() {
+    let mut g = game(2);
+    let cs = g.add_card(0, cid("Counterspell"), Zone::Library);
+    let scroll = hand(&mut g, 0, "Merchant Scroll");
+    act(&mut g, Action::Cast(scroll));
+    settle_with(&mut g, |g, _| {
+        g.legal_actions()
+            .contains(&Action::Pick(cs))
+            .then_some(Action::Pick(cs))
+    });
+    assert_eq!(g.obj(cs).zone, Zone::Hand);
+}
+
+#[test]
+fn primevals_glorious_rebirth_returns_legendary_permanents() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Thrasios, Triton Hero"); // a legendary creature to cast it
+        let lotus = g.add_card(0, cid("Timeless Lotus"), Zone::Graveyard);
+        let ghalta = g.add_card(0, cid("Ghalta, Primal Hunger"), Zone::Graveyard);
+        let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let rebirth = hand(&mut g, 0, "Primevals' Glorious Rebirth");
+        play(&mut g, Action::Cast(rebirth), &[]);
+        assert_eq!(g.obj(lotus).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.obj(ghalta).zone, Zone::Battlefield);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    }
+    let mut g = game(2);
+    let rebirth = hand(&mut g, 0, "Primevals' Glorious Rebirth");
+    assert!(!g.legal_actions().contains(&Action::Cast(rebirth)), "CR 205.4e");
+}
+
+#[test]
+fn resculpt_gives_its_controller_an_elemental() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let stone = put(&mut g, seats - 1, "Mind Stone");
+        let r = hand(&mut g, 0, "Resculpt");
+        play(&mut g, Action::Cast(r), &[Target::Object(stone)]);
+        assert_eq!(g.obj(stone).zone, Zone::Exile);
+        let e = find(&g, seats - 1, "Elemental");
+        assert_eq!((g.power(e), g.toughness(e)), (4, 4), "{seats} seats");
+    }
+}
+
+#[test]
+fn sarkhan_ultimate_puts_any_number_of_dragons() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let s = put(&mut g, 0, "Sarkhan Unbroken");
+        g.objects[s.0 as usize].loyalty = 8;
+        let d1 = g.add_card(0, cid("Smaug the Impenetrable"), Zone::Library);
+        let d2 = g.add_card(0, cid("Dragonlord Kolaghan"), Zone::Library);
+        act(&mut g, Action::Loyalty(s, 2));
+        settle_with(&mut g, |g, _| {
+            (why(g) == "G5Pick").then(|| {
+                let legal = g.legal_actions();
+                assert!(legal.contains(&Action::No));
+                if legal.contains(&Action::Pick(d1)) {
+                    Action::Pick(d1)
+                } else {
+                    Action::No
+                }
+            })
+        });
+        assert_eq!(g.obj(d1).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.obj(d2).zone, Zone::Library, "any number: stopped after one");
+    }
+}
+
+#[test]
+fn serenity_destroys_artifacts_and_enchantments_at_upkeep() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let serenity = put(&mut g, 0, "Serenity");
+        let stone = put(&mut g, 1, "Mind Stone");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        through_end(&mut g);
+        g.start_turn(5, 0);
+        settle(&mut g);
+        assert_eq!(g.obj(serenity).zone, Zone::Graveyard, "{seats} seats: itself too");
+        assert_eq!(g.obj(stone).zone, Zone::Graveyard);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn up_the_beanstalk_draws_on_entering_and_big_spells() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let up = hand(&mut g, 0, "Up the Beanstalk");
+        let before = g.players[0].hand.len();
+        play(&mut g, Action::Cast(up), &[]);
+        assert_eq!(g.players[0].hand.len(), before, "cast one, drew one");
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        let before = g.players[0].hand.len();
+        play(&mut g, Action::Cast(bears), &[]);
+        play(&mut g, Action::Cast(maw), &[]);
+        assert_eq!(
+            g.players[0].hand.len(),
+            before - 2 + 1,
+            "{seats} seats: only mana value 5+"
+        );
+    }
+}
+
+#[test]
+fn kiora_draws_for_big_creatures_and_untaps() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let k = put(&mut g, 0, "Kiora, Behemoth Beckoner");
+        g.objects[k.0 as usize].loyalty = 7;
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        let before = g.players[0].hand.len();
+        play(&mut g, Action::Cast(maw), &[]);
+        assert_eq!(g.players[0].hand.len(), before, "{seats} seats: drew for the 6/6");
+        let f = find(&g, 0, "Forest");
+        g.objects[f.0 as usize].tapped = true;
+        play(&mut g, Action::Loyalty(k, 0), &[Target::Object(f)]);
+        assert!(!g.obj(f).tapped);
+    }
+}
+
+#[test]
+fn erode_lets_the_controller_fetch_a_basic() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        g.add_card(1, cid("Forest"), Zone::Library);
+        let lands = g.permanents(1).filter(|&x| g.types_of(x).land).count();
+        let e = hand(&mut g, 0, "Erode");
+        act(&mut g, Action::Cast(e));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        settle(&mut g);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        assert_eq!(
+            g.permanents(1).filter(|&x| g.types_of(x).land).count(),
+            lands + 1,
+            "{seats} seats"
+        );
+    }
+}
+
+#[test]
+fn klauths_will_breathe_flame_and_both_with_a_commander() {
+    let mut g = game(2);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let k = hand(&mut g, 0, "Klauth's Will");
+    act(&mut g, Action::CastModal(k, 0));
+    settle_with(&mut g, |g, _| {
+        (kind(g) == "ChooseCastX").then_some(Action::Amount(2))
+    });
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield, "flying: spared");
+    let k = hand(&mut g, 0, "Klauth's Will");
+    assert!(
+        !g.legal_actions().contains(&Action::CastModal(k, 2)),
+        "both modes need a commander on the battlefield"
+    );
+}

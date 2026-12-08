@@ -1706,7 +1706,7 @@ pub const MAX_GROWN_TOKENS: usize = 64;
 /// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
 /// card number there; scripts name it with `Tokens::grown`.
 pub const GROWN_TOKENS: &[&str] = &[
-    "ape_3_3_green", // Pongify: "a 3/3 green Ape creature token"
+    "ape_3_3_green",          // Pongify: "a 3/3 green Ape creature token"
     "elemental_4_4_blue_red", // Resculpt: "a 4/4 blue and red Elemental creature token"
 ];
 
@@ -2244,6 +2244,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_mana::script(name))
         .or_else(|| pg_p3_wide::script(name))
         .or_else(|| pg_grow_r1_pb::script(name))
+        .or_else(|| pg_grow_r5_pb::script(name))
         .or_else(|| pg_p3_final::script(name))
         .or_else(|| pg_p3_ctl_pa::script(name))
         .or_else(|| pg_grow_r1_pa::script(name))
@@ -2443,6 +2444,8 @@ mod pg_p3_wide;
 pub use pg_p3_wide::PG_P3_WIDE_SCRIPTED;
 mod pg_grow_r1_pb;
 pub use pg_grow_r1_pb::PG_GROW_R1_PB_SCRIPTED;
+mod pg_grow_r5_pb;
+pub use pg_grow_r5_pb::PG_GROW_R5_PB_SCRIPTED;
 mod pg_p3_final;
 pub use pg_p3_final::PG_P3_FINAL_SCRIPTED;
 mod pg_p3_ctl_pa;
@@ -6207,6 +6210,7 @@ mod one_script_per_card {
             ("pg_p3_final", PG_P3_FINAL_SCRIPTED),
             ("pg_p3_ctl_pa", PG_P3_CTL_PA_SCRIPTED),
             ("pg_grow_r1_pb", PG_GROW_R1_PB_SCRIPTED),
+            ("pg_grow_r5_pb", PG_GROW_R5_PB_SCRIPTED),
         ]
     }
 

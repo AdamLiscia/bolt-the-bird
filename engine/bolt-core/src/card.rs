@@ -4029,6 +4029,9 @@ pub struct LpPbExt {
     /// opponent who controls an artifact named Wedding Ring draws a card, or gains life (the
     /// amount), during their turn.
     pub wedding_ring: bool,
+    /// City of Traitors (pool-grow r5): "When you play another land, sacrifice this land." This
+    /// trigger (a `When::Never` one), put on the stack by `Game::g5_land_played`.
+    pub g5_on_other_land_played: Option<usize>,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

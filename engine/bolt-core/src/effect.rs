@@ -141,6 +141,8 @@ pub struct Filter {
     /// pool-grow: cards or permanents with power at most the ability's X (Ruthless
     /// Technomancer: "target creature card with power X or less").
     pub grow_power_at_most_x: bool,
+    /// pool-grow round 5 (Lay Down Arms): mana value at most the number of Plains you control.
+    pub g5_mv_at_most_plains: bool,
     /// One of "up to X targets" (Kozilek's Command: "up to X target cards from graveyards"): repeat
     /// the filter in as many slots as X can reach, with `min_targets: Some(0)`; a slot is only
     /// legal while fewer than X other targets are chosen, so no more than X are.
@@ -389,6 +391,7 @@ impl Filter {
         mana_value_even: false,
         mana_value_at_most_x: false,
         grow_power_at_most_x: false,
+        g5_mv_at_most_plains: false,
         up_to_x: false,
         tapped_only: false,
         subtypes_any: &[],
@@ -4540,6 +4543,8 @@ pub enum SearchFor {
     LpPaArtifactOrSubtype(&'static str),
     /// pool-grow r1: a legendary card (Thalia's Lancers).
     GrowLegendary,
+    /// pool-grow round 5 (Merchant Scroll): a blue instant card.
+    G5BlueInstant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -7674,6 +7679,27 @@ pub enum LpPbEffect {
     /// Wedding Ring: the player in target slot `n` creates a token that's a copy of the source
     /// (CR 707.2; last known information if it left).
     GrowTargetPlayerCopiesSource(u8),
+    /// pool-grow round 5 (game/grow5.rs).
+    G5(G5Effect),
+}
+
+/// pool-grow round 5's effects (game/grow5.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G5Effect {
+    /// Serenity: destroy all artifacts and enchantments; they can't be regenerated.
+    DestroyArtifactsEnchantmentsNoRegen,
+    /// Orim's Chant: the player in `slot` can't cast spells this turn; if kicked, creatures can't
+    /// attack this turn.
+    CantCastKickedNoAttacks(u8),
+    /// Stubborn Denial: counter the spell in `slot` unless its controller pays {1}; ferocious (you
+    /// control a creature with power 4 or greater): counter it.
+    StubbornDenial(u8),
+    /// Sarkhan's ultimates: search your library for any number of creature cards with this subtype
+    /// and put them onto the battlefield (`LpPbWhy::G5Pick`), then shuffle.
+    SubtypeCreaturesToBattlefield(&'static str),
+    /// Primevals' Glorious Rebirth: return all legendary permanent cards from your graveyard to the
+    /// battlefield.
+    ReturnLegendaryPermanents,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
