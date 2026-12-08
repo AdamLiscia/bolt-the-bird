@@ -224,7 +224,10 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Balefire Dragon" => s(
             &["Whenever this creature deals combat damage to a player, it deals that much damage to each creature that player controls."],
-            |d, _| on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::DamageAmountToEachOpponentCreature]),
+            |d, _| {
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::DamageAmountToEachOpponentCreature]);
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
+            },
         ),
         "Dragonborn Champion" => s(&["Whenever a source you control deals 5 or more damage to a player, draw a card."], |d, _| {
             on(d, When::YourSourceDealsFiveOrMoreToPlayer, vec![], vec![draw(1)])
@@ -232,6 +235,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Deus of Calamity" => s(
             &["Whenever this creature deals 6 or more damage to an opponent, destroy target land that player controls."],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, controller: Controller::Opponent, ..Filter::ANY };
                 on(d, When::DealsSixOrMoreToOpponent, vec![land], vec![Effect::Destroy(0)]);
             },
@@ -243,6 +247,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{1}{G}: Return target Human you control to its owner's hand. Kogla gains indestructible until end of turn.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![OPP_CREATURE], vec![Effect::Fight(0)]) });
                 on(d, When::Attacks, vec![ARTIFACT_OR_ENCHANTMENT.controlled_by(Controller::Opponent)], vec![Effect::Destroy(0)]);
                 let human = Filter { subtype: Some("Human"), ..YOUR_CREATURE };
@@ -294,6 +299,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever Questing Beast deals combat damage to an opponent, it deals that much damage to target planeswalker that player controls.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 d.not_blocked_by_power_at_most = Some(2);
                 d.your_combat_damage_cant_be_prevented = true;
                 let walker = Filter { players: false, creatures: false, planeswalkers: true, controller: Controller::Opponent, ..Filter::ANY };
@@ -368,6 +374,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "At the beginning of your upkeep, if you control twenty or more artifacts, you win the game.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::GainControlOfOpponentsArtifacts]);
                 conditional(d, When::Upkeep { your_turn_only: true }, Condition::ControlArtifactsAtLeast(20), vec![], vec![Effect::WinTheGame]);
             },
@@ -912,6 +919,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "You and permanents you control gain hexproof until end of turn. If the gift was promised, permanents you control also gain indestructible until end of turn.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::GiftOpponent; // multiplayer: game/mp_pc.rs
                 // Gift: an optional free additional cost, cast with `Action::CastKicked`.
                 d.kicker = ManaCost::parse("{0}");
                 spell(d, vec![], vec![Effect::YouGainHexproofEot, Effect::GrantAllPermanentsYouControl(Keywords::HEXPROOF)]);
@@ -1327,6 +1335,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Artisan of Kozilek" => s(
             &["When you cast this spell, you may return target creature card from your graveyard to the battlefield.", "Annihilator 2"],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 may(d, When::CastThisSpell, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
                 on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 2 }]);
             },
@@ -1917,6 +1926,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever damage is dealt to one of the chosen players, the other chosen player also loses that much life.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ChooseTwoPlayers; // multiplayer: game/mp_pc.rs
                 // Two players: both are chosen, so damage to either makes the other lose that much.
                 let other = Filter { triggering: true, ..Filter::PLAYER };
                 on(d, When::Never, vec![other], vec![Effect::LoseLifeAmount(Who::TargetPlayer(0))]);
@@ -2735,6 +2745,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Annihilator 2",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 on(
                     d,
                     When::CastThisSpell,
@@ -2754,6 +2765,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Pathrazer of Ulamog" => s(
             &["Annihilator 3", "This creature can't be blocked except by three or more creatures."],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 3 }]);
                 d.mana_ext.min_blockers = 3;
             },

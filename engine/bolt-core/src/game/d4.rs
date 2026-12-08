@@ -667,6 +667,9 @@ impl Game {
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }
+                        if self.n_players() > 2 {
+                            self.mppc_attacking_token(item, id); // "attacking that player"
+                        }
                     }
                 }
             }

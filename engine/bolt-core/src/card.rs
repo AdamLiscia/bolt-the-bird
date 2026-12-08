@@ -1409,6 +1409,9 @@ pub struct CardDef {
     /// Lane PB's pieces (The Lich King, Wheel of Snakes), grouped so adding one touches only
     /// [`LpPbExt`]; read in game/lp_pb.rs.
     pub lp_pb: LpPbExt,
+    /// Lane PC's multiplayer pieces (phase 2), read only with more than two players
+    /// (game/mp_pc.rs).
+    pub mp_pc: MpPcExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2311,6 +2314,7 @@ impl CardDef {
             mp_pa: MpPaExt::default(),
             lp_pa: LpPaExt::default(),
             lp_pb: LpPbExt::default(),
+            mp_pc: MpPcExt::default(),
         }
     }
 
@@ -2666,6 +2670,7 @@ impl CardDef {
             mp_pa: MpPaExt::default(),
             lp_pa: LpPaExt::default(),
             lp_pb: LpPbExt::default(),
+            mp_pc: MpPcExt::default(),
         }
     }
 
@@ -3021,6 +3026,7 @@ impl CardDef {
             mp_pa: MpPaExt::default(),
             lp_pa: LpPaExt::default(),
             lp_pb: LpPbExt::default(),
+            mp_pc: MpPcExt::default(),
         }
     }
 }
@@ -3738,4 +3744,42 @@ pub enum LpPbManaUse {
     SubtypeSpellsOrAbilities(&'static str),
     /// "to cast an Elemental spell or a Chandra planeswalker spell" (Chandra's Embercat).
     ElementalOrChandraPlaneswalkerSpell,
+}
+
+/// A card's lane PC multiplayer pieces (see [`CardDef::mp_pc`]), read only in games of more than
+/// two players (game/mp_pc.rs). A two-player game never looks at them, so it plays exactly as the
+/// card's script says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MpPcExt {
+    /// What "each opponent" (and an opponent's permanent as a target) means in this card's text
+    /// at a table of more than two players.
+    pub role: MpPcRole,
+}
+
+/// How a lane PC card reads at more than two players (see [`MpPcExt`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MpPcRole {
+    /// Its script is right at any table.
+    #[default]
+    Plain,
+    /// "Defending player" / "that player": the script's `Who::EachOpponent` (and "each creature
+    /// they control", "each artifact that player controls") is the one player the ability is about
+    /// (`Game::mppc_that_player`), and a target an opponent controls must be theirs (annihilator,
+    /// The Haunt of Hightower, Bloodroot Apothecary, Balefire Dragon, Hellkite Tyrant, Deus of
+    /// Calamity, Kogla, Questing Beast, The Great Work).
+    ThatPlayer,
+    /// "Gift ..." (CR 702.174a): the script's `Who::EachOpponent` is the one opponent the gift was
+    /// promised to, chosen with `Decision::ChooseOpponent` (Dawn's Truce, Peerless Recycling,
+    /// Octomancer).
+    GiftOpponent,
+    /// Cut a Deal: "you draw a card for each opponent who drew a card this way".
+    DrawPerOpponentWhoDrew,
+    /// Echoing Assault: "Whenever you attack a player" triggers once for each player attacked
+    /// (CR 508.3a, 603.2c); its target attacks that player, and so does the token.
+    EachPlayerAttacked,
+    /// Sower of Discord: "As this creature enters, choose two players."
+    ChooseTwoPlayers,
+    /// Illusionist's Gambit: the removed creatures "can't attack you or planeswalkers you control
+    /// that combat", and attack another player if able.
+    CantAttackCasterNextCombat,
 }

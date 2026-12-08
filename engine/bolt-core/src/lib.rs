@@ -39,6 +39,7 @@ pub use card::{
 pub use card::{LpGuCost, LpGuExt, LpPdExt};
 pub use card::{LpPbExt, LpPbGrant, LpPbManaUse};
 pub use card::{LpVActivated, LpVExt};
+pub use card::{MpPcExt, MpPcRole};
 pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpAEffect;
 pub use effect::LpBEffect;
