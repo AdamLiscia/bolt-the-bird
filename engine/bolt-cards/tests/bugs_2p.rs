@@ -186,3 +186,77 @@ fn item4_charix_tax_is_priced_before_targets() {
     act(&mut g, Action::Cast(c));
     assert!(g.legal_actions().contains(&Action::Target(Target::Object(charix))));
 }
+
+// ---- 5. Bonus Round: the player who cast the spell copies it (CR 707.10) ----
+
+#[test]
+fn item5_bonus_round_copy_is_the_casters() {
+    use bolt_core::game::StackKind;
+    let mut g = table();
+    let br = hand(&mut g, 0, "Bonus Round");
+    cast_with(&mut g, Action::Cast(br), &mut first);
+    let mine = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(mine));
+    act(&mut g, Action::Target(Target::Player(1)));
+    // Player 0's own copy trigger: resolve it, keeping the copy's targets.
+    let mut copies = |g: &Game| g.items.iter().filter(|i| i.kind == StackKind::SpellCopy).map(|i| i.controller).collect::<Vec<_>>();
+    for _ in 0..20 {
+        if !copies(&g).is_empty() {
+            break;
+        }
+        let a = if matches!(g.pending, Pending::Priority(_)) && g.items.len() > 1 && g.items.last().unwrap().kind != StackKind::Spell {
+            Action::PassPriority
+        } else if matches!(g.pending, Pending::Priority(_)) {
+            Action::PassPriority
+        } else {
+            first(&g)
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(copies(&g), vec![0]);
+    // Player 1 answers with a Bolt of their own: their copy.
+    while g.pending != Pending::Priority(1) {
+        act(&mut g, Action::PassPriority);
+        assert!(!g.items.is_empty(), "player 1 never got priority with the spell on the stack");
+    }
+    let theirs = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(theirs));
+    act(&mut g, Action::Target(Target::Player(0)));
+    for _ in 0..20 {
+        if copies(&g).len() > 1 {
+            break;
+        }
+        let a = if matches!(g.pending, Pending::Priority(_)) { Action::PassPriority } else { first(&g) };
+        act(&mut g, a);
+    }
+    assert_eq!(copies(&g), vec![0, 1], "the copy of player 1's Bolt is player 1's");
+}
+
+// ---- 14. Will of the Abzan: "any number of target opponents" includes none (CR 601.2c, 115.1) ----
+
+#[test]
+fn item14_will_of_the_abzan_may_target_no_opponent() {
+    let mut g = table();
+    let ghoul = put(&mut g, 1, "Hungry Ghoul");
+    let will = hand(&mut g, 0, "Will of the Abzan");
+    act(&mut g, Action::CastModal(will, 0));
+    assert!(matches!(g.pending, Pending::ChooseTarget(_)));
+    assert!(g.legal_actions().contains(&Action::No), "zero target opponents is a choice");
+    act(&mut g, Action::No);
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(will).zone, Zone::Graveyard);
+    assert_eq!(g.obj(ghoul).zone, Zone::Battlefield);
+    assert_eq!(g.players[1].life, 40);
+    // Both modes (with a commander): the creature card, and no opponent.
+    let back = grave(&mut g, 0, "Vampire Gourmand");
+    let will = hand(&mut g, 0, "Will of the Abzan");
+    let bello = g.commanders[0].expect("a commander");
+    cast_with(&mut g, Action::Cast(bello), &mut first);
+    act(&mut g, Action::CastModal(will, 2));
+    act(&mut g, Action::Target(Target::Object(back)));
+    assert!(g.legal_actions().contains(&Action::No));
+    act(&mut g, Action::No);
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(back).zone, Zone::Battlefield);
+    assert_eq!(g.players[1].life, 40);
+}
