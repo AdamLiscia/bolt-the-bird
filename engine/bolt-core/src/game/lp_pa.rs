@@ -132,6 +132,18 @@ pub struct LpPaState {
     pub combat_damage_draws: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
     /// Players with Tamiyo's emblem.
     pub cast_from_hand_free: Seats<bool>,
+    /// pool-grow: (player, turn): that player may cast spells that turn as though they had flash
+    /// (Alchemist's Refuge).
+    pub flash_turns: Vec<(PlayerId, u32)>,
+    /// pool-grow (Aether Vial): while `Decision::MayCreatureFromHand` is asked for it, the mana value
+    /// the creature card must have.
+    pub vial_mv: Option<u32>,
+    /// pool-grow (Kess, Dissident Mage): the turn each player last cast a spell with Kess's
+    /// permission.
+    pub kess_turn: Seats<u32>,
+    /// pool-grow (Kess): spells cast with Kess's permission, exiled instead of going to the
+    /// graveyard.
+    pub kess_cast: Vec<ObjId>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -150,6 +162,148 @@ pub fn face_down_forest_def() -> &'static CardDef {
 }
 
 impl Game {
+    /// Whether `p` may cast spells as though they had flash: a permanent that says so (Vedalken
+    /// Orrery), or an ability that did this turn (Alchemist's Refuge).
+    pub(super) fn flash_all(&self, p: PlayerId) -> bool {
+        self.permanents(p).any(|x| self.def_of(x).grants_flash)
+            || (!self.lppa.flash_turns.is_empty() && self.lppa.flash_turns.contains(&(p, self.turn)))
+    }
+
+    /// pool-grow (Necklace of Girion): `land` entered under `p`'s control; if it's a Forest, `p`'s
+    /// "Whenever a Forest you control enters" triggers.
+    pub(super) fn lppa_land_entered(&mut self, p: PlayerId, land: ObjId) {
+        if self.has_subtype(land, "Forest") {
+            self.fire(p, When::LpPaForestYouControlEnters, None);
+        }
+    }
+
+    /// pool-grow (Magda, Brazen Outlaw): `id` became tapped; each watched permanent its controller
+    /// controls with "Whenever a [subtype] you control becomes tapped" triggers if `id` has it.
+    pub(super) fn lppa_became_tapped(&mut self, id: ObjId) {
+        let p = self.obj(id).controller;
+        let hits: Vec<(ObjId, usize)> = self
+            .lppa
+            .watch
+            .iter()
+            .filter(|&&x| self.obj(x).zone == Zone::Battlefield && self.obj(x).controller == p)
+            .filter(|&&x| !self.lost_abilities(x))
+            .filter_map(|&x| {
+                let (sub, n) = self.def_of(x).lp_pa.subtype_tapped_trigger?;
+                self.has_subtype(id, sub).then_some((x, n))
+            })
+            .collect();
+        for (x, n) in hits {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(id),
+                ..Game::casting(x, p)
+            });
+        }
+    }
+
+    /// Leader's Talent: drop the `When::CreatureYouControlLeavesBattlefield` triggers (from `before`
+    /// on) of sources with `leaves_if_had_counter` when `id` left with no counters on it.
+    pub(super) fn lppa_drop_counterless_leaves(&mut self, before: usize, id: ObjId) {
+        let (plus, stun, kw) = self.obj(id).last_counters;
+        if plus != 0 || stun != 0 || kw != Keywords::NONE {
+            return;
+        }
+        let mut i = before;
+        while i < self.triggered.len() {
+            let t = &self.triggered[i];
+            let drop =
+                matches!(t.kind, StackKind::Trigger(_)) && self.def_of(t.source).lp_pa.leaves_if_had_counter;
+            if drop {
+                self.triggered.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Krang: each triggered ability (from `before` on) that a draw caused, of a permanent controlled
+    /// by a player with Krang, triggers an additional time per Krang.
+    pub(super) fn lppa_draw_triggers_again(&mut self, before: usize) {
+        let mut extra = Vec::new();
+        for t in &self.triggered[before..] {
+            if self.obj(t.source).zone != Zone::Battlefield || !matches!(t.kind, StackKind::Trigger(_)) {
+                continue;
+            }
+            let q = self.obj(t.source).controller;
+            let krangs = self
+                .lppa
+                .watch
+                .iter()
+                .filter(|&&x| {
+                    self.obj(x).zone == Zone::Battlefield
+                        && self.obj(x).controller == q
+                        && self.def_of(x).lp_pa.draw_triggers_twice
+                        && !self.lost_abilities(x)
+                })
+                .count();
+            for _ in 0..krangs {
+                extra.push(t.clone());
+            }
+        }
+        self.triggered.extend(extra);
+    }
+
+    /// Kess: the instant and sorcery cards `p` may cast from their graveyard now
+    /// (`Action::CastFromGraveyardAs(card, KESS_CAST)`).
+    pub(super) fn lppa_kess_actions(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
+        if self.lppa.watch.is_empty() || p != self.active || self.lppa.kess_turn[p] == self.turn {
+            return;
+        }
+        let kess = self.lppa.watch.iter().any(|&x| {
+            self.obj(x).zone == Zone::Battlefield
+                && self.obj(x).controller == p
+                && self.def_of(x).lp_pa.kess
+                && !self.lost_abilities(x)
+        });
+        if !kess {
+            return;
+        }
+        let flash_all = self.flash_all(p);
+        for &c in &self.players[p].graveyard {
+            let def = self.def_of(c);
+            let timing =
+                sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+            if (def.types.instant || def.types.sorcery)
+                && def.modes.is_empty()
+                && timing
+                && self.mode_affordable(p, c, CastMode::default())
+                && def
+                    .spell
+                    .as_ref()
+                    .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a))
+            {
+                v.push(Action::CastFromGraveyardAs(c, KESS_CAST));
+            }
+        }
+    }
+
+    /// Kess: cast `c` from `p`'s graveyard with its permission.
+    pub(super) fn lppa_kess_cast(&mut self, p: PlayerId, c: ObjId) {
+        self.lppa.kess_turn[p] = self.turn;
+        self.lppa.kess_cast.push(c);
+        self.cast(p, c, CastMode::default());
+    }
+
+    /// Kess: a spell cast with its permission that would go to the graveyard is exiled instead.
+    pub(super) fn lppa_kess_exiled_instead(&mut self, id: ObjId, from: Zone) -> bool {
+        match self.lppa.kess_cast.iter().position(|&x| x == id) {
+            Some(i) if from == Zone::Stack => {
+                self.lppa.kess_cast.swap_remove(i);
+                true
+            }
+            Some(i) if from != Zone::Graveyard => {
+                self.lppa.kess_cast.swap_remove(i); // it left the stack some other way
+                false
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn lppa_effect(&mut self, item: &StackItem, legal: &[bool], e: LpPaEffect) {
         let p = item.controller;
         let src = item.source;
@@ -895,6 +1049,88 @@ impl Game {
                 }
             }
             LpPaEffect::EmblemCastFromHandFree => self.lppa.cast_from_hand_free[p] = true,
+            LpPaEffect::FlashThisTurn => {
+                let turn = self.turn;
+                self.lppa.flash_turns.retain(|&(_, t)| t == turn);
+                if !self.lppa.flash_turns.contains(&(p, turn)) {
+                    self.lppa.flash_turns.push((p, turn));
+                }
+            }
+            LpPaEffect::TokensPerOpponentArtifactOrEnchantment(def) => {
+                let n = self
+                    .opponents_permanents(p)
+                    .filter(|&x| {
+                        let t = self.types_of(x);
+                        t.artifact || t.enchantment
+                    })
+                    .count();
+                for _ in 0..n {
+                    self.create_token(p, def);
+                }
+            }
+            LpPaEffect::DestroySlotControllerDrawsIfDestroyed(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let (q, zcc) = (self.obj(c).controller, self.obj(c).zcc);
+                    self.run_effect(item, legal, Effect::Destroy(slot));
+                    if self.obj(c).zcc != zcc || self.obj(c).zone != Zone::Battlefield {
+                        self.draws_with_dredge(vec![(q, 1)], false);
+                    }
+                }
+            }
+            LpPaEffect::DamageSourcePowerAnyTarget(slot) => {
+                let power = if self.obj(src).zone == Zone::Battlefield {
+                    self.power(src)
+                } else {
+                    self.obj(src).last_power
+                };
+                let target = match item.targets.get(slot as usize) {
+                    Some(&Chosen::Player(q)) if legal[slot as usize] => Some(Target::Player(q)),
+                    Some(&Chosen::Object(id, _)) if legal[slot as usize] => Some(Target::Object(id)),
+                    _ => None,
+                };
+                if let (Some(t), true) = (target, power > 0) {
+                    self.deal_damage(src, t, power);
+                }
+            }
+            LpPaEffect::SlotPowerToEachOtherCreatureAndOpponent(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let power = self.power(c);
+                    if power > 0 {
+                        let others: Vec<ObjId> = self
+                            .seats()
+                            .flat_map(|q| self.creatures(q).collect::<Vec<_>>())
+                            .filter(|&x| x != c)
+                            .collect();
+                        for x in others {
+                            self.deal_damage(c, Target::Object(x), power);
+                        }
+                        for q in self.opponents(p) {
+                            self.deal_damage(c, Target::Player(q), power);
+                        }
+                    }
+                }
+            }
+            LpPaEffect::MayPutCreatureFromHandMvChargeCounters => {
+                let mv = self.obj(src).kind_counters.max(0) as u32;
+                let fits = |x: ObjId| self.def_of(x).types.creature && self.def_of(x).cost.mana_value() == mv;
+                if self.players[p].hand.iter().any(|&x| fits(x)) {
+                    self.lppa.vial_mv = Some(mv);
+                    self.ask(p, Decision::MayCreatureFromHand);
+                    if self.decision.is_none() {
+                        self.lppa.vial_mv = None; // the player left the game
+                    }
+                }
+            }
+            LpPaEffect::SlotControllerDrawsX(slot) => {
+                // Read while the creature is still on the battlefield (its damage was dealt first;
+                // state-based actions haven't been checked).
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(c).controller;
+                    if item.x > 0 {
+                        self.draws_with_dredge(vec![(q, item.x as u32)], false);
+                    }
+                }
+            }
             LpPaEffect::NoteProliferated => self.lppa.proliferated = Some((p, Vec::new())),
             LpPaEffect::PhaseOutChosenProliferated => {
                 if self.lppa_phase_out_options(&[]).is_empty() {
@@ -1340,9 +1576,47 @@ impl Game {
     /// Academy Elite: +1/+1 counters it enters with (the instant and sorcery cards in all
     /// graveyards).
     pub(super) fn lppa_enter_bonus(&self, id: ObjId) -> i32 {
+        let chef = if self.lppa.watch.is_empty() {
+            0
+        } else {
+            self.lppa_master_chef_bonus(id)
+        };
         if !self.def_of(id).lp_pa.enters_counters_per_graveyard_spells {
+            return chef;
+        }
+        chef + self.lppa_graveyard_spells_bonus()
+    }
+
+    /// Master Chef: the extra +1/+1 counters `id` enters with. Each Master Chef gives the commander
+    /// creatures its controller owns both abilities: a commander creature entering gets one, and
+    /// each other creature entering gets one per such commander its controller controls.
+    fn lppa_master_chef_bonus(&self, id: ObjId) -> i32 {
+        if !self.types_of(id).creature {
             return 0;
         }
+        let controller = self.obj(id).controller;
+        let mut n = 0;
+        for &x in &self.lppa.watch {
+            if self.obj(x).zone != Zone::Battlefield
+                || x == id
+                || !self.def_of(x).lp_pa.commanders_enter_counters
+                || self.lost_abilities(x)
+            {
+                continue;
+            }
+            let you = self.obj(x).controller;
+            if self.is_commander(id) && self.obj(id).owner == you {
+                n += 1;
+            }
+            n += self
+                .creatures(controller)
+                .filter(|&k| k != id && self.is_commander(k) && self.obj(k).owner == you)
+                .count() as i32;
+        }
+        n
+    }
+
+    fn lppa_graveyard_spells_bonus(&self) -> i32 {
         self.seats()
             .flat_map(|q| self.players[q].graveyard.iter())
             .filter(|&&c| self.def_of(c).types.instant || self.def_of(c).types.sorcery)
@@ -1886,6 +2160,11 @@ impl Game {
                 || e.opp_source_damage_trigger.is_some()
                 || e.opp_tax_your_turn > 0
                 || e.melira
+                || e.subtype_tapped_trigger.is_some()
+                || e.leaves_if_had_counter
+                || e.commanders_enter_counters
+                || e.draw_triggers_twice
+                || e.kess
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
