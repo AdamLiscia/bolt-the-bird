@@ -16,7 +16,7 @@ LAND_TYPES = ("Plains", "Island", "Swamp", "Mountain", "Forest")  # the Mode ind
 SACRIFICE_FOR_MANA = {"Treasure"}  # tokens whose mana ability sacrifices them
 # Every 3+ seat game's view carries this (docs/api.md, Multiplayer): cards whose "opponent" wording the engine
 # still reads as the one opponent of a 2-player game until phase 2 fixes them.
-MP_NOTE = "Multiplayer preview: about 160 cards still play as in a 2-player game."
+MP_NOTE = "Multiplayer preview: secret votes (Prisoner's Dilemma, Mob Verdict) are open votes for now."
 ATTACK_PURPOSES = ("AttackTarget", "Attack", "attack")  # ChooseOpponent's purpose when it picks whom to attack
 
 
