@@ -89,8 +89,9 @@ impl Game {
     fn live_from(&self, from: PlayerId, skip: usize) -> SeatList {
         let n = self.n_players();
         let mut out = SeatList::new();
+        let back = self.lppc.reversed; // Aeon Engine (game/lp_pc.rs)
         for k in skip..n {
-            let q = (from + k) % n;
+            let q = if back { (from + n - k) % n } else { (from + k) % n };
             if !self.has_left(q) {
                 out.push(q);
             }
@@ -252,7 +253,13 @@ impl Game {
                 self.placements[*w] = 1;
                 self.pending = Pending::GameOver;
             }
-            _ => self.remove_left_players(&who),
+            _ => {
+                self.remove_left_players(&who);
+                if self.lppc.chaos_game {
+                    self.lppc_players_left(&who); // Share the Spoils (game/lp_pc.rs)
+                    self.lpl_turn_control_left(&who); // Cruel Entertainment (game/lp_pc_l.rs)
+                }
+            }
         }
     }
 
@@ -412,10 +419,22 @@ impl Game {
     /// right before `p`'s (two players: `1 - p`).
     pub fn prev_seat(&self, p: PlayerId) -> PlayerId {
         let n = self.n_players();
+        let back = self.lppc.reversed; // Aeon Engine (game/lp_pc.rs)
         (1..n)
-            .map(|k| (p + n - k) % n)
+            .map(|k| if back { (p + k) % n } else { (p + n - k) % n })
             .find(|&q| !self.has_left(q))
             .unwrap_or(p)
+    }
+
+    /// How many seats after `from` `to` comes in turn order (0 for `from` itself); reversed by
+    /// Aeon Engine (CR 101.4).
+    pub(crate) fn turn_dist(&self, from: PlayerId, to: PlayerId) -> usize {
+        let n = self.n_players();
+        if self.lppc.reversed {
+            (from + n - to) % n
+        } else {
+            (to + n - from) % n
+        }
     }
 }
 
@@ -560,9 +579,9 @@ impl Game {
     /// next one, once this run (and any decision it asks) is done. Two players: the opponent, once.
     pub(crate) fn effect_each_opponent(&mut self, p: PlayerId, e: Effect) -> Option<PlayerId> {
         let opps: Vec<PlayerId> = self.opponents(p).collect();
-        let n = self.n_players();
-        let dist = |x: PlayerId| (x + n - p) % n; // turn order after `p`
-        let at = match self.opponent_cursor.take() {
+        let cursor = self.opponent_cursor.take();
+        let dist = |x: PlayerId| self.turn_dist(p, x); // turn order after `p`
+        let at = match cursor {
             Some(prev) => opps
                 .iter()
                 .position(|&q| dist(q) > dist(prev))

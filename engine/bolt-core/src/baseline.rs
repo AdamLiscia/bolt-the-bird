@@ -10,6 +10,11 @@ use crate::{Keywords, Zone};
 /// The baseline's choice from `legal`, which must be `g.legal_actions()` and not empty.
 pub fn choose(g: &Game, legal: &[Action]) -> Action {
     assert!(!legal.is_empty(), "no legal actions");
+    if g.chooser() != g.pending.player() {
+        if let Some(a) = controlled(legal) {
+            return a;
+        }
+    }
     let pick = match g.pending {
         Pending::Mulligan(p) => Some(mulligan(g, p, legal)),
         Pending::Bottom(p, _) => bottom(g, p, legal),
@@ -51,6 +56,21 @@ pub fn choose(g: &Game, legal: &[Action]) -> Action {
         Pending::Divide(_) | Pending::RemoveCounters(_) | Pending::GameOver => None,
     };
     pick.filter(|a| legal.contains(a)).unwrap_or(legal[0])
+}
+
+/// Choosing for a player whose turn this player controls (CR 722.2, Cruel Entertainment): the
+/// minimal line, as little as the rules allow: pass, attack with nothing, block with nothing,
+/// decline. `None` for a choice that can't be declined, which the rules player makes its usual way.
+#[cold]
+fn controlled(legal: &[Action]) -> Option<Action> {
+    [
+        Action::PassPriority,
+        Action::FinishAttacks,
+        Action::FinishBlocks,
+        Action::No,
+    ]
+    .into_iter()
+    .find(|a| legal.contains(a))
 }
 
 fn mana_value(g: &Game, c: ObjId) -> u32 {

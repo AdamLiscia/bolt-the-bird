@@ -4028,6 +4028,41 @@ pub enum MpPcRole {
     CantAttackCasterNextCombat,
 }
 
+/// Which lane PC Chaos-deck hook a card needs (see [`LpPcExt::chaos`]); its trigger numbers are
+/// in its script (bolt-cards/src/scripts/pg_p3_chaos2.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChaosHook {
+    #[default]
+    None,
+    /// Grip of Chaos: a single-target entry put on the stack (`Game::push_item`).
+    GripOfChaos,
+    /// Hive Mind: an instant or sorcery spell cast.
+    HiveMind,
+    /// Karazikar: "Whenever an opponent attacks another one of your opponents" (above two players).
+    OpponentAttacksAnother,
+    /// Risky Move: "When you gain control of this enchantment from another player" (CR 603.2).
+    GainControl,
+    /// Possibility Storm: a spell cast from its caster's hand.
+    PossibilityStorm,
+    /// Rashmi: your first spell each turn.
+    FirstSpellEachTurn,
+    /// Averna: "As you cascade, you may put a land card from among the exiled cards onto the
+    /// battlefield tapped."
+    Averna,
+    /// Ian Malcolm: a player's second card drawn each turn; its exiled cards castable.
+    IanMalcolm,
+    /// Share the Spoils: an opponent loses the game; its exiled cards playable.
+    ShareTheSpoils,
+    /// Struggle for Project Purity's Enclave: "Whenever a player attacks you with one or more
+    /// creatures".
+    AttackedYou,
+    /// Eon Frolicker: protection for a player from a player (only turns the gate on).
+    PlayerProtection,
+    /// Cruel Entertainment: one player controls another during that player's next turn (CR 722;
+    /// only turns the gate on, and "another target player" in the target list).
+    TurnControl,
+}
+
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LpPcExt {
@@ -4053,10 +4088,9 @@ pub struct LpPcExt {
     /// split spell has both halves' characteristics (CR 702.102c): its mana cost on the stack is
     /// the whole card's (`Game::stack_mana_cost`). (Wear // Tear)
     pub fuse: bool,
-    /// Grip of Chaos: "Whenever a spell or ability is put onto the stack, if it has a single
-    /// target, reselect its target at random." Any card with it in a game turns on the
-    /// per-game `LpPcState::chaos_game` check in `Game::push_item`.
-    pub grip_of_chaos: bool,
+    /// The Chaos deck's hooks (game/lp_pc.rs): any card with one in a game turns on the per-game
+    /// `LpPcState::chaos_game` gate that the hooks sit behind.
+    pub chaos: ChaosHook,
     /// "Whenever you tap a land for mana while you're the monarch, add an additional one mana of
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)

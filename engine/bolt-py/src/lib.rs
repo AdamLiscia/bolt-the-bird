@@ -485,6 +485,22 @@ impl Game {
         }
     }
 
+    /// Who answers now: `to_act()`, except during a turn another player controls (CR 722.2,
+    /// Cruel Entertainment), when it's the controller. `to_act()` stays the seat the choice belongs
+    /// to (its observation is the one to decide from); route the question to `chooser()`.
+    fn chooser(&self) -> Option<i64> {
+        self.g.chooser().map(|p| p as i64)
+    }
+
+    /// The player controlling `player`'s turn right now (CR 722), or None.
+    fn controlled_by(&self, player: usize) -> PyResult<Option<i64>> {
+        self.seat(player)?;
+        Ok(match self.g.lppc.turn_controlled {
+            Some((c, k)) if c == player => Some(k as i64),
+            _ => None,
+        })
+    }
+
     /// The kind of choice pending, e.g. "Priority" or "DeclareBlockers".
     fn pending(&self) -> &'static str {
         pending(&self.g.pending).0

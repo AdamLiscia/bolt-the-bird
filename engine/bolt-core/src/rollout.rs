@@ -117,7 +117,8 @@ pub fn choose(g: &Game, legal: &[Action], cfg: &Config, seed: u64) -> Action {
         g.pending,
         Pending::Priority(_) | Pending::DeclareAttackers(_) | Pending::DeclareBlockers(_)
     );
-    let Some(p) = g.pending.player() else {
+    // Scored for whoever answers: during a controlled turn (CR 722.2), the controller.
+    let Some(p) = g.chooser() else {
         return legal[0];
     };
     if !searched || legal.len() < 2 || g.resolving.is_some() {

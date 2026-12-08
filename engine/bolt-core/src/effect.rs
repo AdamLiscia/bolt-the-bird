@@ -7613,4 +7613,74 @@ pub enum LpPcEffect {
     /// Wild Evocation: the active player reveals a card at random from their hand: a land onto the
     /// battlefield, otherwise cast without paying its mana cost if able.
     WildEvocationReveal,
+    /// Join forces (Collective Voyage): starting with you, each player may pay any amount of mana
+    /// (`Decision::PayAnyAmountForTokens`); then each player searches for up to that total of
+    /// basic land cards, onto the battlefield tapped, and shuffles.
+    JoinForcesBasics,
+    /// Ludevic, Necro-Alchemist: the active player ("that player") may draw a card.
+    ActivePlayerMayDraw,
+    /// Hive Mind: each player other than the caster of the spell in `extra` copies it, and may
+    /// choose new targets for their copy (CR 707.10c).
+    EachOtherPlayerCopiesSpell,
+    /// Curse of Verbosity: you draw a card; the attacking player does the same if they're your
+    /// opponent.
+    YouAndAttackingOpponentDraw,
+    /// Karazikar: you and the attacking (active) player each draw a card and lose 1 life.
+    YouAndAttackerDrawLoseOne,
+    /// Aeon Engine: reverse the game's turn order (`LpPcState::reversed`, CR 101.4).
+    ReverseTurnOrder,
+    /// Possibility Storm: the caster (`about`) exiles the spell in `extra`, then exiles from the top
+    /// until a card that shares a card type with it, which they may cast free; then everything
+    /// exiled this way goes to the bottom in a random order.
+    PossibilityStormExile,
+    /// Chaos Wand: the target opponent (slot 0) exiles from the top until an instant or sorcery
+    /// card; you may cast it free; the rest go to the bottom of that library in a random order.
+    ChaosWandExile,
+    /// Rashmi: reveal your top card; cast it free if it's a spell with mana value less than the
+    /// triggering spell's (`amount`), else (or if not cast) put it into your hand.
+    RashmiReveal,
+    /// Ian Malcolm: the player who drew their second card (`about`) exiles their top card, linked.
+    IanExileTop,
+    /// Share the Spoils: exile the top card of each player's library, linked.
+    SpoilsExileEachTop,
+    /// Share the Spoils' "When they do": the player who played a linked card (`about`) exiles
+    /// their top card, linked.
+    SpoilsExileTop,
+    /// Struggle for Project Purity's Brotherhood: each opponent draws a card; you draw one for each
+    /// card drawn this way.
+    OpponentsDrawYouDrawThatMany,
+    /// Struggle for Project Purity's Enclave: the attacking player gets twice `amount` rad
+    /// counters; the source's trigger `rad` is their rad trigger (as Nuclear Fallout's).
+    AttackerGetsTwiceRad { rad: u8 },
+    /// Warp World (game/lp_pc_l.rs): each player shuffles the permanents they own into their
+    /// library and reveals that many; artifact, creature and land cards enter together, then
+    /// enchantment cards, then the rest go to the bottom in the order their owner chooses.
+    WarpWorld,
+    /// Warp World's next step: an Aura's host, the enchantments entering, a bottom order.
+    WarpWorldNext,
+    /// Collision of Realms: each player shuffles the creatures they own into their library; each
+    /// who shuffled in a nontoken creature reveals until a creature card, which enters, the rest
+    /// to the bottom in a random order.
+    CollisionOfRealms,
+    /// Order of Succession: "Choose left or right" (`Decision::May`: `Yes` left, `No` right;
+    /// two players: not asked, both directions are the one opponent); then the picks, left.
+    OrderOfSuccessionChoose,
+    /// Order of Succession's picks in direction `left`: starting with you, each player chooses a
+    /// creature controlled by the next player that way (`Decision::PickOneOf`); then each gains
+    /// control of the creature they chose.
+    OrderOfSuccession { left: bool },
+    /// Order of Succession's next pick, or the control changes once all have chosen.
+    OrderOfSuccessionNext,
+    /// Thieves' Auction: exile all nontoken permanents; starting with you, each player in turn
+    /// picks one of the exiled cards (`Decision::PickOneOf`) to put onto the battlefield tapped
+    /// under their control, until all have been chosen.
+    ThievesAuction,
+    /// Thieves' Auction's next pick.
+    ThievesAuctionNext,
+    /// Eon Frolicker: the target opponent (slot 0) takes an extra turn after this one; until your
+    /// next turn, you and planeswalkers you control have protection from that player.
+    ExtraTurnForOpponentProtectionFrom,
+    /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
+    /// second's next turn, and the second controls the first during the first's next turn (CR 722).
+    ControlEachOthersNextTurn,
 }

@@ -115,6 +115,7 @@ pub mod lp_hz;
 pub mod lp_gu;
 // Lane PC (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
 pub mod lp_pc;
+mod lp_pc_l;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
 // Lane PD (multiplayer phase 2): "that player", per-player attacks and choices for lane PD's cards
@@ -701,6 +702,20 @@ pub enum Pending {
     /// Cast any of [`Game::free_casts`] without paying mana costs, or pass to stop (Etali).
     FreeCast(PlayerId),
     GameOver,
+}
+
+impl Game {
+    /// Who answers the pending choice: the player it belongs to (`pending.player()`), except
+    /// during a turn another player controls (CR 722.2: Cruel Entertainment), when the controller
+    /// makes the controlled player's choices. `None` once the game is over.
+    #[inline]
+    pub fn chooser(&self) -> Option<PlayerId> {
+        let p = self.pending.player()?;
+        if self.lppc.turn_controlled.is_none() {
+            return Some(p);
+        }
+        Some(self.lpl_chooser_for(p))
+    }
 }
 
 impl Pending {
@@ -5365,6 +5380,9 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        if self.lppc.chaos_game && self.lpl_planeswalker_protected(id, source) {
+            return true; // Eon Frolicker (game/lp_pc_l.rs)
+        }
         // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
         if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
             && self.obj(id).zone == Zone::Battlefield
@@ -9685,6 +9703,9 @@ impl Game {
                 if self.draws_this_turn[p] == 2 {
                     self.fire(p, When::YouDrawSecond, None);
                     self.fire_opponents_of(p, When::OpponentDrawsSecond, None);
+                    if self.lppc.chaos_game {
+                        self.lppc_second_draw(p); // Ian Malcolm (game/lp_pc.rs)
+                    }
                 }
             }
             None => {
@@ -9850,7 +9871,10 @@ impl Game {
                     Target::Player(p) => {
                         let pro = self.protects_from_chosen_type(p, c.item.source); // Serra's Emissary
                         let taken = self.lppb_player_taken(&c.item, p); // Wheel and Deal (game/lp_pb.rs)
+                        // Cruel Entertainment's "another target player" (game/lp_pc_l.rs).
+                        let another = self.lppc.chaos_game && self.lpl_another_player_taken(&c.item, p);
                         !pro && !taken
+                            && !another
                             && (self.divide_total(&c.item) == 0
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
@@ -10155,6 +10179,8 @@ impl Game {
                     && (p == controller || !self.player_has_hexproof(p))
                     // The One Ring: protection from everything (CR 702.16b).
                     && self.player_protected_until[p].is_none_or(|until| self.turn >= until)
+                    // Eon Frolicker: protection from that player (game/lp_pc_l.rs).
+                    && !(self.lppc.chaos_game && self.lpl_player_protected(p, controller))
             }
             Target::Object(id) => {
                 let o = self.obj(id);
@@ -10860,6 +10886,7 @@ impl Game {
                 || (o.playable.is_some_and(|(q, until)| q == p && turn <= until)
                     && self.lppa_maralen_allows(p, c)) // Maralen (game/lp_pa.rs)
                 || self.lpd_theater_playable(p, c) // lane D: Theater of Horrors
+                || (self.lppc.chaos_game && self.lppc_exile_playable(p, c)) // Ian Malcolm, Share the Spoils
         });
         // Cards an effect lets you cast from your graveyard this turn (Zul Ashur).
         let conduit_ok = self.spells_cast[p] == 0;
@@ -17377,8 +17404,14 @@ impl Game {
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
                     self.mppa_attacks_declared(before); // multiplayer: per player attacked (game/mp_pa.rs)
+                    if self.lppc.chaos_game {
+                        self.lppc_attacked_you(); // Struggle for Project Purity (game/lp_pc.rs)
+                    }
                     if self.n_players() > 2 {
                         self.mppc_you_attacked(before); // Echoing Assault (game/mp_pc.rs)
+                        if self.lppc.chaos_game {
+                            self.lppc_attacks_declared(); // Karazikar (game/lp_pc.rs)
+                        }
                     }
                     self.lppa_attacks_declared(); // Gahiji (game/lp_pa.rs)
                                                   // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
@@ -18604,6 +18637,9 @@ impl Game {
             for q in self.opponents(p) {
                 self.fire_with_extra(q, When::OpponentCastsInstantOrSorcery, card);
             }
+            if self.lppc.chaos_game {
+                self.lppc_cast_instant_sorcery(card); // Hive Mind (game/lp_pc.rs)
+            }
             // "that spell"
         }
         {
@@ -18640,6 +18676,12 @@ impl Game {
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
         if self.spells_cast[p] == 1 {
             self.fire_opponents_of(p, When::OpponentCastsFirstSpell, None); // Mind's Dilation
+        }
+        if self.lppc.chaos_game {
+            // Possibility Storm, Rashmi (game/lp_pc.rs): with the spell's mana value.
+            let cost = self.cast_mana_cost(&item);
+            let mv = (cost.mana_value() + cost.x as u32 * item.x as u32) as i32;
+            self.lppc_spell_cast(p, card, mv);
         }
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
@@ -19222,6 +19264,9 @@ impl Game {
         self.free_casts_max = 0;
         self.madness_casts.clear();
         self.lpns.miracle_casts.clear(); // game/lp_ns.rs
+        if self.lppc.rashmi_card.is_some() {
+            self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
+        }
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         for c in std::mem::take(&mut self.free_casts_rest_to_graveyard) {
             if self.obj(c).zone == Zone::Exile {
@@ -22201,6 +22246,26 @@ impl Game {
         {
             return self.player_chosen(p, *purpose, q); // game/seats.rs
         }
+        if let (Some(_), Decision::AuraEntersAttachedTo { aura, .. }, Action::Pick(x)) =
+            (&self.lppc.warp, &d, a)
+        {
+            return self.lpl_warp_aura_host(p, *aura, x); // Warp World (game/lp_pc_l.rs)
+        }
+        if let (Some(_), Decision::ExiledToBattlefield { .. }) = (&self.lppc.averna, &d) {
+            let land = if let Action::Pick(c) = a { Some(c) } else { None };
+            return self.lppc_averna_done(land); // Averna (game/lp_pc.rs)
+        }
+        if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (&self.lppc.auction, &d, a) {
+            return self.lpl_auction_picked(p, c); // Thieves' Auction (game/lp_pc_l.rs)
+        }
+        if let (Some(_), Decision::AuraEntersAttachedTo { aura, .. }, Action::Pick(x)) =
+            (&self.lppc.auction, &d, a)
+        {
+            return self.lpl_auction_aura(p, *aura, x); // Thieves' Auction (game/lp_pc_l.rs)
+        }
+        if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (&self.lppc.succession, &d, a) {
+            return self.lpl_succession_picked(p, c); // Order of Succession (game/lp_pc_l.rs)
+        }
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (self.lppc.risky_pick, &d, a) {
             return self.lppc_risky_picked(p, c); // Risky Move (game/lp_pc.rs)
         }
@@ -22856,6 +22921,13 @@ impl Game {
                 // Join forces (game/lp_pb.rs): each player draws the total paid.
                 if def == crate::effect::LPPB_JOIN_FORCES_DRAW {
                     self.lppb_join_forces_draw(&paid);
+                    if self.decision.is_none() {
+                        self.continue_resolving();
+                    }
+                    return;
+                }
+                if self.lppc.voyage {
+                    self.lppc_voyage_paid(paid); // Collective Voyage (game/lp_pc.rs)
                     if self.decision.is_none() {
                         self.continue_resolving();
                     }
@@ -32990,6 +33062,9 @@ impl Game {
                     }
                     exiled.push(c);
                 }
+                if self.lppc.chaos_game && self.lppc_averna_cascade(p, &exiled, hit) {
+                    return; // Averna: a land first (game/lp_pc.rs)
+                }
                 for &c in &exiled {
                     self.move_to(c, Zone::Library);
                 }
@@ -37452,6 +37527,9 @@ impl Game {
             self.triggered.clear();
             return true;
         }
+        if self.lppc.chaos_game {
+            self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
+        }
         self.flush_graveyard_leaves();
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
@@ -37460,8 +37538,15 @@ impl Game {
         self.double_for_thrones();
         self.double_for_trigger_doublers(scan_from, scan_to);
         // CR 603.3b: APNAP order, the active player's first, then each other player's in turn order.
-        let (active, n) = (self.active, self.n_players());
-        self.triggered.sort_by_key(|t| (t.controller + n - active) % n);
+        let active = self.active;
+        let (n, back) = (self.n_players(), self.lppc.reversed); // Aeon Engine reverses it
+        self.triggered.sort_by_key(|t| {
+            if back {
+                (active + n - t.controller) % n
+            } else {
+                (t.controller + n - active) % n
+            }
+        });
         while !self.triggered.is_empty() {
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
@@ -37814,6 +37899,9 @@ impl Game {
         self.until_your_next_turn.retain(|e| e.3 != active);
         if !self.lppc.hand_only.is_empty() {
             self.lppc.hand_only.retain(|&c| c != active); // Avatar's Wrath ends (game/lp_pc.rs)
+        }
+        if self.lppc.chaos_game {
+            self.lpl_turn_control_began(active); // Cruel Entertainment (game/lp_pc_l.rs)
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
@@ -39208,6 +39296,7 @@ impl Game {
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
+                || (self.lppc.chaos_game && self.lpl_player_protected(q, self.obj(source).controller))
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }
@@ -39862,6 +39951,9 @@ impl Game {
                         }
                     }
                 }
+            }
+            if self.lppc.chaos_game {
+                self.lpl_auras_on_protected_players(&mut dies); // Eon Frolicker (game/lp_pc_l.rs)
             }
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self
