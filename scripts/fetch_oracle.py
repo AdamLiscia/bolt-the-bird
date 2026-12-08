@@ -107,6 +107,11 @@ def flat(c: dict) -> dict:
         b = c["card_faces"][1]
         d["back"] = {k: b.get(k) for k in BACK}
         d["back"]["colors"] = b.get("colors") or []
+    if c.get("layout") == "prepare" and len(c.get("card_faces", [])) > 1:
+        # A prepare card: the creature, then `prepare` its spell, a copy of
+        # which may be cast while the creature is prepared.
+        s = c["card_faces"][1]
+        d["prepare"] = {k: s.get(k) for k in ("name", "mana_cost", "type_line", "oracle_text")}
     if c.get("layout") == "split" and len(c.get("card_faces", [])) > 1:
         # A split card (CR 709): the front fields are its left half, `split` its right half.
         s = c["card_faces"][1]
