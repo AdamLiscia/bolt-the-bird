@@ -380,10 +380,13 @@ fn fleshbag_with_no_active_player(n: usize) {
     let mut g = game(n, false);
     put(&mut g, 0, "Grizzly Bears");
     let bears: Vec<ObjId> = (1..n).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
-    let fleshbag = hand(&mut g, 1, "Fleshbag Marauder");
+    // Seat 1 blinks its Fleshbag Marauder at instant speed in the turn with no active player.
+    let fleshbag = put(&mut g, 1, "Fleshbag Marauder");
+    let eph = hand(&mut g, 1, "Ephemerate");
     g.concede(0);
     assert_eq!(g.pending, Pending::Priority(1));
-    act(&mut g, Action::Cast(fleshbag));
+    act(&mut g, Action::Cast(eph));
+    act(&mut g, Action::Target(Target::Object(fleshbag)));
     let mut asked = Vec::new();
     let mut guard = 0;
     while !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
@@ -396,7 +399,10 @@ fn fleshbag_with_no_active_player(n: usize) {
         guard += 1;
         assert!(guard < 200, "the sacrifice never finished");
     }
-    assert!(!asked.contains(&0), "the player who left is never asked: {asked:?}");
+    assert!(
+        !asked.contains(&0),
+        "the player who left is never asked: {asked:?}"
+    );
     for (k, &b) in bears.iter().enumerate() {
         if k > 0 {
             assert_eq!(g.obj(b).zone, Zone::Graveyard, "seat {} sacrificed", k + 1);
