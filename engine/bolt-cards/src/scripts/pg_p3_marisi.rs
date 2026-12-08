@@ -115,8 +115,8 @@ pub fn script(name: &str) -> Option<Script> {
     }
 }
 
-/// Every card this module scripts (checked by `tests/pg_p3_marisi.rs`). Parked: Komainu Battle
-/// Armor (reconfigure, an Equipment creature), Odric, Master Tactician (you choose how the
+/// Every card this module scripts (checked by `tests/pg_p3_marisi.rs`). Komainu Battle Armor is in
+/// pg_p3_reconfig.rs. Parked: Odric, Master Tactician (you choose how the
 /// defending player's creatures block). Covered by lane PC: Naya Charm.
 pub const PG_P3_MARISI_SCRIPTED: &[&str] = &[
     "Ajani, Mentor of Heroes",
