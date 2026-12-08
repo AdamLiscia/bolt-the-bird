@@ -825,3 +825,148 @@ fn aangs_journey_kicked_finds_a_shrine_too() {
     assert_eq!(h, 2);
     assert_eq!(g.obj(shrine).zone, Zone::Hand);
 }
+
+// ---- Spree and sacrifice costs (lane PA, phase 2) ----
+
+/// Passes priority, or gives the first answer to anything else.
+fn step(g: &mut Game) {
+    let a = if matches!(g.pending, Pending::Priority(_)) {
+        Action::PassPriority
+    } else {
+        first(g)
+    };
+    act(g, a);
+}
+
+fn untapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count()
+}
+
+#[test]
+fn lively_dirge_offers_each_combination_of_modes_with_their_added_costs() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Lively Dirge");
+    let l = g.legal_actions();
+    for m in 0..3 {
+        assert!(l.contains(&Action::CastModal(c, m)), "mode {m}");
+    }
+    assert!(!l.contains(&Action::CastModal(c, 3)) && !l.contains(&Action::Cast(c)));
+    // Both + modes: {1}{B} plus {1} plus {2}.
+    let before = untapped_lands(&g, 0);
+    act(&mut g, Action::CastModal(c, 2));
+    settle_to_stack(&mut g);
+    assert_eq!(before - untapped_lands(&g, 0), 5);
+}
+
+/// Answers targets and payment until the spell is on the stack.
+fn settle_to_stack(g: &mut Game) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = first(g);
+        act(g, a);
+    }
+}
+
+#[test]
+fn lively_dirge_returns_up_to_two_creature_cards_with_total_mana_value_4_together() {
+    let mut g = game2();
+    let elves = graveyard(&mut g, 0, "Wood Elves"); // 3
+    let lions = graveyard(&mut g, 0, "Savannah Lions"); // 1
+    let memnite = graveyard(&mut g, 0, "Memnite"); // 0
+    let bears = graveyard(&mut g, 0, "Grizzly Bears"); // 2
+    let angel = graveyard(&mut g, 0, "Serra Angel"); // 5
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let theirs = graveyard(&mut g, 1, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Lively Dirge");
+    act(&mut g, Action::CastModal(c, 1));
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::ReanimateTotalManaValue { .. })) {
+        guard += 1;
+        assert!(guard < 50, "no choice: {:?}", g.pending);
+        step(&mut g);
+    }
+    assert_eq!(g.pending, Pending::Decide(0));
+    let o = offered(&g);
+    assert!(o.contains(&elves) && o.contains(&lions) && o.contains(&memnite) && o.contains(&bears));
+    assert!(
+        !o.contains(&angel) && !o.contains(&ring) && !o.contains(&theirs),
+        "{o:?}"
+    );
+    act(&mut g, Action::Pick(elves));
+    // Nothing has entered yet; 1 mana value is left.
+    assert_eq!(g.obj(elves).zone, Zone::Graveyard);
+    let o = offered(&g);
+    assert!(o.contains(&lions) && o.contains(&memnite) && !o.contains(&bears) && !o.contains(&elves));
+    act(&mut g, Action::Pick(lions));
+    // Two chosen: no third card (Memnite still fits the total), and both enter together.
+    assert!(!matches!(
+        g.decision,
+        Some(Decision::ReanimateTotalManaValue { .. })
+    ));
+    for x in [elves, lions] {
+        assert_eq!(g.obj(x).zone, Zone::Battlefield);
+        assert_eq!(g.obj(x).controller, 0);
+    }
+    assert_eq!(g.obj(memnite).zone, Zone::Graveyard);
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn lively_dirge_may_return_fewer_and_searches_first_with_both_modes() {
+    let mut g = game2();
+    let bears = top(&mut g, 0, "Grizzly Bears");
+    let lions = graveyard(&mut g, 0, "Savannah Lions");
+    let c = hand(&mut g, 0, "Lively Dirge");
+    act(&mut g, Action::CastModal(c, 2));
+    let found = {
+        let mut guard = 0;
+        while !matches!(g.decision, Some(Decision::Search { .. })) {
+            guard += 1;
+            assert!(guard < 50, "no search: {:?}", g.pending);
+            step(&mut g);
+        }
+        offered(&g)
+    };
+    assert!(found.contains(&bears));
+    act(&mut g, Action::Pick(bears));
+    // The card searched into the graveyard can come back.
+    assert!(
+        matches!(g.decision, Some(Decision::ReanimateTotalManaValue { left: 4 })),
+        "{:?}",
+        g.decision
+    );
+    assert!(offered(&g).contains(&bears));
+    act(&mut g, Action::Pick(bears));
+    assert!(g.legal_actions().contains(&Action::No), "up to two");
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+    // Ancient Brass Dragon's choice is untouched afterwards: any graveyard again.
+    assert!(g.lppa.dirge.is_none());
+}
+
+#[test]
+fn lively_dirge_reads_only_your_graveyard_at_four_seats() {
+    let mut g = game4();
+    let mine = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs: Vec<ObjId> = (1..4).map(|p| graveyard(&mut g, p, "Savannah Lions")).collect();
+    let c = hand(&mut g, 0, "Lively Dirge");
+    act(&mut g, Action::CastModal(c, 1));
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::ReanimateTotalManaValue { .. })) {
+        guard += 1;
+        assert!(guard < 50, "no choice: {:?}", g.pending);
+        step(&mut g);
+    }
+    assert_eq!(offered(&g), vec![mine]);
+    act(&mut g, Action::Pick(mine));
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    for t in theirs {
+        assert_eq!(g.obj(t).zone, Zone::Graveyard);
+    }
+}
