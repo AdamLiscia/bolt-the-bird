@@ -1051,6 +1051,7 @@ mod tests {
             .chain(scripts::PG_LP_HZ_SCRIPTED)
             .chain(scripts::PG_LP_GU_SCRIPTED)
             .chain(scripts::PG_LP_PD_SCRIPTED)
+            .chain(scripts::PG_P3_LANDS_SCRIPTED)
         {
             let i = t
                 .index_of(name)

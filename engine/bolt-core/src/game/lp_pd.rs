@@ -521,4 +521,12 @@ impl Game {
         }
         true
     }
+
+    /// "This land enters tapped unless you control a planeswalker." for `id` entering under `p`.
+    pub(super) fn lppd_enters_tapped(&self, id: ObjId, p: PlayerId) -> bool {
+        self.def_of(id).lp_pd.enters_tapped_unless_planeswalker
+            && !self
+                .permanents(p)
+                .any(|x| x != id && self.types_of(x).planeswalker)
+    }
 }

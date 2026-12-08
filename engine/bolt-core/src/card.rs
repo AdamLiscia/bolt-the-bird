@@ -3589,4 +3589,7 @@ pub struct LpPdExt {
     /// counter on this enchantment." and "When there are nine or more incarnation counters on this
     /// enchantment, exile it." (`Game::lppd_nine_lives`)
     pub prevents_damage_to_you_counting: bool,
+    /// "This land enters tapped unless you control a planeswalker." (the Strixhaven Annexes and
+    /// Commons, CR 614.1d)
+    pub enters_tapped_unless_planeswalker: bool,
 }

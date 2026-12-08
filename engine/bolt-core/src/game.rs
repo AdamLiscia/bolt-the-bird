@@ -8804,6 +8804,7 @@ impl Game {
                 || few_basics
                 || many_lands
                 || self.mana_ext_enters_tapped(id, controller_now)
+                || self.lppd_enters_tapped(id, controller_now) // the Annexes and Commons (game/lp_pd.rs)
                 || self.lpf_enters_tapped(id, controller_now)
             // Starting Town (game/lp_f.rs)
             {
