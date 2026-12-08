@@ -4333,6 +4333,27 @@ pub enum LpPaEffect {
     WatchCombatDamage { trigger: usize },
     /// Tamiyo's emblem: "You may cast spells from your hand without paying their mana costs."
     EmblemCastFromHandFree,
+    /// pool-grow (Alchemist's Refuge): "You may cast spells this turn as though they had flash."
+    FlashThisTurn,
+    /// pool-grow (Nin, the Pain Artist): the controller of the creature in `slot` draws X cards.
+    SlotControllerDrawsX(u8),
+    /// pool-grow (Dockside Extortionist): a `def` token for each artifact and enchantment your
+    /// opponents control.
+    TokensPerOpponentArtifactOrEnchantment(usize),
+    /// pool-grow (Acolyte Hybrid): destroy the permanent in `slot`; if it's destroyed this way, its
+    /// controller draws a card.
+    DestroySlotControllerDrawsIfDestroyed(u8),
+    /// pool-grow (Juri, Master of the Revue): the source deals damage equal to its power (its last
+    /// known power once it has left the battlefield, CR 608.2h) to the creature, planeswalker or
+    /// player in `slot`.
+    DamageSourcePowerAnyTarget(u8),
+    /// pool-grow (Chandra's Ignition): the creature in `slot` deals damage equal to its power to
+    /// each other creature and each opponent.
+    SlotPowerToEachOtherCreatureAndOpponent(u8),
+    /// pool-grow (Aether Vial): you may put a creature card with mana value equal to the number of
+    /// charge counters on the source from your hand onto the battlefield
+    /// (`Decision::MayCreatureFromHand`, narrowed by `LpPaState::vial_mv`).
+    MayPutCreatureFromHandMvChargeCounters,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4511,6 +4532,8 @@ pub enum SearchFor {
     LpPaSameNameAs(crate::ObjId),
     /// Lane PD: a legendary creature card (War of the Last Alliance).
     LpPdLegendaryCreature,
+    /// pool-grow (Magda, Brazen Outlaw): an artifact card or a card with this subtype.
+    LpPaArtifactOrSubtype(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6179,6 +6202,8 @@ pub enum When {
     /// "When you spend this mana to cast ..." (lane PB): the source's mana paid for a qualifying
     /// spell (the spell as `extra`).
     LpPbManaSpent,
+    /// pool-grow (Necklace of Girion): "Whenever a Forest you control enters" (`Game::lppa_land_entered`).
+    LpPaForestYouControlEnters,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

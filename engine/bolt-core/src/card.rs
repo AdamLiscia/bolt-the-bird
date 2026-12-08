@@ -3731,6 +3731,24 @@ pub struct LpPaExt {
     /// Melira, Sylvok Outcast: "You can't get poison counters. Creatures you control can't have
     /// -1/-1 counters put on them. Creatures your opponents control lose infect."
     pub melira: bool,
+    /// pool-grow (Magda, Brazen Outlaw): "Whenever a [subtype] you control becomes tapped", its
+    /// trigger number (written with `When::Never`); `Game::lppa_became_tapped`.
+    pub subtype_tapped_trigger: Option<(&'static str, usize)>,
+    /// pool-grow (Leader's Talent): this card's `When::CreatureYouControlLeavesBattlefield` triggers
+    /// only if the creature had a counter on it (an intervening "if", CR 603.4):
+    /// `Game::lppa_drop_counterless_leaves`.
+    pub leaves_if_had_counter: bool,
+    /// pool-grow (Master Chef): "Commander creatures you own have 'This creature enters with an
+    /// additional +1/+1 counter on it' and 'Other creatures you control enter with an additional
+    /// +1/+1 counter on them.'" (`Game::lppa_enter_bonus`).
+    pub commanders_enter_counters: bool,
+    /// pool-grow (Krang, the All-Powerful): "If a player drawing a card causes a triggered ability
+    /// of a permanent you control to trigger, that ability triggers an additional time."
+    pub draw_triggers_twice: bool,
+    /// pool-grow (Kess, Dissident Mage): "Once during each of your turns, you may cast an instant or
+    /// sorcery spell from your graveyard. If a spell cast this way would be put into your graveyard,
+    /// exile it instead." (`KESS_CAST`; game/lp_pa.rs)
+    pub kess: bool,
     /// Mycosynth Lattice: "All permanents are artifacts in addition to their other types. All cards
     /// that aren't on the battlefield, spells, and permanents are colorless. Players may spend mana
     /// as though it were mana of any color." (`LpPaState::lattices`, read by `Game::types_of`,
