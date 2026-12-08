@@ -129,9 +129,11 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 // 1v1: the chosen player is your opponent (mode 0) or you (mode 1), as Saskia's
                 // `Decision::ChooseEnterMode`.
+                // More than two players: after "an opponent", which one (game/mp_pd.rs).
                 d.enter_modes = true;
+                d.lp_pd.enter_mode_opponent_chosen = true;
                 scaled(d, Scope::This, 1, 1, Scale::LpNCardsInChosenPlayersGraveyard);
-                let opp = vec![Effect::Mill { who: Who::EachOpponent, n: 1 }];
+                let opp = vec![Effect::LaneMpPd(bolt_core::MpPdEffect::ChosenOpponentCasterMills)];
                 conditional(d, When::OpponentCasts, Condition::ChosenMode(0), vec![], opp);
                 let you = vec![Effect::Mill { who: Who::You, n: 1 }];
                 conditional(d, When::YouCast, Condition::ChosenMode(1), vec![], you);
@@ -143,8 +145,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "Unearth {1}{U}{U}{U}",
             ],
             |d, _| {
-                // 1v1: the defending player is the opponent.
-                let mill = lpn(LpNEffect::MillHalfLibrary { who: Who::EachOpponent, round_up: true });
+                // The defending player (more than two players: game/mp_pd.rs).
+                let mill = lpn(LpNEffect::MillHalfLibrary { who: Who::OpponentThatPlayer, round_up: true });
                 on(d, When::Attacks, vec![], vec![mill]);
                 let n = activated(d, "{1}{U}{U}{U}", false, vec![], vec![Effect::Unearth]);
                 d.activated[n].from_graveyard = true;

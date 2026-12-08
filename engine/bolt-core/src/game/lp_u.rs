@@ -34,6 +34,9 @@ pub struct LpUState {
     /// The number of the turn each player last declared an attacker attacking the other player
     /// (not a planeswalker); 0: never.
     pub attacked_player_turn: Seats<u32>,
+    /// More than two players: who attacked whom on which turn (attacking player, attacked player,
+    /// turn), for O-Kagachi's "if that player attacked you during their last turn".
+    pub attacked_whom: Vec<(PlayerId, PlayerId, u32)>,
     /// Carnelian Orb of Dragonkind: Dragon spells its mana paid for, with the zcc they'll enter with;
     /// each gains haste until end of turn as it enters.
     pub eot_haste_from_mana: Vec<(ObjId, u32)>,
@@ -186,6 +189,12 @@ impl Game {
         let q = self.obj(c).controller;
         if !self.attacking_planeswalker {
             self.lpu.attacked_player_turn[q] = self.turn;
+            if self.n_players() > 2 {
+                let e = (q, self.defending_player(c), self.turn);
+                if !self.lpu.attacked_whom.contains(&e) {
+                    self.lpu.attacked_whom.push(e);
+                }
+            }
         }
         self.lpu_chosen_type_creature_trigger(q, c);
     }
@@ -257,9 +266,13 @@ impl Game {
                 for (n, w) in whens.into_iter().enumerate() {
                     if let When::LpUSubtypeYouControlTargetedByOpponent(sub) = w {
                         if self.has_subtype(id, sub) {
+                            // More than two players: "that player" is the one whose spell or
+                            // ability targets it.
+                            let about = (self.n_players() > 2).then_some(item.controller);
                             self.triggered.push(StackItem {
                                 kind: StackKind::Trigger(n),
                                 extra: Some(id),
+                                about,
                                 ..Game::casting(x, q)
                             });
                         }
@@ -277,6 +290,11 @@ impl Game {
             let q = self.defending_player(a); // the damaged player
             let last = self.lpu.turn_began[q];
             if last == 0 || self.lpu.attacked_player_turn[q] != last {
+                continue;
+            }
+            // More than two players: they attacked *you* (O-Kagachi's controller) that turn.
+            let you = self.obj(a).controller;
+            if self.n_players() > 2 && !self.lpu.attacked_whom.contains(&(q, you, last)) {
                 continue;
             }
             let before = self.triggered.len();

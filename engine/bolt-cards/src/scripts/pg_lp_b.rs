@@ -248,8 +248,11 @@ pub fn script(name: &str) -> Option<Script> {
                 "Sacrifice five Treasures: Put five +1/+1 counters on Jolene.",
             ],
             |d, t| {
-                // 1v1: only you can attack your opponent, so "that attacking player" is you.
+                // You attacking (always an opponent); with more than two players also anyone else
+                // attacking one of your opponents, who gets the Treasure (game/mp_pd.rs).
                 on(d, When::YouAttack, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+                let theirs = Effect::CreateToken { who: Who::ActivePlayer, def: t.treasure, n: 1 };
+                on(d, When::MpPdOtherPlayerAttacksYourOpponents, vec![], vec![theirs]);
                 d.treasures_plus_one = Some(t.treasure); // Xorn's replacement
                 let n = activated(d, "", false, vec![], vec![Effect::CountersSelf { n: 5 }]);
                 d.activated[n].sacrifice_subtype = Some("Treasure");

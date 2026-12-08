@@ -76,9 +76,11 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Hydra Omnivore" => s(
             &["Whenever this creature deals combat damage to an opponent, it deals that much damage to each other opponent."],
-            |_, _| {
-                // 1v1: there's never "each other opponent", so the trigger never does anything (as
-                // Kediss, Emberclaw Familiar).
+            |d, _| {
+                // Fired only with more than two players (two players: there's never "each other
+                // opponent"), about the damaged opponent (game/mp_pd.rs).
+                let rest = Effect::LaneMpPd(bolt_core::MpPdEffect::ThatMuchToEachOtherOpponent);
+                on(d, When::MpPdDealsCombatDamageToOpponent, vec![], vec![rest]);
             },
         ),
         "Kodama of the West Tree" => s(

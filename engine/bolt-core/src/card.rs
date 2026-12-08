@@ -1391,6 +1391,9 @@ pub struct CardDef {
     pub lp_hz: LpHzExt,
     /// Lane GU's pieces (Gears of Urza), grouped so adding one touches only [`LpGuExt`].
     pub lp_gu: LpGuExt,
+    /// Lane PD's pieces (multiplayer fixes, The Goat), grouped so adding one touches only
+    /// [`LpPdExt`].
+    pub lp_pd: LpPdExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2288,6 +2291,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pd: LpPdExt::default(),
         }
     }
 
@@ -2638,6 +2642,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pd: LpPdExt::default(),
         }
     }
 
@@ -2988,6 +2993,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pd: LpPdExt::default(),
         }
     }
 }
@@ -3552,4 +3558,13 @@ pub enum LpGuCost {
     /// "Return an artifact you control to its owner's hand" (Master Transmuter): the source may be
     /// it.
     ReturnArtifact,
+}
+
+/// A card's lane PD pieces (see [`CardDef::lp_pd`]), read in game/mp_pd.rs and game/lp_pd.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpPdExt {
+    /// "As this creature enters, choose a player." scripted as `enter_modes` (mode 0: an opponent,
+    /// 1: you; Sewer Nemesis). More than two players: after mode 0 the controller chooses which
+    /// opponent (`Decision::ChooseOpponent`), kept in `MpPdState::chosen_opponent`.
+    pub enter_mode_opponent_chosen: bool,
 }

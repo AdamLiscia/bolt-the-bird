@@ -213,6 +213,10 @@ pub struct Filter {
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
+    /// Lane PD (multiplayer): a permanent "that player" / "defending player" controls (the
+    /// trigger's player, as `Who::OpponentThatPlayer`), in `Game::slot_ok`. Two players: no extra check
+    /// (the filter's `Controller::Opponent` is that player).
+    pub mp_that_player: bool,
 }
 
 impl Filter {
@@ -304,6 +308,7 @@ impl Filter {
         lpo_attacking_or_blocking: false,
         lpo_dealt_damage_to_you_this_turn: false,
         lpu_toughness_at_most_x: false,
+        mp_that_player: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -340,6 +345,12 @@ pub enum Who {
     /// Multiplayer, core only (never scripted): this one seat. An "each opponent" effect that asks
     /// each of them something is run once per opponent with it (game/seats.rs).
     Seat(u8),
+    /// "That player" / "defending player" of a triggered ability (lane PD, game/mp_pd.rs): the
+    /// player the trigger is about (`StackItem::about`), else the defending player of the
+    /// attacking source (or of the creature it's attached to). Two players: exactly
+    /// `Who::EachOpponent` (the one opponent). (Named so the frozen effect tags read it as an
+    /// opponent, as they read `EachOpponent`.)
+    OpponentThatPlayer,
 }
 
 /// Where damage goes.
@@ -358,6 +369,9 @@ pub enum Recipient {
     You,
     /// Each creature with flying and each player (Squall Line).
     FliersAndEachPlayer,
+    /// "That player" of a triggered ability, as `Who::OpponentThatPlayer` (lane PD, game/mp_pd.rs). Two
+    /// players: exactly `Recipient::EachOpponent`.
+    OpponentThatPlayer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3911,6 +3925,9 @@ pub enum Effect {
     /// attacking each opponent other than the defending player (`StackItem::about`), exiled at end
     /// of combat.
     MyriadCopies,
+    /// Lane PD's multiplayer effects (phase 2): game/mp_pd.rs. Each runs its card's original
+    /// two-player effect unchanged when two players are in the game.
+    LaneMpPd(MpPdEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -5570,6 +5587,15 @@ pub enum When {
     /// triggers only once each turn." (Losheel, Clockwork Scholar), fired by
     /// `Game::lpgu_artifact_creature_entered`.
     LpGuArtifactCreaturesYouControlEnterOnceEachTurn,
+    /// Lane PD, more than two players only: "Whenever this creature deals combat damage to an
+    /// opponent" (Hydra Omnivore), fired by `Game::mppd_hit_players` with the damage as the item's
+    /// amount and the damaged player as `about`. Never fired in a two-player game.
+    MpPdDealsCombatDamageToOpponent,
+    /// Lane PD, more than two players only: "Whenever a player attacks one or more of your
+    /// opponents" for an attacking player other than you (Jolene, the Plunder Queen; your own
+    /// attacks are `When::YouAttack`), fired by `Game::mppd_attacks_declared`. Never fired in a
+    /// two-player game.
+    MpPdOtherPlayerAttacksYourOpponents,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6562,4 +6588,27 @@ pub enum LpGuEffect {
     /// "You may put an artifact card from your hand onto the battlefield." (Master Transmuter):
     /// `Decision::LpGuArtifactFromHand`.
     MayPutArtifactFromHand,
+}
+
+/// Lane PD's multiplayer effects ([`Effect::LaneMpPd`]), resolved in game/mp_pd.rs. With two
+/// players each runs the two-player effect its card was scripted with before (named in its doc).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPdEffect {
+    /// Cavern-Hoard Dragon: "you create a Treasure token for each artifact that player controls".
+    /// Two players: `Effect::TreasuresPerOpponentArtifact`.
+    TreasuresPerThatPlayersArtifact { def: usize },
+    /// Nature's Will: "tap all lands that player controls". Two players:
+    /// `Effect::TapOpponentsLands`.
+    TapThatPlayersLands,
+    /// Carpet of Flowers: "add X mana of any one color, where X is the number of [subtype]s target
+    /// opponent controls" (the opponent chosen as it resolves). Two players:
+    /// `Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn`.
+    AddManaOneColorPerChosenOpponentSubtype(&'static str),
+    /// Hydra Omnivore: "it deals that much damage to each other opponent" (the item's amount, to
+    /// each opponent but `about`). Only ever on the stack with more than two players. (Named
+    /// without "Damage" so the card's frozen effect tags, from before it had this, don't move.)
+    ThatMuchToEachOtherOpponent,
+    /// Sewer Nemesis: "Whenever the chosen player casts a spell, that player mills a card." (an
+    /// opponent chose with mode 0). Two players: `Effect::Mill { who: Who::EachOpponent, n: 1 }`.
+    ChosenOpponentCasterMills,
 }
