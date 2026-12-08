@@ -3890,12 +3890,8 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
         }
-        let lppc = &self.defs[def].lp_pc;
-        // Per-game gate for Grip of Chaos, Hive Mind and Karazikar's hooks (game/lp_pc.rs).
-        self.lppc.chaos_game |= lppc.grip_of_chaos
-            || lppc.hive_mind
-            || lppc.opponent_attacks_another
-            || lppc.gain_control_trigger;
+        // Per-game gate for the Chaos deck's hooks (game/lp_pc.rs).
+        self.lppc.chaos_game |= self.defs[def].lp_pc.chaos != crate::card::ChaosHook::None;
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
             id,
@@ -9452,6 +9448,9 @@ impl Game {
                 if self.draws_this_turn[p] == 2 {
                     self.fire(p, When::YouDrawSecond, None);
                     self.fire_opponents_of(p, When::OpponentDrawsSecond, None);
+                    if self.lppc.chaos_game {
+                        self.lppc_second_draw(p); // Ian Malcolm (game/lp_pc.rs)
+                    }
                 }
             }
             None => {
@@ -10588,6 +10587,7 @@ impl Game {
                 || valgavoth
                 || o.playable.is_some_and(|(q, until)| q == p && turn <= until)
                 || self.lpd_theater_playable(p, c) // lane D: Theater of Horrors
+                || (self.lppc.chaos_game && self.lppc_exile_playable(p, c)) // Ian Malcolm, Share the Spoils
         });
         // Cards an effect lets you cast from your graveyard this turn (Zul Ashur).
         let conduit_ok = self.spells_cast[p] == 0;
@@ -16854,6 +16854,9 @@ impl Game {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
+                    if self.lppc.chaos_game {
+                        self.lppc_attacked_you(); // Struggle for Project Purity (game/lp_pc.rs)
+                    }
                     if self.n_players() > 2 {
                         self.mppc_you_attacked(before); // Echoing Assault (game/mp_pc.rs)
                         if self.lppc.chaos_game {
@@ -18110,6 +18113,12 @@ impl Game {
         if self.spells_cast[p] == 1 {
             self.fire_opponents_of(p, When::OpponentCastsFirstSpell, None); // Mind's Dilation
         }
+        if self.lppc.chaos_game {
+            // Possibility Storm, Rashmi (game/lp_pc.rs): with the spell's mana value.
+            let cost = self.cast_mana_cost(&item);
+            let mv = (cost.mana_value() + cost.x as u32 * item.x as u32) as i32;
+            self.lppc_spell_cast(p, card, mv);
+        }
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
         let flier =
@@ -18688,6 +18697,9 @@ impl Game {
         self.free_casts_max = 0;
         self.madness_casts.clear();
         self.lpns.miracle_casts.clear(); // game/lp_ns.rs
+        if self.lppc.rashmi_card.is_some() {
+            self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
+        }
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
         for c in std::mem::take(&mut self.free_casts_rest_to_graveyard) {
             if self.obj(c).zone == Zone::Exile {
@@ -21597,6 +21609,10 @@ impl Game {
         ) = (&d, a)
         {
             return self.player_chosen(p, *purpose, q); // game/seats.rs
+        }
+        if let (Some(_), Decision::ExiledToBattlefield { .. }) = (&self.lppc.averna, &d) {
+            let land = if let Action::Pick(c) = a { Some(c) } else { None };
+            return self.lppc_averna_done(land); // Averna (game/lp_pc.rs)
         }
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (self.lppc.risky_pick, &d, a) {
             return self.lppc_risky_picked(p, c); // Risky Move (game/lp_pc.rs)
@@ -32220,6 +32236,9 @@ impl Game {
                     }
                     exiled.push(c);
                 }
+                if self.lppc.chaos_game && self.lppc_averna_cascade(p, &exiled, hit) {
+                    return; // Averna: a land first (game/lp_pc.rs)
+                }
                 for &c in &exiled {
                     self.move_to(c, Zone::Library);
                 }
@@ -36655,8 +36674,15 @@ impl Game {
         self.double_for_thrones();
         self.double_for_trigger_doublers(scan_from, scan_to);
         // CR 603.3b: APNAP order, the active player's first, then each other player's in turn order.
-        let (active, n) = (self.active, self.n_players());
-        self.triggered.sort_by_key(|t| (t.controller + n - active) % n);
+        let active = self.active;
+        let (n, back) = (self.n_players(), self.lppc.reversed); // Aeon Engine reverses it
+        self.triggered.sort_by_key(|t| {
+            if back {
+                (active + n - t.controller) % n
+            } else {
+                (t.controller + n - active) % n
+            }
+        });
         while !self.triggered.is_empty() {
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);

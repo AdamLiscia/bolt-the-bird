@@ -34,8 +34,8 @@ pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
+pub use card::{ChaosHook, LpPcExt, MpPcExt, MpPcRole};
 pub use card::{LpGuCost, LpGuExt};
-pub use card::{LpPcExt, MpPcExt, MpPcRole};
 pub use card::{LpVActivated, LpVExt};
 pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpAEffect;

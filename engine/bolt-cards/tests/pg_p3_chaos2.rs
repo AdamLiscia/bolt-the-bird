@@ -550,3 +550,235 @@ fn karazikar_taps_and_goads_and_taxes_attacks_on_other_opponents() {
     act(&mut g, Action::FinishAttacks);
     assert!(g.triggered.is_empty() && g.items.is_empty());
 }
+
+// ---- cast free / reveal until; play from exile; turn order ----
+
+/// Puts `names` on top of `p`'s library, the last one on top.
+fn stack_library(g: &mut Game, p: usize, names: &[&str]) -> Vec<ObjId> {
+    names
+        .iter()
+        .map(|n| g.add_card(p, cid(n), Zone::Library))
+        .collect()
+}
+
+/// Casts whatever free cast is offered first (targets: the first legal), then settles.
+fn take_free_cast(g: &mut Game, card: ObjId) {
+    advance(g, |g| matches!(g.pending, Pending::FreeCast(_)));
+    act(g, Action::Cast(card));
+    settle(g, &mut first);
+}
+
+#[test]
+fn possibility_storm_swaps_a_hand_spell_for_one_sharing_a_type() {
+    let mut g = table();
+    put(&mut g, 0, "Possibility Storm");
+    let top = stack_library(&mut g, 0, &["Savannah Lions", "Plains"]);
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(bears));
+    take_free_cast(&mut g, top[0]);
+    assert_eq!(
+        g.obj(top[0]).zone,
+        Zone::Battlefield,
+        "the creature it hit, cast free"
+    );
+    assert_eq!(
+        g.obj(bears).zone,
+        Zone::Library,
+        "the spell itself goes to the bottom"
+    );
+    let bottom = &g.players[0].library[..2];
+    assert!(bottom.contains(&bears) && bottom.contains(&top[1]));
+}
+
+#[test]
+fn chaos_wand_casts_an_opponents_instant_free() {
+    let mut g = table();
+    let wand = put(&mut g, 0, "Chaos Wand");
+    let top = stack_library(&mut g, 1, &["Lightning Bolt", "Plains", "Plains"]);
+    act(&mut g, Action::Activate(wand, 0));
+    act(&mut g, Action::Target(Target::Player(1)));
+    advance(&mut g, |g| matches!(g.pending, Pending::FreeCast(_)));
+    assert_eq!(g.pending, Pending::FreeCast(0), "you cast it");
+    act(&mut g, Action::Cast(top[0]));
+    settle(&mut g, &mut at_them);
+    assert_eq!(g.players[1].life, 37);
+    assert_eq!(g.obj(top[0]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(top[0]).owner, 1);
+    let bottom = &g.players[1].library[..2];
+    assert!(bottom.contains(&top[1]) && bottom.contains(&top[2]));
+}
+
+fn at_them(g: &Game) -> Action {
+    let t = Action::Target(Target::Player(1));
+    if g.legal_actions().contains(&t) {
+        t
+    } else {
+        first(g)
+    }
+}
+
+#[test]
+fn rashmi_casts_a_cheaper_top_card_free_or_puts_it_in_hand() {
+    let mut g = table();
+    put(&mut g, 0, "Rashmi, Eternities Crafter");
+    let lions = stack_library(&mut g, 0, &["Savannah Lions"])[0];
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(bears));
+    take_free_cast(&mut g, lions);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    // Not cheaper: into the hand. And only the first spell each turn.
+    let mut g = table();
+    put(&mut g, 0, "Rashmi, Eternities Crafter");
+    let angel = stack_library(&mut g, 0, &["Serra Angel"])[0];
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(angel).zone, Zone::Hand);
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    act(&mut g, Action::Cast(lions));
+    assert!(g.triggered.is_empty(), "second spell");
+    // Declined: into the hand.
+    let mut g = table();
+    put(&mut g, 0, "Rashmi, Eternities Crafter");
+    let lions = stack_library(&mut g, 0, &["Savannah Lions"])[0];
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(bears));
+    advance(&mut g, |g| matches!(g.pending, Pending::FreeCast(_)));
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.obj(lions).zone, Zone::Hand);
+}
+
+#[test]
+fn ian_malcolm_exiles_on_second_draws_and_others_may_cast_them() {
+    let mut g = table();
+    put(&mut g, 1, "Ian Malcolm, Chaotician");
+    let lib = stack_library(&mut g, 0, &["Grizzly Bears", "Plains", "Plains"]);
+    let whisper = hand(&mut g, 0, "Night's Whisper");
+    act(&mut g, Action::Cast(whisper));
+    settle(&mut g, &mut first);
+    let bears = lib[0];
+    assert_eq!(
+        g.obj(bears).zone,
+        Zone::Exile,
+        "seat 0's second draw: they exile their top card"
+    );
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(bears)),
+        "its owner can't"
+    );
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.step == Step::Main1 && g.active == 1);
+    assert!(
+        g.legal_actions().contains(&Action::Cast(bears)),
+        "another player, on their turn"
+    );
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g, &mut first);
+    assert_eq!(
+        (g.obj(bears).zone, g.obj(bears).controller),
+        (Zone::Battlefield, 1)
+    );
+}
+
+#[test]
+fn share_the_spoils_exiles_tops_and_each_player_plays_from_them() {
+    let mut g = table();
+    let theirs = stack_library(&mut g, 1, &["Grizzly Bears"])[0];
+    let mine = stack_library(&mut g, 0, &["Savannah Lions", "Forest"]);
+    let spoils = hand(&mut g, 0, "Share the Spoils");
+    act(&mut g, Action::Cast(spoils));
+    settle(&mut g, &mut first);
+    assert_eq!(
+        (g.obj(theirs).zone, g.obj(mine[1]).zone),
+        (Zone::Exile, Zone::Exile)
+    );
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(theirs)), "an opponent's card");
+    assert!(legal.contains(&Action::PlayLand(mine[1])), "a land too");
+    act(&mut g, Action::Cast(theirs));
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+    assert_eq!(g.obj(mine[0]).zone, Zone::Exile, "when they do: their top card");
+    assert!(g.legal_actions().contains(&Action::Cast(mine[0])));
+}
+
+#[test]
+fn averna_puts_a_cascaded_land_onto_the_battlefield_tapped() {
+    let mut g = table();
+    put(&mut g, 0, "Averna, the Chaos Bloom");
+    let lib = stack_library(&mut g, 0, &["Savannah Lions", "Forest", "Island"]);
+    let marine = hand(&mut g, 0, "Noise Marine");
+    act(&mut g, Action::Cast(marine));
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::ExiledToBattlefield { .. }))
+    });
+    assert_eq!(
+        g.legal_actions(),
+        vec![Action::Pick(lib[2]), Action::Pick(lib[1]), Action::No]
+    );
+    act(&mut g, Action::Pick(lib[1]));
+    assert_eq!(g.obj(lib[1]).zone, Zone::Battlefield);
+    assert!(g.obj(lib[1]).tapped);
+    take_free_cast(&mut g, lib[0]);
+    assert_eq!(g.obj(lib[0]).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lib[2]).zone, Zone::Library);
+}
+
+#[test]
+fn aeon_engine_reverses_turn_order() {
+    let mut g = table_n(4, false);
+    let engine = put(&mut g, 0, "Aeon Engine");
+    assert_eq!(g.opponents(0).into_iter().collect::<Vec<_>>(), vec![1, 2, 3]);
+    act(&mut g, Action::Activate(engine, 0));
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(engine).zone, Zone::Exile);
+    assert_eq!(g.opponents(0).into_iter().collect::<Vec<_>>(), vec![3, 2, 1]);
+    assert_eq!(g.next_seat(0), 3, "the next turn is seat 3's");
+    // Two players: nothing changes.
+    let mut g = table();
+    let engine = put(&mut g, 0, "Aeon Engine");
+    act(&mut g, Action::Activate(engine, 0));
+    settle(&mut g, &mut first);
+    assert_eq!(g.next_seat(0), 1);
+}
+
+/// Seat 0 casts Struggle for Project Purity choosing mode `m`.
+fn struggle(m: u8) -> Game {
+    let mut g = table();
+    let c = hand(&mut g, 0, "Struggle for Project Purity");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g, &mut |g: &Game| {
+        if g.legal_actions().contains(&Action::Mode(m)) {
+            Action::Mode(m)
+        } else {
+            first(g)
+        }
+    });
+    g
+}
+
+#[test]
+fn struggle_for_project_purity_brotherhood_and_enclave() {
+    // Brotherhood: in your upkeep the opponent draws one, then you draw one.
+    let mut g = struggle(0);
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.step == Step::Upkeep && g.items.len() == 1);
+    let n = [g.players[0].hand.len(), g.players[1].hand.len()];
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(
+        [g.players[0].hand.len(), g.players[1].hand.len()],
+        [n[0] + 1, n[1] + 1]
+    );
+    // Enclave: attacked by two creatures, the attacker gets four rad counters.
+    let mut g = struggle(1);
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Savannah Lions");
+    to_declare(&mut g, 4, 1);
+    act(&mut g, Action::Attack(a));
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g, &mut first);
+    assert_eq!(g.t8.rad[1].0, 4);
+    assert_eq!(g.t8.rad[0].0, 0);
+}

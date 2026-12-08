@@ -956,6 +956,9 @@ impl Game {
     pub(super) fn played_from_exile(&mut self, p: PlayerId, card: ObjId) {
         if self.obj(card).zone == Zone::Exile {
             self.fire(p, When::YouPlayCardFromExile, None);
+            if self.lppc.chaos_game {
+                self.lppc_played_from_exile(p, card); // Share the Spoils (game/lp_pc.rs)
+            }
         }
     }
 

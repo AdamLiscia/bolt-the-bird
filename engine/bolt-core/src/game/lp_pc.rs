@@ -20,6 +20,7 @@
 //! - Traxos's "whenever you cast a historic spell" (`When::LpPcYouCastHistoric`, CR 700.6).
 
 use super::*;
+use crate::card::ChaosHook;
 use crate::effect::LpPcEffect;
 
 /// Lane PC's state on [`Game`].
@@ -56,6 +57,15 @@ pub struct LpPcState {
     /// Each "when you gain control of this" permanent's last seen controller (id, zcc,
     /// controller), for `Game::lppc_control_sweep`.
     pub controllers: Vec<(ObjId, u32, PlayerId)>,
+    /// Aeon Engine: the game's turn order is reversed (CR 101.4; `Game::turn_dist`).
+    pub reversed: bool,
+    /// Rashmi's revealed card in an open free-cast window: into the hand if not cast.
+    pub rashmi_card: Option<ObjId>,
+    /// Averna, mid-cascade: (caster, the cards exiled that weren't the hit, the hit), waiting on
+    /// `Decision::ExiledToBattlefield`.
+    pub averna: Option<(PlayerId, Vec<ObjId>, Option<ObjId>)>,
+    /// Cards exiled with Ian Malcolm or Share the Spoils (CR 607): (source, its zcc, card, its zcc).
+    pub linked: Vec<(ObjId, u32, ObjId, u32)>,
 }
 
 impl Game {
@@ -92,7 +102,7 @@ impl Game {
         !f.lppc_enchantment_source || self.types_of(id).enchantment
     }
 
-    pub(super) fn lppc_effect(&mut self, item: &StackItem, _legal: &[bool], e: LpPcEffect) {
+    pub(super) fn lppc_effect(&mut self, item: &StackItem, legal: &[bool], e: LpPcEffect) {
         let p = item.controller;
         let src = item.source;
         match e {
@@ -105,10 +115,9 @@ impl Game {
                 }
             }
             LpPcEffect::AnyOpponentMaySacrifice(from) => {
-                let n = self.n_players();
                 let active = self.active;
                 let mut opps: Vec<PlayerId> = self.opponents(p).collect();
-                opps.sort_by_key(|&q| (q + n - active) % n);
+                opps.sort_by_key(|&q| self.turn_dist(active, q));
                 let next = opps
                     .iter()
                     .enumerate()
@@ -211,7 +220,7 @@ impl Game {
                 }
             }
             LpPcEffect::TargetPlayerDiscardsHandDrawsThatMany(slot) => {
-                for q in self.players_for(item, _legal, Who::TargetPlayer(slot)) {
+                for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     let hand = self.players[q].hand.clone();
                     let n = hand.len();
                     for c in hand {
@@ -223,7 +232,7 @@ impl Game {
                 }
             }
             LpPcEffect::TapAllCreaturesTargetPlayerControls(slot) => {
-                for q in self.players_for(item, _legal, Who::TargetPlayer(slot)) {
+                for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     let theirs: Vec<ObjId> = self.creatures(q).collect();
                     for c in theirs {
                         self.become_tapped(c);
@@ -235,12 +244,12 @@ impl Game {
                 self.lppc_set_night(!night);
             }
             LpPcEffect::AirbendSlot(slot) => {
-                if let Some(c) = Game::slot_object(item, _legal, slot) {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
                     self.lppc_airbend(c);
                 }
             }
             LpPcEffect::AirbendAllCreaturesExceptSlot(slot) => {
-                let spared = Game::slot_object(item, _legal, slot);
+                let spared = Game::slot_object(item, legal, slot);
                 let all: Vec<ObjId> = self
                     .battlefield
                     .iter()
@@ -255,7 +264,7 @@ impl Game {
                 self.lppc.hand_only.push(p);
             }
             LpPcEffect::FateCounterSlot(slot) => {
-                if let Some(x) = Game::slot_object(item, _legal, slot) {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
                     if self.obj(x).zone == Zone::Battlefield {
                         let zcc = self.obj(x).zcc;
                         self.lppc.fate.push((x, zcc));
@@ -358,6 +367,102 @@ impl Game {
                 self.lose_life(p, 1);
                 self.lose_life(a, 1);
             }
+            LpPcEffect::ReverseTurnOrder => self.lppc.reversed = !self.lppc.reversed,
+            LpPcEffect::PossibilityStormExile => {
+                let (Some(spell), Some(q)) = (item.extra, item.about) else {
+                    return;
+                };
+                let mut exiled = Vec::new();
+                if let Some(pos) = self
+                    .items
+                    .iter()
+                    .rposition(|i| i.source == spell && i.kind == StackKind::Spell)
+                {
+                    self.items.remove(pos);
+                    self.move_to(spell, Zone::Exile);
+                    exiled.push(spell);
+                }
+                let t = self.def_of(spell).types;
+                let shares = |u: Types| {
+                    (t.land && u.land)
+                        || (t.creature && u.creature)
+                        || (t.artifact && u.artifact)
+                        || (t.enchantment && u.enchantment)
+                        || (t.instant && u.instant)
+                        || (t.sorcery && u.sorcery)
+                        || (t.planeswalker && u.planeswalker)
+                        || (t.battle && u.battle)
+                };
+                let hit = self.lppc_exile_until(q, &mut exiled, |g, c| shares(g.def_of(c).types));
+                self.lppc_bottom_rest_offer(q, q, exiled, hit);
+            }
+            LpPcEffect::ChaosWandExile => {
+                let Some(q) = self
+                    .players_for(item, legal, Who::TargetPlayer(0))
+                    .into_iter()
+                    .next()
+                else {
+                    return;
+                };
+                let mut exiled = Vec::new();
+                let hit = self.lppc_exile_until(q, &mut exiled, |g, c| {
+                    let u = g.def_of(c).types;
+                    u.instant || u.sorcery
+                });
+                self.lppc_bottom_rest_offer(q, p, exiled, hit);
+            }
+            LpPcEffect::RashmiReveal => {
+                let Some(&c) = self.players[p].library.last() else {
+                    return;
+                };
+                // Revealed (CR 701.20a): the top card is public from here.
+                let d = self.def_of(c);
+                let spell =
+                    !d.types.land && (d.spell.is_some() || d.types.is_permanent() || !d.modes.is_empty());
+                if spell && (d.cost.mana_value() as i32) < item.amount {
+                    self.obj_mut(c).cast_free = true;
+                    self.free_casts.push(c);
+                    self.free_caster = p;
+                    self.free_casts_one = true;
+                    self.free_casts_from_library = true;
+                    self.lppc.rashmi_card = Some(c);
+                } else {
+                    self.move_to(c, Zone::Hand);
+                }
+            }
+            LpPcEffect::IanExileTop => {
+                if let Some(q) = item.about {
+                    self.lppc_exile_top_linked(src, q, true);
+                }
+            }
+            LpPcEffect::SpoilsExileEachTop => {
+                let a = self.active;
+                for q in std::iter::once(a).chain(self.opponents(a)).collect::<Vec<_>>() {
+                    self.lppc_exile_top_linked(src, q, false);
+                }
+            }
+            LpPcEffect::SpoilsExileTop => {
+                if let Some(q) = item.about {
+                    self.lppc_exile_top_linked(src, q, false);
+                }
+            }
+            LpPcEffect::OpponentsDrawYouDrawThatMany => {
+                let opps: Vec<PlayerId> = self.opponents(p).collect();
+                let before: u32 = opps.iter().map(|&q| self.draws_this_turn[q]).sum();
+                self.draws_with_dredge(opps.iter().map(|&q| (q, 1)).collect(), false);
+                let drawn: u32 = opps.iter().map(|&q| self.draws_this_turn[q]).sum::<u32>() - before;
+                if drawn > 0 {
+                    self.draws_with_dredge(vec![(p, drawn)], false);
+                }
+            }
+            LpPcEffect::AttackerGetsTwiceRad { rad } => {
+                let a = self.active;
+                if a != p && item.amount > 0 {
+                    let r = &mut self.t8.rad[a];
+                    r.0 += 2 * item.amount;
+                    r.1 = Some((src, rad as usize));
+                }
+            }
             LpPcEffect::RemoveKindCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).kind_counters > 0 {
                     self.obj_mut(src).kind_counters -= 1;
@@ -431,7 +536,7 @@ impl Game {
             .battlefield
             .iter()
             .copied()
-            .filter(|&x| self.def_of(x).lp_pc.grip_of_chaos && !self.lost_abilities(x))
+            .filter(|&x| self.def_of(x).lp_pc.chaos == ChaosHook::GripOfChaos && !self.lost_abilities(x))
             .collect();
         for g in grips {
             let controller = self.obj(g).controller;
@@ -512,7 +617,7 @@ impl Game {
             .battlefield
             .iter()
             .copied()
-            .filter(|&x| self.def_of(x).lp_pc.hive_mind && !self.lost_abilities(x))
+            .filter(|&x| self.def_of(x).lp_pc.chaos == ChaosHook::HiveMind && !self.lost_abilities(x))
             .collect();
         for h in hives {
             let controller = self.obj(h).controller;
@@ -577,7 +682,9 @@ impl Game {
             .battlefield
             .iter()
             .copied()
-            .filter(|&x| self.def_of(x).lp_pc.opponent_attacks_another && !self.lost_abilities(x))
+            .filter(|&x| {
+                self.def_of(x).lp_pc.chaos == ChaosHook::OpponentAttacksAnother && !self.lost_abilities(x)
+            })
             .collect();
         for k in karas {
             let you = self.obj(k).controller;
@@ -604,7 +711,7 @@ impl Game {
     /// changes made by setters that don't, as triggers are put on the stack; both keep
     /// `LpPcState::controllers` current, so a change fires once either way.
     pub(super) fn lppc_control_changed(&mut self, id: ObjId, from: PlayerId, to: PlayerId) {
-        if !self.lppc.chaos_game || !self.def_of(id).lp_pc.gain_control_trigger {
+        if !self.lppc.chaos_game || self.def_of(id).lp_pc.chaos != ChaosHook::GainControl {
             return;
         }
         let zcc = self.obj(id).zcc;
@@ -625,7 +732,7 @@ impl Game {
             .battlefield
             .iter()
             .copied()
-            .filter(|&x| self.def_of(x).lp_pc.gain_control_trigger)
+            .filter(|&x| self.def_of(x).lp_pc.chaos == ChaosHook::GainControl)
             .map(|x| (x, self.obj(x).zcc, self.obj(x).controller))
             .collect();
         let seen = std::mem::take(&mut self.lppc.controllers);
@@ -635,6 +742,299 @@ impl Game {
                 // First seen (it entered): no change of control.
                 _ => self.lppc.controllers.push((id, zcc, now)),
             }
+        }
+    }
+
+    /// Exiles `q`'s cards from the top, into `exiled`, until one that `stop` accepts (returned, not
+    /// in `exiled`) or the library runs out.
+    fn lppc_exile_until(
+        &mut self,
+        q: PlayerId,
+        exiled: &mut Vec<ObjId>,
+        stop: impl Fn(&Game, ObjId) -> bool,
+    ) -> Option<ObjId> {
+        while let Some(&c) = self.players[q].library.last() {
+            self.move_to(c, Zone::Exile);
+            if stop(self, c) {
+                return Some(c);
+            }
+            exiled.push(c);
+        }
+        None
+    }
+
+    /// Possibility Storm, Chaos Wand: the `rest` go to the bottom of their owner's library in a
+    /// random order; `caster` may cast `hit` free (CR 608.2g), and if they don't it goes to the
+    /// bottom too (as cascade's).
+    fn lppc_bottom_rest_offer(
+        &mut self,
+        q: PlayerId,
+        caster: PlayerId,
+        rest: Vec<ObjId>,
+        hit: Option<ObjId>,
+    ) {
+        let mut mine = Vec::new();
+        for c in rest {
+            let owner = self.obj(c).owner;
+            self.move_to(c, Zone::Library);
+            if owner == q {
+                mine.push(c);
+            } else {
+                self.put_among_rest(owner, vec![c], false);
+            }
+        }
+        self.put_among_rest(q, mine, false);
+        if let Some(c) = hit {
+            self.obj_mut(c).cast_free = true;
+            self.free_casts.push(c);
+            self.free_caster = caster;
+            self.free_casts_one = true;
+            self.free_casts_to_bottom = true;
+        }
+    }
+
+    /// Ian Malcolm, Share the Spoils: `q` exiles their top card, linked to `src` (CR 607). Ian's
+    /// are cast only (spells), with mana of any type.
+    fn lppc_exile_top_linked(&mut self, src: ObjId, q: PlayerId, cast_only: bool) {
+        let Some(&c) = self.players[q].library.last() else {
+            return;
+        };
+        self.move_to(c, Zone::Exile);
+        if self.obj(c).zone != Zone::Exile {
+            return;
+        }
+        let o = self.obj_mut(c);
+        o.any_color_mana = true;
+        o.playable_cast_only = cast_only;
+        let (sz, cz) = (self.obj(src).zcc, self.obj(c).zcc);
+        let mut linked = std::mem::take(&mut self.lppc.linked);
+        linked.retain(|e| self.obj(e.2).zcc == e.3 && self.obj(e.2).zone == Zone::Exile);
+        self.lppc.linked = linked;
+        self.lppc.linked.push((src, sz, c, cz));
+    }
+
+    /// The source `c` is exiled with, still the same object on the battlefield with its abilities.
+    fn lppc_linked_source(&self, c: ObjId) -> Option<ObjId> {
+        let o = self.obj(c);
+        if o.zone != Zone::Exile {
+            return None;
+        }
+        self.lppc
+            .linked
+            .iter()
+            .find(|e| e.2 == c && e.3 == o.zcc)
+            .map(|e| e.0)
+            .filter(|&s| {
+                let so = self.obj(s);
+                so.zone == Zone::Battlefield
+                    && self
+                        .lppc
+                        .linked
+                        .iter()
+                        .any(|e| e.0 == s && e.1 == so.zcc && e.2 == c)
+                    && !self.lost_abilities(s)
+            })
+    }
+
+    /// Whether `p` may play `c` from exile now: Ian Malcolm's ("During each player's turn, that
+    /// player may cast a spell from among the cards they don't own exiled with Ian Malcolm") or
+    /// Share the Spoils' ("... may play a land or cast a spell from among cards exiled with this
+    /// enchantment").
+    pub(super) fn lppc_exile_playable(&self, p: PlayerId, c: ObjId) -> bool {
+        if p != self.active {
+            return false;
+        }
+        match self.lppc_linked_source(c).map(|s| self.def_of(s).lp_pc.chaos) {
+            Some(ChaosHook::IanMalcolm) => self.obj(c).owner != p,
+            Some(ChaosHook::ShareTheSpoils) => true,
+            _ => false,
+        }
+    }
+
+    /// `p` plays `card` from exile: Share the Spoils' "When they do, exile the top card of their
+    /// library" (its trigger 2, about `p`).
+    pub(super) fn lppc_played_from_exile(&mut self, p: PlayerId, card: ObjId) {
+        let Some(s) = self.lppc_linked_source(card) else {
+            return;
+        };
+        if self.def_of(s).lp_pc.chaos == ChaosHook::ShareTheSpoils {
+            let controller = self.obj(s).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(2),
+                about: Some(p),
+                ..Game::casting(s, controller)
+            });
+        }
+    }
+
+    /// Players left the game: "whenever an opponent loses the game" (Share the Spoils, trigger 1),
+    /// once for each of its controller's opponents who left.
+    pub(super) fn lppc_players_left(&mut self, who: &[PlayerId]) {
+        let spoils: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pc.chaos == ChaosHook::ShareTheSpoils && !self.lost_abilities(x))
+            .collect();
+        for s in spoils {
+            let k = self.obj(s).controller;
+            for &q in who {
+                if q != k && !who.contains(&k) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(1),
+                        ..Game::casting(s, k)
+                    });
+                }
+            }
+        }
+    }
+
+    /// `p` drew their second card this turn: each Ian Malcolm triggers (trigger 0, about `p`).
+    pub(super) fn lppc_second_draw(&mut self, p: PlayerId) {
+        let ians: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pc.chaos == ChaosHook::IanMalcolm && !self.lost_abilities(x))
+            .collect();
+        for s in ians {
+            let k = self.obj(s).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(0),
+                about: Some(p),
+                ..Game::casting(s, k)
+            });
+        }
+    }
+
+    /// `p` cast `card` (mana value `mv`): Possibility Storm (from hand, any player; trigger 0,
+    /// about `p`) and Rashmi (your first spell each turn; trigger 0).
+    pub(super) fn lppc_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: i32) {
+        let first = self.spells_cast[p] == 1;
+        let from_hand = self.obj(card).from_hand;
+        let hooks: Vec<(ObjId, ChaosHook)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .map(|x| (x, self.def_of(x).lp_pc.chaos))
+            .filter(|&(x, h)| {
+                matches!(h, ChaosHook::PossibilityStorm | ChaosHook::FirstSpellEachTurn)
+                    && !self.lost_abilities(x)
+            })
+            .collect();
+        for (s, h) in hooks {
+            let k = self.obj(s).controller;
+            let fires = match h {
+                ChaosHook::PossibilityStorm => from_hand,
+                _ => first && k == p,
+            };
+            if fires {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(0),
+                    extra: Some(card),
+                    about: Some(p),
+                    amount: mv,
+                    ..Game::casting(s, k)
+                });
+            }
+        }
+    }
+
+    /// A free-cast window closes: Rashmi's card, if not cast, goes into its owner's hand.
+    pub(super) fn lppc_free_casts_closing(&mut self) {
+        if let Some(c) = self.lppc.rashmi_card.take() {
+            self.free_casts.retain(|&x| x != c);
+            self.obj_mut(c).cast_free = false;
+            if self.obj(c).zone == Zone::Library {
+                self.move_to(c, Zone::Hand);
+            }
+        }
+    }
+
+    /// Attacks declared: Struggle for Project Purity (Enclave) triggers for each player whose
+    /// creatures attack its controller (trigger 1; `amount` the creatures attacking them, not
+    /// their planeswalkers).
+    pub(super) fn lppc_attacked_you(&mut self) {
+        let a = self.active;
+        let Some(c) = self.combat.as_ref() else {
+            return;
+        };
+        let multi = self.multi_combat_now();
+        let at_you = |k: PlayerId| -> i32 {
+            c.attackers
+                .iter()
+                .filter(|&&x| !c.at_planeswalker.iter().any(|e| e.0 == x))
+                .filter(|&&x| {
+                    if multi {
+                        c.attacked.iter().any(|e| e.0 == x && e.1 == k)
+                    } else {
+                        self.defender() == k
+                    }
+                })
+                .count() as i32
+        };
+        let mut pushes = Vec::new();
+        for &s in &self.battlefield {
+            let o = self.obj(s);
+            if self.def_of(s).lp_pc.chaos == ChaosHook::AttackedYou
+                && o.chosen_mode == Some(1)
+                && o.controller != a
+                && !self.lost_abilities(s)
+            {
+                let n = at_you(o.controller);
+                if n > 0 {
+                    pushes.push((s, o.controller, n));
+                }
+            }
+        }
+        for (s, k, n) in pushes {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(1),
+                amount: n,
+                ..Game::casting(s, k)
+            });
+        }
+    }
+
+    /// Averna: cascade exiled `rest` and found `hit` for `p`. With lands among `rest` (and the
+    /// hit), `p` may first put one onto the battlefield tapped; returns true if asked (the cascade
+    /// finishes in `lppc_averna_done`).
+    pub(super) fn lppc_averna_cascade(&mut self, p: PlayerId, rest: &[ObjId], hit: Option<ObjId>) -> bool {
+        let has = self
+            .permanents(p)
+            .any(|x| self.def_of(x).lp_pc.chaos == ChaosHook::Averna && !self.lost_abilities(x));
+        let lands: Vec<ObjId> = rest.iter().copied().filter(|&c| self.types_of(c).land).collect();
+        if !has || lands.is_empty() {
+            return false;
+        }
+        self.lppc.averna = Some((p, rest.to_vec(), hit));
+        self.ask(p, Decision::ExiledToBattlefield { cards: lands });
+        true
+    }
+
+    /// Averna's choice: `land` onto the battlefield tapped (or none); then the cascade goes on: the
+    /// rest to the bottom in a random order, and the hit offered free.
+    pub(super) fn lppc_averna_done(&mut self, land: Option<ObjId>) {
+        let Some((p, mut rest, hit)) = self.lppc.averna.take() else {
+            return;
+        };
+        if let Some(c) = land {
+            rest.retain(|&x| x != c);
+            self.move_to(c, Zone::Battlefield);
+            self.obj_mut(c).tapped = true;
+        }
+        for &c in &rest {
+            self.move_to(c, Zone::Library);
+        }
+        self.put_among_rest(p, rest, false);
+        if let Some(c) = hit {
+            self.obj_mut(c).cast_free = true;
+            self.free_casts.push(c);
+            self.free_caster = p;
+            self.free_casts_to_bottom = true;
+        }
+        if self.decision.is_none() && !self.is_over() {
+            self.continue_resolving();
         }
     }
 

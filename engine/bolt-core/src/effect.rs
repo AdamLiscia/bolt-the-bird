@@ -6669,4 +6669,29 @@ pub enum LpPcEffect {
     YouAndAttackingOpponentDraw,
     /// Karazikar: you and the attacking (active) player each draw a card and lose 1 life.
     YouAndAttackerDrawLoseOne,
+    /// Aeon Engine: reverse the game's turn order (`LpPcState::reversed`, CR 101.4).
+    ReverseTurnOrder,
+    /// Possibility Storm: the caster (`about`) exiles the spell in `extra`, then exiles from the top
+    /// until a card that shares a card type with it, which they may cast free; then everything
+    /// exiled this way goes to the bottom in a random order.
+    PossibilityStormExile,
+    /// Chaos Wand: the target opponent (slot 0) exiles from the top until an instant or sorcery
+    /// card; you may cast it free; the rest go to the bottom of that library in a random order.
+    ChaosWandExile,
+    /// Rashmi: reveal your top card; cast it free if it's a spell with mana value less than the
+    /// triggering spell's (`amount`), else (or if not cast) put it into your hand.
+    RashmiReveal,
+    /// Ian Malcolm: the player who drew their second card (`about`) exiles their top card, linked.
+    IanExileTop,
+    /// Share the Spoils: exile the top card of each player's library, linked.
+    SpoilsExileEachTop,
+    /// Share the Spoils' "When they do": the player who played a linked card (`about`) exiles
+    /// their top card, linked.
+    SpoilsExileTop,
+    /// Struggle for Project Purity's Brotherhood: each opponent draws a card; you draw one for each
+    /// card drawn this way.
+    OpponentsDrawYouDrawThatMany,
+    /// Struggle for Project Purity's Enclave: the attacking player gets twice `amount` rad
+    /// counters; the source's trigger `rad` is their rad trigger (as Nuclear Fallout's).
+    AttackerGetsTwiceRad { rad: u8 },
 }

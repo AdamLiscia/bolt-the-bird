@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPcEffect;
+use bolt_core::{ChaosHook, LpPcEffect};
 
 fn lane(e: LpPcEffect) -> Effect {
     Effect::LaneLpPc(e)
@@ -18,7 +18,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever a spell or ability is put onto the stack, if it has a single target, reselect its target at random."],
             |d, _| {
                 // Triggered from `Game::push_item` (game/lp_pc.rs); trigger 0.
-                d.lp_pc.grip_of_chaos = true;
+                d.lp_pc.chaos = ChaosHook::GripOfChaos;
                 on(d, When::Never, vec![], vec![lane(LpPcEffect::GripReselect)]);
             },
         ),
@@ -31,7 +31,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let upkeep = When::Upkeep { your_turn_only: false };
                 on(d, upkeep, vec![], vec![lane(LpPcEffect::RiskyMoveUpkeep)]);
                 // Trigger 1, on any control change from another player (game/lp_pc.rs).
-                d.lp_pc.gain_control_trigger = true;
+                d.lp_pc.chaos = ChaosHook::GainControl;
                 on(d, When::Never, vec![], vec![lane(LpPcEffect::RiskyMoveFlip)]);
             },
         ),
@@ -66,7 +66,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever a player casts an instant or sorcery spell, each other player copies that spell. Each of those players may choose new targets for their copy."],
             |d, _| {
                 // Triggered from the cast (game/lp_pc.rs), the spell in `extra`; trigger 0.
-                d.lp_pc.hive_mind = true;
+                d.lp_pc.chaos = ChaosHook::HiveMind;
                 on(d, When::Never, vec![], vec![lane(LpPcEffect::EachOtherPlayerCopiesSpell)]);
             },
         ),
@@ -92,8 +92,89 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mp_pc.role = bolt_core::MpPcRole::EachPlayerAttacked;
                 on(d, When::YouAttack, vec![OPP_CREATURE], vec![Effect::Tap(0), Effect::Goad(0)]);
                 // Trigger 1, pushed as attacks are declared above two players (game/lp_pc.rs).
-                d.lp_pc.opponent_attacks_another = true;
+                d.lp_pc.chaos = ChaosHook::OpponentAttacksAnother;
                 on(d, When::Never, vec![], vec![lane(LpPcEffect::YouAndAttackerDrawLoseOne)]);
+            },
+        ),
+        // ---- cast free / reveal until; play from exile; turn order ----
+        "Possibility Storm" => s(
+            &["Whenever a player casts a spell from their hand, that player exiles it, then exiles cards from the top of their library until they exile a card that shares a card type with it. That player may cast that card without paying its mana cost. Then they put all cards exiled with this enchantment on the bottom of their library in a random order."],
+            |d, _| {
+                // Triggered from the cast (game/lp_pc.rs): the spell in `extra`, its caster `about`.
+                d.lp_pc.chaos = ChaosHook::PossibilityStorm;
+                on(d, When::Never, vec![], vec![lane(LpPcEffect::PossibilityStormExile)]);
+            },
+        ),
+        "Chaos Wand" => s(
+            &["{4}, {T}: Target opponent exiles cards from the top of their library until they exile an instant or sorcery card. You may cast that card without paying its mana cost. Then put the exiled cards that weren't cast this way on the bottom of that library in a random order."],
+            |d, _| {
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                activated(d, "{4}", true, vec![opp], vec![lane(LpPcEffect::ChaosWandExile)]);
+            },
+        ),
+        "Rashmi, Eternities Crafter" => s(
+            &["Whenever you cast your first spell each turn, reveal the top card of your library. You may cast it without paying its mana cost if it's a spell with lesser mana value. If you don't cast it, put it into your hand."],
+            |d, _| {
+                // Triggered from the cast (game/lp_pc.rs), the spell's mana value in `amount`.
+                d.lp_pc.chaos = ChaosHook::FirstSpellEachTurn;
+                on(d, When::Never, vec![], vec![lane(LpPcEffect::RashmiReveal)]);
+            },
+        ),
+        "Ian Malcolm, Chaotician" => s(
+            &[
+                "Whenever a player draws their second card each turn, that player exiles the top card of their library.",
+                "During each player's turn, that player may cast a spell from among the cards they don't own exiled with Ian Malcolm, and mana of any type can be spent to cast it.",
+            ],
+            |d, _| {
+                // Trigger 0 from the draw (game/lp_pc.rs), the drawing player `about`; the cast
+                // permission is `Game::lppc_exile_playable`.
+                d.lp_pc.chaos = ChaosHook::IanMalcolm;
+                on(d, When::Never, vec![], vec![lane(LpPcEffect::IanExileTop)]);
+            },
+        ),
+        "Share the Spoils" => s(
+            &[
+                "When this enchantment enters and whenever an opponent loses the game, exile the top card of each player's library.",
+                "During each player's turn, that player may play a land or cast a spell from among cards exiled with this enchantment, and they may spend mana as though it were mana of any color to cast that spell. When they do, exile the top card of their library.",
+            ],
+            |d, _| {
+                // Trigger 0 enters, 1 an opponent loses the game, 2 "When they do" (about the
+                // player); the play permission is `Game::lppc_exile_playable` (game/lp_pc.rs).
+                d.lp_pc.chaos = ChaosHook::ShareTheSpoils;
+                on(d, When::Enters, vec![], vec![lane(LpPcEffect::SpoilsExileEachTop)]);
+                on(d, When::Never, vec![], vec![lane(LpPcEffect::SpoilsExileEachTop)]);
+                on(d, When::Never, vec![], vec![lane(LpPcEffect::SpoilsExileTop)]);
+            },
+        ),
+        "Averna, the Chaos Bloom" => s(
+            &["As you cascade, you may put a land card from among the exiled cards onto the battlefield tapped."],
+            |d, _| d.lp_pc.chaos = ChaosHook::Averna, // in cascade (game/lp_pc.rs)
+        ),
+        "Aeon Engine" => s(
+            &["This artifact enters tapped.", "{T}, Exile this artifact: Reverse the game's turn order."],
+            |d, _| {
+                d.enters_tapped = true;
+                let n = activated(d, "", true, vec![], vec![lane(LpPcEffect::ReverseTurnOrder)]);
+                d.activated[n].exile_self = true;
+            },
+        ),
+        "Struggle for Project Purity" => s(
+            &[
+                "As this enchantment enters, choose Brotherhood or Enclave.",
+                "• Brotherhood — At the beginning of your upkeep, each opponent draws a card. You draw a card for each card drawn this way.",
+                "• Enclave — Whenever a player attacks you with one or more creatures, that player gets twice that many rad counters.",
+            ],
+            |d, _| {
+                d.enter_modes = true;
+                let upkeep = When::Upkeep { your_turn_only: true };
+                let draws = lane(LpPcEffect::OpponentsDrawYouDrawThatMany);
+                conditional(d, upkeep, Condition::ChosenMode(0), vec![], vec![draws]);
+                // Trigger 1 from the attack declaration (game/lp_pc.rs); trigger 2 the rad
+                // trigger (as Nuclear Fallout's).
+                d.lp_pc.chaos = ChaosHook::AttackedYou;
+                let rad = lane(LpPcEffect::AttackerGetsTwiceRad { rad: 2 });
+                conditional(d, When::Never, Condition::ChosenMode(1), vec![], vec![rad]);
+                on(d, When::Never, vec![], vec![Effect::LaneT8(bolt_core::T8Effect::RadMill)]);
             },
         ),
         _ => None,
@@ -109,4 +190,12 @@ pub const PG_P3_CHAOS2_SCRIPTED: &[&str] = &[
     "Hive Mind",
     "Curse of Verbosity",
     "Karazikar, the Eye Tyrant",
+    "Possibility Storm",
+    "Chaos Wand",
+    "Rashmi, Eternities Crafter",
+    "Ian Malcolm, Chaotician",
+    "Share the Spoils",
+    "Averna, the Chaos Bloom",
+    "Aeon Engine",
+    "Struggle for Project Purity",
 ];
