@@ -6694,4 +6694,10 @@ pub enum LpPcEffect {
     /// Struggle for Project Purity's Enclave: the attacking player gets twice `amount` rad
     /// counters; the source's trigger `rad` is their rad trigger (as Nuclear Fallout's).
     AttackerGetsTwiceRad { rad: u8 },
+    /// Warp World (game/lp_pc_l.rs): each player shuffles the permanents they own into their
+    /// library and reveals that many; artifact, creature and land cards enter together, then
+    /// enchantment cards, then the rest go to the bottom in the order their owner chooses.
+    WarpWorld,
+    /// Warp World's next step: an Aura's host, the enchantments entering, a bottom order.
+    WarpWorldNext,
 }

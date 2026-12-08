@@ -782,3 +782,50 @@ fn struggle_for_project_purity_brotherhood_and_enclave() {
     assert_eq!(g.t8.rad[1].0, 4);
     assert_eq!(g.t8.rad[0].0, 0);
 }
+
+// ---- the larger ones ----
+
+#[test]
+fn warp_world_reshuffles_every_players_permanents() {
+    let mut hit = false;
+    for seed in 0..400 {
+        let mut g = table_seeded(2, false, seed);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let armor = put(&mut g, 0, "Ethereal Armor");
+        g.objects[armor.0 as usize].attached_to = Some((bears, g.obj(bears).zcc));
+        let owned = |g: &Game, p: usize| g.battlefield.iter().filter(|&&x| g.obj(x).owner == p).count();
+        let n = [owned(&g, 0), owned(&g, 1)];
+        let lib = [g.players[0].library.len(), g.players[1].library.len()];
+        let warp = hand(&mut g, 0, "Warp World");
+        act(&mut g, Action::Cast(warp));
+        settle(&mut g, &mut first);
+        // Every card revealed here is a permanent card, and the Armor has a creature to enchant
+        // whenever one entered: each player has as many permanents as before, unless the Armor was
+        // revealed with no creature entering (then it goes to the bottom).
+        let armor_in_play = g.obj(armor).zone == Zone::Battlefield;
+        let creature_entered = g.battlefield.iter().any(|&x| g.types_of(x).creature);
+        assert_eq!(owned(&g, 1), n[1], "seed {seed}: all lands");
+        let o = owned(&g, 0);
+        assert!(o == n[0] || (o + 1 == n[0] && !armor_in_play), "seed {seed}");
+        for p in 0..2 {
+            assert_eq!(
+                g.players[p].library.len() + owned(&g, p),
+                lib[p] + n[p],
+                "nothing lost"
+            );
+        }
+        if armor_in_play {
+            assert!(creature_entered);
+            let host = g.obj(armor).attached_to.expect("attached").0;
+            assert!(
+                g.types_of(host).creature,
+                "it entered after the creatures (CR 303.4f)"
+            );
+            hit = true;
+        }
+        if hit && seed > 20 {
+            break;
+        }
+    }
+    assert!(hit, "no seed revealed the Armor with a creature");
+}

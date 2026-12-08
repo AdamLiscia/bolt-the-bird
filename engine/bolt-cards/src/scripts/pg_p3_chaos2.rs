@@ -177,6 +177,11 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![], vec![Effect::LaneT8(bolt_core::T8Effect::RadMill)]);
             },
         ),
+        // ---- the larger ones (game/lp_pc_l.rs) ----
+        "Warp World" => s(
+            &["Each player shuffles all permanents they own into their library, then reveals that many cards from the top of their library. Each player puts all artifact, creature, and land cards revealed this way onto the battlefield, then does the same for enchantment cards, then puts all cards revealed this way that weren't put onto the battlefield on the bottom of their library."],
+            |d, _| spell(d, vec![], vec![lane(LpPcEffect::WarpWorld)]),
+        ),
         _ => None,
     }
 }
@@ -198,4 +203,5 @@ pub const PG_P3_CHAOS2_SCRIPTED: &[&str] = &[
     "Averna, the Chaos Bloom",
     "Aeon Engine",
     "Struggle for Project Purity",
+    "Warp World",
 ];

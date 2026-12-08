@@ -66,6 +66,8 @@ pub struct LpPcState {
     pub averna: Option<(PlayerId, Vec<ObjId>, Option<ObjId>)>,
     /// Cards exiled with Ian Malcolm or Share the Spoils (CR 607): (source, its zcc, card, its zcc).
     pub linked: Vec<(ObjId, u32, ObjId, u32)>,
+    /// Warp World mid-resolution (game/lp_pc_l.rs).
+    pub warp: Option<super::lp_pc_l::Warp>,
 }
 
 impl Game {
@@ -367,6 +369,8 @@ impl Game {
                 self.lose_life(p, 1);
                 self.lose_life(a, 1);
             }
+            LpPcEffect::WarpWorld => self.lpl_warp_world(),
+            LpPcEffect::WarpWorldNext => self.lpl_warp_next(),
             LpPcEffect::ReverseTurnOrder => self.lppc.reversed = !self.lppc.reversed,
             LpPcEffect::PossibilityStormExile => {
                 let (Some(spell), Some(q)) = (item.extra, item.about) else {

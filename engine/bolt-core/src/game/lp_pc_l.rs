@@ -1,0 +1,151 @@
+//! Lane PC, the Chaos deck's larger cards (NL 44, Yidris): Warp World, Collision of Realms, Order
+//! of Succession, Thieves' Auction, Eon Frolicker. Each is reached only through its own
+//! `LpPcEffect` (or a hook behind the per-game `LpPcState::chaos_game` gate), so every other card
+//! plays as before.
+
+use super::*;
+use crate::effect::LpPcEffect;
+
+/// Warp World between its steps (`LpPcState::warp`).
+#[derive(Clone, Debug, Default)]
+pub struct Warp {
+    /// Aura cards revealed, with their owner, still to get the object they'll enter attached to.
+    auras: VecDeque<(PlayerId, ObjId)>,
+    /// (owner, Aura, host, host's zcc) chosen so far.
+    hosts: Vec<(PlayerId, ObjId, ObjId, u32)>,
+    /// The other enchantment cards revealed, with their owner.
+    others: Vec<(PlayerId, ObjId)>,
+    /// Whether the enchantments have entered.
+    entered: bool,
+    /// Each player's revealed cards, the ones still in the library go to the bottom.
+    rest: VecDeque<(PlayerId, Vec<ObjId>)>,
+}
+
+impl Game {
+    fn lpl_then(&mut self, e: LpPcEffect) {
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining.push_front(Effect::LaneLpPc(e));
+        }
+    }
+
+    /// Warp World: each player, in APNAP order (CR 101.4), shuffles the permanents they own into
+    /// their library (a token ceases to exist, CR 111.7, but counts), then reveals that many cards
+    /// (CR 701.20). Artifact, creature and land cards enter together (CR 603.6a); then enchantment
+    /// cards (an Aura's owner chooses what it enters attached to, CR 303.4f, from what's on the
+    /// battlefield now; one that can't stays revealed, CR 303.4g); then the rest go to the bottom.
+    pub(super) fn lpl_warp_world(&mut self) {
+        let a = self.active;
+        let players: Vec<PlayerId> = std::iter::once(a).chain(self.opponents(a)).collect();
+        let mut counts = Vec::new();
+        for &p in &players {
+            let mine: Vec<ObjId> = self
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&x| self.obj(x).owner == p)
+                .collect();
+            counts.push((p, mine.len()));
+            for x in mine {
+                if self.obj(x).zone != Zone::Battlefield {
+                    continue;
+                }
+                self.move_to(x, Zone::Library);
+                if self.obj(x).zone == Zone::Library && (self.is_token(x) || self.obj(x).card_copy) {
+                    self.move_to(x, Zone::Gone);
+                }
+            }
+        }
+        let mut warp = Warp::default();
+        let mut first = Vec::new();
+        for (p, n) in counts {
+            self.shuffle_library(p);
+            let revealed: Vec<ObjId> = self.players[p].library.iter().rev().take(n).copied().collect();
+            for &c in &revealed {
+                let d = self.def_of(c);
+                let t = d.types;
+                if d.aura || d.reanimating_aura {
+                    warp.auras.push_back((p, c));
+                } else if t.artifact || t.creature || t.land {
+                    first.push((p, c));
+                } else if t.enchantment {
+                    warp.others.push((p, c));
+                }
+            }
+            warp.rest.push_back((p, revealed));
+        }
+        let mut entered = Vec::new();
+        for (p, c) in first {
+            self.move_to_under(c, p);
+            entered.push(c);
+        }
+        self.entered_together(&entered);
+        self.lppc.warp = Some(warp);
+        self.lpl_warp_next();
+    }
+
+    /// Warp World's next step; a step that asks something comes back here once answered.
+    pub(super) fn lpl_warp_next(&mut self) {
+        loop {
+            let Some(w) = self.lppc.warp.as_mut() else {
+                return;
+            };
+            if let Some((p, aura)) = w.auras.pop_front() {
+                if self.obj(aura).zone == Zone::Library && !self.aura_hosts(aura, p).is_empty() {
+                    self.lpl_then(LpPcEffect::WarpWorldNext);
+                    let ask = Decision::AuraEntersAttachedTo {
+                        aura,
+                        auras: Vec::new(),
+                        rest: Vec::new(),
+                    };
+                    self.ask(p, ask);
+                    return;
+                }
+                continue;
+            }
+            if !w.entered {
+                w.entered = true;
+                let hosts = std::mem::take(&mut w.hosts);
+                let others = std::mem::take(&mut w.others);
+                let mut entered = Vec::new();
+                for (p, aura, to, zcc) in hosts {
+                    if self.obj(aura).zone == Zone::Library && self.put_aura_attached(aura, to, zcc, p) {
+                        entered.push(aura);
+                    }
+                }
+                for (p, c) in others {
+                    if self.obj(c).zone == Zone::Library {
+                        self.move_to_under(c, p);
+                        entered.push(c);
+                    }
+                }
+                self.entered_together(&entered);
+                continue;
+            }
+            let Some((p, cards)) = w.rest.pop_front() else {
+                self.lppc.warp = None;
+                return;
+            };
+            let cards: Vec<ObjId> = cards
+                .into_iter()
+                .filter(|&c| self.obj(c).zone == Zone::Library)
+                .collect();
+            self.bottom_in_order(p, cards);
+            if self.decision.is_some() {
+                self.lpl_then(LpPcEffect::WarpWorldNext);
+                return;
+            }
+        }
+    }
+
+    /// Warp World: `p` chose `host` for `aura` (`Decision::AuraEntersAttachedTo`); it enters with
+    /// the other enchantments.
+    pub(super) fn lpl_warp_aura_host(&mut self, p: PlayerId, aura: ObjId, host: ObjId) {
+        let zcc = self.obj(host).zcc;
+        if let Some(w) = self.lppc.warp.as_mut() {
+            w.hosts.push((p, aura, host, zcc));
+        }
+        if self.decision.is_none() && !self.is_over() {
+            self.continue_resolving();
+        }
+    }
+}

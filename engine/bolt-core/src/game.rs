@@ -115,6 +115,7 @@ pub mod lp_hz;
 pub mod lp_gu;
 // Lane PC (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
 pub mod lp_pc;
+mod lp_pc_l;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -21609,6 +21610,11 @@ impl Game {
         ) = (&d, a)
         {
             return self.player_chosen(p, *purpose, q); // game/seats.rs
+        }
+        if let (Some(_), Decision::AuraEntersAttachedTo { aura, .. }, Action::Pick(x)) =
+            (&self.lppc.warp, &d, a)
+        {
+            return self.lpl_warp_aura_host(p, *aura, x); // Warp World (game/lp_pc_l.rs)
         }
         if let (Some(_), Decision::ExiledToBattlefield { .. }) = (&self.lppc.averna, &d) {
             let land = if let Action::Pick(c) = a { Some(c) } else { None };
