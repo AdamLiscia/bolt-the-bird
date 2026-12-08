@@ -883,6 +883,7 @@ impl Game {
                 v.push(self.obj(s).controller);
             }
         }
+        v.extend(self.lppa_goaders(id)); // Baeloth Barrityl (game/lp_pa.rs)
         v
     }
 

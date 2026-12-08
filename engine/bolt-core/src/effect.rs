@@ -215,6 +215,9 @@ pub struct Filter {
     pub lpu_toughness_at_most_x: bool,
     /// Lane PA: a 1/1 creature only (The Seedcore), in `Game::target_ok`.
     pub lppa_one_one: bool,
+    /// Lane PA: only objects "that player" controls, the trigger's `about` player when it has one
+    /// (Soltari Visionary, more than two players), in `Game::slot_ok`.
+    pub lppa_about_controls: bool,
 }
 
 impl Filter {
@@ -307,6 +310,7 @@ impl Filter {
         lpo_dealt_damage_to_you_this_turn: false,
         lpu_toughness_at_most_x: false,
         lppa_one_one: false,
+        lppa_about_controls: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4077,6 +4081,11 @@ pub enum LpPaEffect {
     GainLifeX,
     /// Exile all creatures, then incubate X, X the number exiled this way (Sunfall).
     ExileAllCreaturesIncubate(usize),
+    /// Goad each creature the player in `slot` controls, until your next turn (Geode Rager).
+    GoadAllOfSlotPlayer(u8),
+    /// "Each opponent can't block with more than one creature this combat." (Mirri, Weatherlight
+    /// Duelist)
+    OpponentsBlockWithOneThisCombat,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4624,6 +4633,8 @@ pub enum Pick {
     Permanent,
     /// Lane GU: an artifact card (Muzzio, Visionary Architect).
     LpGuArtifact,
+    /// Lane PA: an Aura, creature, or planeswalker card (Ajani, Mentor of Heroes).
+    LpPaAuraCreatureOrPlaneswalker,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

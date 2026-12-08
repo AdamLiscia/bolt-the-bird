@@ -3582,6 +3582,24 @@ pub struct LpPaExt {
     /// Mirrex: "{T}: Add one mana of any color. Activate only if this land entered this turn." (its
     /// plain mana is in `mana`).
     pub any_color_if_entered_this_turn: bool,
+    /// "Creatures your opponents control with power less than [this]'s power are goaded."
+    /// (Baeloth Barrityl), in `Game::is_goaded` and `Game::goaders`.
+    pub goads_lesser_power_opponents: bool,
+    /// Baeloth: its `When::Never` trigger (index) for "whenever a goaded attacking or blocking
+    /// creature dies".
+    pub goaded_combat_dies_trigger: Option<usize>,
+    /// "Goaded creatures your opponents control can't block." (Bothersome Quasit), in
+    /// `Game::can_block`.
+    pub goaded_opponents_cant_block: bool,
+    /// Gahiji: its `When::Never` trigger (index) for "whenever a creature attacks one of your
+    /// opponents or a planeswalker an opponent controls" (that creature its target).
+    pub creature_attacks_your_opponent_trigger: Option<usize>,
+    /// "As long as [this] is tapped, no more than one creature can attack you each combat." (Mirri,
+    /// Weatherlight Duelist), in `Game::attack_candidates`.
+    pub one_attacker_at_you_while_tapped: bool,
+    /// Kutzil: its `When::Never` trigger (index) for "whenever one or more creatures you control
+    /// each with power greater than its base power deals combat damage to a player".
+    pub pumped_creatures_hit_trigger: Option<usize>,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

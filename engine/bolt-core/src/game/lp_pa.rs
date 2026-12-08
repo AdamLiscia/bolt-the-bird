@@ -62,6 +62,9 @@ pub struct LpPaState {
     /// (turn, player, subtype): a creature with that subtype died under that player's control
     /// (Brimaz; only subtypes a condition on the battlefield asked about, this turn's only).
     pub subtype_deaths: Vec<(u32, PlayerId, &'static str)>,
+    /// Mirri's attack trigger: (its controller, turn): that player's opponents can't block with
+    /// more than one creature this combat.
+    pub one_blocker: Vec<(PlayerId, u32)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -549,6 +552,25 @@ impl Game {
                     o.controller = p;
                     o.since_turn = turn; // CR 302.6
                 }
+            }
+            LpPaEffect::GoadAllOfSlotPlayer(slot) => {
+                let Some(q) = self
+                    .players_for(item, legal, Who::TargetPlayer(slot))
+                    .into_iter()
+                    .next()
+                else {
+                    return;
+                };
+                let until = self.next_turn_of(p);
+                for c in self.creatures(q).collect::<Vec<_>>() {
+                    let zcc = self.obj(c).zcc;
+                    self.goaded.push((c, zcc, until, p));
+                }
+            }
+            LpPaEffect::OpponentsBlockWithOneThisCombat => {
+                let turn = self.turn;
+                self.lppa.one_blocker.retain(|e| e.1 == turn);
+                self.lppa.one_blocker.push((p, turn));
             }
             LpPaEffect::IncubateN { def, n } => self.lppa_incubate(p, def, n),
             LpPaEffect::IncubateCreatureCardsInGraveyard(def) => {
@@ -1188,5 +1210,182 @@ impl Game {
                 ..Game::casting(x, p)
             });
         }
+    }
+
+    /// The Baeloths goading `id`: each Baeloth Barrityl's controller, when `id` is a creature an
+    /// opponent of theirs controls with less power than that Baeloth.
+    pub(super) fn lppa_goaders(&self, id: ObjId) -> impl Iterator<Item = PlayerId> + '_ {
+        let o = self.obj(id);
+        let live = o.zone == Zone::Battlefield;
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(move |_| live)
+            .filter(|&b| self.def_of(b).lp_pa.goads_lesser_power_opponents && !self.lost_abilities(b))
+            .filter(move |&b| {
+                let k = self.obj(b).controller;
+                k != self.obj(id).controller && self.types_of(id).creature && self.power(id) < self.power(b)
+            })
+            .map(|b| self.obj(b).controller)
+    }
+
+    /// `id` is about to die: Baeloth's "whenever a goaded attacking or blocking creature dies,
+    /// you create a Treasure token" (checked as it last existed on the battlefield).
+    pub(super) fn lppa_dying(&mut self, id: ObjId) {
+        let baeloths: Vec<(ObjId, usize)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&b| !self.lost_abilities(b))
+            .filter_map(|b| self.def_of(b).lp_pa.goaded_combat_dies_trigger.map(|n| (b, n)))
+            .collect();
+        if baeloths.is_empty() || !self.types_of(id).creature {
+            return;
+        }
+        let in_combat = self
+            .combat
+            .as_ref()
+            .is_some_and(|c| c.attackers.contains(&id) || c.is_blocking(id));
+        if !in_combat || !self.is_goaded(id) {
+            return;
+        }
+        for (b, n) in baeloths {
+            let k = self.obj(b).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(b, k)
+            });
+        }
+    }
+
+    /// Whether `blocker` can't block `attacker` for lane PA: Bothersome Quasit ("goaded creatures
+    /// your opponents control can't block") and Mirri's "can't block with more than one creature
+    /// this combat" (no second blocker, so no block of a menace attacker either).
+    pub(super) fn lppa_cant_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
+        let q = self.obj(blocker).controller;
+        if !self.lppa.one_blocker.is_empty() {
+            let turn = self.turn;
+            if self.lppa.one_blocker.iter().any(|&(m, t)| t == turn && m != q) {
+                let another = self.combat.as_ref().is_some_and(|c| {
+                    c.blocks
+                        .iter()
+                        .any(|&(b, _)| b != blocker && self.obj(b).controller == q)
+                });
+                if another || self.min_blockers(attacker) > 1 {
+                    return true;
+                }
+            }
+        }
+        self.battlefield.iter().any(|&x| {
+            self.def_of(x).lp_pa.goaded_opponents_cant_block
+                && !self.lost_abilities(x)
+                && self.obj(x).controller != q
+        }) && self.is_goaded(blocker)
+    }
+
+    /// Mirri: whether the defending player controls a tapped Mirri and a creature is already
+    /// declared attacking them (`declared`: this combat's attackers so far).
+    pub(super) fn lppa_attack_capped(&self, declared: &[ObjId]) -> bool {
+        if declared.is_empty() {
+            return false;
+        }
+        let q = self.defender();
+        let mirri = self.permanents(q).any(|x| {
+            self.def_of(x).lp_pa.one_attacker_at_you_while_tapped
+                && self.obj(x).tapped
+                && !self.lost_abilities(x)
+        });
+        if !mirri {
+            return false;
+        }
+        let Some(c) = self.combat.as_ref() else {
+            return false;
+        };
+        let at_walker = |a: ObjId| c.at_planeswalker.iter().any(|w| w.0 == a);
+        if self.multi_combat_now() {
+            c.attacked.iter().any(|&(a, p)| p == q && !at_walker(a))
+        } else {
+            declared.iter().any(|&a| !at_walker(a))
+        }
+    }
+
+    /// Attackers were just declared: Gahiji's "whenever a creature attacks one of your opponents
+    /// or a planeswalker an opponent controls, that creature gets +2/+0 until end of turn", once
+    /// for each such attacker.
+    pub(super) fn lppa_attacks_declared(&mut self) {
+        let gahijis: Vec<(ObjId, usize)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| {
+                self.def_of(x)
+                    .lp_pa
+                    .creature_attacks_your_opponent_trigger
+                    .map(|n| (x, n))
+            })
+            .collect();
+        if gahijis.is_empty() {
+            return;
+        }
+        let Some(c) = self.combat.as_ref() else {
+            return;
+        };
+        let attacks: Vec<(ObjId, PlayerId)> = if self.multi_combat_now() {
+            c.attacked.clone()
+        } else {
+            let q = self.defender();
+            c.attackers.iter().map(|&a| (a, q)).collect()
+        };
+        for (g, n) in gahijis {
+            let k = self.obj(g).controller;
+            for &(a, q) in &attacks {
+                if q != k {
+                    let zcc = self.obj(a).zcc;
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        targets: vec![Chosen::Object(a, zcc)],
+                        ..Game::casting(g, k)
+                    });
+                }
+            }
+        }
+    }
+
+    /// Combat damage was dealt to players (`hit`: each attacker and the damage): Kutzil's "whenever one
+    /// or more creatures you control each with power greater than its base power deals combat
+    /// damage to a player, draw a card", once for each player so hit.
+    pub(super) fn lppa_combat_hits(&mut self, hit: &[(ObjId, i32)]) {
+        let kutzils: Vec<(ObjId, usize)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| self.def_of(x).lp_pa.pumped_creatures_hit_trigger.map(|n| (x, n)))
+            .collect();
+        for (x, n) in kutzils {
+            let k = self.obj(x).controller;
+            let mut players: Vec<PlayerId> = hit
+                .iter()
+                .filter(|&&(a, _)| self.obj(a).controller == k && self.power(a) > self.lppa_base_power(a))
+                .map(|e| self.defending_player(e.0))
+                .collect();
+            players.sort_unstable();
+            players.dedup();
+            for q in players {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    about: (self.n_players() > 2).then_some(q),
+                    ..Game::casting(x, k)
+                });
+            }
+        }
+    }
+
+    /// `id`'s base power (CR 208.2): printed, or as set by an effect.
+    fn lppa_base_power(&self, id: ObjId) -> i32 {
+        self.ability_loss(id)
+            .filter(|_| !self.loses_abilities_only(id))
+            .map_or(self.base_pt(id).0, |pt| pt.0)
     }
 }

@@ -3820,6 +3820,9 @@ impl Game {
         if aura || self.lpo_goaded(id) {
             return true; // lane O: Hot Pursuit, Immortal Obligation (game/lp_o.rs)
         }
+        if self.lppa_goaders(id).next().is_some() {
+            return true; // Baeloth Barrityl (game/lp_pa.rs)
+        }
         self.goaded
             .iter()
             .any(|&(x, z, until, _)| x == id && z == zcc && self.turn < until)
@@ -7854,6 +7857,9 @@ impl Game {
         // "Whenever a [subtype] is put into a graveyard from the battlefield" looks back in time (CR
         // 603.10a): the subtypes it had on the battlefield, statics included (Ygra's "other creatures
         // are Food artifacts"), checked before it moves and kept in `last_subtypes`.
+        if from == Zone::Battlefield && to == Zone::Graveyard {
+            self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
+        }
         let was_subtypes: Vec<&'static str> = if from == Zone::Battlefield && to == Zone::Graveyard {
             let mut subs = Vec::new();
             for q in self.seats() {
@@ -10315,6 +10321,9 @@ impl Game {
             }
         }
         let Target::Object(x) = t else { return true };
+        if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
+            return false; // Soltari Visionary: "that player controls" (lane PA)
+        }
         if self.protected_from(x, item.source) {
             return false; // CR 702.16c
         }
@@ -15378,6 +15387,7 @@ impl Game {
             .map(|c| c.attackers.clone())
             .unwrap_or_default();
         let arbiter = self.silent_arbiter();
+        let mirri = self.lppa_attack_capped(&declared); // Mirri (game/lp_pa.rs)
         self.creatures(p).filter(move |&id| {
             let o = self.obj(id);
             let k = self.keywords(id);
@@ -15394,6 +15404,7 @@ impl Game {
                     || self.permanents(p).filter(|&x| self.types_of(x).artifact).count()
                         >= self.def_of(id).attacks_only_with_artifacts as usize)
                 && (!arbiter || declared.is_empty())
+                && !mirri
                 // Medomai the Ageless: "can't attack during extra turns."
                 && !(self.in_extra_turn && self.def_of(id).cant_attack_during_extra_turns)
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
@@ -15615,6 +15626,9 @@ impl Game {
 
     /// Whether `blocker` may block `attacker`, ignoring menace (CR 509.1b, 702.9b, 702.17b).
     fn can_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
+        if self.lppa_cant_block(blocker, attacker) {
+            return false; // Bothersome Quasit, Mirri (game/lp_pa.rs)
+        }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
         }
@@ -16867,7 +16881,8 @@ impl Game {
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
                     self.mppa_attacks_declared(before); // multiplayer: per player attacked (game/mp_pa.rs)
-                                                        // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
+                    self.lppa_attacks_declared(); // Gahiji (game/lp_pa.rs)
+                                                  // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire_opponents_of(self.active, When::PlayerAttacks, None);
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
@@ -19726,6 +19741,9 @@ impl Game {
             }),
             Pick::Permanent => d.types.is_permanent(),
             Pick::LpGuArtifact => d.types.artifact, // Muzzio (lane GU)
+            Pick::LpPaAuraCreatureOrPlaneswalker => {
+                d.types.creature || d.types.planeswalker || d.subtypes.iter().any(|s| s == "Aura")
+            } // Ajani, Mentor of Heroes (lane PA)
         }
     }
 
@@ -38001,6 +38019,7 @@ impl Game {
             }
         }
         self.lpq_plus_counter_hits(&hit_player); // Bred for the Hunt (game/lp_q.rs)
+        self.lppa_combat_hits(&hit_player); // Kutzil (game/lp_pa.rs)
         let mut hitters: Vec<PlayerId> = hit_player.iter().map(|&(a, _)| self.obj(a).controller).collect();
         hitters.sort_unstable();
         hitters.dedup();
