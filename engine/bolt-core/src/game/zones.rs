@@ -672,6 +672,9 @@ impl Game {
     /// The card `x` in hand that `source`'s imprint may exile: a colorless card with mana value at
     /// least N (Ugin's Labyrinth), else a nonartifact, nonland card (Chrome Mox).
     pub(super) fn imprintable(&self, source: ObjId, x: ObjId) -> bool {
+        if let Some(ok) = self.grpc7_imprintable(source, x) {
+            return ok; // Semblance Anvil: any nonland card (game/gr_pc7.rs)
+        }
         let d = self.def_of(x);
         match self.def_of(source).zones.imprint_colorless_mv_at_least {
             0 => !d.types.artifact && !d.types.land,

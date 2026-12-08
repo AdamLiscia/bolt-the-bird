@@ -1606,6 +1606,10 @@ impl Game {
                 self.has_subtype(c, sub)
             }
             (LpPbManaUse::NoncreatureSpells, PayFor::Spell(c)) => !self.def_of(c).types.creature,
+            // Gwenna, Eyes of Gaea: creature spells, or abilities of creature sources.
+            (LpPbManaUse::CreatureSpellsOrAbilities, PayFor::Spell(c) | PayFor::Ability(c)) => {
+                self.types_of(c).creature
+            }
             (LpPbManaUse::ElementalOrChandraPlaneswalkerSpell, PayFor::Spell(c)) => {
                 self.has_subtype(c, "Elemental")
                     || (self.types_of(c).planeswalker && self.has_subtype(c, "Chandra"))

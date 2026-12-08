@@ -1715,6 +1715,14 @@ pub const GROWN_TOKENS: &[&str] = &[
     "spider_2_1_green_reach",
     // Round 5 (lane PB): Resculpt.
     "elemental_4_4_blue_red",
+    // Round 6 (lane PC): Twitching Doll.
+    "spider_2_2_reach",
+    // Round 7 (lane PC): Endrek Sahr, Gisa, Infernal Genesis, Moseo, The Skullspore Nexus.
+    "thrull_1_1_black",
+    "zombie_rogue_ub",
+    "minion_1_1_black",
+    "pest_bg_attack_life",
+    "fungus_dinosaur_x",
     // Round 9 (lane PB): Vraska, Soul of Stone.
     "sculpture_treasure_1_1",
     // Round 10 (lane PA): Ral, Crackling Wit; Sokka, Tenacious Tactician; Shark Typhoon.
@@ -1830,6 +1838,68 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.sac_for_mana = true;
             Some(t)
         }
+        // Twitching Doll's "2/2 green Spider creature token with reach".
+        "spider_2_2_reach" => Some(token(
+            "Spider",
+            "Spider",
+            2,
+            2,
+            Keywords::REACH,
+            [false, false, false, false, true],
+        )),
+        // Endrek Sahr's 1/1 black Thrull.
+        "thrull_1_1_black" => Some(token(
+            "Thrull",
+            "Thrull",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Gisa, the Hellraiser's 2/2 blue and black Zombie Rogue.
+        "zombie_rogue_ub" => Some(token(
+            "Zombie Rogue",
+            "Zombie Rogue",
+            2,
+            2,
+            Keywords::NONE,
+            [false, true, true, false, false],
+        )),
+        // Infernal Genesis's 1/1 black Minion.
+        "minion_1_1_black" => Some(token(
+            "Minion",
+            "Minion",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Moseo's 1/1 black and green Pest with "Whenever this token attacks, you gain 1 life."
+        "pest_bg_attack_life" => {
+            let mut d = token(
+                "Pest",
+                "Pest",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, true, false, true],
+            );
+            d.triggers.push(Trigger {
+                when: When::Attacks,
+                ability: Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]),
+            });
+            Some(d)
+        }
+        // The Skullspore Nexus's green Fungus Dinosaur: its base power and toughness are set as it's
+        // created (`Effect::CreateTokenXxAmount`).
+        "fungus_dinosaur_x" => Some(token(
+            "Fungus Dinosaur",
+            "Fungus Dinosaur",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
         _ => None,
     }
 }
@@ -2354,6 +2424,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_grow_r3_pd::script(name))
         .or_else(|| pg_grow_r4_pa::script(name))
         .or_else(|| pg_grow_r10_pa::script(name))
+        .or_else(|| pg_grow_r6_pc::script(name))
+        .or_else(|| pg_grow_r7_pc::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2571,6 +2643,11 @@ mod pg_grow_r4_pa;
 pub use pg_grow_r4_pa::PG_GROW_R4_PA_SCRIPTED;
 mod pg_grow_r10_pa;
 pub use pg_grow_r10_pa::PG_GROW_R10_PA_SCRIPTED;
+// Pool-grow round 6, lane PC (game/gr_pc.rs, game/gr_pc6.rs).
+mod pg_grow_r6_pc;
+pub use pg_grow_r6_pc::PG_GROW_R6_PC_SCRIPTED;
+mod pg_grow_r7_pc;
+pub use pg_grow_r7_pc::PG_GROW_R7_PC_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6336,6 +6413,8 @@ mod one_script_per_card {
             ("pg_grow_r10_pa", PG_GROW_R10_PA_SCRIPTED),
             ("pg_grow_r5_pb", PG_GROW_R5_PB_SCRIPTED),
             ("pg_grow_r9_pb", PG_GROW_R9_PB_SCRIPTED),
+            ("pg_grow_r6_pc", PG_GROW_R6_PC_SCRIPTED),
+            ("pg_grow_r7_pc", PG_GROW_R7_PC_SCRIPTED),
         ]
     }
 
