@@ -1,0 +1,278 @@
+//! pool-grow round 4, lane PA: the cards grown into the CMD pool in round 4
+//! (assets/CMD_oracle_ext.json; grow_rounds.json[3]). Tests: tests/pg_grow_r4_pa.rs. Engine
+//! pieces: bolt-core/src/game/lp_pa.rs (`LpPaEffect`, `LpPaState`).
+#![allow(unused_imports)]
+
+use super::*;
+use bolt_core::LpPaEffect;
+
+fn lane(e: LpPaEffect) -> Effect {
+    Effect::LaneLpPa(e)
+}
+
+const NOTHING: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    ..Filter::ANY
+};
+const PERMANENT: Filter = Filter {
+    any_permanent: true,
+    ..NOTHING
+};
+const NONLAND_PERMANENT: Filter = Filter {
+    controller: Controller::Any,
+    ..OPP_NONLAND
+};
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        "Angel of Despair" => s(&["When this creature enters, destroy target permanent."], |d, _| {
+            on(d, When::Enters, vec![PERMANENT], vec![Effect::Destroy(0)]);
+        }),
+        "Void Rend" => s(&["This spell can't be countered.", "Destroy target nonland permanent."], |d, _| {
+            d.uncounterable = true;
+            spell(d, vec![NONLAND_PERMANENT], vec![Effect::Destroy(0)]);
+        }),
+        "Spellbook" => s(&["You have no maximum hand size."], |d, _| d.no_max_hand_size = true),
+        "Dragonlord's Servant" => s(&["Dragon spells you cast cost {1} less to cast."], |d, _| {
+            d.mana_ext.subtype_spell_discount = Some(("Dragon", 1));
+        }),
+        "Draconic Lore" => s(&["This spell costs {2} less to cast if you control a Dragon.", "Draw three cards."], |d, _| {
+            d.reduction = Some(Reduction::IfYouControl("Dragon".into(), 2));
+            spell(d, vec![], vec![draw(3)]);
+        }),
+        "Reprieve" => s(&["Return target spell to its owner's hand.", "Draw a card."], |d, _| {
+            spell(d, vec![SPELL], vec![Effect::BounceSpellOrPermanent(0), draw(1)]);
+        }),
+        "Kraum, Ludevic's Opus" => s(&["Whenever an opponent casts their second spell each turn, draw a card.", "Partner"], |d, _| {
+            on(d, When::OpponentCastsSecondSpell, vec![], vec![draw(1)]);
+            // "Partner" is deck building only (CR 702.124).
+        }),
+        "Two-Headed Hellkite" => s(&["Whenever this creature attacks, draw two cards."], |d, _| {
+            on(d, When::Attacks, vec![], vec![draw(2)]);
+        }),
+        "Sarkhan's Triumph" => s(&["Search your library for a Dragon creature card, reveal it, put it into your hand, then shuffle."], |d, _| {
+            spell(d, vec![], vec![search(SearchFor::LpPaSubtypeCreature("Dragon"), SearchTo::Hand)]);
+        }),
+        "Flood of Recollection" => s(
+            &["Return target instant or sorcery card from your graveyard to your hand. Exile Flood of Recollection."],
+            |d, _| {
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                spell(d, vec![card], vec![Effect::Bounce(0), Effect::ExileSourceSpell]);
+            },
+        ),
+        "Bitter Reunion" => s(
+            &[
+                "When this enchantment enters, you may discard a card. If you do, draw two cards.",
+                "{1}, Sacrifice this enchantment: Creatures you control gain haste until end of turn.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::MayDiscardToDrawN(2)]);
+                let n = activated(d, "{1}", false, vec![], vec![Effect::GrantAll { who: Who::You, keywords: Keywords::HASTE }]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Relic of Sauron" => s(
+            &["{T}: Add two mana in any combination of {U}, {B}, and/or {R}.", "{3}, {T}: Draw two cards, then discard a card."],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black, Color::Red]));
+                d.mana_amount = 2;
+                activated(d, "{3}", true, vec![], vec![draw(2), discard(1)]);
+            },
+        ),
+        "Bogardan Hellkite" => s(
+            &["When this creature enters, it deals 5 damage divided as you choose among any number of targets."],
+            |d, _| {
+                // "Any number": up to five targets, each dealt at least 1 (as Chandra's -4).
+                let mut divided = up_to(vec![Filter::ANY; 5], vec![Effect::DividedDamage]);
+                divided.divide = 5;
+                d.triggers.push(Trigger { when: When::Enters, ability: divided });
+            },
+        ),
+        "Dragonlord Atarka" => s(
+            &["When Dragonlord Atarka enters, it deals 5 damage divided as you choose among any number of target creatures and/or planeswalkers your opponents control."],
+            |d, _| {
+                let theirs = Filter { players: false, ..Filter::ANY.controlled_by(Controller::Opponent) };
+                let mut divided = up_to(vec![theirs; 5], vec![Effect::DividedDamage]);
+                divided.divide = 5;
+                d.triggers.push(Trigger { when: When::Enters, ability: divided });
+            },
+        ),
+        "Unclaimed Territory" => s(
+            &[
+                "As this land enters, choose a creature type.",
+                "{T}: Add {C}.",
+                "{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type.",
+            ],
+            |d, _| {
+                d.choose_creature_type = true;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.any_color_for_chosen_type = true;
+            },
+        ),
+        "Restoration Seminar" => s(
+            &["Return target nonland permanent card from your graveyard to the battlefield.", "Paradigm"],
+            |d, _| {
+                let card = Filter { permanent_cards: true, nonland_cards: true, ..graveyard_cards(false, Controller::You) };
+                spell(d, vec![card], vec![Effect::Reanimate(0)]);
+                d.paradigm = true;
+            },
+        ),
+        "Korlessa, Scale Singer" => s(
+            &["You may look at the top card of your library any time.", "You may cast Dragon spells from the top of your library."],
+            |d, _| d.top_spells_subtype = Some("Dragon"),
+        ),
+        "Ancient Silver Dragon" => s(
+            &["Whenever this creature deals combat damage to a player, roll a d20. Draw cards equal to the result. You have no maximum hand size for the rest of the game."],
+            |d, _| {
+                // "For the rest of the game": an emblem's effect (it outlasts the Dragon).
+                let effects = vec![lane(LpPaEffect::RollDieDraw(20)), Effect::Emblem(EmblemKind::NoMaxHandSize)];
+                on(d, When::DealsCombatDamageToPlayer, vec![], effects);
+            },
+        ),
+        "Painful Truths" => s(
+            &["Converge \u{2014} You draw X cards and lose X life, where X is the number of colors of mana spent to cast this spell."],
+            |d, _| spell(d, vec![], vec![lane(LpPaEffect::ConvergeDrawLose)]),
+        ),
+        "Thrakkus the Butcher" => s(
+            &["Whenever Thrakkus attacks, double the power of each Dragon you control until end of turn."],
+            |d, _| on(d, When::Attacks, vec![], vec![lane(LpPaEffect::DoublePowerOfYourSubtype("Dragon"))]),
+        ),
+        "Destructive Urge" => s(
+            &["Enchant creature", "Whenever enchanted creature deals combat damage to a player, that player sacrifices a land of their choice."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![Effect::SacrificeLandsBy(Who::DefendingPlayer, 1)]);
+            },
+        ),
+        "Dolmen Gate" => s(&["Prevent all combat damage that would be dealt to attacking creatures you control."], |d, _| {
+            d.lp_pa.prevent_combat_damage_to_your_attackers = true;
+        }),
+        "Energy Field" => s(
+            &[
+                "Prevent all damage that would be dealt to you by sources you don't control.",
+                "When a card is put into your graveyard from anywhere, sacrifice this enchantment.",
+            ],
+            |d, _| {
+                d.lp_pa.prevent_damage_to_you_from_others = true;
+                d.lp_pa.card_to_your_graveyard_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![Effect::SacrificeSource]);
+            },
+        ),
+        "Torbran, Thane of Red Fell" => s(
+            &["If a red source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead."],
+            |d, _| d.lp_pa.red_damage_plus_two = true,
+        ),
+        "The Lord of Pain" => s(
+            &[
+                "Your opponents can't gain life.",
+                "Whenever a player casts their first spell each turn, choose another target player. The Lord of Pain deals damage equal to that spell's mana value to the chosen player.",
+            ],
+            |d, _| {
+                d.opponents_cant_gain_life = true;
+                d.lp_pa.first_spell_each_turn_trigger = Some(d.triggers.len());
+                let other = Filter { lppa_not_about: true, ..Filter::PLAYER };
+                on(d, When::Never, vec![other], vec![Effect::DamageAmountToAny(0)]);
+            },
+        ),
+        "Lozhan, Dragons' Legacy" => s(
+            &["Whenever you cast an Adventure or Dragon spell, Lozhan deals damage equal to that spell's mana value to any target that isn't a commander."],
+            |d, _| {
+                d.lp_pa.cast_adventure_or_subtype_trigger = Some(("Dragon", d.triggers.len()));
+                let target = Filter { lppa_not_commander: true, ..Filter::ANY };
+                on(d, When::Never, vec![target], vec![Effect::DamageAmountToAny(0)]);
+            },
+        ),
+        "Wrathful Red Dragon" => s(
+            &["Whenever a Dragon you control is dealt damage, it deals that much damage to any target that isn't a Dragon."],
+            |d, _| {
+                d.lp_pa.subtype_dealt_damage_trigger = Some(("Dragon", d.triggers.len()));
+                let target = Filter { not_subtype: Some("Dragon"), ..Filter::ANY };
+                on(d, When::Never, vec![target], vec![lane(LpPaEffect::ExtraDealsAmountToSlot(0))]);
+            },
+        ),
+        "Liesa, Forgotten Archangel" => s(
+            &[
+                "Whenever another nontoken creature you control dies, return that card to its owner's hand at the beginning of the next end step.",
+                "If a creature an opponent controls would die, exile it instead.",
+            ],
+            |d, _| {
+                let that = Filter { triggering: true, ..graveyard_cards(true, Controller::Any) };
+                on(d, When::AnotherNontokenCreatureYouControlDies, vec![that], vec![lane(LpPaEffect::ReturnSlotToHandAtNextEnd(0))]);
+                d.opponents_creatures_die_exiled = true;
+            },
+        ),
+        "Renari, Merchant of Marvels" => s(
+            &["You may cast Dragon spells and artifact spells as though they had flash.", "Choose a Background"],
+            |d, _| {
+                d.lp_pa.flash_subtype_and_artifacts = Some("Dragon");
+                // "Choose a Background" is deck building only (CR 702.124c).
+            },
+        ),
+        "Ureni of the Unwritten" => s(
+            &["Whenever Ureni enters or attacks, look at the top eight cards of your library. You may put a Dragon creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let look = Effect::LookAtTop {
+                    n: 8,
+                    pick: Pick::LpPaSubtypeCreature("Dragon"),
+                    chosen_to: LookTo::Battlefield,
+                    rest_to: LookRest::BottomRandom,
+                };
+                on(d, When::Enters, vec![], vec![look.clone()]);
+                on(d, When::Attacks, vec![], vec![look]);
+            },
+        ),
+        "Demon of Dark Schemes" => s(
+            &[
+                "When this creature enters, all other creatures get -2/-2 until end of turn.",
+                "Whenever another creature dies, you get {E} .",
+                "{2}{B}, Pay {E}{E}{E}{E}: Put target creature card from a graveyard onto the battlefield tapped under your control.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![lane(LpPaEffect::OtherCreaturesGetUntilEot(-2, -2))]);
+                on(d, When::AnotherCreatureDies, vec![], vec![Effect::Energy(1)]);
+                let card = graveyard_cards(true, Controller::Any);
+                let n = activated(d, "{2}{B}", false, vec![card], vec![Effect::ReanimateTapped(0)]);
+                d.activated[n].lppa_energy = 4;
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const PG_GROW_R4_PA_SCRIPTED: &[&str] = &[
+    "Angel of Despair",
+    "Void Rend",
+    "Spellbook",
+    "Dragonlord's Servant",
+    "Draconic Lore",
+    "Reprieve",
+    "Kraum, Ludevic's Opus",
+    "Two-Headed Hellkite",
+    "Sarkhan's Triumph",
+    "Flood of Recollection",
+    "Bitter Reunion",
+    "Relic of Sauron",
+    "Bogardan Hellkite",
+    "Dragonlord Atarka",
+    "Unclaimed Territory",
+    "Restoration Seminar",
+    "Korlessa, Scale Singer",
+    "Ancient Silver Dragon",
+    "Painful Truths",
+    "Thrakkus the Butcher",
+    "Destructive Urge",
+    "Dolmen Gate",
+    "Energy Field",
+    "Torbran, Thane of Red Fell",
+    "The Lord of Pain",
+    "Lozhan, Dragons' Legacy",
+    "Wrathful Red Dragon",
+    "Liesa, Forgotten Archangel",
+    "Renari, Merchant of Marvels",
+    "Ureni of the Unwritten",
+    "Demon of Dark Schemes",
+];
