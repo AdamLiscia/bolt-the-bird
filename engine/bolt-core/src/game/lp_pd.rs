@@ -979,7 +979,8 @@ impl Game {
         let (mut godhead, mut has) = (false, false);
         for e in std::iter::once(&d.lp_pd).chain(d.back.as_deref().map(|b| &b.lp_pd)) {
             godhead |= e.other_creatures_base_one_one;
-            has |= e.cant_play_lands || e.cant_cast_creature_spells || e.noncreature_flash;
+            // every field `lppd_has` reads (Gandalf the White: lane PD's final sweep)
+            has |= e.cant_play_lands || e.cant_cast_creature_spells || e.noncreature_flash || e.gandalf;
         }
         self.lppd.godhead |= godhead;
         self.lppd.has_seen |= has;
