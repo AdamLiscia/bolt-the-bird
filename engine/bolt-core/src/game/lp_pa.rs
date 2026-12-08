@@ -72,6 +72,12 @@ pub struct LpPaState {
     /// The Biotransferences on the battlefield, so `Game::types_of` costs one `is_empty` check
     /// while there's none.
     pub biotrans: Vec<ObjId>,
+    /// Odric, Master Tactician: (its controller, turn, combat of the turn) when "you choose which
+    /// creatures block this combat and how those creatures block".
+    pub block_chooser: Option<(PlayerId, u32, u8)>,
+    /// While Odric's controller declares blockers (`Pending::DeclareBlockers(chooser)`): the
+    /// defending player whose creatures block. Reset each time a declaration is handed out.
+    pub declaring_for: Option<PlayerId>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -584,6 +590,10 @@ impl Game {
                     }
                 }
             }
+            LpPaEffect::YouChooseBlocksThisCombat => {
+                let (turn, k) = (self.turn, self.combats_this_turn);
+                self.lppa.block_chooser = Some((p, turn, k));
+            }
             LpPaEffect::ReconfigureUnattach => {
                 let src = item.source;
                 if self.obj(src).zone == Zone::Battlefield {
@@ -906,6 +916,8 @@ impl Game {
     }
 
     /// Impending: its cost was paid and it still has a time counter, so it isn't a creature.
+    #[cold]
+    #[inline(never)]
     pub(super) fn lppa_impending_now(&self, id: ObjId) -> bool {
         let o = self.obj(id);
         o.zone == Zone::Battlefield && o.time_counters > 0 && self.lppa.impending.contains(&(id, o.zcc))
@@ -1254,6 +1266,14 @@ impl Game {
         }
     }
 
+    /// Whether a Baeloth goads `id`, out of line for `is_goaded` (hot); called only with a watched
+    /// card in play.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_goaded(&self, id: ObjId) -> bool {
+        self.lppa_goaders(id).next().is_some()
+    }
+
     /// The Baeloths goading `id`: each Baeloth Barrityl's controller, when `id` is a creature an
     /// opponent of theirs controls with less power than that Baeloth.
     pub(super) fn lppa_goaders(&self, id: ObjId) -> impl Iterator<Item = PlayerId> + '_ {
@@ -1308,6 +1328,9 @@ impl Game {
     /// Whether `blocker` can't block `attacker` for lane PA: Bothersome Quasit ("goaded creatures
     /// your opponents control can't block") and Mirri's "can't block with more than one creature
     /// this combat" (no second blocker, so no block of a menace attacker either).
+    /// Out of line (`can_block` is hot); called only with a Mirri or a watched card in play.
+    #[cold]
+    #[inline(never)]
     pub(super) fn lppa_cant_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
         let q = self.obj(blocker).controller;
         if !self.lppa.one_blocker.is_empty() {
@@ -1363,6 +1386,25 @@ impl Game {
     /// or a planeswalker an opponent controls, that creature gets +2/+0 until end of turn", once
     /// for each such attacker.
     pub(super) fn lppa_attacks_declared(&mut self) {
+        if self.lppa.watch.is_empty() {
+            return;
+        }
+        // Odric, Master Tactician: "Whenever Odric and at least three other creatures attack".
+        let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
+        if attackers.len() >= 4 {
+            for x in self.lppa.watch.clone() {
+                let Some(n) = self.def_of(x).lp_pa.chooses_blocks_trigger else {
+                    continue;
+                };
+                if attackers.contains(&x) && !self.lost_abilities(x) {
+                    let k = self.obj(x).controller;
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, k)
+                    });
+                }
+            }
+        }
         let gahijis: Vec<(ObjId, usize)> = self
             .lppa
             .watch
@@ -1454,6 +1496,7 @@ impl Game {
                 || e.cast_subtype_creature_trigger.is_some()
                 || e.transforms_into_phyrexian_trigger.is_some()
                 || e.attached_toxic > 0
+                || e.chooses_blocks_trigger.is_some()
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -1479,6 +1522,8 @@ impl Game {
 
     /// Biotransference: whether a Biotransference makes `id` (a creature) an artifact: a creature
     /// or creature spell its controller controls, or a creature card elsewhere its owner owns.
+    #[cold]
+    #[inline(never)]
     pub(super) fn lppa_biotransferred(&self, id: ObjId) -> bool {
         let o = self.obj(id);
         let who = match o.zone {
@@ -1552,5 +1597,36 @@ impl Game {
                 self.sacrificed(c, p);
             }
         }
+    }
+}
+
+impl Game {
+    /// Reconfigure (CR 702.151b): an attached creature `id` with reconfigure isn't a creature. Out
+    /// of line, so `types_of` stays small; reached only for an attached creature.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_reconfigured(&self, id: ObjId) -> bool {
+        self.def_of(id).lp_pa.reconfigure
+    }
+
+    /// Who declares defending player `d`'s blockers (CR 509.1): `d`, or Odric's controller this
+    /// combat ("you choose which creatures block this combat and how those creatures block").
+    /// Every `Pending::DeclareBlockers` is handed out through here.
+    pub(super) fn lppa_block_declarer(&mut self, d: PlayerId) -> PlayerId {
+        self.lppa.declaring_for = None;
+        let Some((c, turn, k)) = self.lppa.block_chooser else {
+            return d;
+        };
+        if turn != self.turn || k != self.combats_this_turn || c == d || self.has_left(c) {
+            return d;
+        }
+        self.lppa.declaring_for = Some(d);
+        c
+    }
+
+    /// For `Pending::DeclareBlockers(p)`: the defending player whose creatures block. `p` itself,
+    /// unless Odric's controller `p` declares for them.
+    pub fn block_side(&self, p: PlayerId) -> PlayerId {
+        self.lppa.declaring_for.unwrap_or(p)
     }
 }

@@ -1025,7 +1025,7 @@ impl Game {
             }
             self.defender_probe.set(Some(q));
             if self.block_actions(q) != [Action::FinishBlocks] {
-                self.pending = Pending::DeclareBlockers(q);
+                self.pending = Pending::DeclareBlockers(self.lppa_block_declarer(q));
                 return true;
             }
         }

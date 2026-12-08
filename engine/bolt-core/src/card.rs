@@ -3611,6 +3611,9 @@ pub struct LpPaExt {
     /// Reconfigure (CR 702.151): while this Equipment is attached to a creature it isn't a creature
     /// (CR 702.151b, even if it later loses reconfigure), in `Game::types_of`.
     pub reconfigure: bool,
+    /// Odric, Master Tactician: its `When::Never` trigger (index) for "Whenever Odric and at least
+    /// three other creatures attack", pushed as attackers are declared.
+    pub chooses_blocks_trigger: Option<usize>,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

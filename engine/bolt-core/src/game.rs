@@ -3820,7 +3820,7 @@ impl Game {
         if aura || self.lpo_goaded(id) {
             return true; // lane O: Hot Pursuit, Immortal Obligation (game/lp_o.rs)
         }
-        if self.lppa_goaders(id).next().is_some() {
+        if !self.lppa.watch.is_empty() && self.lppa_goaded(id) {
             return true; // Baeloth Barrityl (game/lp_pa.rs)
         }
         self.goaded
@@ -4133,8 +4133,8 @@ impl Game {
             t.legendary = false;
         }
         t.artifact |= o.also_artifact; // Feldon of the Third Path's copies
-        if o.attached_to.is_some() && self.def_of(id).lp_pa.reconfigure {
-            t.creature = false; // CR 702.151b: reconfigure, attached
+        if o.attached_to.is_some() && t.creature && self.lppa_reconfigured(id) {
+            t.creature = false; // CR 702.151b: reconfigure, attached (game/lp_pa.rs)
         }
         if o.bestowed {
             // CR 702.103b: an Aura enchantment, not a creature.
@@ -9598,7 +9598,7 @@ impl Game {
                 }
                 v
             }
-            Pending::DeclareBlockers(p) => self.block_actions(p),
+            Pending::DeclareBlockers(p) => self.block_actions(self.block_side(p)),
             Pending::Decide(p) => self.decision_actions(p),
             Pending::FreeCast(p) => {
                 let mut v = vec![Action::PassPriority];
@@ -15656,7 +15656,9 @@ impl Game {
 
     /// Whether `blocker` may block `attacker`, ignoring menace (CR 509.1b, 702.9b, 702.17b).
     fn can_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
-        if self.lppa_cant_block(blocker, attacker) {
+        if (!self.lppa.one_blocker.is_empty() || !self.lppa.watch.is_empty())
+            && self.lppa_cant_block(blocker, attacker)
+        {
             return false; // Bothersome Quasit, Mirri (game/lp_pa.rs)
         }
         if self.lps_cant_attack_or_block(blocker) {
@@ -16217,6 +16219,7 @@ impl Game {
     fn is_legal(&self, action: Action) -> bool {
         match (self.pending, action) {
             (Pending::DeclareBlockers(p), Action::Block { blocker, attacker }) => {
+                let p = self.block_side(p); // Odric (game/lp_pa.rs)
                 let combat = self.combat.as_ref().expect("blocks happen in combat");
                 let free = |b: ObjId| {
                     let o = self.obj(b);
@@ -17029,6 +17032,7 @@ impl Game {
                     .push((blocker, attacker));
             }
             (Pending::DeclareBlockers(p), Action::ResetBlocks) => {
+                let p = self.block_side(p); // Odric (game/lp_pa.rs)
                 if self.multi_combat_now() {
                     // Only this defending player's blocks (the earlier ones stand).
                     let mine: Vec<ObjId> = self.creatures(p).collect();
@@ -17045,7 +17049,7 @@ impl Game {
             }
             (Pending::DeclareBlockers(p), Action::FinishBlocks) => {
                 // CR 509.1d: pay the block tax (Archangel of Tithes) as blockers are declared.
-                self.lptax_pay_block_tax(p);
+                self.lptax_pay_block_tax(self.block_side(p));
                 if self.multi_combat_now() && self.multi_next_blockers() {
                     return Ok(self.take_events()); // the next defending player blocks
                 }
@@ -37308,7 +37312,7 @@ impl Game {
                 }
                 let d = self.defender(); // combat-lite: the one player attacked
                 if self.block_actions(d) != [Action::FinishBlocks] {
-                    self.pending = Pending::DeclareBlockers(d);
+                    self.pending = Pending::DeclareBlockers(self.lppa_block_declarer(d));
                 } else {
                     self.fire_unblocked_at_player(); // no blocks to declare: all unblocked
                     self.give_priority(a);

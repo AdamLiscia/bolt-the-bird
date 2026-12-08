@@ -4097,6 +4097,9 @@ pub enum LpPaEffect {
     /// "Goad each creature that player controls" of a combat damage trigger (`Who::DefendingPlayer`:
     /// Komainu Battle Armor), until your next turn.
     GoadAllOfDamagedPlayer,
+    /// "You choose which creatures block this combat and how those creatures block" (Odric,
+    /// Master Tactician): its controller declares every defending player's blockers this combat.
+    YouChooseBlocksThisCombat,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
