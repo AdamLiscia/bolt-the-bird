@@ -1114,3 +1114,161 @@ fn stasis_skips_untap_steps_until_its_upkeep_cost_goes_unpaid() {
         assert_eq!(g.obj(stasis).zone, Zone::Graveyard);
     }
 }
+
+#[test]
+fn boseiju_costs_life_and_makes_instants_and_sorceries_uncounterable() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let boseiju = put(&mut g, 0, "Boseiju, Who Shelters All");
+        assert!(g.def_of(boseiju).enters_tapped);
+        let triumph = hand(&mut g, 0, "Sarkhan's Triumph");
+        only_lands(&mut g, 0, &["Mountain", "Plains", "Boseiju, Who Shelters All"]);
+        cast(&mut g, triumph);
+        assert!(g.obj(boseiju).tapped, "paid with Boseiju");
+        assert_eq!(g.players[0].life, 38);
+        assert!(g.obj(triumph).cast_uncounterable);
+        settle(&mut g);
+    }
+}
+
+#[test]
+fn cascading_cataracts_turns_five_into_five_of_any_colors() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let falls = put(&mut g, 0, "Cascading Cataracts");
+        assert!(g.keywords(falls).has(Keywords::INDESTRUCTIBLE));
+        act(&mut g, Action::Activate(falls, 0));
+        settle(&mut g);
+        let any = g.players[0]
+            .pool
+            .iter()
+            .filter(|m| m.colors.iter().all(|&c| c))
+            .count();
+        assert_eq!(any, 5, "{:?}", g.players[0].pool);
+    }
+}
+
+#[test]
+fn meteor_crater_makes_a_color_of_a_permanent_you_control() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Meteor Crater");
+        let elves = hand(&mut g, 0, "Llanowar Elves");
+        only_lands(&mut g, 0, &["Meteor Crater"]);
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(elves)),
+            "no colored permanent"
+        );
+        put(&mut g, 0, "Grizzly Bears");
+        cast(&mut g, elves);
+        settle(&mut g);
+        assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn the_world_tree_gives_lands_any_color_and_fetches_gods() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        only_lands(&mut g, 0, &["Plains"]);
+        assert!(!g.legal_actions().contains(&Action::Cast(bolt)));
+        put(&mut g, 0, "The World Tree");
+        only_lands(&mut g, 0, &["Plains"]);
+        cast(&mut g, bolt);
+        run(&mut g, pick_player(n - 1));
+        assert_eq!(g.players[n - 1].life, 37);
+
+        let mut g = game_n(n);
+        let tree = put(&mut g, 0, "The World Tree");
+        let iroas = top(&mut g, 0, "Iroas, God of Victory");
+        let keranos = top(&mut g, 0, "Keranos, God of Storms");
+        act(&mut g, Action::Activate(tree, 0));
+        let mut picks = vec![iroas, keranos];
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            for (i, &x) in picks.clone().iter().enumerate() {
+                if l.contains(&Action::Pick(x)) {
+                    picks.remove(i);
+                    return Action::Pick(x);
+                }
+            }
+            l[0]
+        });
+        assert_eq!(g.obj(tree).zone, Zone::Graveyard);
+        assert_eq!(
+            (g.obj(iroas).zone, g.obj(keranos).zone),
+            (Zone::Battlefield, Zone::Battlefield)
+        );
+    }
+}
+
+#[test]
+fn random_encounter_brings_milled_creatures_in_with_haste_until_the_end_step() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        while let Some(c) = g.players[0].library.pop() {
+            g.objects[c.0 as usize].zone = Zone::Exile;
+        }
+        let bears = top(&mut g, 0, "Grizzly Bears");
+        let dragon = top(&mut g, 0, "Wrathful Red Dragon");
+        let opt = top(&mut g, 0, "Opt");
+        top(&mut g, 0, "Opt");
+        let encounter = hand(&mut g, 0, "Random Encounter");
+        cast(&mut g, encounter);
+        settle(&mut g);
+        for x in [bears, dragon] {
+            assert_eq!(g.obj(x).zone, Zone::Battlefield);
+            assert!(g.keywords(x).has(Keywords::HASTE));
+        }
+        assert_eq!(g.obj(opt).zone, Zone::Graveyard);
+        advance(&mut g, |g| g.step == Step::Cleanup || g.active != 0);
+        assert_eq!((g.obj(bears).zone, g.obj(dragon).zone), (Zone::Hand, Zone::Hand));
+    }
+}
+
+#[test]
+fn scion_of_draco_costs_less_per_basic_type_and_grants_keywords_by_color() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let scion = hand(&mut g, 0, "Scion of Draco");
+        only_lands(&mut g, 0, &["Plains", "Island"]);
+        cast(&mut g, scion);
+        settle(&mut g);
+        assert_eq!(g.obj(scion).zone, Zone::Battlefield);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        assert!(g.keywords(bears).has(Keywords::TRAMPLE));
+        assert!(!g.keywords(bears).has(Keywords::LIFELINK));
+        assert!(!g.keywords(theirs).has(Keywords::TRAMPLE));
+        assert!(!g.keywords(scion).has(Keywords::TRAMPLE), "colorless");
+    }
+}
+
+#[test]
+fn dragons_fire_deals_three_or_the_beheld_dragons_power() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let big = put(&mut g, n - 1, "Wrathful Red Dragon");
+        let fire = hand(&mut g, 0, "Dragon's Fire");
+        cast(&mut g, fire);
+        run(&mut g, pick_target(big));
+        assert_eq!(g.obj(big).damage, 3);
+
+        let mut g = game_n(n);
+        let big = put(&mut g, n - 1, "Wrathful Red Dragon");
+        let revealed = hand(&mut g, 0, "Wrathful Red Dragon");
+        let fire = hand(&mut g, 0, "Dragon's Fire");
+        assert!(
+            g.legal_actions().contains(&Action::CastWith(fire, revealed)),
+            "a Dragon to reveal"
+        );
+        act(&mut g, Action::CastWith(fire, revealed));
+        run(&mut g, pick_target(big));
+        assert_eq!(
+            g.obj(big).zone,
+            Zone::Graveyard,
+            "5 damage from the revealed Dragon's power"
+        );
+    }
+}

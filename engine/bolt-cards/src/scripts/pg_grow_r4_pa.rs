@@ -351,6 +351,75 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![lane(LpPaEffect::SacrificeSourceUnlessPay(u))]);
             },
         ),
+        "Boseiju, Who Shelters All" => s(
+            &[
+                "Boseiju enters tapped.",
+                "{T}, Pay 2 life: Add {C}. If that mana is spent on an instant or sorcery spell, that spell can't be countered.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.mana_ext.mana_life_cost = 2;
+                d.lp_pa.mana_uncounterable_instant_sorcery = true;
+            },
+        ),
+        "Cascading Cataracts" => s(&["{T}: Add {C}.", "{5}, {T}: Add five mana in any combination of colors."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            // A mana ability activated at priority (as Krark-Clan Ironworks'): five mana, each of any
+            // color as it's spent.
+            activated(d, "{5}", true, vec![], vec![Effect::AddManaAnyColor; 5]);
+        }),
+        "Meteor Crater" => s(&["{T}: Choose a color of a permanent you control. Add one mana of that color."], |d, _| {
+            d.mana = Some(ManaSource::default());
+            d.lp_pa.color_of_your_permanents_mana = true;
+        }),
+        "The World Tree" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {G}.",
+                "As long as you control six or more lands, lands you control have \"{T}: Add one mana of any color.\"",
+                "{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}, {T}, Sacrifice this land: Search your library for any number of God cards, put them onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                d.lp_pa.lands_any_color_with_six_lands = true;
+                let gods = lane(LpPaEffect::SearchSubtypeAnyNumberToBattlefield("God"));
+                let n = activated(d, "{W}{W}{U}{U}{B}{B}{R}{R}{G}{G}", true, vec![], vec![gods]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Random Encounter" => s(
+            &[
+                "Shuffle your library, then mill four cards. Put each creature card milled this way onto the battlefield. They gain haste. At the beginning of the next end step, return those creatures to their owner's hand.",
+                "Flashback {6}{R}{R}",
+            ],
+            |d, _| {
+                spell(d, vec![], vec![lane(LpPaEffect::RandomEncounter)]);
+                d.flashback = ManaCost::parse("{6}{R}{R}");
+            },
+        ),
+        "Scion of Draco" => s(
+            &[
+                "Domain \u{2014} This spell costs {2} less to cast for each basic land type among lands you control.",
+                "Each creature you control has vigilance if it's white, hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's green.",
+            ],
+            |d, _| {
+                d.reduction = Some(Reduction::LpPaDomain(2));
+                d.lp_pa.color_keywords = true;
+            },
+        ),
+        "Dragon's Fire" => s(
+            &[
+                "As an additional cost to cast this spell, you may reveal a Dragon card from your hand or choose a Dragon you control.",
+                "Dragon's Fire deals 3 damage to target creature or planeswalker. If you revealed a Dragon card or chose a Dragon as you cast this spell, Dragon's Fire deals damage equal to the power of that card or creature instead.",
+            ],
+            |d, _| {
+                // Revealing or choosing a Dragon (beholding one): cast naming it, as the spell's `extra`.
+                d.extra_cost = Some(ExtraCost::LpPaMayBehold("Dragon"));
+                spell(d, vec![CREATURE_OR_PLANESWALKER], vec![lane(LpPaEffect::DamageEqualToBeheldPower(0))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -396,4 +465,11 @@ pub const PG_GROW_R4_PA_SCRIPTED: &[&str] = &[
     "Frontier Siege",
     "Rith, Liberated Primeval",
     "Stasis",
+    "Boseiju, Who Shelters All",
+    "Cascading Cataracts",
+    "Meteor Crater",
+    "The World Tree",
+    "Random Encounter",
+    "Scion of Draco",
+    "Dragon's Fire",
 ];
