@@ -20019,6 +20019,11 @@ impl Game {
                     SearchFor::LpPaInstantMv(mv) => d.types.instant && d.cost.mana_value() == mv,
                     SearchFor::LpPaArtifactMvAtMost(mv) => d.types.artifact && d.cost.mana_value() <= mv,
                     SearchFor::LpPaColors(cs) => (0..5).any(|i| cs[i] && d.colors[i]),
+                    SearchFor::LpPaBasicLandOr(sub) => {
+                        (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == sub)
+                    }
+                    SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
+                    SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
                     SearchFor::LpPaArtifactMvAtMostX
                     | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
                         false // resolved first

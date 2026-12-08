@@ -54,7 +54,6 @@ pub use effect::LpNEffect;
 pub use effect::LpNsEffect;
 pub use effect::LpOEffect;
 pub use effect::LpPEffect;
-pub use effect::LpPaEffect;
 pub use effect::LpQEffect;
 pub use effect::LpREffect;
 pub use effect::LpTEffect;
@@ -69,6 +68,7 @@ pub use effect::{
 pub use effect::{Dungeon, SubsystemEffect};
 pub use effect::{EmblemKind, LookRest, LookTo, Pick, StaticCondition};
 pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
+pub use effect::{LpPaCount, LpPaEffect};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

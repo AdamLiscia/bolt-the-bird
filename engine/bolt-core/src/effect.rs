@@ -3997,6 +3997,50 @@ pub enum LpPaEffect {
     /// Dina's Guidance: the card `SearchTo::LpPaHold` found goes into your hand or graveyard, as
     /// you choose (`Decision::May`: `Yes` the graveyard, `No` the hand).
     FoundToHandOrGraveyard,
+    /// Search for up to N basic land cards, put them onto the battlefield tapped (Harvest Season,
+    /// Traverse the Outlands, Celebrate the Harvest, Boundless Realms).
+    BasicsTappedPerCount(LpPaCount),
+    /// "Then if there are N or more basic land types among lands you control, scry `scry`." (Path
+    /// to the Festival)
+    ScryIfBasicLandTypes { types: u8, scry: u8 },
+    /// A reflexive trigger: put the source's trigger `n` (a `When::Never` one) on the stack (Prishe's
+    /// Wanderings: "When you search your library this way").
+    Reflexive(usize),
+    /// Traverse the Ulvenwald: a basic land card to your hand; with delirium, a creature or land card
+    /// instead.
+    BasicOrDeliriumCreatureOrLandToHand,
+    /// Far Wanderings: a basic land onto the battlefield tapped; with threshold, up to three.
+    BasicTappedThresholdThree,
+    /// "Then if you control N or more [subtype]s, create `n` `def` tokens." (Hour of Promise)
+    TokensIfControlSubtype {
+        sub: &'static str,
+        at_least: u8,
+        def: usize,
+        n: u8,
+    },
+    /// "Then if you control N or more lands and/or [subtype]s, create a `def` token." (Tend the
+    /// Sprigs)
+    TokenIfLandsOrSubtype {
+        sub: &'static str,
+        at_least: u8,
+        def: usize,
+    },
+    /// Secret Salvage: exile the card in `slot` from your graveyard, then search for any number of
+    /// cards with its name, to your hand.
+    ExileSlotSearchSameName(u8),
+}
+
+/// Lane PA: what "up to X basic land cards" counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPaCount {
+    /// The number of tapped creatures you control.
+    TappedCreatures,
+    /// The greatest power among creatures you control.
+    GreatestPower,
+    /// The number of different powers among creatures you control.
+    DifferentPowers,
+    /// The number of lands you control.
+    Lands,
 }
 
 /// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With
@@ -4145,6 +4189,13 @@ pub enum SearchFor {
     /// resolved to `LpPaColors` (those creatures' colors) as the search starts.
     LpPaSharesColorWithYourLegendaryCreature,
     LpPaColors([bool; 5]),
+    /// Lane PA (Map the Frontier, Prishe's Wanderings): a basic land card or a card with this
+    /// subtype.
+    LpPaBasicLandOr(&'static str),
+    /// Lane PA (Into the North): a snow land card.
+    LpPaSnowLand,
+    /// Lane PA (Secret Salvage): a card with the same name as this card.
+    LpPaSameNameAs(crate::ObjId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

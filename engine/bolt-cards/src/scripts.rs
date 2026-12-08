@@ -940,7 +940,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
-        // Lane PA's tokens, 186-190, one contiguous block (no identical earlier token exists:
+        // Lane PA's tokens, 186-191, one contiguous block (no identical earlier token exists:
         // checked against every Elf, Worm, Insect and Bird above).
         {
             // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
@@ -986,6 +986,12 @@ pub fn token_defs() -> Vec<CardDef> {
                 token: true,
                 ..CardDef::default()
             }
+        },
+        {
+            // 191, lane PA: Tend the Sprigs' "3/4 green Treefolk creature token with reach".
+            let mut t = token("Treefolk", "Treefolk", 3, 4, Keywords::REACH);
+            t.colors = [false, false, false, false, true];
+            t
         },
     ]
 }
@@ -1379,6 +1385,8 @@ pub struct Tokens {
     pub bird_black_flying_2: usize,
     /// 190, lane PA: Overlord of the Hauntwoods' Everywhere land.
     pub everywhere: usize,
+    /// 191, lane PA: Tend the Sprigs' 3/4 green Treefolk with reach.
+    pub treefolk_reach_3_4: usize,
 }
 
 impl Tokens {
@@ -1575,6 +1583,7 @@ impl Tokens {
             insect_artifact_flying: base + 188,
             bird_black_flying_2: base + 189,
             everywhere: base + 190,
+            treefolk_reach_3_4: base + 191,
         }
     }
 }

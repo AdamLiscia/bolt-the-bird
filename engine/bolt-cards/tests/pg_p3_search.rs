@@ -473,3 +473,355 @@ fn whir_of_invention_puts_an_artifact_with_mana_value_x_or_less_onto_the_battlef
     run_picking(&mut g, &[ring]);
     assert_eq!(g.obj(ring).zone, Zone::Battlefield);
 }
+
+// ---- Ramp sorceries (search for land) ----
+
+/// Answers with a library pick when one is offered, else `Yes`, else the first legal action.
+fn pick_any(g: &Game) -> Action {
+    let l = g.legal_actions();
+    l.iter()
+        .copied()
+        .find(|a| matches!(a, Action::Pick(_)))
+        .or_else(|| l.contains(&Action::Yes).then_some(Action::Yes))
+        .unwrap_or(l[0])
+}
+
+fn lands(g: &Game, p: usize) -> usize {
+    g.permanents(p).filter(|&x| g.types_of(x).land).count()
+}
+
+fn tapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
+        .count()
+}
+
+/// Casts `name` with `cast` (given the card), resolving with `pick_any`; returns the change in
+/// player 0's lands on the battlefield, the untapped lands there, and the change in hand size (the
+/// spell excluded).
+fn ramp(g: &mut Game, name: &str, cast: impl Fn(ObjId) -> Action) -> (usize, usize, i64) {
+    let c = hand(g, 0, name);
+    let (l, h) = (lands(g, 0), g.players[0].hand.len() as i64 - 1);
+    act(g, cast(c));
+    run(g, pick_any);
+    let untapped = lands(g, 0) - tapped_lands(g, 0);
+    (lands(g, 0) - l, untapped, g.players[0].hand.len() as i64 - h)
+}
+
+#[test]
+fn basic_land_ramp_to_battlefield_and_hand() {
+    // (card, lands onto the battlefield, cards into hand)
+    for (name, bf, to_hand) in [
+        ("Explosive Vegetation", 2, 0),
+        ("Shared Roots", 1, 0),
+        ("Natural Connection", 1, 0),
+        ("Untamed Wilds", 1, 0),
+        ("Search for Tomorrow", 1, 0),
+        ("Terramorph", 1, 0),
+        ("Nissa's Renewal", 3, 0),
+        ("Nissa's Expedition", 2, 0),
+        ("Reshape the Earth", 10, 0),
+        ("Growth Spasm", 1, 0),
+        ("Lay of the Land", 0, 1),
+        ("Seek the Horizon", 0, 3),
+        ("Environmental Sciences", 0, 1),
+        ("Attune with Aether", 0, 1),
+        ("Many Partings", 0, 1),
+        ("Viewpoint Synchronization", 2, 1),
+        ("Flare of Cultivation", 1, 1),
+    ] {
+        let mut g = game2();
+        let (got_bf, _, got_hand) = ramp(&mut g, name, Action::Cast);
+        assert_eq!((got_bf, got_hand), (bf, to_hand), "{name}");
+    }
+}
+
+#[test]
+fn ramp_riders_tapped_untapped_life_energy_tokens_rebound() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Untamed Wilds");
+    act(&mut g, Action::Cast(c));
+    let mut found = None;
+    run(&mut g, |g| {
+        let a = pick_any(g);
+        if let Action::Pick(x) = a {
+            found = Some(x);
+        }
+        a
+    });
+    assert!(!g.obj(found.unwrap()).tapped, "untapped");
+
+    let mut g = game2();
+    ramp(&mut g, "Nissa's Renewal", Action::Cast);
+    assert_eq!(g.players[0].life, 47);
+    let mut g = game2();
+    ramp(&mut g, "Environmental Sciences", Action::Cast);
+    assert_eq!(g.players[0].life, 42);
+    let mut g = game2();
+    ramp(&mut g, "Attune with Aether", Action::Cast);
+    assert_eq!(g.players[0].energy, 2);
+    let mut g = game2();
+    ramp(&mut g, "Many Partings", Action::Cast);
+    assert_eq!(tokens(&g, 0, "Food"), 1);
+    let mut g = game2();
+    ramp(&mut g, "Growth Spasm", Action::Cast);
+    assert_eq!(tokens(&g, 0, "Eldrazi Spawn"), 1);
+    let mut g = game2();
+    let t = hand(&mut g, 0, "Terramorph");
+    act(&mut g, Action::Cast(t));
+    run(&mut g, pick_any);
+    assert_eq!(g.obj(t).zone, Zone::Exile, "rebound");
+}
+
+#[test]
+fn search_for_tomorrow_can_be_suspended() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Search for Tomorrow");
+    assert!(g.legal_actions().contains(&Action::Cast(c)));
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!((g.obj(c).zone, g.obj(c).time_counters), (Zone::Exile, 2));
+}
+
+#[test]
+fn flare_of_cultivation_may_sacrifice_a_nontoken_green_creature() {
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let c = hand(&mut g, 0, "Flare of Cultivation");
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::CastWith(c, elf)) && !l.contains(&Action::CastWith(c, lions)));
+    act(&mut g, Action::CastWith(c, elf));
+    run(&mut g, pick_any);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!(
+        tapped_lands(&g, 0),
+        1,
+        "only the land it put onto the battlefield tapped"
+    );
+}
+
+#[test]
+fn fork_in_the_road_one_to_hand_one_to_graveyard() {
+    let mut g = game2();
+    let gy = g.players[0].graveyard.len();
+    let (bf, _, h) = ramp(&mut g, "Fork in the Road", Action::Cast);
+    assert_eq!((bf, h), (0, 1));
+    assert_eq!(g.players[0].graveyard.len(), gy + 2, "a land and the spell");
+}
+
+#[test]
+fn deathsprout_destroys_then_ramps() {
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Deathsprout");
+    let l = lands(&g, 0);
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(angel)));
+    run(&mut g, pick_any);
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    assert_eq!(lands(&g, 0), l + 1);
+}
+
+#[test]
+fn cycle_of_renewal_sacrifices_a_land_for_two() {
+    let mut g = game2();
+    let (bf, _, _) = ramp(&mut g, "Cycle of Renewal", Action::Cast);
+    assert_eq!(bf as i64, 1, "one sacrificed, two found");
+}
+
+#[test]
+fn far_wanderings_finds_three_with_threshold() {
+    for (cards, want) in [(0, 1), (7, 3)] {
+        let mut g = game2();
+        for _ in 0..cards {
+            graveyard(&mut g, 0, "Lightning Bolt");
+        }
+        let (bf, _, _) = ramp(&mut g, "Far Wanderings", Action::Cast);
+        assert_eq!(bf, want, "{cards} in the graveyard");
+    }
+}
+
+#[test]
+fn traverse_the_ulvenwald_with_delirium_finds_a_creature() {
+    for delirium in [false, true] {
+        let mut g = game2();
+        let angel = top(&mut g, 0, "Serra Angel");
+        if delirium {
+            for name in ["Lightning Bolt", "Wrath of God", "Sol Ring", "Forest"] {
+                graveyard(&mut g, 0, name);
+            }
+        }
+        let c = hand(&mut g, 0, "Traverse the Ulvenwald");
+        let found = cast_to_search(&mut g, Action::Cast(c));
+        assert_eq!(found.contains(&angel), delirium);
+        run(&mut g, pick_any);
+    }
+}
+
+#[test]
+fn up_to_x_basics_counts() {
+    // Harvest Season: tapped creatures; Traverse the Outlands: greatest power; Celebrate the
+    // Harvest: different powers; Boundless Realms: lands.
+    let setup = |g: &mut Game| {
+        let a = put(g, 0, "Serra Angel"); // 4
+        put(g, 0, "Savannah Lions"); // 2
+        put(g, 0, "Llanowar Elves"); // 1
+        g.objects[a.0 as usize].tapped = true;
+    };
+    for (name, want) in [
+        ("Harvest Season", 1),
+        ("Traverse the Outlands", 4),
+        ("Celebrate the Harvest", 3),
+    ] {
+        let mut g = game2();
+        setup(&mut g);
+        let (bf, _, _) = ramp(&mut g, name, Action::Cast);
+        assert_eq!(bf, want, "{name}");
+    }
+    let mut g = game2();
+    let (bf, _, _) = ramp(&mut g, "Boundless Realms", Action::Cast);
+    assert_eq!(bf, 25, "X = 25 lands");
+}
+
+#[test]
+fn hour_of_promise_and_map_the_frontier_find_deserts() {
+    let mut g = game2();
+    let d1 = top(&mut g, 0, "Desert of the Fervent");
+    let d2 = top(&mut g, 0, "Desert of the Glorified");
+    put(&mut g, 0, "Desert of the Indomitable");
+    let c = hand(&mut g, 0, "Hour of Promise");
+    cast_to_search(&mut g, Action::Cast(c));
+    run_picking(&mut g, &[d1, d2]);
+    assert_eq!(tokens(&g, 0, "Zombie"), 2, "three Deserts");
+
+    let mut g = game2();
+    let d = top(&mut g, 0, "Desert of the Fervent");
+    let sol = top(&mut g, 0, "Sol Ring");
+    let c = hand(&mut g, 0, "Map the Frontier");
+    let found = cast_to_search(&mut g, Action::Cast(c));
+    assert!(found.contains(&d) && !found.contains(&sol));
+    run_picking(&mut g, &[d]);
+    assert_eq!(g.obj(d).zone, Zone::Battlefield);
+    assert!(g.obj(d).tapped);
+}
+
+#[test]
+fn into_the_north_finds_a_snow_land() {
+    let mut g = game2();
+    let snow = top(&mut g, 0, "Snow-Covered Forest");
+    let c = hand(&mut g, 0, "Into the North");
+    let found = cast_to_search(&mut g, Action::Cast(c));
+    assert_eq!(found, vec![snow], "plain basics aren't snow");
+    run_picking(&mut g, &[snow]);
+    assert!(g.obj(snow).zone == Zone::Battlefield && g.obj(snow).tapped);
+}
+
+#[test]
+fn prishes_wanderings_counter_when_you_search() {
+    let mut g = game2();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let c = hand(&mut g, 0, "Prishe's Wanderings");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(obj(lions))) {
+            Action::Target(obj(lions))
+        } else {
+            pick_any(g)
+        }
+    });
+    assert_eq!(g.power(lions), 3);
+}
+
+#[test]
+fn path_to_the_festival_scries_with_three_basic_types() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Path to the Festival");
+    act(&mut g, Action::Cast(c));
+    let mut scried = false;
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::Scry { .. })) {
+            scried = true;
+        }
+        pick_any(g)
+    });
+    assert!(scried, "five basic land types");
+    assert!(g.def_of(c).flashback.is_some());
+}
+
+#[test]
+fn secret_salvage_finds_every_copy_of_that_name() {
+    let mut g = game2();
+    let gone = graveyard(&mut g, 0, "Llanowar Elves");
+    let a = top(&mut g, 0, "Llanowar Elves");
+    let b = top(&mut g, 0, "Llanowar Elves");
+    let other = top(&mut g, 0, "Savannah Lions");
+    let c = hand(&mut g, 0, "Secret Salvage");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(gone)));
+    let mut offered_now = Vec::new();
+    run(&mut g, |g| {
+        if offered_now.is_empty() {
+            offered_now = offered(g);
+        }
+        pick_any(g)
+    });
+    assert!(!offered_now.contains(&other));
+    assert_eq!(g.obj(gone).zone, Zone::Exile);
+    assert_eq!((g.obj(a).zone, g.obj(b).zone), (Zone::Hand, Zone::Hand));
+}
+
+#[test]
+fn tend_the_sprigs_makes_a_treefolk_with_seven_lands() {
+    let mut g = game2();
+    ramp(&mut g, "Tend the Sprigs", Action::Cast);
+    assert_eq!(tokens(&g, 0, "Treefolk"), 1);
+    let t = g.permanents(0).find(|&x| g.def_of(x).name == "Treefolk").unwrap();
+    assert_eq!((g.power(t), g.toughness(t)), (3, 4));
+    assert!(g.keywords(t).has(Keywords::REACH));
+}
+
+#[test]
+fn vastwood_surge_kicked_puts_counters_on_your_creatures() {
+    let mut g = game2();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let (bf, _, _) = ramp(&mut g, "Vastwood Surge", Action::CastKicked);
+    assert_eq!(bf, 2);
+    assert_eq!(g.power(lions), 4);
+}
+
+#[test]
+fn verdant_confluence_all_three_modes() {
+    let mut g = game2();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let c = hand(&mut g, 0, "Verdant Confluence");
+    let l = lands(&g, 0);
+    act(&mut g, Action::CastModal(c, 4)); // counters, return, search
+    run(&mut g, |g| {
+        let la = g.legal_actions();
+        for t in [Action::Target(obj(lions)), Action::Target(obj(ring))] {
+            if la.contains(&t) {
+                return t;
+            }
+        }
+        pick_any(g)
+    });
+    assert_eq!(g.power(lions), 4);
+    assert_eq!(g.obj(ring).zone, Zone::Hand);
+    assert_eq!(lands(&g, 0), l + 1);
+}
+
+#[test]
+fn aangs_journey_kicked_finds_a_shrine_too() {
+    let mut g = game2();
+    let (_, _, h) = ramp(&mut g, "Aang's Journey", Action::Cast);
+    assert_eq!(h, 1);
+    assert_eq!(g.players[0].life, 42);
+    let mut g = game2();
+    let shrine = top(&mut g, 0, "Go-Shintai of Ancient Wars");
+    let (_, _, h) = ramp(&mut g, "Aang's Journey", Action::CastKicked);
+    assert_eq!(h, 2);
+    assert_eq!(g.obj(shrine).zone, Zone::Hand);
+}

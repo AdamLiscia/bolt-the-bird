@@ -28,7 +28,7 @@
 //!   (`Decision::ExileFromGraveyard`, narrowed to Elf cards while its trigger resolves).
 
 use super::*;
-use crate::effect::LpPaEffect;
+use crate::effect::{LpPaCount, LpPaEffect};
 
 /// Lane PA's playgroup state on [`Game`].
 #[derive(Clone, Debug, Default)]
@@ -349,13 +349,7 @@ impl Game {
             }
             LpPaEffect::SearchAnyToHandTwoIfFlashback => {
                 let n = if item.flashback { 2 } else { 1 };
-                let search = Effect::Search {
-                    what: SearchFor::Any,
-                    to: SearchTo::Hand,
-                    n,
-                    kicked_n: None,
-                };
-                self.run_effect(item, legal, search);
+                self.lppa_search(item, legal, SearchFor::Any, SearchTo::Hand, n);
             }
             LpPaEffect::FoundToHandOrGraveyard => {
                 let Some(c) = self.lppa.found.take() else {
@@ -364,6 +358,92 @@ impl Game {
                 if self.obj(c).zone == Zone::Library {
                     self.lppa.choosing = Some(c);
                     self.ask(p, Decision::May);
+                }
+            }
+            LpPaEffect::BasicsTappedPerCount(count) => {
+                let n = self.lppa_count(p, count);
+                if n > 0 {
+                    let n = n.min(u8::MAX as usize) as u8;
+                    self.lppa_search(
+                        item,
+                        legal,
+                        SearchFor::BasicLand,
+                        SearchTo::Battlefield { tapped: true },
+                        n,
+                    );
+                }
+            }
+            LpPaEffect::ScryIfBasicLandTypes { types, scry } => {
+                const NAMES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+                let lands: Vec<ObjId> = self.permanents(p).filter(|&x| self.types_of(x).land).collect();
+                let k = NAMES
+                    .iter()
+                    .filter(|n| lands.iter().any(|&l| self.has_subtype(l, n)))
+                    .count();
+                if k >= types as usize {
+                    self.run_effect(item, legal, Effect::Scry { n: scry });
+                }
+            }
+            LpPaEffect::Reflexive(n) => {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(src, p)
+                });
+            }
+            LpPaEffect::BasicOrDeliriumCreatureOrLandToHand => {
+                let what = if self.graveyard_card_types(p) >= 4 {
+                    SearchFor::CreatureOrLand
+                } else {
+                    SearchFor::BasicLand
+                };
+                self.lppa_search(item, legal, what, SearchTo::Hand, 1);
+            }
+            LpPaEffect::BasicTappedThresholdThree => {
+                let n = if self.players[p].graveyard.len() >= 7 {
+                    3
+                } else {
+                    1
+                };
+                self.lppa_search(
+                    item,
+                    legal,
+                    SearchFor::BasicLand,
+                    SearchTo::Battlefield { tapped: true },
+                    n,
+                );
+            }
+            LpPaEffect::TokensIfControlSubtype {
+                sub,
+                at_least,
+                def,
+                n,
+            } => {
+                if self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count() >= at_least as usize {
+                    for _ in 0..n {
+                        self.create_token(p, def);
+                    }
+                }
+            }
+            LpPaEffect::TokenIfLandsOrSubtype { sub, at_least, def } => {
+                let k = self
+                    .permanents(p)
+                    .filter(|&x| self.types_of(x).land || self.has_subtype(x, sub))
+                    .count();
+                if k >= at_least as usize {
+                    self.create_token(p, def);
+                }
+            }
+            LpPaEffect::ExileSlotSearchSameName(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Graveyard {
+                    return;
+                }
+                self.move_to(c, Zone::Exile);
+                let n = self.players[p].library.len().min(u8::MAX as usize) as u8;
+                if n > 0 {
+                    self.lppa_search(item, legal, SearchFor::LpPaSameNameAs(c), SearchTo::Hand, n);
                 }
             }
             LpPaEffect::MayExileElfCardFromYourGraveyard => {
@@ -606,6 +686,34 @@ impl Game {
     pub(super) fn lppa_impending_now(&self, id: ObjId) -> bool {
         let o = self.obj(id);
         o.zone == Zone::Battlefield && o.time_counters > 0 && self.lppa.impending.contains(&(id, o.zcc))
+    }
+
+    /// Runs `Effect::Search` for up to `n` `what` cards to `to`.
+    fn lppa_search(&mut self, item: &StackItem, legal: &[bool], what: SearchFor, to: SearchTo, n: u8) {
+        let search = Effect::Search {
+            what,
+            to,
+            n,
+            kicked_n: None,
+        };
+        self.run_effect(item, legal, search);
+    }
+
+    /// The N of `LpPaEffect::BasicsTappedPerCount` for `p`.
+    fn lppa_count(&self, p: PlayerId, count: LpPaCount) -> usize {
+        match count {
+            LpPaCount::TappedCreatures => self.creatures(p).filter(|&x| self.obj(x).tapped).count(),
+            LpPaCount::GreatestPower => {
+                self.creatures(p).map(|x| self.power(x)).max().unwrap_or(0).max(0) as usize
+            }
+            LpPaCount::DifferentPowers => {
+                let mut powers: Vec<i32> = self.creatures(p).map(|x| self.power(x)).collect();
+                powers.sort_unstable();
+                powers.dedup();
+                powers.len()
+            }
+            LpPaCount::Lands => self.permanents(p).filter(|&x| self.types_of(x).land).count(),
+        }
     }
 
     /// Ringsight: the colors of the legendary creatures `p` controls.
