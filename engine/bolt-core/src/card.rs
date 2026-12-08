@@ -3598,6 +3598,11 @@ pub struct LpPbExt {
     /// A mana ability it grants (CR 613.1f): which permanents have it (Citanul Hierophants, the
     /// Slivers, Great Divide Guide).
     pub grants_mana: Option<LpPbGrant>,
+    /// Havoc Festival: "Players can't gain life." (CR 119.7)
+    pub players_cant_gain_life: bool,
+    /// Yidris: the index of its cascade trigger (`When::Never`, `Effect::Cascade`), given to the
+    /// spells you cast from your hand after its combat damage trigger resolves this turn.
+    pub cascade_trigger: Option<usize>,
 }
 
 /// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the

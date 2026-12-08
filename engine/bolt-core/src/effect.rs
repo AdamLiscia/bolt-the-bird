@@ -4673,6 +4673,8 @@ pub enum Condition {
     LpGuYourUpkeep,
     /// Lane PB: you control a red permanent (Kederekt Parasite's intervening "if", CR 603.4).
     LpPbControlRedPermanent,
+    /// Lane PB: the active player has no cards in hand (Ghirapur Orrery's intervening "if").
+    LpPbActivePlayerHandEmpty,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5631,6 +5633,9 @@ pub enum When {
     LpPbYouCastMvAtLeast(u32),
     /// "Whenever you cast a kicked spell" (Lullmage's Familiar; lane PB).
     LpPbYouCastKicked,
+    /// "Whenever you cast a spell from anywhere other than your hand" (Keeper of Secrets; lane PB):
+    /// the spell's mana value as `amount`.
+    LpPbYouCastNotFromHand,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6744,4 +6749,26 @@ pub enum LpPbEffect {
         counters: i32,
         tokens: Option<(usize, u8)>,
     },
+    /// Yidris: "as you cast spells from your hand this turn, they gain cascade" (CR 702.85): until
+    /// the end of this turn, each spell you cast from your hand gets the source's cascade trigger
+    /// (`LpPbExt::cascade_trigger`).
+    CascadeYourHandSpellsThisTurn,
+    /// Well of Ideas, at the beginning of each draw step: the active player draws one more card,
+    /// or two more if it's the controller.
+    WellOfIdeasDraw,
+    /// Sire of Insanity: each player discards their hand.
+    EachPlayerDiscardsHand,
+    /// Crimson Honor Guard: the source deals `n` damage to the active player unless they control
+    /// a commander.
+    DamageActivePlayerUnlessCommander(i32),
+    /// Havoc Festival: the active player loses half their life, rounded up.
+    ActivePlayerLosesHalfLife,
+    /// The source deals the trigger's `amount` damage to the target in `slot` (Keeper of Secrets:
+    /// the spell's mana value).
+    SourceDamageSlotAmount(u8),
+    /// Parasitic Impetus: the enchanted creature's controller loses `n` life and you gain `n`.
+    EnchantedControllerLosesYouGain(i32),
+    /// Predatory Impetus: "Enchanted creature ... must be blocked if able" (CR 509.1c), set as it
+    /// attacks, the only time it matters (as Vinebred Brawler's `MustBeBlockedThisTurnSelf`).
+    EnchantedMustBeBlocked,
 }

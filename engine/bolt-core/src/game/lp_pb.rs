@@ -32,6 +32,8 @@ pub struct LpPbState {
     /// Sosuke's delayed triggers waiting for the end of combat: (Sosuke, its trigger index, the
     /// creature, its zcc).
     pub destroy_at_end_of_combat: Vec<(ObjId, usize, ObjId, u32)>,
+    /// Yidris: (player, turn, Yidris) for each resolved "they gain cascade" this turn.
+    pub cascade_turns: Vec<(PlayerId, u32, ObjId)>,
 }
 
 impl Game {
@@ -376,6 +378,64 @@ impl Game {
                     }
                 }
             }
+            LpPbEffect::CascadeYourHandSpellsThisTurn => {
+                let turn = self.turn;
+                self.lppb.cascade_turns.retain(|&(_, t, _)| t == turn);
+                self.lppb.cascade_turns.push((p, turn, src));
+            }
+            LpPbEffect::WellOfIdeasDraw => {
+                let a = self.active;
+                for _ in 0..if a == p { 2 } else { 1 } {
+                    self.draw(a);
+                }
+            }
+            LpPbEffect::EachPlayerDiscardsHand => {
+                for q in self.lppb_each_player(p) {
+                    for c in self.players[q].hand.clone() {
+                        self.move_to(c, Zone::Graveyard); // discarded (CR 701.9)
+                    }
+                }
+            }
+            LpPbEffect::DamageActivePlayerUnlessCommander(n) => {
+                let a = self.active;
+                if !self.lpj_controls_commander(a) {
+                    self.deal_damage(src, Target::Player(a), n);
+                }
+            }
+            LpPbEffect::ActivePlayerLosesHalfLife => {
+                let a = self.active;
+                let life = self.players[a].life;
+                if life > 0 {
+                    self.lose_life(a, (life + 1) / 2); // rounded up
+                }
+            }
+            LpPbEffect::SourceDamageSlotAmount(slot) => {
+                let t = match item.targets.get(slot as usize) {
+                    Some(&Chosen::Player(q)) if legal.get(slot as usize).copied().unwrap_or(true) => {
+                        Target::Player(q)
+                    }
+                    _ => match Game::slot_object(item, legal, slot) {
+                        Some(x) => Target::Object(x),
+                        None => return,
+                    },
+                };
+                if item.amount > 0 {
+                    self.deal_damage(src, t, item.amount);
+                }
+            }
+            LpPbEffect::EnchantedMustBeBlocked => {
+                if let Some((c, _)) = self.obj(src).attached_to {
+                    let entry = (c, self.obj(c).zcc, self.turn);
+                    self.must_be_blocked.push(entry);
+                }
+            }
+            LpPbEffect::EnchantedControllerLosesYouGain(n) => {
+                if let Some((c, _)) = self.obj(src).attached_to {
+                    let q = self.obj(c).controller;
+                    self.lose_life(q, n);
+                    self.gain_life(p, n);
+                }
+            }
             LpPbEffect::AttackersAtYourOpponentsGetTwo => {
                 let attacking: Vec<ObjId> = match &self.combat {
                     Some(c) => c.attackers.clone(),
@@ -562,6 +622,33 @@ impl Game {
         if self.obj(card).kicked {
             self.fire(p, When::LpPbYouCastKicked, None);
         }
+        if !self.obj(card).from_hand {
+            let before = self.triggered.len();
+            self.fire(p, When::LpPbYouCastNotFromHand, None);
+            for t in &mut self.triggered[before..] {
+                t.amount = mv as i32;
+            }
+        }
+        // Yidris: spells cast from your hand this turn gain cascade, once per resolved trigger.
+        let turn = self.turn;
+        let yidris: Vec<ObjId> = self
+            .lppb
+            .cascade_turns
+            .iter()
+            .filter(|&&(q, t, _)| q == p && t == turn)
+            .map(|&(_, _, y)| y)
+            .collect();
+        if self.obj(card).from_hand {
+            for y in yidris {
+                if let Some(n) = self.def_of(y).lp_pb.cascade_trigger {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(card),
+                        ..Game::casting(y, p)
+                    });
+                }
+            }
+        }
         if self.spells_cast[p] != 1 {
             return;
         }
@@ -661,5 +748,12 @@ impl Game {
                 Some(LpPbGrant::YourLandsAndSubtypeAnyColor(_))
             ) && !self.lost_abilities(x)
         })
+    }
+
+    /// Havoc Festival: "Players can't gain life."
+    pub(super) fn lppb_players_cant_gain_life(&self) -> bool {
+        self.battlefield
+            .iter()
+            .any(|&x| self.def_of(x).lp_pb.players_cant_gain_life && !self.lost_abilities(x))
     }
 }

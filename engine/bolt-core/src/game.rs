@@ -7400,6 +7400,10 @@ impl Game {
         if self.life_locked(p) {
             return;
         }
+        // Havoc Festival: "Players can't gain life." (game/lp_pb.rs)
+        if self.lppb_players_cant_gain_life() {
+            return;
+        }
         // Archfiend of Despair: "Your opponents can't gain life."
         if self
             .opponents_permanents(p)
@@ -36025,6 +36029,7 @@ impl Game {
                 self.lpgu_condition(c, controller)
             }
             Some(Condition::LpPbControlRedPermanent) => self.lppb_controls_red(controller), // lane PB
+            Some(Condition::LpPbActivePlayerHandEmpty) => self.players[self.active].hand.is_empty(), // lane PB
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J
