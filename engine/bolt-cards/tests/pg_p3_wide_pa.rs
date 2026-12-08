@@ -765,12 +765,14 @@ fn melira_stops_blight_costs() {
         let mut g = game_n(n);
         put(&mut g, 0, "Melira, Sylvok Outcast");
         let d = put(&mut g, 0, "Dawnhand Dissident");
-        let bears = put(&mut g, 0, "Grizzly Bears");
-        act(&mut g, Action::ActivateWith(d, 0, bears));
-        run(&mut g, first);
-        assert!(g.obj(d).tapped);
-        settle(&mut g);
-        assert!(g.creatures(0).all(|c| g.obj(c).counters >= 0), "{n} seats");
+        put(&mut g, 0, "Grizzly Bears");
+        // Melira's ruling: a blight cost on a creature that can't have -1/-1 counters can't be
+        // paid, so no creature of yours can be blighted (round 5: was "paid with none").
+        let blight = g
+            .legal_actions()
+            .into_iter()
+            .any(|a| matches!(a, Action::ActivateWith(x, 0, _) if x == d));
+        assert!(!blight, "{n} seats");
     }
 }
 
@@ -916,4 +918,50 @@ fn tamiyos_emblem_is_recorded_for_the_view() {
     settle(&mut g);
     assert!(g.lppa.cast_from_hand_free[0]);
     assert_eq!(g.lppa.cast_from_hand_free_emblems, vec![(0, tamiyo)]);
+}
+
+#[test]
+fn melira_stops_devoted_druids_untap_but_vizier_doesnt() {
+    // Melira's ruling: "If a creature can't have -1/-1 counters put on it, you can't pay a cost
+    // that includes putting -1/-1 counters on that creature." Vizier of Remedies only makes it one
+    // fewer, so the cost is still paid (and repeatable).
+    for n in [2, 4] {
+        for (melira, vizier, offered) in [
+            (true, false, false),
+            (false, true, true),
+            (true, true, false),
+            (false, false, true),
+        ] {
+            let mut g = game_n(n);
+            if melira {
+                put(&mut g, 0, "Melira, Sylvok Outcast");
+            }
+            if vizier {
+                put(&mut g, 0, "Vizier of Remedies");
+            }
+            let druid = put(&mut g, 0, "Devoted Druid");
+            g.objects[druid.0 as usize].tapped = true;
+            let untap = |g: &Game| {
+                g.legal_actions()
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Activate(c, _) if *c == druid))
+            };
+            assert_eq!(
+                untap(&g).is_some(),
+                offered,
+                "Melira {melira}, Vizier {vizier}, {n} seats"
+            );
+            if vizier && !melira {
+                for _ in 0..3 {
+                    let a = untap(&g).expect("offered again");
+                    act(&mut g, a);
+                    settle(&mut g);
+                    assert!(!g.obj(druid).tapped);
+                    g.objects[druid.0 as usize].tapped = true;
+                }
+                assert_eq!(g.obj(druid).counters, 0);
+                assert_eq!(g.obj(druid).zone, Zone::Battlefield);
+            }
+        }
+    }
 }

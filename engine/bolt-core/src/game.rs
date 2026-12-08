@@ -6268,9 +6268,19 @@ impl Game {
         !self.counter_kinds_on(id).is_empty()
     }
 
+    /// A cost that puts -1/-1 counters on `id` can't be paid while it can't have them (CR 118.3;
+    /// Melira's ruling: "you can't pay a cost that includes putting -1/-1 counters on that
+    /// creature"). Vizier of Remedies only lowers the number, so the cost is still paid.
+    fn cant_pay_minus_counters_on(&self, id: ObjId) -> bool {
+        self.cant_have_counters(id)
+            || (!self.lppa.watch.is_empty() && self.types_of(id).creature && self.lppa_no_minus_counters(id))
+    }
+
     /// How many of `n` -1/-1 counters are put on `id`: one fewer per Vizier of Remedies its
     /// controller controls, if it's a creature.
     fn minus_counters_for(&self, id: ObjId, n: i32) -> i32 {
+        // (A cost that would put them on a creature that can't have them isn't paid with zero: see
+        // `cant_pay_minus_counters_on`.)
         if self.cant_have_counters(id) {
             return 0;
         }
@@ -14176,6 +14186,7 @@ impl Game {
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
+                    || (a.minus_counter_cost && self.cant_pay_minus_counters_on(id)) // Devoted Druid
                     || (a.remove_counters_self as i32 > self.counter_total(id))
                     || (a.sacrifice_n_creatures > 0
                         && self
@@ -14497,8 +14508,13 @@ impl Game {
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if a.blight > 0 {
-                    // Blight N (Dawnhand Dissident): any creature you control, the source too.
-                    v.extend(self.creatures(p).map(|c| Action::ActivateWith(id, n, c)));
+                    // Blight N (Dawnhand Dissident): any creature you control, the source too, that
+                    // can have -1/-1 counters put on it.
+                    v.extend(
+                        self.creatures(p)
+                            .filter(|&c| !self.cant_pay_minus_counters_on(c))
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if let Some(f) = a.tap_named_permanent {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
