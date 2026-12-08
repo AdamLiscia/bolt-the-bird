@@ -2353,6 +2353,9 @@ pub enum LpPbWhy {
     VillainousChoice,
     /// Mogis: sacrifice a creature, or take the damage?
     SacrificeOrDamage,
+    /// Assist (CR 702.132a), asked of the caster as they cast `source`: `ChoosePlayer` the player
+    /// who may help pay (they then choose how much, `Decision::ChooseNumber`), or `No`.
+    AssistWho,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -12118,6 +12121,10 @@ impl Game {
                 .sum();
             cost.generic = cost.generic.saturating_add(tax.min(255) as u8);
         }
+        // Assist (game/lp_pb.rs): what the helping player already paid.
+        if !self.lppb.assist_credit.is_empty() {
+            cost.generic = cost.generic.saturating_sub(self.lppb_assist_credit(c));
+        }
         cost
     }
 
@@ -12367,6 +12374,10 @@ impl Game {
         cost.generic = cost
             .generic
             .saturating_sub(self.lpc_blue_discount_available(p, c));
+        // Assist (game/lp_pb.rs): another player could pay some of the generic mana.
+        cost.generic = cost
+            .generic
+            .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
         let exclude = self.harmonize_creature(c, mode);
         let target_priced = matches!(
             self.def_of(c).reduction,
@@ -16550,6 +16561,18 @@ impl Game {
                     kicked: true,
                 };
                 self.ask(p, d);
+            }
+            (Pending::Priority(p), Action::Cast(c)) if self.lppb_asks_assist(p, c) => {
+                // Assist (game/lp_pb.rs): who helps pay comes before any mana (CR 702.132a).
+                let why = LpPbWhy::AssistWho;
+                self.ask(
+                    p,
+                    Decision::LpPbAsk {
+                        source: c,
+                        player: p,
+                        why,
+                    },
+                );
             }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISSIDENT_CAST)) => {
@@ -21791,6 +21814,14 @@ impl Game {
             let (card, mode) = (*card, *mode);
             return self.cast(p, card, CastMode { x, ..mode });
         }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::AssistWho,
+            ..
+        } = d
+        {
+            return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
+        }
         if let (Decision::ChooseKickCount { card, mode, .. }, Action::Amount(k)) = (&d, a) {
             // Comet Storm: kicked `k` times, remembered for this cast of the card.
             let (card, mode) = (*card, *mode);
@@ -22291,7 +22322,7 @@ impl Game {
         if let (Decision::ChooseNumber { card, .. }, Action::Amount(n)) = (&d, a) {
             // Wheel of Misfortune, Diminishing Returns (game/lp_pb.rs): a resolving spell's round.
             if self.lppb_number_answered(*card, p, n) {
-                if self.decision.is_none() {
+                if self.decision.is_none() && self.resolving.is_some() {
                     self.continue_resolving();
                 }
                 return;

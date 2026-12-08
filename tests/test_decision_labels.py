@@ -958,3 +958,9 @@ def test_lane_pb_ask():
     mogis = {"kind": "LpPbAsk", "why": "SacrificeOrDamage", "player": 1}
     assert sv._decision_label(mogis, "Pick", 0, "Llanowar Elves") == "Sacrifice Llanowar Elves"
     assert label(mogis, "No", 0) == "Don't sacrifice (take 2 damage)"
+
+
+def test_lane_pb_assist():
+    dec = {"kind": "LpPbAsk", "why": "AssistWho", "player": 0}  # Game Plan
+    assert label(dec, "ChoosePlayer", 2) == "Ask player 3 to help pay (assist)"
+    assert label(dec, "No", 0) == "Pay it all yourself (no assist)"

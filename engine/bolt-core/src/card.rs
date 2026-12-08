@@ -3614,6 +3614,8 @@ pub struct LpPbExt {
     pub gates_enter_untapped: bool,
     /// Crawlspace: "No more than two creatures can attack you each combat." (CR 508.1c)
     pub at_most_two_attack_you: bool,
+    /// Assist (CR 702.132a): another player may pay any amount of the spell's generic mana.
+    pub assist: bool,
 }
 
 /// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the

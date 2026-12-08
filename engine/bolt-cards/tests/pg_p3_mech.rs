@@ -456,3 +456,66 @@ fn every_mech_card_is_supported() {
         assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
     }
 }
+
+// ---- Game Plan (assist, CR 702.132a) ----
+
+/// Taps all but `keep` of seat `q`'s untapped lands (Islands kept first).
+fn leave_untapped(g: &mut Game, q: usize, keep: usize) {
+    let mut lands: Vec<ObjId> = g
+        .permanents(q)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .collect();
+    lands.sort_by_key(|&x| g.def_of(x).name != "Island");
+    for &l in lands.iter().skip(keep) {
+        g.objects[l.0 as usize].tapped = true;
+    }
+}
+
+#[test]
+fn game_plan_assisted_by_an_opponent_four_seats() {
+    let mut g = game4();
+    let gp = hand(&mut g, 0, "Game Plan");
+    leave_untapped(&mut g, 0, 2); // {5}{U} with two lands: someone must pay at least 4
+    assert!(g.legal_actions().contains(&Action::Cast(gp)));
+    act(&mut g, Action::Cast(gp));
+    assert!(matches!(g.decision, Some(Decision::LpPbAsk { .. })));
+    let v = g.legal_actions();
+    assert!(!v.contains(&Action::No), "can't cast it alone");
+    assert!(v.contains(&Action::ChoosePlayer(2)));
+    act(&mut g, Action::ChoosePlayer(2));
+    assert_eq!(g.pending, Pending::Decide(2), "the helper chooses how much");
+    let v = g.legal_actions();
+    assert_eq!(v.first(), Some(&Action::Amount(4)));
+    assert_eq!(v.last(), Some(&Action::Amount(5)));
+    act(&mut g, Action::Amount(5));
+    assert_eq!(untapped_lands(&g, 2), 25 - 5);
+    assert_eq!(untapped_lands(&g, 0), 1, "the caster paid only the blue");
+    settle(&mut g);
+    assert_eq!(hands(&g), vec![7, 7, 7, 7]);
+    assert_eq!(g.obj(gp).zone, Zone::Exile);
+}
+
+#[test]
+fn game_plan_two_players_cast_alone_or_with_help() {
+    let mut g = game(2);
+    let gp = hand(&mut g, 0, "Game Plan");
+    act(&mut g, Action::Cast(gp));
+    let v = g.legal_actions();
+    assert!(v.contains(&Action::No) && v.contains(&Action::ChoosePlayer(1)));
+    act(&mut g, Action::No);
+    assert_eq!(untapped_lands(&g, 0), 25 - 6);
+    assert_eq!(untapped_lands(&g, 1), 25);
+    settle(&mut g);
+    assert_eq!(hands(&g), vec![7, 7]);
+}
+
+#[test]
+fn game_plan_no_helper_mana_casts_plainly() {
+    let mut g = game(2);
+    leave_untapped(&mut g, 1, 0);
+    let gp = hand(&mut g, 0, "Game Plan");
+    act(&mut g, Action::Cast(gp));
+    assert!(g.decision.is_none(), "nobody could help: no question");
+    settle(&mut g);
+    assert_eq!(g.obj(gp).zone, Zone::Exile);
+}

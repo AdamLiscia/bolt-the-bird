@@ -53,6 +53,10 @@ pub struct LpPbState {
     pub gond_seen: bool,
     pub cast_mv_seen: bool,
     pub warrior_hits_seen: bool,
+    /// Assist: (spell, generic mana another player paid for it) while it's being cast.
+    pub assist_credit: Vec<(ObjId, u8)>,
+    /// Assist: (caster, spell) while the chosen helper picks an amount.
+    pub assist_pending: Option<(PlayerId, ObjId)>,
 }
 
 /// A round of numbers chosen one player at a time (APNAP), each unseen by the others until all
@@ -643,6 +647,7 @@ impl Game {
                     }
                     self.lppb_villain_next(source);
                 }
+                LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
                 LpPbWhy::SacrificeOrDamage => match a {
                     Action::Pick(c) if self.obj(c).zone == Zone::Battlefield => {
                         self.move_to(c, Zone::Graveyard);
@@ -677,6 +682,21 @@ impl Game {
                     .chain(std::iter::once(Action::No))
                     .collect(),
                 LpPbWhy::FriendOrFoe | LpPbWhy::VillainousChoice => vec![Action::Yes, Action::No],
+                LpPbWhy::AssistWho => {
+                    let Decision::LpPbAsk { source, .. } = d else {
+                        unreachable!()
+                    };
+                    let (generic, need) = self.lppb_assist_need(*player, *source);
+                    let mut v: Vec<Action> = self
+                        .opponents(*player)
+                        .filter(|&q| self.lppb_payable_generic(q, generic) >= need.max(1))
+                        .map(Action::ChoosePlayer)
+                        .collect();
+                    if need == 0 {
+                        v.push(Action::No);
+                    }
+                    v
+                }
             },
             Decision::LpPbPlayerOrPlaneswalker { player, .. } => self
                 .permanents(*player)
@@ -808,6 +828,9 @@ impl Game {
     /// mana value as `amount`, the spell as `extra`), Spider Manifestation's "a spell with mana
     /// value 4 or greater" and Lullmage's Familiar's "a kicked spell".
     pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32) {
+        if !self.lppb.assist_credit.is_empty() {
+            self.lppb.assist_credit.retain(|e| e.0 != card); // the cost is paid
+        }
         let mut big: Vec<u32> = self
             .permanents(p)
             .filter(|_| self.lppb.cast_mv_seen)
@@ -1181,6 +1204,23 @@ impl Game {
 
     /// `Decision::ChooseNumber` answered: part of a lane-PB round (then true), else false.
     pub(super) fn lppb_number_answered(&mut self, card: ObjId, p: PlayerId, n: u8) -> bool {
+        if let Some((caster, spell)) = self.lppb.assist_pending {
+            if spell == card {
+                // Assist: the helper pays first (CR 702.132a), then the caster casts it.
+                self.lppb.assist_pending = None;
+                if n > 0 {
+                    let cost = ManaCost {
+                        generic: n,
+                        ..ManaCost::default()
+                    };
+                    self.pay_mana(p, &cost, None);
+                }
+                self.lppb.assist_credit.retain(|e| e.0 != card);
+                self.lppb.assist_credit.push((card, n));
+                self.cast(caster, card, CastMode::default());
+                return true;
+            }
+        }
         match self.lppb.numbers.as_mut() {
             Some(r) if r.card == card => {
                 r.chosen.push((p, n));
@@ -1224,5 +1264,85 @@ impl Game {
         }) {
             self.lppb.reveal_seen = true;
         }
+    }
+
+    /// The most generic mana `q` could pay now, up to `cap`.
+    fn lppb_payable_generic(&self, q: PlayerId, cap: u8) -> u8 {
+        let mut k = 0;
+        while k < cap {
+            let cost = ManaCost {
+                generic: k + 1,
+                ..ManaCost::default()
+            };
+            if !self.can_pay_for(q, &cost, None, PayFor::Other) {
+                break;
+            }
+            k += 1;
+        }
+        k
+    }
+
+    /// Assist: of `generic` mana, the most another player could pay for `c` (0 without assist).
+    #[inline]
+    pub(super) fn lppb_assist_available(&self, p: PlayerId, c: ObjId, generic: u8) -> u8 {
+        if !self.def_of(c).lp_pb.assist || generic == 0 || self.lppb_assist_credit(c) > 0 {
+            return 0;
+        }
+        self.opponents(p)
+            .map(|q| self.lppb_payable_generic(q, generic))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// What another player already paid for `c` (assist).
+    pub(super) fn lppb_assist_credit(&self, c: ObjId) -> u8 {
+        self.lppb
+            .assist_credit
+            .iter()
+            .find(|e| e.0 == c)
+            .map_or(0, |e| e.1)
+    }
+
+    /// Assist: (the spell's generic mana, the least of it a helper must pay so `p` can pay the
+    /// rest).
+    fn lppb_assist_need(&self, p: PlayerId, c: ObjId) -> (u8, u8) {
+        let cost = self.spell_cost(p, c, CastMode::default(), &[]);
+        let generic = cost.generic;
+        let spell = pay_for_spell(c, None);
+        let need = (0..=generic)
+            .find(|&k| {
+                let mut rest = cost;
+                rest.generic -= k;
+                self.can_pay_for(p, &rest, None, spell)
+            })
+            .unwrap_or(generic);
+        (generic, need)
+    }
+
+    /// Assist: cast `c` the plain way, unless another player could help pay (CR 702.132a).
+    pub(super) fn lppb_asks_assist(&self, p: PlayerId, c: ObjId) -> bool {
+        if !self.def_of(c).lp_pb.assist || self.lppb_assist_credit(c) > 0 {
+            return false;
+        }
+        let generic = self.spell_cost(p, c, CastMode::default(), &[]).generic;
+        generic > 0 && self.opponents(p).any(|q| self.lppb_payable_generic(q, 1) > 0)
+    }
+
+    /// Assist: the caster chose a helper (`ChoosePlayer`), or no one (`No`).
+    pub(super) fn lppb_assist_chosen(&mut self, p: PlayerId, c: ObjId, a: Action) {
+        let Action::ChoosePlayer(q) = a else {
+            return self.cast(p, c, CastMode::default());
+        };
+        let (generic, need) = self.lppb_assist_need(p, c);
+        let max = self.lppb_payable_generic(q, generic);
+        self.lppb.assist_pending = Some((p, c));
+        self.ask(
+            q,
+            Decision::ChooseNumber {
+                card: c,
+                min: need,
+                max,
+            },
+        );
     }
 }

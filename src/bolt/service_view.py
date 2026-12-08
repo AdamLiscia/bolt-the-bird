@@ -215,6 +215,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"{verb} {kinds[value]} counter" if 0 <= value < len(kinds) else None
     if d == "LandFromHandElseDraw" and kind == "No":
         return "Don't put a land: draw a card"
+    if d == "LpPbAsk" and kind == "ChoosePlayer":  # assist (Game Plan): the helper
+        return f"Ask player {value + 1} to help pay (assist)"
     if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
         if dec.get("purpose") == "AttackTarget":
             return f"Attack player {value + 1}"
@@ -595,6 +597,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"{who.capitalize()} is a friend" if yes else f"{who.capitalize()} is a foe"
         if why == "VillainousChoice":
             return "Discard your hand and draw one fewer" if yes else "Take damage equal to your hand size"
+        if why == "AssistWho" and not yes:
+            return "Pay it all yourself (no assist)"
         if why == "SacrificeOrDamage" and not yes:
             return "Don't sacrifice (take 2 damage)"
     if not yes and d in d3_no:

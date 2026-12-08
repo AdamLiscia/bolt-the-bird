@@ -28,6 +28,17 @@ pub fn script(name: &str) -> Option<Script> {
             &["Each player secretly chooses a number 0 or greater, then all players reveal those numbers simultaneously and determine the highest and lowest numbers revealed this way. Wheel of Misfortune deals damage equal to the highest number to each player who chose that number. Each player who didn't choose the lowest number discards their hand, then draws seven cards."],
             |d, _| spell(d, vec![], vec![lane(LpPbEffect::SecretNumbersWheel)]),
         ),
+        "Game Plan" => s(
+            &[
+                "Assist",
+                "Each player shuffles their hand and graveyard into their library, then draws seven cards. Exile Game Plan.",
+            ],
+            |d, _| {
+                d.lp_pb.assist = true; // CR 702.132a
+                let effects = vec![lane(LpPbEffect::ShuffleHandsAndGraveyardsDrawSeven), Effect::ExileSourceSpell];
+                spell(d, vec![], effects);
+            },
+        ),
         // ---- The Lich King ----
         "Mogis, God of Slaughter" => s(
             &[
@@ -71,6 +82,7 @@ pub const PG_P3_MECH_SCRIPTED: &[&str] = &[
     "Minds Aglow",
     "Khorvath's Fury",
     "Wheel of Misfortune",
+    "Game Plan",
     "Mogis, God of Slaughter",
     "Keranos, God of Storms",
     "Sycorax Commander",
