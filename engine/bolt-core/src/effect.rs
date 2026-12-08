@@ -4087,6 +4087,25 @@ pub enum Effect {
     /// Lane PB's playgroup effects (DonSpider's The Lich King, Spr3adsh33t's Wheel of Snakes):
     /// game/lp_pb.rs.
     LaneLpPb(LpPbEffect),
+    /// "Add `n` mana in any combination of colors. Spend this mana only to ..." (`use_`): kept
+    /// apart from the pool (game/restricted_mana.rs).
+    AddRestrictedMana {
+        n: u8,
+        use_: RestrictedManaUse,
+    },
+}
+
+/// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestrictedManaUse {
+    /// Dragon spells (Desolation of Smaug).
+    DragonSpell,
+    /// Dragon creature spells (Rivaz of the Claw).
+    DragonCreatureSpell,
+    /// Dragon spells and abilities of Dragons (Crucible of the Spirit Dragon).
+    DragonSpellOrAbility,
+    /// Creature spells with mana value 4 or greater or with {X} in their mana costs (Helga).
+    CreatureMvFourOrX,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
