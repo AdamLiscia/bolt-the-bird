@@ -171,6 +171,11 @@ pub enum ExtraCost {
     /// Blood: Vampire; lane JN, game/lp_jn.rs): cast with `Action::CastWith` naming it; it's tapped
     /// as the cost is paid and can't also tap for the spell's mana.
     TapUntappedSubtype(&'static str),
+    /// "As an additional cost to cast this spell, behold an Elf and exile it." (Champions of the
+    /// Perfect; lane PA, game/lp_pa.rs): cast with `Action::CastWith` naming a [subtype] you
+    /// control or a [subtype] card in your hand (behold); it is exiled as the cost is
+    /// paid and remembered for "return the exiled card".
+    LpPaBeholdAndExile(&'static str),
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -1394,6 +1399,10 @@ pub struct CardDef {
     /// Lane PD's pieces (multiplayer fixes, The Goat), grouped so adding one touches only
     /// [`LpPdExt`].
     pub lp_pd: LpPdExt,
+    /// Multiplayer phase 2, lane PA's pieces, grouped so adding one touches only [`MpPaExt`].
+    pub mp_pa: MpPaExt,
+    /// Lane PA's playgroup pieces, grouped so adding one touches only [`LpPaExt`].
+    pub lp_pa: LpPaExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2292,6 +2301,8 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             lp_pd: LpPdExt::default(),
+            mp_pa: MpPaExt::default(),
+            lp_pa: LpPaExt::default(),
         }
     }
 
@@ -2643,6 +2654,8 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             lp_pd: LpPdExt::default(),
+            mp_pa: MpPaExt::default(),
+            lp_pa: LpPaExt::default(),
         }
     }
 
@@ -2994,6 +3007,8 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             lp_pd: LpPdExt::default(),
+            mp_pa: MpPaExt::default(),
+            lp_pa: LpPaExt::default(),
         }
     }
 }
@@ -3509,6 +3524,61 @@ pub struct LpDkExt {
     /// "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to
     /// its mana cost reduced by {2}." (Dream Devourer, CR 702.143).
     pub grants_foretell: bool,
+}
+
+/// A card's lane PA playgroup pieces (see [`CardDef::lp_pa`]), read in game/lp_pa.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpPaExt {
+    /// Harmonized Crescendo: the creature type chosen as it resolves draws a card for each
+    /// permanent you control of that type.
+    pub draw_per_chosen_type: bool,
+    /// Trystan, Penitent Culler: its "exile an Elf card from your graveyard" offers Elf cards only.
+    pub exile_elf_card: bool,
+    /// Maralen, Fae Ascendant: cards exiled with it may be cast this turn (once each turn, mana
+    /// value at most the Elves and Faeries you control, without paying the mana cost).
+    pub maralen: bool,
+    /// Eclipsed Realms: its chosen-type mana pays for any spell of the chosen type (a Kindred
+    /// spell too) or an ability of any source of that type, not only creatures.
+    pub chosen_type_any_spell_or_source: bool,
+    /// "If this creature would die, exile it instead." (Gloomshrieker; CR 614.1a)
+    pub exile_if_would_die: bool,
+    /// Kaya's Ghostform: its `When::Never` trigger, put on the stack when the enchanted permanent
+    /// dies or is put into exile (the card in `extra`).
+    pub ghostform_trigger: Option<usize>,
+    /// Not Dead After All: its `When::Never` trigger, the granted "when this creature dies".
+    pub not_dead_trigger: Option<usize>,
+    /// Rendmaw: its `When::Never` trigger for "whenever you play a card with two or more card
+    /// types".
+    pub play_two_types_trigger: Option<usize>,
+    /// The Kindred card type (CR 308), which `Types` doesn't keep: set from the type line.
+    pub kindred: bool,
+    /// Impending (CR 702.176a): its alternative cost (`ManaExt::alt_cost_ext`) is the impending
+    /// cost; cast that way it enters with this many time counters and isn't a creature while it
+    /// has one.
+    pub impending: u8,
+}
+
+/// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in
+/// game/mp_pa.rs. None of them does anything in a two-player game.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MpPaExt {
+    /// "Whenever you attack a player": this `YouAttack` trigger (its index) triggers once for each
+    /// player attacked, about them (Horizon Explorer, Soaring Lightbringer).
+    pub attack_a_player_trigger: Option<usize>,
+    /// "Whenever one or more creatures you control deal combat damage to one or more players":
+    /// this `YourCreaturesDealCombatDamageToPlayer` trigger triggers once a step, not once for
+    /// each player dealt damage (Contaminant Grafter).
+    pub once_for_all_players: Option<usize>,
+    /// "As this enters, choose a player" (Saskia): enter mode 0 ("an opponent") is the chosen
+    /// opponent, asked with `Decision::ChoosePlayer` instead of `ChooseEnterMode`.
+    pub choose_player_as_enters: bool,
+    /// Kediss's "Whenever a commander you control deals combat damage to an opponent, it deals that
+    /// much damage to each other opponent.": this `When::Never` trigger (its index).
+    pub commander_damage_each_other_opponent: Option<usize>,
+    /// Breena's "Whenever a player attacks one of your opponents, if that opponent has more life
+    /// than another of your opponents, ...": this `When::Never` trigger (its index), put on the
+    /// stack once for each of your opponents attacked.
+    pub player_attacks_your_opponent: Option<usize>,
 }
 
 /// A card's lane GU pieces (see [`CardDef::lp_gu`]), read in game/lp_gu.rs.

@@ -277,9 +277,14 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever a commander you control deals combat damage to an opponent, it deals that much damage to each other opponent.",
                 "Partner",
             ],
-            |_, _| {
-                // 1v1: there's never "each other opponent", so the trigger never does anything.
+            |d, _| {
+                // Multiplayer only (game/mp_pa.rs): put on the stack when a commander of yours deals
+                // combat damage to an opponent; 1v1 there's never "each other opponent".
                 // "Partner" is deck building only (CR 702.124).
+                let each_other = bolt_core::MpPaEffect::SlotDealsAmountToEachOtherOpponent(0);
+                let it = Filter { triggering: true, ..YOUR_CREATURE };
+                on(d, When::Never, vec![it], vec![Effect::LaneMpPa(each_other)]);
+                d.mp_pa.commander_damage_each_other_opponent = Some(d.triggers.len() - 1);
             },
         ),
         "Saskia the Unyielding" => s(
@@ -289,10 +294,12 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // 1v1: the chosen player is your opponent (mode 0) or you (mode 1), as
-                // `Decision::ChooseEnterMode`.
+                // `Decision::ChooseEnterMode`; more players: `Decision::ChoosePlayer`, mode 0 being
+                // the chosen opponent (game/mp_pa.rs).
                 d.enter_modes = true;
+                d.mp_pa.choose_player_as_enters = true;
                 let it = Filter { triggering: true, ..YOUR_CREATURE };
-                for (m, who) in [(0, Who::EachOpponent), (1, Who::You)] {
+                for (m, who) in [(0, Who::ChosenPlayer), (1, Who::You)] {
                     conditional(
                         d,
                         When::YourCreatureDealsCombatDamageToPlayerIt,
@@ -646,8 +653,11 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Breena, the Demagogue" => s(
             &["Whenever a player attacks one of your opponents, if that opponent has more life than another of your opponents, that attacking player draws a card and you put two +1/+1 counters on a creature you control."],
-            |_, _| {
-                // 1v1: there's never "another of your opponents", so the trigger never does anything.
+            |d, _| {
+                // Multiplayer only (game/mp_pa.rs): put on the stack once for each of your
+                // opponents attacked; 1v1 there's never "another of your opponents".
+                on(d, When::Never, vec![], vec![Effect::LaneMpPa(bolt_core::MpPaEffect::BreenaDrawAndCounters)]);
+                d.mp_pa.player_attacks_your_opponent = Some(d.triggers.len() - 1);
             },
         ),
         // ---- Core: triggers, batch 3 (dies, discard, life and cast emits) ----
@@ -920,8 +930,8 @@ pub fn script(name: &str) -> Option<Script> {
                 let mut quest = Ability::new(vec![], vec![Effect::QuestCounterSelf]).optional();
                 quest.condition = Some(Condition::OpponentLostLifeAtLeast(2));
                 d.triggers.push(Trigger { when: When::EndStep { your_turn_only: false }, ability: quest });
-                // 1v1: "that player" is the one opponent.
-                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }];
+                // "That player": the opponent whose graveyard it went to.
+                let drain = vec![Effect::LoseLife { who: Who::ThatPlayer, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }];
                 let mut drain = Ability::new(vec![], drain).optional();
                 drain.condition = Some(Condition::SourceQuestCountersAtLeast(3));
                 d.triggers.push(Trigger { when: When::CardToOpponentsGraveyard, ability: drain });
@@ -1051,7 +1061,8 @@ pub fn script(name: &str) -> Option<Script> {
         "It That Betrays" => s(
             &["Annihilator 2", "Whenever an opponent sacrifices a nontoken permanent, put that card onto the battlefield under your control."],
             |d, _| {
-                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 2 }]);
+                // Annihilator 2: the defending player sacrifices.
+                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::DefendingPlayer, n: 2 }]);
                 let that = Filter { triggering: true, ..graveyard_cards(false, Controller::Any) };
                 on(d, When::OpponentSacrificesNontoken, vec![that], vec![Effect::Reanimate(0)]);
             },
@@ -1267,8 +1278,8 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever you draw a card, you gain 2 life.", "Whenever an opponent draws a card, they lose 2 life."],
             |d, _| {
                 on(d, When::YouDraw, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
-                // 1v1: "they" is the one opponent.
-                on(d, When::OpponentDraws, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }]);
+                // "They": the opponent who drew.
+                on(d, When::OpponentDraws, vec![], vec![Effect::LoseLife { who: Who::ThatPlayer, n: 2 }]);
             },
         ),
         "Diabolic Edict" => s(&["Target player sacrifices a creature of their choice."], |d, _| {
@@ -1280,8 +1291,10 @@ pub fn script(name: &str) -> Option<Script> {
         "Kokusho, the Evening Star" => s(
             &["When Kokusho dies, each opponent loses 5 life. You gain life equal to the life lost this way."],
             |d, _| {
-                // 1v1, and the engine has no life-loss replacement effects: the life lost is 5.
-                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 5 }, Effect::GainLife { who: Who::You, n: 5 }];
+                // The engine has no life-loss replacement effects: the life lost is 5 for each
+                // opponent (game/mp_pa.rs).
+                let gain = bolt_core::MpPaEffect::GainLifeLostByEachOpponent(5);
+                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 5 }, Effect::LaneMpPa(gain)];
                 on(d, When::Dies, vec![], drain);
             },
         ),
@@ -2228,6 +2241,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 d.mana_ext.your_lands_enter_untapped = true;
                 on(d, When::YouAttack, vec![], vec![Effect::CreateToken { who: Who::You, def: t.lander, n: 1 }]);
+                // Once for each player attacked (multiplayer, game/mp_pa.rs).
+                d.mp_pa.attack_a_player_trigger = Some(d.triggers.len() - 1);
             },
         ),
         // ---- Core: triggers, batch 37 ----
@@ -2348,8 +2363,9 @@ pub fn script(name: &str) -> Option<Script> {
                 let st = d.statics.last_mut().expect("just added");
                 st.power = 1;
                 st.scale = Some(Scale::PerCreatureYouControl);
-                // 1v1: one opponent, so one Human, attacking the player who's being attacked.
-                on(d, When::YouAttack, vec![], vec![Effect::CreateTokensTappedAndAttacking { def: t.human, n: 1 }]);
+                // One Human for each opponent, attacking them (game/mp_pa.rs; 1v1: one).
+                let humans = bolt_core::MpPaEffect::TokenAttackingEachOpponent(t.human);
+                on(d, When::YouAttack, vec![], vec![Effect::LaneMpPa(humans)]);
             },
         ),
         "Alela, Artful Provocateur" => s(
@@ -2397,7 +2413,7 @@ pub fn script(name: &str) -> Option<Script> {
                 }
                 // The granted triggers, controlled by the creature's controller (see the When).
                 on(d, When::EnchantedOfColorDealsDamageToOpponent(1), vec![], vec![draw(1)]);
-                let discard = Effect::Discard { who: Who::EachOpponent, n: 1 }; // 1v1: the player it damaged
+                let discard = Effect::Discard { who: Who::ThatPlayer, n: 1 }; // the player it damaged
                 on(d, When::EnchantedOfColorDealsDamageToOpponent(2), vec![], vec![discard]);
             },
         ),
@@ -2509,7 +2525,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Kambal, Consul of Allocation" => s(
             &["Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life."],
             |d, _| {
-                let effects = vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }];
+                let effects = vec![Effect::LoseLife { who: Who::ThatPlayer, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }];
                 on(d, When::OpponentCastsNoncreature, vec![], effects);
             },
         ),
@@ -2626,8 +2642,9 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 // Flying on a noncreature enchantment does nothing, so "your other enchantments" is the same.
                 static_on(d, Scope::OtherYourEnchantments, false, Keywords::FLYING);
-                // 1v1: "you attack a player" is "you attack".
+                // Once for each player attacked, the Glimmer attacking them (game/mp_pa.rs).
                 on(d, When::YouAttack, vec![], vec![Effect::CreateTokensTappedAndAttacking { def: t.glimmer, n: 1 }]);
+                d.mp_pa.attack_a_player_trigger = Some(d.triggers.len() - 1);
             },
         ),
         "Hermes, Overseer of Elpis" => s(
@@ -2748,7 +2765,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.choose_number = Some((1, 10));
-                let lose = Effect::LoseLife { who: Who::EachOpponent, n: 2 };
+                let lose = Effect::LoseLife { who: Who::ThatPlayer, n: 2 };
                 on(d, When::OpponentCastsChosenNumber, vec![], vec![lose, draw(1)]);
             },
         ),

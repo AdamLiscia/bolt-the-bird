@@ -23,6 +23,7 @@ pub use card::LpMillExt;
 pub use card::LpNsExt;
 pub use card::LpOExt;
 pub use card::LpPExt;
+pub use card::LpPaExt;
 pub use card::LpQExt;
 pub use card::LpRExt;
 pub use card::LpTaxExt;
@@ -69,7 +70,8 @@ pub use effect::{
 };
 pub use effect::{Dungeon, SubsystemEffect};
 pub use effect::{EmblemKind, LookRest, LookTo, Pick, StaticCondition};
-pub use effect::{LpEEffect, LpSEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
+pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
+pub use effect::{LpPaCount, LpPaEffect};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

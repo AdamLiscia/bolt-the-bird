@@ -1,0 +1,789 @@
+//! Lane PA (~/bolt-handoff/merger/phase2/brief_pa.md, Part 2): the pieces Grande's Maralen, Fae
+//! Ascendant (NL 553) and DonSpider's Lasagna Fritters (NL 343) need. Each is reached only through
+//! its own effect, condition or `CardDef::lp_pa` flag, so every other card plays as before.
+//!
+//! - Blight Rot's four -1/-1 counters as one event ([`LpPaEffect::MinusCounters`], CR 122.1a).
+//! - "Then if there is an Elf card in your graveyard" (Dawnhand Eulogist, Trystan): the rest of
+//!   the effects stop unless there is one (CR 608.2c); Elf cards include changelings (CR 702.73a).
+//! - Creakwood Safewright's intervening "if" (CR 603.4, `Condition::LpPaElfCardAndSourceMinusCounter`).
+//! - Aurora Awakener's vivid reveal: `Decision::PutFromAmong` over the revealed cards (only the
+//!   permanent cards can be picked); the rest go to the bottom in a random order.
+//! - Harmonized Crescendo: the type is chosen as it resolves (`Decision::ChooseCreatureType` on
+//!   the spell, CR 608.2d), then a card for each permanent you control of that type.
+//! - Lluwen: "you may put a creature or land card from among the milled cards on top of your
+//!   library" (`Decision::LookPick`, `LookTo::Top` from the graveyard).
+//! - Maralen, Fae Ascendant: the cards exiled with it this turn; "once each turn, you may cast a
+//!   spell with mana value less than or equal to the number of Elves and Faeries you control from
+//!   among them without paying its mana cost" (CR 601.2, 118.9), while Maralen is on the
+//!   battlefield as the same object (CR 400.7).
+//! - DonSpider's pieces: until-end-of-turn "becomes an artifact" (Liquimetal Coating and Torque,
+//!   a `TypeChange` for this turn), Canoptek Scarab Swarm's graveyard exile, Thornbite Staff's
+//!   granted damage from the equipped creature, Gloomshrieker's "if this creature would die,
+//!   exile it instead" (CR 614.1a), Kaya's Ghostform and Not Dead After All (leaves-the-battlefield
+//!   triggers, CR 603.10a), Rendmaw's "play a card with two or more card types" and its tokens
+//!   goaded for the rest of the game (CR 701.15), Sting's "blocking or blocked by a Goblin or Orc".
+//! - Eclipsed Realms: one of eight creature types as it's played, and mana of any color for any
+//!   spell or source of that type (`LpPaExt::chosen_type_any_spell_or_source`).
+//! - Trystan, Penitent Culler's "you may exile an Elf card from your graveyard"
+//!   (`Decision::ExileFromGraveyard`, narrowed to Elf cards while its trigger resolves).
+
+use super::*;
+use crate::effect::{LpPaCount, LpPaEffect};
+
+/// Lane PA's playgroup state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct LpPaState {
+    /// (card, Maralen, Maralen's zone-change count, turn): a card exiled with Maralen that turn.
+    pub maralen: Vec<(ObjId, ObjId, u32, u32)>,
+    /// (Maralen, its zone-change count, turn): a spell was cast with that Maralen's permission
+    /// that turn ("once each turn").
+    pub maralen_used: Vec<(ObjId, u32, u32)>,
+    /// (Champions of the Perfect, the card exiled to cast it, that card's zone-change count in
+    /// exile).
+    pub beheld: Vec<(ObjId, ObjId, u32)>,
+    /// (creature, its zone-change count, turn, Not Dead After All): "until end of turn, target
+    /// creature you control gains 'When this creature dies, ...'".
+    pub not_dead: Vec<(ObjId, u32, u32, ObjId)>,
+    /// Impending spells cast for their impending cost, about to enter.
+    pub impending_cast: Vec<ObjId>,
+    /// (permanent, its zone-change count): entered with its impending cost paid.
+    pub impending: Vec<(ObjId, u32)>,
+    /// Face-down Forest lands (Yedora), while they're on the battlefield.
+    pub forests: Vec<ObjId>,
+    /// Dina's Guidance: the card its search found (`SearchTo::LpPaHold`), still in the library.
+    pub found: Option<ObjId>,
+    /// Dina's Guidance: the card whose destination `Decision::May` is asking about.
+    pub choosing: Option<ObjId>,
+}
+
+/// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
+/// Forest type gives it "{T}: Add {G}" (CR 305.6).
+pub fn face_down_forest_def() -> &'static CardDef {
+    static D: std::sync::OnceLock<CardDef> = std::sync::OnceLock::new();
+    D.get_or_init(|| CardDef {
+        types: Types {
+            land: true,
+            ..Types::default()
+        },
+        subtypes: vec!["Forest".to_string()],
+        mana: Some(ManaSource::of(&[crate::Color::Green])),
+        ..CardDef::default()
+    })
+}
+
+impl Game {
+    pub(super) fn lppa_effect(&mut self, item: &StackItem, legal: &[bool], e: LpPaEffect) {
+        let p = item.controller;
+        let src = item.source;
+        match e {
+            LpPaEffect::MinusCounters { slot, n } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let n = self.minus_counters_for(id, n as i32); // Vizier of Remedies
+                        self.obj_mut(id).counters -= n;
+                        self.counters_placed(p, n);
+                    }
+                }
+            }
+            LpPaEffect::StopUnlessElfCardInYourGraveyard => {
+                if !self.lppa_elf_card_in_graveyard(p) {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
+                }
+            }
+            LpPaEffect::RemoveMinusCounterSelf => {
+                if self.obj(src).zone == Zone::Battlefield && self.obj(src).counters < 0 {
+                    self.obj_mut(src).counters += 1;
+                }
+            }
+            LpPaEffect::VividRevealPermanents => {
+                let mut colors = [false; 5];
+                for x in self.permanents(p).collect::<Vec<_>>() {
+                    for (c, has) in self.colors_of(x).into_iter().enumerate() {
+                        colors[c] |= has;
+                    }
+                }
+                let x = colors.iter().filter(|&&b| b).count();
+                let mut cards = Vec::new();
+                let mut permanents = 0;
+                for &c in self.players[p].library.iter().rev() {
+                    if permanents >= x {
+                        break;
+                    }
+                    cards.push(c);
+                    if self.def_of(c).types.is_permanent() {
+                        permanents += 1;
+                    }
+                }
+                if !cards.is_empty() {
+                    // The revealed cards stay in the library while the player chooses; the rest
+                    // (and every nonpermanent card) go to the bottom in a random order.
+                    self.ask(
+                        p,
+                        Decision::PutFromAmong {
+                            cards,
+                            left: u8::MAX,
+                            noncreature_nonland: false,
+                            max_mv: None,
+                            rest_to_hand: false,
+                        },
+                    );
+                }
+            }
+            LpPaEffect::ChooseTypeDrawPerPermanent => {
+                let mut options = self.creature_types_known_to(p);
+                let mine: Vec<String> = self
+                    .permanents(p)
+                    .flat_map(|c| self.def_of(c).subtypes.clone())
+                    .filter(|s| !NONCREATURE_SUBTYPES.contains(&s.as_str()))
+                    .collect();
+                options.extend(mine);
+                options.sort();
+                options.dedup();
+                options.truncate(64);
+                if !options.is_empty() {
+                    self.ask(p, Decision::ChooseCreatureType { card: src, options });
+                }
+            }
+            LpPaEffect::MillMayTopCreatureOrLand(n) => {
+                let milled: Vec<ObjId> = self
+                    .mill(p, n as usize)
+                    .into_iter()
+                    .filter(|&c| self.obj(c).zone == Zone::Graveyard)
+                    .collect();
+                if milled.iter().any(|&c| self.picks(c, Pick::CreatureOrLand)) {
+                    self.ask(
+                        p,
+                        Decision::LookPick {
+                            cards: milled,
+                            pick: Pick::CreatureOrLand,
+                            to: LookTo::Top,
+                            rest: None,
+                        },
+                    );
+                }
+            }
+            LpPaEffect::TokensPerLandCardInYourGraveyard(def) => {
+                let n = self.players[p]
+                    .graveyard
+                    .iter()
+                    .filter(|&&c| self.def_of(c).types.land)
+                    .count();
+                self.lppa_tokens(item, legal, def, n);
+            }
+            LpPaEffect::TokensPerSubtypeCardInYourGraveyard(sub, def) => {
+                let n = self.players[p]
+                    .graveyard
+                    .clone()
+                    .into_iter()
+                    .filter(|&c| self.has_subtype(c, sub))
+                    .count();
+                self.lppa_tokens(item, legal, def, n);
+            }
+            LpPaEffect::MaralenExileTopTwo { slot } => {
+                let Some(q) = self
+                    .players_for(item, legal, Who::TargetPlayer(slot))
+                    .into_iter()
+                    .next()
+                else {
+                    return;
+                };
+                let top: Vec<ObjId> = self.players[q].library.iter().rev().take(2).copied().collect();
+                let (turn, zcc) = (self.turn, self.obj(src).zcc);
+                self.lppa.maralen.retain(|e| e.3 == turn);
+                for c in top {
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone != Zone::Exile {
+                        continue;
+                    }
+                    let o = self.obj_mut(c);
+                    o.playable = Some((p, turn));
+                    o.playable_cast_only = true; // "cast a spell": not a land
+                    o.cast_free = true;
+                    self.lppa.maralen.retain(|e| e.0 != c);
+                    self.lppa.maralen.push((c, src, zcc, turn));
+                }
+            }
+            LpPaEffect::ReturnBeheldCardToHand => {
+                // The source card is the same card object from cast to battlefield (only its zcc
+                // changes); the record is the cast that put it there.
+                let Some(i) = self.lppa.beheld.iter().rposition(|e| e.0 == src) else {
+                    return;
+                };
+                let (_, x, zcc) = self.lppa.beheld.remove(i);
+                if self.obj(x).zone == Zone::Exile && self.obj(x).zcc == zcc {
+                    self.move_to(x, Zone::Hand);
+                }
+            }
+            LpPaEffect::SlotBecomesArtifactEot(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let change = TypeChange {
+                        turn: self.turn,
+                        artifact: true,
+                        ..TypeChange::default()
+                    };
+                    self.add_type_change(c, change);
+                }
+            }
+            LpPaEffect::ExileGraveyardTokensPerArtifactOrLand { slot, def } => {
+                let Some(q) = self
+                    .players_for(item, legal, Who::TargetPlayer(slot))
+                    .into_iter()
+                    .next()
+                else {
+                    return;
+                };
+                let cards = self.players[q].graveyard.clone();
+                let mut n = 0;
+                for c in cards {
+                    self.move_to(c, Zone::Exile);
+                    let t = self.def_of(c).types;
+                    if self.obj(c).zone == Zone::Exile && (t.artifact || t.land) {
+                        n += 1;
+                    }
+                }
+                self.lppa_tokens(item, legal, def, n);
+            }
+            LpPaEffect::ExtraDealsDamageToSlot { slot, n } => {
+                let (Some(c), true) = (item.extra, legal.get(slot as usize).copied().unwrap_or(false)) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Battlefield {
+                    return; // CR 608.2h: it left; no damage from a creature that isn't there
+                }
+                let to = match item.targets.get(slot as usize) {
+                    Some(&Chosen::Player(q)) => Target::Player(q),
+                    Some(&Chosen::Object(id, _)) => Target::Object(id),
+                    None => return,
+                };
+                self.deal_damage(c, to, n);
+            }
+            LpPaEffect::ReturnExtraUnderYourControl => {
+                let Some((c, zcc)) = item.extra.map(|c| (c, item.amount as u32)) else {
+                    return;
+                };
+                if matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile) && self.obj(c).zcc == zcc {
+                    self.move_to_under(c, p);
+                }
+            }
+            LpPaEffect::GrantReturnWithWickedRole(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let (zcc, turn) = (self.obj(c).zcc, self.turn);
+                    self.lppa.not_dead.retain(|e| e.2 == turn);
+                    self.lppa.not_dead.push((c, zcc, turn, src));
+                }
+            }
+            LpPaEffect::ReturnExtraTappedWithRole(def) => {
+                let Some((c, zcc)) = item.extra.map(|c| (c, item.amount as u32)) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Graveyard || self.obj(c).zcc != zcc {
+                    return;
+                }
+                let owner = self.obj(c).owner;
+                self.move_to_under(c, owner);
+                if self.obj(c).zone != Zone::Battlefield {
+                    return;
+                }
+                self.obj_mut(c).tapped = true;
+                let role = StackItem {
+                    targets: vec![Chosen::Object(c, self.obj(c).zcc)],
+                    ..item.clone()
+                };
+                self.run_effect(&role, &[true], Effect::CreateRoleAttached { def, slot: 0 });
+            }
+            LpPaEffect::EachPlayerTappedTokenGoadedForever(def) => {
+                let players: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
+                for q in players {
+                    self.last_created.clear();
+                    self.create_token(q, def);
+                    for t in self.last_created.clone() {
+                        if self.obj(t).zone == Zone::Battlefield {
+                            self.obj_mut(t).tapped = true;
+                            let zcc = self.obj(t).zcc;
+                            self.goaded.push((t, zcc, u32::MAX, p)); // for the rest of the game
+                        }
+                    }
+                }
+            }
+            LpPaEffect::RemoveTimeCounterSelf => {
+                if self.obj(src).zone == Zone::Battlefield && self.obj(src).time_counters > 0 {
+                    self.obj_mut(src).time_counters -= 1;
+                }
+            }
+            LpPaEffect::TokenTapped(def) => {
+                self.last_created.clear();
+                self.create_token(p, def);
+                for t in self.last_created.clone() {
+                    if self.obj(t).zone == Zone::Battlefield {
+                        self.obj_mut(t).tapped = true;
+                    }
+                }
+            }
+            LpPaEffect::ReturnSlotFaceDownForest(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Graveyard {
+                    return;
+                }
+                let owner = self.obj(c).owner;
+                self.obj_mut(c).face_down = true;
+                self.lppa.forests.push(c);
+                self.move_to_under(c, owner);
+                if self.obj(c).zone != Zone::Battlefield {
+                    self.obj_mut(c).face_down = false;
+                    self.lppa.forests.retain(|&x| x != c);
+                }
+            }
+            LpPaEffect::AddManaIfSpellMastery(color, n) => {
+                let spells = self.players[p]
+                    .graveyard
+                    .iter()
+                    .filter(|&&c| self.def_of(c).types.instant || self.def_of(c).types.sorcery)
+                    .count();
+                if spells >= 2 {
+                    self.run_effect(item, legal, Effect::AddMana { color, n });
+                }
+            }
+            LpPaEffect::SearchAnyToHandTwoIfFlashback => {
+                let n = if item.flashback { 2 } else { 1 };
+                self.lppa_search(item, legal, SearchFor::Any, SearchTo::Hand, n);
+            }
+            LpPaEffect::FoundToHandOrGraveyard => {
+                let Some(c) = self.lppa.found.take() else {
+                    return;
+                };
+                if self.obj(c).zone == Zone::Library {
+                    self.lppa.choosing = Some(c);
+                    self.ask(p, Decision::May);
+                }
+            }
+            LpPaEffect::BasicsTappedPerCount(count) => {
+                let n = self.lppa_count(p, count);
+                if n > 0 {
+                    let n = n.min(u8::MAX as usize) as u8;
+                    self.lppa_search(
+                        item,
+                        legal,
+                        SearchFor::BasicLand,
+                        SearchTo::Battlefield { tapped: true },
+                        n,
+                    );
+                }
+            }
+            LpPaEffect::ScryIfBasicLandTypes { types, scry } => {
+                const NAMES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+                let lands: Vec<ObjId> = self.permanents(p).filter(|&x| self.types_of(x).land).collect();
+                let k = NAMES
+                    .iter()
+                    .filter(|n| lands.iter().any(|&l| self.has_subtype(l, n)))
+                    .count();
+                if k >= types as usize {
+                    self.run_effect(item, legal, Effect::Scry { n: scry });
+                }
+            }
+            LpPaEffect::Reflexive(n) => {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(src, p)
+                });
+            }
+            LpPaEffect::BasicOrDeliriumCreatureOrLandToHand => {
+                let what = if self.graveyard_card_types(p) >= 4 {
+                    SearchFor::CreatureOrLand
+                } else {
+                    SearchFor::BasicLand
+                };
+                self.lppa_search(item, legal, what, SearchTo::Hand, 1);
+            }
+            LpPaEffect::BasicTappedThresholdThree => {
+                let n = if self.players[p].graveyard.len() >= 7 {
+                    3
+                } else {
+                    1
+                };
+                self.lppa_search(
+                    item,
+                    legal,
+                    SearchFor::BasicLand,
+                    SearchTo::Battlefield { tapped: true },
+                    n,
+                );
+            }
+            LpPaEffect::TokensIfControlSubtype {
+                sub,
+                at_least,
+                def,
+                n,
+            } => {
+                if self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count() >= at_least as usize {
+                    for _ in 0..n {
+                        self.create_token(p, def);
+                    }
+                }
+            }
+            LpPaEffect::TokenIfLandsOrSubtype { sub, at_least, def } => {
+                let k = self
+                    .permanents(p)
+                    .filter(|&x| self.types_of(x).land || self.has_subtype(x, sub))
+                    .count();
+                if k >= at_least as usize {
+                    self.create_token(p, def);
+                }
+            }
+            LpPaEffect::ExileSlotSearchSameName(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Graveyard {
+                    return;
+                }
+                self.move_to(c, Zone::Exile);
+                let n = self.players[p].library.len().min(u8::MAX as usize) as u8;
+                if n > 0 {
+                    self.lppa_search(item, legal, SearchFor::LpPaSameNameAs(c), SearchTo::Hand, n);
+                }
+            }
+            LpPaEffect::MayExileElfCardFromYourGraveyard => {
+                if self.lppa_elf_card_in_graveyard(p) {
+                    self.ask(
+                        p,
+                        Decision::ExileFromGraveyard {
+                            left: 1,
+                            creature_only: false,
+                            started: false,
+                        },
+                    );
+                } else if let Some(r) = self.resolving.as_mut() {
+                    r.remaining.clear(); // "If you do": nothing to exile
+                }
+            }
+        }
+    }
+
+    /// `n` tokens `def` for the controller, as `Effect::CreateToken` makes them (replacements and
+    /// "whenever a token enters" included).
+    fn lppa_tokens(&mut self, item: &StackItem, legal: &[bool], def: usize, n: usize) {
+        if n > 0 {
+            let n = n.min(255) as u8;
+            self.run_effect(
+                item,
+                legal,
+                Effect::CreateToken {
+                    who: Who::You,
+                    def,
+                    n,
+                },
+            );
+        }
+    }
+
+    /// An Elf card (changelings included) in `p`'s graveyard.
+    fn lppa_elf_card_in_graveyard(&self, p: PlayerId) -> bool {
+        self.players[p]
+            .graveyard
+            .iter()
+            .any(|&c| self.has_subtype(c, "Elf"))
+    }
+
+    /// Creakwood Safewright: "if there is an Elf card in your graveyard and this creature has a
+    /// -1/-1 counter on it" (checked as it triggers and as it resolves, CR 603.4).
+    pub(super) fn lppa_elf_and_minus_counter(&self, source: ObjId, controller: PlayerId) -> bool {
+        self.lppa_elf_card_in_graveyard(controller)
+            && self.obj(source).zone == Zone::Battlefield
+            && self.obj(source).counters < 0
+    }
+
+    /// Harmonized Crescendo's type, chosen as `card` resolves: draws a card for each permanent its
+    /// controller controls of that type. False for any other "choose a creature type".
+    pub(super) fn lppa_crescendo_type_chosen(&mut self, card: ObjId, t: &str) -> bool {
+        let resolving = self.resolving.as_ref().is_some_and(|r| r.item.source == card);
+        if !resolving || !self.def_of(card).lp_pa.draw_per_chosen_type {
+            return false;
+        }
+        let p = self.resolving.as_ref().expect("resolving").item.controller;
+        let n = self.permanents(p).filter(|&x| self.has_subtype(x, t)).count();
+        for _ in 0..n {
+            self.draw(p);
+        }
+        true
+    }
+
+    /// `Decision::ExileFromGraveyard`'s picks: only Elf cards while Trystan, Penitent Culler's
+    /// trigger resolves; any card otherwise (unchanged).
+    pub(super) fn lppa_graveyard_exile_ok(&self, c: ObjId) -> bool {
+        let trystan = self
+            .resolving
+            .as_ref()
+            .is_some_and(|r| self.def_of(r.item.source).lp_pa.exile_elf_card);
+        !trystan || self.has_subtype(c, "Elf")
+    }
+
+    /// Champions of the Perfect's cast options: one `CastWith` for each `sub` permanent `p` controls
+    /// and each `sub` card in `p`'s hand other than the spell itself.
+    pub(super) fn lppa_behold_options(&self, p: PlayerId, c: ObjId, sub: &str) -> Vec<(Action, CastMode)> {
+        let mine = self.permanents(p).filter(|&x| self.has_subtype(x, sub));
+        let in_hand = self.players[p]
+            .hand
+            .iter()
+            .copied()
+            .filter(|&x| x != c && self.has_subtype(x, sub));
+        mine.chain(in_hand)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
+            .collect()
+    }
+
+    /// As Champions of the Perfect's costs are paid: exiles the beheld card `x` and remembers it.
+    /// False (nothing done) for any other spell.
+    pub(super) fn lppa_behold_exile(&mut self, card: ObjId, x: Option<ObjId>) -> bool {
+        let (Some(ExtraCost::LpPaBeholdAndExile(_)), Some(x)) = (&self.def_of(card).extra_cost, x) else {
+            return false;
+        };
+        if matches!(self.obj(x).zone, Zone::Battlefield | Zone::Hand) {
+            self.move_to(x, Zone::Exile);
+            if self.obj(x).zone == Zone::Exile {
+                let zcc = self.obj(x).zcc;
+                self.lppa.beheld.push((card, x, zcc));
+            }
+        }
+        true
+    }
+
+    /// Permanent `id` left the battlefield (it was object `left_zcc`): Kaya's Ghostform's "when
+    /// enchanted permanent dies or is put into exile" and Not Dead After All's granted "when this
+    /// creature dies" (leaves-the-battlefield abilities look back, CR 603.10a).
+    pub(super) fn lppa_left_battlefield(&mut self, id: ObjId, left_zcc: u32) {
+        let to = self.obj(id).zone;
+        let now_zcc = self.obj(id).zcc;
+        // A face-down Forest is turned face up as it leaves (CR 708.9); it's a card again.
+        if !self.lppa.forests.is_empty() {
+            self.lppa.forests.retain(|&x| x != id);
+        }
+        if matches!(to, Zone::Graveyard | Zone::Exile) {
+            let auras: Vec<(ObjId, usize)> = self
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&a| self.obj(a).attached_to == Some((id, left_zcc)) && !self.lost_abilities(a))
+                .filter_map(|a| self.def_of(a).lp_pa.ghostform_trigger.map(|n| (a, n)))
+                .collect();
+            for (a, n) in auras {
+                let controller = self.obj(a).controller;
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(id),
+                    amount: now_zcc as i32,
+                    ..Game::casting(a, controller)
+                });
+            }
+        }
+        let turn = self.turn;
+        let dies = to == Zone::Graveyard && self.def_of(id).types.creature;
+        let granted: Vec<ObjId> = self
+            .lppa
+            .not_dead
+            .iter()
+            .filter(|e| dies && e.0 == id && e.1 == left_zcc && e.2 == turn)
+            .map(|e| e.3)
+            .collect();
+        for src in granted {
+            let Some(n) = self.def_of(src).lp_pa.not_dead_trigger else {
+                continue;
+            };
+            // The creature's own ability: its controller as it died controls the trigger.
+            let controller = self.obj(id).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(id),
+                amount: now_zcc as i32,
+                ..Game::casting(src, controller)
+            });
+        }
+    }
+
+    /// `p` played card `c` (cast it, or played it as a land): Rendmaw's "whenever you play a card
+    /// with two or more card types" (CR 205.2a; Kindred counts).
+    pub(super) fn lppa_card_played(&mut self, p: PlayerId, c: ObjId) {
+        let t = self.def_of(c).types;
+        let kinds = [
+            t.land,
+            t.creature,
+            t.artifact,
+            t.enchantment,
+            t.instant,
+            t.sorcery,
+            t.planeswalker,
+            t.battle,
+            self.def_of(c).lp_pa.kindred,
+        ];
+        if kinds.iter().filter(|&&b| b).count() < 2 {
+            return;
+        }
+        let rendmaws: Vec<(ObjId, usize)> = self
+            .permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| self.def_of(x).lp_pa.play_two_types_trigger.map(|n| (x, n)))
+            .collect();
+        for (x, n) in rendmaws {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(x, p)
+            });
+        }
+    }
+
+    /// Sting: the creature `src` is attached to is blocking, or blocked by, a creature with one of
+    /// `subs` (CR 509.1h, 506.4).
+    pub(super) fn lppa_attached_fights_subtype(&self, src: ObjId, subs: &[&str]) -> bool {
+        let Some((c, z)) = self.obj(src).attached_to else {
+            return false;
+        };
+        if self.obj(c).zcc != z {
+            return false;
+        }
+        let of = |x: ObjId| subs.iter().any(|s| self.has_subtype(x, s));
+        self.combat.as_ref().is_some_and(|k| {
+            k.blocks
+                .iter()
+                .any(|&(b, a)| (b == c && of(a)) || (a == c && of(b)))
+        })
+    }
+
+    /// An impending spell `card` cast for its impending cost, about to enter (CR 702.176a).
+    pub(super) fn lppa_impending_cast(&mut self, card: ObjId) {
+        if self.def_of(card).lp_pa.impending > 0 {
+            self.lppa.impending_cast.push(card);
+        }
+    }
+
+    /// `id` is entering: if its impending cost was paid, it enters with its time counters.
+    pub(super) fn lppa_impending_enters(&mut self, id: ObjId, controller: PlayerId) {
+        let Some(i) = self.lppa.impending_cast.iter().position(|&x| x == id) else {
+            return;
+        };
+        self.lppa.impending_cast.remove(i);
+        let n = self.def_of(id).lp_pa.impending as i32;
+        let n = self.vorinclex_scale(controller, n).clamp(0, 255) as u8;
+        self.obj_mut(id).time_counters = n;
+        self.counters_placed(controller, n as i32);
+        let zcc = self.obj(id).zcc;
+        let live: Vec<(ObjId, u32)> = self
+            .lppa
+            .impending
+            .iter()
+            .copied()
+            .filter(|e| self.obj(e.0).zcc == e.1)
+            .collect();
+        self.lppa.impending = live;
+        self.lppa.impending.push((id, zcc));
+    }
+
+    /// Impending: its cost was paid and it still has a time counter, so it isn't a creature.
+    pub(super) fn lppa_impending_now(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield && o.time_counters > 0 && self.lppa.impending.contains(&(id, o.zcc))
+    }
+
+    /// Runs `Effect::Search` for up to `n` `what` cards to `to`.
+    fn lppa_search(&mut self, item: &StackItem, legal: &[bool], what: SearchFor, to: SearchTo, n: u8) {
+        let search = Effect::Search {
+            what,
+            to,
+            n,
+            kicked_n: None,
+        };
+        self.run_effect(item, legal, search);
+    }
+
+    /// The N of `LpPaEffect::BasicsTappedPerCount` for `p`.
+    fn lppa_count(&self, p: PlayerId, count: LpPaCount) -> usize {
+        match count {
+            LpPaCount::TappedCreatures => self.creatures(p).filter(|&x| self.obj(x).tapped).count(),
+            LpPaCount::GreatestPower => {
+                self.creatures(p).map(|x| self.power(x)).max().unwrap_or(0).max(0) as usize
+            }
+            LpPaCount::DifferentPowers => {
+                let mut powers: Vec<i32> = self.creatures(p).map(|x| self.power(x)).collect();
+                powers.sort_unstable();
+                powers.dedup();
+                powers.len()
+            }
+            LpPaCount::Lands => self.permanents(p).filter(|&x| self.types_of(x).land).count(),
+        }
+    }
+
+    /// Ringsight: the colors of the legendary creatures `p` controls.
+    pub(super) fn lppa_legendary_colors(&self, p: PlayerId) -> SearchFor {
+        let mut cs = [false; 5];
+        for x in self.creatures(p) {
+            if self.types_of(x).legendary {
+                for (c, has) in cs.iter_mut().zip(self.colors_of(x)) {
+                    *c |= has;
+                }
+            }
+        }
+        SearchFor::LpPaColors(cs)
+    }
+
+    /// Eclipsed Realms: "Spend this mana only to cast a spell of the chosen type or activate an
+    /// ability of a source of the chosen type" (CR 106.6, 205.3).
+    pub(super) fn lppa_chosen_type_mana_ok(&self, spell: PayFor, t: &str) -> bool {
+        match spell {
+            PayFor::Spell(c) => self.has_subtype(c, t),
+            PayFor::Ability(src) => self.has_subtype(src, t),
+            PayFor::Other | PayFor::OmenSpell(_) => false,
+        }
+    }
+
+    /// Maralen's permission for exiled card `c` (true for a card it didn't exile): `p` controls
+    /// that Maralen, it's still the same object, no spell was cast with it this turn, and `c`'s
+    /// mana value is at most the Elves and Faeries `p` controls.
+    pub(super) fn lppa_maralen_allows(&self, p: PlayerId, c: ObjId) -> bool {
+        let turn = self.turn;
+        let Some(&(_, m, zcc, t)) = self.lppa.maralen.iter().find(|e| e.0 == c) else {
+            return true;
+        };
+        if t != turn {
+            return true; // an older entry; the card's own permission decides
+        }
+        let o = self.obj(m);
+        if o.zone != Zone::Battlefield || o.zcc != zcc || o.controller != p || self.lost_abilities(m) {
+            return false;
+        }
+        if self
+            .lppa
+            .maralen_used
+            .iter()
+            .any(|&(x, z, u)| x == m && z == zcc && u == turn)
+        {
+            return false;
+        }
+        let kin = self
+            .creatures(p)
+            .filter(|&x| self.has_subtype(x, "Elf") || self.has_subtype(x, "Faerie"))
+            .count();
+        self.def_of(c).cost.mana_value() as usize <= kin
+    }
+
+    /// A spell `card` cast by `p`: if it was exiled with a Maralen this turn, that Maralen's "once
+    /// each turn" is used.
+    pub(super) fn lppa_spell_cast(&mut self, p: PlayerId, card: ObjId) {
+        self.lppa_card_played(p, card); // Rendmaw
+        let turn = self.turn;
+        let Some(&(_, m, zcc, _)) = self
+            .lppa
+            .maralen
+            .iter()
+            .find(|e| e.0 == card && e.3 == turn && self.obj(card).from_exile)
+        else {
+            return;
+        };
+        self.lppa.maralen.retain(|e| e.0 != card);
+        self.lppa.maralen_used.retain(|e| e.2 == turn);
+        self.lppa.maralen_used.push((m, zcc, turn));
+    }
+}

@@ -940,6 +940,59 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        // Lane PA's tokens, 186-191, one contiguous block (no identical earlier token exists:
+        // checked against every Elf, Worm, Insect and Bird above).
+        {
+            // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
+            // token".
+            let mut t = token("Elf", "Elf", 2, 2, Keywords::NONE);
+            t.colors = [false, false, true, false, true];
+            t
+        },
+        {
+            // 187, lane PA: Lluwen, Imperfect Naturalist's "1/1 black and green Worm creature token".
+            let mut t = token("Worm", "Worm", 1, 1, Keywords::NONE);
+            t.colors = [false, false, true, false, true];
+            t
+        },
+        {
+            // 188, lane PA: Canoptek Scarab Swarm's "1/1 colorless Insect artifact creature token
+            // with flying".
+            let mut t = token("Insect", "Insect", 1, 1, Keywords::FLYING);
+            t.types.artifact = true;
+            t
+        },
+        // 189, lane PA: Rendmaw's "2/2 black Bird creature token with flying".
+        black(token("Bird", "Bird", 2, 2, Keywords::FLYING)),
+        {
+            // 190, lane PA: Overlord of the Hauntwoods' "colorless land token named Everywhere that
+            // is every basic land type" (so it taps for any color, CR 305.6).
+            CardDef {
+                name: "Everywhere".to_string(),
+                types: Types {
+                    land: true,
+                    ..Types::default()
+                },
+                subtypes: ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                    .map(String::from)
+                    .to_vec(),
+                mana: Some(ManaSource::of(&[
+                    Color::White,
+                    Color::Blue,
+                    Color::Black,
+                    Color::Red,
+                    Color::Green,
+                ])),
+                token: true,
+                ..CardDef::default()
+            }
+        },
+        {
+            // 191, lane PA: Tend the Sprigs' "3/4 green Treefolk creature token with reach".
+            let mut t = token("Treefolk", "Treefolk", 3, 4, Keywords::REACH);
+            t.colors = [false, false, false, false, true];
+            t
+        },
     ]
 }
 
@@ -1322,6 +1375,18 @@ pub struct Tokens {
     pub dog_green_vigilance: usize,
     /// 185, lane GU: Myr Battlesphere's 1/1 colorless Myr artifact creature.
     pub myr: usize,
+    /// 186, lane PA: Unforgiving Aim and Morcant's Eyes's 2/2 black and green Elf.
+    pub elf_black_green: usize,
+    /// 187, lane PA: Lluwen's 1/1 black and green Worm.
+    pub worm_black_green: usize,
+    /// 188, lane PA: Canoptek Scarab Swarm's 1/1 colorless Insect artifact creature with flying.
+    pub insect_artifact_flying: usize,
+    /// 189, lane PA: Rendmaw's 2/2 black Bird with flying.
+    pub bird_black_flying_2: usize,
+    /// 190, lane PA: Overlord of the Hauntwoods' Everywhere land.
+    pub everywhere: usize,
+    /// 191, lane PA: Tend the Sprigs' 3/4 green Treefolk with reach.
+    pub treefolk_reach_3_4: usize,
 }
 
 impl Tokens {
@@ -1513,6 +1578,12 @@ impl Tokens {
             cat_green_haste: base + 183,
             dog_green_vigilance: base + 184,
             myr: base + 185,
+            elf_black_green: base + 186,
+            worm_black_green: base + 187,
+            insect_artifact_flying: base + 188,
+            bird_black_flying_2: base + 189,
+            everywhere: base + 190,
+            treefolk_reach_3_4: base + 191,
         }
     }
 }
@@ -1965,6 +2036,9 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_lands::script(name))
         .or_else(|| pg_p3_rocks::script(name))
         .or_else(|| pg_p3_interact::script(name))
+        .or_else(|| pg_lp_pa::script(name))
+        .or_else(|| pg_p3_search::script(name))
+        .or_else(|| pg_p3_lands2::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2107,6 +2181,13 @@ mod pg_p3_rocks;
 pub use pg_p3_rocks::PG_P3_ROCKS_SCRIPTED;
 mod pg_p3_interact;
 pub use pg_p3_interact::PG_P3_INTERACT_SCRIPTED;
+// Lane PA (Mac): Grande's Maralen (NL 553) and DonSpider's Lasagna Fritters (NL 343).
+mod pg_lp_pa;
+pub use pg_lp_pa::PG_LP_PA_SCRIPTED;
+mod pg_p3_search;
+pub use pg_p3_search::PG_P3_SEARCH_SCRIPTED;
+mod pg_p3_lands2;
+pub use pg_p3_lands2::PG_P3_LANDS2_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5839,6 +5920,9 @@ mod one_script_per_card {
             ("pg_p3_lands", PG_P3_LANDS_SCRIPTED),
             ("pg_p3_rocks", PG_P3_ROCKS_SCRIPTED),
             ("pg_p3_interact", PG_P3_INTERACT_SCRIPTED),
+            ("pg_lp_pa", PG_LP_PA_SCRIPTED),
+            ("pg_p3_search", PG_P3_SEARCH_SCRIPTED),
+            ("pg_p3_lands2", PG_P3_LANDS2_SCRIPTED),
         ]
     }
 

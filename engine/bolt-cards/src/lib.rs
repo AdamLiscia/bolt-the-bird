@@ -632,8 +632,12 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         lp_hz: Default::default(),
         lp_gu: Default::default(),
         lp_pd: Default::default(),
+        mp_pa: Default::default(),
+        lp_pa: Default::default(),
     };
     def.color_identity = color_identity(o);
+    // The Kindred card type (CR 308), which `Types` doesn't keep (Rendmaw counts it; lane PA).
+    def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
     def.phyrexian = phyrexian;
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
@@ -1054,6 +1058,9 @@ mod tests {
             .chain(scripts::PG_P3_LANDS_SCRIPTED)
             .chain(scripts::PG_P3_ROCKS_SCRIPTED)
             .chain(scripts::PG_P3_INTERACT_SCRIPTED)
+            .chain(scripts::PG_LP_PA_SCRIPTED)
+            .chain(scripts::PG_P3_SEARCH_SCRIPTED)
+            .chain(scripts::PG_P3_LANDS2_SCRIPTED)
         {
             let i = t
                 .index_of(name)

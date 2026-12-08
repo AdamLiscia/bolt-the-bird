@@ -398,6 +398,15 @@ pub enum Who {
     /// `Who::EachOpponent` (the one opponent). (Named so the frozen effect tags read it as an
     /// opponent, as they read `EachOpponent`.)
     OpponentThatPlayer,
+    /// "That player" of a trigger about an opponent's action ("whenever an opponent casts / draws
+    /// / ..., that player ..."): `StackItem::about`; two players: the opponent (game/mp_pa.rs).
+    ThatPlayer,
+    /// The defending player of the attacking source, or the player a combat damage trigger is
+    /// about (annihilator's "defending player"); two players: the opponent (game/mp_pa.rs).
+    DefendingPlayer,
+    /// The player chosen as the source entered ("As Saskia enters, choose a player"); two players
+    /// (no player is stored): the opponent (game/mp_pa.rs).
+    ChosenPlayer,
 }
 
 /// Where damage goes.
@@ -3977,6 +3986,152 @@ pub enum Effect {
     LaneMpPd(MpPdEffect),
     /// Lane PD's playgroup deck (DonSpider's The Goat), resolved in game/lp_pd.rs.
     LaneLpPd(LpPdEffect),
+    /// Multiplayer phase 2, lane PA's effects: game/mp_pa.rs.
+    LaneMpPa(MpPaEffect),
+    /// Lane PA's playgroup cards (Grande's Maralen, NL 553; DonSpider's Lasagna Fritters, NL 343):
+    /// game/lp_pa.rs.
+    LaneLpPa(LpPaEffect),
+}
+
+/// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPaEffect {
+    /// Blight Rot: `n` -1/-1 counters on the creature in `slot` (CR 122.1a), as one event.
+    MinusCounters { slot: u8, n: u8 },
+    /// "Then if there is an Elf card in your graveyard, ...": the rest of the effects happen only
+    /// if there is (Dawnhand Eulogist, Trystan); checked as it resolves (CR 608.2c).
+    StopUnlessElfCardInYourGraveyard,
+    /// Creakwood Safewright: remove a -1/-1 counter from the source, if it has one.
+    RemoveMinusCounterSelf,
+    /// Aurora Awakener's vivid reveal: reveal from the top until X permanent cards (X the colors
+    /// among permanents you control), put any number of those onto the battlefield, the rest of
+    /// the revealed cards on the bottom in a random order.
+    VividRevealPermanents,
+    /// Harmonized Crescendo: choose a creature type (`Decision::ChooseCreatureType`), then draw a
+    /// card for each permanent you control of that type.
+    ChooseTypeDrawPerPermanent,
+    /// Lluwen: mill `n`, then you may put a creature or land card from among the milled cards on
+    /// top of your library (`Decision::LookPick`).
+    MillMayTopCreatureOrLand(u8),
+    /// Lluwen: a token `def` for each land card in your graveyard.
+    TokensPerLandCardInYourGraveyard(usize),
+    /// Morcant's Eyes: a token `def` for each card with this subtype in your graveyard.
+    TokensPerSubtypeCardInYourGraveyard(&'static str, usize),
+    /// Maralen: exile the top two cards of the target opponent's library (target `slot`); you may
+    /// cast one of them this turn as Maralen allows (game/lp_pa.rs, `LpPaState::maralen`).
+    MaralenExileTopTwo { slot: u8 },
+    /// Trystan, Penitent Culler: you may exile an Elf card from your graveyard
+    /// (`Decision::ExileFromGraveyard`, its picks narrowed to Elf cards); if you don't, the rest of
+    /// the effects don't happen.
+    MayExileElfCardFromYourGraveyard,
+    /// Champions of the Perfect leaving the battlefield: return the card exiled as its cost to its
+    /// owner's hand.
+    ReturnBeheldCardToHand,
+    /// Liquimetal Coating, Liquimetal Torque: the permanent in `slot` becomes an artifact in
+    /// addition to its other types until end of turn (layer 4, CR 613.1d).
+    SlotBecomesArtifactEot(u8),
+    /// Canoptek Scarab Swarm: exile the target player's graveyard (`slot`); a token `def` for each
+    /// artifact or land card exiled this way.
+    ExileGraveyardTokensPerArtifactOrLand { slot: u8, def: usize },
+    /// Thornbite Staff's granted "{2}, {T}: This creature deals 1 damage to any target": the
+    /// equipped creature (`StackItem::extra`) deals `n` damage to the target in `slot`.
+    ExtraDealsDamageToSlot { slot: u8, n: i32 },
+    /// Kaya's Ghostform: return the card that was the enchanted permanent (`StackItem::extra`) to
+    /// the battlefield under your control, if it's still in the graveyard or exile it went to.
+    ReturnExtraUnderYourControl,
+    /// Not Dead After All: until end of turn, the creature in `slot` has "When this creature dies,
+    /// return it ...": recorded in `LpPaState::not_dead`.
+    GrantReturnWithWickedRole(u8),
+    /// Not Dead After All's granted trigger: return the creature (`StackItem::extra`) to the
+    /// battlefield tapped under its owner's control, then a Wicked Role (`def`) attached to it.
+    ReturnExtraTappedWithRole(usize),
+    /// Rendmaw: each player creates a tapped token `def`, goaded for the rest of the game (by you).
+    EachPlayerTappedTokenGoadedForever(usize),
+    /// Impending's "remove a time counter from it" (CR 702.176a).
+    RemoveTimeCounterSelf,
+    /// Create a token `def` tapped (Overlord of the Hauntwoods' Everywhere).
+    TokenTapped(usize),
+    /// Yedora: you may return the card in `slot` (a creature card that died) to the battlefield
+    /// face down under its owner's control; it's a Forest land with no other types or abilities.
+    ReturnSlotFaceDownForest(u8),
+    /// Spell mastery: if there are two or more instant and/or sorcery cards in your graveyard, add
+    /// `n` mana of `color` (Dark Petition).
+    AddManaIfSpellMastery(crate::Color, u8),
+    /// Increasing Ambition: search for a card to your hand, or two if this spell was cast from a
+    /// graveyard (flashback).
+    SearchAnyToHandTwoIfFlashback,
+    /// Dina's Guidance: the card `SearchTo::LpPaHold` found goes into your hand or graveyard, as
+    /// you choose (`Decision::May`: `Yes` the graveyard, `No` the hand).
+    FoundToHandOrGraveyard,
+    /// Search for up to N basic land cards, put them onto the battlefield tapped (Harvest Season,
+    /// Traverse the Outlands, Celebrate the Harvest, Boundless Realms).
+    BasicsTappedPerCount(LpPaCount),
+    /// "Then if there are N or more basic land types among lands you control, scry `scry`." (Path
+    /// to the Festival)
+    ScryIfBasicLandTypes { types: u8, scry: u8 },
+    /// A reflexive trigger: put the source's trigger `n` (a `When::Never` one) on the stack (Prishe's
+    /// Wanderings: "When you search your library this way").
+    Reflexive(usize),
+    /// Traverse the Ulvenwald: a basic land card to your hand; with delirium, a creature or land card
+    /// instead.
+    BasicOrDeliriumCreatureOrLandToHand,
+    /// Far Wanderings: a basic land onto the battlefield tapped; with threshold, up to three.
+    BasicTappedThresholdThree,
+    /// "Then if you control N or more [subtype]s, create `n` `def` tokens." (Hour of Promise)
+    TokensIfControlSubtype {
+        sub: &'static str,
+        at_least: u8,
+        def: usize,
+        n: u8,
+    },
+    /// "Then if you control N or more lands and/or [subtype]s, create a `def` token." (Tend the
+    /// Sprigs)
+    TokenIfLandsOrSubtype {
+        sub: &'static str,
+        at_least: u8,
+        def: usize,
+    },
+    /// Secret Salvage: exile the card in `slot` from your graveyard, then search for any number of
+    /// cards with its name, to your hand.
+    ExileSlotSearchSameName(u8),
+}
+
+/// Lane PA: what "up to X basic land cards" counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPaCount {
+    /// The number of tapped creatures you control.
+    TappedCreatures,
+    /// The greatest power among creatures you control.
+    GreatestPower,
+    /// The number of different powers among creatures you control.
+    DifferentPowers,
+    /// The number of lands you control.
+    Lands,
+}
+
+/// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With
+/// two players each does exactly what the effects it replaced did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPaEffect {
+    /// "You gain life equal to the life lost this way" after each opponent lost `n` (Kokusho):
+    /// `n` for each opponent who lost it.
+    GainLifeLostByEachOpponent(i32),
+    /// "Choose an opponent. You and that player each draw N cards." (Intellectual Offering): the
+    /// chosen opponent draws (yours is a separate `Draw`).
+    ChosenOpponentDraws(u8),
+    /// "Choose an opponent. Untap all nonland permanents you control and all nonland permanents
+    /// that player controls." (Intellectual Offering)
+    UntapNonlandYoursAndChosenOpponents,
+    /// "For each opponent, create a [def] token that's tapped and attacking that player"
+    /// (Adeline, Resplendent Cathar).
+    TokenAttackingEachOpponent(usize),
+    /// "It deals that much damage to each other opponent" (Kediss): the creature in the slot deals
+    /// the trigger's amount to each opponent other than the one it's about.
+    SlotDealsAmountToEachOtherOpponent(u8),
+    /// Breena, the Demagogue: if the attacked opponent (`StackItem::about`) still has more life
+    /// than another of your opponents, the attacking (active) player draws a card and you put two
+    /// +1/+1 counters on a creature you control (`Decision::LpOPutTwoCounters`, without its `No`).
+    BreenaDrawAndCounters,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4088,6 +4243,25 @@ pub enum SearchFor {
     LpASnowLegendaryOrSaga,
     /// Lane GU: a noncreature artifact card (Arcum Dagsson).
     LpGuNoncreatureArtifact,
+    /// Lane PA (Personal Tutor): a sorcery card.
+    LpPaSorcery,
+    /// Lane PA (Firemind's Foresight): an instant card with this mana value.
+    LpPaInstantMv(u32),
+    /// Lane PA (Whir of Invention): an artifact card with mana value X or less; resolved
+    /// to `LpPaArtifactMvAtMost` as the search starts.
+    LpPaArtifactMvAtMostX,
+    LpPaArtifactMvAtMost(u32),
+    /// Lane PA (Ringsight): a card that shares a color with a legendary creature you control;
+    /// resolved to `LpPaColors` (those creatures' colors) as the search starts.
+    LpPaSharesColorWithYourLegendaryCreature,
+    LpPaColors([bool; 5]),
+    /// Lane PA (Map the Frontier, Prishe's Wanderings): a basic land card or a card with this
+    /// subtype.
+    LpPaBasicLandOr(&'static str),
+    /// Lane PA (Into the North): a snow land card.
+    LpPaSnowLand,
+    /// Lane PA (Secret Salvage): a card with the same name as this card.
+    LpPaSameNameAs(crate::ObjId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4123,6 +4297,11 @@ pub enum SearchTo {
     /// Exiled face down; the searcher may play it for as long as it remains exiled (Hoarding
     /// Broodlord).
     ExileFaceDownPlayable,
+    /// Lane PA (Long-Term Plans): shuffle, then put the card third from the top.
+    LpPaThirdFromTop,
+    /// Lane PA (Dina's Guidance): reveal it and leave it in the library until the next effect
+    /// puts it where its controller chooses (`LpPaEffect::FoundToHandOrGraveyard`).
+    LpPaHold,
 }
 
 /// What a static ability affects.
@@ -4369,6 +4548,9 @@ pub enum StaticCondition {
     LpVLifeAtLeastOpponentAtMost(i32, i32),
     /// Lane V: the top card of its controller's library is black (Vampire Nocturnus).
     LpVTopOfLibraryBlack,
+    /// Lane PA: the creature the source is attached to is blocking or blocked by a creature with
+    /// one of these creature types (Sting, the Glinting Dagger: a Goblin or Orc).
+    LpPaAttachedBlockingOrBlockedBySubtype(&'static [&'static str]),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -4706,6 +4888,11 @@ pub enum Condition {
     LpGuControlNoArtifacts,
     /// Lane GU: it's your upkeep (Scourglass: "Activate only during your upkeep.").
     LpGuYourUpkeep,
+    /// Lane PA: there is an Elf card in your graveyard and the source has a -1/-1 counter on it
+    /// (Creakwood Safewright).
+    LpPaElfCardAndSourceMinusCounter,
+    /// Lane PA: the source has a time counter on it (impending's end step trigger).
+    LpPaSourceHasTimeCounter,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

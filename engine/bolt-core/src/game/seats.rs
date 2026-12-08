@@ -744,6 +744,8 @@ pub enum AfterChoice {
     /// Lane PD's choices (game/mp_pd.rs).
     MpPd(super::mp_pd::MpPdChoice),
     LpPd(super::lp_pd::LpPdChoice),
+    /// "As this enters, choose a player" (Saskia, game/mp_pa.rs): the permanent, zcc.
+    MpPaChosenPlayer(ObjId, u32),
 }
 
 impl Game {
@@ -800,6 +802,7 @@ impl Game {
             }
             AfterChoice::MpPd(c) => self.mppd_after_choice(q, c),
             AfterChoice::LpPd(c) => self.lppd_after_choice(q, c),
+            AfterChoice::MpPaChosenPlayer(card, zcc) => self.mppa_player_chosen(card, zcc, q),
         }
     }
 }

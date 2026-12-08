@@ -100,6 +100,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.keywords = d.keywords.with(Keywords::TRAMPLE);
                 d.toxic = 1;
                 on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![Effect::Proliferate]);
+                // "One or more players": once a step, not once for each player hit (game/mp_pa.rs).
+                d.mp_pa.once_for_all_players = Some(d.triggers.len() - 1);
                 let end = When::EndStep { your_turn_only: true };
                 let effects = vec![draw(1), Effect::MayPutLandFromHand];
                 conditional(d, end, Condition::OpponentPoisonAtLeast(3), vec![], effects);
@@ -147,8 +149,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever a player attacks, if one or more players being attacked are poisoned, the attacking player draws a card.",
             ],
             |d, _| {
-                // 1v1: "that opponent" is the opponent.
-                on(d, When::OpponentCreaturesDealCombatDamageToYou, vec![], vec![poison_each_opponent()]);
+                // "That opponent": only the active player's creatures deal combat damage to you.
+                on(d, When::OpponentCreaturesDealCombatDamageToYou, vec![], vec![poison(Who::ActivePlayer, 1)]);
                 let draw = Effect::Draw { who: Who::ActivePlayer, n: 1 };
                 conditional(d, When::PlayerAttacks, Condition::AttackedPlayerPoisoned, vec![], vec![draw]);
             },
