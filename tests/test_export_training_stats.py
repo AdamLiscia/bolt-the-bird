@@ -107,8 +107,9 @@ def test_mp_payload_adds_only_the_contract_fields(tmp_path, monkeypatch):
         assert t["games"] == len(mine) and len(t["seat_wins"]) == int(n)
         assert sum(t["seat_wins"]) == sum(r["result"] != "draw" for r in mine)
         assert t["draws"] + t["timeouts"] == sum(r["result"] == "draw" for r in mine)
-    assert [x["iter"] for x in body["learning"]] == list(range(1, 9))  # the row without ChooseOpponent is left out
-    assert body["learning"][0]["choose_opponent"] == 0.98
+    assert [x["iter"] for x in body["learning"]] == list(range(1, 9))  # the row with neither kind is left out
+    assert body["learning"][0] == {"iter": 1, "choose_opponent": 0.98, "declare_attackers": 0.7}
+    assert body["learning"][1] == {"iter": 2, "choose_opponent": 0.96}  # no DeclareAttackers in that row
     for d in body["decks"]:
         bs = d["by_seats"]
         assert sum(v["games"] for v in bs.values()) == d["games"] and sum(v["wins"] for v in bs.values()) == d["wins"]

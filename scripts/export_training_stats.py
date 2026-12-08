@@ -304,14 +304,27 @@ def ppo_json(run):
 
 
 def learning_of(run, cap=2000):
-    """[{"iter", "choose_opponent"}]: history[i].by_kind.ChooseOpponent.entropy_norm (1.0 = random targets), thinned
-    evenly to at most `cap` rows (the last kept); None without the file or any such row."""
+    """[{"iter", "choose_opponent", "declare_attackers"?}] per iteration from history[i].by_kind[kind].entropy_norm
+    (1.0 = random): ChooseOpponent, and DeclareAttackers when the row has it (under multi_combat the attack target
+    is part of each attack, so ChooseOpponent all but disappears). Thinned evenly to at most `cap` rows (the last
+    kept); None without the file or any such row."""
+
+    def norm(h, kind):
+        v = ((h.get("by_kind") or {}).get(kind) or {}).get("entropy_norm")
+        return None if v is None else round(min(1.0, max(0.0, float(v))), 4)
+
     with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
         rows = []
         for h in ppo_json(run).get("history") or []:
-            v = ((h.get("by_kind") or {}).get("ChooseOpponent") or {}).get("entropy_norm")
-            if v is not None and h.get("iter") is not None:
-                rows.append({"iter": int(h["iter"]), "choose_opponent": round(min(1.0, max(0.0, float(v))), 4)})
+            co, da = norm(h, "ChooseOpponent"), norm(h, "DeclareAttackers")
+            if (co is not None or da is not None) and h.get("iter") is not None:
+                rows.append(
+                    {
+                        "iter": int(h["iter"]),
+                        "choose_opponent": co,
+                        **({"declare_attackers": da} if da is not None else {}),
+                    }
+                )
         if len(rows) > cap:
             step = len(rows) / cap
             rows = [rows[int(i * step)] for i in range(cap - 1)] + rows[-1:]
