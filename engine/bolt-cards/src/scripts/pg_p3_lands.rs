@@ -476,12 +476,45 @@ pub fn script(name: &str) -> Option<Script> {
             ];
             on(d, When::Enters, vec![], effects);
         }),
+        "Rivendell" => s(&[
+                "Rivendell enters tapped unless you control a legendary creature.",
+                "{T}: Add {U}.",
+                "{1}{U}, {T}: Scry 2. Activate only if you control a legendary creature.",
+            ], |d, _| {
+            d.mana_ext.enters_tapped_unless_legendary_creature = true;
+            d.mana = Some(ManaSource::of(&[Color::Blue]));
+            let n = activated(d, "{1}{U}", true, vec![], vec![Effect::Scry { n: 2 }]);
+            d.activated[n].lpa_only_if = Some(Condition::LpPdControlLegendaryCreature);
+        }),
+        "Barad-dûr" => s(&[
+                "Barad-dûr enters tapped unless you control a legendary creature.",
+                "{T}: Add {B}.",
+                "{X}{X}{B}, {T}: Amass Orcs X. Activate only if a creature died this turn.",
+            ], |d, t| {
+            d.mana_ext.enters_tapped_unless_legendary_creature = true;
+            d.mana = Some(ManaSource::of(&[Color::Black]));
+            let amass = Effect::LaneLpPd(bolt_core::LpPdEffect::AmassX { subtype: "Orc", def: t.orc_army });
+            let n = activated(d, "{X}{X}{B}", true, vec![], vec![amass]);
+            d.activated[n].lpa_only_if = Some(Condition::CreatureDiedThisTurn);
+        }),
+        "Archway of Innovation" => s(&[
+                "This land enters tapped unless you control an Island.",
+                "{T}: Add {U}.",
+                "{U}, {T}: The next spell you cast this turn has improvise.",
+            ], |d, _| {
+            d.enters_tapped_unless = Some(["Island", "Island"]);
+            d.mana = Some(ManaSource::of(&[Color::Blue]));
+            activated(d, "{U}", true, vec![], vec![Effect::LaneLpPd(bolt_core::LpPdEffect::NextSpellImprovise)]);
+        }),
         _ => None,
     }
 }
 
 /// Every card this module scripts (one lane per card: `scripts::tests`).
 pub const PG_P3_LANDS_SCRIPTED: &[&str] = &[
+    "Rivendell",
+    "Barad-dûr",
+    "Archway of Innovation",
     "Radiant Summit",
     "Sodden Verdure",
     "Scorched Geyser",

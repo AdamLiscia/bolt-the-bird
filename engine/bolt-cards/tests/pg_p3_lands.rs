@@ -489,3 +489,100 @@ fn a_chosen_color_land_put_onto_the_battlefield_still_chooses() {
     assert!(g.obj(c).chosen_color.is_some());
     assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.decision);
 }
+
+// ---- Rivendell, Barad-dûr, Archway of Innovation ----
+
+fn ability_legal(g: &Game, id: ObjId, n: usize) -> bool {
+    g.legal_actions().iter().any(|a| match *a {
+        Action::Activate(x, k) => x == id && k == n,
+        Action::ActivateX { id: x, n: k, .. } => x == id && k == n,
+        _ => false,
+    })
+}
+
+/// The index of `id`'s activated ability that isn't its mana ability (the only one these have).
+fn non_mana(g: &Game, id: ObjId) -> usize {
+    g.def_of(id)
+        .activated
+        .iter()
+        .position(|a| !a.ability.effects.is_empty())
+        .unwrap()
+}
+
+#[test]
+fn rivendell_scries_only_with_a_legendary_creature() {
+    assert!(enters_tapped("Rivendell", &[]));
+    assert!(!enters_tapped("Rivendell", &["Ragavan, Nimble Pilferer"]));
+    let mut g = bare(&["Island", "Island"]);
+    let r = put(&mut g, 0, "Rivendell");
+    let n = non_mana(&g, r);
+    assert!(!ability_legal(&g, r, n), "no legendary creature");
+    put(&mut g, 0, "Ragavan, Nimble Pilferer");
+    assert!(ability_legal(&g, r, n));
+    act(&mut g, Action::Activate(r, n));
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    assert!(
+        matches!(g.decision, Some(Decision::Scry { .. })),
+        "{:?}",
+        g.decision
+    );
+}
+
+#[test]
+fn barad_dur_amasses_orcs_x_only_after_a_creature_died() {
+    assert!(enters_tapped("Barad-dûr", &[]));
+    let mut g = bare(&["Swamp", "Swamp", "Swamp", "Swamp", "Swamp"]);
+    let b = put(&mut g, 0, "Barad-dûr");
+    let n = non_mana(&g, b);
+    assert!(!ability_legal(&g, b, n), "nothing died");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    g.move_card(bears, Zone::Graveyard);
+    assert!(ability_legal(&g, b, n));
+    act(
+        &mut g,
+        Action::ActivateX {
+            id: b,
+            n,
+            victim: None,
+            x: 2,
+        },
+    );
+    settle(&mut g);
+    let army: Vec<ObjId> = g.permanents(0).filter(|&x| g.has_subtype(x, "Army")).collect();
+    assert_eq!(army.len(), 1);
+    assert!(g.has_subtype(army[0], "Orc"));
+    assert_eq!(g.obj(army[0]).counters, 2, "X = 2");
+}
+
+#[test]
+fn archway_gives_the_next_spell_improvise() {
+    assert!(enters_tapped("Archway of Innovation", &[]));
+    assert!(!enters_tapped("Archway of Innovation", &["Island"]));
+    let mut g = bare(&["Island", "Island", "Ornithopter", "Ornithopter"]);
+    let a = put(&mut g, 0, "Archway of Innovation");
+    let div = g.add_card(0, cid("Divination"), Zone::Hand);
+    let opt = g.add_card(0, cid("Opt"), Zone::Hand);
+    let castable = |g: &Game, c| g.legal_actions().contains(&Action::Cast(c));
+    // Three lands, Divination costs three: the Archway's mana is part of it.
+    assert!(castable(&g, div));
+    let n = non_mana(&g, a);
+    act(&mut g, Action::Activate(a, n));
+    settle(&mut g);
+    // One Island left: Divination only with improvise (the two Ornithopters).
+    assert!(castable(&g, div));
+    act(&mut g, Action::Cast(div));
+    settle(&mut g);
+    assert_eq!(g.obj(div).zone, Zone::Graveyard, "cast and resolved");
+    // Used up: with an Island and both Ornithopters untapped again, a second Divination would
+    // need improvise, and it no longer has it.
+    let div2 = g.add_card(0, cid("Divination"), Zone::Hand);
+    let island = g.permanents(0).find(|&x| g.def_of(x).name == "Island").unwrap();
+    for x in g.permanents(0).collect::<Vec<_>>() {
+        if g.def_of(x).name == "Ornithopter" || x == island {
+            g.objects[x.0 as usize].tapped = false;
+        }
+    }
+    assert!(!castable(&g, div2));
+    assert!(castable(&g, opt), "one Island still casts a one-mana spell");
+}

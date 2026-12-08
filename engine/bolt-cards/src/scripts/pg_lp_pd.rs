@@ -344,6 +344,41 @@ pub fn script(name: &str) -> Option<Script> {
             let player = Filter { lp_pd_slot: bolt_core::LpPdSlot::Each, ..Filter::PLAYER };
             d.spell = Some(Ability::new(vec![player, player], vec![lane(LpPdEffect::CulturalExchange)]));
         }),
+        "Confusion in the Ranks" => s(&[
+                "Whenever an artifact, creature, or enchantment enters, its controller chooses target permanent another player controls that shares a card type with it. Exchange control of those permanents.",
+            ], |d, _| {
+            // Put on the stack by the engine for every such permanent entering (lp_pd.rs), with the
+            // entering permanent in slot 0; its controller chooses slot 1.
+            d.lp_pd.confusion_in_the_ranks = true;
+            let it = Filter { triggering: true, ..PERMANENT };
+            let theirs = Filter { lp_pd_pair: 0x05, ..PERMANENT };
+            on(d, When::Never, vec![it, theirs], vec![exchange(0, 1)]);
+        }),
+        "Conjured Currency" => s(&[
+                "At the beginning of your upkeep, you may exchange control of this enchantment and target permanent you neither own nor control.",
+            ], |d, _| {
+            let not_mine = Filter { lp_pd_check: bolt_core::LpPdCheck::NeitherOwnNorControl, ..PERMANENT };
+            on(d, When::Upkeep { your_turn_only: true }, vec![not_mine], vec![lane(LpPdEffect::ExchangeSourceWith(0))]);
+            d.triggers.last_mut().expect("just added").ability.optional = true;
+        }),
+        "Puca's Mischief" => s(&[
+                "At the beginning of your upkeep, you may exchange control of target nonland permanent you control and target nonland permanent an opponent controls with equal or lesser mana value.",
+            ], |d, _| {
+            let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, ..Filter::ANY };
+            let mine = Filter { controller: Controller::You, lp_pd_pair: 0x14, ..nonland };
+            let theirs = Filter { controller: Controller::Opponent, lp_pd_pair: 0x04, ..nonland };
+            on(d, When::Upkeep { your_turn_only: true }, vec![mine, theirs], vec![exchange(0, 1)]);
+            d.triggers.last_mut().expect("just added").ability.optional = true;
+        }),
+        "Path of the Animist" => s(&[
+                "Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+                "Will of the Planeswalkers — Starting with you, each player votes for planeswalk or chaos. If planeswalk gets more votes, planeswalk. If chaos gets more votes or the vote is tied, chaos ensues.",
+            ], |d, _| {
+            // Outside a Planechase game (CR 901) there is no planar deck to planeswalk with and no
+            // plane for chaos to affect: the vote changes nothing, so it is not asked.
+            let two = Effect::Search { what: SearchFor::BasicLand, to: SearchTo::Battlefield { tapped: true }, n: 2, kicked_n: None };
+            spell(d, vec![], vec![two]);
+        }),
         _ => None,
     }
 }
@@ -384,4 +419,8 @@ pub const PG_LP_PD_SCRIPTED: &[&str] = &[
     "Sokrates, Athenian Teacher",
     "Khârn the Betrayer",
     "Cultural Exchange",
+    "Confusion in the Ranks",
+    "Conjured Currency",
+    "Puca's Mischief",
+    "Path of the Animist",
 ];

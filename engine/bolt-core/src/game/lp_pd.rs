@@ -62,6 +62,8 @@ pub struct LpPdState {
     pub enter_choices: Vec<(ObjId, u32)>,
     /// Who gets priority once that choice is made.
     pub enter_then: Option<PlayerId>,
+    /// "The next spell you cast this turn has improvise" (Archway of Innovation): player, turn.
+    pub improvise_next: Vec<(PlayerId, u32)>,
 }
 
 /// `LpPdState::seen`: a Soulless Jailer.
@@ -74,6 +76,11 @@ pub(super) const SEEN_NO_MAX_HAND: u8 = 4;
 pub(super) const SEEN_HEXPROOF_UNTAPPED: u8 = 8;
 /// `LpPdState::seen`: Khârn the Betrayer.
 pub(super) const SEEN_BETRAYER: u8 = 16;
+/// A permanent taxing spells that target it or its controller's creatures (Jubilant Skybonder,
+/// Charix) has been on the battlefield this game.
+pub(super) const SEEN_TARGET_TAX: u8 = 32;
+/// A Confusion in the Ranks has been on the battlefield this game.
+pub(super) const SEEN_CONFUSION: u8 = 64;
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -359,6 +366,24 @@ impl Game {
                     return;
                 };
                 self.lppd_exchange_ask(p, x, y, Vec::new(), Vec::new(), false);
+            }
+            LpPdEffect::AmassX { subtype, def } => {
+                let n = item.x;
+                self.run_effect(item, legal, Effect::Amass { subtype, n, def });
+            }
+            LpPdEffect::ExchangeSourceWith(slot) => {
+                let src = item.source;
+                if let Some(y) = Game::slot_object(item, legal, slot) {
+                    // Only the permanent this ability came from, not a new object (CR 400.7).
+                    if item.source_zcc.is_none_or(|z| self.obj(src).zcc == z) {
+                        self.lppd_exchange_control(src, y);
+                    }
+                }
+            }
+            LpPdEffect::NextSpellImprovise => {
+                let turn = self.turn;
+                self.lppd.improvise_next.retain(|e| e.1 == turn);
+                self.lppd.improvise_next.push((p, turn));
             }
             LpPdEffect::DamageSlotControllerPerYourSubtype { slot, subtype } => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
@@ -651,6 +676,8 @@ impl Game {
             }
             2 => (a.artifact && b.artifact) || (a.creature && b.creature),
             3 => self.obj(x).controller != self.obj(y).controller,
+            4 => self.def_of(y).cost.mana_value() <= self.def_of(x).cost.mana_value(),
+            5 => self.lppd_related(1, x, y) && self.obj(x).controller != self.obj(y).controller,
             _ => true,
         }
     }
@@ -680,6 +707,9 @@ impl Game {
     /// Pendant of Prosperity entered: under an opponent of its controller's choice (two players: the
     /// opponent, at once; more: asked before the next priority, `Game::opponent_then_later`).
     pub(super) fn lppd_entered(&mut self, id: ObjId) {
+        if self.lppd.seen & SEEN_CONFUSION != 0 {
+            self.lppd_confusion_triggers(id);
+        }
         if self.def_of(id).lp_pd.as_enters_any_way {
             let zcc = self.obj(id).zcc;
             self.lppd.enter_choices.push((id, zcc));
@@ -798,6 +828,7 @@ impl Game {
             C::ArtifactOrEnchantmentSpell => on_stack && (ty.artifact || ty.enchantment),
             C::LegendarySpell => !on_stack || ty.legendary,
             C::Multicolored => self.colors_of(x).iter().filter(|&&c| c).count() >= 2,
+            C::NeitherOwnNorControl => self.obj(x).owner != p && self.obj(x).controller != p,
             C::RedOrGreen => {
                 let c = self.colors_of(x);
                 c[3] || c[4]
@@ -965,6 +996,12 @@ impl Game {
             }
             if f.lp_pd.betrayer {
                 seen |= SEEN_BETRAYER;
+            }
+            if f.lp_pd.confusion_in_the_ranks {
+                seen |= SEEN_CONFUSION;
+            }
+            if f.mana_ext.your_fliers_targeted_tax > 0 || f.lp_p.targeted_tax > 0 {
+                seen |= SEEN_TARGET_TAX;
             }
         }
         self.lppd.seen |= seen;
@@ -1337,5 +1374,96 @@ impl Game {
             return true;
         }
         false
+    }
+
+    // ---- Archway of Innovation ----
+
+    /// "The next spell you cast this turn has improvise" (CR 702.126) for `p`'s spell now being
+    /// paid for. An empty-list check otherwise.
+    #[inline]
+    pub(super) fn lppd_improvise_next(&self, p: PlayerId) -> bool {
+        !self.lppd.improvise_next.is_empty() && self.lppd.improvise_next.contains(&(p, self.turn))
+    }
+
+    /// `p` cast a spell: that was "the next spell" (the grant is used up).
+    #[inline]
+    pub(super) fn lppd_spell_cast(&mut self, p: PlayerId) {
+        if !self.lppd.improvise_next.is_empty() {
+            self.lppd.improvise_next.retain(|e| e.0 != p);
+        }
+    }
+
+    // ---- spells taxed by what they target (legality and payment agree) ----
+
+    /// Whether a permanent that makes spells cost more for what they target (Jubilant Skybonder's
+    /// fliers, Charix) is on the battlefield: such a spell's cost depends on its targets (CR 601.2f),
+    /// so it's castable only with a target it can pay for, and only those targets are offered.
+    /// A bit test in a game where none has entered.
+    #[inline]
+    pub(super) fn lppd_target_tax_out(&self) -> bool {
+        self.lppd.seen & SEEN_TARGET_TAX != 0 && self.lppd_target_tax_on_battlefield()
+    }
+
+    #[cold]
+    fn lppd_target_tax_on_battlefield(&self) -> bool {
+        self.battlefield.iter().any(|&x| {
+            let d = self.def_of(x);
+            (d.mana_ext.your_fliers_targeted_tax > 0 || d.lp_p.targeted_tax > 0) && !self.lost_abilities(x)
+        })
+    }
+
+    /// Whether spell card `c` must choose a first target (it has one, and not "up to"), so a
+    /// target tax might leave it with none it can pay for.
+    pub(super) fn lppd_must_target_taxable(&self, c: ObjId) -> bool {
+        self.def_of(c)
+            .spell
+            .as_ref()
+            .is_some_and(|s| !s.targets.is_empty() && s.min_targets != Some(0))
+    }
+
+    // ---- Confusion in the Ranks ----
+
+    #[cold]
+    fn lppd_confusion_triggers(&mut self, id: ObjId) {
+        let t = self.types_of(id);
+        if !(t.artifact || t.creature || t.enchantment) {
+            return;
+        }
+        let zcc = self.obj(id).zcc;
+        let sources: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pd.confusion_in_the_ranks && !self.lost_abilities(x))
+            .collect();
+        for x in sources {
+            let Some(n) = self
+                .def_of(x)
+                .triggers
+                .iter()
+                .position(|tr| tr.when == When::Never)
+            else {
+                continue;
+            };
+            let p = self.obj(x).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                targets: vec![Chosen::Object(id, zcc)],
+                ..Game::casting(x, p)
+            });
+        }
+    }
+
+    /// Who chooses a trigger's targets: its controller (CR 603.3d), or for Confusion in the Ranks
+    /// the controller of the permanent that entered (the ability's controller still controls it,
+    /// so legality, hexproof included, is checked against them).
+    #[inline]
+    pub(super) fn lppd_target_chooser(&self, item: &StackItem) -> PlayerId {
+        if self.lppd.seen & SEEN_CONFUSION != 0 && self.def_of(item.source).lp_pd.confusion_in_the_ranks {
+            if let Some(&Chosen::Object(x, _)) = item.targets.first() {
+                return self.obj(x).controller;
+            }
+        }
+        item.controller
     }
 }

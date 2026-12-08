@@ -3821,6 +3821,12 @@ pub struct LpPdExt {
     /// asked however it enters: put onto the battlefield by an effect too, before the next
     /// priority (`Game::lppd_ask_enter_choice`), when the cast or land-play path didn't ask.
     pub as_enters_any_way: bool,
+    /// Confusion in the Ranks: "Whenever an artifact, creature, or enchantment enters, its
+    /// controller chooses target permanent another player controls that shares a card type with
+    /// it. Exchange control of those permanents." Its `When::Never` trigger (slot 0 the entering
+    /// permanent, slot 1 the target) is put on the stack by `Game::lppd_entered`; the entering
+    /// permanent's controller chooses the target (`Game::lppd_target_chooser`).
+    pub confusion_in_the_ranks: bool,
 }
 
 /// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.

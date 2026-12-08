@@ -9895,7 +9895,10 @@ impl Game {
                             | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
                     )
                 );
-                if c.cast && reduces && c.item.targets.is_empty() {
+                // Lane PD: a spell taxed for what it targets (Jubilant Skybonder, Charix): each
+                // target given the ones already chosen (game/lp_pd.rs).
+                let taxed = c.cast && self.lppd_target_tax_out();
+                if c.cast && ((reduces && c.item.targets.is_empty()) || taxed) {
                     let it = &c.item;
                     let mode = CastMode {
                         x: it.x,
@@ -9910,9 +9913,11 @@ impl Game {
                             Target::Player(q) => Chosen::Player(q),
                             Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                         };
+                        let mut so_far = it.targets.clone();
+                        so_far.push(chosen);
                         self.can_pay_for(
                             it.controller,
-                            &self.spell_cost(it.controller, it.source, mode, &[chosen]),
+                            &self.spell_cost(it.controller, it.source, mode, &so_far),
                             self.harmonize_creature(it.source, mode),
                             pay_for_spell(it.source, mode.mode),
                         )
@@ -12593,15 +12598,22 @@ impl Game {
             self.def_of(c).reduction,
             Some(Reduction::MoreIfTargetsSubtype(..))
         );
-        if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced {
-            return true;
+        let payable = self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode));
+        if payable && !target_priced {
+            // Lane PD: a Jubilant Skybonder or Charix out taxes some targets (game/lp_pd.rs).
+            if !self.lppd_target_tax_out() || !self.lppd_must_target_taxable(c) {
+                return true;
+            }
         }
-        if let Some(
-            Reduction::IfTargetsTapped(_)
-            | Reduction::MoreIfTargetsSubtype(..)
-            | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
-        ) = self.def_of(c).reduction
-        {
+        let by_target = matches!(
+            self.def_of(c).reduction,
+            Some(
+                Reduction::IfTargetsTapped(_)
+                    | Reduction::MoreIfTargetsSubtype(..)
+                    | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
+            )
+        ) || (payable && !target_priced); // taxed targets: one it can pay for (lane PD)
+        if by_target {
             let f = self
                 .def_of(c)
                 .spell
@@ -12785,7 +12797,11 @@ impl Game {
         let paid =
             paid.filter(|_| !(self.cast_snapshot.is_some() && std::mem::take(&mut self.fail_next_payment)));
         let Some(mut paid) = paid else {
-            let what = format!("{spell:?}, cost {cost:?}");
+            let name = match spell {
+                PayFor::Spell(x) | PayFor::Ability(x) | PayFor::OmenSpell(x) => self.def_of(x).name.as_str(),
+                PayFor::Other => "-",
+            };
+            let what = format!("{spell:?} ({name}), cost {cost:?}");
             if self.cast_guard && self.cast_snapshot.is_some() {
                 self.pay_failed = Some(what); // `apply` rolls the cast back
                 return;
@@ -13435,6 +13451,7 @@ impl Game {
     /// spell.
     fn has_improvise(&self, p: PlayerId, c: ObjId) -> bool {
         self.def_of(c).mana_ext.improvise
+            || self.lppd_improvise_next(p) // Archway of Innovation (game/lp_pd.rs)
             || (!self.def_of(c).types.artifact
                 && self
                     .permanents(p)
@@ -18510,6 +18527,7 @@ impl Game {
             }
         }
         self.spells_cast[p] += 1;
+        self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
@@ -36660,6 +36678,9 @@ impl Game {
                 let lands = |q| self.permanents(q).filter(|&x| self.types_of(x).land).count();
                 self.active != controller && lands(self.active) > lands(controller)
             }
+            Some(Condition::LpPdControlLegendaryCreature) => {
+                self.creatures(controller).any(|x| self.types_of(x).legendary) // Rivendell
+            }
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -37310,7 +37331,7 @@ impl Game {
                 }
                 self.push_item(item);
             } else if self.trigger_can_target(&item, &ability) {
-                let who = item.controller;
+                let who = self.lppd_target_chooser(&item); // Confusion in the Ranks (game/lp_pd.rs)
                 self.choosing = Some(Choosing {
                     item,
                     then,
