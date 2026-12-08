@@ -3663,6 +3663,11 @@ pub struct LpPaExt {
     /// Melira, Sylvok Outcast: "You can't get poison counters. Creatures you control can't have
     /// -1/-1 counters put on them. Creatures your opponents control lose infect."
     pub melira: bool,
+    /// Mycosynth Lattice: "All permanents are artifacts in addition to their other types. All cards
+    /// that aren't on the battlefield, spells, and permanents are colorless. Players may spend mana
+    /// as though it were mana of any color." (`LpPaState::lattices`, read by `Game::types_of`,
+    /// `Game::colors_of` and the any-color spending check)
+    pub mycosynth: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

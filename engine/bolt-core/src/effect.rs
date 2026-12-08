@@ -4192,6 +4192,16 @@ pub enum LpPaEffect {
     /// you may reveal it and put it into your hand. If you don't put the card into your hand, you
     /// may put it into your graveyard." (`Decision::May`, twice at most)
     LookTopChosenTypeToHandElseGraveyard,
+    /// Ripple N (CR 702.60) for the spell in `extra` (Thrumming Stone: "Spells you cast have
+    /// ripple 4"): you may (`Decision::May`) reveal the top N cards; those with the spell's name
+    /// may be cast free (a free-cast window), the rest go to the bottom.
+    Ripple(u8),
+    /// Tamiyo, Field Researcher's +1: until your next turn, whenever a creature in slots 0 and 1
+    /// deals combat damage, its card's trigger number `trigger` (written with `When::Never`)
+    /// happens for you.
+    WatchCombatDamage { trigger: usize },
+    /// Tamiyo's emblem: "You may cast spells from your hand without paying their mana costs."
+    EmblemCastFromHandFree,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

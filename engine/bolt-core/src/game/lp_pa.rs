@@ -122,6 +122,16 @@ pub struct LpPaState {
     /// Gathering Stone: the top card `Decision::May` asks about, and whether the question is the
     /// hand (`true`) or the graveyard.
     pub top_look: Option<(ObjId, bool)>,
+    /// Mycosynth Lattices on the battlefield (not phased out), so `Game::types_of` and
+    /// `Game::colors_of` cost one `is_empty` check while there's none.
+    pub lattices: Vec<ObjId>,
+    /// Thrumming Stone: the spell whose ripple `Decision::May` is asking about, and N.
+    pub ripple: Option<(ObjId, u8)>,
+    /// Tamiyo, Field Researcher's +1: (creature, its zcc, source, trigger, you) until your next
+    /// turn's untap step.
+    pub combat_damage_draws: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
+    /// Players with Tamiyo's emblem.
+    pub cast_from_hand_free: Seats<bool>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -867,6 +877,26 @@ impl Game {
                     self.lppa.top_look = None;
                 }
             }
+            LpPaEffect::Ripple(n) => {
+                if let Some(spell) = item.extra {
+                    if !self.players[p].library.is_empty() {
+                        self.lppa.ripple = Some((spell, n));
+                        self.ask(p, Decision::May);
+                        if self.decision.is_none() {
+                            self.lppa.ripple = None;
+                        }
+                    }
+                }
+            }
+            LpPaEffect::WatchCombatDamage { trigger } => {
+                for slot in 0..item.targets.len() as u8 {
+                    if let Some(c) = Game::slot_object(item, legal, slot) {
+                        let zcc = self.obj(c).zcc;
+                        self.lppa.combat_damage_draws.push((c, zcc, src, trigger, p));
+                    }
+                }
+            }
+            LpPaEffect::EmblemCastFromHandFree => self.lppa.cast_from_hand_free[p] = true,
             LpPaEffect::NoteProliferated => self.lppa.proliferated = Some((p, Vec::new())),
             LpPaEffect::PhaseOutChosenProliferated => {
                 if self.lppa_phase_out_options(&[]).is_empty() {
@@ -1864,6 +1894,9 @@ impl Game {
         if hit && !self.lppa.watch.contains(&id) {
             self.lppa.watch.push(id);
         }
+        if self.def_of(id).lp_pa.mycosynth && !self.lppa.lattices.contains(&id) {
+            self.lppa.lattices.push(id); // Mycosynth Lattice
+        }
         let bio = |d: &CardDef| d.lp_pa.creatures_are_artifacts;
         let bio = bio(d) || d.back.as_deref().is_some_and(bio) || bio(self.def_of(id));
         if bio && !self.lppa.biotrans.contains(&id) {
@@ -1878,6 +1911,9 @@ impl Game {
         }
         if !self.lppa.biotrans.is_empty() {
             self.lppa.biotrans.retain(|&x| x != id);
+        }
+        if !self.lppa.lattices.is_empty() {
+            self.lppa.lattices.retain(|&x| x != id);
         }
     }
 
@@ -2679,6 +2715,57 @@ impl Game {
             }
         } else if a == Action::Yes {
             self.move_to(c, Zone::Graveyard);
+        }
+    }
+}
+
+impl Game {
+    /// Thrumming Stone's ripple `Decision::May` answered: reveal the top N; those with the spell's
+    /// name may be cast free (CR 702.60a), the rest go to the bottom in a random order.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_ripple_answer(&mut self, p: PlayerId, a: Action) {
+        let Some((spell, n)) = self.lppa.ripple.take() else {
+            return;
+        };
+        if a != Action::Yes {
+            return;
+        }
+        let name = self.def_of(spell).name.clone();
+        let k = self.players[p].library.len().min(n as usize);
+        let top: Vec<ObjId> = self.players[p].library.iter().rev().take(k).copied().collect();
+        let (same, rest): (Vec<ObjId>, Vec<ObjId>) =
+            top.into_iter().partition(|&c| self.def_of(c).name == name);
+        self.put_among_rest(p, rest, false);
+        for c in same {
+            self.move_to(c, Zone::Exile); // revealed, cast from there or put on the bottom
+            self.obj_mut(c).cast_free = true;
+            self.free_casts.push(c);
+            self.free_caster = p;
+            self.free_casts_to_bottom = true;
+        }
+    }
+
+    /// Tamiyo, Field Researcher: the watched creatures that dealt combat damage this step
+    /// (from `events_before`) trigger their draws, once per creature.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_combat_damage_draws(&mut self, events_before: usize) {
+        let mut dealt: Vec<ObjId> = Vec::new();
+        for e in &self.events[events_before..] {
+            if let Event::Damage { source, amount, .. } = *e {
+                if amount > 0 && !dealt.contains(&source) {
+                    dealt.push(source);
+                }
+            }
+        }
+        for (c, zcc, src, n, who) in self.lppa.combat_damage_draws.clone() {
+            if dealt.contains(&c) && self.obj(c).zcc == zcc {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(src, who)
+                });
+            }
         }
     }
 }
