@@ -11230,6 +11230,10 @@ impl Game {
             let max =
                 (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue).min(30) as u8;
             let min = def.zones.lpn_x_cant_be_zero as u8; // "X can't be 0." (Mind Grind, lane N)
+            if matches!(def.extra_cost, Some(ExtraCost::LpPaSacrificeArtifactX)) {
+                // Reshape: only an X some artifact to sacrifice leaves affordable (game/lp_pa.rs).
+                return self.lppa_x_sacrifice_modes(p, c, min, max);
+            }
             return (min..=max)
                 .map(|x| {
                     (
@@ -11356,6 +11360,18 @@ impl Game {
                 .collect(),
             Some(ExtraCost::TapUntappedSubtype(sub)) => self.lpjn_tap_subtype_options(p, c, sub),
             Some(ExtraCost::LpPaBeholdAndExile(sub)) => self.lppa_behold_options(p, c, sub), // game/lp_pa.rs
+            // Primal Growth: unkicked, or kicked by naming the creature to sacrifice.
+            Some(ExtraCost::LpPaKickerSacrificeCreature) => {
+                std::iter::once((Action::Cast(c), CastMode::default()))
+                    .chain(creatures().map(|(a, m)| (a, CastMode { kicked: true, ..m })))
+                    .collect()
+            }
+            // Reshape cast without its {X} branch (from a graveyard): the artifact named, X 0.
+            Some(ExtraCost::LpPaSacrificeArtifactX) => self
+                .permanents(p)
+                .filter(|&x| self.types_of(x).artifact && !self.cant_be_sacrificed(x))
+                .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
+                .collect(),
             Some(ExtraCost::SacrificeCreatureOrEnchantment) => self
                 .permanents(p)
                 .filter(|&x| {
@@ -12648,8 +12664,8 @@ impl Game {
             self.note_treasure_mana(id, spell);
             self.note_path_mana(id, spell);
             let tomb = self.def_of(id).mana_tap_damage;
-            if tomb > 0 && !self.obj(id).tapped {
-                self.deal_damage(id, Target::Player(p), tomb as i32); // Ancient Tomb
+            if tomb > 0 && !self.obj(id).tapped && !self.lppa_tap_damage_spared(id) {
+                self.deal_damage(id, Target::Player(p), tomb as i32); // Ancient Tomb, Tomb of Urami
             }
             let henge = self.def_of(id).mana_tap_life;
             if henge > 0 && !self.obj(id).tapped {
@@ -12924,7 +12940,7 @@ impl Game {
             }
         }
         let tomb = self.def_of(id).mana_tap_damage;
-        if tomb > 0 && !self.obj(id).tapped {
+        if tomb > 0 && !self.obj(id).tapped && !self.lppa_tap_damage_spared(id) {
             self.deal_damage(id, Target::Player(p), tomb as i32); // Ancient Tomb
         }
         let henge = self.def_of(id).mana_tap_life;
@@ -14552,6 +14568,9 @@ impl Game {
         self.lpgu_pay_cost(p, id, n, victim); // Kuldotha Forgemaster, Master Transmuter (game/lp_gu.rs)
         if a.lppa_sacrifice_up_to > 0 {
             self.lppa_pay_sacrifices(p, victim); // Baba Lysaga (game/lp_pa.rs)
+        }
+        if a.lppa_sacrifice_all_lands {
+            self.lppa_sacrifice_all_lands(p); // Tomb of Urami (game/lp_pa.rs)
         }
         if a.life_per_commander_color {
             let n = self.commander_color_count(p);
@@ -16698,6 +16717,11 @@ impl Game {
                 if self.def_of(c).mana_ext.blight_chooses_last_mode {
                     mode.mode = Some((self.def_of(c).modes.len() - 1) as u8); // Pyrrhic Strike: both
                 }
+                // Primal Growth: "Kicker—Sacrifice a creature."
+                mode.kicked |= matches!(
+                    self.def_of(c).extra_cost,
+                    Some(ExtraCost::LpPaKickerSacrificeCreature)
+                );
                 self.cast(p, c, mode)
             }
             (Pending::Priority(p), Action::Loyalty(id, n)) => self.activate_loyalty(p, id, n),
@@ -16735,6 +16759,20 @@ impl Game {
                 self.kick_counts.retain(|e| e.0 != c);
                 let max = self.max_kicks(p, c, mode);
                 self.ask(p, Decision::ChooseKickCount { card: c, mode, max });
+            }
+            (Pending::Priority(p), Action::CastX(c, x))
+                if matches!(self.def_of(c).extra_cost, Some(ExtraCost::LpPaSacrificeArtifactX)) =>
+            {
+                // Reshape: the artifact to sacrifice is picked next (game/lp_pa.rs).
+                self.ask(
+                    p,
+                    Decision::PayWithObjects {
+                        source: c,
+                        cost: s16::ObjectsCost::LpPaSacrificeForX(x),
+                        chosen: Vec::new(),
+                        need: 1,
+                    },
+                );
             }
             (Pending::Priority(p), Action::CastX(c, x)) => self.cast(
                 p,

@@ -29,6 +29,9 @@ pub enum ObjectsCost {
     LpEcAltTap,
     /// Lane EC: the permanents to return to hand for it (Gush, Thwart, Ensnare: Islands).
     LpEcAltReturn,
+    /// Lane PA: the artifact to sacrifice as the source spell's additional cost, cast with this X
+    /// (Reshape, game/lp_pa.rs).
+    LpPaSacrificeForX(u8),
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -188,6 +191,7 @@ impl Game {
             ObjectsCost::LpEcAltSacrifice => self.lpec_alt_options(p, source, 0, chosen),
             ObjectsCost::LpEcAltTap => self.lpec_alt_options(p, source, 1, chosen),
             ObjectsCost::LpEcAltReturn => self.lpec_alt_options(p, source, 2, chosen),
+            ObjectsCost::LpPaSacrificeForX(x) => self.lppa_x_sacrifice_options(p, source, x), // Reshape
         }
     }
 
@@ -281,6 +285,7 @@ impl Game {
             ObjectsCost::LpEcAltSacrifice => self.lpec_alt_picked(p, source, 0, chosen),
             ObjectsCost::LpEcAltTap => self.lpec_alt_picked(p, source, 1, chosen),
             ObjectsCost::LpEcAltReturn => self.lpec_alt_picked(p, source, 2, chosen),
+            ObjectsCost::LpPaSacrificeForX(x) => self.lppa_cast_x_with(p, source, x, chosen[0]),
         }
     }
 

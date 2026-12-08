@@ -2131,3 +2131,80 @@ impl Game {
         self.entered_together(&back);
     }
 }
+
+impl Game {
+    /// Reshape's `Action::CastX` options: each X from `min` to `max` for which some artifact `p`
+    /// could sacrifice leaves the spell affordable (CR 601.2b, 601.2f-h).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_x_sacrifice_modes(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        min: u8,
+        max: u8,
+    ) -> Vec<(Action, CastMode)> {
+        (min..=max)
+            .filter(|&x| !self.lppa_x_sacrifice_options(p, c, x).is_empty())
+            .map(|x| {
+                (
+                    Action::CastX(c, x),
+                    CastMode {
+                        x,
+                        ..CastMode::default()
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// The artifacts `p` could sacrifice to cast Reshape `c` with X `x`: any artifact they control
+    /// that can be sacrificed, as long as the spell stays affordable with it as the cost.
+    pub(super) fn lppa_x_sacrifice_options(&self, p: PlayerId, c: ObjId, x: u8) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&a| self.types_of(a).artifact && !self.cant_be_sacrificed(a))
+            .filter(|&a| {
+                let mode = CastMode {
+                    x,
+                    ..CastMode::with(a)
+                };
+                self.mode_affordable_now(p, c, mode)
+            })
+            .collect()
+    }
+
+    /// Reshape: the artifact picked, it's cast with X `x` and that artifact as its additional cost
+    /// (sacrificed as the cost is paid, after the mana).
+    pub(super) fn lppa_cast_x_with(&mut self, p: PlayerId, c: ObjId, x: u8, artifact: ObjId) {
+        let mode = CastMode {
+            x,
+            ..CastMode::with(artifact)
+        };
+        self.cast(p, c, mode);
+    }
+
+    /// Tomb of Urami: "Sacrifice all lands you control", paid after the mana.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_sacrifice_all_lands(&mut self, p: PlayerId) {
+        let lands: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| self.types_of(x).land && !self.cant_be_sacrificed(x))
+            .collect();
+        for c in lands {
+            if self.obj(c).zone == Zone::Battlefield {
+                self.move_to(c, Zone::Graveyard); // CR 701.21a
+                self.sacrificed(c, p);
+            }
+        }
+    }
+
+    /// Tomb of Urami: its tap damage is dealt only if its controller doesn't control an Ogre.
+    pub(super) fn lppa_tap_damage_spared(&self, id: ObjId) -> bool {
+        let Some(sub) = self.def_of(id).lp_pa.tap_damage_unless_subtype else {
+            return false;
+        };
+        let p = self.obj(id).controller;
+        self.permanents(p).any(|x| self.has_subtype(x, sub))
+    }
+}
