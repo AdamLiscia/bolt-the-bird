@@ -12574,7 +12574,11 @@ impl Game {
         let paid =
             paid.filter(|_| !(self.cast_snapshot.is_some() && std::mem::take(&mut self.fail_next_payment)));
         let Some(mut paid) = paid else {
-            let what = format!("{spell:?}, cost {cost:?}");
+            let name = match spell {
+                PayFor::Spell(x) | PayFor::Ability(x) | PayFor::OmenSpell(x) => self.def_of(x).name.as_str(),
+                PayFor::Other => "-",
+            };
+            let what = format!("{spell:?} ({name}), cost {cost:?}");
             if self.cast_guard && self.cast_snapshot.is_some() {
                 self.pay_failed = Some(what); // `apply` rolls the cast back
                 return;
