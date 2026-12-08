@@ -148,6 +148,26 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{G}", true, vec![ability], vec![Effect::CopyTargetAbilityYouControl(0)]);
             },
         ),
+        // ---- mana-ability triggers (CR 605.1b, 605.4a) ----
+        "Regal Behemoth" => s(
+            &[
+                "When this creature enters, you become the monarch.",
+                "Whenever you tap a land for mana while you're the monarch, add an additional one mana of any color.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::BecomeMonarch]);
+                // A triggered mana ability: it resolves at once (CR 605.4a), as more mana from the land.
+                d.lp_pc.lands_extra_any_while_monarch = true;
+            },
+        ),
+        "Zhur-Taa Druid" => s(
+            &["{T}: Add {G}.", "Whenever you tap this creature for mana, it deals 1 damage to each opponent."],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                // Not a mana ability (it doesn't add mana): it uses the stack (CR 605.1b).
+                on(d, When::TappedForMana, vec![], vec![damage(1, Recipient::EachOpponent)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -155,6 +175,8 @@ pub fn script(name: &str) -> Option<Script> {
 pub const PG_P3_MISC_SCRIPTED: &[&str] = &[
     "Strionic Resonator",
     "Weaver of Harmony",
+    "Regal Behemoth",
+    "Zhur-Taa Druid",
     "Relic of Legends",
     "The Celestus",
     "Naya Charm",

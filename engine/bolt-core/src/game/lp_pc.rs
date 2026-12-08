@@ -41,6 +41,17 @@ pub struct LpPcState {
 }
 
 impl Game {
+    /// Regal Behemoth: how many additional mana of any color a land `p` taps for mana adds (one per
+    /// Behemoth `p` controls while `p` is the monarch; CR 605.4a).
+    pub(super) fn lppc_monarch_land_extra(&self, p: PlayerId) -> usize {
+        if self.monarch.is_none_or(|m| m.0 != p) {
+            return 0;
+        }
+        self.permanents(p)
+            .filter(|&x| self.def_of(x).lp_pc.lands_extra_any_while_monarch && !self.lost_abilities(x))
+            .count()
+    }
+
     /// Strionic Resonator, Weaver of Harmony: `id`'s topmost ability on the stack (what a "target
     /// ability" chooses here, `Game::ability_on_stack`) is controlled by `controller` (CR 113.8),
     /// triggered with `lppc_triggered_only` (CR 113.3c; not activated or loyalty), and from an

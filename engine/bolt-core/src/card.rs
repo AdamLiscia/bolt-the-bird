@@ -3623,4 +3623,8 @@ pub struct LpPcExt {
     pub defender_no_combat_damage_while_kind_counters: bool,
     /// "If it's neither day nor night, it becomes day as this enters." (The Celestus; CR 726.2)
     pub day_as_it_enters: bool,
+    /// "Whenever you tap a land for mana while you're the monarch, add an additional one mana of
+    /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
+    /// once, so it's one more mana from the land, as Fertile Ground's)
+    pub lands_extra_any_while_monarch: bool,
 }

@@ -14810,6 +14810,7 @@ impl Game {
             .filter(|&&x| self.def_of(x).mana_ext.basic_lands_add_extra && !self.lost_abilities(x))
             .count();
         let chosen_adders = self.chosen_color_adders(p);
+        let behemoths = self.lppc_monarch_land_extra(p);
         // Extraplanar Lens: its exiled land card.
         let lens_cards: Vec<ObjId> = self
             .battlefield
@@ -15008,6 +15009,11 @@ impl Game {
                     .filter(|&x| self.def_of(x).lands_add_same && !self.lost_abilities(x))
                     .count();
                 out.extend(std::iter::repeat_n((id, m), wakes));
+                // Regal Behemoth (game/lp_pc.rs): one more of any color while you're the monarch.
+                out.extend(std::iter::repeat_n(
+                    (id, ManaSource::of(&crate::Color::ALL)),
+                    behemoths,
+                ));
             }
             // Nissa, Who Shakes the World: a Forest tapped for mana adds an additional {G}.
             if self.has_subtype(id, "Forest") {

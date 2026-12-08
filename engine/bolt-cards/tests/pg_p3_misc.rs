@@ -473,3 +473,48 @@ fn weaver_of_harmony_pumps_enchantment_creatures_and_copies_their_abilities() {
     settle(&mut g, &mut first);
     assert_eq!(g.players[0].life, life + 2, "Courser's trigger and its copy");
 }
+
+// ---- mana-ability triggers ----
+
+#[test]
+fn regal_behemoth_adds_a_mana_per_land_while_youre_the_monarch() {
+    let mut g = table();
+    leave_untapped(&mut g, 0, &[("Forest", 1)]);
+    let forest = g
+        .battlefield
+        .iter()
+        .copied()
+        .find(|&x| g.obj(x).controller == 0 && !g.obj(x).tapped && g.def_of(x).name == "Forest")
+        .unwrap();
+    g.manual_mana[0] = true;
+    let behemoth = hand(&mut g, 1, "Regal Behemoth");
+    // Not the monarch: one mana.
+    put(&mut g, 0, "Regal Behemoth");
+    assert!(g.monarch.is_none());
+    let mut h = g.clone();
+    act(&mut h, Action::TapForMana(forest, 4));
+    assert_eq!(h.players[0].pool.len(), 1);
+    // The monarch: two.
+    g.monarch = Some((0, behemoth));
+    act(&mut g, Action::TapForMana(forest, 4));
+    assert_eq!(g.players[0].pool.len(), 2);
+}
+
+#[test]
+fn regal_behemoth_makes_you_the_monarch() {
+    let mut g = table();
+    let b = hand(&mut g, 0, "Regal Behemoth");
+    cast_with(&mut g, Action::Cast(b), &mut first);
+    assert_eq!(g.monarch.map(|m| m.0), Some(0));
+}
+
+#[test]
+fn zhur_taa_druid_pings_each_opponent_when_tapped_for_mana() {
+    let mut g = table();
+    g.manual_mana[0] = true;
+    let druid = put(&mut g, 0, "Zhur-Taa Druid");
+    act(&mut g, Action::TapForMana(druid, 4));
+    assert_eq!(g.players[0].pool.len(), 1);
+    settle(&mut g, &mut first);
+    assert_eq!(g.players[1].life, 39);
+}
