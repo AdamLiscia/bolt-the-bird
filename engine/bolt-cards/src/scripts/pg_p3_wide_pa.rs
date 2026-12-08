@@ -132,8 +132,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.choose_creature_type = true;
-                // Creature spells of the type (a Kindred noncreature spell isn't discounted).
-                d.mana_ext.chosen_type_creature_discount = 1;
+                // Every spell of the type, Kindred noncreature spells too.
+                d.mana_ext.chosen_type_spell_discount = 1;
                 let look = lane(LpPaEffect::LookTopChosenTypeToHandElseGraveyard);
                 on(d, When::Enters, vec![], vec![look]);
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![look]);

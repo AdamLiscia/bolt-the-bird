@@ -4469,7 +4469,11 @@ impl Game {
         {
             t.creature = true;
         }
-        if !t.artifact && !self.lppa.lattices.is_empty() && self.obj(id).zone == Zone::Battlefield {
+        if !t.artifact
+            && !self.lppa.lattices.is_empty()
+            && self.obj(id).zone == Zone::Battlefield
+            && self.lppa_lattice_on()
+        {
             t.artifact = true; // Mycosynth Lattice (game/lp_pa.rs)
         }
         if t.creature && !t.artifact && !self.lppa.biotrans.is_empty() && self.lppa_biotransferred(id) {
@@ -4642,7 +4646,7 @@ impl Game {
 
     /// Its colors now (CR 105, layer 5).
     pub fn colors_of(&self, id: ObjId) -> [bool; 5] {
-        if !self.lppa.lattices.is_empty() {
+        if !self.lppa.lattices.is_empty() && self.lppa_lattice_on() {
             return [false; 5]; // Mycosynth Lattice (game/lp_pa.rs)
         }
         if self.obj(id).eternalized {
@@ -6264,9 +6268,19 @@ impl Game {
         !self.counter_kinds_on(id).is_empty()
     }
 
+    /// A cost that puts -1/-1 counters on `id` can't be paid while it can't have them (CR 118.3;
+    /// Melira's ruling: "you can't pay a cost that includes putting -1/-1 counters on that
+    /// creature"). Vizier of Remedies only lowers the number, so the cost is still paid.
+    fn cant_pay_minus_counters_on(&self, id: ObjId) -> bool {
+        self.cant_have_counters(id)
+            || (!self.lppa.watch.is_empty() && self.types_of(id).creature && self.lppa_no_minus_counters(id))
+    }
+
     /// How many of `n` -1/-1 counters are put on `id`: one fewer per Vizier of Remedies its
     /// controller controls, if it's a creature.
     fn minus_counters_for(&self, id: ObjId, n: i32) -> i32 {
+        // (A cost that would put them on a creature that can't have them isn't paid with zero: see
+        // `cant_pay_minus_counters_on`.)
         if self.cant_have_counters(id) {
             return 0;
         }
@@ -12586,6 +12600,15 @@ impl Game {
             {
                 n += e.chosen_type_creature_discount as usize; // Urza's Incubator
             }
+            if e.chosen_type_spell_discount > 0
+                && self
+                    .obj(x)
+                    .chosen_type
+                    .as_deref()
+                    .is_some_and(|ty| self.has_base_subtype(c, ty))
+            {
+                n += e.chosen_type_spell_discount as usize; // Gathering Stone
+            }
             if def.colors == [false; 5] && mode.mode != Some(OMEN_MODE) {
                 if def.subtypes.iter().any(|s| s == "Eldrazi") {
                     n += e.colorless_eldrazi_spell_discount as usize; // Eye of Ugin
@@ -14085,6 +14108,10 @@ impl Game {
     /// Resolves a mana ability at once, without the stack (CR 605.3a), and gives `p` priority
     /// back. Triggers it causes (a sacrificed creature's "dies") go on the stack as usual.
     fn resolve_mana_ability(&mut self, p: PlayerId, item: StackItem) {
+        if self.lppb.events_seen {
+            // Elrond: activating a creature's mana ability (its tap-for-mana path calls it too).
+            self.lppb_creature_ability(p, item.source); // game/lp_pb.rs
+        }
         self.passes = 0; // an action, so passes before it don't count (CR 117.4)
         self.mana_ability_then = Some(p);
         self.resolve(item);
@@ -14182,6 +14209,7 @@ impl Game {
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
+                    || (a.minus_counter_cost && self.cant_pay_minus_counters_on(id)) // Devoted Druid
                     || (a.remove_counters_self as i32 > self.counter_total(id))
                     || (a.sacrifice_n_creatures > 0
                         && self
@@ -14503,8 +14531,13 @@ impl Game {
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if a.blight > 0 {
-                    // Blight N (Dawnhand Dissident): any creature you control, the source too.
-                    v.extend(self.creatures(p).map(|c| Action::ActivateWith(id, n, c)));
+                    // Blight N (Dawnhand Dissident): any creature you control, the source too, that
+                    // can have -1/-1 counters put on it.
+                    v.extend(
+                        self.creatures(p)
+                            .filter(|&c| !self.cant_pay_minus_counters_on(c))
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if let Some(f) = a.tap_named_permanent {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
@@ -22996,7 +23029,9 @@ impl Game {
         }
         if let (Decision::May, true) = (&d, self.lppa.ripple.is_some()) {
             self.lppa_ripple_answer(p, a); // Thrumming Stone (game/lp_pa.rs)
-            self.continue_resolving();
+            if self.decision.is_none() && !self.is_over() {
+                self.continue_resolving(); // else after the bottom order (CR 702.60a)
+            }
             return;
         }
         if let (Decision::May, true) = (&d, self.lppa.top_look.is_some()) {

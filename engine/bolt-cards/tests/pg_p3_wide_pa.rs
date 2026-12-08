@@ -765,12 +765,14 @@ fn melira_stops_blight_costs() {
         let mut g = game_n(n);
         put(&mut g, 0, "Melira, Sylvok Outcast");
         let d = put(&mut g, 0, "Dawnhand Dissident");
-        let bears = put(&mut g, 0, "Grizzly Bears");
-        act(&mut g, Action::ActivateWith(d, 0, bears));
-        run(&mut g, first);
-        assert!(g.obj(d).tapped);
-        settle(&mut g);
-        assert!(g.creatures(0).all(|c| g.obj(c).counters >= 0), "{n} seats");
+        put(&mut g, 0, "Grizzly Bears");
+        // Melira's ruling: a blight cost on a creature that can't have -1/-1 counters can't be
+        // paid, so no creature of yours can be blighted (round 5: was "paid with none").
+        let blight = g
+            .legal_actions()
+            .into_iter()
+            .any(|a| matches!(a, Action::ActivateWith(x, 0, _) if x == d));
+        assert!(!blight, "{n} seats");
     }
 }
 
@@ -813,5 +815,153 @@ fn melira_stops_doubling_and_proliferating_minus_counters() {
         });
         settle(&mut g);
         assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "theirs: {n} seats");
+    }
+}
+
+// ---- Round 5 (lane pc): approximation cleanups ----
+
+/// Taps every land of `p`'s but one untapped `keep`.
+fn only_untapped(g: &mut Game, p: usize, keep: &str) {
+    let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.types_of(x).land).collect();
+    let mut kept = false;
+    for x in lands {
+        let mine = !kept && g.def_of(x).name == keep;
+        kept |= mine;
+        g.objects[x.0 as usize].tapped = !mine;
+    }
+}
+
+#[test]
+fn gathering_stone_discounts_a_kindred_noncreature_spell_of_the_type() {
+    // "Spells you cast of the chosen type": Bitterblossom (Kindred Enchantment — Faerie, {1}{B})
+    // costs {B}; Herald's Horn says "creature spells", so it doesn't.
+    for n in [2, 4] {
+        for (artifact, cheaper) in [("Gathering Stone", true), ("Herald's Horn", false)] {
+            let mut g = game_n(n);
+            let stone = put(&mut g, 0, artifact);
+            g.objects[stone.0 as usize].chosen_type = Some("Faerie".into());
+            let bb = hand(&mut g, 0, "Bitterblossom");
+            only_untapped(&mut g, 0, "Swamp");
+            assert_eq!(
+                g.legal_actions().contains(&Action::Cast(bb)),
+                cheaper,
+                "{artifact}, {n} seats"
+            );
+        }
+    }
+}
+
+#[test]
+fn thrumming_stone_ripple_puts_the_rest_on_the_bottom_in_the_order_you_choose() {
+    // CR 702.60a: "put all revealed cards not cast this way on the bottom of your library in any
+    // order".
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Thrumming Stone");
+        let rest = [
+            top(&mut g, 0, "Island"),
+            top(&mut g, 0, "Forest"),
+            top(&mut g, 0, "Mountain"),
+            top(&mut g, 0, "Plains"),
+        ];
+        let c = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(Target::Player(n - 1)));
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::May)));
+        act(&mut g, Action::Yes);
+        let Some(Decision::BottomOrder { cards }) = g.decision.clone() else {
+            panic!("asked for the order: {:?}", g.decision);
+        };
+        assert_eq!(cards.len(), 4);
+        // Each pick goes under the ones before it: Forest, Plains, Island, then the Mountain.
+        for i in [1, 3, 0] {
+            act(&mut g, Action::Pick(rest[i]));
+        }
+        settle(&mut g);
+        let lib = &g.players[0].library;
+        assert_eq!(lib[..4], [rest[2], rest[0], rest[3], rest[1]], "{n} seats");
+    }
+}
+
+#[test]
+fn mycosynth_lattice_without_its_abilities_does_nothing() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let lattice = put(&mut g, 0, "Mycosynth Lattice");
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        assert!(g.types_of(bears).artifact);
+        let zcc = g.obj(lattice).zcc;
+        g.objects[lattice.0 as usize]
+            .type_changes
+            .push(bolt_core::game::TypeChange {
+                zcc,
+                turn: u32::MAX,
+                lose_abilities: true,
+                ..Default::default()
+            });
+        assert!(!g.types_of(bears).artifact, "{n} seats");
+        assert_eq!(g.colors_of(bears), [false, false, false, false, true]);
+        assert!(g.types_of(lattice).artifact, "its own printed type");
+        // Mana is no longer spent as any color: no Forest, no Elves.
+        let elves = hand(&mut g, 0, "Llanowar Elves");
+        only_untapped(&mut g, 0, "Plains");
+        assert!(!g.legal_actions().contains(&Action::Cast(elves)));
+    }
+}
+
+#[test]
+fn tamiyos_emblem_is_recorded_for_the_view() {
+    let mut g = game2();
+    let tamiyo = put(&mut g, 0, "Tamiyo, Field Researcher");
+    g.objects[tamiyo.0 as usize].loyalty = 7;
+    act(&mut g, Action::Loyalty(tamiyo, 2));
+    settle(&mut g);
+    assert!(g.lppa.cast_from_hand_free[0]);
+    assert_eq!(g.lppa.cast_from_hand_free_emblems, vec![(0, tamiyo)]);
+}
+
+#[test]
+fn melira_stops_devoted_druids_untap_but_vizier_doesnt() {
+    // Melira's ruling: "If a creature can't have -1/-1 counters put on it, you can't pay a cost
+    // that includes putting -1/-1 counters on that creature." Vizier of Remedies only makes it one
+    // fewer, so the cost is still paid (and repeatable).
+    for n in [2, 4] {
+        for (melira, vizier, offered) in [
+            (true, false, false),
+            (false, true, true),
+            (true, true, false),
+            (false, false, true),
+        ] {
+            let mut g = game_n(n);
+            if melira {
+                put(&mut g, 0, "Melira, Sylvok Outcast");
+            }
+            if vizier {
+                put(&mut g, 0, "Vizier of Remedies");
+            }
+            let druid = put(&mut g, 0, "Devoted Druid");
+            g.objects[druid.0 as usize].tapped = true;
+            let untap = |g: &Game| {
+                g.legal_actions()
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Activate(c, _) if *c == druid))
+            };
+            assert_eq!(
+                untap(&g).is_some(),
+                offered,
+                "Melira {melira}, Vizier {vizier}, {n} seats"
+            );
+            if vizier && !melira {
+                for _ in 0..3 {
+                    let a = untap(&g).expect("offered again");
+                    act(&mut g, a);
+                    settle(&mut g);
+                    assert!(!g.obj(druid).tapped);
+                    g.objects[druid.0 as usize].tapped = true;
+                }
+                assert_eq!(g.obj(druid).counters, 0);
+                assert_eq!(g.obj(druid).zone, Zone::Battlefield);
+            }
+        }
     }
 }

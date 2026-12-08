@@ -132,6 +132,8 @@ pub struct LpPaState {
     pub combat_damage_draws: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
     /// Players with Tamiyo's emblem.
     pub cast_from_hand_free: Seats<bool>,
+    /// Tamiyo's emblems for the view: (its owner, the Tamiyo that made it).
+    pub cast_from_hand_free_emblems: Vec<(PlayerId, ObjId)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -894,7 +896,10 @@ impl Game {
                     }
                 }
             }
-            LpPaEffect::EmblemCastFromHandFree => self.lppa.cast_from_hand_free[p] = true,
+            LpPaEffect::EmblemCastFromHandFree => {
+                self.lppa.cast_from_hand_free[p] = true;
+                self.lppa.cast_from_hand_free_emblems.push((p, src));
+            }
             LpPaEffect::NoteProliferated => self.lppa.proliferated = Some((p, Vec::new())),
             LpPaEffect::PhaseOutChosenProliferated => {
                 if self.lppa_phase_out_options(&[]).is_empty() {
@@ -2724,7 +2729,6 @@ impl Game {
         let top: Vec<ObjId> = self.players[p].library.iter().rev().take(k).copied().collect();
         let (same, rest): (Vec<ObjId>, Vec<ObjId>) =
             top.into_iter().partition(|&c| self.def_of(c).name == name);
-        self.put_among_rest(p, rest, false);
         for c in same {
             self.move_to(c, Zone::Exile); // revealed, cast from there or put on the bottom
             self.obj_mut(c).cast_free = true;
@@ -2732,6 +2736,10 @@ impl Game {
             self.free_caster = p;
             self.free_casts_to_bottom = true;
         }
+        // CR 702.60a: the revealed cards not cast go on the bottom "in any order": the caster
+        // chooses (`Decision::BottomOrder`). Those of the same name not cast go there as the free
+        // window closes.
+        self.bottom_in_order(p, rest);
     }
 
     /// Tamiyo, Field Researcher: the watched creatures that dealt combat damage this step
@@ -2755,5 +2763,18 @@ impl Game {
                 });
             }
         }
+    }
+
+    /// Mycosynth Lattice: one on the battlefield that still has its abilities. Read inside
+    /// `types_of` and `colors_of`, so this checks only what doesn't go through them: an Aura or
+    /// effect that removes its abilities (`ability_loss`, `type_changes`). Lattice is never a land
+    /// or a creature by its own text, so Blood Moon and creature-only loss (Dress Down) don't apply.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_lattice_on(&self) -> bool {
+        self.lppa
+            .lattices
+            .iter()
+            .any(|&x| self.ability_loss(x).is_none() && !self.type_changes(x).any(|c| c.lose_abilities))
     }
 }

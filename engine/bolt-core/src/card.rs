@@ -1743,6 +1743,9 @@ pub struct ManaExt {
     /// "Creature spells of the chosen type cost {N} less to cast." (Urza's Incubator: 2), the type
     /// chosen as it enters (`CardDef::choose_creature_type`, `Object::chosen_type`).
     pub chosen_type_creature_discount: u8,
+    /// "Spells you cast of the chosen type cost {N} less to cast." (Gathering Stone: 1): every spell
+    /// with the chosen creature type, Kindred noncreature spells included (CR 205.3d, 308.4).
+    pub chosen_type_spell_discount: u8,
     /// "{T}: Add one mana of any color. Spend this mana only to cast a [subtype] creature spell."
     /// (Haven of the Spirit Dragon: Dragon); its plain mana is in `mana`.
     pub any_color_for_subtype_creature: Option<&'static str>,

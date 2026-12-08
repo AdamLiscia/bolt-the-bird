@@ -909,3 +909,55 @@ fn aminatou_minus_six_rotates_nonland_permanents() {
         assert_eq!(g.obj(am).zone, Zone::Battlefield);
     }
 }
+
+// ---- Round 5 (lane pc): approximation cleanups ----
+
+#[test]
+fn elrond_sees_a_creature_mana_ability_activated_on_its_own() {
+    // "Whenever you activate an ability of a creature": Magus of the Coffers' "{2}, {T}: Add {B}
+    // for each Swamp you control" is a mana ability of a creature, activated on its own (not
+    // tapped as a source while paying).
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        ready(&mut g, 0, "Elrond, Moon-Reader");
+        let magus = ready(&mut g, 0, "Magus of the Coffers");
+        let h = hands(&g)[0];
+        let a = first_where(&g, |a| matches!(a, Action::Activate(e, _) if *e == magus));
+        play(&mut g, a, &[]);
+        assert_eq!(hands(&g)[0], h + 1, "{seats} seats");
+    }
+}
+
+#[test]
+fn rule_of_law_and_deafening_silence_judge_a_modal_back_face() {
+    // Egon, God of Death (creature, {2}{B}) // Throne of Death (artifact, {B}): cast as its back,
+    // it's a noncreature spell (CR 712.8a: only the back face's characteristics on the stack).
+    for seats in [2, 4] {
+        for (lock, front, back) in [("Rule of Law", false, false), ("Deafening Silence", true, false)] {
+            let mut g = game(seats);
+            put(&mut g, 1, lock);
+            let first = hand(&mut g, 0, "Lightning Bolt");
+            play(&mut g, Action::Cast(first), &[player(1)]);
+            let egon = hand(&mut g, 0, "Egon, God of Death // Throne of Death");
+            let legal = g.legal_actions();
+            assert_eq!(
+                legal.contains(&Action::Cast(egon)),
+                front,
+                "{lock} front, {seats} seats"
+            );
+            assert_eq!(
+                legal.contains(&Action::CastModal(egon, 1)),
+                back,
+                "{lock} back, {seats} seats"
+            );
+        }
+        // Without a spell cast first, both faces are allowed under either lock.
+        for lock in ["Rule of Law", "Deafening Silence"] {
+            let mut g = game(seats);
+            put(&mut g, 1, lock);
+            let egon = hand(&mut g, 0, "Egon, God of Death // Throne of Death");
+            let legal = g.legal_actions();
+            assert!(legal.contains(&Action::Cast(egon)) && legal.contains(&Action::CastModal(egon, 1)));
+        }
+    }
+}
