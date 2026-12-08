@@ -147,9 +147,9 @@ pub mod mp_pc;
 // Pool-grow round 2 (lane PC): the new cards' pieces, behind the per-game `GrowPcState::on` gate.
 pub mod gr_pc;
 // Pool-grow round 3 (lane PD): the new cards' pieces, behind the per-game `GrowPdState::on` gate.
-pub mod gr_pd;
 pub mod gr_pc6;
 pub mod gr_pc7;
+pub mod gr_pd;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -5510,7 +5510,7 @@ impl Game {
         } else {
             self.lppa_keywords(id, k) // Scion of Draco (game/lp_pa.rs)
         };
-                                           // The Archetypes, Domri Rade's emblem (pool-grow r9, game/grow9.rs).
+        // The Archetypes, Domri Rade's emblem (pool-grow r9, game/grow9.rs).
         let k = if self.lppb.g9.kw_seen {
             self.g9_keywords(id, k)
         } else {
@@ -11465,7 +11465,7 @@ impl Game {
                 || (!self.lppa.watch.is_empty() && self.lppa_flash(p, c)) // Renari (game/lp_pa.rs)
                 || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)) // Gandalf
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)); // Radagast, Yeva (game/grow9.rs)
-                // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                                                                     // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();

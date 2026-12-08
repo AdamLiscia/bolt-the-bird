@@ -1828,13 +1828,26 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             [false, true, false, false, false],
         )),
         "elemental_4_4_blue_red" => {
-            let mut t = token("Elemental", "Elemental", 4, 4, Keywords::NONE);
-            t.colors = [false, true, false, true, false];
+            let t = token(
+                "Elemental",
+                "Elemental",
+                4,
+                4,
+                Keywords::NONE,
+                [false, true, false, true, false],
+            );
             Some(t)
         }
         "sculpture_treasure_1_1" => {
             // '... with "{T}, Sacrifice this token: Add one mana of any color."' (CR 111.10a)
-            let mut t = token("Sculpture Treasure", "Sculpture Treasure", 1, 1, Keywords::NONE);
+            let mut t = token(
+                "Sculpture Treasure",
+                "Sculpture Treasure",
+                1,
+                1,
+                Keywords::NONE,
+                [false; 5],
+            );
             t.types.artifact = true;
             t.mana = Some(ManaSource::of(&Color::ALL));
             t.sac_for_mana = true;
