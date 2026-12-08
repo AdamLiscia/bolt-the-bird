@@ -111,7 +111,7 @@ impl Game {
 
     /// Chromatic Orrery: "You may spend mana as though it were mana of any color."
     pub(super) fn s13_spend_any_color(&self, p: PlayerId) -> bool {
-        !self.lppa.lattices.is_empty() // Mycosynth Lattice: every player (game/lp_pa.rs)
+        (!self.lppa.lattices.is_empty() && self.lppa_lattice_on()) // Mycosynth Lattice (game/lp_pa.rs)
             || self.permanents(p)
             .any(|x| self.def_of(x).mana_ext.spend_mana_as_any_color && !self.lost_abilities(x))
     }

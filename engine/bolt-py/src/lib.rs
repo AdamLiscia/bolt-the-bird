@@ -470,6 +470,30 @@ impl Game {
         Ok(self.g.players[player].poison)
     }
 
+    /// Player `player`'s emblems (CR 114), for the service's view only (not in `observation()`):
+    /// (the card number of what made it, the kind of emblem), in the order they were made.
+    fn emblems(&self, player: usize) -> PyResult<Vec<(i64, String)>> {
+        self.seat(player)?;
+        let g = &self.g;
+        let card = |c: ObjId| {
+            let o = g.obj(c);
+            o.printed_def.unwrap_or(o.def) as i64
+        };
+        let mut v: Vec<(i64, String)> = g
+            .emblems
+            .iter()
+            .filter(|e| e.0 == player)
+            .map(|&(_, kind, src)| (card(src), format!("{kind:?}")))
+            .collect();
+        let tamiyo = g
+            .lppa
+            .cast_from_hand_free_emblems
+            .iter()
+            .filter(|e| e.0 == player);
+        v.extend(tamiyo.map(|&(_, src)| (card(src), "CastFromHandFree".to_string())));
+        Ok(v)
+    }
+
     /// Who must act now (a seat), or None when the game is over.
     fn to_act(&self) -> Option<i64> {
         let (_, p) = pending(&self.g.pending);

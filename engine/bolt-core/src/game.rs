@@ -4469,7 +4469,11 @@ impl Game {
         {
             t.creature = true;
         }
-        if !t.artifact && !self.lppa.lattices.is_empty() && self.obj(id).zone == Zone::Battlefield {
+        if !t.artifact
+            && !self.lppa.lattices.is_empty()
+            && self.obj(id).zone == Zone::Battlefield
+            && self.lppa_lattice_on()
+        {
             t.artifact = true; // Mycosynth Lattice (game/lp_pa.rs)
         }
         if t.creature && !t.artifact && !self.lppa.biotrans.is_empty() && self.lppa_biotransferred(id) {
@@ -4642,7 +4646,7 @@ impl Game {
 
     /// Its colors now (CR 105, layer 5).
     pub fn colors_of(&self, id: ObjId) -> [bool; 5] {
-        if !self.lppa.lattices.is_empty() {
+        if !self.lppa.lattices.is_empty() && self.lppa_lattice_on() {
             return [false; 5]; // Mycosynth Lattice (game/lp_pa.rs)
         }
         if self.obj(id).eternalized {
@@ -12563,6 +12567,15 @@ impl Game {
             {
                 n += e.chosen_type_creature_discount as usize; // Urza's Incubator
             }
+            if e.chosen_type_spell_discount > 0
+                && self
+                    .obj(x)
+                    .chosen_type
+                    .as_deref()
+                    .is_some_and(|ty| self.has_base_subtype(c, ty))
+            {
+                n += e.chosen_type_spell_discount as usize; // Gathering Stone
+            }
             if def.colors == [false; 5] && mode.mode != Some(OMEN_MODE) {
                 if def.subtypes.iter().any(|s| s == "Eldrazi") {
                     n += e.colorless_eldrazi_spell_discount as usize; // Eye of Ugin
@@ -14062,6 +14075,10 @@ impl Game {
     /// Resolves a mana ability at once, without the stack (CR 605.3a), and gives `p` priority
     /// back. Triggers it causes (a sacrificed creature's "dies") go on the stack as usual.
     fn resolve_mana_ability(&mut self, p: PlayerId, item: StackItem) {
+        if self.lppb.events_seen {
+            // Elrond: activating a creature's mana ability (its tap-for-mana path calls it too).
+            self.lppb_creature_ability(p, item.source); // game/lp_pb.rs
+        }
         self.passes = 0; // an action, so passes before it don't count (CR 117.4)
         self.mana_ability_then = Some(p);
         self.resolve(item);
@@ -22951,7 +22968,9 @@ impl Game {
         }
         if let (Decision::May, true) = (&d, self.lppa.ripple.is_some()) {
             self.lppa_ripple_answer(p, a); // Thrumming Stone (game/lp_pa.rs)
-            self.continue_resolving();
+            if self.decision.is_none() && !self.is_over() {
+                self.continue_resolving(); // else after the bottom order (CR 702.60a)
+            }
             return;
         }
         if let (Decision::May, true) = (&d, self.lppa.top_look.is_some()) {
