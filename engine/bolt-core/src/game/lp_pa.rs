@@ -99,6 +99,10 @@ pub struct LpPaState {
     /// Lively Dirge, while its `Decision::ReanimateTotalManaValue` is asked: (its controller, the
     /// cards still to choose, the cards chosen so far).
     pub dirge: Option<(PlayerId, u8, Vec<ObjId>)>,
+    /// Brudiclad: `Decision::May` is asking whether to choose a token.
+    pub copy_tokens_ask: bool,
+    /// Brudiclad: `Decision::PickOneOf` names the token the others become copies of.
+    pub copy_tokens_pick: bool,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -706,6 +710,26 @@ impl Game {
                 self.lppa.dirge = Some((p, n, Vec::new()));
                 self.lppa_dirge_next(mv);
             }
+            LpPaEffect::OtherTokensMayBecomeCopyOfChosen => {
+                if self.permanents(p).filter(|&x| self.is_token(x)).count() >= 2 {
+                    self.lppa.copy_tokens_ask = true;
+                    self.ask(p, Decision::May);
+                    if self.decision.is_none() {
+                        self.lppa.copy_tokens_ask = false; // the player left the game
+                    }
+                }
+            }
+            LpPaEffect::BecomeCopyOfSlotUntilEotKeepName(slot) => {
+                if let Some(card) = Game::slot_object(item, legal, slot) {
+                    if self.obj(src).zone == Zone::Battlefield && self.obj(card).zone == Zone::Battlefield {
+                        let (zcc, before, of) = (self.obj(src).zcc, self.obj(src).def, self.obj(card).def);
+                        self.copy_until_eot.push((src, zcc, before));
+                        self.become_copy(src, of);
+                        self.obj_mut(src).copy_exceptions = true; // its name, and legendary
+                    }
+                }
+            }
+            LpPaEffect::ExchangeControlWithSpell => self.lppa_exchange_with_spell(item),
             LpPaEffect::ChargeCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     self.obj_mut(c).kind_counters += 1;
@@ -2206,5 +2230,80 @@ impl Game {
         };
         let p = self.obj(id).controller;
         self.permanents(p).any(|x| self.has_subtype(x, sub))
+    }
+}
+
+impl Game {
+    /// Answers Brudiclad's `Decision::May`: `Yes` asks which token (`Decision::PickOneOf`).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_copy_tokens_may(&mut self, p: PlayerId, a: Action) {
+        self.lppa.copy_tokens_ask = false;
+        if a != Action::Yes {
+            return;
+        }
+        let cards: Vec<ObjId> = self.permanents(p).filter(|&x| self.is_token(x)).collect();
+        if cards.is_empty() {
+            return;
+        }
+        self.lppa.copy_tokens_pick = true;
+        self.ask(
+            p,
+            Decision::PickOneOf {
+                cards,
+                to_hand: false,
+            },
+        );
+        if self.decision.is_none() {
+            self.lppa.copy_tokens_pick = false;
+        }
+    }
+
+    /// Brudiclad: each other token `p` controls becomes a copy of `chosen` (its copiable values,
+    /// CR 707.2), for good.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_tokens_become_copy(&mut self, p: PlayerId, chosen: ObjId) {
+        self.lppa.copy_tokens_pick = false;
+        if self.obj(chosen).zone != Zone::Battlefield {
+            return;
+        }
+        let of = self.obj(chosen).def;
+        let others: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| x != chosen && self.is_token(x))
+            .collect();
+        for id in others {
+            self.become_copy(id, of);
+            self.obj_mut(id).copy_exceptions = false; // the newer copy effect wins (CR 707.2)
+        }
+    }
+
+    /// Perplexing Chimera: exchange control of the source and the spell in `extra` (both still
+    /// there, controlled by different players; CR 701.12a-b), then its new controller may choose
+    /// new targets for the spell.
+    fn lppa_exchange_with_spell(&mut self, item: &StackItem) {
+        let (src, me) = (item.source, item.controller);
+        let Some(spell) = item.extra else {
+            return;
+        };
+        if self.obj(src).zone != Zone::Battlefield || self.obj(src).controller != me {
+            return;
+        }
+        let Some(k) = self
+            .items
+            .iter()
+            .position(|i| i.source == spell && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
+        else {
+            return;
+        };
+        let them = self.items[k].controller;
+        if them == me {
+            return;
+        }
+        self.items[k].controller = me;
+        self.obj_mut(spell).controller = me;
+        self.lppa_set_controller(src, them);
+        self.ask_new_target(me, k, 0);
     }
 }

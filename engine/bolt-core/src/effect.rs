@@ -4142,6 +4142,17 @@ pub enum LpPaEffect {
     /// `Decision::ReanimateTotalManaValue` (your graveyard only, `No` to stop), then they enter
     /// together.
     ReturnUpToCreaturesTotalMv { n: u8, mv: u32 },
+    /// "You may choose a token you control. If you do, each other token you control becomes a copy
+    /// of that token." (Brudiclad, Telchor Engineer; CR 707.2): `Decision::May`, then
+    /// `Decision::PickOneOf` names the token. Asked only with two or more tokens.
+    OtherTokensMayBecomeCopyOfChosen,
+    /// The source becomes a copy of the permanent in `slot` until end of turn, except it keeps its
+    /// own name and is legendary (`CardDef::copy_keeps_name`; Sarkhan, Soul Aflame).
+    BecomeCopyOfSlotUntilEotKeepName(u8),
+    /// "You may exchange control of this creature and that spell [`StackItem::extra`]. If you do,
+    /// you may choose new targets for the spell." (Perplexing Chimera; the may is the trigger's
+    /// `optional`; new targets with `Decision::ChooseNewTarget`, CR 115.7)
+    ExchangeControlWithSpell,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

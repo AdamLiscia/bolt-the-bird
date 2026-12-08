@@ -22279,6 +22279,13 @@ impl Game {
             self.give_priority(then);
             return;
         }
+        if let (Decision::May, true) = (&d, self.lppa.copy_tokens_ask) {
+            self.lppa_copy_tokens_may(p, a); // Brudiclad (game/lp_pa.rs)
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
         if let (Decision::May, true) = (&d, self.lppa.may_end_turn) {
             // Obeka: the player whose turn it is may end the turn (game/lp_pa.rs).
             self.lppa.may_end_turn = false;
@@ -23442,6 +23449,9 @@ impl Game {
                 self.push_item(copy);
             }
             (Decision::ChainCopy { .. }, Action::No) => {}
+            (Decision::PickOneOf { .. }, Action::Pick(c)) if self.lppa.copy_tokens_pick => {
+                self.lppa_tokens_become_copy(p, c); // Brudiclad (game/lp_pa.rs)
+            }
             (Decision::PickOneOf { to_hand, .. }, Action::Pick(c)) => {
                 self.move_to(c, if to_hand { Zone::Hand } else { Zone::Battlefield });
                 if std::mem::take(&mut self.lppa.pick_one_tapped) && self.obj(c).zone == Zone::Battlefield {
