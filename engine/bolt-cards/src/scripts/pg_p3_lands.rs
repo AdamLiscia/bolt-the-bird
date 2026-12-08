@@ -426,9 +426,6 @@ pub fn script(name: &str) -> Option<Script> {
                 "This land enters tapped.",
                 "{T}: Add {U}, {B}, or {R}.",
             ], |d, _| tapped(d, &[U, B, R])),
-        "Tree of Tales" => s(&[
-                "{T}: Add {G}.",
-            ], |d, _| mono(d, G)),
         "Gateway Plaza" => s(&[
                 "This land enters tapped.",
                 "When this land enters, sacrifice it unless you pay {1}.",
@@ -545,7 +542,6 @@ pub const PG_P3_LANDS_SCRIPTED: &[&str] = &[
     "Citadel Gate",
     "Black Dragon Gate",
     "Crumbling Necropolis",
-    "Tree of Tales",
     "Gateway Plaza",
     "Hall of Heliod's Generosity",
     "Riptide Laboratory",
