@@ -190,6 +190,9 @@ pub enum ExtraCost {
     /// Pool-grow round 8 (lane PD): "As an additional cost to cast this spell, sacrifice a
     /// creature or discard a card." (Bone Shards), paid as `SacrificeArtifactOrDiscard` is.
     GrPdSacrificeCreatureOrDiscard,
+    /// Pool-grow round 12 (lane PD): "Kicker—Tap an untapped Vampire you control." (Blood
+    /// Tribute): `Action::CastWith` names the Vampire, tapped as the spell is cast; kicked.
+    GrPdKickerTapVampire,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -4201,6 +4204,34 @@ pub struct GrowPdExt {
     /// "Whenever an enchantment you control enters, ... that enchantment ..." (Ajani's Chosen): the
     /// entering enchantment rides in its triggers' `extra`.
     pub entering_enchantment_in_extra: bool,
+    // ---- round 12 (game/gr_pd12.rs) ----
+    /// "Whenever you draw your fifth card each turn" (Alandra): the trigger's index.
+    pub draw_fifth_trigger: Option<u8>,
+    /// "You may cast this spell as though it had flash if you control a Human." (Bard's Company)
+    pub flash_if_control_human: bool,
+    /// Barrowgoyf: +N/+N, N the card types among cards in all graveyards (its printed 0/1 is the
+    /// "*/1+*").
+    pub pt_card_types_in_graveyards: bool,
+    /// "If a land is tapped for mana, it produces {B} instead of any other type." (Infernal
+    /// Darkness)
+    pub lands_produce_black: bool,
+    /// "Cumulative upkeep—Pay {B} and 1 life." (Infernal Darkness): `Decision::PayUpkeep` also pays
+    /// the life, one per age counter.
+    pub cumulative_upkeep_life: bool,
+    /// "Prevent all damage that would be dealt to [this creature]." (Black Panther)
+    pub prevent_all_damage_to_self: bool,
+    /// "Noncreature spells you control can't be countered." (Benevolent Geist)
+    pub your_noncreature_spells_uncounterable: bool,
+    /// "Whenever another permanent leaves the battlefield" (Super Shredder): the trigger's index.
+    pub another_permanent_leaves_trigger: Option<u8>,
+    /// "Whenever a player draws their second card during their turn" (The Council of Four): the
+    /// trigger's index.
+    pub second_draw_on_own_turn_trigger: Option<u8>,
+    /// "Whenever a player casts their second spell during their turn" (The Council of Four): the
+    /// trigger's index.
+    pub second_spell_on_own_turn_trigger: Option<u8>,
+    /// "When the chosen player loses the game, you win the game." (Shinryu)
+    pub chosen_player_loses_you_win: bool,
 }
 
 /// A card's pool-grow round 2 pieces (lane PC; see [`CardDef::gr_pc`]), read in game/gr_pc.rs. Any

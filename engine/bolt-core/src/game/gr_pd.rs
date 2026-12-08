@@ -56,6 +56,8 @@ pub struct GrowPdState {
     /// Gerrard's Hourglass Pendant: the cards being returned, which enter tapped (the battlefield
     /// entry check reads this; empty otherwise).
     pub enter_tapped: Vec<ObjId>,
+    /// Round 12's state (game/gr_pd12.rs).
+    pub r12: super::gr_pd12::GrowPd12State,
 }
 
 /// A card played or cast with Serra Paragon's permission (see [`GrowPdState::paragon`]).
@@ -139,6 +141,11 @@ impl Game {
     }
 
     pub(super) fn grpd_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        let k = if self.grpd.r12.no_first_strike.is_empty() {
+            k
+        } else {
+            self.grpd12_keywords(id, k) // Urborg (game/gr_pd12.rs)
+        };
         if self.grpd_cast_tarrasque(id) > 0 {
             k.with(Keywords::HASTE)
         } else {
@@ -331,11 +338,11 @@ impl Game {
     }
 
     /// The players still in the game in turn order, starting with `p` (CR 101.4).
-    fn grpd_from(&self, p: PlayerId) -> Vec<PlayerId> {
+    pub(super) fn grpd_from(&self, p: PlayerId) -> Vec<PlayerId> {
         std::iter::once(p).chain(self.opponents(p)).collect()
     }
 
-    fn grpd_ask(&mut self, p: PlayerId, why: LpPbWhy) {
+    pub(super) fn grpd_ask(&mut self, p: PlayerId, why: LpPbWhy) {
         let source = self
             .grpd
             .ask
@@ -575,28 +582,29 @@ impl Game {
 
     /// Whether a `Decision::LpPbAsk` is one of round 3's.
     pub(super) fn grpd_why(why: LpPbWhy) -> bool {
-        matches!(
-            why,
-            LpPbWhy::GrPdMayDraw
-                | LpPbWhy::GrPdGluntchCounters
-                | LpPbWhy::GrPdGluntchDraw
-                | LpPbWhy::GrPdGluntchTreasures
-                | LpPbWhy::GrPdGluntchCreature
-                | LpPbWhy::GrPdMoney
-                | LpPbWhy::GrPdFriends
-                | LpPbWhy::GrPdEvidence
-                | LpPbWhy::GrPdVoteAgain
-                | LpPbWhy::GrPdElspethPick
-                | LpPbWhy::GrPdTransmuteSacrifice
-                | LpPbWhy::GrPdTransmuteSearch
-                | LpPbWhy::GrPdTransmutePay
-                | LpPbWhy::GrPdAttachAura
-                | LpPbWhy::GrPdDuneblastKeep
-                | LpPbWhy::GrPdKarnExiled
-                | LpPbWhy::GrPdVivienSacrifice
-                | LpPbWhy::GrPdVivienMilled
-                | LpPbWhy::GrPdEachSacrifice
-        )
+        Self::grpd_why12(why)
+            || matches!(
+                why,
+                LpPbWhy::GrPdMayDraw
+                    | LpPbWhy::GrPdGluntchCounters
+                    | LpPbWhy::GrPdGluntchDraw
+                    | LpPbWhy::GrPdGluntchTreasures
+                    | LpPbWhy::GrPdGluntchCreature
+                    | LpPbWhy::GrPdMoney
+                    | LpPbWhy::GrPdFriends
+                    | LpPbWhy::GrPdEvidence
+                    | LpPbWhy::GrPdVoteAgain
+                    | LpPbWhy::GrPdElspethPick
+                    | LpPbWhy::GrPdTransmuteSacrifice
+                    | LpPbWhy::GrPdTransmuteSearch
+                    | LpPbWhy::GrPdTransmutePay
+                    | LpPbWhy::GrPdAttachAura
+                    | LpPbWhy::GrPdDuneblastKeep
+                    | LpPbWhy::GrPdKarnExiled
+                    | LpPbWhy::GrPdVivienSacrifice
+                    | LpPbWhy::GrPdVivienMilled
+                    | LpPbWhy::GrPdEachSacrifice
+            )
     }
 
     /// Gluntch: the players who may be chosen next, "a second player", "a third player": each a
@@ -614,6 +622,7 @@ impl Game {
 
     pub(super) fn grpd_legal(&self, player: PlayerId, why: LpPbWhy) -> Vec<Action> {
         match why {
+            w if Self::grpd_why12(w) => self.grpd_legal12(player, w), // round 12 (game/gr_pd12.rs)
             LpPbWhy::GrPdAttachAura
             | LpPbWhy::GrPdDuneblastKeep
             | LpPbWhy::GrPdKarnExiled
@@ -674,6 +683,7 @@ impl Game {
 
     pub(super) fn grpd_answer(&mut self, _source: ObjId, player: PlayerId, why: LpPbWhy, a: Action) {
         match why {
+            w if Self::grpd_why12(w) => self.grpd_answer12(player, w, a), // round 12 (game/gr_pd12.rs)
             LpPbWhy::GrPdAttachAura
             | LpPbWhy::GrPdDuneblastKeep
             | LpPbWhy::GrPdKarnExiled
@@ -1448,7 +1458,7 @@ impl Game {
     }
 
     /// The object or player in `slot`, if still legal.
-    fn grpd_slot_target(item: &StackItem, legal: &[bool], slot: u8) -> Option<Target> {
+    pub(super) fn grpd_slot_target(item: &StackItem, legal: &[bool], slot: u8) -> Option<Target> {
         if !legal.get(slot as usize).copied().unwrap_or(false) {
             return None;
         }
@@ -1459,7 +1469,7 @@ impl Game {
         }
     }
 
-    fn grpd_pump(&mut self, c: ObjId, power: i32, toughness: i32) {
+    pub(super) fn grpd_pump(&mut self, c: ObjId, power: i32, toughness: i32) {
         let zcc = self.obj(c).zcc;
         self.until_eot.push(Modifier {
             obj: c,
@@ -1719,7 +1729,7 @@ impl Game {
                 self.grpd.ask = Some(a);
                 self.grpd_next_each_sacrifice();
             }
-            _ => {}
+            e12 => self.grpd_effect12(item, legal, e12), // round 12 (game/gr_pd12.rs)
         }
     }
 

@@ -142,6 +142,7 @@ pub mod mp_pc;
 pub mod gr_pc;
 // Pool-grow round 3 (lane PD): the new cards' pieces, behind the per-game `GrowPdState::on` gate.
 pub mod gr_pd;
+pub mod gr_pd12;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2469,6 +2470,34 @@ pub enum LpPbWhy {
     /// Innocent Blood: `Pick` the creature `player` will sacrifice (all are sacrificed together once
     /// every player has chosen).
     GrPdEachSacrifice,
+    // ---- round 12 (game/gr_pd12.rs) ----
+    /// Recruit, Aclazotz's opponents: `Pick` the card to discard.
+    GrPdRecruitDiscard,
+    /// Barrowgoyf: `Yes` to mill that many cards, `No`.
+    GrPdBarrowMill,
+    /// Barrowgoyf: `Pick` a creature card milled this way to put into your hand, or `No`.
+    GrPdBarrowTake,
+    /// Faramir: `ChoosePlayer` the opponent.
+    GrPdFaramirOpponent,
+    /// Invoke Despair: `Pick` the permanent to sacrifice (the ask's `mv`: 0 creature, 1
+    /// enchantment, 2 planeswalker).
+    GrPdInvokeDespair,
+    /// Killing Wave: `Yes` to pay X life for the creature first in the ask's `cards`, `No` to
+    /// sacrifice it.
+    GrPdKillingWave,
+    /// Psychic Rebuttal: `Yes` to copy the countered spell, `No`.
+    GrPdMasteryCopy,
+    /// Teferi, Temporal Pilgrim's −12: `Pick` the permanent to return to its owner's hand.
+    GrPdTeferiReturn,
+    /// Thought Lash: `Yes` to pay the cumulative upkeep (exile the top cards), `No`.
+    GrPdThoughtLash,
+    /// Zenos yae Galvus: `Pick` the creature an opponent controls.
+    GrPdZenosPick,
+    /// Shinryu: `ChoosePlayer` the opponent.
+    GrPdShinryuOpponent,
+    /// Court of Ambition: `Pick` a card to discard (then the second, with the monarch), or `No`
+    /// to lose the life.
+    GrPdCourtDiscard,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -6032,6 +6061,9 @@ impl Game {
         if self.grpc.on {
             b += self.grpc_pt_bonus(id); // Vishgraz (game/gr_pc.rs)
         }
+        if self.grpd.on {
+            b += self.grpd12_pt_bonus(id); // Barrowgoyf (game/gr_pd12.rs)
+        }
         if d.pt_opponents_graveyards {
             let c = self.obj(id).controller;
             b += self
@@ -6707,6 +6739,7 @@ impl Game {
             || self.statically_uncounterable(id)
             || self.uncounterable_this_turn(id)
             || (self.grpc.on && self.obj(id).zone == Zone::Stack && self.grpc_uncounterable(id))
+            || (self.grpd.on && self.obj(id).zone == Zone::Stack && self.grpd12_uncounterable(id))
     }
 
     /// Veil of Summer: "Spells you control can't be countered this turn."
@@ -8566,6 +8599,9 @@ impl Game {
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
         }
+        if self.grpd.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.grpd12_left_battlefield(id); // Super Shredder, Zenos yae Galvus (game/gr_pd12.rs)
+        }
         if self.grpd.on && (dies || (to == Zone::Battlefield && from != Zone::Battlefield)) {
             self.grpd_zone_change(id, dies); // Ghoulish Procession, Grinding Station (game/gr_pd.rs)
         }
@@ -9849,6 +9885,9 @@ impl Game {
                 self.drawn_this_turn.retain(|e| e.2 == turn);
                 self.drawn_this_turn.push((card, zcc, turn));
                 self.draws_this_turn[p] += 1;
+                if self.grpd.on {
+                    self.grpd12_drew(p); // Alandra, The Council of Four (game/gr_pd12.rs)
+                }
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 if self.draws_this_turn[p] == 1 && p == self.active {
                     self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
@@ -10558,6 +10597,16 @@ impl Game {
                 }
             });
         }
+        if f.grpd_targets_you {
+            // Psychic Rebuttal: a spell that targets you.
+            let Some(n) = self.targeted_item(id) else {
+                return false;
+            };
+            return self.items[n]
+                .targets
+                .iter()
+                .any(|t| matches!(*t, Chosen::Player(q) if q == controller));
+        }
         if f.targets_you_or_your_creature {
             let Some(n) = self.targeted_item(id) else {
                 return false;
@@ -10837,6 +10886,23 @@ impl Game {
             if !t.is_some_and(|t| self.has_subtype(x, t)) {
                 return false;
             }
+        }
+        if f.grpd_power_at_most_source_power {
+            // Body Launderer: power at most its (last-known) power.
+            let s = self.obj(item.source);
+            let power = if s.zone == Zone::Battlefield {
+                self.power(item.source)
+            } else {
+                s.last_power
+            };
+            if self.def_of(x).power > power {
+                return false;
+            }
+        }
+        if f.grpd_mana_value_at_most_energy
+            && self.def_of(x).cost.mana_value() > self.players[item.controller].energy
+        {
+            return false; // Chthonian Nightmare's X
         }
         if f.mana_value_at_most_source_power {
             let s = self.obj(item.source);
@@ -11213,6 +11279,7 @@ impl Game {
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
                 || (self.grpc.on && self.grpc_flash(c)) // Vernal Equinox (game/gr_pc.rs)
+                || (self.grpd.on && self.grpd12_flash(p, c)) // Bard's Company (game/gr_pd12.rs)
                 || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)); // Gandalf
                                                                                                    // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -11870,6 +11937,20 @@ impl Game {
                     .chain(creatures().map(|(a, m)| (a, CastMode { kicked: true, ..m })))
                     .collect()
             }
+            // Blood Tribute: unkicked, or kicked by naming the untapped Vampire to tap.
+            Some(ExtraCost::GrPdKickerTapVampire) => std::iter::once((Action::Cast(c), CastMode::default()))
+                .chain(
+                    self.creatures(p)
+                        .filter(|&x| self.has_subtype(x, "Vampire") && !self.obj(x).tapped)
+                        .map(|x| {
+                            let m = CastMode {
+                                kicked: true,
+                                ..CastMode::with(x)
+                            };
+                            (Action::CastWith(c, x), m)
+                        }),
+                )
+                .collect(),
             // Reshape cast without its {X} branch (from a graveyard): the artifact named, X 0.
             Some(ExtraCost::LpPaSacrificeArtifactX) => self
                 .permanents(p)
@@ -15584,6 +15665,14 @@ impl Game {
                     }
                 }
             }
+            if self.grpd.on && self.types_of(id).land && self.has_subtype(id, "Swamp") {
+                // Bubbling Muck: an additional {B} for each one this turn (game/gr_pd12.rs).
+                let n = self.grpd12_swamp_tide();
+                out.extend(std::iter::repeat_n(
+                    (id, ManaSource::of(&[crate::Color::Black])),
+                    n,
+                ));
+            }
             if tide > 0 && self.types_of(id).land && self.has_subtype(id, "Island") {
                 // High Tide: an additional {U} for each one this turn.
                 out.extend(std::iter::repeat_n(
@@ -15807,6 +15896,7 @@ impl Game {
             .permanents(p)
             .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
             || self.lppb_lands_any_color(p); // Great Divide Guide (game/lp_pb.rs)
+        let lands_black = self.grpd.on && self.grpd12_lands_black(); // Infernal Darkness (game/gr_pd12.rs)
         self.permanents(p)
             .filter(|&id| {
                 (self.can_tap(id)
@@ -15818,6 +15908,9 @@ impl Game {
                     && (!self.lacks_chapter_mana(id) || self.blood_mooned(id))
             })
             .filter_map(|id| {
+                if lands_black && self.types_of(id).land {
+                    return Some((id, ManaSource::of(&[crate::Color::Black]))); // Infernal Darkness
+                }
                 if self.blood_mooned(id) {
                     // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies).
                     let mut m = ManaSource::of(&[crate::Color::Red]);
@@ -16178,6 +16271,9 @@ impl Game {
         }
         self.combat.as_mut().expect("in combat").attackers.push(c);
         self.attacked_this_turn[self.active] = true;
+        if self.grpd.on {
+            self.grpd12_attacked(c); // Faramir (game/gr_pd12.rs)
+        }
         // Martial Impetus: "Whenever enchanted creature attacks".
         let zcc = self.obj(c).zcc;
         let auras: Vec<ObjId> = self
@@ -17462,7 +17558,7 @@ impl Game {
                 // Primal Growth: "Kicker—Sacrifice a creature."
                 mode.kicked |= matches!(
                     self.def_of(c).extra_cost,
-                    Some(ExtraCost::LpPaKickerSacrificeCreature)
+                    Some(ExtraCost::LpPaKickerSacrificeCreature) | Some(ExtraCost::GrPdKickerTapVampire)
                 );
                 self.cast(p, c, mode)
             }
@@ -18910,6 +19006,17 @@ impl Game {
         }
         // Conspire: the two creatures were tapped as it was cast (Decision::PayWithObjects).
         let revealed = revealed || blight.is_some() || self.s16_conspires(card);
+        // Blood Tribute: the Vampire is tapped, not sacrificed.
+        let tapped = matches!(
+            self.def_of(card).extra_cost,
+            Some(ExtraCost::GrPdKickerTapVampire)
+        );
+        if let (true, Some(x), false) = (tapped, item.extra, item.flashback) {
+            if self.obj(x).zone == Zone::Battlefield {
+                self.become_tapped(x);
+            }
+        }
+        let revealed = revealed || tapped;
         // Champions of the Perfect: the beheld Elf is exiled, not sacrificed (game/lp_pa.rs).
         let revealed = revealed || self.lppa_behold_exile(card, item.extra.filter(|_| !item.flashback));
         if let Some(x) = item
@@ -19239,6 +19346,9 @@ impl Game {
             }
         }
         if self.spells_cast[p] == 2 {
+            if self.grpd.on {
+                self.grpd12_second_spell(p); // The Council of Four (game/gr_pd12.rs)
+            }
             self.fire_opponents_of(p, When::OpponentCastsSecondSpell, None);
             for q in self.seats() {
                 self.fire(q, When::PlayerCastsSecondSpell, None);
@@ -21801,7 +21911,16 @@ impl Game {
             }
             Decision::PayToStop { cost } | Decision::PayUpkeep { cost, .. } => {
                 let mut v = Vec::new();
-                if self.can_pay_for(p, cost, None, PayFor::Other) {
+                // Infernal Darkness: its upkeep's life too (game/gr_pd12.rs).
+                let life = match self.decision.as_ref() {
+                    Some(Decision::PayUpkeep { source, .. }) if self.grpd.on => {
+                        self.grpd12_upkeep_life(*source)
+                    }
+                    _ => 0,
+                };
+                if self.can_pay_for(p, cost, None, PayFor::Other)
+                    && (life == 0 || self.players[p].life >= life)
+                {
                     v.push(Action::Yes);
                 }
                 v.push(Action::No);
@@ -24919,8 +25038,14 @@ impl Game {
                     self.ask(q, Decision::MayDrawGainOne { next: after });
                 }
             }
-            (Decision::PayUpkeep { cost, .. }, Action::Yes) => {
+            (Decision::PayUpkeep { cost, source }, Action::Yes) => {
                 self.pay_mana(p, &cost, None);
+                if self.grpd.on {
+                    let life = self.grpd12_upkeep_life(source); // Infernal Darkness (game/gr_pd12.rs)
+                    if life > 0 {
+                        self.pay_life(p, life);
+                    }
+                }
                 if !self.lppd.kataki_left.is_empty() {
                     self.lppd_kataki_next(); // Kataki, War's Wage (game/lp_pd.rs)
                 }
@@ -37392,6 +37517,18 @@ impl Game {
             Some(Condition::LpPdEnchantedPlayersTurn) => {
                 self.obj(source).enchanted_player == Some(self.active)
             }
+            // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
+            Some(Condition::GrPdAPlayerHandAtMostOne) => {
+                self.seats().any(|q| self.players[q].hand.len() <= 1)
+            }
+            Some(Condition::GrPdCreatureCardsInYourGraveyardAtLeast(n)) => {
+                self.players[controller]
+                    .graveyard
+                    .iter()
+                    .filter(|&&c| self.def_of(c).types.creature)
+                    .count()
+                    >= *n as usize
+            }
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -38811,6 +38948,9 @@ impl Game {
                 if !self.grpd.betrayed.is_empty() {
                     self.grpd_end_step_returns(); // Mnemonic Betrayal (game/gr_pd.rs)
                 }
+                if !self.grpd.r12.faramir.is_empty() {
+                    self.grpd12_end_step(); // Faramir's delayed trigger (game/gr_pd12.rs)
+                }
                 if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
                     self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
                 }
@@ -39814,7 +39954,8 @@ impl Game {
             }
         }
         if !unpreventable {
-            if self.grpd.on && self.grpd_damage_prevented(source) {
+            if self.grpd.on && (self.grpd_damage_prevented(source) || self.grpd12_damage_prevented_to(target))
+            {
                 return self.lpns_damage_prevented(target, amount); // Obscuring Haze (game/gr_pd.rs)
             }
             if self.in_combat_damage && self.combat_damage_prevented_turn == Some(self.turn) {
@@ -40522,6 +40663,12 @@ impl Game {
                     self.players[p].lost = true; // CR 704.5a, 704.5b
                     self.events.push(Event::Lost { player: p });
                     lost = true;
+                }
+            }
+            if lost && self.grpd.on {
+                self.grpd12_players_lost(); // Shinryu (game/gr_pd12.rs)
+                if self.is_over() {
+                    return;
                 }
             }
             if lost && self.n_players() > 2 {
