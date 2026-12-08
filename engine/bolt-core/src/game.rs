@@ -10067,7 +10067,12 @@ impl Game {
     /// Activated ability number `n` of `id`: its card's, or one past them the fight ability The
     /// Grand Evolution granted it this turn (`Game::granted_fight`).
     pub fn activated_of(&self, id: ObjId, n: usize) -> &Activated {
-        let own = &self.def_of(id).activated;
+        let def = self.def_of(id);
+        // Lane MB: a card's multiplayer abilities (empty for every other card: one check).
+        if !def.mp_mb.activated.is_empty() && n < def.mp_mb.activated.len() && self.n_players() > 2 {
+            return &def.mp_mb.activated[n];
+        }
+        let own = &def.activated;
         if n < own.len() {
             return &own[n];
         }

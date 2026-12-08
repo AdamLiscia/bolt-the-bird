@@ -2464,9 +2464,16 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 on(d, When::OpponentDrawsSecond, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
-                // 1v1: two different target players are both players.
+                // 1v1: two different target players are both players (untargeted, as before).
                 let both = vec![Effect::Draw { who: Who::You, n: 1 }, Effect::Draw { who: Who::EachOpponent, n: 1 }];
-                activated(d, "{2}{W}", false, vec![], both);
+                let n = activated(d, "{2}{W}", false, vec![], both);
+                // More than two players: two different target players (lane PD's per-player
+                // slots), each draws (`CardDef::mp_mb`).
+                let player = Filter { lp_pd_slot: bolt_core::LpPdSlot::Each, ..Filter::PLAYER };
+                let draws = vec![Effect::Draw { who: Who::TargetPlayer(0), n: 1 }, Effect::Draw { who: Who::TargetPlayer(1), n: 1 }];
+                let mut mp = d.activated[n].clone();
+                mp.ability = Ability::new(vec![player, player], draws);
+                d.mp_mb.activated = vec![mp];
             },
         ),
         "Cruel Celebrant" => s(

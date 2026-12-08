@@ -547,3 +547,31 @@ fn illusionists_gambit_is_an_attack_requirement_not_goad() {
     act(&mut g, Action::AttackPlaneswalker(bears, walker));
     assert!(g.legal_actions().contains(&Action::FinishAttacks));
 }
+
+#[test]
+fn gleaming_splendor_two_target_players_at_four_seats() {
+    supported("Gleaming Splendor");
+    let hands = |g: &Game| (0..4).map(|q| g.players[q].hand.len()).collect::<Vec<_>>();
+    let (mut g, first) = s_splendor(4);
+    let before = hands(&g);
+    let mut asked = Vec::new();
+    drive(&mut g, &first, &mut |g| {
+        let legal = g.legal_actions();
+        asked.push(legal.clone());
+        let pick = [2, 3]
+            .map(|q| Action::Target(Target::Player(q)))
+            .into_iter()
+            .find(|a| legal.contains(a));
+        Some(pick.expect("seat 2, then seat 3"))
+    });
+    assert_eq!(asked.len(), 2, "exactly two targets");
+    assert_eq!(asked[0].len(), 4, "any player, you included");
+    assert!(
+        !asked[1].contains(&Action::Target(Target::Player(2))),
+        "two different players"
+    );
+    assert!(!asked[1].contains(&Action::No), "both targets required");
+    let after = hands(&g);
+    let drew: Vec<usize> = (0..4).map(|q| after[q] - before[q]).collect();
+    assert_eq!(drew, [0, 0, 1, 1]);
+}

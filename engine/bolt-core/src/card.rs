@@ -1465,6 +1465,18 @@ pub struct CardDef {
     pub mp_pc: MpPcExt,
     /// Lane PC's pieces (DonSpider's Hoo'se Turn is it?, NL 487), read in game/lp_pc.rs.
     pub lp_pc: LpPcExt,
+    /// Multiplayer lane MB's pieces, read only with more than two players.
+    pub mp_mb: MpMbExt,
+}
+
+/// A card's multiplayer lane MB pieces (see [`CardDef::mp_mb`]). A two-player game never reads
+/// them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MpMbExt {
+    /// More than two players: these replace the card's own activated abilities, one for one
+    /// (`Game::activated_of`): the same costs, with the real targets a two-player script left out
+    /// (Gleaming Splendor's "two target players"). Empty: the card's own.
+    pub activated: Vec<Activated>,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2386,6 +2398,7 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            mp_mb: MpMbExt::default(),
         }
     }
 
@@ -2743,6 +2756,7 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            mp_mb: MpMbExt::default(),
         }
     }
 
@@ -3100,6 +3114,7 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            mp_mb: MpMbExt::default(),
         }
     }
 }
