@@ -272,6 +272,12 @@ impl Game {
                     self.lose_game_now(p);
                 }
             }
+            LpPdEffect::GateAttackersAtLeast(n) => {
+                let attacking = self.combat.as_ref().map_or(0, |c| c.attackers.len());
+                if attacking < n as usize {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
+            }
             LpPdEffect::BlinkToOwnerWithCounter(slot) => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     if self.obj(x).zone == Zone::Battlefield {

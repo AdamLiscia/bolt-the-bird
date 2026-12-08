@@ -4416,6 +4416,8 @@ pub enum Scope {
     LpVEachCreature,
     /// Lane GU: artifacts you control, of any type (Darksteel Forge, Indomitable Archangel).
     LpGuYourArtifacts,
+    /// Lane PD: planeswalkers you control (Shalai, Voice of Plenty).
+    LpPdYourPlaneswalkers,
 }
 
 /// What a scaled static ability counts.
@@ -6975,6 +6977,9 @@ pub enum LpPdEffect {
     /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
     /// step" (not tapped by this).
     SkipNextUntap(u8),
+    /// Aurelia, the Law Above: stop here unless at least `n` creatures are attacking ("whenever a
+    /// player attacks with N or more creatures", from `When::PlayerAttacks`).
+    GateAttackersAtLeast(u8),
     /// Planar Incision: exile the permanent in `slot`, then return it under its owner's control
     /// with a +1/+1 counter on it (CR 610.3).
     BlinkToOwnerWithCounter(u8),

@@ -4930,6 +4930,7 @@ impl Game {
                             Scope::LpVEachCreature => creature, // Coat of Arms (lane V)
                             // Darksteel Forge, Indomitable Archangel (lane GU)
                             Scope::LpGuYourArtifacts => mine && self.types_of(id).artifact,
+                            Scope::LpPdYourPlaneswalkers => mine && self.types_of(id).planeswalker,
                         };
                         let condition_ok = match s.condition {
                             None => true,
@@ -14214,6 +14215,8 @@ impl Game {
                             let t = self.types_of(c);
                             (t.artifact || t.creature) && !self.cant_be_sacrificed(c)
                         })
+                        // "Sacrifice another creature or artifact" (Bartolomé del Presidio)
+                        .filter(|&c| !a.sacrifice_another || c != id)
                         .collect();
                     v.extend(
                         victims
