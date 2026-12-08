@@ -806,18 +806,25 @@ fn priest_of_forgotten_gods_hits_any_number_of_players() {
     for n in [2, 4] {
         let mut g = game_n(n);
         let pr = put(&mut g, 0, "Priest of Forgotten Gods");
-        put(&mut g, 0, "Grizzly Bears");
-        put(&mut g, 0, "Grizzly Bears");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let keep = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, 0, "Jumbo Cactuar");
         for q in 1..n {
             put(&mut g, q, "Grizzly Bears");
         }
         let hand_before = g.players[0].hand.len();
-        let a = g
-            .legal_actions()
-            .into_iter()
-            .find(|a| matches!(a, Action::ActivateWith(id, 0, _) if *id == pr))
-            .expect("the Priest's ability");
-        act(&mut g, a);
+        activate(&mut g, pr, 0);
+        // The player picks both creatures for the cost.
+        for (k, x) in [a, b].into_iter().enumerate() {
+            assert!(
+                matches!(g.decision, Some(Decision::SacrificeCreaturesForCost { .. })),
+                "{n} seats, pick {k}: {:?}",
+                g.decision
+            );
+            let l = g.legal_actions();
+            assert!(!l.contains(&Action::Pick(pr)), "another creature");
+            act(&mut g, Action::Pick(x));
+        }
         let targets: Vec<Target> = (1..n).map(Target::Player).collect();
         run(&mut g, move |g: &Game| {
             let l = g.legal_actions();
@@ -827,6 +834,14 @@ fn priest_of_forgotten_gods_hits_any_number_of_players() {
                 .find(|a| l.contains(a))
                 .unwrap_or(if l.contains(&Action::No) { Action::No } else { l[0] })
         });
+        assert_eq!(g.obj(a).zone, Zone::Graveyard, "{n} seats");
+        assert_eq!(g.obj(b).zone, Zone::Graveyard, "{n} seats");
+        assert_eq!(
+            g.obj(keep).zone,
+            Zone::Battlefield,
+            "{n} seats: not the engine's pick"
+        );
+        assert!(g.obj(pr).tapped);
         for q in 1..n {
             assert_eq!(life(&g)[q], 38, "{n} seats");
             assert!(named(&g, q, "Grizzly Bears").is_empty(), "{n} seats");

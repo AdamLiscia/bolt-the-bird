@@ -427,7 +427,7 @@ impl Game {
                         self.ask(
                             p,
                             Decision::Search {
-                                what: SearchFor::Subtype("Dragon"),
+                                what: SearchFor::GrPcCreatureSubtype("Dragon"),
                                 to: SearchTo::Battlefield { tapped: false },
                                 left: 1,
                             },

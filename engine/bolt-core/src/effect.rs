@@ -4552,6 +4552,9 @@ pub enum SearchFor {
     LpPdLegendaryCreature,
     /// pool-grow (Magda, Brazen Outlaw): an artifact card or a card with this subtype.
     LpPaArtifactOrSubtype(&'static str),
+    /// Pool-grow round 7 (Dragon's Approach): a creature card with this subtype ("a Dragon
+    /// creature card").
+    GrPcCreatureSubtype(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -20980,6 +20980,9 @@ impl Game {
                     SearchFor::GrPcPermanentSubtype(sub) => {
                         d.types.is_permanent() && d.subtypes.iter().any(|s| s == sub)
                     }
+                    SearchFor::GrPcCreatureSubtype(sub) => {
+                        d.types.creature && d.subtypes.iter().any(|s| s == sub)
+                    }
                     SearchFor::NonlegendaryColoredCreatureMvAtMost(c, mv) => {
                         d.types.creature
                             && !d.types.legendary

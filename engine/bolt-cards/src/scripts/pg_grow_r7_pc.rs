@@ -366,7 +366,10 @@ pub fn script(name: &str) -> Option<Script> {
                 effects.push(draw(1));
                 let n = activated(d, "", true, vec![], vec![]);
                 d.activated[n].ability = up_to(vec![Filter::PLAYER; 4], effects);
-                d.activated[n].sacrifice_two_others = true;
+                // "Sacrifice two other creatures": the player picks both, one at a time
+                // (Decision::SacrificeCreaturesForCost, as Westvale Abbey's cost).
+                d.activated[n].sacrifice_n_creatures = 2;
+                d.activated[n].lppa_sacrifice_others = true;
                 d.lp_pb.distinct_player_targets = true;
             },
         ),
