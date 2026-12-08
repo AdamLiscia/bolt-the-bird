@@ -918,7 +918,11 @@ impl Game {
         let mut goad_ok: Vec<(ObjId, PlayerId)> = Vec::new();
         for q in self.opponents(p) {
             self.as_defender(q, |g| {
-                if g.attack_tax(q, false) == 0 && g.lptax_attack_pips(p, false) == 0 {
+                // Crawlspace full at `q`: a goaded creature can't attack them (CR 508.1d).
+                if g.attack_tax(q, false) == 0
+                    && g.lptax_attack_pips(p, false) == 0
+                    && !g.lppb_attack_you_full(q)
+                {
                     for c in g.attack_candidates(p) {
                         if g.is_goaded(c) && !g.goaders(c).contains(&q) {
                             goad_ok.push((c, q));
@@ -937,6 +941,8 @@ impl Game {
                 let mut battles = g.battles_protected_by(p, q);
                 battles.retain(|&b| !g.lppd_battle_barred(p, b)); // lane PD (game/lp_pd.rs)
                 let (at_player, at_walker) = (g.attack_tax_payable(p, false), g.attack_tax_payable(p, true));
+                // Crawlspace (game/lp_pb.rs): no third attacker at `q` (CR 508.1c).
+                let at_player = at_player && !g.lppb_attack_you_full(q);
                 for c in g.attack_candidates(p) {
                     // CR 701.15b: a goaded creature that can attack another player must.
                     if goad_ok.iter().any(|e| e.0 == c) && !goad_ok.contains(&(c, q)) {
@@ -954,7 +960,11 @@ impl Game {
                     }
                     v.extend(battles.iter().map(|&b| Action::AttackPlaneswalker(c, b)));
                 }
+                // CR 508.1d: with Crawlspace full at `q`, only what's still possible is required.
+                let can_still =
+                    at_player || !walkers.is_empty() || !battles.is_empty() || !g.lppb_attack_you_full(q);
                 if g.lptax_attack_free(p, &walkers, &battles)
+                    && can_still
                     && g.attack_candidates(p)
                         .any(|c| g.def_of(c).must_attack || forced || g.is_goaded(c))
                 {

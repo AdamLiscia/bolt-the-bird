@@ -2358,6 +2358,32 @@ pub enum Decision {
     /// Portal Mage (lane PA, game/lp_pa.rs): reselect what `attacker` attacks: `ChoosePlayer(q)` a
     /// player, `Pick(w)` a planeswalker or battle, or `No` to leave it be.
     LpPaReselectAttack { attacker: ObjId },
+    /// Lane PB (game/lp_pb.rs), a choice about `player` for `source`'s resolving effect, `why`:
+    /// Khorvath's Fury (`Yes` friend, `No` foe; asked of its controller), Sycorax Commander's
+    /// villainous choice (`Yes` discard and draw, `No` the damage; asked of `player`), Mogis
+    /// (`Pick` a creature to sacrifice, `No` the damage; asked of `player`).
+    LpPbAsk {
+        source: ObjId,
+        player: PlayerId,
+        why: LpPbWhy,
+    },
+}
+
+/// What a `Decision::LpPbAsk` is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbWhy {
+    /// Khorvath's Fury: is `player` a friend?
+    FriendOrFoe,
+    /// Sycorax Commander (CR 701.56): discard and draw, or the damage?
+    VillainousChoice,
+    /// Mogis: sacrifice a creature, or take the damage?
+    SacrificeOrDamage,
+    /// Assist (CR 702.132a), asked of the caster as they cast `source`: `ChoosePlayer` the player
+    /// who may help pay (they then choose how much, `Decision::ChooseNumber`), or `No`.
+    AssistWho,
+    /// Cipher (CR 702.99a), asked of the spell's controller: `Pick` a creature they control to
+    /// encode the card on, or `No`.
+    CipherOnto,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -5058,6 +5084,12 @@ impl Game {
                             Some(StaticCondition::LpPbControlSubtype(sub)) => self
                                 .permanents(so.controller)
                                 .any(|x| self.has_base_subtype(x, sub)),
+                            Some(StaticCondition::LpPbControlSubtypeAtLeast(sub, n)) => {
+                                self.permanents(so.controller)
+                                    .filter(|&x| self.has_base_subtype(x, sub))
+                                    .count()
+                                    >= n as usize
+                            }
                             Some(StaticCondition::LpPbDelirium) => {
                                 self.graveyard_card_types(so.controller) >= 4
                             }
@@ -7492,6 +7524,10 @@ impl Game {
         if self.life_locked(p) {
             return;
         }
+        // Havoc Festival: "Players can't gain life." (game/lp_pb.rs)
+        if self.lppb_players_cant_gain_life() {
+            return;
+        }
         // Archfiend of Despair: "Your opponents can't gain life."
         if self
             .opponents_permanents(p)
@@ -8945,7 +8981,8 @@ impl Game {
             let untapped = def.types.land
                 && self
                     .permanents(controller_now)
-                    .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x));
+                    .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x))
+                || self.lppb_gates_enter_untapped(id, controller_now); // Gond Gate (game/lp_pb.rs)
             if untapped {
                 self.obj_mut(id).tapped = false;
             }
@@ -9585,6 +9622,9 @@ impl Game {
                 self.drawn_this_turn.push((card, zcc, turn));
                 self.draws_this_turn[p] += 1;
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
+                if self.draws_this_turn[p] == 1 && p == self.active {
+                    self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
+                }
                 self.fire(p, When::YouDraw, None);
                 let before = self.triggered.len();
                 self.fire_opponents_of(p, When::OpponentDraws, None);
@@ -9683,8 +9723,10 @@ impl Game {
                     self.attack_tax_payable(p, false),
                     self.attack_tax_payable(p, true),
                 );
+                // Crawlspace (game/lp_pb.rs): no third attacker at its controller (CR 508.1c).
+                let crawl = self.lppb_attack_you_full(self.defender());
                 for c in self.attack_candidates(p) {
-                    if at_player {
+                    if at_player && !crawl {
                         v.push(Action::Attack(c));
                     }
                     if at_walker {
@@ -9696,10 +9738,12 @@ impl Game {
                 let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
                 // CR 508.1d: no player is required to pay an attack tax to meet a requirement
                 // (game/lp_tax.rs).
+                // CR 508.1d: with Crawlspace full, a requirement only asks what's still possible.
+                let can_still = !crawl || !walkers.is_empty() || !battles.is_empty();
                 if !self.lptax_attack_free(p, &walkers, &battles)
                     || !self
                         .attack_candidates(p)
-                        .any(|c| self.def_of(c).must_attack || forced || self.is_goaded(c))
+                        .any(|c| (self.def_of(c).must_attack || forced || self.is_goaded(c)) && can_still)
                 {
                     v.push(Action::FinishAttacks);
                 }
@@ -10115,6 +10159,7 @@ impl Game {
                         && f.max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
                         && (!f.nonland_cards || !d.types.land)
+                        && (!f.lppb_enchantment_cards || d.types.enchantment) // lane PB
                         // Captain N'ghathrod (lane P)
                         && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
@@ -12251,6 +12296,10 @@ impl Game {
                 .sum();
             cost.generic = cost.generic.saturating_add(tax.min(255) as u8);
         }
+        // Assist (game/lp_pb.rs): what the helping player already paid.
+        if !self.lppb.assist_credit.is_empty() {
+            cost.generic = cost.generic.saturating_sub(self.lppb_assist_credit(c));
+        }
         cost
     }
 
@@ -12501,6 +12550,10 @@ impl Game {
         cost.generic = cost
             .generic
             .saturating_sub(self.lpc_blue_discount_available(p, c));
+        // Assist (game/lp_pb.rs): another player could pay some of the generic mana.
+        cost.generic = cost
+            .generic
+            .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
         let exclude = self.harmonize_creature(c, mode);
         let target_priced = matches!(
             self.def_of(c).reduction,
@@ -13936,6 +13989,8 @@ impl Game {
                     || (a.if_created_token_this_turn && self.token_created_turn[p] != self.turn)
                     || (a.lpj_min_total_power > 0 && self.lpj_total_power(p) < a.lpj_min_total_power as i32)
                     || !self.lpa_activation_ok(a, p, id) // lane A (game/lp_a.rs)
+                    || (a.lppb_min_red_noncombat_damage > 0
+                        && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
@@ -13948,6 +14003,10 @@ impl Game {
                             if a.less_per_legendary_creature {
                                 let mut c = a.mana;
                                 c.generic = c.generic.saturating_sub(self.legendary_creatures(p));
+                                c
+                            } else if let Some(sub) = a.lppb_less_per_subtype {
+                                let mut c = a.mana;
+                                c.generic = c.generic.saturating_sub(self.lppb_subtype_count(p, sub));
                                 c
                             } else if a.less_per_target_color {
                                 // The best target: the most colors among your creatures.
@@ -14616,6 +14675,9 @@ impl Game {
         let mut cost = a.mana.with_x(x);
         if a.less_per_legendary_creature {
             cost.generic = cost.generic.saturating_sub(self.legendary_creatures(p));
+        }
+        if let Some(sub) = a.lppb_less_per_subtype {
+            cost.generic = cost.generic.saturating_sub(self.lppb_subtype_count(p, sub));
         }
         if a.less_per_target_color {
             cost = a.mana;
@@ -15445,6 +15507,17 @@ impl Game {
                     // CR 106.7: every mana ability of those lands, costs and tapped state ignored.
                     let m = self.lands_could_produce(p, Some(id));
                     return (m.colorless || m.colors.iter().any(|&c| c)).then_some((id, m));
+                }
+                if let Some(any_type) = d.lp_pb.mana_gate_types {
+                    // Gond Gate, Plaza of Harmony (game/lp_pb.rs): its {C} or a Gate's mana.
+                    let mut m = self.lppb_gates_could_produce(p, id, any_type);
+                    if let Some(own) = d.mana {
+                        m.colorless |= own.colorless;
+                        for (c, has) in m.colors.iter_mut().zip(own.colors) {
+                            *c |= has;
+                        }
+                    }
+                    return Some((id, m));
                 }
                 if d.mana_ext.mana_per_kind_counter && self.obj(id).kind_counters <= 0 {
                     return None; // Everflowing Chalice with no charge counters makes no mana
@@ -16729,6 +16802,18 @@ impl Game {
                 };
                 self.ask(p, d);
             }
+            (Pending::Priority(p), Action::Cast(c)) if self.lppb_asks_assist(p, c) => {
+                // Assist (game/lp_pb.rs): who helps pay comes before any mana (CR 702.132a).
+                let why = LpPbWhy::AssistWho;
+                self.ask(
+                    p,
+                    Decision::LpPbAsk {
+                        source: c,
+                        player: p,
+                        why,
+                    },
+                );
+            }
             (Pending::Priority(p), Action::Cast(c)) => self.cast(p, c, CastMode::default()),
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISSIDENT_CAST)) => {
                 // Dawnhand Dissident: the player picks the counters, then it's cast.
@@ -17647,6 +17732,7 @@ impl Game {
     }
 
     fn become_copy(&mut self, id: ObjId, of: usize) {
+        self.lppb_note_def(of);
         let o = self.obj_mut(id);
         if o.printed_def.is_none() {
             o.printed_def = Some(o.def);
@@ -21866,7 +21952,7 @@ impl Game {
             d @ (Decision::LpGuRevealArtifacts { .. }
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
-            d @ Decision::LpPbPlayerOrPlaneswalker { .. } => self.lppb_legal(d),
+            d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
             Decision::ChooseOpponent { purpose } => self
                 .opponents(p)
                 // Pramikon, The Second Doctor: not a player who can't be attacked (game/lp_pd.rs).
@@ -22047,6 +22133,14 @@ impl Game {
         if let (Decision::ChooseCastX { card, mode, .. }, Action::Amount(x)) = (&d, a) {
             let (card, mode) = (*card, *mode);
             return self.cast(p, card, CastMode { x, ..mode });
+        }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::AssistWho,
+            ..
+        } = d
+        {
+            return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
         }
         if let (Decision::ChooseKickCount { card, mode, .. }, Action::Amount(k)) = (&d, a) {
             // Comet Storm: kicked `k` times, remembered for this cast of the card.
@@ -22523,6 +22617,14 @@ impl Game {
                     self.ask_pay_any_amount(self.next_seat(player), def, paid);
                     return;
                 }
+                // Join forces (game/lp_pb.rs): each player draws the total paid.
+                if def == crate::effect::LPPB_JOIN_FORCES_DRAW {
+                    self.lppb_join_forces_draw(&paid);
+                    if self.decision.is_none() {
+                        self.continue_resolving();
+                    }
+                    return;
+                }
                 // "Then each player creates" that many tokens.
                 for (q, n) in paid {
                     for _ in 0..n {
@@ -22576,6 +22678,13 @@ impl Game {
             return;
         }
         if let (Decision::ChooseNumber { card, .. }, Action::Amount(n)) = (&d, a) {
+            // Wheel of Misfortune, Diminishing Returns (game/lp_pb.rs): a resolving spell's round.
+            if self.lppb_number_answered(*card, p, n) {
+                if self.decision.is_none() && self.resolving.is_some() {
+                    self.continue_resolving();
+                }
+                return;
+            }
             self.obj_mut(*card).chosen_number = Some(n);
             if self.end_turn {
                 self.end_the_turn();
@@ -24830,7 +24939,9 @@ impl Game {
                 | Decision::LpGuArtifactFromHand),
                 a,
             ) => self.lpgu_decide(p, d, a),
-            (d @ Decision::LpPbPlayerOrPlaneswalker { .. }, a) => self.lppb_decide(p, d, a),
+            (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
+                self.lppb_decide(p, d, a)
+            }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -24936,6 +25047,13 @@ impl Game {
                 continue;
             }
             let c = self.obj(l).controller;
+            if let Some(any_type) = d.lp_pb.mana_gate_types {
+                let gm = self.lppb_gates_could_produce(c, l, any_type); // game/lp_pb.rs
+                for (x, has) in m.colors.iter_mut().zip(gm.colors) {
+                    *x |= has;
+                }
+                m.colorless |= gm.colorless;
+            }
             let looks_at = if d.mana_opponent_land_colors {
                 self.opponents(c)
             } else if d.mana_own_land_colors {
@@ -25157,6 +25275,7 @@ impl Game {
             || d.mana_commander_identity
             || d.mana_opponent_land_colors
             || d.mana_own_land_colors
+            || d.lp_pb.mana_gate_types.is_some()
             || d.mana_legendary_colors
             || d.plaza_mana
             || d.mana_per_creature
@@ -32922,7 +33041,7 @@ impl Game {
                         .filter(|&&x| self.def_of(x).types.creature && self.def_of(x).colors[k as usize])
                         .count(),
                     crate::effect::ManaCount::PlusCountersOnSource => self.obj(src).counters.max(0) as usize,
-                    lane_pb => self.lppb_mana_count(lane_pb, p), // game/lp_pb.rs
+                    lane_pb => self.lppb_mana_count(lane_pb, p, src), // game/lp_pb.rs
                 };
                 self.players[p]
                     .pool
@@ -36484,6 +36603,7 @@ impl Game {
                 self.lppa_elf_and_minus_counter(source, controller)
             } // game/lp_pa.rs
             Some(Condition::LpPbControlRedPermanent) => self.lppb_controls_red(controller), // lane PB
+            Some(Condition::LpPbActivePlayerHandEmpty) => self.players[self.active].hand.is_empty(), // lane PB
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J
@@ -38542,6 +38662,7 @@ impl Game {
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)
         self.mppb_combat_hits(&hit_player); // Edric, Nelly, Super State, 3+ players (game/mp_pb.rs)
+        self.lppb_cipher_hits(&hit_player); // cipher (game/lp_pb.rs)
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
@@ -38937,6 +39058,8 @@ impl Game {
             .filter(|&x| self.def_of(x).prevents_half_damage_to_you_and_yours && !self.lost_abilities(x))
             .count();
         let amount = amount << doublers.min(10);
+        // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
+        let amount = self.lppb_at_least_power(source, target, amount);
         let before_prevention = amount;
         let amount = if unpreventable {
             amount
@@ -39260,6 +39383,7 @@ impl Game {
         if amount > 0 && !self.lppa.watch.is_empty() {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
+        self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
         self.events.push(Event::Damage {
             source,
             target,

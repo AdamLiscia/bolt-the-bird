@@ -1074,6 +1074,9 @@ mod tests {
             .chain(scripts::PG_P3_YCOMB_SCRIPTED)
             .chain(scripts::PG_P3_MARISI_SCRIPTED)
             .chain(scripts::PG_P3_RECONFIG_SCRIPTED)
+            .chain(scripts::PG_P3_CHAOS_SCRIPTED)
+            .chain(scripts::PG_P3_CHURCH_SCRIPTED)
+            .chain(scripts::PG_P3_MECH_SCRIPTED)
         {
             let i = t
                 .index_of(name)

@@ -1,0 +1,110 @@
+"""Lane PB: a Bolt network seat answers lane PB's choices end to end (`Decision::LpPbAsk`, Mogis's
+sacrifice-or-damage; Wheel of Misfortune's secret `ChooseNumber` round): encode the observation, run
+the play net, and step a legal action. Also the service's bot path. Skipped without an engine that
+has the cards or without the checkpoint."""
+
+from pathlib import Path
+from types import SimpleNamespace
+import threading
+
+import pytest
+
+be = pytest.importorskip("bolt_engine")
+torch = pytest.importorskip("torch")
+try:
+    NAMES = be.card_names("CMD")
+except TypeError:
+    pytest.skip("this engine has no card sets", allow_module_level=True)
+IDX = {n: i for i, n in enumerate(NAMES)}
+if "Mogis, God of Slaughter" not in IDX or "Wheel of Misfortune" not in IDX:
+    pytest.skip("this engine predates lane PB's mechanics", allow_module_level=True)
+CK = Path.home() / "bolt-handoff" / "merger" / "mp" / "cmd_play_1_iter_3918.pt"
+if not CK.exists():
+    pytest.skip("no play checkpoint", allow_module_level=True)
+
+from bolt.play_encoding import KINDS, PENDING, collate, encode  # noqa: E402
+from bolt.play_net import load_checkpoint  # noqa: E402
+
+NET = load_checkpoint(CK, "CMD").eval()
+
+
+def reach(g, until, steps=4000):
+    """Baseline moves until `until(observation, seat)`; returns the seat to act."""
+    for _ in range(steps):
+        assert not g.is_over()
+        who = g.to_act()
+        if until(g.observation(who), who):
+            return who
+        g.step(g.baseline())
+    pytest.fail("never reached the decision")
+
+
+def net_step(g, who):
+    legal = g.legal_actions()
+    with torch.no_grad():
+        logits, value = NET(collate([encode(g.observation(who), who)]))
+    i = int(logits[0].argmax())
+    assert 0 <= i < len(legal) and torch.isfinite(logits[0][i]) and torch.isfinite(value).all()
+    g.step(i)
+    return legal[i]
+
+
+def decision(o):
+    return o.get("decision") or {}
+
+
+def mogis_game(seed=7):
+    deck0 = [IDX["Swamp"]] * 50 + [IDX["Mountain"]] * 49
+    deck1 = [IDX["Mountain"]] * 99
+    mogis, ragavan = IDX["Mogis, God of Slaughter"], IDX["Ragavan, Nimble Pilferer"]
+    return be.Game.commander(deck0, deck1, [mogis], [ragavan], seed, first=0, set="CMD")
+
+
+def wheel_game(seed=7):
+    deck = [IDX["Mountain"]] * 69 + [IDX["Wheel of Misfortune"]] * 30
+    ragavan = IDX["Ragavan, Nimble Pilferer"]
+    return be.Game.commander(deck, [IDX["Mountain"]] * 99, [ragavan], [ragavan], seed, first=0, set="CMD")
+
+
+try:
+    mogis_game(), wheel_game()
+except ValueError:
+    pytest.skip("this engine doesn't support lane PB's cards yet", allow_module_level=True)
+
+
+def test_net_answers_mogis_sacrifice_or_damage():
+    g = mogis_game()
+    who = reach(g, lambda o, w: decision(o).get("kind") == "LpPbAsk")
+    d = decision(g.observation(who))
+    assert d["why"] == "SacrificeOrDamage" and d["player"] == who
+    a = net_step(g, who)
+    assert a[0] in ("Pick", "No")
+    assert decision(g.observation(g.to_act())).get("kind") != "LpPbAsk"
+
+
+def test_net_answers_each_secret_number():
+    g = wheel_game()
+    asked = []
+    who = reach(g, lambda o, w: decision(o).get("kind") == "ChooseNumber")
+    while decision(g.observation(who)).get("kind") == "ChooseNumber" and len(asked) < 4:
+        asked.append(who)
+        assert net_step(g, who)[0] == "Amount"
+        who = g.to_act()
+    assert asked == [0, 1], "each player in APNAP order"
+
+
+def test_service_bot_path_answers_lppb_ask():
+    from bolt.service import bot_move
+
+    g = mogis_game()
+    who = reach(g, lambda o, w: decision(o).get("kind") == "LpPbAsk")
+    rec = {"game": g, "pilot": "net", "seed": 1, "moves": 0}
+    i = bot_move(rec, SimpleNamespace(net=NET), threading.Lock())
+    assert 0 <= i < len(g.legal_actions())
+    g.step(i)
+
+
+def test_play_encoding_lists_have_no_lane_pb_names():
+    # The encoding is frozen: new decisions reach the net as the generic Decide pending.
+    assert "LpPbAsk" not in KINDS and "LpPbAsk" not in PENDING
+    assert "Decide" in PENDING

@@ -207,6 +207,8 @@ pub struct Filter {
     pub lpa_or_battlefield_creature: bool,
     /// Lane O: attacking or blocking creatures only (Labyrinth of Skophos), `Game::lpo_target_ok`.
     pub lpo_attacking_or_blocking: bool,
+    /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
+    pub lppb_enchantment_cards: bool,
     /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
     /// `Game::lpo_target_ok`.
     pub lpo_dealt_damage_to_you_this_turn: bool,
@@ -389,6 +391,7 @@ impl Filter {
         lpf_attached_to_your_creature: false,
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
+        lppb_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
         mppb_active_player: false,
         mppb_attacking_you: false,
@@ -4300,6 +4303,8 @@ pub enum ManaCount {
     LpPbYourCreaturesWithDefender,
     /// Cards you've drawn this turn (Kydele; lane PB).
     LpPbCardsDrawnThisTurn,
+    /// Lane PB: other permanents you control with this subtype (Baldur's Gate: "other Gates").
+    LpPbOtherYouControlSubtype(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4714,6 +4719,9 @@ pub enum StaticCondition {
     /// Delirium: four or more card types among cards in your graveyard (Deathcap Cultivator;
     /// lane PB).
     LpPbDelirium,
+    /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
+    /// two or more Gates).
+    LpPbControlSubtypeAtLeast(&'static str, u8),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5068,6 +5076,8 @@ pub enum Condition {
     /// Lane PA: it's the declare attackers step (Portal Mage: "enters during the declare attackers
     /// step").
     LpPaDuringDeclareAttackers,
+    /// Lane PB: the active player has no cards in hand (Ghirapur Orrery's intervening "if").
+    LpPbActivePlayerHandEmpty,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6035,6 +6045,17 @@ pub enum When {
     LpPbYouCastMvAtLeast(u32),
     /// "Whenever you cast a kicked spell" (Lullmage's Familiar; lane PB).
     LpPbYouCastKicked,
+    /// "Whenever you cast a spell from anywhere other than your hand" (Keeper of Secrets; lane PB):
+    /// the spell's mana value as `amount`.
+    LpPbYouCastNotFromHand,
+    /// Keranos: "Reveal the first card you draw on each of your turns. Whenever you reveal a land
+    /// card this way, ..." (lane PB; the card as `extra`).
+    LpPbFirstDrawRevealedLand,
+    /// Keranos: "... Whenever you reveal a nonland card this way, ..." (lane PB).
+    LpPbFirstDrawRevealedNonland,
+    /// Cipher: the creature a card is encoded on dealt combat damage to a player (the encoded
+    /// card's trigger; lane PB).
+    LpPbEncodedCreatureHit,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -7291,4 +7312,80 @@ pub enum LpPbEffect {
         counters: i32,
         tokens: Option<(usize, u8)>,
     },
+    /// Yidris: "as you cast spells from your hand this turn, they gain cascade" (CR 702.85): until
+    /// the end of this turn, each spell you cast from your hand gets the source's cascade trigger
+    /// (`LpPbExt::cascade_trigger`).
+    CascadeYourHandSpellsThisTurn,
+    /// Well of Ideas, at the beginning of each draw step: the active player draws one more card,
+    /// or two more if it's the controller.
+    WellOfIdeasDraw,
+    /// Sire of Insanity: each player discards their hand.
+    EachPlayerDiscardsHand,
+    /// Crimson Honor Guard: the source deals `n` damage to the active player unless they control
+    /// a commander.
+    DamageActivePlayerUnlessCommander(i32),
+    /// Havoc Festival: the active player loses half their life, rounded up.
+    ActivePlayerLosesHalfLife,
+    /// The source deals the trigger's `amount` damage to the target in `slot` (Keeper of Secrets:
+    /// the spell's mana value).
+    SourceDamageSlotAmount(u8),
+    /// Parasitic Impetus: the enchanted creature's controller loses `n` life and you gain `n`.
+    EnchantedControllerLosesYouGain(i32),
+    /// Predatory Impetus: "Enchanted creature ... must be blocked if able" (CR 509.1c), set as it
+    /// attacks, the only time it matters (as Vinebred Brawler's `MustBeBlockedThisTurnSelf`).
+    EnchantedMustBeBlocked,
+    /// "... X ..., where X is the number of `sub`s you control" (the Hondens, Go-Shintai, Sanctums,
+    /// Gates Ablaze): X = `mult` times that count, counted on resolution, then `e` runs with it.
+    /// `Draw`, `GainLife`, `Discard`, `Mill` and `Counters` take X as their `n`,
+    /// `AddManaOneColor` as its amount; any other effect reads X as the item's `x` (`DrawX`,
+    /// `DamageX`, and the lane-PB X effects below).
+    PerSubtypeYouControl {
+        sub: &'static str,
+        mult: u8,
+        e: &'static Effect,
+    },
+    /// "Destroy target creature with toughness X or less" (Go-Shintai of Hidden Cruelty), X the
+    /// item's `x`, checked on resolution.
+    DestroySlotToughnessAtMostX(u8),
+    /// "Each opponent loses X life and you gain X life" (Sanctum of Stone Fangs), X the item's
+    /// `x`.
+    EachOpponentLosesXYouGainX,
+    /// "Return all enchantment cards from your graveyard to the battlefield" (Resurgent Belief);
+    /// Auras with nothing to enchant stay in the graveyard (CR 303.4g).
+    ReturnAllEnchantmentCardsFromGraveyard,
+    /// "Create a `def` token for each `sub` you control" (Honden of Life's Web, Go-Shintai of
+    /// Shared Purpose: Shrines).
+    CreateTokensPerSubtype { def: usize, sub: &'static str },
+    /// Join forces (Minds Aglow): "Starting with you, each player may pay any amount of mana.
+    /// Each player draws X cards, where X is the total amount of mana paid this way." Asked as
+    /// `Decision::PayAnyAmountForTokens` with `def` = `LPPB_JOIN_FORCES_DRAW`.
+    JoinForcesDraw,
+    /// Khorvath's Fury: "For each player, choose friend or foe. Each friend discards all cards
+    /// from their hand, then draws that many cards plus one. [It] deals damage to each foe equal
+    /// to the number of cards in their hand." (`Decision::LpPbAsk`, `LpPbWhy::FriendOrFoe`)
+    FriendOrFoeFury,
+    /// Sycorax Commander: "each opponent faces a villainous choice" (CR 701.56): discard their
+    /// hand and draw that many minus one, or take damage equal to the cards in their hand.
+    VillainousDiscardOrDamage,
+    /// Mogis: "deals `n` damage to that player unless they sacrifice a creature of their choice"
+    /// (the active player, at their upkeep).
+    ActivePlayerSacrificesCreatureOrDamage(i32),
+    /// Wheel of Misfortune: each player secretly chooses a number (`Decision::ChooseNumber`, APNAP
+    /// order, unseen by the others), then the highest deals damage and the not-lowest wheel.
+    SecretNumbersWheel,
+    /// Diminishing Returns: "Each player shuffles their hand and graveyard into their library.
+    /// You exile the top ten cards of your library."
+    ShuffleHandGraveyardExileTen,
+    /// "Then each player draws up to `n` cards": each chooses 0 to `n` (`Decision::ChooseNumber`,
+    /// APNAP), then they draw.
+    EachPlayerDrawsUpTo(u8),
+    /// Cipher (CR 702.99a): "Then you may exile this spell card encoded on a creature you
+    /// control." (`Decision::LpPbAsk`, `LpPbWhy::CipherOnto`; a copy isn't a card and isn't asked.)
+    Cipher,
+    /// Cipher's granted trigger resolving (CR 702.99a): its controller may cast a copy of the
+    /// encoded card (the source, in exile) without paying its mana cost.
+    CastCipherCopy,
 }
+
+/// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
+pub const LPPB_JOIN_FORCES_DRAW: usize = usize::MAX;

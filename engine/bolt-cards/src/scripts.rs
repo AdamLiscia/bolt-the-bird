@@ -1025,6 +1025,13 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        {
+            // 197, lane PB: Go-Shintai of Life's Origin's "1/1 colorless Shrine enchantment
+            // creature token".
+            let mut t = token("Shrine", "Shrine", 1, 1, Keywords::NONE);
+            t.types.enchantment = true;
+            t
+        },
     ]
 }
 
@@ -1429,6 +1436,8 @@ pub struct Tokens {
     pub human_wizard_blue: usize,
     /// 196, lane PA: Biotransference's 2/2 black Necron Warrior artifact.
     pub necron_warrior: usize,
+    /// 197, lane PB: Go-Shintai of Life's Origin's 1/1 colorless Shrine enchantment creature.
+    pub shrine_enchantment: usize,
 }
 
 impl Tokens {
@@ -1631,6 +1640,10 @@ impl Tokens {
             kraken_8: base + 194,
             human_wizard_blue: base + 195,
             necron_warrior: base + 196,
+            insect_ur_flying_haste: base + 186,
+            snake_green: base + 187,
+            kraken_8: base + 188,
+            shrine_enchantment: base + 189,
         }
     }
 }
@@ -2121,6 +2134,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_ycomb::script(name))
         .or_else(|| pg_p3_marisi::script(name))
         .or_else(|| pg_p3_reconfig::script(name))
+            shrine_enchantment: base + 197,
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2292,6 +2306,12 @@ mod pg_p3_marisi;
 pub use pg_p3_marisi::PG_P3_MARISI_SCRIPTED;
 mod pg_p3_reconfig;
 pub use pg_p3_reconfig::PG_P3_RECONFIG_SCRIPTED;
+mod pg_p3_chaos;
+pub use pg_p3_chaos::PG_P3_CHAOS_SCRIPTED;
+mod pg_p3_church;
+pub use pg_p3_church::PG_P3_CHURCH_SCRIPTED;
+mod pg_p3_mech;
+pub use pg_p3_mech::PG_P3_MECH_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6037,6 +6057,9 @@ mod one_script_per_card {
             ("pg_p3_ycomb", PG_P3_YCOMB_SCRIPTED),
             ("pg_p3_marisi", PG_P3_MARISI_SCRIPTED),
             ("pg_p3_reconfig", PG_P3_RECONFIG_SCRIPTED),
+            ("pg_p3_chaos", PG_P3_CHAOS_SCRIPTED),
+            ("pg_p3_church", PG_P3_CHURCH_SCRIPTED),
+            ("pg_p3_mech", PG_P3_MECH_SCRIPTED),
         ]
     }
 

@@ -22,6 +22,7 @@
 use super::*;
 use crate::card::{LpPbGrant, LpPbManaUse};
 use crate::effect::LpPbEffect;
+use crate::game::LpPbWhy;
 
 /// Lane PB's state on [`Game`].
 #[derive(Clone, Debug, Default)]
@@ -38,6 +39,50 @@ pub struct LpPbState {
     pub grants_seen: bool,
     /// The same gate for [`LpPbExt::blue_red_spell_discount`] (Nightscape Familiar).
     pub discount_seen: bool,
+    /// Yidris: (player, turn, Yidris) for each resolved "they gain cascade" this turn.
+    pub cascade_turns: Vec<(PlayerId, u32, ObjId)>,
+    /// Wheel of Misfortune / Diminishing Returns: the resolving spell's number round.
+    pub numbers: Option<LpPbNumbers>,
+    /// Khorvath's Fury: the players still to classify, and the foes so far.
+    pub fury: Option<(Vec<PlayerId>, Vec<PlayerId>)>,
+    /// Sycorax Commander: the opponents still to face the villainous choice.
+    pub villains: Vec<PlayerId>,
+    /// A card with Crawlspace's attack cap was ever in this game (gates the per-attack scan).
+    pub crawl_seen: bool,
+    /// A card with Keranos's first-draw reveal was ever in this game (gates the per-draw scan).
+    pub reveal_seen: bool,
+    /// O(1) gates for the other per-event scans: Solphim, "players can't gain life", Folio of
+    /// Fancies, Gond Gate, `LpPbYouCastMvAtLeast` triggers, Sosuke's Warrior hits.
+    pub doubling_seen: bool,
+    pub no_gain_seen: bool,
+    pub no_max_hand_seen: bool,
+    pub gond_seen: bool,
+    pub cast_mv_seen: bool,
+    pub warrior_hits_seen: bool,
+    /// Assist: (spell, generic mana another player paid for it) while it's being cast.
+    pub assist_credit: Vec<(ObjId, u8)>,
+    /// Assist: (caster, spell) while the chosen helper picks an amount.
+    pub assist_pending: Option<(PlayerId, ObjId)>,
+    /// Ojer Axonil was ever in this game (gates its damage replacement and Temple of Power's count).
+    pub ojer_seen: bool,
+    /// Temple of Power: (player, turn, noncombat damage their red sources dealt that turn).
+    pub red_noncombat: Vec<(PlayerId, u32, i32)>,
+    /// Cipher (CR 702.99): (creature, its zcc, encoded card, the card's zcc in exile).
+    pub ciphers: Vec<(ObjId, u32, ObjId, u32)>,
+}
+
+/// A round of numbers chosen one player at a time (APNAP), each unseen by the others until all
+/// are chosen (CR 101.4: choices in APNAP order; the hidden answers make it simultaneous).
+#[derive(Clone, Debug)]
+pub struct LpPbNumbers {
+    /// The spell asking (`Decision::ChooseNumber`'s `card`).
+    pub card: ObjId,
+    /// `None`: Wheel of Misfortune; `Some(n)`: "draws up to n cards".
+    pub up_to: Option<u8>,
+    /// Players still to choose, in order.
+    pub left: Vec<PlayerId>,
+    /// (player, number) so far.
+    pub chosen: Vec<(PlayerId, u8)>,
 }
 
 impl Game {
@@ -319,12 +364,12 @@ impl Game {
                 }
             }
             LpPbEffect::AddAnyColorsPerCount(count) => {
-                let n = self.lppb_mana_count(count, p);
+                let n = self.lppb_mana_count(count, p, src);
                 let all = ManaSource::of(&crate::Color::ALL);
                 self.players[p].pool.extend(std::iter::repeat_n(all, n));
             }
             LpPbEffect::AddColorlessPerCount(count) => {
-                let n = self.lppb_mana_count(count, p);
+                let n = self.lppb_mana_count(count, p, src);
                 let c = ManaSource {
                     colorless: true,
                     ..ManaSource::default()
@@ -382,6 +427,211 @@ impl Game {
                     }
                 }
             }
+            LpPbEffect::CascadeYourHandSpellsThisTurn => {
+                let turn = self.turn;
+                self.lppb.cascade_turns.retain(|&(_, t, _)| t == turn);
+                self.lppb.cascade_turns.push((p, turn, src));
+            }
+            LpPbEffect::WellOfIdeasDraw => {
+                let a = self.active;
+                for _ in 0..if a == p { 2 } else { 1 } {
+                    self.draw(a);
+                }
+            }
+            LpPbEffect::EachPlayerDiscardsHand => {
+                for q in self.lppb_each_player(p) {
+                    for c in self.players[q].hand.clone() {
+                        self.move_to(c, Zone::Graveyard); // discarded (CR 701.9)
+                    }
+                }
+            }
+            LpPbEffect::DamageActivePlayerUnlessCommander(n) => {
+                let a = self.active;
+                if !self.lpj_controls_commander(a) {
+                    self.deal_damage(src, Target::Player(a), n);
+                }
+            }
+            LpPbEffect::ActivePlayerLosesHalfLife => {
+                let a = self.active;
+                let life = self.players[a].life;
+                if life > 0 {
+                    self.lose_life(a, (life + 1) / 2); // rounded up
+                }
+            }
+            LpPbEffect::SourceDamageSlotAmount(slot) => {
+                let t = match item.targets.get(slot as usize) {
+                    Some(&Chosen::Player(q)) if legal.get(slot as usize).copied().unwrap_or(true) => {
+                        Target::Player(q)
+                    }
+                    _ => match Game::slot_object(item, legal, slot) {
+                        Some(x) => Target::Object(x),
+                        None => return,
+                    },
+                };
+                if item.amount > 0 {
+                    self.deal_damage(src, t, item.amount);
+                }
+            }
+            LpPbEffect::PerSubtypeYouControl { sub, mult, e } => {
+                let n = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count();
+                let x = (n * mult as usize).min(u8::MAX as usize) as u8;
+                let e = match *e {
+                    Effect::Draw { who, .. } => Effect::Draw { who, n: x },
+                    Effect::GainLife { who, .. } => Effect::GainLife { who, n: x as i32 },
+                    Effect::Discard { who, .. } => Effect::Discard { who, n: x },
+                    Effect::Mill { who, .. } => Effect::Mill { who, n: x },
+                    Effect::Counters { slot, .. } => Effect::Counters { slot, n: x as i32 },
+                    Effect::AddManaOneColor(_) => Effect::AddManaOneColor(x),
+                    other => other,
+                };
+                let with_x = StackItem { x, ..item.clone() };
+                self.run_effect(&with_x, legal, e);
+            }
+            LpPbEffect::Cipher => {
+                // CR 702.99a: only the spell card itself, while it's still on the stack.
+                let card = self.obj(src);
+                if item.kind == StackKind::Spell
+                    && !card.card_copy
+                    && card.zone == Zone::Stack
+                    && self.creatures(p).next().is_some()
+                {
+                    self.ask(
+                        p,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: p,
+                            why: LpPbWhy::CipherOnto,
+                        },
+                    );
+                }
+            }
+            LpPbEffect::CastCipherCopy => {
+                if self.obj(src).zone == Zone::Exile {
+                    let def = self.obj(src).def;
+                    let copy = self.add_card(p, def, Zone::Exile);
+                    let o = self.obj_mut(copy);
+                    o.card_copy = true;
+                    o.cast_free = true;
+                    self.free_casts.push(copy);
+                    self.free_caster = p;
+                }
+            }
+            LpPbEffect::JoinForcesDraw => {
+                // CR 101.4: starting with you, in turn order.
+                self.ask_pay_any_amount(p, crate::effect::LPPB_JOIN_FORCES_DRAW, Vec::new());
+            }
+            LpPbEffect::FriendOrFoeFury => {
+                let order = self.lppb_each_player(p);
+                self.lppb.fury = Some((order, Vec::new()));
+                self.lppb_fury_next(src, p);
+            }
+            LpPbEffect::VillainousDiscardOrDamage => {
+                self.lppb.villains = self.opponents(p).collect();
+                self.lppb_villain_next(src);
+            }
+            LpPbEffect::ActivePlayerSacrificesCreatureOrDamage(n) => {
+                let a = self.active;
+                if self.creatures(a).next().is_some() {
+                    self.ask(
+                        a,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: a,
+                            why: LpPbWhy::SacrificeOrDamage,
+                        },
+                    );
+                } else {
+                    self.deal_damage(src, Target::Player(a), n);
+                }
+            }
+            LpPbEffect::SecretNumbersWheel => {
+                let left: Vec<PlayerId> = self.apnap().collect();
+                self.lppb.numbers = Some(LpPbNumbers {
+                    card: src,
+                    up_to: None,
+                    left,
+                    chosen: Vec::new(),
+                });
+                self.lppb_number_next();
+            }
+            LpPbEffect::EachPlayerDrawsUpTo(n) => {
+                let left: Vec<PlayerId> = self.apnap().collect();
+                self.lppb.numbers = Some(LpPbNumbers {
+                    card: src,
+                    up_to: Some(n),
+                    left,
+                    chosen: Vec::new(),
+                });
+                self.lppb_number_next();
+            }
+            LpPbEffect::ShuffleHandGraveyardExileTen => {
+                for q in self.lppb_each_player(p) {
+                    let cards: Vec<ObjId> = self.players[q]
+                        .hand
+                        .iter()
+                        .chain(self.players[q].graveyard.iter())
+                        .copied()
+                        .collect();
+                    for c in cards {
+                        self.move_to(c, Zone::Library);
+                    }
+                    self.shuffle_library(q);
+                }
+                for _ in 0..10 {
+                    if let Some(&c) = self.players[p].library.last() {
+                        self.move_to(c, Zone::Exile);
+                    }
+                }
+            }
+            LpPbEffect::CreateTokensPerSubtype { def, sub } => {
+                let n = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count();
+                for _ in 0..n {
+                    self.create_token(p, def);
+                }
+            }
+            LpPbEffect::DestroySlotToughnessAtMostX(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.toughness(c) <= item.x as i32 {
+                        self.run_effect(item, legal, Effect::Destroy(slot));
+                    }
+                }
+            }
+            LpPbEffect::EachOpponentLosesXYouGainX => {
+                let x = item.x as i32;
+                if x > 0 {
+                    for q in self.opponents(p).collect::<Vec<_>>() {
+                        self.lose_life(q, x);
+                    }
+                    self.gain_life(p, x);
+                }
+            }
+            LpPbEffect::ReturnAllEnchantmentCardsFromGraveyard => {
+                let cards: Vec<ObjId> = self.players[p]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.def_of(c).types.enchantment)
+                    .collect();
+                for c in cards {
+                    if self.def_of(c).aura {
+                        continue; // nothing chosen to enchant: it stays (simplified, CR 303.4g)
+                    }
+                    self.move_to_under(c, p);
+                }
+            }
+            LpPbEffect::EnchantedMustBeBlocked => {
+                if let Some((c, _)) = self.obj(src).attached_to {
+                    let entry = (c, self.obj(c).zcc, self.turn);
+                    self.must_be_blocked.push(entry);
+                }
+            }
+            LpPbEffect::EnchantedControllerLosesYouGain(n) => {
+                if let Some((c, _)) = self.obj(src).attached_to {
+                    let q = self.obj(c).controller;
+                    self.lose_life(q, n);
+                    self.gain_life(p, n);
+                }
+            }
             LpPbEffect::AttackersAtYourOpponentsGetTwo => {
                 let attacking: Vec<ObjId> = match &self.combat {
                     Some(c) => c.attackers.clone(),
@@ -408,6 +658,56 @@ impl Game {
     /// `Decision::LpPbPlayerOrPlaneswalker`: `Pick` a planeswalker of `player`'s, or `No` for the
     /// player.
     pub(super) fn lppb_decide(&mut self, _p: PlayerId, d: Decision, a: Action) {
+        if let Decision::LpPbAsk { source, player, why } = d {
+            match why {
+                LpPbWhy::FriendOrFoe => {
+                    if a == Action::No {
+                        if let Some((_, foes)) = self.lppb.fury.as_mut() {
+                            foes.push(player);
+                        }
+                    }
+                    let caster = _p;
+                    self.lppb_fury_next(source, caster);
+                }
+                LpPbWhy::VillainousChoice => {
+                    if a == Action::Yes {
+                        // Discard the hand, then draw that many minus one.
+                        let hand = self.players[player].hand.clone();
+                        let n = hand.len();
+                        for c in hand {
+                            self.move_to(c, Zone::Graveyard);
+                        }
+                        for _ in 0..n.saturating_sub(1) {
+                            self.draw(player);
+                        }
+                    } else {
+                        let n = self.players[player].hand.len() as i32;
+                        if n > 0 {
+                            self.deal_damage(source, Target::Player(player), n);
+                        }
+                    }
+                    self.lppb_villain_next(source);
+                }
+                LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
+                LpPbWhy::CipherOnto => {
+                    if let Action::Pick(c) = a {
+                        if self.obj(source).zone == Zone::Stack && self.obj(c).zone == Zone::Battlefield {
+                            self.move_to(source, Zone::Exile);
+                            let (cz, kz) = (self.obj(c).zcc, self.obj(source).zcc);
+                            self.lppb.ciphers.push((c, cz, source, kz));
+                        }
+                    }
+                }
+                LpPbWhy::SacrificeOrDamage => match a {
+                    Action::Pick(c) if self.obj(c).zone == Zone::Battlefield => {
+                        self.move_to(c, Zone::Graveyard);
+                        self.sacrificed(c, player);
+                    }
+                    _ => self.deal_damage(source, Target::Player(player), 2), // Mogis's 2
+                },
+            }
+            return;
+        }
         if let Decision::LpPbPlayerOrPlaneswalker {
             source,
             player,
@@ -425,6 +725,34 @@ impl Game {
     /// The legal answers to lane PB's decisions.
     pub(super) fn lppb_legal(&self, d: &Decision) -> Vec<Action> {
         match d {
+            Decision::LpPbAsk { player, why, .. } => match why {
+                LpPbWhy::SacrificeOrDamage => self
+                    .creatures(*player)
+                    .map(Action::Pick)
+                    .chain(std::iter::once(Action::No))
+                    .collect(),
+                LpPbWhy::FriendOrFoe | LpPbWhy::VillainousChoice => vec![Action::Yes, Action::No],
+                LpPbWhy::CipherOnto => self
+                    .creatures(*player)
+                    .map(Action::Pick)
+                    .chain(std::iter::once(Action::No))
+                    .collect(),
+                LpPbWhy::AssistWho => {
+                    let Decision::LpPbAsk { source, .. } = d else {
+                        unreachable!()
+                    };
+                    let (generic, need) = self.lppb_assist_need(*player, *source);
+                    let mut v: Vec<Action> = self
+                        .opponents(*player)
+                        .filter(|&q| self.lppb_payable_generic(q, generic) >= need.max(1))
+                        .map(Action::ChoosePlayer)
+                        .collect();
+                    if need == 0 {
+                        v.push(Action::No);
+                    }
+                    v
+                }
+            },
             Decision::LpPbPlayerOrPlaneswalker { player, .. } => self
                 .permanents(*player)
                 .filter(|&x| self.types_of(x).planeswalker)
@@ -443,9 +771,11 @@ impl Game {
 
     /// Folio of Fancies: "Players have no maximum hand size."
     pub(super) fn lppb_players_no_max_hand_size(&self) -> bool {
-        self.battlefield
-            .iter()
-            .any(|&x| self.def_of(x).lp_pb.players_no_max_hand_size && !self.lost_abilities(x))
+        self.lppb.no_max_hand_seen
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_pb.players_no_max_hand_size && !self.lost_abilities(x))
     }
 
     /// Kederekt Parasite: "if you control a red permanent".
@@ -455,8 +785,9 @@ impl Game {
 
     /// Solphim: 2 per Solphim the source's controller controls, for noncombat damage to an
     /// opponent or a permanent an opponent controls.
+    #[inline]
     pub(super) fn lppb_doubling(&self, source: ObjId, target: Target) -> i32 {
-        if self.in_combat_damage {
+        if !self.lppb.doubling_seen || self.in_combat_damage {
             return 1;
         }
         let c = self.obj(source).controller;
@@ -504,6 +835,9 @@ impl Game {
     /// Sosuke: each creature a Warrior dealt combat damage to in this step, for each Sosuke its
     /// controller controls.
     pub(super) fn lppb_combat_damage(&mut self, events_before: usize) {
+        if !self.lppb.warrior_hits_seen {
+            return;
+        }
         let mut hits: Vec<(ObjId, usize, ObjId, u32)> = Vec::new();
         for e in &self.events[events_before..] {
             let Event::Damage {
@@ -549,8 +883,12 @@ impl Game {
     /// mana value as `amount`, the spell as `extra`), Spider Manifestation's "a spell with mana
     /// value 4 or greater" and Lullmage's Familiar's "a kicked spell".
     pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32) {
+        if !self.lppb.assist_credit.is_empty() {
+            self.lppb.assist_credit.retain(|e| e.0 != card); // the cost is paid
+        }
         let mut big: Vec<u32> = self
             .permanents(p)
+            .filter(|_| self.lppb.cast_mv_seen)
             .filter_map(|x| {
                 self.def_of(x).triggers.iter().find_map(|t| match t.when {
                     When::LpPbYouCastMvAtLeast(n) => Some(n),
@@ -567,6 +905,33 @@ impl Game {
         }
         if self.obj(card).kicked {
             self.fire(p, When::LpPbYouCastKicked, None);
+        }
+        if !self.obj(card).from_hand {
+            let before = self.triggered.len();
+            self.fire(p, When::LpPbYouCastNotFromHand, None);
+            for t in &mut self.triggered[before..] {
+                t.amount = mv as i32;
+            }
+        }
+        // Yidris: spells cast from your hand this turn gain cascade, once per resolved trigger.
+        let turn = self.turn;
+        let yidris: Vec<ObjId> = self
+            .lppb
+            .cascade_turns
+            .iter()
+            .filter(|&&(q, t, _)| q == p && t == turn)
+            .map(|&(_, _, y)| y)
+            .collect();
+        if self.obj(card).from_hand {
+            for y in yidris {
+                if let Some(n) = self.def_of(y).lp_pb.cascade_trigger {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(card),
+                        ..Game::casting(y, p)
+                    });
+                }
+            }
         }
         if self.spells_cast[p] != 1 {
             return;
@@ -609,7 +974,7 @@ impl Game {
     }
 
     /// The lane's mana counts ([`ManaCount`]'s `LpPb` variants) for `p`.
-    pub(super) fn lppb_mana_count(&self, count: crate::effect::ManaCount, p: PlayerId) -> usize {
+    pub(super) fn lppb_mana_count(&self, count: crate::effect::ManaCount, p: PlayerId, src: ObjId) -> usize {
         use crate::effect::ManaCount;
         match count {
             ManaCount::LpPbCreatureCardsInYourGraveyard => self.players[p]
@@ -622,6 +987,10 @@ impl Game {
                 .filter(|&c| self.keywords(c).has(Keywords::DEFENDER))
                 .count(),
             ManaCount::LpPbCardsDrawnThisTurn => self.draws_this_turn[p] as usize,
+            ManaCount::LpPbOtherYouControlSubtype(sub) => self
+                .permanents(p)
+                .filter(|&x| x != src && self.has_subtype(x, sub))
+                .count(),
             _ => 0,
         }
     }
@@ -684,5 +1053,463 @@ impl Game {
                     Some(LpPbGrant::YourLandsAndSubtypeAnyColor(_))
                 ) && !self.lost_abilities(x)
             })
+    }
+
+    /// Havoc Festival: "Players can't gain life."
+    #[inline]
+    pub(super) fn lppb_players_cant_gain_life(&self) -> bool {
+        self.lppb.no_gain_seen
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_pb.players_cant_gain_life && !self.lost_abilities(x))
+    }
+
+    /// Permanents `p` controls with subtype `sub`, saturated for a cost reduction.
+    pub(super) fn lppb_subtype_count(&self, p: PlayerId, sub: &str) -> u8 {
+        self.permanents(p)
+            .filter(|&x| self.has_subtype(x, sub))
+            .count()
+            .min(u8::MAX as usize) as u8
+    }
+
+    /// The mana the Gates `p` controls other than `except` could produce (CR 106.7), {C} only for
+    /// "any type" (Plaza of Harmony), not "any color" (Gond Gate).
+    pub(super) fn lppb_gates_could_produce(&self, p: PlayerId, except: ObjId, any_type: bool) -> ManaSource {
+        let mut m = ManaSource::default();
+        for g in self
+            .permanents(p)
+            .filter(|&x| x != except && self.types_of(x).land && self.has_subtype(x, "Gate"))
+        {
+            let gm = self.land_could_produce(g);
+            for (c, has) in m.colors.iter_mut().zip(gm.colors) {
+                *c |= has;
+            }
+            m.colorless |= any_type && gm.colorless;
+        }
+        m
+    }
+
+    /// Gond Gate: "Gates you control enter untapped."
+    pub(super) fn lppb_gates_enter_untapped(&self, id: ObjId, p: PlayerId) -> bool {
+        self.lppb.gond_seen
+            && self.has_subtype(id, "Gate")
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).lp_pb.gates_enter_untapped && !self.lost_abilities(x))
+    }
+
+    /// Crawlspace: two creatures are already attacking `q` (the player, not their planeswalkers
+    /// or battles) while `q` controls one (CR 508.1c).
+    #[inline]
+    pub(super) fn lppb_attack_you_full(&self, q: PlayerId) -> bool {
+        self.lppb.crawl_seen && self.lppb_attack_you_full_scan(q)
+    }
+
+    fn lppb_attack_you_full_scan(&self, q: PlayerId) -> bool {
+        if !self
+            .permanents(q)
+            .any(|x| self.def_of(x).lp_pb.at_most_two_attack_you && !self.lost_abilities(x))
+        {
+            return false;
+        }
+        let Some(c) = self.combat.as_ref() else {
+            return false;
+        };
+        c.attackers
+            .iter()
+            .filter(|&&a| !c.at_planeswalker.iter().any(|e| e.0 == a) && self.defending_player(a) == q)
+            .count()
+            >= 2
+    }
+
+    /// Keranos: `p` drew `card`, their first draw of their own turn: it's revealed (CR 701.20).
+    #[inline]
+    pub(super) fn lppb_first_draw(&mut self, p: PlayerId, card: ObjId) {
+        if self.lppb.reveal_seen {
+            self.lppb_first_draw_scan(p, card);
+        }
+    }
+
+    fn lppb_first_draw_scan(&mut self, p: PlayerId, card: ObjId) {
+        let when = if self.types_of(card).land {
+            When::LpPbFirstDrawRevealedLand
+        } else {
+            When::LpPbFirstDrawRevealedNonland
+        };
+        if self
+            .permanents(p)
+            .any(|x| self.def_of(x).triggers.iter().any(|t| t.when == when))
+        {
+            let _ = card; // the reveal is public; no event kind for it yet
+            self.fire(p, when, None);
+        }
+    }
+
+    /// Join forces (an ability word, CR 207.2c): every player draws the total paid.
+    pub(super) fn lppb_join_forces_draw(&mut self, paid: &[(PlayerId, u8)]) {
+        let total: u32 = paid.iter().map(|&(_, n)| n as u32).sum();
+        let first = paid.first().map(|e| e.0).unwrap_or(self.active);
+        for q in self.lppb_each_player(first) {
+            for _ in 0..total {
+                self.draw(q);
+            }
+        }
+    }
+
+    /// Khorvath's Fury: ask the caster about the next player, or finish (friends wheel first,
+    /// then the damage to foes, as written).
+    fn lppb_fury_next(&mut self, src: ObjId, caster: PlayerId) {
+        let Some((left, _)) = self.lppb.fury.as_mut() else {
+            return;
+        };
+        if !left.is_empty() {
+            let q = left.remove(0);
+            self.ask(
+                caster,
+                Decision::LpPbAsk {
+                    source: src,
+                    player: q,
+                    why: LpPbWhy::FriendOrFoe,
+                },
+            );
+            return;
+        }
+        let (_, foes) = self.lppb.fury.take().expect("fury");
+        let friends: Vec<PlayerId> = self
+            .lppb_each_player(caster)
+            .into_iter()
+            .filter(|q| !foes.contains(q))
+            .collect();
+        let counts: Vec<(PlayerId, usize)> =
+            friends.iter().map(|&q| (q, self.players[q].hand.len())).collect();
+        for &(q, _) in &counts {
+            for c in self.players[q].hand.clone() {
+                self.move_to(c, Zone::Graveyard);
+            }
+        }
+        for &(q, n) in &counts {
+            for _ in 0..n + 1 {
+                self.draw(q);
+            }
+        }
+        for q in foes {
+            let n = self.players[q].hand.len() as i32;
+            if n > 0 && !self.players[q].lost {
+                self.deal_damage(src, Target::Player(q), n);
+            }
+        }
+    }
+
+    /// Sycorax Commander: the next opponent faces the villainous choice.
+    fn lppb_villain_next(&mut self, src: ObjId) {
+        while !self.lppb.villains.is_empty() {
+            let q = self.lppb.villains.remove(0);
+            if !self.players[q].lost {
+                self.ask(
+                    q,
+                    Decision::LpPbAsk {
+                        source: src,
+                        player: q,
+                        why: LpPbWhy::VillainousChoice,
+                    },
+                );
+                return;
+            }
+        }
+    }
+
+    /// Asks the next player of the number round, or finishes it.
+    fn lppb_number_next(&mut self) {
+        let Some(r) = self.lppb.numbers.as_mut() else {
+            return;
+        };
+        if !r.left.is_empty() {
+            let q = r.left.remove(0);
+            let card = r.card;
+            let max = match r.up_to {
+                Some(n) => n,
+                // "a number 0 or greater": any number above every life total acts as that one
+                // (it kills whoever chose it alone, and is still the highest), so up to the
+                // highest life total + 1, at most 255.
+                None => {
+                    let top = self.seats().map(|x| self.players[x].life).max().unwrap_or(0);
+                    (top.max(0) + 1).min(255) as u8
+                }
+            };
+            self.ask(q, Decision::ChooseNumber { card, min: 0, max });
+            return;
+        }
+        let r = self.lppb.numbers.take().expect("numbers");
+        match r.up_to {
+            Some(_) => {
+                for (q, n) in r.chosen {
+                    for _ in 0..n {
+                        self.draw(q);
+                    }
+                }
+            }
+            None => {
+                let hi = r.chosen.iter().map(|e| e.1).max().unwrap_or(0);
+                let lo = r.chosen.iter().map(|e| e.1).min().unwrap_or(0);
+                if hi > 0 {
+                    for &(q, n) in &r.chosen {
+                        if n == hi {
+                            self.deal_damage(r.card, Target::Player(q), hi as i32);
+                        }
+                    }
+                }
+                let wheel: Vec<PlayerId> = r.chosen.iter().filter(|e| e.1 != lo).map(|e| e.0).collect();
+                for &q in &wheel {
+                    for c in self.players[q].hand.clone() {
+                        self.move_to(c, Zone::Graveyard);
+                    }
+                }
+                for &q in &wheel {
+                    for _ in 0..7 {
+                        self.draw(q);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `Decision::ChooseNumber` answered: part of a lane-PB round (then true), else false.
+    pub(super) fn lppb_number_answered(&mut self, card: ObjId, p: PlayerId, n: u8) -> bool {
+        if let Some((caster, spell)) = self.lppb.assist_pending {
+            if spell == card {
+                // Assist: the helper pays first (CR 702.132a), then the caster casts it.
+                self.lppb.assist_pending = None;
+                if n > 0 {
+                    let cost = ManaCost {
+                        generic: n,
+                        ..ManaCost::default()
+                    };
+                    self.pay_mana(p, &cost, None);
+                }
+                self.lppb.assist_credit.retain(|e| e.0 != card);
+                self.lppb.assist_credit.push((card, n));
+                self.cast(caster, card, CastMode::default());
+                return true;
+            }
+        }
+        match self.lppb.numbers.as_mut() {
+            Some(r) if r.card == card => {
+                r.chosen.push((p, n));
+                self.lppb_number_next();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Sets the O(1) gates for lane PB's per-event scans when a card with them joins the game.
+    #[inline]
+    pub(super) fn lppb_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let x = &d.lp_pb;
+        let flags = (
+            x.at_most_two_attack_you,
+            x.doubles_noncombat_damage_to_opponents,
+            x.players_cant_gain_life,
+            x.players_no_max_hand_size,
+            x.gates_enter_untapped,
+            x.warrior_hits_destroy_trigger.is_some(),
+        );
+        let ojer = x.noncombat_damage_at_least_power;
+        let cast_mv = d
+            .triggers
+            .iter()
+            .any(|t| matches!(t.when, When::LpPbYouCastMvAtLeast(_)));
+        let st = &mut self.lppb;
+        st.crawl_seen |= flags.0;
+        st.doubling_seen |= flags.1;
+        st.no_gain_seen |= flags.2;
+        st.no_max_hand_seen |= flags.3;
+        st.gond_seen |= flags.4;
+        st.warrior_hits_seen |= flags.5;
+        st.cast_mv_seen |= cast_mv;
+        st.ojer_seen |= ojer;
+        if d.triggers.iter().any(|t| {
+            matches!(
+                t.when,
+                When::LpPbFirstDrawRevealedLand | When::LpPbFirstDrawRevealedNonland
+            )
+        }) {
+            self.lppb.reveal_seen = true;
+        }
+    }
+
+    /// The most generic mana `q` could pay now, up to `cap`.
+    fn lppb_payable_generic(&self, q: PlayerId, cap: u8) -> u8 {
+        let mut k = 0;
+        while k < cap {
+            let cost = ManaCost {
+                generic: k + 1,
+                ..ManaCost::default()
+            };
+            if !self.can_pay_for(q, &cost, None, PayFor::Other) {
+                break;
+            }
+            k += 1;
+        }
+        k
+    }
+
+    /// Assist: of `generic` mana, the most another player could pay for `c` (0 without assist).
+    #[inline]
+    pub(super) fn lppb_assist_available(&self, p: PlayerId, c: ObjId, generic: u8) -> u8 {
+        if !self.def_of(c).lp_pb.assist || generic == 0 || self.lppb_assist_credit(c) > 0 {
+            return 0;
+        }
+        self.opponents(p)
+            .map(|q| self.lppb_payable_generic(q, generic))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// What another player already paid for `c` (assist).
+    pub(super) fn lppb_assist_credit(&self, c: ObjId) -> u8 {
+        self.lppb
+            .assist_credit
+            .iter()
+            .find(|e| e.0 == c)
+            .map_or(0, |e| e.1)
+    }
+
+    /// Assist: (the spell's generic mana, the least of it a helper must pay so `p` can pay the
+    /// rest).
+    fn lppb_assist_need(&self, p: PlayerId, c: ObjId) -> (u8, u8) {
+        let cost = self.spell_cost(p, c, CastMode::default(), &[]);
+        let generic = cost.generic;
+        let spell = pay_for_spell(c, None);
+        let need = (0..=generic)
+            .find(|&k| {
+                let mut rest = cost;
+                rest.generic -= k;
+                self.can_pay_for(p, &rest, None, spell)
+            })
+            .unwrap_or(generic);
+        (generic, need)
+    }
+
+    /// Assist: cast `c` the plain way, unless another player could help pay (CR 702.132a).
+    pub(super) fn lppb_asks_assist(&self, p: PlayerId, c: ObjId) -> bool {
+        if !self.def_of(c).lp_pb.assist || self.lppb_assist_credit(c) > 0 {
+            return false;
+        }
+        let generic = self.spell_cost(p, c, CastMode::default(), &[]).generic;
+        generic > 0 && self.opponents(p).any(|q| self.lppb_payable_generic(q, 1) > 0)
+    }
+
+    /// Assist: the caster chose a helper (`ChoosePlayer`), or no one (`No`).
+    pub(super) fn lppb_assist_chosen(&mut self, p: PlayerId, c: ObjId, a: Action) {
+        let Action::ChoosePlayer(q) = a else {
+            return self.cast(p, c, CastMode::default());
+        };
+        let (generic, need) = self.lppb_assist_need(p, c);
+        let max = self.lppb_payable_generic(q, generic);
+        self.lppb.assist_pending = Some((p, c));
+        self.ask(
+            q,
+            Decision::ChooseNumber {
+                card: c,
+                min: need,
+                max,
+            },
+        );
+    }
+    /// Ojer Axonil: `amount` of damage `source` would deal to `target`, raised to the greatest power
+    /// among the Ojer Axonils its controller controls if `source` is red, the damage is noncombat
+    /// and `target` is an opponent.
+    ///
+    /// CR 616.1: with other replacements (Solphim, Torbran, Gisela, the doublers) the affected
+    /// player orders them. Each of the others only raises the amount, so "Ojer last" always gives
+    /// that player the least damage (max(g(a), P) <= g(max(a, P))); like the counter replacements
+    /// (game/lp_hs.rs), the engine takes that order without asking. Alone, there's nothing to order.
+    #[inline]
+    pub(super) fn lppb_at_least_power(&self, source: ObjId, target: Target, amount: i32) -> i32 {
+        if !self.lppb.ojer_seen || self.in_combat_damage || amount <= 0 {
+            return amount;
+        }
+        self.lppb_at_least_power_scan(source, target, amount)
+    }
+
+    fn lppb_at_least_power_scan(&self, source: ObjId, target: Target, amount: i32) -> i32 {
+        let c = self.obj(source).controller;
+        let Target::Player(q) = target else {
+            return amount;
+        };
+        if q == c || !self.colors_of(source)[3] {
+            return amount;
+        }
+        self.permanents(c)
+            .filter(|&x| self.def_of(x).lp_pb.noncombat_damage_at_least_power && !self.lost_abilities(x))
+            .map(|x| self.power(x))
+            .fold(amount, i32::max)
+    }
+
+    /// Temple of Power's count: `source` dealt `amount` damage (after every replacement).
+    #[inline]
+    pub(super) fn lppb_note_damage(&mut self, source: ObjId, amount: i32) {
+        if self.lppb.ojer_seen && amount > 0 && !self.in_combat_damage && self.colors_of(source)[3] {
+            let (c, turn) = (self.obj(source).controller, self.turn);
+            let v = &mut self.lppb.red_noncombat;
+            v.retain(|e| e.1 == turn);
+            match v.iter_mut().find(|e| e.0 == c) {
+                Some(e) => e.2 += amount,
+                None => v.push((c, turn, amount)),
+            }
+        }
+    }
+
+    /// Noncombat damage `p`'s red sources dealt this turn (Temple of Power).
+    pub(super) fn lppb_red_noncombat_this_turn(&self, p: PlayerId) -> i32 {
+        let turn = self.turn;
+        self.lppb
+            .red_noncombat
+            .iter()
+            .find(|e| e.0 == p && e.1 == turn)
+            .map_or(0, |e| e.2)
+    }
+
+    /// Cipher (CR 702.99a): each creature with a card encoded on it that dealt combat damage to a
+    /// player triggers that card's granted ability, controlled by the creature's controller. The
+    /// link ends once the creature or the card leaves (CR 702.99c: zcc checked lazily here).
+    #[inline]
+    pub(super) fn lppb_cipher_hits(&mut self, hit_player: &[(ObjId, i32)]) {
+        if !self.lppb.ciphers.is_empty() {
+            self.lppb_cipher_hits_scan(hit_player);
+        }
+    }
+
+    fn lppb_cipher_hits_scan(&mut self, hit_player: &[(ObjId, i32)]) {
+        let live = |g: &Game, e: &(ObjId, u32, ObjId, u32)| {
+            g.obj(e.0).zone == Zone::Battlefield
+                && g.obj(e.0).zcc == e.1
+                && g.obj(e.2).zone == Zone::Exile
+                && g.obj(e.2).zcc == e.3
+        };
+        let links = std::mem::take(&mut self.lppb.ciphers);
+        let links: Vec<_> = links.into_iter().filter(|e| live(self, e)).collect();
+        for &(creature, _, card, _) in &links {
+            if !hit_player.iter().any(|h| h.0 == creature && h.1 > 0) {
+                continue;
+            }
+            let Some(n) = self
+                .def_of(card)
+                .triggers
+                .iter()
+                .position(|t| t.when == When::LpPbEncodedCreatureHit)
+            else {
+                continue;
+            };
+            let controller = self.obj(creature).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(card, controller)
+            });
+        }
+        self.lppb.ciphers = links;
     }
 }
