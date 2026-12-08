@@ -9657,7 +9657,10 @@ impl Game {
                             | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
                     )
                 );
-                if c.cast && reduces && c.item.targets.is_empty() {
+                // Charix, Jubilant Skybonder: "cost {2} more" per target (CR 601.2f): only targets
+                // that leave the spell affordable, with the targets chosen so far.
+                let taxed = c.cast && self.targeted_tax_possible(c.item.controller);
+                if c.cast && ((reduces && c.item.targets.is_empty()) || taxed) {
                     let it = &c.item;
                     let mode = CastMode {
                         x: it.x,
@@ -9672,9 +9675,11 @@ impl Game {
                             Target::Player(q) => Chosen::Player(q),
                             Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                         };
+                        let mut so_far = it.targets.clone();
+                        so_far.push(chosen);
                         self.can_pay_for(
                             it.controller,
-                            &self.spell_cost(it.controller, it.source, mode, &[chosen]),
+                            &self.spell_cost(it.controller, it.source, mode, &so_far),
                             self.harmonize_creature(it.source, mode),
                             pay_for_spell(it.source, mode.mode),
                         )
@@ -12194,6 +12199,34 @@ impl Game {
     }
 
     /// Whether some legal choice of targets makes the spell affordable in `mode`.
+    /// Whether a spell `p` casts could cost more for its targets: an opponent controls Charix's
+    /// `targeted_tax` or Jubilant Skybonder's flier tax (game/lp_p.rs, game/lp_d.rs).
+    fn targeted_tax_possible(&self, p: PlayerId) -> bool {
+        self.battlefield.iter().any(|&x| {
+            let o = self.obj(x);
+            o.controller != p && {
+                let d = self.def_of(x);
+                d.lp_p.targeted_tax > 0 || d.mana_ext.your_fliers_targeted_tax > 0
+            }
+        })
+    }
+
+    /// The ability a spell is cast with in `mode`: the chosen mode's, the kicked one, or its spell.
+    fn spell_ability_for(&self, c: ObjId, mode: CastMode) -> Option<&Ability> {
+        let def = self.def_of(c);
+        if let Some(m) = mode.mode {
+            if let Some(a) = def.modes.get(m as usize) {
+                return Some(a);
+            }
+        }
+        if mode.kicked {
+            if let Some(a) = def.kicked_spell.as_ref() {
+                return Some(a);
+            }
+        }
+        def.spell.as_ref()
+    }
+
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
@@ -12291,8 +12324,38 @@ impl Game {
             self.def_of(c).reduction,
             Some(Reduction::MoreIfTargetsSubtype(..))
         );
-        if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced {
+        let taxed = self.targeted_tax_possible(p);
+        if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced && !taxed {
             return true;
+        }
+        if taxed && !target_priced {
+            // Charix, Jubilant Skybonder: each required target needs a candidate whose tax still
+            // leaves the spell affordable (CR 601.2f; the tax is per target, so each slot alone).
+            if !self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) {
+                return false;
+            }
+            let Some(ability) = self.spell_ability_for(c, mode) else {
+                return true;
+            };
+            let casting = Game::casting(c, p);
+            let required = ability.min_targets.unwrap_or(ability.targets.len()).min(ability.targets.len());
+            return ability.targets[..required].iter().all(|f| {
+                self.candidates(f, p)
+                    .into_iter()
+                    .filter(|&t| self.slot_ok(&casting, f, t))
+                    .any(|t| {
+                        let chosen = match t {
+                            Target::Player(q) => Chosen::Player(q),
+                            Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+                        };
+                        let mut priced = self.spell_cost(p, c, mode, &[chosen]);
+                        priced.generic = priced.generic.saturating_sub(self.delve_available(p, c));
+                        priced.generic = priced
+                            .generic
+                            .saturating_sub(self.lpc_blue_discount_available(p, c));
+                        self.can_pay_for(p, &priced, exclude, pay_for_spell(c, mode.mode))
+                    })
+            });
         }
         if let Some(
             Reduction::IfTargetsTapped(_)

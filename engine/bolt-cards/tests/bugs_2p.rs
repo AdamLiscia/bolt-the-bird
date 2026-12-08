@@ -140,3 +140,49 @@ fn item3_a_phased_out_anthem_stops_applying() {
     assert_eq!(g.power(bears), 3);
     g.check_invariants().unwrap();
 }
+
+/// Taps every land `p` controls except the first `keep` of each named basic.
+fn leave_untapped(g: &mut Game, p: usize, keep: &[(&str, usize)]) {
+    let mut left: Vec<(String, usize)> = keep.iter().map(|&(n, k)| (n.to_string(), k)).collect();
+    for c in g.battlefield.clone() {
+        if g.obj(c).controller != p || !g.types_of(c).land {
+            continue;
+        }
+        let name = g.def_of(c).name.clone();
+        let tap = match left.iter_mut().find(|e| e.0 == name && e.1 > 0) {
+            Some(e) => {
+                e.1 -= 1;
+                false
+            }
+            None => true,
+        };
+        g.objects[c.0 as usize].tapped = tap;
+    }
+}
+
+// ---- 4. A target-dependent cost increase is in the pre-target affordability (CR 601.2f) ----
+
+#[test]
+fn item4_charix_tax_is_priced_before_targets() {
+    // Exactly {3}{B}: Deadly Rollick can't pay Charix's {2} more, and Charix is the only creature.
+    let mut g = table();
+    leave_untapped(&mut g, 0, &[("Swamp", 1), ("Plains", 3)]);
+    let charix = put(&mut g, 1, "Charix, the Raging Isle");
+    let c = hand(&mut g, 0, "Deadly Rollick");
+    assert!(!g.legal_actions().contains(&Action::Cast(c)), "no affordable target");
+    all_legal_apply(&g);
+    // With another creature: castable, and Charix isn't offered as its target.
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    assert!(g.legal_actions().contains(&Action::Cast(c)));
+    act(&mut g, Action::Cast(c));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(Target::Object(bears))));
+    assert!(!legal.contains(&Action::Target(Target::Object(charix))));
+    // With {2} more it can target Charix.
+    let mut g = table();
+    leave_untapped(&mut g, 0, &[("Swamp", 1), ("Plains", 5)]);
+    let charix = put(&mut g, 1, "Charix, the Raging Isle");
+    let c = hand(&mut g, 0, "Deadly Rollick");
+    act(&mut g, Action::Cast(c));
+    assert!(g.legal_actions().contains(&Action::Target(Target::Object(charix))));
+}
