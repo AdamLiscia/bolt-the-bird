@@ -3988,6 +3988,15 @@ pub enum LpPaEffect {
     /// Yedora: you may return the card in `slot` (a creature card that died) to the battlefield
     /// face down under its owner's control; it's a Forest land with no other types or abilities.
     ReturnSlotFaceDownForest(u8),
+    /// Spell mastery: if there are two or more instant and/or sorcery cards in your graveyard, add
+    /// `n` mana of `color` (Dark Petition).
+    AddManaIfSpellMastery(crate::Color, u8),
+    /// Increasing Ambition: search for a card to your hand, or two if this spell was cast from a
+    /// graveyard (flashback).
+    SearchAnyToHandTwoIfFlashback,
+    /// Dina's Guidance: the card `SearchTo::LpPaHold` found goes into your hand or graveyard, as
+    /// you choose (`Decision::May`: `Yes` the graveyard, `No` the hand).
+    FoundToHandOrGraveyard,
 }
 
 /// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With
@@ -4124,6 +4133,18 @@ pub enum SearchFor {
     LpASnowLegendaryOrSaga,
     /// Lane GU: a noncreature artifact card (Arcum Dagsson).
     LpGuNoncreatureArtifact,
+    /// Lane PA (Personal Tutor): a sorcery card.
+    LpPaSorcery,
+    /// Lane PA (Firemind's Foresight): an instant card with this mana value.
+    LpPaInstantMv(u32),
+    /// Lane PA (Whir of Invention): an artifact card with mana value X or less; resolved
+    /// to `LpPaArtifactMvAtMost` as the search starts.
+    LpPaArtifactMvAtMostX,
+    LpPaArtifactMvAtMost(u32),
+    /// Lane PA (Ringsight): a card that shares a color with a legendary creature you control;
+    /// resolved to `LpPaColors` (those creatures' colors) as the search starts.
+    LpPaSharesColorWithYourLegendaryCreature,
+    LpPaColors([bool; 5]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4159,6 +4180,11 @@ pub enum SearchTo {
     /// Exiled face down; the searcher may play it for as long as it remains exiled (Hoarding
     /// Broodlord).
     ExileFaceDownPlayable,
+    /// Lane PA (Long-Term Plans): shuffle, then put the card third from the top.
+    LpPaThirdFromTop,
+    /// Lane PA (Dina's Guidance): reveal it and leave it in the library until the next effect
+    /// puts it where its controller chooses (`LpPaEffect::FoundToHandOrGraveyard`).
+    LpPaHold,
 }
 
 /// What a static ability affects.

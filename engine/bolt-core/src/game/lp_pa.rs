@@ -50,6 +50,10 @@ pub struct LpPaState {
     pub impending: Vec<(ObjId, u32)>,
     /// Face-down Forest lands (Yedora), while they're on the battlefield.
     pub forests: Vec<ObjId>,
+    /// Dina's Guidance: the card its search found (`SearchTo::LpPaHold`), still in the library.
+    pub found: Option<ObjId>,
+    /// Dina's Guidance: the card whose destination `Decision::May` is asking about.
+    pub choosing: Option<ObjId>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -333,6 +337,35 @@ impl Game {
                     self.lppa.forests.retain(|&x| x != c);
                 }
             }
+            LpPaEffect::AddManaIfSpellMastery(color, n) => {
+                let spells = self.players[p]
+                    .graveyard
+                    .iter()
+                    .filter(|&&c| self.def_of(c).types.instant || self.def_of(c).types.sorcery)
+                    .count();
+                if spells >= 2 {
+                    self.run_effect(item, legal, Effect::AddMana { color, n });
+                }
+            }
+            LpPaEffect::SearchAnyToHandTwoIfFlashback => {
+                let n = if item.flashback { 2 } else { 1 };
+                let search = Effect::Search {
+                    what: SearchFor::Any,
+                    to: SearchTo::Hand,
+                    n,
+                    kicked_n: None,
+                };
+                self.run_effect(item, legal, search);
+            }
+            LpPaEffect::FoundToHandOrGraveyard => {
+                let Some(c) = self.lppa.found.take() else {
+                    return;
+                };
+                if self.obj(c).zone == Zone::Library {
+                    self.lppa.choosing = Some(c);
+                    self.ask(p, Decision::May);
+                }
+            }
             LpPaEffect::MayExileElfCardFromYourGraveyard => {
                 if self.lppa_elf_card_in_graveyard(p) {
                     self.ask(
@@ -573,6 +606,19 @@ impl Game {
     pub(super) fn lppa_impending_now(&self, id: ObjId) -> bool {
         let o = self.obj(id);
         o.zone == Zone::Battlefield && o.time_counters > 0 && self.lppa.impending.contains(&(id, o.zcc))
+    }
+
+    /// Ringsight: the colors of the legendary creatures `p` controls.
+    pub(super) fn lppa_legendary_colors(&self, p: PlayerId) -> SearchFor {
+        let mut cs = [false; 5];
+        for x in self.creatures(p) {
+            if self.types_of(x).legendary {
+                for (c, has) in cs.iter_mut().zip(self.colors_of(x)) {
+                    *c |= has;
+                }
+            }
+        }
+        SearchFor::LpPaColors(cs)
     }
 
     /// Eclipsed Realms: "Spend this mana only to cast a spell of the chosen type or activate an

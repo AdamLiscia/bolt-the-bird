@@ -20014,6 +20014,15 @@ impl Game {
                     }
                     // Arcum Dagsson (lane GU)
                     SearchFor::LpGuNoncreatureArtifact => d.types.artifact && !d.types.creature,
+                    // Lane PA (game/lp_pa.rs)
+                    SearchFor::LpPaSorcery => d.types.sorcery,
+                    SearchFor::LpPaInstantMv(mv) => d.types.instant && d.cost.mana_value() == mv,
+                    SearchFor::LpPaArtifactMvAtMost(mv) => d.types.artifact && d.cost.mana_value() <= mv,
+                    SearchFor::LpPaColors(cs) => (0..5).any(|i| cs[i] && d.colors[i]),
+                    SearchFor::LpPaArtifactMvAtMostX
+                    | SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
+                        false // resolved first
+                    }
                 }
             })
             .collect()
@@ -22110,6 +22119,22 @@ impl Game {
             self.give_priority(then);
             return;
         }
+        if let (Decision::May, Some(c)) = (&d, self.lppa.choosing) {
+            self.lppa.choosing = None;
+            // Dina's Guidance: Yes the graveyard, No the hand (game/lp_pa.rs).
+            self.move_to(
+                c,
+                if a == Action::Yes {
+                    Zone::Graveyard
+                } else {
+                    Zone::Hand
+                },
+            );
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
         if let (Decision::ChooseCreatureType { card, options }, Action::Mode(i)) = (&d, a) {
             if self.lppa_crescendo_type_chosen(*card, &options[i as usize]) {
                 // Harmonized Crescendo, chosen as it resolves (game/lp_pa.rs).
@@ -23051,6 +23076,8 @@ impl Game {
                         o.cast_free = true;
                     }
                     SearchTo::ExileFaceDownPlayable => self.exile_face_down_playable(p, c),
+                    SearchTo::LpPaThirdFromTop => {} // placed after the shuffle
+                    SearchTo::LpPaHold => self.lppa.found = Some(c), // Dina's Guidance (game/lp_pa.rs)
                 }
                 // Myriad Landscape: the rest share a basic land type with the first found.
                 let what = if what == SearchFor::BasicLandSharingType {
@@ -24529,6 +24556,15 @@ impl Game {
             let card = lib.remove(pos);
             lib.push(card);
         }
+        if let (SearchTo::LpPaThirdFromTop, Some(c)) = (to, found) {
+            // Long-Term Plans: the top is the end; third from the top has two above it.
+            let lib = &mut self.players[p].library;
+            if let Some(pos) = lib.iter().position(|&x| x == c) {
+                let card = lib.remove(pos);
+                let at = lib.len().saturating_sub(2);
+                lib.insert(at, card);
+            }
+        }
     }
 
     /// The types of mana the lands `p` controls (all but `except`) could produce (CR 106.7): every
@@ -25869,6 +25905,10 @@ impl Game {
                         )
                     }
                     SearchFor::PermanentMvAtMostX => SearchFor::PermanentMvAtMost(item.x as u32),
+                    SearchFor::LpPaArtifactMvAtMostX => SearchFor::LpPaArtifactMvAtMost(item.x as u32),
+                    SearchFor::LpPaSharesColorWithYourLegendaryCreature => {
+                        self.lppa_legendary_colors(item.controller)
+                    }
                     w => w,
                 };
                 let to = match to {

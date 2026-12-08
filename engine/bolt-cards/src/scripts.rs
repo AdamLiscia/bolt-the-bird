@@ -2024,6 +2024,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_hz::script(name))
         .or_else(|| pg_lp_gu::script(name))
         .or_else(|| pg_lp_pa::script(name))
+        .or_else(|| pg_p3_search::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2159,6 +2160,8 @@ pub use pg_lp_gu::PG_LP_GU_SCRIPTED;
 // Lane PA (Mac): Grande's Maralen (NL 553) and DonSpider's Lasagna Fritters (NL 343).
 mod pg_lp_pa;
 pub use pg_lp_pa::PG_LP_PA_SCRIPTED;
+mod pg_p3_search;
+pub use pg_p3_search::PG_P3_SEARCH_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5888,6 +5891,7 @@ mod one_script_per_card {
             ("pg_lp_hz", PG_LP_HZ_SCRIPTED),
             ("pg_lp_gu", PG_LP_GU_SCRIPTED),
             ("pg_lp_pa", PG_LP_PA_SCRIPTED),
+            ("pg_p3_search", PG_P3_SEARCH_SCRIPTED),
         ]
     }
 
