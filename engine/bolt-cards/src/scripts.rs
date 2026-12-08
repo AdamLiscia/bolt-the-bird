@@ -1723,6 +1723,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "minion_1_1_black",
     "pest_bg_attack_life",
     "fungus_dinosaur_x",
+    // Round 8 (lane PD): Vivien on the Hunt.
+    "rhino_warrior_4_4_green",
     // Round 9 (lane PB): Vraska, Soul of Stone.
     "sculpture_treasure_1_1",
     // Round 10 (lane PA): Ral, Crackling Wit; Sokka, Tenacious Tactician; Shark Typhoon.
@@ -1897,6 +1899,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             "Fungus Dinosaur",
             0,
             0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Vivien on the Hunt's 4/4 green Rhino Warrior.
+        "rhino_warrior_4_4_green" => Some(token(
+            "Rhino Warrior",
+            "Rhino Warrior",
+            4,
+            4,
             Keywords::NONE,
             [false, false, false, false, true],
         )),
@@ -2426,6 +2437,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_grow_r10_pa::script(name))
         .or_else(|| pg_grow_r6_pc::script(name))
         .or_else(|| pg_grow_r7_pc::script(name))
+        .or_else(|| pg_grow_r8_pd::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2648,6 +2660,8 @@ mod pg_grow_r6_pc;
 pub use pg_grow_r6_pc::PG_GROW_R6_PC_SCRIPTED;
 mod pg_grow_r7_pc;
 pub use pg_grow_r7_pc::PG_GROW_R7_PC_SCRIPTED;
+mod pg_grow_r8_pd;
+pub use pg_grow_r8_pd::PG_GROW_R8_PD_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6415,6 +6429,7 @@ mod one_script_per_card {
             ("pg_grow_r9_pb", PG_GROW_R9_PB_SCRIPTED),
             ("pg_grow_r6_pc", PG_GROW_R6_PC_SCRIPTED),
             ("pg_grow_r7_pc", PG_GROW_R7_PC_SCRIPTED),
+            ("pg_grow_r8_pd", PG_GROW_R8_PD_SCRIPTED),
         ]
     }
 

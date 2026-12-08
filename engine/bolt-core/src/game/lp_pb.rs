@@ -1084,7 +1084,13 @@ impl Game {
                 | LpPbWhy::GrPdElspethPick
                 | LpPbWhy::GrPdTransmuteSacrifice
                 | LpPbWhy::GrPdTransmuteSearch
-                | LpPbWhy::GrPdTransmutePay => {} // answered above
+                | LpPbWhy::GrPdTransmutePay
+                | LpPbWhy::GrPdAttachAura
+                | LpPbWhy::GrPdDuneblastKeep
+                | LpPbWhy::GrPdKarnExiled
+                | LpPbWhy::GrPdVivienSacrifice
+                | LpPbWhy::GrPdVivienMilled
+                | LpPbWhy::GrPdEachSacrifice => {} // answered above
                 LpPbWhy::FriendOrFoe => {
                     if a == Action::No {
                         if let Some((_, foes)) = self.lppb.fury.as_mut() {
@@ -1305,7 +1311,13 @@ impl Game {
                 | LpPbWhy::GrPdElspethPick
                 | LpPbWhy::GrPdTransmuteSacrifice
                 | LpPbWhy::GrPdTransmuteSearch
-                | LpPbWhy::GrPdTransmutePay => Vec::new(), // above
+                | LpPbWhy::GrPdTransmutePay
+                | LpPbWhy::GrPdAttachAura
+                | LpPbWhy::GrPdDuneblastKeep
+                | LpPbWhy::GrPdKarnExiled
+                | LpPbWhy::GrPdVivienSacrifice
+                | LpPbWhy::GrPdVivienMilled
+                | LpPbWhy::GrPdEachSacrifice => Vec::new(), // above
                 LpPbWhy::SacrificeOrDamage => self
                     .creatures(*player)
                     .map(Action::Pick)

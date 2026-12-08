@@ -229,6 +229,12 @@ pub struct Filter {
     /// than the object in the first target slot, if one is chosen ("up to one target instant card
     /// and/or up to one target sorcery card").
     pub grpc_other_spell_type: bool,
+    /// Pool-grow round 8 (lane PD): a historic card (artifact, legendary or Saga; CR 700.6)
+    /// (Samwise Gamgee).
+    pub grpd_historic_cards: bool,
+    /// Pool-grow round 8 (lane PD): a permanent that doesn't have the same name as another
+    /// permanent its controller controls (Yenna, Redtooth Regent).
+    pub grpd_unique_name: bool,
     /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
     pub lppb_enchantment_cards: bool,
     /// Lane PB: with `graveyard`, artifact and/or non-Aura enchantment cards only (Dance of the
@@ -438,6 +444,8 @@ impl Filter {
         grpd_with_toxic: false,
         grpc_creature_or_vehicle: false,
         grpc_other_spell_type: false,
+        grpd_historic_cards: false,
+        grpd_unique_name: false,
         lppb_enchantment_cards: false,
         lppb_artifact_or_nonaura_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
@@ -4689,6 +4697,12 @@ pub enum SearchFor {
     /// Pool-grow round 7 (Dragon's Approach): a creature card with this subtype ("a Dragon
     /// creature card").
     GrPcCreatureSubtype(&'static str),
+    /// Pool-grow round 8 (lane PD): a basic Plains card or a creature card with mana value 1 or
+    /// less (Starfield Shepherd).
+    GrPdBasicPlainsOrCreatureMvAtMostOne,
+    /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
+    /// Fiddlebender).
+    GrPdArtifactMvExactly(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4913,6 +4927,9 @@ pub enum Scale {
     /// Lane PB: opponents whose life total is less than half their starting life total (Anya,
     /// Merciless Angel), `Game::mppb_scale`.
     MpPbOpponentsBelowHalfStartingLife,
+    /// Pool-grow round 8 (lane PD): creatures and/or enchantments you control, each counted once
+    /// (Strength of the Harvest).
+    GrPdCreatureOrEnchantmentYouControl,
     /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
     LpPaInstantSorceryInYourGraveyard,
 }
@@ -8028,6 +8045,67 @@ pub enum GrowPdEffect {
     /// the battlefield if its mana value is at most the sacrificed one's, else you may pay {X} (the
     /// difference) to put it there, or it goes to the graveyard; then shuffle.
     TransmuteArtifact,
+    // ---- pool-grow round 8 (lane PD) ----
+    /// Ajani's Chosen: "If that enchantment is an Aura, you may attach it to the token." (the
+    /// entering enchantment is the trigger's `extra`; the token the last created).
+    MayAttachEnteredAuraToCreated,
+    /// "Prevent the next `n` damage that would be dealt to any target this turn." (Barrenton Medic)
+    PreventNextToAnyTarget { slot: u8, n: i32 },
+    /// "This gets +X/+0 until end of turn, where X is the sacrificed creature's power." (Dina)
+    PumpSelfBySacrificedPower,
+    /// "Creatures your opponents control get +P/+T until end of turn." (Doomwake Giant: −1/−1)
+    OpponentsCreaturesGet(i32, i32),
+    /// "Choose up to one creature. Destroy the rest." (Duneblast)
+    KeepOneDestroyRest,
+    /// Gerrard's Hourglass Pendant: the artifact, creature, enchantment and land cards in your
+    /// graveyard put there from the battlefield this turn return tapped.
+    ReturnPermanentsDiedThisTurnTapped,
+    /// The source deals the trigger's `amount` to the target in `slot` (The Sensational She-Hulk).
+    DamageAmountToTarget(u8),
+    /// Karn, the Great Creator's +1: until your next turn, the noncreature artifact in `slot` is an
+    /// artifact creature with power and toughness each equal to its mana value.
+    ArtifactBecomesCreatureMv(u8),
+    /// Karn's −2: a face-up artifact card you own in exile to your hand (no sideboard: the
+    /// "outside the game" half finds nothing).
+    ExiledArtifactToHand,
+    /// Death: return the creature card in `slot` to the battlefield; you lose life equal to its
+    /// mana value.
+    ReanimateLoseManaValue(u8),
+    /// "You get an experience counter." (Meren of Clan Nel Toth; CR 122.1)
+    ExperienceCounter,
+    /// Meren: the creature card in `slot` returns to the battlefield if its mana value is at most
+    /// your experience counters, else to your hand.
+    ReanimateIfExperienceElseHand(u8),
+    /// "Target player draws X cards and loses X life, where X is the number of artifacts you
+    /// control." (Monumental Corruption)
+    DrawLosePerYourArtifact(u8),
+    /// Oswald Fiddlebender: search for an artifact card with mana value 1 plus the sacrificed
+    /// artifact's (the `extra`), onto the battlefield.
+    SearchArtifactOneMoreThanSacrificed,
+    /// Seedtime: an extra turn if an opponent cast a blue spell this turn.
+    ExtraTurnIfOpponentCastBlue,
+    /// The Tomb of Aclazotz: you may cast a creature spell from your graveyard this turn; it enters
+    /// with a finality counter.
+    TombCreatureFromGraveyardThisTurn,
+    /// Tezzeret, Cruel Captain's 0: untap the permanent in `slot`; a +1/+1 counter if it's an
+    /// artifact creature.
+    UntapCounterIfArtifactCreature(u8),
+    /// Tezzeret's emblem: three +1/+1 counters on the artifact in `slot`; if it's not a creature,
+    /// it becomes a 0/0 Robot artifact creature.
+    ThreeCountersRobot(u8),
+    /// Tragic Slip: −1/−1, or −13/−13 if a creature died this turn (morbid).
+    TragicSlip(u8),
+    /// Vivien on the Hunt's +2: you may sacrifice a creature; if you do, search for a creature card
+    /// with mana value 1 plus the sacrificed one's, onto the battlefield.
+    MaySacrificeCreatureSearchOneMore,
+    /// Vivien's +1: mill five, then the creature cards milled this way into your hand.
+    MillFiveCreaturesToHand,
+    /// Yenna: a nonlegendary token copy of the enchantment in `slot`; if it's an Aura, untap the
+    /// source, then scry 2.
+    YennaCopy(u8),
+    /// Innocent Blood: "Each player sacrifices a creature of their choice." Each player chooses in
+    /// turn order (CR 101.4), then all the chosen creatures are sacrificed together (CR 701.21a).
+    EachPlayerSacrificesCreatureTogether,
 }
 
 /// Pool-grow round 2's effects ([`Effect::GrowPc`], lane PC), resolved in game/gr_pc.rs.

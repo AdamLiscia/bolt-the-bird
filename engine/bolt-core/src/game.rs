@@ -2487,6 +2487,21 @@ pub enum LpPbWhy {
     /// pool-grow round 5 (game/grow5.rs): `Pick` one of the cards on offer (`G5State::pick`), or `No`
     /// to stop, when the effect allows it.
     G5Pick,
+    /// Ajani's Chosen: `Yes` to attach the entering Aura to the Cat token, `No`.
+    GrPdAttachAura,
+    /// Duneblast: `Pick` the creature to keep, or `No` (destroy them all).
+    GrPdDuneblastKeep,
+    /// Karn, the Great Creator's −2: `Pick` a face-up artifact card you own in exile to put into
+    /// your hand, or `No`.
+    GrPdKarnExiled,
+    /// Vivien on the Hunt's +2: `Pick` a creature you control to sacrifice, or `No`.
+    GrPdVivienSacrifice,
+    /// Vivien on the Hunt's +1: `Pick` a creature card milled this way to put into your hand, or
+    /// `No` (done).
+    GrPdVivienMilled,
+    /// Innocent Blood: `Pick` the creature `player` will sacrifice (all are sacrificed together once
+    /// every player has chosen).
+    GrPdEachSacrifice,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3427,6 +3442,9 @@ pub const KESS_CAST: u8 = 9;
 /// `Action::CastFromGraveyardAs`'s second number for a permanent spell with mana value 3 or less
 /// cast from your graveyard with Serra Paragon's once-each-turn permission (game/gr_pd.rs).
 pub const PARAGON_CAST: u8 = 10;
+/// `Action::CastFromGraveyardAs` id: a creature spell cast with The Tomb of Aclazotz's permission
+/// (game/gr_pd.rs; registered in the pool-grow cast id list).
+pub const TOMB_CAST: u8 = 12;
 
 /// `Action::CastFromGraveyardAs`'s second number for a Dragon creature spell cast with Rivaz of
 /// the Claw's once-each-turn permission (pool-grow round 4; game/lp_pa.rs). Claimed in
@@ -4509,7 +4527,7 @@ impl Game {
 
     /// Whether tapping `id` for mana sacrifices it: a Treasure, printed or made one by an effect.
     fn sacs_for_mana(&self, id: ObjId) -> bool {
-        self.def_of(id).sac_for_mana || self.treasure_form(id)
+        self.def_of(id).sac_for_mana || self.treasure_form(id) || (self.grpd.on && self.grpd_food_mana(id))
     }
 
     /// Adds a type change to `id` (dropping the ones that no longer apply).
@@ -5445,6 +5463,15 @@ impl Game {
                             Some(sc @ Scale::MpPbOpponentsBelowHalfStartingLife) => {
                                 Some(self.mppb_scale(sc, src))
                             }
+                            // Strength of the Harvest (pool-grow round 8)
+                            Some(Scale::GrPdCreatureOrEnchantmentYouControl) => Some(
+                                self.permanents(so.controller)
+                                    .filter(|&x| {
+                                        let t = self.types_of(x);
+                                        t.creature || t.enchantment
+                                    })
+                                    .count(),
+                            ),
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -6880,6 +6907,9 @@ impl Game {
         if !self.lppa.revoked.is_empty() && self.lppa_revoked(id) {
             return true; // Phyrexian Revoker (game/lp_pa.rs)
         }
+        if self.grpd.on && self.grpd_artifact_stopped(id) {
+            return true; // Karn, the Great Creator (game/gr_pd.rs)
+        }
         let zcc = self.obj(id).zcc;
         if self.battlefield.iter().any(|&a| {
             self.obj(a).attached_to == Some((id, zcc))
@@ -6957,6 +6987,9 @@ impl Game {
             if std::mem::take(&mut self.lands_milled_pending[p]) {
                 self.fire(p, When::LandCardsMilledToYourGraveyard, None);
             }
+        }
+        if self.grpd.on {
+            self.grpd_vigil_fire(); // Thran Vigil (game/gr_pd.rs)
         }
         for p in self.seats() {
             if !std::mem::take(&mut self.graveyard_leave_pending[p]) {
@@ -8391,6 +8424,9 @@ impl Game {
             self.fire_source(id, When::ThisPutIntoGraveyardFromBattlefield); // the Wicked Role
         }
         if from == Zone::Graveyard && to != Zone::Graveyard && !self.is_token(id) {
+            if self.grpd.on && self.active == owner {
+                self.grpd_left_graveyard(owner, id); // Thran Vigil (game/gr_pd.rs)
+            }
             self.graveyard_left_this_turn[owner] = true;
             self.graveyard_leave_any_pending[owner] = true;
             if self.active == owner {
@@ -8702,6 +8738,9 @@ impl Game {
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
         }
+        if self.grpd.on && (dies || (to == Zone::Battlefield && from != Zone::Battlefield)) {
+            self.grpd_zone_change(id, dies); // Ghoulish Procession, Grinding Station (game/gr_pd.rs)
+        }
         let madness = to == Zone::Exile && self.madness_exiling == Some(id);
         if madness {
             self.madness_exiling = None;
@@ -8829,6 +8868,9 @@ impl Game {
             let before = self.triggered.len();
             // Constellation; "a copy of it" (Ondu Spiritdancer): fill in the entering enchantment.
             self.fire(c, When::EnchantmentYouControlEnters, None);
+            if self.grpd.on {
+                self.grpd_enchantment_entered(id, before); // Ajani's Chosen (game/gr_pd.rs)
+            }
             let zcc = self.obj(id).zcc;
             for i in before..self.triggered.len() {
                 let refers = self
@@ -9339,6 +9381,8 @@ impl Game {
                     && self.types_of(id).land
                     && self.lppb.g5.inquisitor.contains(&id))
             // Lightstall Inquisitor: "each land played this way enters tapped" (CR 614.1c)
+                || (!self.grpd.enter_tapped.is_empty() && self.grpd.enter_tapped.contains(&id))
+            // Gerrard's Hourglass Pendant: "return to the battlefield tapped" (CR 614.1c; game/gr_pd.rs)
             // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;
@@ -10582,6 +10626,10 @@ impl Game {
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
                         && (!f.nonland_cards || !d.types.land)
                         && (!f.lppb_enchantment_cards || d.types.enchantment) // lane PB
+                        && (!f.grpd_historic_cards
+                            || d.types.artifact
+                            || d.types.legendary
+                            || d.subtypes.iter().any(|s| s == "Saga")) // Samwise (CR 700.6)
                         && (!f.lppb_artifact_or_nonaura_enchantment_cards
                             || d.types.artifact
                             || (d.types.enchantment && !d.subtypes.iter().any(|s| s == "Aura")))
@@ -11079,6 +11127,9 @@ impl Game {
         if f.grpd_with_toxic && self.toxic_of(x) <= 0 {
             return false; // Necrogen Rotpriest (game/gr_pd.rs)
         }
+        if f.grpd_unique_name && !self.grpd_unique_name(x) {
+            return false; // Yenna, Redtooth Regent (game/gr_pd.rs)
+        }
         if f.grpc_blocked_by_source && !self.grpc_blocked_by(item.source, x) {
             return false; // Tinder Wall (game/gr_pc.rs)
         }
@@ -11439,6 +11490,9 @@ impl Game {
             if def.cast_only_during_your_end_step && !(p == self.active && self.step == Step::End) {
                 continue; // Necrologia
             }
+            if self.grpd.on && def.gr_pd.cast_only_your_turn && p != self.active {
+                continue; // Seedtime
+            }
             if def.cost.mana_value().is_multiple_of(2) && self.even_locked(p) {
                 continue; // Void Winnower: the printed mana value (an X spell's X isn't counted yet)
             }
@@ -11662,6 +11716,8 @@ impl Game {
         }
         if self.grpd.on {
             self.grpd_paragon_actions(p, &mut v); // Serra Paragon (game/gr_pd.rs)
+            self.grpd_tomb_actions(p, &mut v); // The Tomb of Aclazotz (game/gr_pd.rs)
+            self.grpd_pit_actions(p, &mut v); // Into the Pit (game/gr_pd.rs)
         }
         // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
@@ -12166,11 +12222,14 @@ impl Game {
                 }
                 v
             }
-            Some(ExtraCost::SacrificeArtifactOrDiscard) => {
-                // Demand Answers: an artifact to sacrifice or a card to discard, named.
-                let artifacts = self
-                    .permanents(p)
-                    .filter(|&x| self.types_of(x).artifact && !self.cant_be_sacrificed(x));
+            Some(ExtraCost::SacrificeArtifactOrDiscard) | Some(ExtraCost::GrPdSacrificeCreatureOrDiscard) => {
+                // Demand Answers: an artifact to sacrifice or a card to discard, named. Bone Shards
+                // (pool-grow round 8): a creature instead of an artifact.
+                let creature = matches!(def.extra_cost, Some(ExtraCost::GrPdSacrificeCreatureOrDiscard));
+                let artifacts = self.permanents(p).filter(|&x| {
+                    let t = self.types_of(x);
+                    (if creature { t.creature } else { t.artifact }) && !self.cant_be_sacrificed(x)
+                });
                 let cards = self.players[p].hand.iter().copied().filter(|&x| x != c);
                 artifacts
                     .chain(cards)
@@ -16164,6 +16223,9 @@ impl Game {
                 if self.grpd.on && self.grpd_land_any_color(id) {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Urban Utopia (game/gr_pd.rs)
                 }
+                if self.grpd.on && self.grpd_food_mana(id) {
+                    return Some((id, ManaSource::of(&crate::Color::ALL))); // Ninja Pizza (game/gr_pd.rs)
+                }
                 if self.lost_abilities(id) {
                     // Imprisoned in the Moon grants "{T}: Add {C}"; other ability loss leaves none.
                     let land = self.attached_static(id).filter(|s| s.becomes_land);
@@ -17650,6 +17712,13 @@ impl Game {
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISTURB_CAST)) => {
                 self.lpdk_cast_disturbed(p, c); // disturb (CR 702.146a; game/lp_dk.rs)
             }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, TOMB_CAST)) => {
+                self.grpd_tomb_use(p, c); // The Tomb of Aclazotz (game/gr_pd.rs)
+                self.cast(p, c, CastMode::default());
+                if self.obj(c).zone == Zone::Stack {
+                    self.obj_mut(c).enters_with_finality = true;
+                }
+            }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, PARAGON_CAST)) => {
                 self.grpd_paragon_use(p, c); // Serra Paragon (game/gr_pd.rs)
                 self.cast(p, c, CastMode::default());
@@ -17743,6 +17812,13 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::CastWith(c, x))
+                if self.grpd.on && self.grpd_pit_casts(p, c, x) =>
+            {
+                // Into the Pit: sacrifice the nonland permanent as part of the cost (game/gr_pd.rs).
+                self.grpd_pay_pit(p, x);
+                self.cast(p, c, CastMode::default())
+            }
             (Pending::Priority(p), Action::CastWith(c, x))
                 if self.grpd.web && self.grpd_web_slings(p, c, x) =>
             {
@@ -19366,6 +19442,9 @@ impl Game {
                 t.extra = Some(card);
             }
         }
+        if self.grpd.on {
+            self.grpd_spell_cast(p, card); // Seedtime's blue spells (game/gr_pd.rs)
+        }
         if self.obj(card).mana_spent == 0 {
             // Boromir: "if no mana was spent to cast it", and "that spell".
             let before = self.triggered.len();
@@ -20866,6 +20945,11 @@ impl Game {
                 self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
                 return;
             }
+            // Activated Sleeper: a creature card put into a graveyard from the battlefield this turn.
+            if r.acts && self.grpd.on && self.grpd_sleeper_asks(source) {
+                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
+                return;
+            }
             // The Mimeoplasm: exile two creature cards from graveyards (game/s13.rs).
             if r.acts && self.s13_mimeoplasm_asks(source) {
                 self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
@@ -21341,6 +21425,9 @@ impl Game {
         for _ in 0..giselas.min(31) {
             amount /= 2; // half prevented, rounded up: the rest rounds down
         }
+        if let (true, Target::Player(q)) = (self.grpd.on, target) {
+            amount = self.grpd_player_shield(q, amount); // Barrenton Medic (game/gr_pd.rs)
+        }
         if let Target::Object(id) = target {
             if self.attacker_damage_prevented(id) {
                 return 0; // Iroas, God of Victory
@@ -21503,6 +21590,12 @@ impl Game {
                     SearchFor::GrowLegendary => d.types.legendary,
                     SearchFor::GrPdLegendary => d.types.legendary, // Captain Sisay
                     SearchFor::G5BlueInstant => d.types.instant && d.colors[1],
+                    SearchFor::GrPdArtifactMvExactly(mv) => d.types.artifact && d.cost.mana_value() == mv,
+                    SearchFor::GrPdBasicPlainsOrCreatureMvAtMostOne => {
+                        // Starfield Shepherd
+                        (d.types.basic && d.subtypes.iter().any(|s| s == "Plains"))
+                            || (d.types.creature && d.cost.mana_value() <= 1)
+                    }
                 }
             })
             .collect()
@@ -21761,6 +21854,15 @@ impl Game {
             }
             Decision::EnterAsCopy { card } if self.s13_is_mimeoplasm(*card) => {
                 self.s13_mimeoplasm_options(*card)
+            }
+            Decision::EnterAsCopy { card } if self.def_of(*card).gr_pd.enter_as_copy_of_died_this_turn => {
+                let mut v: Vec<Action> = self
+                    .grpd_sleeper_options()
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No); // Activated Sleeper (game/gr_pd.rs)
+                v
             }
             Decision::EnterAsCopy { card }
                 if self.def_of(*card).lp_p.enters_as_copy_of_graveyard_creature =>
@@ -38993,6 +39095,9 @@ impl Game {
         // CR 500.7: an extra turn is inserted; afterward the normal order resumes with the player
         // who would have been next (an opponent's gifted turn doesn't replace their own).
         self.lpo_skip_extra_turns(); // Trouble in Pairs (game/lp_o.rs)
+        if self.grpd.on {
+            self.grpd_skip_extra_turns(); // Gerrard's Hourglass Pendant (game/gr_pd.rs)
+        }
         self.in_extra_turn = !self.extra_turns.is_empty();
         self.active = match self.extra_turns.pop() {
             Some(q) => {
@@ -39010,6 +39115,9 @@ impl Game {
             self.attack_target = self.next_seat(active); // combat-lite: until chosen at attacks
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.grpd.on {
+            self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
+        }
         if !self.lppc.hand_only.is_empty() {
             self.lppc.hand_only.retain(|&c| c != active); // Avatar's Wrath ends (game/lp_pc.rs)
         }
@@ -40918,6 +41026,9 @@ impl Game {
                 o.damage += amount;
                 o.deathtouched |= k.has(Keywords::DEATHTOUCH);
                 if amount > 0 {
+                    if self.grpd.on {
+                        self.grpd_creature_dealt_damage(id, amount); // She-Hulk (game/gr_pd.rs)
+                    }
                     let before = self.triggered.len();
                     self.fire_source(id, When::DealtDamage);
                     for t in &mut self.triggered[before..] {

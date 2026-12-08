@@ -35,6 +35,27 @@ pub struct GrowPdState {
     /// Serra Paragon: the cards played or cast with its permission, watched for the granted
     /// trigger.
     pub paragon: Vec<ParagonMark>,
+    // ---- round 8 ----
+    /// Barrenton Medic: (player, damage left to prevent, turn).
+    pub player_shields: Vec<(PlayerId, i32, u32)>,
+    /// Meren of Clan Nel Toth: each player's experience counters (CR 122.1).
+    pub experience: [u32; MAX_SEATS],
+    /// Karn, the Great Creator's +1: (the artifact, its zcc, Karn's controller) until that player's
+    /// next turn.
+    pub karn: Vec<(ObjId, u32, PlayerId)>,
+    /// Seedtime: the turn each player last cast a blue spell.
+    pub blue_cast_turn: [u32; MAX_SEATS],
+    /// The Tomb of Aclazotz: (player, turn) permissions to cast a creature spell from the graveyard.
+    pub tomb: Vec<(PlayerId, u32)>,
+    /// The Tomb of Aclazotz: creature spells cast with it, Vampires as they enter.
+    pub tomb_cast: Vec<ObjId>,
+    /// The Sensational She-Hulk: (it, turn) once its damage was dealt this turn.
+    pub hulk_done: Vec<(ObjId, u32)>,
+    /// Thran Vigil: an artifact or creature card left this player's graveyard during their turn.
+    pub vigil_pending: [bool; MAX_SEATS],
+    /// Gerrard's Hourglass Pendant: the cards being returned, which enter tapped (the battlefield
+    /// entry check reads this; empty otherwise).
+    pub enter_tapped: Vec<ObjId>,
 }
 
 /// A card played or cast with Serra Paragon's permission (see [`GrowPdState::paragon`]).
@@ -478,6 +499,7 @@ impl Game {
                     self.grpd_ask(p, LpPbWhy::GrPdTransmuteSacrifice);
                 }
             }
+            e8 => self.grpd_effect8(item, legal, e8),
         }
     }
 
@@ -568,6 +590,12 @@ impl Game {
                 | LpPbWhy::GrPdTransmuteSacrifice
                 | LpPbWhy::GrPdTransmuteSearch
                 | LpPbWhy::GrPdTransmutePay
+                | LpPbWhy::GrPdAttachAura
+                | LpPbWhy::GrPdDuneblastKeep
+                | LpPbWhy::GrPdKarnExiled
+                | LpPbWhy::GrPdVivienSacrifice
+                | LpPbWhy::GrPdVivienMilled
+                | LpPbWhy::GrPdEachSacrifice
         )
     }
 
@@ -586,6 +614,12 @@ impl Game {
 
     pub(super) fn grpd_legal(&self, player: PlayerId, why: LpPbWhy) -> Vec<Action> {
         match why {
+            LpPbWhy::GrPdAttachAura
+            | LpPbWhy::GrPdDuneblastKeep
+            | LpPbWhy::GrPdKarnExiled
+            | LpPbWhy::GrPdVivienSacrifice
+            | LpPbWhy::GrPdVivienMilled
+            | LpPbWhy::GrPdEachSacrifice => self.grpd_legal8(player, why),
             LpPbWhy::GrPdGluntchCounters | LpPbWhy::GrPdGluntchDraw | LpPbWhy::GrPdGluntchTreasures => self
                 .grpd_gluntch_choices()
                 .into_iter()
@@ -640,6 +674,12 @@ impl Game {
 
     pub(super) fn grpd_answer(&mut self, _source: ObjId, player: PlayerId, why: LpPbWhy, a: Action) {
         match why {
+            LpPbWhy::GrPdAttachAura
+            | LpPbWhy::GrPdDuneblastKeep
+            | LpPbWhy::GrPdKarnExiled
+            | LpPbWhy::GrPdVivienSacrifice
+            | LpPbWhy::GrPdVivienMilled
+            | LpPbWhy::GrPdEachSacrifice => self.grpd_answer8(player, why, a),
             LpPbWhy::GrPdMayDraw => {
                 if a == Action::Yes {
                     self.draw(player);
@@ -1073,5 +1113,761 @@ impl Game {
             amount: zcc as i32,
             ..Game::casting(m.source, controller)
         });
+    }
+}
+
+/// Pool-grow round 8 (lane PD; scripts: bolt-cards/src/scripts/pg_grow_r8_pd.rs; tests:
+/// bolt-cards/tests/pg_grow_r8_pd.rs).
+impl Game {
+    /// Gerrard's Hourglass Pendant: "If a player would begin an extra turn, that player skips that
+    /// turn instead." (CR 614.10)
+    pub(super) fn grpd_skip_extra_turns(&mut self) {
+        if self.extra_turns.is_empty() || self.grpd_with(|e| e.players_skip_extra_turns).next().is_none() {
+            return;
+        }
+        self.extra_turns.clear();
+    }
+
+    /// Karn, the Great Creator: activated abilities of artifacts an opponent of a Karn's controller
+    /// controls can't be activated.
+    pub(super) fn grpd_artifact_stopped(&self, id: ObjId) -> bool {
+        if !self.types_of(id).artifact {
+            return false;
+        }
+        let c = self.obj(id).controller;
+        self.grpd_with(|e| e.opponents_artifact_abilities_stopped)
+            .any(|k| self.obj(k).controller != c)
+    }
+
+    /// Ninja Pizza: a Food `id`'s controller controls one: it has "{T}, Sacrifice this artifact: Add
+    /// one mana of any color."
+    pub(super) fn grpd_food_mana(&self, id: ObjId) -> bool {
+        if self.obj(id).zone != Zone::Battlefield || !self.has_subtype(id, "Food") {
+            return false;
+        }
+        let c = self.obj(id).controller;
+        self.grpd_with(|e| e.foods_tap_any_color)
+            .any(|x| self.obj(x).controller == c)
+    }
+
+    /// A card left `owner`'s graveyard during their turn (Thran Vigil, fired once per batch).
+    pub(super) fn grpd_left_graveyard(&mut self, owner: PlayerId, id: ObjId) {
+        let t = self.def_of(id).types;
+        if t.artifact || t.creature {
+            self.grpd.vigil_pending[owner] = true;
+        }
+    }
+
+    /// Thran Vigil: "Whenever one or more artifact and/or creature cards leave your graveyard during
+    /// your turn".
+    pub(super) fn grpd_vigil_fire(&mut self) {
+        for p in self.seats() {
+            if !std::mem::take(&mut self.grpd.vigil_pending[p]) {
+                continue;
+            }
+            let vigils: Vec<(ObjId, u8)> = self
+                .grpd_with(|e| e.artifact_or_creature_cards_leave_graveyard_trigger.is_some())
+                .filter(|&x| self.obj(x).controller == p)
+                .filter_map(|x| {
+                    self.def_of(x)
+                        .gr_pd
+                        .artifact_or_creature_cards_leave_graveyard_trigger
+                        .map(|k| (x, k))
+                })
+                .collect();
+            for (x, k) in vigils {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(k as usize),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// A permanent died or entered: Ghoulish Procession (nontoken creatures die, once each turn),
+    /// Grinding Station (an artifact enters), and The Tomb of Aclazotz's Vampires.
+    pub(super) fn grpd_zone_change(&mut self, id: ObjId, dies: bool) {
+        if dies {
+            if !self.types_of(id).creature || self.is_token(id) {
+                return;
+            }
+            let procs: Vec<(ObjId, u8)> = self
+                .grpd_with(|e| e.nontoken_creatures_die_once_trigger.is_some())
+                .filter_map(|x| {
+                    self.def_of(x)
+                        .gr_pd
+                        .nontoken_creatures_die_once_trigger
+                        .map(|k| (x, k))
+                })
+                .collect();
+            for (x, k) in procs {
+                if self.first_trigger_this_turn(x, k as usize) {
+                    let c = self.obj(x).controller;
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(k as usize),
+                        ..Game::casting(x, c)
+                    });
+                }
+            }
+            return;
+        }
+        if let Some(pos) = self.grpd.tomb_cast.iter().position(|&c| c == id) {
+            self.grpd.tomb_cast.remove(pos);
+            self.obj_mut(id).extra_subtypes.push("Vampire");
+        }
+        if self.types_of(id).artifact {
+            let stations: Vec<(ObjId, u8)> = self
+                .grpd_with(|e| e.artifact_enters_trigger.is_some())
+                .filter_map(|x| self.def_of(x).gr_pd.artifact_enters_trigger.map(|k| (x, k)))
+                .collect();
+            for (x, k) in stations {
+                let c = self.obj(x).controller;
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(k as usize),
+                    ..Game::casting(x, c)
+                });
+            }
+        }
+    }
+
+    /// The Sensational She-Hulk: creature `id` was dealt `amount` damage.
+    pub(super) fn grpd_creature_dealt_damage(&mut self, id: ObjId, amount: i32) {
+        if !self.types_of(id).creature {
+            return;
+        }
+        let (c, turn) = (self.obj(id).controller, self.turn);
+        let hulks: Vec<(ObjId, u8)> = self
+            .grpd_with(|e| e.your_creature_dealt_damage_trigger.is_some())
+            .filter(|&x| self.obj(x).controller == c && !self.grpd.hulk_done.contains(&(x, turn)))
+            .filter_map(|x| {
+                self.def_of(x)
+                    .gr_pd
+                    .your_creature_dealt_damage_trigger
+                    .map(|k| (x, k))
+            })
+            .collect();
+        for (x, k) in hulks {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(k as usize),
+                amount,
+                ..Game::casting(x, c)
+            });
+        }
+    }
+
+    /// Activated Sleeper: the creature cards in graveyards put there from the battlefield this turn.
+    pub(super) fn grpd_sleeper_options(&self) -> Vec<ObjId> {
+        let turn = self.turn;
+        self.seats()
+            .flat_map(|q| self.players[q].graveyard.iter().copied())
+            .filter(|&c| {
+                let o = self.obj(c);
+                self.def_of(c).types.creature && o.graveyard_turn == turn && o.graveyard_from_battlefield
+            })
+            .collect()
+    }
+
+    pub(super) fn grpd_sleeper_asks(&self, card: ObjId) -> bool {
+        self.def_of(card).gr_pd.enter_as_copy_of_died_this_turn
+            && self.obj(card).zone == Zone::Battlefield
+            && !self.grpd_sleeper_options().is_empty()
+    }
+
+    /// A new turn of `active`: Karn's +1 animations of theirs end; old permissions go.
+    pub(super) fn grpd_turn_began(&mut self, active: PlayerId) {
+        let ended: Vec<(ObjId, u32)> = self
+            .grpd
+            .karn
+            .iter()
+            .filter(|e| e.2 == active)
+            .map(|e| (e.0, e.1))
+            .collect();
+        for (c, zcc) in ended {
+            if self.obj(c).zcc == zcc {
+                self.obj_mut(c).eot_creature = None;
+            }
+        }
+        self.grpd.karn.retain(|e| e.2 != active);
+        let turn = self.turn;
+        self.grpd.tomb.retain(|e| e.1 == turn);
+        self.grpd.tomb_cast.clear();
+        self.grpd.hulk_done.clear();
+        self.grpd.player_shields.clear();
+    }
+
+    /// A spell `card` was cast by `p` (Seedtime remembers blue ones).
+    pub(super) fn grpd_spell_cast(&mut self, p: PlayerId, card: ObjId) {
+        if self.colors_of(card)[crate::Color::Blue as usize] {
+            self.grpd.blue_cast_turn[p] = self.turn;
+        }
+    }
+
+    /// Ajani's Chosen: its triggers for the enchantment `id` entering carry it in `extra`.
+    pub(super) fn grpd_enchantment_entered(&mut self, id: ObjId, before: usize) {
+        for i in before..self.triggered.len() {
+            if self
+                .def_of(self.triggered[i].source)
+                .gr_pd
+                .entering_enchantment_in_extra
+            {
+                self.triggered[i].extra = Some(id);
+            }
+        }
+    }
+
+    /// Barrenton Medic's shields on player `q`: the damage left after them.
+    pub(super) fn grpd_player_shield(&mut self, q: PlayerId, mut amount: i32) -> i32 {
+        if self.grpd.player_shields.is_empty() {
+            return amount;
+        }
+        let turn = self.turn;
+        for e in self.grpd.player_shields.iter_mut() {
+            if amount > 0 && e.0 == q && e.2 == turn && e.1 > 0 {
+                let prevented = e.1.min(amount);
+                e.1 -= prevented;
+                amount -= prevented;
+            }
+        }
+        self.grpd.player_shields.retain(|e| e.1 > 0 && e.2 == turn);
+        amount
+    }
+
+    /// Yenna: no other permanent its controller controls has the same name as `x`.
+    pub(super) fn grpd_unique_name(&self, x: ObjId) -> bool {
+        let c = self.obj(x).controller;
+        let name = self.def_of(x).name.clone();
+        !self.permanents(c).any(|y| y != x && self.def_of(y).name == name)
+    }
+
+    fn grpd_tomb_open(&self, p: PlayerId) -> bool {
+        let turn = self.turn;
+        self.grpd.tomb.iter().any(|e| e.0 == p && e.1 == turn)
+    }
+
+    /// The Tomb of Aclazotz: the creature spells in `p`'s graveyard they could cast now.
+    pub(super) fn grpd_tomb_actions(&self, p: PlayerId, v: &mut Vec<Action>) {
+        if !self.grpd_tomb_open(p) {
+            return;
+        }
+        let sorcery_timing =
+            p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
+        let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        for &c in &self.players[p].graveyard {
+            let d = self.def_of(c);
+            if !d.types.creature || d.types.land {
+                continue;
+            }
+            if !(sorcery_timing || flash_all || d.keywords.has(Keywords::FLASH)) {
+                continue;
+            }
+            if self.mode_affordable(p, c, CastMode::default()) {
+                v.push(Action::CastFromGraveyardAs(c, TOMB_CAST));
+            }
+        }
+    }
+
+    /// The Tomb of Aclazotz's permission is used for `c`.
+    pub(super) fn grpd_tomb_use(&mut self, p: PlayerId, c: ObjId) {
+        if let Some(pos) = self.grpd.tomb.iter().position(|e| e.0 == p) {
+            self.grpd.tomb.remove(pos);
+        }
+        self.grpd.tomb_cast.push(c);
+    }
+
+    fn grpd_pit_source(&self, p: PlayerId) -> bool {
+        self.grpd_with(|e| e.top_spells_sacrificing_nonland)
+            .any(|x| self.obj(x).controller == p)
+    }
+
+    fn grpd_pit_victim(&self, p: PlayerId, x: ObjId) -> bool {
+        let o = self.obj(x);
+        o.zone == Zone::Battlefield
+            && o.controller == p
+            && !self.types_of(x).land
+            && !self.cant_be_sacrificed(x)
+    }
+
+    /// Whether `CastWith(c, x)` by `p` is Into the Pit's cast: `c` the top card of their library (a
+    /// spell with no additional cost of its own), `x` the nonland permanent to sacrifice.
+    pub(super) fn grpd_pit_casts(&self, p: PlayerId, c: ObjId, x: ObjId) -> bool {
+        let d = self.def_of(c);
+        self.obj(c).zone == Zone::Library
+            && self.players[p].library.last() == Some(&c)
+            && !d.types.land
+            && d.extra_cost.is_none()
+            && self.grpd_pit_victim(p, x)
+            && self.grpd_pit_source(p)
+    }
+
+    /// Into the Pit: the top card of `p`'s library, cast by sacrificing each nonland permanent they
+    /// could sacrifice (one action each).
+    pub(super) fn grpd_pit_actions(&self, p: PlayerId, v: &mut Vec<Action>) {
+        if !self.grpd_pit_source(p) || self.cant_cast_now(p) {
+            return;
+        }
+        let Some(&c) = self.players[p].library.last() else {
+            return;
+        };
+        let d = self.def_of(c);
+        if d.types.land || d.extra_cost.is_some() {
+            return;
+        }
+        let sorcery_timing =
+            p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
+        let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        if !(sorcery_timing || flash_all || d.types.instant || d.keywords.has(Keywords::FLASH)) {
+            return;
+        }
+        let castable = d.types.is_permanent() || d.spell.is_some() || !d.modes.is_empty();
+        if !castable {
+            return;
+        }
+        if let Some(ability) = &d.spell {
+            if !self.trigger_can_target(&Game::casting(c, p), ability) {
+                return;
+            }
+        }
+        if !self.mode_affordable(p, c, CastMode::default()) {
+            return;
+        }
+        let victims: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| self.grpd_pit_victim(p, x))
+            .collect();
+        for x in victims {
+            if !v.contains(&Action::CastWith(c, x)) {
+                v.push(Action::CastWith(c, x));
+            }
+        }
+    }
+
+    /// Into the Pit's additional cost: sacrifice `x`.
+    pub(super) fn grpd_pay_pit(&mut self, p: PlayerId, x: ObjId) {
+        self.move_to(x, Zone::Graveyard);
+        self.sacrificed(x, p);
+    }
+
+    /// The object or player in `slot`, if still legal.
+    fn grpd_slot_target(item: &StackItem, legal: &[bool], slot: u8) -> Option<Target> {
+        if !legal.get(slot as usize).copied().unwrap_or(false) {
+            return None;
+        }
+        match item.targets.get(slot as usize) {
+            Some(&Chosen::Player(q)) => Some(Target::Player(q)),
+            Some(&Chosen::Object(o, _)) => Some(Target::Object(o)),
+            None => None,
+        }
+    }
+
+    fn grpd_pump(&mut self, c: ObjId, power: i32, toughness: i32) {
+        let zcc = self.obj(c).zcc;
+        self.until_eot.push(Modifier {
+            obj: c,
+            zcc,
+            power,
+            toughness,
+            keywords: Keywords::NONE,
+            dies: None,
+        });
+    }
+
+    /// The round 8 effects (see [`GrowPdEffect`]).
+    pub(super) fn grpd_effect8(&mut self, item: &StackItem, legal: &[bool], e: GrowPdEffect) {
+        let p = item.controller;
+        let src = item.source;
+        let turn = self.turn;
+        let start = || GrPdAsk {
+            source: Some(src),
+            controller: p,
+            ..GrPdAsk::default()
+        };
+        match e {
+            GrowPdEffect::MayAttachEnteredAuraToCreated => {
+                let (Some(aura), Some(&token)) = (item.extra, self.last_created.last()) else {
+                    return;
+                };
+                let ok = self.obj(aura).zone == Zone::Battlefield
+                    && self.def_of(aura).aura
+                    && self.obj(token).zone == Zone::Battlefield
+                    && self.types_of(token).creature;
+                if ok {
+                    let mut a = start();
+                    a.cards = vec![aura, token];
+                    self.grpd.ask = Some(a);
+                    self.grpd_ask(p, LpPbWhy::GrPdAttachAura);
+                }
+            }
+            GrowPdEffect::PreventNextToAnyTarget { slot, n } => {
+                match Game::grpd_slot_target(item, legal, slot) {
+                    Some(Target::Player(q)) => {
+                        self.grpd.player_shields.retain(|e| e.2 == turn);
+                        self.grpd.player_shields.push((q, n, turn));
+                    }
+                    Some(Target::Object(c)) if self.obj(c).zone == Zone::Battlefield => {
+                        let zcc = self.obj(c).zcc;
+                        self.damage_shields_on.push((c, zcc, n, turn));
+                    }
+                    _ => {}
+                }
+            }
+            GrowPdEffect::PumpSelfBySacrificedPower => {
+                if let (Some(v), true) = (item.extra, self.obj(src).zone == Zone::Battlefield) {
+                    let x = self.obj(v).last_power.max(0);
+                    self.grpd_pump(src, x, 0);
+                }
+            }
+            GrowPdEffect::OpponentsCreaturesGet(pw, t) => {
+                let theirs: Vec<ObjId> = self
+                    .opponents(p)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .flat_map(|q| self.creatures(q).collect::<Vec<_>>())
+                    .collect();
+                for c in theirs {
+                    self.grpd_pump(c, pw, t);
+                }
+            }
+            GrowPdEffect::KeepOneDestroyRest => {
+                if self.battlefield.iter().any(|&x| self.types_of(x).creature) {
+                    self.grpd.ask = Some(start());
+                    self.grpd_ask(p, LpPbWhy::GrPdDuneblastKeep);
+                }
+            }
+            GrowPdEffect::ReturnPermanentsDiedThisTurnTapped => {
+                let cards: Vec<ObjId> = self.players[p]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        let o = self.obj(c);
+                        let t = self.def_of(c).types;
+                        o.graveyard_turn == turn
+                            && o.graveyard_from_battlefield
+                            && (t.artifact || t.creature || t.enchantment || t.land)
+                    })
+                    .collect();
+                // They enter tapped (a replacement, CR 614.1c), not tapped after they enter.
+                self.grpd.enter_tapped = cards.clone();
+                for c in cards {
+                    self.move_to(c, Zone::Battlefield);
+                }
+                self.grpd.enter_tapped.clear();
+            }
+            GrowPdEffect::DamageAmountToTarget(slot) => {
+                if self.grpd.hulk_done.contains(&(src, turn)) {
+                    return; // "Do this only once each turn."
+                }
+                if let Some(t) = Game::grpd_slot_target(item, legal, slot) {
+                    self.grpd.hulk_done.push((src, turn));
+                    self.deal_damage(src, t, item.amount);
+                }
+            }
+            GrowPdEffect::ArtifactBecomesCreatureMv(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Battlefield && !self.types_of(c).creature {
+                        let mv = self.def_of(c).cost.mana_value() as i32;
+                        self.obj_mut(c).eot_creature = Some((u32::MAX, mv, mv, "", Keywords::NONE));
+                        let zcc = self.obj(c).zcc;
+                        self.grpd.karn.push((c, zcc, p));
+                    }
+                }
+            }
+            GrowPdEffect::ExiledArtifactToHand => {
+                let cards: Vec<ObjId> = self
+                    .exile
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        let o = self.obj(c);
+                        o.owner == p && !o.face_down && self.def_of(c).types.artifact
+                    })
+                    .collect();
+                if !cards.is_empty() {
+                    let mut a = start();
+                    a.cards = cards;
+                    self.grpd.ask = Some(a);
+                    self.grpd_ask(p, LpPbWhy::GrPdKarnExiled);
+                }
+            }
+            GrowPdEffect::ReanimateLoseManaValue(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Graveyard {
+                        let mv = self.def_of(c).cost.mana_value() as i32;
+                        self.run_effect(item, legal, Effect::Reanimate(slot));
+                        self.lose_life(p, mv);
+                    }
+                }
+            }
+            GrowPdEffect::ExperienceCounter => {
+                self.grpd.experience[p] = self.grpd.experience[p].saturating_add(1);
+            }
+            GrowPdEffect::ReanimateIfExperienceElseHand(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Graveyard {
+                        if self.def_of(c).cost.mana_value() <= self.grpd.experience[p] {
+                            self.run_effect(item, legal, Effect::Reanimate(slot));
+                        } else {
+                            self.move_to(c, Zone::Hand);
+                        }
+                    }
+                }
+            }
+            GrowPdEffect::DrawLosePerYourArtifact(slot) => {
+                if let Some(Target::Player(q)) = Game::grpd_slot_target(item, legal, slot) {
+                    let x = self.permanents(p).filter(|&a| self.types_of(a).artifact).count() as u32;
+                    if x > 0 {
+                        self.lose_life(q, x as i32);
+                        self.draws_with_dredge(vec![(q, x)], false);
+                    }
+                }
+            }
+            GrowPdEffect::SearchArtifactOneMoreThanSacrificed => {
+                if let Some(v) = item.extra {
+                    let mv = self.def_of(v).cost.mana_value() + 1;
+                    let what = SearchFor::GrPdArtifactMvExactly(mv);
+                    let to = SearchTo::Battlefield { tapped: false };
+                    self.ask(p, Decision::Search { what, to, left: 1 });
+                }
+            }
+            GrowPdEffect::ExtraTurnIfOpponentCastBlue => {
+                let blue = self.opponents(p).any(|q| self.grpd.blue_cast_turn[q] == turn);
+                if blue {
+                    self.extra_turns.push(p);
+                }
+            }
+            GrowPdEffect::TombCreatureFromGraveyardThisTurn => {
+                self.grpd.tomb.retain(|e| e.1 == turn);
+                self.grpd.tomb.push((p, turn));
+            }
+            GrowPdEffect::UntapCounterIfArtifactCreature(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Battlefield {
+                        self.run_effect(item, legal, Effect::UntapTarget(slot));
+                        let t = self.types_of(c);
+                        if t.artifact && t.creature {
+                            self.add_counters(c, 1);
+                        }
+                    }
+                }
+            }
+            GrowPdEffect::ThreeCountersRobot(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Battlefield {
+                        self.add_counters(c, 3);
+                        if !self.types_of(c).creature {
+                            self.obj_mut(c).eot_creature = Some((u32::MAX, 0, 0, "Robot", Keywords::NONE));
+                        }
+                    }
+                }
+            }
+            GrowPdEffect::TragicSlip(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Battlefield {
+                        let n = if self.creature_died_this_turn { -13 } else { -1 }; // morbid
+                        self.grpd_pump(c, n, n);
+                    }
+                }
+            }
+            GrowPdEffect::MaySacrificeCreatureSearchOneMore => {
+                if self.creatures(p).any(|x| !self.cant_be_sacrificed(x)) {
+                    self.grpd.ask = Some(start());
+                    self.grpd_ask(p, LpPbWhy::GrPdVivienSacrifice);
+                }
+            }
+            GrowPdEffect::MillFiveCreaturesToHand => {
+                let milled = self.mill(p, 5);
+                let cards: Vec<ObjId> = milled
+                    .into_iter()
+                    .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.def_of(c).types.creature)
+                    .collect();
+                if !cards.is_empty() {
+                    let mut a = start();
+                    a.cards = cards;
+                    self.grpd.ask = Some(a);
+                    self.grpd_ask(p, LpPbWhy::GrPdVivienMilled);
+                }
+            }
+            GrowPdEffect::YennaCopy(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Battlefield {
+                    return;
+                }
+                let host = self.obj(c).attached_to;
+                let aura = self.def_of(c).aura;
+                for _ in 0..self.token_doubling(p) {
+                    if let Some(id) = self.token_copy_of(p, c) {
+                        self.obj_mut(id).not_legendary = true;
+                        if let (true, Some(h)) = (aura, host) {
+                            self.obj_mut(id).attached_to = Some(h);
+                        }
+                    }
+                }
+                if aura {
+                    self.run_effect(item, legal, Effect::UntapSelf);
+                    self.run_effect(item, legal, Effect::Scry { n: 2 });
+                }
+            }
+            GrowPdEffect::EachPlayerSacrificesCreatureTogether => {
+                let mut a = start();
+                a.left = self
+                    .grpd_from(self.active)
+                    .into_iter()
+                    .filter(|&q| !self.has_left(q))
+                    .collect();
+                self.grpd.ask = Some(a);
+                self.grpd_next_each_sacrifice();
+            }
+            _ => {}
+        }
+    }
+
+    /// Innocent Blood: the next player in turn order chooses (a choice only with two or more
+    /// creatures); after the last, every chosen creature is sacrificed together (CR 701.21a).
+    fn grpd_next_each_sacrifice(&mut self) {
+        loop {
+            let Some(g) = self.grpd.ask.as_mut() else { return };
+            if g.left.is_empty() {
+                let chosen = std::mem::take(&mut g.cards);
+                self.grpd.ask = None;
+                let owners: Vec<(ObjId, PlayerId)> = chosen
+                    .into_iter()
+                    .filter(|&x| self.obj(x).zone == Zone::Battlefield)
+                    .map(|x| (x, self.obj(x).controller))
+                    .collect();
+                for &(x, _) in &owners {
+                    self.move_to(x, Zone::Graveyard);
+                }
+                for (x, q) in owners {
+                    self.sacrificed(x, q);
+                }
+                return;
+            }
+            let q = g.left.remove(0);
+            let mine: Vec<ObjId> = self
+                .creatures(q)
+                .filter(|&x| !self.cant_be_sacrificed(x))
+                .collect();
+            match mine.len() {
+                0 => continue,
+                1 => {
+                    if let Some(g) = self.grpd.ask.as_mut() {
+                        g.cards.push(mine[0]); // no choice to make
+                    }
+                }
+                _ => return self.grpd_ask(q, LpPbWhy::GrPdEachSacrifice),
+            }
+        }
+    }
+
+    pub(super) fn grpd_legal8(&self, player: PlayerId, why: LpPbWhy) -> Vec<Action> {
+        let cards = self.grpd.ask.as_ref().map_or(Vec::new(), |a| a.cards.clone());
+        let mut v: Vec<Action> = match why {
+            LpPbWhy::GrPdAttachAura => return vec![Action::Yes, Action::No],
+            LpPbWhy::GrPdEachSacrifice => {
+                return self
+                    .creatures(player)
+                    .filter(|&x| !self.cant_be_sacrificed(x))
+                    .map(Action::Pick)
+                    .collect()
+            }
+            LpPbWhy::GrPdDuneblastKeep => self
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&x| self.types_of(x).creature)
+                .map(Action::Pick)
+                .collect(),
+            LpPbWhy::GrPdKarnExiled => cards
+                .into_iter()
+                .filter(|&c| self.obj(c).zone == Zone::Exile)
+                .map(Action::Pick)
+                .collect(),
+            LpPbWhy::GrPdVivienSacrifice => self
+                .creatures(player)
+                .filter(|&x| !self.cant_be_sacrificed(x))
+                .map(Action::Pick)
+                .collect(),
+            LpPbWhy::GrPdVivienMilled => cards
+                .into_iter()
+                .filter(|&c| self.obj(c).zone == Zone::Graveyard)
+                .map(Action::Pick)
+                .collect(),
+            _ => Vec::new(),
+        };
+        v.push(Action::No);
+        v
+    }
+
+    pub(super) fn grpd_answer8(&mut self, player: PlayerId, why: LpPbWhy, a: Action) {
+        match why {
+            LpPbWhy::GrPdAttachAura => {
+                let Some(g) = self.grpd.ask.take() else { return };
+                if let (Action::Yes, [aura, token]) = (a, g.cards.as_slice()) {
+                    let (aura, token) = (*aura, *token);
+                    if self.obj(aura).zone == Zone::Battlefield && self.obj(token).zone == Zone::Battlefield {
+                        let zcc = self.obj(token).zcc;
+                        self.obj_mut(aura).attached_to = Some((token, zcc));
+                    }
+                }
+            }
+            LpPbWhy::GrPdDuneblastKeep => {
+                self.grpd.ask = None;
+                let keep = match a {
+                    Action::Pick(c) => Some(c),
+                    _ => None,
+                };
+                let doomed: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.types_of(x).creature && Some(x) != keep)
+                    .collect();
+                for x in doomed {
+                    self.destroy(x);
+                }
+            }
+            LpPbWhy::GrPdEachSacrifice => {
+                if let (Action::Pick(x), Some(g)) = (a, self.grpd.ask.as_mut()) {
+                    g.cards.push(x);
+                }
+                self.grpd_next_each_sacrifice();
+            }
+            LpPbWhy::GrPdKarnExiled => {
+                self.grpd.ask = None;
+                if let Action::Pick(c) = a {
+                    self.move_to(c, Zone::Hand);
+                }
+            }
+            LpPbWhy::GrPdVivienSacrifice => {
+                self.grpd.ask = None;
+                if let Action::Pick(x) = a {
+                    let mv = self.def_of(x).cost.mana_value() + 1;
+                    self.sacrifice_chosen(player, &[x]);
+                    let what = SearchFor::CreatureMvExactly(mv);
+                    let to = SearchTo::Battlefield { tapped: false };
+                    self.ask(player, Decision::Search { what, to, left: 1 });
+                }
+            }
+            LpPbWhy::GrPdVivienMilled => {
+                let Action::Pick(c) = a else {
+                    self.grpd.ask = None;
+                    return;
+                };
+                self.move_to(c, Zone::Hand);
+                let left = self
+                    .grpd
+                    .ask
+                    .as_ref()
+                    .is_some_and(|g| g.cards.iter().any(|&x| self.obj(x).zone == Zone::Graveyard));
+                if left {
+                    self.grpd_ask(player, LpPbWhy::GrPdVivienMilled);
+                } else {
+                    self.grpd.ask = None;
+                }
+            }
+            _ => {}
+        }
     }
 }
