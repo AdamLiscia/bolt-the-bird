@@ -2019,7 +2019,8 @@ impl Game {
             st.g5.miracle_seen |= x.g5_miracle_grant.is_some();
             st.g5.alt_seen |= x.g5_warp_grant || x.g5_alt_wubrg;
             super::grow13::g13_note(&mut st.g13, f); // pool-grow r13 (game/grow13.rs)
-                                                     // pool-grow r9 (game/grow9.rs)
+
+            // pool-grow r9 (game/grow9.rs)
             st.g9.kw_seen |= x.g9_opp_lose != crate::Keywords::NONE
                 || f.loyalty_abilities.iter().any(|(_, a)| {
                     a.effects

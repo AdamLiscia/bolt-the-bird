@@ -1738,7 +1738,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "spirit_2_2_blue_vigilance_draws",
     "knight_2_2_white",
     // Round 13 (lane PF): The Theorist, Minn, Dollmaker's Shop, Fatehold Charm.
-    "illusion_1_1_blue",      // The Theorist, Jace Beleren: "a 1/1 blue Illusion creature token"
+    "illusion_1_1_blue", // The Theorist, Jace Beleren: "a 1/1 blue Illusion creature token"
     "illusion_minn", // Minn, Wily Illusionist: a 1/1 blue Illusion, +1/+0 for each other Illusion you control
     "toy_1_1_white", // Dollmaker's Shop: "a 1/1 white Toy artifact creature token"
     "jace_empower",  // Empower Jace (Fatehold Charm): the blue Jace planeswalker token
