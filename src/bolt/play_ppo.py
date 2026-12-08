@@ -23,7 +23,7 @@ MP_PENDING_AT = len(GLOBAL_NAMES) + MP_GLOBAL_NAMES.index(f"pending_{MP_PENDING[
 
 def pending_kinds(glob) -> list[str]:
     """Each encoded globals row's pending decision kind: its PENDING one-hot, or with 3+ seats one of MP_PENDING
-    (rows whose PENDING one-hot is all zero)."""
+    when its flag is set (the engine asks them as "Decide")."""
     glob = torch.as_tensor(glob)
     if glob.ndim == 1:
         glob = glob[None]
@@ -31,7 +31,7 @@ def pending_kinds(glob) -> list[str]:
     out = [PENDING[k] for k in old.argmax(1).tolist()]
     if glob.shape[1] >= MP_PENDING_AT + len(MP_PENDING):
         mp = glob[:, MP_PENDING_AT : MP_PENDING_AT + len(MP_PENDING)]
-        for r in torch.nonzero((old.sum(1) == 0) & (mp.sum(1) > 0)).flatten().tolist():
+        for r in torch.nonzero(mp.sum(1) > 0).flatten().tolist():
             out[r] = MP_PENDING[int(mp[r].argmax())]
     return out
 
