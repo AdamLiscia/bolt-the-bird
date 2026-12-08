@@ -83,11 +83,16 @@ fn candidates(g: &Game, legal: &[Action], max: usize) -> Vec<Action> {
 }
 
 /// Plays `g` to the end with the baseline on both sides: 1 if `p` wins, 0.5 for a draw (or past
-/// either limit). `None` if `deadline` passes first.
+/// either limit); with more than two players, 0 as soon as `p` leaves. `None` if `deadline`
+/// passes first.
 fn playout(mut g: Game, p: PlayerId, cfg: &Config, deadline: Option<Instant>) -> Option<f64> {
     for _ in 0..cfg.max_actions {
         if g.objects.len() > cfg.max_objects {
             return Some(0.5);
+        }
+        if g.n_players() > 2 && g.has_left(p) {
+            // Multiplayer: out of the game is a loss (win-only, design §10.1); not played on.
+            return Some(0.0);
         }
         if let Some(o) = g.result {
             return Some(match o {
@@ -134,7 +139,7 @@ pub fn choose(g: &Game, legal: &[Action], cfg: &Config, seed: u64) -> Action {
             // An engine panic in an imagined game scores that rollout as a loss.
             let score = catch_unwind(AssertUnwindSafe(|| {
                 let mut h = g.clone();
-                h.manual_mana = [false; 2]; // imagined games pay automatically
+                h.manual_mana = [false; crate::game::MAX_SEATS]; // imagined games pay automatically
                 h.cast_guard = false; // a panic here is caught; no snapshot per cast
                 h.determinize(p, w);
                 match h.apply(a) {

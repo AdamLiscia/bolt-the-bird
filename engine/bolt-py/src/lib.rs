@@ -70,6 +70,8 @@ pub fn encode(a: &Action) -> Encoded {
         TapForMana(c, color) => ("TapForMana", id(c), color as i64, -1),
         CastHarmonize(c, cr) => ("CastHarmonize", id(c), id(cr), -1),
         CastOmen(c) => ("CastOmen", id(c), -1, -1),
+        ChoosePlayer(p) => ("ChoosePlayer", p as i64, -1, -1),
+        AttackPlayer(c, p) => ("AttackPlayer", id(c), p as i64, -1),
     }
 }
 
@@ -90,6 +92,7 @@ pub fn objects(a: &Action) -> [Option<ObjId>; 3] {
         | Loyalty(c, _)
         | Pick(c)
         | Attack(c)
+        | AttackPlayer(c, _)
         | Discard(c)
         | CastFromGraveyard(c)
         | CastFromGraveyardAs(c, _)
@@ -167,6 +170,18 @@ impl Game {
         }
     }
 
+    /// `p` as a seat of this game, or a ValueError.
+    fn seat(&self, p: usize) -> PyResult<usize> {
+        let n = self.g.n_players();
+        if p >= n {
+            return Err(PyValueError::new_err(format!(
+                "player must be a seat, 0 to {}",
+                n - 1
+            )));
+        }
+        Ok(p)
+    }
+
     fn refresh(&mut self) {
         self.legal = if self.g.is_over() {
             Vec::new()
@@ -217,7 +232,11 @@ impl Game {
         }
         let options = bolt_core::CommanderOptions {
             starting_life,
-            auto_command_zone: [auto_command_zone.0, auto_command_zone.1],
+            auto_command_zone: {
+                let mut a = [false; bolt_core::game::MAX_SEATS];
+                (a[0], a[1]) = auto_command_zone;
+                a
+            },
         };
         let mut core = Core::new_commander_with(
             cs.defs.clone(),
@@ -236,6 +255,119 @@ impl Game {
         };
         g.refresh();
         Ok(g)
+    }
+
+    /// A Commander game for 2 to 6 seats (multiplayer): `decks[i]` and `commanders[i]` (one or two)
+    /// are seat i's, in turn order. Otherwise as `commander`; with two seats it is exactly
+    /// `commander`'s game. `auto_command_zone` is one flag a seat (None: all off).
+    /// `multi_combat` (more than two seats): each attacker chooses the player it attacks
+    /// (`AttackPlayer`) and each defending player blocks in turn; off, the combat-lite fallback
+    /// (one opponent attacked per combat).
+    #[staticmethod]
+    #[pyo3(signature = (decks, commanders, seed, first = 0, set = "CMD", starting_life = None,
+                        auto_command_zone = None, multi_combat = false))]
+    #[allow(clippy::too_many_arguments)]
+    fn commander_seats(
+        decks: Vec<Vec<usize>>,
+        commanders: Vec<Vec<usize>>,
+        seed: u64,
+        first: usize,
+        set: &str,
+        starting_life: Option<i32>,
+        auto_command_zone: Option<Vec<bool>>,
+        multi_combat: bool,
+    ) -> PyResult<Self> {
+        let n = decks.len();
+        let max = bolt_core::game::MAX_SEATS;
+        if !(2..=max).contains(&n) || commanders.len() != n {
+            return Err(PyValueError::new_err(format!(
+                "2 to {max} decks, and one commander list a deck"
+            )));
+        }
+        if first >= n || commanders.iter().any(|c| !(1..=2).contains(&c.len())) {
+            return Err(PyValueError::new_err(
+                "first must be a seat; one or two commanders a seat",
+            ));
+        }
+        let cs = card_set(set)?;
+        let mask = &cs.supported;
+        for &c in decks.iter().chain(&commanders).flatten() {
+            if c >= mask.len() || !mask[c] {
+                return Err(PyValueError::new_err(format!(
+                    "card {c} is not a supported {set} card"
+                )));
+            }
+        }
+        let mut auto = [false; bolt_core::game::MAX_SEATS];
+        if let Some(flags) = auto_command_zone {
+            if flags.len() != n {
+                return Err(PyValueError::new_err("auto_command_zone: one flag a seat"));
+            }
+            auto[..n].copy_from_slice(&flags);
+        }
+        let options = bolt_core::CommanderOptions {
+            starting_life: starting_life.unwrap_or(40),
+            auto_command_zone: auto,
+        };
+        let decks: Vec<&[usize]> = decks.iter().map(|d| d.as_slice()).collect();
+        let commanders: Vec<&[usize]> = commanders.iter().map(|c| c.as_slice()).collect();
+        let mut core = Core::new_commander_seats(cs.defs.clone(), &decks, &commanders, options, seed, first);
+        core.commander_choice = true; // CR 903.9a: the owner chooses
+        core.multi_combat = multi_combat;
+        let mut g = Game {
+            g: core,
+            legal: Vec::new(),
+            log: Vec::new(),
+            no_log: false,
+        };
+        g.refresh();
+        Ok(g)
+    }
+
+    /// Whether combat is per attacker (see `commander_seats`).
+    #[getter]
+    fn multi_combat(&self) -> bool {
+        self.g.multi_combat
+    }
+
+    /// How many players the game seats (2 to 6).
+    #[getter]
+    fn n_players(&self) -> usize {
+        self.g.n_players()
+    }
+
+    /// Each seat's place, in seat order: 1 = won (or shared a draw), 2.. in order of leaving;
+    /// None while that player is still in a game that goes on. Players who left together share a
+    /// place. Only meaningful with more than two seats; a two-player game gives [1, 2], [2, 1] or
+    /// [1, 1] once it's over (the loser of a concession or loss second).
+    fn placements(&self) -> Vec<Option<u8>> {
+        let n = self.g.n_players();
+        if n == 2 {
+            return match self.g.result {
+                Some(Outcome::Winner(w)) => (0..2).map(|p| Some(if p == w { 1 } else { 2 })).collect(),
+                Some(Outcome::Draw) => vec![Some(1), Some(1)],
+                None => vec![None, None],
+            };
+        }
+        self.g
+            .placements()
+            .into_iter()
+            .map(|k| (k > 0).then_some(k))
+            .collect()
+    }
+
+    /// Seat `player` concedes (CR 104.3a): in a two-player game the other player wins; with more
+    /// seats they leave the game and it goes on. Does nothing once the game is over or the seat has
+    /// left. Returns whether the game is over.
+    fn concede(&mut self, player: usize) -> PyResult<bool> {
+        self.seat(player)?;
+        self.g.concede(player);
+        let ev = self.g.take_events();
+        if !self.no_log && self.log.len() < MAX_LOG {
+            self.log.extend(ev);
+        }
+        self.refresh();
+        Ok(self.g.is_over())
     }
 
     /// A new game between two decks of card numbers, shuffled by `seed`; `first` plays first.
@@ -334,13 +466,11 @@ impl Game {
     /// Player `player`'s poison counters (CR 122.1f), for the service's view only: deliberately not
     /// in `observation()`, so the play network's inputs don't change (lane T, 2026-12-01).
     fn poison(&self, player: usize) -> PyResult<i32> {
-        if player > 1 {
-            return Err(PyValueError::new_err("player must be 0 or 1"));
-        }
+        self.seat(player)?;
         Ok(self.g.players[player].poison)
     }
 
-    /// Who must act now (0 or 1), or None when the game is over.
+    /// Who must act now (a seat), or None when the game is over.
     fn to_act(&self) -> Option<i64> {
         let (_, p) = pending(&self.g.pending);
         (p >= 0).then_some(p)
@@ -355,11 +485,10 @@ impl Game {
         self.g.is_over()
     }
 
-    /// "p0", "p1", "draw", or None while the game goes on.
+    /// "p0", "p1" (… "p5" with more seats), "draw", or None while the game goes on.
     fn result(&self) -> Option<&'static str> {
         self.g.result.map(|o| match o {
-            Outcome::Winner(0) => "p0",
-            Outcome::Winner(_) => "p1",
+            Outcome::Winner(w) => ["p0", "p1", "p2", "p3", "p4", "p5"][w],
             Outcome::Draw => "draw",
         })
     }
@@ -412,11 +541,12 @@ impl Game {
 
     /// Whether player `p` taps their own mana (TapForMana moves at priority).
     fn manual_mana(&self, p: usize) -> bool {
-        self.g.manual_mana[p.min(1)]
+        self.g.manual_mana[p.min(self.g.n_players() - 1)]
     }
 
     fn set_manual_mana(&mut self, p: usize, on: bool) {
-        self.g.manual_mana[p.min(1)] = on;
+        let p = p.min(self.g.n_players() - 1);
+        self.g.manual_mana[p] = on;
         self.refresh();
     }
 
@@ -437,9 +567,7 @@ impl Game {
     /// caller's to catch). Mana payment stays as it is, so `viewer`'s legal actions, and their
     /// indices, are the same as in this game.
     fn determinized(&self, viewer: usize, seed: u64) -> PyResult<Self> {
-        if viewer > 1 {
-            return Err(PyValueError::new_err("viewer must be 0 or 1"));
-        }
+        self.seat(viewer)?;
         let mut c = self.search_copy();
         c.g.cast_guard = false;
         c.g.determinize(viewer, seed);
@@ -562,9 +690,7 @@ impl Game {
     }
 
     fn observation<'py>(&self, py: Python<'py>, player: usize) -> PyResult<Bound<'py, PyDict>> {
-        if player > 1 {
-            return Err(PyValueError::new_err("player must be 0 or 1"));
-        }
+        self.seat(player)?;
         let g = &self.g;
         // A face-down permanent's card is hidden from the other player (CR 708.5): -2.
         let seen = |c: ObjId| -> i64 {
@@ -626,6 +752,13 @@ impl Game {
                 let one = |c: ObjId| -> (i64, i64) { (id(c), seen(c)) };
                 match dec {
                     D::ChooseColor { card } => e.set_item("card", one(*card))?,
+                    // Multiplayer: which player (AttackTarget, Opponent or Player); answered with
+                    // ChoosePlayer(seat).
+                    D::ChooseOpponent { purpose } | D::ChoosePlayer { purpose } => {
+                        e.set_item("purpose", format!("{purpose:?}"))?
+                    }
+                    // Myriad: the player this copy would attack (seat, 0-based).
+                    D::MyriadCopy { to, .. } => e.set_item("player", *to)?,
                     D::ChooseCreatureType { card, options } => {
                         e.set_item("card", one(*card))?;
                         e.set_item("options", options.clone())?;
@@ -803,7 +936,7 @@ impl Game {
         }
         d.set_item("result", self.result())?;
         let players = PyList::empty(py);
-        for (p, pl) in g.players.iter().enumerate() {
+        for (p, pl) in g.players.iter().enumerate().take(g.n_players()) {
             let e = PyDict::new(py);
             e.set_item("life", pl.life)?;
             e.set_item("library", pl.library.len())?;
@@ -860,6 +993,15 @@ impl Game {
                 .map(|&c| (id(c), 2 * g.obj(c).command_zone_casts as u32))
                 .collect();
             e.set_item("commander_tax", tax)?;
+            // More than two seats: whether this player has left the game (CR 800.4a), and their
+            // place once they have (None while in). Absent in two-player games.
+            if g.n_players() > 2 {
+                e.set_item("left", g.has_left(p))?;
+                let k = g.placements[p];
+                e.set_item("placement", if k > 0 { Some(k) } else { None })?;
+                // Poison counters (CR 104.3d), every seat. Absent in two-player games.
+                e.set_item("poison", g.players[p].poison)?;
+            }
             players.append(e)?;
         }
         d.set_item("players", players)?;
@@ -875,6 +1017,11 @@ impl Game {
         d.set_item("starting_life", g.starting_life)?;
         // The monarch (CR 724): a seat, or None.
         d.set_item("monarch", g.monarch.map(|(p, _)| p))?;
+        // More than two seats: who has the initiative (CR 725), a seat or None. Absent in two-player
+        // games.
+        if g.n_players() > 2 {
+            d.set_item("initiative", g.initiative.map(|(p, _)| p))?;
+        }
         let field = PyList::empty(py);
         for &c in &g.battlefield {
             let o = g.obj(c);
@@ -936,6 +1083,15 @@ impl Game {
                 )?;
                 let blocks: Vec<(i64, i64)> = c.blocks.iter().map(|&(b, a)| (id(b), id(a))).collect();
                 e.set_item("blocks", blocks)?;
+                if g.n_players() > 2 {
+                    // More than two seats: the player attacked this combat (combat-lite; under
+                    // multi_combat the next seat, see "attacked"), and each attacker's own
+                    // defending player (attacker id, seat), empty under combat-lite. Absent in
+                    // two-player games.
+                    e.set_item("defender", g.defender())?;
+                    let attacked: Vec<(i64, usize)> = c.attacked.iter().map(|&(a, q)| (id(a), q)).collect();
+                    e.set_item("attacked", attacked)?;
+                }
                 d.set_item("combat", e)?;
             }
             None => d.set_item("combat", py.None())?,

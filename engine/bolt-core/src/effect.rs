@@ -337,6 +337,9 @@ pub enum Who {
     ControllerOf(u8),
     /// The active player ("that player" in an each-upkeep trigger, Seizan).
     ActivePlayer,
+    /// Multiplayer, core only (never scripted): this one seat. An "each opponent" effect that asks
+    /// each of them something is run once per opponent with it (game/seats.rs).
+    Seat(u8),
 }
 
 /// Where damage goes.
@@ -3900,6 +3903,14 @@ pub enum Effect {
     LaneLpHz(LpHzEffect),
     /// Lane GU's effects (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
     LaneLpGu(LpGuEffect),
+    /// Multiplayer, core only (never scripted): after every opponent answered a tempting offer
+    /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
+    /// (game/seats.rs).
+    TemptExpand,
+    /// Myriad (CR 702.116a), `StackKind::Myriad`: a token copy of the attacking source tapped and
+    /// attacking each opponent other than the defending player (`StackItem::about`), exiled at end
+    /// of combat.
+    MyriadCopies,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

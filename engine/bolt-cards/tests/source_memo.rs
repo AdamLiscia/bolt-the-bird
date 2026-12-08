@@ -92,7 +92,7 @@ fn the_memo_never_changes_legal_actions_in_play() {
     let mut checked = 0;
     for seed in 0..games {
         let mut g = game(&decks, seed);
-        g.manual_mana = [seed % 3 == 1; 2];
+        g.manual_mana = [seed % 3 == 1; bolt_core::game::MAX_SEATS];
         checked += check_along(g, seed, 300, "a game");
     }
     assert!(checked > games as usize * 50, "only {checked} positions checked");

@@ -40,7 +40,7 @@ EXTRA = {
 # Decks written after every source's decks, so the lines already in the file keep their places (a line's place is
 # its deck key in the game logs): decks added once training on the file has started, in the order added.
 AT_END = (49, 470, 160, 18, 378, 12, 84,
-          2293, 1367, 427, 130, 608, 1602, 475, 103, 2346, 225, 99, 305, 65, 100, 102, 96, 101, 398, 3546, 5)  # fmt: skip
+          2293, 1367, 427, 130, 608, 1602, 475, 103, 2346, 225, 99, 305, 65, 100, 102, 96, 101, 398, 3546, 5, 515)  # fmt: skip
 # A line's label where the default ("Owner: commander up to its first comma") isn't the one the exporters key on.
 LABELS = {
     18: "RuricMo: Saskia",

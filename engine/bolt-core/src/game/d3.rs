@@ -212,7 +212,8 @@ impl Game {
     pub(super) fn exhume(&mut self, me: PlayerId, chosen: Vec<ObjId>, left: u8) {
         let mut left = left;
         while left > 0 {
-            let p = if left == 2 { me } else { opponent(me) };
+            // `left` players still to choose: `me` first, then in turn order.
+            let p = (0..self.live_players() - left as usize).fold(me, |q, _| self.next_seat(q));
             if !self.exhume_actions(p).is_empty() {
                 self.ask(p, Decision::ExhumePick { me, chosen, left });
                 return;
@@ -235,7 +236,7 @@ impl Game {
     /// every creature, then return the exiled cards to the battlefield under their owners' control.
     pub(super) fn living_death(&mut self, me: PlayerId) {
         let mut exiled = Vec::new();
-        for p in [me, opponent(me)] {
+        for p in std::iter::once(me).chain(self.opponents(me)) {
             let cards: Vec<ObjId> = self.players[p]
                 .graveyard
                 .iter()
@@ -249,7 +250,7 @@ impl Game {
                 }
             }
         }
-        for p in [me, opponent(me)] {
+        for p in std::iter::once(me).chain(self.opponents(me)) {
             let mine: Vec<ObjId> = self.creatures(p).collect();
             for c in mine {
                 if !self.cant_be_sacrificed(c) {
@@ -468,7 +469,10 @@ impl Game {
         bounce: bool,
     ) {
         if !last {
-            self.keep_one_choose(opponent(p), caster, kept, true, bounce);
+            // The next player in turn order; the last is the one before the caster.
+            let next = self.next_seat(p);
+            let last = self.next_seat(next) == caster;
+            self.keep_one_choose(next, caster, kept, last, bounce);
             return;
         }
         let rest: Vec<ObjId> = self
@@ -584,7 +588,14 @@ impl Game {
         if found.is_empty() || (exactly && found.len() < max as usize) {
             return; // Burning-Rune Demon: exactly two, or nothing
         }
-        self.split_found_next(opponent(p), p, found, Vec::new(), picks, to_hand);
+        // "An opponent" chooses: the one `p` picks.
+        let k = AfterChoice::SplitFound {
+            owner: p,
+            cards: found,
+            picks,
+            to_hand,
+        };
+        self.opponent_then(p, k);
     }
 
     pub(super) fn search_different_names_decide(&mut self, p: PlayerId, d: Decision, a: Action) {

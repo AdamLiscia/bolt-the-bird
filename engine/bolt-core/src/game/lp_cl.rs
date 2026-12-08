@@ -192,7 +192,7 @@ impl Game {
             return Vec::new();
         }
         let (turn, n) = (self.turn, self.combats_this_turn);
-        let defender = opponent(self.active);
+        let defender = self.defender();
         let mut v: Vec<(ObjId, ObjId)> = Vec::new();
         for &(b, bz, a, az, t, k) in &self.lpcl.must_block {
             let (ob, oa) = (self.obj(b), self.obj(a));
@@ -226,7 +226,7 @@ impl Game {
     /// only one, that can be completed into a declaration breaking no restriction (menace, "N or
     /// more", Silent Arbiter; `blocks_completable_base`).
     fn lpcl_max_obeyed(&self, combat: &Combat, reqs: &[(ObjId, ObjId)]) -> usize {
-        let p = opponent(self.active);
+        let p = self.defender();
         let able: Vec<(ObjId, ObjId)> = reqs
             .iter()
             .copied()

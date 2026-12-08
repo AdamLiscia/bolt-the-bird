@@ -44,6 +44,10 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return simple[kind]
     if kind == "TargetPlayer":
         return "Target yourself" if a == me else "Target opponent"
+    if kind == "ChoosePlayer":  # multiplayer: a seat, 0-based
+        return "Choose yourself" if a == me else f"Choose player {a + 1}"
+    if kind == "AttackPlayer":  # multiplayer combat: (creature, seat 0-based)
+        return f"Attack player {b + 1} with {c}"
     if kind == "TapForMana":
         if b == 6:  # Liliana of the Dark Realms' emblem on a Swamp
             return f"Tap {c} for {{B}}{{B}}{{B}}{{B}}"
@@ -215,6 +219,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"{verb} {kinds[value]} counter" if 0 <= value < len(kinds) else None
     if d == "LandFromHandElseDraw" and kind == "No":
         return "Don't put a land: draw a card"
+    if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
+        if dec.get("purpose") == "AttackTarget":
+            return f"Attack player {value + 1}"
+        return f"{src}: choose player {value + 1}" if src else f"Choose player {value + 1}"
 
     if d == "RemoveCountersForCast" and kind == "Mode":
         opts = dec.get("options", [])
@@ -449,6 +457,11 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         ),
         "Tuck": (f"Put {subject} on top of your library", f"Put {subject} on the bottom"),
         "May": (f"{src}: yes", f"{src}: no"),
+        "AcceptTemptingOffer": (f"Accept the tempting offer ({src})", f"Decline the tempting offer ({src})"),
+        "MyriadCopy": (
+            f"{src}: myriad copy attacking player {dec.get('player', 0) + 1}",
+            f"{src}: no copy for player {dec.get('player', 0) + 1}",
+        ),
         "MayPay": (f"Pay {dec.get('cost', '')} ({src})", "Don't pay"),
         "MayPayCopyAttachedElseToken": (
             f"Pay {dec.get('cost', '')}: copy {subject}",
@@ -633,7 +646,7 @@ def actions(obs: dict, me: int) -> list[dict]:
                 label = f"Change the target of {what} to {'yourself' if a == me else other}"
             else:
                 label = f"Change the target of {what} to {names[0] if names else ''}"
-        if dec and kind in ("Mode", "Pick", "Yes", "No", "Amount"):
+        if dec and kind in ("Mode", "Pick", "Yes", "No", "Amount", "ChoosePlayer"):
             label = _decision_label(dec, kind, a, names[0] if names else "") or label
             if kind in ("Yes", "No") and not objects:
                 oid, subject = _subject(dec)  # the card the yes/no is about (surveil, tuck, ward)
@@ -756,7 +769,11 @@ def state(game, seat: int, version: int, game_id: str) -> dict:
             "stack": [{"id": i, "name": name(c), "card_id": c, "controller": ctl} for i, c, ctl in obs["stack"]],
             "exile": [_obj(x) for x in obs["exile"]],
             "combat": None if not combat else {"attackers": list(combat["attackers"]),
-                                               "blocks": [list(x) for x in combat["blocks"]]},
+                                               "blocks": [list(x) for x in combat["blocks"]],
+                                               # 3+ seats only (absent at 2): who is attacked
+                                               **({"defender": combat["defender"],
+                                                   "attacked": [list(x) for x in combat["attacked"]]}
+                                                  if "defender" in combat else {})},
         },
         "legal_actions": [] if seat != game.to_act() or over else actions(obs, seat),
     }  # fmt: skip

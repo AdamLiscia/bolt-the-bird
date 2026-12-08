@@ -71,7 +71,8 @@ pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
     Action, Chosen, Decision, Event, FaceDownSlot, Game, Modifier, ObjId, Outcome, Pending, PlayerId,
-    Resolving, RulesError, StackItem, StackKind, Step, Target, Zone, COMMANDER_DAMAGE_LOSS, COMMANDER_LIFE,
+    PlayerPurpose, Resolving, RulesError, StackItem, StackKind, Step, Target, Zone, COMMANDER_DAMAGE_LOSS,
+    COMMANDER_LIFE,
 };
 pub use mana::{ManaCost, ManaSource};
 

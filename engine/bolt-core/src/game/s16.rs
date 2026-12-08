@@ -39,7 +39,7 @@ pub struct S16State {
     pub cost_extra: Vec<ObjId>,
     /// Titans' Nest's {C}, spendable only on a spell that's one or more colors without {X}: per
     /// player, the amount and the turn and step it was added in (it empties with the pool).
-    pub colored_spell_mana: [(u32, u32, Step); 2],
+    pub colored_spell_mana: Seats<(u32, u32, Step)>,
     /// Faerie Artisans: (the Artisans, its zone-change count, a token it created).
     pub artisans_tokens: Vec<(ObjId, u32, ObjId)>,
 }
@@ -48,7 +48,7 @@ impl Default for S16State {
     fn default() -> Self {
         S16State {
             cost_extra: Vec::new(),
-            colored_spell_mana: [(0, 0, Step::PreGame); 2],
+            colored_spell_mana: [(0, 0, Step::PreGame); MAX_SEATS],
             artisans_tokens: Vec::new(),
         }
     }

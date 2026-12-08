@@ -164,7 +164,7 @@ fn bilbos_gambit_with_the_gift_gives_a_treasure_and_stops_all_spells_this_turn()
         !g.legal_actions().contains(&Action::Cast(opt)),
         "you can't cast spells"
     );
-    assert_eq!(g.no_more_spells_turn, [g.turn; 2], "nor can your opponent");
+    assert_eq!(g.no_more_spells_turn[..2], [g.turn; 2], "nor can your opponent");
 }
 
 // ---- Bruna, the Fading Light ----

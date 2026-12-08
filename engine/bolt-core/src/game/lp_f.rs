@@ -23,9 +23,9 @@ use crate::effect::LpFEffect;
 pub struct LpFState {
     /// Each player's equip activations: (turn, how many that turn) for the last turn they
     /// activated one ("the first equip ability you activate each turn").
-    pub equips: [(u32, u32); 2],
+    pub equips: Seats<(u32, u32)>,
     /// Turns each player has begun (Starting Town: "your first, second, or third turn").
-    pub turns_begun: [u32; 2],
+    pub turns_begun: Seats<u32>,
     /// Firion's token copies, (token, zcc): their equip abilities cost {2} less, and they're
     /// sacrificed at the beginning of the next upkeep.
     pub firion_tokens: Vec<(ObjId, u32)>,

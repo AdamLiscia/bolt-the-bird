@@ -144,9 +144,9 @@ impl Game {
         if !self.def_of(id).lp_v.power_one_plus_opponents_graveyard_types {
             return 0;
         }
-        let q = opponent(self.obj(id).controller);
+        let opps = self.opponents(self.obj(id).controller);
         let mut kinds = [false; 8];
-        for &c in &self.players[q].graveyard {
+        for &c in opps.flat_map(|q| self.players[q].graveyard.iter()) {
             let t = self.def_of(c).types;
             let flags = [
                 t.land,
@@ -254,8 +254,11 @@ impl Game {
             self.lpv.bloodthirst_grants.retain(|e| e.0 != id);
         }
         if !instances.is_empty() {
-            let (t, total) = self.damage_to_player_turn[opponent(p)];
-            if t == self.turn && total > 0 {
+            let hurt = |q: PlayerId| {
+                let (t, total) = self.damage_to_player_turn[q];
+                t == self.turn && total > 0
+            };
+            if self.opponents(p).any(hurt) {
                 for n in instances {
                     self.add_counters(id, n as i32);
                 }
@@ -340,12 +343,12 @@ impl Game {
     /// Creature `id`, last controlled by `last_controller`, died: its opponent's "whenever a
     /// creature an opponent controls dies" triggers with `id` in `extra` (Patron of the Vein).
     pub(super) fn lpv_opponent_creature_died(&mut self, id: ObjId, last_controller: PlayerId) {
-        let p = opponent(last_controller);
         let zcc = self.obj(id).zcc as i32;
-        for x in self.permanents(p).collect::<Vec<_>>() {
+        for x in self.opponents_permanents(last_controller).collect::<Vec<_>>() {
             if self.lost_abilities(x) {
                 continue;
             }
+            let p = self.obj(x).controller;
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 if w == When::LpVOpponentCreatureDiesIt {
@@ -364,7 +367,8 @@ impl Game {
     pub(super) fn lpv_condition(&self, c: StaticCondition, controller: PlayerId) -> bool {
         match c {
             StaticCondition::LpVLifeAtLeastOpponentAtMost(mine, theirs) => {
-                self.players[controller].life >= mine && self.players[opponent(controller)].life <= theirs
+                self.players[controller].life >= mine
+                    && self.opponents(controller).any(|q| self.players[q].life <= theirs)
             }
             StaticCondition::LpVTopOfLibraryBlack => self.players[controller]
                 .library

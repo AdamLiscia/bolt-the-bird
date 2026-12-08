@@ -13,11 +13,11 @@ pub struct LpDState {
     pub prowled: Vec<(ObjId, u32)>,
     /// Birgi, God of Storytelling: (red mana added this turn that isn't lost as steps and phases
     /// end, the turn), per player.
-    pub birgi_red: [(u32, u32); 2],
+    pub birgi_red: Seats<(u32, u32)>,
     /// Theater of Horrors: (the Theater, its zcc, a card exiled with it, the card's zcc in exile).
     pub theater: Vec<(ObjId, u32, ObjId, u32)>,
     /// The first spell each player cast from exile this turn: (turn, card) (Wild-Magic Sorcerer).
-    pub first_exile_cast: [(u32, Option<ObjId>); 2],
+    pub first_exile_cast: Seats<(u32, Option<ObjId>)>,
     /// Cards Expensive Taste exiled from an opponent's library: (card, its zcc in exile), so a land
     /// among them is played under the player's control.
     pub taste: Vec<(ObjId, u32)>,
@@ -114,14 +114,15 @@ impl Game {
                 self.run_effect(item, legal, hit);
             }
             LpDEffect::OpponentsExileUntilNonlandYouCastFree => {
-                let q = opponent(p);
-                while let Some(&c) = self.players[q].library.last() {
-                    self.move_to(c, Zone::Exile);
-                    if !self.types_of(c).land {
-                        self.obj_mut(c).cast_free = true;
-                        self.free_casts.push(c);
-                        self.free_caster = p;
-                        break;
+                for q in self.opponents(p) {
+                    while let Some(&c) = self.players[q].library.last() {
+                        self.move_to(c, Zone::Exile);
+                        if !self.types_of(c).land {
+                            self.obj_mut(c).cast_free = true;
+                            self.free_casts.push(c);
+                            self.free_caster = p;
+                            break;
+                        }
                     }
                 }
             }
@@ -208,7 +209,7 @@ impl Game {
                     .iter()
                     .any(|&(s, z, t)| s == src && z == zcc && t == turn);
                 if hit {
-                    let q = opponent(self.obj(src).controller);
+                    let q = self.defender_of(self.obj(src).controller); // the player it hit
                     let x = item.x as u32;
                     let all: Vec<ObjId> = self
                         .permanents(q)
@@ -279,10 +280,10 @@ impl Game {
 
     /// Birgi's red mana each player keeps as this step ends: as much as is still in their pool,
     /// up to the amount Birgi added this turn (red spent first is taken to be other red).
-    pub(super) fn lpd_birgi_keep(&mut self) -> [u32; 2] {
+    pub(super) fn lpd_birgi_keep(&mut self) -> [u32; MAX_SEATS] {
         let red = ManaSource::of(&[crate::Color::Red]);
         let turn = self.turn;
-        let mut keep = [0; 2];
+        let mut keep = [0; MAX_SEATS];
         for (q, k) in keep.iter_mut().enumerate() {
             let (n, t) = self.lp_d.birgi_red[q];
             if t == turn && n > 0 {
@@ -295,7 +296,7 @@ impl Game {
     }
 
     /// Puts back the red mana Birgi's ability keeps after the pools empty.
-    pub(super) fn lpd_birgi_restore(&mut self, keep: [u32; 2]) {
+    pub(super) fn lpd_birgi_restore(&mut self, keep: [u32; MAX_SEATS]) {
         let red = ManaSource::of(&[crate::Color::Red]);
         for (q, &k) in keep.iter().enumerate() {
             let have = self.players[q].pool.iter().filter(|&&m| m == red).count() as u32;
@@ -317,7 +318,10 @@ impl Game {
     /// Theater of Horrors: during `p`'s turn, if an opponent lost life this turn, `p` may play the
     /// card `c` exiled with a Theater `p` controls.
     pub(super) fn lpd_theater_playable(&self, p: PlayerId, c: ObjId) -> bool {
-        if self.lp_d.theater.is_empty() || self.active != p || !self.life_lost_this_turn[opponent(p)] {
+        if self.lp_d.theater.is_empty()
+            || self.active != p
+            || !self.opponents(p).any(|q| self.life_lost_this_turn[q])
+        {
             return false;
         }
         let zcc = self.obj(c).zcc;

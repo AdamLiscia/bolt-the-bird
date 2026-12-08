@@ -33,7 +33,7 @@ impl Game {
             return 0; // "one or more cards": nothing to replace
         }
         let bruvacs = self
-            .permanents(opponent(p))
+            .opponents_permanents(p)
             .filter(|&x| self.def_of(x).lp_mill.opponents_mill_doubled && !self.lost_abilities(x))
             .count();
         if bruvacs == 0 {

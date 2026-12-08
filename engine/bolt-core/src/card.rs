@@ -1423,6 +1423,13 @@ pub struct SubsystemExt {
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManaExt {
+    /// Myriad instances (CR 702.116; Scurry of Squirrels: 2). Multiplayer only: no other
+    /// opponent exists in a two-player game.
+    pub myriad: u8,
+    /// "Equipped creature has myriad." (Blade of Selves)
+    pub equipped_myriad: bool,
+    /// "Nonlegendary artifact creatures you control have myriad." (Cybermen Squadron)
+    pub artifact_creatures_myriad: bool,
     /// Its mana ability's only cost is sacrificing it, no {T} (Eldrazi Spawn: "Sacrifice this
     /// creature: Add {C}."), so it works tapped or the turn it enters. Needs `sac_for_mana`.
     pub sac_mana_no_tap: bool,

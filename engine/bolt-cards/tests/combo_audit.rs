@@ -613,7 +613,7 @@ fn an_opponents_untap_of_its_own_mana_source_offers_nothing_to_you() {
     act(&mut g, Action::Activate(druid, DRUID_UNTAP));
     settle(&mut g);
     assert!(!g.obj(druid).tapped);
-    assert_eq!(g.mana_untapped_turn, [None, Some(g.turn)]);
+    assert_eq!(g.mana_untapped_turn[..2], [None, Some(g.turn)]);
     assert_eq!(g.pending, Pending::Priority(0));
     assert_eq!(g.step, Step::Main1);
     assert!(!g

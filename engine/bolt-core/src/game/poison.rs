@@ -66,7 +66,15 @@ impl Game {
     /// Norn's Decree: one or more players being attacked are poisoned. 1v1: the active player's
     /// opponent has a poison counter and an attacker is attacking them, not only planeswalkers.
     pub(super) fn attacked_player_poisoned(&self) -> bool {
-        let q = opponent(self.active);
+        if self.multi_combat_now() {
+            // multi_combat: any player an attacker attacks directly.
+            return self.combat.as_ref().is_some_and(|c| {
+                c.attacked
+                    .iter()
+                    .any(|&(a, q)| self.players[q].poison > 0 && !c.at_planeswalker.iter().any(|w| w.0 == a))
+            });
+        }
+        let q = self.defender();
         self.players[q].poison > 0
             && self.combat.as_ref().is_some_and(|c| {
                 c.attackers
@@ -108,7 +116,8 @@ impl Game {
                 })
                 .count()
         };
-        let (mine, theirs) = (count(putter), count(opponent(putter)));
+        let theirs: usize = self.opponents(putter).map(count).sum();
+        let mine = count(putter);
         let mut n = n.saturating_mul(1 << mine.min(10));
         for _ in 0..theirs {
             n /= 2;
@@ -121,7 +130,9 @@ impl Game {
         let p = item.controller;
         match e {
             Effect::CreateTokensPerOpponentPoison { def } => {
-                let n = self.players[opponent(p)].poison.clamp(0, u8::MAX as i32) as u8;
+                // "for each poison counter your opponents have": the total.
+                let total: i32 = self.opponents(p).map(|q| self.players[q].poison.max(0)).sum();
+                let n = total.clamp(0, u8::MAX as i32) as u8;
                 if n > 0 {
                     self.run_effect(
                         item,
@@ -135,24 +146,29 @@ impl Game {
                 }
             }
             Effect::OpponentCreaturesMinusPerPoison => {
-                let q = opponent(p);
-                let x = self.players[q].poison;
-                if x > 0 {
-                    for c in self.creatures(q).collect::<Vec<_>>() {
-                        let zcc = self.obj(c).zcc;
-                        self.until_eot.push(Modifier {
-                            obj: c,
-                            zcc,
-                            power: -x,
-                            toughness: -x,
-                            keywords: Keywords::NONE,
-                            dies: None,
-                        });
+                // Each opponent's creatures, by that player's own poison count.
+                for q in self.opponents(p) {
+                    let x = self.players[q].poison;
+                    if x > 0 {
+                        for c in self.creatures(q).collect::<Vec<_>>() {
+                            let zcc = self.obj(c).zcc;
+                            self.until_eot.push(Modifier {
+                                obj: c,
+                                zcc,
+                                power: -x,
+                                toughness: -x,
+                                keywords: Keywords::NONE,
+                                dies: None,
+                            });
+                        }
                     }
                 }
             }
             Effect::EachOpponentSacrificesCreatureOrPlaneswalker => {
-                self.sacrifice_creature_or_walker_next(opponent(p), None);
+                self.chain_start = p;
+                let q = self.next_seat(p);
+                let after = self.chain_after(q);
+                self.sacrifice_creature_or_walker_next(q, after);
             }
             Effect::RevealTopCreatureOrPlaneswalkerToHandElseMayBottom => {
                 if let Some(c) = self.players[p].library.last().copied() {

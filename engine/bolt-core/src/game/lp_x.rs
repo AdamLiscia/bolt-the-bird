@@ -232,7 +232,7 @@ impl Game {
     /// spells with mana value N or less" with `mv` at most N.
     pub(super) fn lpx_mv_locked(&self, p: PlayerId, mv: u32) -> bool {
         !self.lpx.melded.is_empty()
-            && self.permanents(opponent(p)).any(|x| {
+            && self.opponents_permanents(p).any(|x| {
                 self.def_of(x)
                     .lp_x
                     .opponents_cant_cast_mv_at_most

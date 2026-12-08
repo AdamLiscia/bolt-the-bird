@@ -927,3 +927,30 @@ def test_choose_opponent_names_the_player_by_seat():
     assert sv.actions(obs, 0)[0]["label"] == "Thriving Heath: choose player 2"
     assert sv._pending("ChooseOpponent", 0, obs["decision"])["purpose"] == "TargetOpponent"
     assert "purpose" not in sv._pending("ChooseTarget", 0, {"kind": "X", "purpose": "y"}), "only ChooseOpponent's"
+
+
+def test_multiplayer_choose_opponent_names_the_seat():
+    # Combat-lite: the active player picks the one opponent to attack (seats are 0-based).
+    assert label({"kind": "ChooseOpponent", "purpose": "AttackTarget"}, "ChoosePlayer", 2) == "Attack player 3"
+    # An effect's "an opponent of your choice" (a gift, Baleful Mastery), with the source named.
+    dec = {"kind": "ChooseOpponent", "purpose": "Opponent", "source": [7, 1]}
+    assert label(dec, "ChoosePlayer", 1) == "Thriving Heath: choose player 2"
+    assert label({"kind": "ChooseOpponent", "purpose": "Opponent"}, "ChoosePlayer", 0) == "Choose player 1"
+    assert sv._label("ChoosePlayer", [], (3,), 0, (3, -1, -1)) == "Choose player 4"
+
+
+def test_multiplayer_tempting_offer_reads_as_accept_or_decline():
+    dec = {"kind": "AcceptTemptingOffer", "source": [7, 1]}
+    assert label(dec, "Yes", 0) == "Accept the tempting offer (Thriving Heath)"
+    assert label(dec, "No", 0) == "Decline the tempting offer (Thriving Heath)"
+
+
+def test_multiplayer_attack_player_names_the_seat():
+    # multi_combat: AttackPlayer(creature, seat) encodes as (creature id, seat, -1).
+    assert sv._label("AttackPlayer", ["Grizzly Bears"], (), 0, (12, 2, -1)) == "Attack player 3 with Grizzly Bears"
+
+
+def test_multiplayer_myriad_copy_names_the_seat():
+    dec = {"kind": "MyriadCopy", "source": [7, 1], "player": 2}
+    assert label(dec, "Yes", 0) == "Thriving Heath: myriad copy attacking player 3"
+    assert label(dec, "No", 0) == "Thriving Heath: no copy for player 3"

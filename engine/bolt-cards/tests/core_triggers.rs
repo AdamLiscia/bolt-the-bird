@@ -3247,15 +3247,15 @@ fn spells_cast_last_turn_conditions_read_the_previous_turn() {
         ));
     });
     g.add_card(0, cid("Savannah Lions"), Zone::Battlefield);
-    g.spells_cast = [1, 0];
+    g.spells_cast[..2].copy_from_slice(&[1, 0]);
     g.start_turn(4, 1);
     to_main(&mut g);
-    assert_eq!(g.spells_cast_last_turn, [1, 0]);
+    assert_eq!(g.spells_cast_last_turn[..2], [1, 0]);
     assert_eq!(g.players[0].life, 40, "one spell last turn: neither");
     g.start_turn(5, 0);
     to_main(&mut g);
     assert_eq!(g.players[0].life, 41, "no spells last turn");
-    g.spells_cast = [0, 2];
+    g.spells_cast[..2].copy_from_slice(&[0, 2]);
     g.start_turn(6, 1);
     to_main(&mut g);
     assert_eq!(g.players[0].life, 43, "a player cast two");

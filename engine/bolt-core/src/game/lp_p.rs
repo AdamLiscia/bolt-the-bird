@@ -38,14 +38,14 @@ impl Game {
         let src = item.source;
         match e {
             LpPEffect::BreachTheMultiverse => {
-                for q in [p, opponent(p)] {
+                for q in std::iter::once(p).chain(self.opponents(p)) {
                     self.lpp_mill(q, 10);
                 }
                 self.lpp_graveyard_pick_next(p, Some(p), Vec::new(), true);
                 // The second player's graveyard is asked once the first is answered.
             }
             LpPEffect::ExtractFromDarkness => {
-                for q in [p, opponent(p)] {
+                for q in std::iter::once(p).chain(self.opponents(p)) {
                     self.lpp_mill(q, 2);
                 }
                 if !self.lpp_graveyard_options(None, false).is_empty() {
@@ -86,7 +86,7 @@ impl Game {
             }
             LpPEffect::OpponentMillsAmount => {
                 let n = item.amount.max(0) as usize;
-                self.lpp_mill(opponent(p), n);
+                self.lpp_mill(self.damaged_player(item), n); // "that player": the one it hit
             }
             LpPEffect::IfTappedExileSlotAndUntap(slot) => {
                 if self.obj(src).zone != Zone::Battlefield || !self.obj(src).tapped {
@@ -157,7 +157,7 @@ impl Game {
         let me = self.active;
         let players = match from {
             Some(q) => vec![q],
-            None => vec![me, opponent(me)],
+            None => std::iter::once(me).chain(self.opponents(me)).collect(),
         };
         players
             .into_iter()
@@ -181,7 +181,8 @@ impl Game {
     ) {
         let mut from = from;
         while let Some(q) = from {
-            let next = if q == p { Some(opponent(p)) } else { None };
+            // Each graveyard in turn order, from `p`'s.
+            let next = Some(self.next_seat(q)).filter(|&n| n != p);
             if !self.lpp_graveyard_options(Some(q), breach).is_empty() {
                 self.ask(
                     p,
@@ -244,8 +245,8 @@ impl Game {
     /// The creature cards in all graveyards, the active player's first.
     pub(super) fn lpp_creature_cards_in_graveyards_list(&self) -> Vec<ObjId> {
         let me = self.active;
-        [me, opponent(me)]
-            .into_iter()
+        std::iter::once(me)
+            .chain(self.opponents(me))
             .flat_map(|q| self.players[q].graveyard.iter().copied())
             .filter(|&c| self.def_of(c).types.creature)
             .collect()
@@ -331,7 +332,7 @@ impl Game {
             return;
         }
         let lazavs: Vec<ObjId> = self
-            .permanents(opponent(owner))
+            .opponents_permanents(owner)
             .filter(|&x| {
                 let o = self.obj(x);
                 self.defs[o.printed_def.unwrap_or(o.def)].lp_p.lazav && !self.lost_abilities(x)
@@ -339,7 +340,8 @@ impl Game {
             .collect();
         for x in lazavs {
             let ability = Ability::new(vec![], vec![Effect::LaneLpP(LpPEffect::LazavBecomesCopy)]).optional();
-            self.lpp_push_trigger(x, opponent(owner), ability, Some(card));
+            let them = self.obj(x).controller;
+            self.lpp_push_trigger(x, them, ability, Some(card));
         }
     }
 

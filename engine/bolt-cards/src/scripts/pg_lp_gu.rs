@@ -249,9 +249,10 @@ pub fn script(name: &str) -> Option<Script> {
             let both = Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE);
             spell(d, vec![], vec![lane(LpGuEffect::GrantYourArtifactsEot(both))]);
         }),
-        "Cybermen Squadron" => s(&["Nonlegendary artifact creatures you control have myriad."], |_, _| {
+        "Cybermen Squadron" => s(&["Nonlegendary artifact creatures you control have myriad."], |d, _| {
             // Myriad copies attack each opponent other than the defending player: in a two-player
-            // game there is none, so granting myriad does nothing (as Scurry of Squirrels).
+            // game there is none, so granting myriad does nothing (multiplayer: game/seats.rs).
+            d.mana_ext.artifact_creatures_myriad = true;
         }),
         // ---- engine-wide (cost reduction hook) ----
         "Etherium Sculptor" => s(&["Artifact spells you cast cost {1} less to cast."], |d, _| {
