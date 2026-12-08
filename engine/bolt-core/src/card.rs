@@ -3616,4 +3616,8 @@ pub struct LpPdExt {
     /// (with `must_attack`), and its `When::Never` trigger is "When you lose control of [this]"
     /// (`Game::lppd_kharn_watch`).
     pub betrayer: bool,
+    /// Its "as this enters, choose" (`enter_modes`, `choose_color`) is a replacement (CR 614.12)
+    /// asked however it enters: put onto the battlefield by an effect too, before the next
+    /// priority (`Game::lppd_ask_enter_choice`), when the cast or land-play path didn't ask.
+    pub as_enters_any_way: bool,
 }

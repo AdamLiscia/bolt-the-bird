@@ -53,6 +53,11 @@ pub struct LpPdState {
     pub sokratic: Vec<(ObjId, u32, u32)>,
     /// Khârn the Betrayer's last known controller: object, zone-change count, controller.
     pub betrayer_controller: Vec<(ObjId, u32, PlayerId)>,
+    /// Entered with an "as this enters, choose" still to ask (`LpPdExt::as_enters_any_way`):
+    /// object, zone-change count.
+    pub enter_choices: Vec<(ObjId, u32)>,
+    /// Who gets priority once that choice is made.
+    pub enter_then: Option<PlayerId>,
 }
 
 /// `LpPdState::seen`: a Soulless Jailer.
@@ -656,6 +661,10 @@ impl Game {
     /// Pendant of Prosperity entered: under an opponent of its controller's choice (two players: the
     /// opponent, at once; more: asked before the next priority, `Game::opponent_then_later`).
     pub(super) fn lppd_entered(&mut self, id: ObjId) {
+        if self.def_of(id).lp_pd.as_enters_any_way {
+            let zcc = self.obj(id).zcc;
+            self.lppd.enter_choices.push((id, zcc));
+        }
         if !self.def_of(id).lp_pd.enters_under_chosen_opponent {
             return;
         }
@@ -1282,5 +1291,32 @@ impl Game {
             }
         }
         self.lppd_exchange_ask(p, a, b, pa, pb, second);
+    }
+
+    // ---- "as this enters, choose" however it enters (CR 614.12) ----
+
+    /// Before `p` gets priority: asks the next pending "as this enters" choice that no other path
+    /// asked (an empty-list check otherwise). True if a decision is now pending.
+    pub(super) fn lppd_ask_enter_choice(&mut self, p: PlayerId) -> bool {
+        while let Some((x, zcc)) =
+            (!self.lppd.enter_choices.is_empty()).then(|| self.lppd.enter_choices.remove(0))
+        {
+            let o = self.obj(x);
+            if o.zcc != zcc || o.zone != Zone::Battlefield {
+                continue;
+            }
+            let (d, q) = (self.def_of(x), o.controller);
+            let ask = if d.enter_modes && o.chosen_mode.is_none() {
+                Decision::ChooseEnterMode { card: x }
+            } else if d.choose_color && o.chosen_color.is_none() {
+                Decision::ChooseColor { card: x }
+            } else {
+                continue;
+            };
+            self.lppd.enter_then = Some(p);
+            self.ask(q, ask);
+            return true;
+        }
+        false
     }
 }

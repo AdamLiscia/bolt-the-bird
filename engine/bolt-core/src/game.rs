@@ -22245,10 +22245,11 @@ impl Game {
             if m == 0 && self.mppd_enter_mode_opponent(*card) {
                 return; // which opponent, more than two players (game/mp_pd.rs)
             }
+            let then = self.lppd.enter_then.take(); // lane PD: asked before priority (game/lp_pd.rs)
             if self.end_turn {
                 self.end_the_turn();
             } else {
-                self.give_priority(self.active);
+                self.give_priority(then.unwrap_or(self.active));
             }
             return;
         }
@@ -22278,10 +22279,11 @@ impl Game {
         }
         if let (Decision::ChooseColor { card }, Action::Mode(c)) = (&d, a) {
             self.obj_mut(*card).chosen_color = Some(c);
+            let then = self.lppd.enter_then.take(); // lane PD: asked before priority (game/lp_pd.rs)
             if self.end_turn {
                 self.end_the_turn();
             } else {
-                self.give_priority(self.active);
+                self.give_priority(then.unwrap_or(self.active));
             }
             return;
         }
@@ -36744,6 +36746,9 @@ impl Game {
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
+        }
+        if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
+            return; // "as this enters, choose" however it entered (game/lp_pd.rs)
         }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
