@@ -1058,6 +1058,7 @@ mod tests {
             .chain(scripts::PG_P3_CHAOS_SCRIPTED)
             .chain(scripts::PG_P3_CHURCH_SCRIPTED)
             .chain(scripts::PG_P3_MECH_SCRIPTED)
+            .chain(scripts::PG_P3_MANA_SCRIPTED)
         {
             let i = t
                 .index_of(name)

@@ -3630,6 +3630,33 @@ pub struct LpPbExt {
     /// Ojer Axonil: "If a red source you control would deal an amount of noncombat damage less
     /// than [its] power to an opponent, that source deals damage equal to [its] power instead."
     pub noncombat_damage_at_least_power: bool,
+    /// Nardole: "{T}: Add {U} for each counter on [this]." (any kind of counter)
+    pub mana_per_counter: bool,
+    /// Overgrown Zealot: "{T}: Add two mana of any one color. Spend this mana only to turn
+    /// permanents face up." beside its unrestricted one-mana ability: paying to turn a permanent
+    /// face up, it offers a second mana of any color.
+    pub face_up_extra_any: bool,
+    /// Primal Beyond: its "{T}: Add one mana of any color. Spend this mana only to cast a
+    /// [subtype] spell or activate an ability of a [subtype]." beside `mana` ({C}).
+    pub any_color_for_subtype: Option<&'static str>,
+    /// "When you spend this mana to cast ..." (CR 106.6, 603.2): the source's
+    /// `When::LpPbManaSpent` trigger, if the spell qualifies (Scaled Nurturer, Gilanra).
+    pub spend_trigger: Option<LpPbSpend>,
+    /// Chocobo Camp: "{T}: Add {G}. When you next cast a Bird creature spell this turn, it enters
+    /// with an additional +1/+1 counter on it."
+    pub next_bird_counter: bool,
+    /// Nexos: "Basic lands you control have \"{T}: Add {C}{C}. Spend this mana only on costs that
+    /// contain {X}.\"" (CR 106.6, 613.1f).
+    pub basics_cc_for_x: bool,
+}
+
+/// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbSpend {
+    /// "to cast a Dragon creature spell" (Scaled Nurturer).
+    DragonCreatureSpell,
+    /// "to cast a spell with mana value `n` or greater" (Gilanra).
+    SpellMvAtLeast(u32),
 }
 
 /// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the
@@ -3657,4 +3684,6 @@ pub enum LpPbManaUse {
     SubtypeSpellsOrAbilities(&'static str),
     /// "to cast an Elemental spell or a Chandra planeswalker spell" (Chandra's Embercat).
     ElementalOrChandraPlaneswalkerSpell,
+    /// "to cast noncreature spells" (Nardole).
+    NoncreatureSpells,
 }

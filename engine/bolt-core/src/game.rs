@@ -2364,6 +2364,9 @@ pub enum LpPbWhy {
     /// Nine-Fingers Keene: `Pick` a Gate card from among the looked-at cards to put onto the
     /// battlefield, or `No`.
     KeeneGate,
+    /// Sanctum of All: "search your library and/or graveyard": `Yes` searches the library too (then
+    /// shuffles), `No` only the graveyard.
+    SearchLibraryToo,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -11240,8 +11243,9 @@ impl Game {
             // One mode per affordable X (capped by the mana available, convoke's creatures included).
             let convoke = self.convoke_sources(p, None, PayFor::Spell(c)).len();
             let blue = self.lpc_blue_discount_available(p, c) as usize; // March of Swirling Mist
-            let max =
-                (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue).min(30) as u8;
+            let nexos = self.lppb_x_extra(p); // Nexos (game/lp_pb.rs)
+            let max = (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue + nexos)
+                .min(30) as u8;
             let min = def.zones.lpn_x_cant_be_zero as u8; // "X can't be 0." (Mind Grind, lane N)
             return (min..=max)
                 .map(|x| {
@@ -12261,7 +12265,8 @@ impl Game {
     /// The largest X a `Decision::ChooseCastX` offers `p`: one per untapped mana source and mana in
     /// the pool (at most 30).
     fn cast_x_max(&self, p: PlayerId) -> u8 {
-        (self.untapped_sources(p).len() + self.players[p].pool.len()).min(30) as u8
+        // Nexos: each basic land's second {C} for a cost with {X} (game/lp_pb.rs).
+        (self.untapped_sources(p).len() + self.players[p].pool.len() + self.lppb_x_extra(p)).min(30) as u8
     }
 
     /// Whether `card` can be cast in `mode` with this X: affordable, and a mode whose targets depend
@@ -12542,6 +12547,9 @@ impl Game {
                         self.note_haste_mana(id, spell);
                         self.note_treasure_mana(id, spell);
                         self.note_path_mana(id, spell);
+                        if !self.obj(id).tapped {
+                            self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
+                        }
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
                             self.pay_life(p, life_cost); // Mana Confluence
@@ -12709,7 +12717,8 @@ impl Game {
     /// Hall of the Bandit Lord: mana from `source` spent on a creature spell gives it haste once it
     /// enters (see [`Game::haste_from_mana`]).
     fn note_haste_mana(&mut self, source: ObjId, spell: PayFor) {
-        // Cavern of Souls: a creature spell of the chosen type its mana pays for can't be countered.
+        self.lppb_note_spent(source, spell); // Scaled Nurturer, Gilanra (game/lp_pb.rs)
+                                             // Cavern of Souls: a creature spell of the chosen type its mana pays for can't be countered.
         if let PayFor::Spell(c) = spell {
             let chosen = self.obj(source).chosen_type.clone();
             if self.def_of(source).chosen_type_mana_uncounterable
@@ -12793,6 +12802,9 @@ impl Game {
                 || d.mana_ext.any_color_for_subtype_creature.is_some()
                 || d.mana_only_for_creatures
                 || d.lp_pb.mana_only_for.is_some()
+                || d.lp_pb.face_up_extra_any
+                || d.lp_pb.any_color_for_subtype.is_some()
+                || d.lp_pb.spend_trigger.is_some()
                 || d.lp_r.mana_only_monocolored_chosen_color
                 || d.any_color_for_dragon_or_omen
                 || d.any_color_for_legendary
@@ -12846,6 +12858,7 @@ impl Game {
     /// Vorinclex: an opponent's land tapped for mana doesn't untap during its controller's next
     /// untap step.
     fn land_tapped_for_mana(&mut self, p: PlayerId, id: ObjId) {
+        self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
         if self.types_of(id).land
             && self
                 .opponents_permanents(p)
@@ -13087,6 +13100,8 @@ impl Game {
                 }
             })
             .filter_map(|(id, m)| self.lpr_chosen_color_only(id, m, spell)) // Throne of Eldraine
+            .map(|(id, m)| self.lppb_widen_source(id, m, spell)) // Primal Beyond (game/lp_pb.rs)
+            .chain(self.lppb_extra_sources(p, exclude, spell)) // Overgrown Zealot (game/lp_pb.rs)
             .chain(self.convoke_sources(p, exclude, spell))
             .chain(self.eldrazi_temple_extra(p, exclude, spell))
             .collect();
@@ -15014,6 +15029,11 @@ impl Game {
                 n
             };
             let n = n.max(self.def_of(id).mana_amount as usize); // Sol Ring: {C}{C}
+            let n = if self.def_of(id).lp_pb.mana_per_counter {
+                self.lppb_counters_on(id) // Nardole (game/lp_pb.rs)
+            } else {
+                n
+            };
             let n = if self.def_of(id).mana_ext.mana_per_kind_counter {
                 self.obj(id).kind_counters.max(0) as usize // Everflowing Chalice: per charge counter
             } else {

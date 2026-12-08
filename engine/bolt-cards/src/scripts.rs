@@ -966,6 +966,22 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.enchantment = true;
             t
         },
+        {
+            // 190, lane PB: Chocobo Camp's "2/2 green Bird creature token with \"Whenever a land
+            // you control enters, this token gets +1/+0 until end of turn.\""
+            let mut t = token("Bird", "Bird", 2, 2, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            on(
+                &mut t,
+                When::LandYouControlEnters,
+                vec![],
+                vec![Effect::PumpSelf {
+                    power: 1,
+                    toughness: 0,
+                }],
+            );
+            t
+        },
     ]
 }
 
@@ -1356,6 +1372,9 @@ pub struct Tokens {
     pub kraken_8: usize,
     /// 189, lane PB: Go-Shintai of Life's Origin's 1/1 colorless Shrine enchantment creature.
     pub shrine_enchantment: usize,
+    /// 190, lane PB: Chocobo Camp's 2/2 green Bird with "whenever a land you control enters, this
+    /// token gets +1/+0 until end of turn".
+    pub bird_landfall: usize,
 }
 
 impl Tokens {
@@ -1551,6 +1570,7 @@ impl Tokens {
             snake_green: base + 187,
             kraken_8: base + 188,
             shrine_enchantment: base + 189,
+            bird_landfall: base + 190,
         }
     }
 }
@@ -2006,6 +2026,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_chaos::script(name))
         .or_else(|| pg_p3_church::script(name))
         .or_else(|| pg_p3_mech::script(name))
+        .or_else(|| pg_p3_mana::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2154,6 +2175,8 @@ mod pg_p3_church;
 pub use pg_p3_church::PG_P3_CHURCH_SCRIPTED;
 mod pg_p3_mech;
 pub use pg_p3_mech::PG_P3_MECH_SCRIPTED;
+mod pg_p3_mana;
+pub use pg_p3_mana::PG_P3_MANA_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5889,6 +5912,7 @@ mod one_script_per_card {
             ("pg_p3_chaos", PG_P3_CHAOS_SCRIPTED),
             ("pg_p3_church", PG_P3_CHURCH_SCRIPTED),
             ("pg_p3_mech", PG_P3_MECH_SCRIPTED),
+            ("pg_p3_mana", PG_P3_MANA_SCRIPTED),
         ]
     }
 

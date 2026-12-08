@@ -5656,6 +5656,9 @@ pub enum When {
     /// Cipher: the creature a card is encoded on dealt combat damage to a player (the encoded
     /// card's trigger; lane PB).
     LpPbEncodedCreatureHit,
+    /// "When you spend this mana to cast ..." (lane PB): the source's mana paid for a qualifying
+    /// spell (the spell as `extra`).
+    LpPbManaSpent,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6861,6 +6864,8 @@ pub enum LpPbEffect {
     /// is `min_x` or more, each is a 4/4 creature in addition to its other types (for as long as it
     /// stays, as Storm of Souls).
     ReturnTargetsAnimatedIfX { min_x: u8 },
+    /// Shuffle the controller's library (after a search that included it).
+    ShuffleYourLibrary,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
