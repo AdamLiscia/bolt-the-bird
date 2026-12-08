@@ -2417,6 +2417,9 @@ pub enum LpPbWhy {
     /// Secret council (CR 701.38), Círdan the Shipwright: `player` secretly votes for a player,
     /// `ChoosePlayer` any player in the game, themselves included (game/pd_vote.rs).
     SecretVotePlayer,
+    /// Order of Succession (3+ players): `Yes` for left (the next seat in turn order), `No` for
+    /// right (game/lp_pc_l.rs).
+    LeftOrRight,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,

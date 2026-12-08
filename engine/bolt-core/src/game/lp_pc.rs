@@ -325,15 +325,8 @@ impl Game {
             }
             LpPcEffect::GripReselect => self.lppc_grip_reselect(item),
             LpPcEffect::RiskyMoveUpkeep => {
-                let a = self.active;
-                let from = self.obj(src).controller;
-                if self.obj(src).zone == Zone::Battlefield && from != a {
-                    let turn = self.turn;
-                    let o = self.obj_mut(src);
-                    o.controller = a;
-                    o.since_turn = turn;
-                    self.lppc_control_changed(src, from, a);
-                }
+                // The one control setter, which calls `lppc_control_changed` (game/lp_pd.rs).
+                self.lppd_give_control(src, self.active);
             }
             LpPcEffect::RiskyMoveFlip => {
                 let mine: Vec<ObjId> = self.creatures(p).collect();
@@ -395,9 +388,18 @@ impl Game {
             LpPcEffect::CollisionOfRealms => self.lpl_collision(),
             LpPcEffect::OrderOfSuccessionChoose => {
                 if self.n_players() > 2 {
-                    let right = LpPcEffect::OrderOfSuccession { left: false };
-                    self.lppc.on_no = Some(Effect::LaneLpPc(right));
-                    self.ask(p, Decision::May);
+                    // Answered in `lppb_decide` (game/lp_pb.rs): Yes = left.
+                    let why = crate::game::LpPbWhy::LeftOrRight;
+                    self.ask(
+                        p,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: p,
+                            why,
+                        },
+                    );
+                } else {
+                    self.lpl_succession(p, true); // two seats: left and right are the same player
                 }
             }
             LpPcEffect::OrderOfSuccession { left } => self.lpl_succession(p, left),
@@ -755,10 +757,11 @@ impl Game {
     /// The control-change hook: `id` went from `from`'s control to `to`'s. A "when you gain
     /// control of this from another player" permanent (Risky Move) triggers for `to` (CR 603.2).
     ///
-    /// Integration note: every controller setter should call this (round 2 unifies them: lane
-    /// PA's `lppa_set_controller`, lane PD's exchange core). Until then `lppc_control_sweep` finds
-    /// changes made by setters that don't, as triggers are put on the stack; both keep
-    /// `LpPcState::controllers` current, so a change fires once either way.
+    /// Called by the one control setter, `Game::lppd_give_control` (game/lp_pd.rs), which pa's
+    /// GainControl/ExchangeControl, pd's exchanges and Khârn, and pc's Risky Move and Order of
+    /// Succession use. Older engine sites still write `controller` directly (Act of Treason-style
+    /// effects ending, enters-under, Mindslaver-era code in game.rs), so `lppc_control_sweep` stays
+    /// as their fallback; both keep `LpPcState::controllers` current, so a change fires once.
     pub(super) fn lppc_control_changed(&mut self, id: ObjId, from: PlayerId, to: PlayerId) {
         if !self.lppc.chaos_game || self.def_of(id).lp_pc.chaos != ChaosHook::GainControl {
             return;
@@ -1089,11 +1092,8 @@ impl Game {
 
     /// Risky Move's flip (CR 705): lost, opponent `q` gains control of `c` if it's still there.
     pub(super) fn lppc_risky_flip(&mut self, c: ObjId, zcc: u32, q: PlayerId) {
-        if !self.flip_coin() && self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Battlefield {
-            let turn = self.turn;
-            let o = self.obj_mut(c);
-            o.controller = q;
-            o.since_turn = turn; // CR 302.6
+        if !self.flip_coin() && self.obj(c).zcc == zcc {
+            self.lppd_give_control(c, q); // the one control setter (game/lp_pd.rs)
         }
     }
 

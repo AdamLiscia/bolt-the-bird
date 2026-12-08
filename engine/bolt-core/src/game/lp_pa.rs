@@ -848,7 +848,7 @@ impl Game {
                     .filter(|&x| self.is_commander(x))
                     .collect();
                 for x in on {
-                    self.lppa_set_controller(x, p);
+                    self.lppd_give_control(x, p); // the one control setter (game/lp_pd.rs)
                 }
                 let waiting: Vec<ObjId> = self
                     .command
@@ -2498,7 +2498,7 @@ impl Game {
         }
         self.items[k].controller = me;
         self.obj_mut(spell).controller = me;
-        self.lppa_set_controller(src, them);
+        self.lppd_give_control(src, them); // the one control setter (game/lp_pd.rs)
         self.ask_new_target(me, k, 0);
     }
 }

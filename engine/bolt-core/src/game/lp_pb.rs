@@ -933,6 +933,8 @@ impl Game {
                 LpPbWhy::VoteRedhornOrMoria | LpPbWhy::SecretVotePlayer => {
                     self.pdv_voted(source, player, why, a) // lane PD (game/pd_vote.rs)
                 }
+                // Order of Succession (lane PC, game/lp_pc_l.rs).
+                LpPbWhy::LeftOrRight => self.lpl_succession(player, a == Action::Yes),
                 LpPbWhy::TapToDraw => match a {
                     Action::Pick(c) => {
                         self.become_tapped(c);
@@ -1000,7 +1002,8 @@ impl Game {
                 LpPbWhy::FriendOrFoe
                 | LpPbWhy::VillainousChoice
                 | LpPbWhy::SearchLibraryToo
-                | LpPbWhy::VoteRedhornOrMoria => vec![Action::Yes, Action::No],
+                | LpPbWhy::VoteRedhornOrMoria
+                | LpPbWhy::LeftOrRight => vec![Action::Yes, Action::No],
                 LpPbWhy::SecretVotePlayer => {
                     self.pdv_players().into_iter().map(Action::ChoosePlayer).collect()
                 }

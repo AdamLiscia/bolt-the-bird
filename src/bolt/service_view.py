@@ -624,6 +624,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return "Don't sacrifice (take 2 damage)"
         if why == "VoteRedhornOrMoria":  # council's dilemma (Travel Through Caradhras, lane PD)
             return "Vote Redhorn Pass" if yes else "Vote Mines of Moria"
+        if why == "LeftOrRight":  # Order of Succession (lane PC)
+            return "Left (next seat)" if yes else "Right"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

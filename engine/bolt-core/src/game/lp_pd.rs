@@ -551,8 +551,10 @@ impl Game {
         self.control_until_your_next_turn.retain(|e| e.0 != x);
         let turn = self.turn;
         let o = self.obj_mut(x);
+        let from = o.controller;
         o.controller = q;
         o.since_turn = turn; // CR 302.6
+        self.lppc_control_changed(x, from, q); // Risky Move's "when you gain control" (game/lp_pc.rs)
         if let Some(c) = self.combat.as_mut() {
             // CR 506.4: a permanent that changes controller is removed from combat.
             c.attackers.retain(|&a| a != x);

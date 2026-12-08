@@ -283,17 +283,10 @@ impl Game {
         }
     }
 
-    /// `q` gains control of `c` (CR 302.6), through the control-change hook.
+    /// `q` gains control of `c` (CR 302.6): the one control setter (`Game::lppd_give_control`,
+    /// which calls the control-change hook).
     pub(super) fn lpl_give_control(&mut self, c: ObjId, q: PlayerId) {
-        let from = self.obj(c).controller;
-        if from == q {
-            return;
-        }
-        let turn = self.turn;
-        let o = self.obj_mut(c);
-        o.controller = q;
-        o.since_turn = turn;
-        self.lppc_control_changed(c, from, q);
+        self.lppd_give_control(c, q);
     }
 
     /// Thieves' Auction: exile all nontoken permanents; then the picks, starting with `p`.

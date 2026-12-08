@@ -161,3 +161,20 @@ def test_net_answers_each_council_dilemma_vote():
 def test_net_answers_each_secret_council_vote():
     votes = _votes(_vote_game("Grizzly Bears"), "SecretVotePlayer")
     assert len(votes) == 2 and all(a[0] == "ChoosePlayer" for _, a in votes)
+
+
+# ---- lane PC's Order of Succession left/right (3+ seats), asked as LpPbAsk ----
+
+
+def test_net_answers_order_of_succession_left_or_right():
+    if "Order of Succession" not in IDX or not hasattr(be.Game, "commander_seats"):
+        pytest.skip("this engine predates Order of Succession's LeftOrRight")
+    cirdan = IDX["Círdan the Shipwright"]
+    deck = [IDX["Island"]] * 69 + [IDX["Order of Succession"]] * 30
+    g = be.Game.commander_seats([deck] * 3, [[cirdan]] * 3, 7, first=0, set="CMD")
+    want = lambda o, w: decision(o).get("kind") == "LpPbAsk" and decision(o).get("why") == "LeftOrRight"  # noqa: E731
+    who = reach(g, want, steps=20000)
+    assert [a[0] for a in g.legal_actions()] == ["Yes", "No"]
+    a = net_step(g, who)
+    assert a[0] in ("Yes", "No")
+    assert not want(g.observation(g.to_act()), g.to_act())

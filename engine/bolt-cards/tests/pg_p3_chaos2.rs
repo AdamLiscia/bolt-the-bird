@@ -5,7 +5,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::Chosen;
+use bolt_core::game::{Chosen, LpPbWhy};
 use bolt_core::{Action, CommanderOptions, Decision, Game, ObjId, Pending, Step, Target, Zone};
 use common::act;
 
@@ -864,7 +864,10 @@ fn succession(n: usize, yes: bool) -> Vec<usize> {
     act(&mut g, Action::Cast(c));
     let mut asked = false;
     settle(&mut g, &mut |g: &Game| match g.decision {
-        Some(Decision::May) => {
+        Some(Decision::LpPbAsk {
+            why: LpPbWhy::LeftOrRight,
+            ..
+        }) => {
             asked = true;
             if yes {
                 Action::Yes

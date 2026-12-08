@@ -189,9 +189,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Order of Succession" => s(
             &["Choose left or right. Starting with you and proceeding in the chosen direction, each player chooses a creature controlled by the next player in that direction. Each player gains control of the creature they chose."],
             |d, _| {
-                // `May` Yes: left (the effect after it); No: right (`LpPcState::on_no`).
-                let choose = lane(LpPcEffect::OrderOfSuccessionChoose);
-                spell(d, vec![], vec![choose, lane(LpPcEffect::OrderOfSuccession { left: true })]);
+                // Asks `LpPbWhy::LeftOrRight` at 3+ seats (Yes = left), then the picks.
+                spell(d, vec![], vec![lane(LpPcEffect::OrderOfSuccessionChoose)]);
             },
         ),
         "Thieves' Auction" => s(

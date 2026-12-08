@@ -997,6 +997,12 @@ def test_lane_pd_votes():
     assert label(assist, "ChoosePlayer", 2) == "Ask player 3 to help pay (assist)"
 
 
+def test_lane_pc_order_of_succession_left_or_right():
+    dec = {"kind": "LpPbAsk", "why": "LeftOrRight", "player": 0}  # Order of Succession
+    assert label(dec, "Yes", 0) == "Left (next seat)"
+    assert label(dec, "No", 0) == "Right"
+
+
 def test_lane_pb_gates():
     tap = {"kind": "LpPbAsk", "why": "TapToDraw", "player": 0}  # Guild Summit
     assert sv._decision_label(tap, "Pick", 0, "Izzet Guildgate") == "Tap (draw a card): Izzet Guildgate"
