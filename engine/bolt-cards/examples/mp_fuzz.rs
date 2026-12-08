@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use bolt_cards::set;
-use bolt_core::{baseline, CommanderOptions, Game, Outcome, Pending};
+use bolt_core::{baseline, Action, CommanderOptions, Game, Outcome, Pending};
 
 struct Deck {
     commanders: Vec<usize>,
@@ -82,6 +82,9 @@ fn play(k: usize, n: usize, decks: &[Deck], seed0: u64, check: bool) -> Report {
         g.commander_choice = true;
         g.multi_combat = std::env::var_os("MP_COMBAT").is_some();
         let mut moves = 0;
+        // MP_FUZZ_TRACE=1: the last moves before a violation, for one game (--start K --games 1).
+        let trace = std::env::var_os("MP_FUZZ_TRACE").is_some();
+        let mut recent: std::collections::VecDeque<String> = std::collections::VecDeque::new();
         loop {
             if g.is_over() {
                 let r = match g.result.unwrap() {
@@ -114,13 +117,60 @@ fn play(k: usize, n: usize, decks: &[Deck], seed0: u64, check: bool) -> Report {
                 return Err("no legal actions".into());
             }
             let a = baseline::choose(&g, &legal);
+            if trace {
+                let what = |o: Option<bolt_core::ObjId>| o.map(|c| g.def_of(c).name.clone());
+                let src = g
+                    .resolving
+                    .as_ref()
+                    .map(|r| r.item.source)
+                    .or(g.choosing.as_ref().map(|c| c.item.source));
+                recent.push_back(format!(
+                    "t{} {:?} {:?} dec {:?} src {:?} -> {a:?}",
+                    g.turn,
+                    g.step,
+                    g.pending,
+                    g.decision,
+                    what(src)
+                ));
+                if recent.len() > 25 {
+                    recent.pop_front();
+                }
+            }
+            let failed_before = g.failed_casts.len();
             g.apply(a).map_err(|e| format!("{a:?}: {e}"))?;
             moves += 1;
+            if g.failed_casts.len() > failed_before {
+                // A cast offered as legal and rolled back as unpayable: which game and card.
+                // The action that began it (the rollback can come at its last target).
+                let began = g.failed_casts.last().map_or(a, |e| e.2);
+                let card = match began {
+                    Action::Cast(c)
+                    | Action::CastAlternative(c)
+                    | Action::CastKicked(c)
+                    | Action::CastFlashback(c)
+                    | Action::CastFromGraveyard(c)
+                    | Action::CastFromGraveyardAs(c, _)
+                    | Action::CastModal(c, _)
+                    | Action::CastX(c, _)
+                    | Action::Activate(c, _)
+                    | Action::ActivateX { id: c, .. } => Some(g.def_of(c).name.clone()),
+                    _ => None,
+                };
+                eprintln!(
+                    "MP_FUZZ_ROLLBACK game {k} turn {} seat {who} {began:?} {card:?}",
+                    g.turn
+                );
+            }
             if check {
                 // Stack cards vs spell items can disagree mid-cast in two-player games as well
                 // (pre-existing, not a multiplayer invariant): not counted here.
                 if let Err(e) = g.check_invariants() {
-                    if !e.starts_with("stack cards") {
+                    if !e.starts_with("stack cards") && !treasure_tapped_in_graveyard(&g, &e) {
+                        if trace {
+                            for r in &recent {
+                                eprintln!("  {r}");
+                            }
+                        }
                         return Err(e);
                     }
                 }
@@ -257,4 +307,18 @@ fn main() {
     }
     let bad = reports.iter().filter(|r| r.violation.is_some()).count();
     std::process::exit(if bad == 0 { 0 } else { 1 });
+}
+
+/// A known 2-player engine bug (fixed on branch bugs-2p, the identity-breaking batch): a Treasure
+/// making two mana with a doubler is tapped again in the graveyard by its second unit. Tolerated
+/// here when that's the only off-battlefield state: tapped, no damage, no counters, a Treasure-like
+/// source.
+fn treasure_tapped_in_graveyard(g: &Game, e: &str) -> bool {
+    e.starts_with("off-battlefield object carries state")
+        && g.objects
+            .iter()
+            .filter(|o| {
+                o.zone != bolt_core::Zone::Battlefield && (o.tapped || o.damage != 0 || o.counters != 0)
+            })
+            .all(|o| o.damage == 0 && o.counters == 0 && g.def_of(o.id).sac_for_mana)
 }
