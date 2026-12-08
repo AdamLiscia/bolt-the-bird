@@ -24139,7 +24139,7 @@ impl Game {
                 },
                 Action::Mode(q),
             ) => {
-                players[q as usize % 2] = true;
+                players[q as usize % MAX_SEATS] = true;
                 self.ask(
                     p,
                     Decision::Proliferate {

@@ -1315,3 +1315,29 @@ fn correct_cards_play_a_full_four_seat_round() {
         ROUND_CARDS.len() * 2
     );
 }
+
+#[test]
+fn proliferate_can_choose_any_seat() {
+    // Seats 2 and 3 have poison: proliferate offers both, and choosing seat 3 gives seat 3 the
+    // counter (it used to be read as seat 1, `q % 2`).
+    let mut g = game4(false);
+    g.players[2].poison = 1;
+    g.players[3].poison = 1;
+    let plan = hand(&mut g, 0, "Contentious Plan");
+    act(&mut g, Action::Cast(plan));
+    let mut offered = Vec::new();
+    settle(&mut g, &mut |g: &Game| match g.decision {
+        Some(Decision::Proliferate { players, .. }) => {
+            offered = g.legal_actions();
+            if players[3] {
+                Action::Yes
+            } else {
+                Action::Mode(3)
+            }
+        }
+        _ => first(g),
+    });
+    assert!(offered.contains(&Action::Mode(2)));
+    let poison: Vec<i32> = (0..4).map(|p| g.players[p].poison).collect();
+    assert_eq!(poison, vec![0, 0, 1, 2]);
+}
