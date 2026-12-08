@@ -3903,6 +3903,8 @@ pub enum Effect {
     LaneLpHz(LpHzEffect),
     /// Lane GU's effects (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
     LaneLpGu(LpGuEffect),
+    /// Lane PC's effects (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
+    LaneLpPc(LpPcEffect),
     /// Multiplayer, core only (never scripted): after every opponent answered a tempting offer
     /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
     /// (game/seats.rs).
@@ -5570,6 +5572,9 @@ pub enum When {
     /// triggers only once each turn." (Losheel, Clockwork Scholar), fired by
     /// `Game::lpgu_artifact_creature_entered`.
     LpGuArtifactCreaturesYouControlEnterOnceEachTurn,
+    /// "Whenever you cast a historic spell" (artifact, legendary or Saga; CR 700.6): lane PC,
+    /// Traxos, Scourge of Kroog.
+    LpPcYouCastHistoric,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6562,4 +6567,40 @@ pub enum LpGuEffect {
     /// "You may put an artifact card from your hand onto the battlefield." (Master Transmuter):
     /// `Decision::LpGuArtifactFromHand`.
     MayPutArtifactFromHand,
+}
+
+/// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPcEffect {
+    /// "Exile each creature you control. Return those cards to the battlefield under their owner's
+    /// control at the beginning of the next end step." (Ghostway; CR 603.7 delayed trigger, as
+    /// `Effect::Flicker`).
+    ExileYourCreaturesReturnAtEnd,
+    /// "At the beginning of each combat, any opponent may sacrifice a creature of their choice. If
+    /// a player does, tap this creature and put a +1/+1 counter on it." (Desecration Demon): the
+    /// opponents are asked `Decision::May` in turn order from the active player (CR 101.4),
+    /// starting with the `n`th, until one sacrifices.
+    AnyOpponentMaySacrifice(u8),
+    /// Desecration Demon: `player` accepted; they sacrifice a creature (`Decision::SacrificeCreatures`),
+    /// then the Demon taps and gets a +1/+1 counter.
+    OpponentSacrificesThenTapCounter(u8),
+    /// "Whenever this creature attacks, defending player may have you draw a card. If they do,
+    /// untap this creature and remove it from combat." (Shakedown Heavy; CR 506.4)
+    DefendingPlayerMayHaveYouDraw,
+    /// Shakedown Heavy: the defending player said yes.
+    DrawUntapRemoveFromCombat,
+    /// "At the beginning of your upkeep, exile two cards from your graveyard. If you can't,
+    /// sacrifice Egon and draw a card." (Egon, God of Death): the player picks the two
+    /// (`Decision::ExileFromGraveyard`, not optional).
+    ExileTwoFromGraveyardElseSacrificeDraw,
+    /// "Cumulative upkeep—Sacrifice a creature." (Phyrexian Soulgorger, CR 702.24a): an age
+    /// counter, then `Decision::May` to sacrifice that many creatures
+    /// (`Decision::SacrificeCreatures`); `No`, or too few creatures, sacrifices this.
+    CumulativeUpkeepSacrificeCreature,
+    /// Phyrexian Soulgorger's upkeep paid: sacrifice this many creatures.
+    SacrificeCreaturesForUpkeep(u8),
+    /// Phyrexian Soulgorger's upkeep not paid: sacrifice it.
+    SacrificeSelf,
+    /// "Whenever this creature blocks, remove an ice counter from it." (Woolly Razorback)
+    RemoveKindCounterSelf,
 }

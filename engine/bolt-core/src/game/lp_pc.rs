@@ -1,0 +1,277 @@
+//! Lane PC: the pieces DonSpider's Hoo'se Turn is it? (NL 487) needs. Each is reached only through
+//! its own effect, `When` or `CardDef::lp_pc` flag, so every other card plays as before.
+//!
+//! - Ghostway's "exile each creature you control" until the next end step
+//!   ([`LpPcEffect::ExileYourCreaturesReturnAtEnd`], CR 603.7).
+//! - Desecration Demon's "any opponent may sacrifice a creature": `Decision::May` to each opponent
+//!   in turn order from the active player (CR 101.4) until one does; `LpPcState::on_no` carries
+//!   the chain past a `No`.
+//! - Shakedown Heavy's "defending player may have you draw" (`Decision::May` to that player; CR
+//!   506.4 removes it from combat).
+//! - Egon, God of Death's upkeep, Phyrexian Soulgorger's "Cumulative upkeep—Sacrifice a creature"
+//!   (CR 702.24a; age counters are `Object::kind_counters`).
+//! - Woolly Razorback's ice counters (`Object::kind_counters`): defender and no combat damage while
+//!   it has one.
+//! - Lupine Prototype's and Relic Golem's "can't attack or block unless" (CR 508.1c, 509.1b).
+//! - Nyxathid's chosen opponent (CR 614.12: chosen as it enters; two players: the opponent, no
+//!   question) and -1/-1 per card in their hand (CR 613.4c).
+//! - Disguise (CR 702.168): a face-down Hunted Bonebrute has ward {2}; casting and turning it face
+//!   up are morph's.
+//! - Traxos's "whenever you cast a historic spell" (`When::LpPcYouCastHistoric`, CR 700.6).
+
+use super::*;
+use crate::effect::LpPcEffect;
+
+/// Lane PC's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct LpPcState {
+    /// What a `No` to the pending `Decision::May` runs instead of ending the ability (Desecration
+    /// Demon's next opponent, Phyrexian Soulgorger's sacrifice). Cleared by either answer.
+    pub on_no: Option<Effect>,
+    /// Nyxathid's chosen opponent: (Nyxathid, its zcc, the player).
+    pub chosen_opponent: Vec<(ObjId, u32, PlayerId)>,
+}
+
+impl Game {
+    pub(super) fn lppc_effect(&mut self, item: &StackItem, _legal: &[bool], e: LpPcEffect) {
+        let p = item.controller;
+        let src = item.source;
+        match e {
+            LpPcEffect::ExileYourCreaturesReturnAtEnd => {
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                for c in mine {
+                    self.move_to(c, Zone::Exile);
+                    let zcc = self.obj(c).zcc;
+                    self.delayed_returns.push((c, zcc, 0));
+                }
+            }
+            LpPcEffect::AnyOpponentMaySacrifice(from) => {
+                let n = self.n_players();
+                let active = self.active;
+                let mut opps: Vec<PlayerId> = self.opponents(p).collect();
+                opps.sort_by_key(|&q| (q + n - active) % n);
+                let next = opps
+                    .iter()
+                    .enumerate()
+                    .skip(from as usize)
+                    .find(|&(_, &q)| self.creatures(q).next().is_some());
+                let Some((i, &q)) = next else {
+                    return;
+                };
+                if let Some(r) = self.resolving.as_mut() {
+                    r.remaining
+                        .push_front(Effect::LaneLpPc(LpPcEffect::OpponentSacrificesThenTapCounter(
+                            q as u8,
+                        )));
+                }
+                self.lppc.on_no = Some(Effect::LaneLpPc(LpPcEffect::AnyOpponentMaySacrifice(i as u8 + 1)));
+                self.ask(q, Decision::May);
+            }
+            LpPcEffect::OpponentSacrificesThenTapCounter(q) => {
+                let q = q as PlayerId;
+                if self.creatures(q).next().is_none() {
+                    return;
+                }
+                if let Some(r) = self.resolving.as_mut() {
+                    // After the sacrifice: "If a player does, tap this creature and put a +1/+1
+                    // counter on it."
+                    r.remaining.push_front(Effect::TapSelf);
+                    r.remaining.push_front(Effect::CountersSelf { n: 1 });
+                }
+                self.ask(q, Decision::SacrificeCreatures { left: 1 });
+            }
+            LpPcEffect::DefendingPlayerMayHaveYouDraw => {
+                let attacking = self.combat.as_ref().is_some_and(|c| c.attackers.contains(&src));
+                if !attacking || !self.still_same_source(item) {
+                    return;
+                }
+                let q = self.defending_player(src);
+                if let Some(r) = self.resolving.as_mut() {
+                    r.remaining
+                        .push_front(Effect::LaneLpPc(LpPcEffect::DrawUntapRemoveFromCombat));
+                }
+                self.ask(q, Decision::May);
+            }
+            LpPcEffect::DrawUntapRemoveFromCombat => {
+                self.draw(p);
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
+                    self.untap_by_effect(src);
+                    if let Some(c) = self.combat.as_mut() {
+                        c.attackers.retain(|&a| a != src);
+                        c.blocks.retain(|&(_, a)| a != src);
+                        c.at_planeswalker.retain(|&(a, _)| a != src);
+                        c.unblocked_damage.retain(|&a| a != src);
+                        c.attacked.retain(|&(a, _)| a != src);
+                    }
+                }
+            }
+            LpPcEffect::ExileTwoFromGraveyardElseSacrificeDraw => {
+                if self.players[p].graveyard.len() >= 2 {
+                    self.ask(
+                        p,
+                        Decision::ExileFromGraveyard {
+                            left: 2,
+                            creature_only: false,
+                            started: true,
+                        },
+                    );
+                } else {
+                    if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
+                        self.move_to(src, Zone::Graveyard);
+                        self.sacrificed(src, p);
+                    }
+                    self.draw(p);
+                }
+            }
+            LpPcEffect::CumulativeUpkeepSacrificeCreature => {
+                if self.obj(src).zone != Zone::Battlefield || !self.still_same_source(item) {
+                    return;
+                }
+                self.obj_mut(src).kind_counters += 1; // an age counter
+                self.counters_placed(p, 1);
+                let age = self.obj(src).kind_counters.clamp(0, 255) as usize;
+                if self.creatures(p).count() < age {
+                    self.lppc_sacrifice_self(src, p);
+                    return;
+                }
+                if let Some(r) = self.resolving.as_mut() {
+                    r.remaining
+                        .push_front(Effect::LaneLpPc(LpPcEffect::SacrificeCreaturesForUpkeep(
+                            age.min(255) as u8,
+                        )));
+                }
+                self.lppc.on_no = Some(Effect::LaneLpPc(LpPcEffect::SacrificeSelf));
+                self.ask(p, Decision::May);
+            }
+            LpPcEffect::SacrificeCreaturesForUpkeep(n) => {
+                self.ask(p, Decision::SacrificeCreatures { left: n });
+            }
+            LpPcEffect::SacrificeSelf => {
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
+                    self.lppc_sacrifice_self(src, p);
+                }
+            }
+            LpPcEffect::RemoveKindCounterSelf => {
+                if self.obj(src).zone == Zone::Battlefield && self.obj(src).kind_counters > 0 {
+                    self.obj_mut(src).kind_counters -= 1;
+                }
+            }
+        }
+    }
+
+    fn lppc_sacrifice_self(&mut self, src: ObjId, p: PlayerId) {
+        self.move_to(src, Zone::Graveyard);
+        self.sacrificed(src, p);
+    }
+
+    /// A `Decision::May` was answered: `No` runs `LpPcState::on_no` (if set) in place of the rest
+    /// of the ability. Returns whether it did.
+    pub(super) fn lppc_may_answered(&mut self, yes: bool) -> bool {
+        let Some(e) = self.lppc.on_no.take() else {
+            return false;
+        };
+        if yes {
+            return false;
+        }
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining.clear();
+            r.remaining.push_front(e);
+        }
+        true
+    }
+
+    /// Lupine Prototype, Relic Golem: whether `id` may attack or block now.
+    pub(super) fn lppc_fights_ok(&self, id: ObjId) -> bool {
+        let x = self.def_of(id).lp_pc;
+        if x.fights_only_if_a_hand_is_empty && !self.seats().any(|q| self.players[q].hand.is_empty()) {
+            return false;
+        }
+        let n = x.fights_only_if_opponent_graveyard_at_least as usize;
+        if n > 0 {
+            let p = self.obj(id).controller;
+            if !self.opponents(p).any(|q| self.players[q].graveyard.len() >= n) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Woolly Razorback: while it has an ice counter.
+    fn lppc_iced(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.kind_counters > 0
+            && o.zone == Zone::Battlefield
+            && self
+                .def_of(id)
+                .lp_pc
+                .defender_no_combat_damage_while_kind_counters
+    }
+
+    /// Woolly Razorback's defender.
+    pub(super) fn lppc_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        if self.lppc_iced(id) {
+            k.with(Keywords::DEFENDER)
+        } else {
+            k
+        }
+    }
+
+    /// Woolly Razorback: "prevent all combat damage it would deal".
+    pub(super) fn lppc_no_combat_damage(&self, id: ObjId) -> bool {
+        self.lppc_iced(id)
+    }
+
+    /// Nyxathid's -1/-1 for each card in the chosen player's hand (both power and toughness).
+    pub(super) fn lppc_pt_bonus(&self, id: ObjId) -> i32 {
+        if !self.def_of(id).lp_pc.minus_per_card_in_chosen_opponents_hand {
+            return 0;
+        }
+        let o = self.obj(id);
+        if o.zone != Zone::Battlefield {
+            return 0;
+        }
+        self.lppc
+            .chosen_opponent
+            .iter()
+            .find(|e| e.0 == id && e.1 == o.zcc)
+            .map_or(0, |e| -(self.players[e.2].hand.len() as i32))
+    }
+
+    /// Nyxathid entering: "choose an opponent". Two players: the opponent; more: its controller
+    /// is asked (`Decision::ChooseOpponent`, game/mp_pc.rs).
+    pub(super) fn lppc_entered(&mut self, id: ObjId) {
+        if !self.def_of(id).lp_pc.minus_per_card_in_chosen_opponents_hand {
+            return;
+        }
+        let (p, zcc) = (self.obj(id).controller, self.obj(id).zcc);
+        if self.n_players() > 2 {
+            self.choices_due.push((
+                p,
+                AfterChoice::MpPc(super::mp_pc::MpPcChoice::ChosenOpponent(id, zcc)),
+            ));
+        } else {
+            let q = self.next_seat(p);
+            self.lppc_choose_opponent(id, zcc, q);
+        }
+    }
+
+    pub(super) fn lppc_choose_opponent(&mut self, id: ObjId, zcc: u32, q: PlayerId) {
+        self.lppc.chosen_opponent.retain(|e| e.0 != id);
+        self.lppc.chosen_opponent.push((id, zcc, q));
+    }
+
+    /// Disguise: a face-down Hunted Bonebrute has ward {2} (CR 702.168b).
+    pub(super) fn lppc_disguise_ward(&self, id: ObjId) -> Option<ManaCost> {
+        let o = self.obj(id);
+        (o.face_down && self.defs[o.def].lp_pc.disguise).then(|| ManaCost {
+            generic: 2,
+            ..ManaCost::default()
+        })
+    }
+
+    /// A historic spell (CR 700.6): artifact, legendary or Saga.
+    pub(super) fn lppc_historic(&self, card: ObjId) -> bool {
+        let t = self.types_of(card);
+        t.artifact || t.legendary || self.has_subtype(card, "Saga")
+    }
+}

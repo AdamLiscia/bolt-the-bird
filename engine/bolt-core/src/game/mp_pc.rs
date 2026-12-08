@@ -40,6 +40,8 @@ pub enum MpPcChoice {
     SowerFirst(ObjId, u32),
     /// Sower of Discord's second player (any player but the first).
     SowerSecond(ObjId, u32, PlayerId),
+    /// Nyxathid's "choose an opponent" (lane PC, game/lp_pc.rs): the Nyxathid and its zcc.
+    ChosenOpponent(ObjId, u32),
 }
 
 impl Game {
@@ -472,7 +474,10 @@ impl Game {
 
     /// Whether a pending lane PC choice is "choose a player" (any player), not "an opponent".
     pub(super) fn mppc_any_player(k: &AfterChoice) -> bool {
-        matches!(k, AfterChoice::MpPc(_))
+        matches!(
+            k,
+            AfterChoice::MpPc(MpPcChoice::SowerFirst(..) | MpPcChoice::SowerSecond(..))
+        )
     }
 
     /// The players offered for a `Decision::ChoosePlayer` lane PC asked: every player but the one
@@ -502,6 +507,7 @@ impl Game {
                     .retain(|e| keep.next().unwrap_or(false) && e.0 != id);
                 self.mppc.sower.push((id, zcc, first, q));
             }
+            MpPcChoice::ChosenOpponent(id, zcc) => self.lppc_choose_opponent(id, zcc, q),
         }
     }
 

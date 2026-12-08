@@ -1394,6 +1394,8 @@ pub struct CardDef {
     /// Lane PC's multiplayer pieces (phase 2), read only with more than two players
     /// (game/mp_pc.rs).
     pub mp_pc: MpPcExt,
+    /// Lane PC's pieces (DonSpider's Hoo'se Turn is it?, NL 487), read in game/lp_pc.rs.
+    pub lp_pc: LpPcExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2292,6 +2294,7 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             mp_pc: MpPcExt::default(),
+            lp_pc: LpPcExt::default(),
         }
     }
 
@@ -2643,6 +2646,7 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             mp_pc: MpPcExt::default(),
+            lp_pc: LpPcExt::default(),
         }
     }
 
@@ -2994,6 +2998,7 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             mp_pc: MpPcExt::default(),
+            lp_pc: LpPcExt::default(),
         }
     }
 }
@@ -3596,4 +3601,24 @@ pub enum MpPcRole {
     /// Illusionist's Gambit: the removed creatures "can't attack you or planeswalkers you control
     /// that combat", and attack another player if able.
     CantAttackCasterNextCombat,
+}
+
+/// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LpPcExt {
+    /// "This creature can't attack or block unless a player has no cards in hand." (Lupine
+    /// Prototype)
+    pub fights_only_if_a_hand_is_empty: bool,
+    /// "This creature can't attack or block unless an opponent has N or more cards in their
+    /// graveyard." (Relic Golem: 8)
+    pub fights_only_if_opponent_graveyard_at_least: u8,
+    /// Disguise (CR 702.168): cast face down for {3} (the card's `morph` cost turns it face up), and
+    /// while face down it has ward {2} (Hunted Bonebrute).
+    pub disguise: bool,
+    /// "As this creature enters, choose an opponent. This creature gets -1/-1 for each card in the
+    /// chosen player's hand." (Nyxathid)
+    pub minus_per_card_in_chosen_opponents_hand: bool,
+    /// "As long as this creature has an ice counter on it, prevent all combat damage it would deal
+    /// and it has defender." (Woolly Razorback; ice counters are `Object::kind_counters`)
+    pub defender_no_combat_damage_while_kind_counters: bool,
 }

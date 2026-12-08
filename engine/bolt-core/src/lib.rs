@@ -35,8 +35,8 @@ pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
 pub use card::{LpGuCost, LpGuExt};
+pub use card::{LpPcExt, MpPcExt, MpPcRole};
 pub use card::{LpVActivated, LpVExt};
-pub use card::{MpPcExt, MpPcRole};
 pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpAEffect;
 pub use effect::LpBEffect;
@@ -54,6 +54,7 @@ pub use effect::LpNEffect;
 pub use effect::LpNsEffect;
 pub use effect::LpOEffect;
 pub use effect::LpPEffect;
+pub use effect::LpPcEffect;
 pub use effect::LpQEffect;
 pub use effect::LpREffect;
 pub use effect::LpTEffect;

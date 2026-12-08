@@ -113,6 +113,8 @@ pub mod lp_jn;
 pub mod lp_hz;
 // Lane GU (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
 pub mod lp_gu;
+// Lane PC (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
+pub mod lp_pc;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -3211,6 +3213,8 @@ pub struct Game {
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
+    /// Lane PC's state (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
+    pub lppc: lp_pc::LpPcState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
 }
@@ -3680,6 +3684,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             lpgu: lp_gu::LpGuState::default(),
+            lppc: lp_pc::LpPcState::default(),
             mppc: mp_pc::MpPcState::default(),
         }
     }
@@ -5152,6 +5157,7 @@ impl Game {
         } else {
             k
         };
+        let k = self.lppc_keywords(id, k); // Woolly Razorback's defender (game/lp_pc.rs)
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -5749,6 +5755,7 @@ impl Game {
                 .count() as i32;
         }
         b += self.garruk_emblems(id);
+        b += self.lppc_pt_bonus(id); // Nyxathid (game/lp_pc.rs)
         if d.pt_opponents_graveyards {
             let c = self.obj(id).controller;
             b += self
@@ -8852,6 +8859,7 @@ impl Game {
             if self.n_players() > 2 {
                 self.mppc_entered(id); // Sower of Discord's two players (game/mp_pc.rs)
             }
+            self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
                 self.obj_mut(id).counters -= def.mana_ext.enters_with_minus_counters as i32;
@@ -15353,6 +15361,7 @@ impl Game {
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
+                && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
                 && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
@@ -15600,6 +15609,7 @@ impl Game {
             || (self.def_of(blocker).fights_only_if_creature_died
                 && !self.creature_died_under[self.obj(blocker).controller])
             || !self.t8_descend_ok(blocker) // The Ancient One
+            || !self.lppc_fights_ok(blocker) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
             || self.is_decayed(blocker)
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
@@ -18184,6 +18194,9 @@ impl Game {
         if self.types_of(card).legendary {
             self.fire(p, When::YouCastLegendary, None);
         }
+        if self.lppc_historic(card) {
+            self.fire(p, When::LpPcYouCastHistoric, None); // Traxos (game/lp_pc.rs)
+        }
         if !self.obj(card).from_hand {
             self.fire_opponents_of(p, When::OpponentCastsNotFromHand, None);
         }
@@ -18995,11 +19008,13 @@ impl Game {
                     .collect();
                 let cloak = self.lpo_cloak_ward(id); // Ransom Note's cloak (game/lp_o.rs)
                 let bronze = self.lpgu_granted_ward(id); // Bronze Guardian (game/lp_gu.rs)
+                let disguise = self.lppc_disguise_ward(id); // Hunted Bonebrute (game/lp_pc.rs)
                 for cost in granted
                     .into_iter()
                     .chain(self.lpf_granted_ward(id))
                     .chain(cloak)
                     .chain(bronze)
+                    .chain(disguise)
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
@@ -22587,9 +22602,13 @@ impl Game {
             (Decision::PayWard { against, .. } | Decision::PayOrCountered { against, .. }, Action::No) => {
                 self.counter_from(against)
             }
-            (Decision::May, Action::Yes) => {}
+            (Decision::May, Action::Yes) => {
+                self.lppc_may_answered(true); // lane PC's `No` path (game/lp_pc.rs)
+            }
             (Decision::May, Action::No) => {
-                self.resolving.as_mut().expect("resolving").remaining.clear();
+                if !self.lppc_may_answered(false) {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
             }
             (
                 Decision::Discard {
@@ -33593,6 +33612,7 @@ impl Game {
             Effect::LaneLpNs(e) => self.lpns_effect(item, legal, e),
             Effect::LaneLpHz(e) => self.lphz_effect(item, e),
             Effect::LaneLpGu(e) => self.lpgu_effect(item, legal, e),
+            Effect::LaneLpPc(e) => self.lppc_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
