@@ -154,6 +154,21 @@ def text_tags(oracle_text: str) -> set[str]:
     return tags
 
 
+# Pinned rows (2026-12-08): cards in the farm's 68-deck pool whose scripts the phase-2 multiplayer lanes rewrote, so
+# their derived tags moved. The running multiplayer run (cmd_mp_2) was trained on these frozen tags, so they stay
+# until a deliberate tag-version bump (VERSION + rebuilt file), which is on the Thursday pool-batch list.
+# The new derivations, for that bump: Breena [draw]; It That Betrays []; Kediss [damage, targets_yours];
+# Stalking Leonin [targets_opponents].
+PINNED: dict[str, dict[str, list[str]]] = {
+    "CMD": {
+        "Breena, the Demagogue": [],
+        "It That Betrays": ["removal"],
+        "Kediss, Emberclaw Familiar": [],
+        "Stalking Leonin": ["removal", "targets_opponents"],
+    },
+}
+
+
 def derive(set_name: str) -> list[dict]:
     """Each card's tags by card number (cards, then tokens): {"name", "source", "tags"}; source "script",
     "text" (unsupported card, oracle regexes) or "none" (a token with no effects)."""
@@ -171,6 +186,8 @@ def derive(set_name: str) -> list[dict]:
         else:
             tags = text_tags(text.get(name, oracle[i].get("oracle_text") or ""))
             source = "text"
+        if name in PINNED.get(s, {}):
+            tags = set(PINNED[s][name])
         out.append({"name": name, "source": source, "tags": sorted(tags, key=TAGS.index)})
     return out
 

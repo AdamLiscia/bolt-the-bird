@@ -5290,7 +5290,7 @@
 },
 {
 "name": "Aggressive Mining",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -5708,7 +5708,7 @@
 },
 {
 "name": "Aspect of Mongoose",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5726,9 +5726,8 @@
 },
 {
 "name": "Assert Perfection",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "targets_yours",
 "targets_opponents"
 ]
@@ -5782,7 +5781,7 @@
 },
 {
 "name": "Aurelia, the Law Above",
-"source": "text",
+"source": "script",
 "tags": [
 "damage",
 "draw"
@@ -5795,7 +5794,7 @@
 },
 {
 "name": "Aurora Awakener",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5851,10 +5850,8 @@
 },
 {
 "name": "Azorius Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Azra Oddsmaker",
@@ -5976,10 +5973,8 @@
 },
 {
 "name": "Basilisk Gate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Basking Broodscale",
@@ -5998,8 +5993,10 @@
 },
 {
 "name": "Bazaar Trader",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Bear Umbra",
@@ -6079,7 +6076,7 @@
 },
 {
 "name": "Biomass Mutation",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6132,10 +6129,8 @@
 },
 {
 "name": "Black Dragon Gate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Black Market Connections",
@@ -6207,7 +6202,7 @@
 },
 {
 "name": "Blight Rot",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6461,10 +6456,8 @@
 },
 {
 "name": "Boros Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Boseiju, Who Endures",
@@ -6616,10 +6609,8 @@
 },
 {
 "name": "Bucknard's Everfull Purse",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Burgeoning",
@@ -6717,7 +6708,7 @@
 },
 {
 "name": "Canoptek Scarab Swarm",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6886,7 +6877,7 @@
 },
 {
 "name": "Champions of the Perfect",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -6999,7 +6990,7 @@
 },
 {
 "name": "Chomping Changeling",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7058,10 +7049,8 @@
 },
 {
 "name": "Citadel Gate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Citadel Siege",
@@ -7134,10 +7123,8 @@
 },
 {
 "name": "Cliffgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Cliffhaven Vampire",
@@ -7153,9 +7140,8 @@
 },
 {
 "name": "Cloudshift",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "targets_yours"
 ]
 },
@@ -7224,8 +7210,10 @@
 },
 {
 "name": "Commit // Memory",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Compleated Huntmaster",
@@ -7333,11 +7321,8 @@
 },
 {
 "name": "Contested War Zone",
-"source": "text",
-"tags": [
-"damage",
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Copper Myr",
@@ -7418,7 +7403,7 @@
 },
 {
 "name": "Creakwood Safewright",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7462,10 +7447,8 @@
 },
 {
 "name": "Crumbling Necropolis",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Crux of Fate",
@@ -7756,12 +7739,12 @@
 },
 {
 "name": "Dawnhand Eulogist",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Day's Undoing",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -8076,10 +8059,8 @@
 },
 {
 "name": "Dimir Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Dimir Signet",
@@ -8182,15 +8163,14 @@
 },
 {
 "name": "Dockside Chef",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "draw"
 ]
 },
 {
 "name": "Donate",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -8382,7 +8362,7 @@
 },
 {
 "name": "Dualcaster Mage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -8422,7 +8402,7 @@
 },
 {
 "name": "Echo of Eons",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -8439,10 +8419,8 @@
 },
 {
 "name": "Eclipsed Realms",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Ecological Appreciation",
@@ -9168,11 +9146,8 @@
 },
 {
 "name": "Fevered Visions",
-"source": "text",
-"tags": [
-"damage",
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Field of the Dead",
@@ -9334,10 +9309,8 @@
 },
 {
 "name": "Flicker of Fate",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Flickerform",
@@ -9389,7 +9362,7 @@
 },
 {
 "name": "Folio of Fancies",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -9451,7 +9424,7 @@
 },
 {
 "name": "Forced Fruition",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -9480,7 +9453,7 @@
 },
 {
 "name": "Fortitude",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9628,10 +9601,8 @@
 },
 {
 "name": "Gateway Plaza",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Gateway Shade",
@@ -9910,7 +9881,7 @@
 },
 {
 "name": "Gloomshrieker",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -9998,7 +9969,7 @@
 },
 {
 "name": "Godhead of Awe",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10030,10 +10001,8 @@
 },
 {
 "name": "Golgari Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Gond Gate",
@@ -10155,7 +10124,7 @@
 },
 {
 "name": "Grid Monitor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10204,10 +10173,8 @@
 },
 {
 "name": "Gruul Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Guardian Project",
@@ -10256,17 +10223,15 @@
 },
 {
 "name": "Haliya, Guided by Light",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Hall of Heliod's Generosity",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Hall of the Bandit Lord",
@@ -10300,9 +10265,10 @@
 },
 {
 "name": "Harmless Offering",
-"source": "text",
+"source": "script",
 "tags": [
-"targets_yours"
+"targets_yours",
+"targets_opponents"
 ]
 },
 {
@@ -10312,7 +10278,7 @@
 },
 {
 "name": "Harmonized Crescendo",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -10476,7 +10442,7 @@
 },
 {
 "name": "Hithlain Rope",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -10560,12 +10526,8 @@
 },
 {
 "name": "Hour of Devastation",
-"source": "text",
-"tags": [
-"removal",
-"wipe",
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Hour of Reckoning",
@@ -10696,7 +10658,7 @@
 },
 {
 "name": "Illusions of Grandeur",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10744,11 +10706,12 @@
 },
 {
 "name": "Incendiary Command",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "wipe",
-"damage"
+"damage",
+"draw"
 ]
 },
 {
@@ -10903,14 +10866,14 @@
 },
 {
 "name": "Iron Maiden",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
 },
 {
 "name": "Iron-Shield Elf",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10957,22 +10920,22 @@
 },
 {
 "name": "Izzet Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Jace Beleren",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Jace's Archivist",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Jace, the Mind Sculptor",
@@ -11060,9 +11023,10 @@
 },
 {
 "name": "Jinxed Choker",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"targets_opponents"
 ]
 },
 {
@@ -11137,8 +11101,10 @@
 },
 {
 "name": "Kami of the Crescent Moon",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Kappa Cannoneer",
@@ -11201,8 +11167,10 @@
 },
 {
 "name": "Kaya's Ghostform",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Kaya's Guile",
@@ -11220,10 +11188,9 @@
 },
 {
 "name": "Kederekt Parasite",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
-"draw"
+"damage"
 ]
 },
 {
@@ -11558,7 +11525,7 @@
 },
 {
 "name": "Legerdemain",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11664,12 +11631,12 @@
 },
 {
 "name": "Liquimetal Coating",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Liquimetal Torque",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -11688,7 +11655,7 @@
 },
 {
 "name": "Lluwen, Imperfect Naturalist",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11820,7 +11787,7 @@
 },
 {
 "name": "Maestros Theater",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -11847,7 +11814,7 @@
 },
 {
 "name": "Magus of the Wheel",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -11949,10 +11916,8 @@
 },
 {
 "name": "Manor Gate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Mantle of the Ancients",
@@ -11963,8 +11928,10 @@
 },
 {
 "name": "Maralen, Fae Ascendant",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "March of Progress",
@@ -12112,7 +12079,7 @@
 },
 {
 "name": "Megrim",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -12409,7 +12376,7 @@
 },
 {
 "name": "Modify Memory",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -12429,9 +12396,10 @@
 },
 {
 "name": "Molten Psyche",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"draw"
 ]
 },
 {
@@ -12464,7 +12432,7 @@
 },
 {
 "name": "Moonglove Extractor",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -12498,7 +12466,7 @@
 },
 {
 "name": "Morcant's Eyes",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12793,7 +12761,7 @@
 },
 {
 "name": "Nekusar, the Mindrazer",
-"source": "text",
+"source": "script",
 "tags": [
 "damage",
 "draw"
@@ -12838,10 +12806,9 @@
 },
 {
 "name": "Nicol Bolas, Planeswalker",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
-"damage"
+"removal"
 ]
 },
 {
@@ -12863,7 +12830,7 @@
 },
 {
 "name": "Nightscape Familiar",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -12885,10 +12852,8 @@
 },
 {
 "name": "Nine Lives",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Nine-Fingers Keene",
@@ -12958,7 +12923,7 @@
 },
 {
 "name": "Niv-Mizzet, the Firemind",
-"source": "text",
+"source": "script",
 "tags": [
 "damage",
 "draw"
@@ -13014,7 +12979,7 @@
 },
 {
 "name": "Not Dead After All",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -13188,7 +13153,7 @@
 },
 {
 "name": "Ominous Seas",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -13329,10 +13294,8 @@
 },
 {
 "name": "Orzhov Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Orzhov Signet",
@@ -13374,7 +13337,7 @@
 },
 {
 "name": "Overlord of the Hauntwoods",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13521,7 +13484,7 @@
 },
 {
 "name": "Pendant of Prosperity",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -13593,10 +13556,8 @@
 },
 {
 "name": "Phyresis",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Phyresis Outbreak",
@@ -13661,10 +13622,8 @@
 },
 {
 "name": "Phyrexian Tyranny",
-"source": "text",
-"tags": [
-"draw"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Phyrexian Walker",
@@ -13942,7 +13901,7 @@
 },
 {
 "name": "Prosperity",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -13979,10 +13938,11 @@
 },
 {
 "name": "Pumpkin Bombs",
-"source": "text",
+"source": "script",
 "tags": [
 "damage",
-"draw"
+"draw",
+"targets_opponents"
 ]
 },
 {
@@ -14110,10 +14070,8 @@
 },
 {
 "name": "Rakdos Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Rakdos Signet",
@@ -14169,7 +14127,7 @@
 },
 {
 "name": "Rancor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14234,7 +14192,7 @@
 },
 {
 "name": "Reality Shift",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -14298,7 +14256,7 @@
 },
 {
 "name": "Reforge the Soul",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -14317,8 +14275,10 @@
 },
 {
 "name": "Reins of Power",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Rejuvenating Springs",
@@ -14337,7 +14297,7 @@
 },
 {
 "name": "Rendmaw, Creaking Nest",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14391,7 +14351,7 @@
 },
 {
 "name": "Revive the Shire",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14449,7 +14409,7 @@
 },
 {
 "name": "Rimefire Torque",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14471,9 +14431,9 @@
 },
 {
 "name": "Riptide Laboratory",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp",
+"removal",
 "targets_yours"
 ]
 },
@@ -14538,7 +14498,7 @@
 },
 {
 "name": "Roar of Resistance",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14553,7 +14513,7 @@
 },
 {
 "name": "Role Reversal",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14580,7 +14540,7 @@
 },
 {
 "name": "Rust Elemental",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14798,7 +14758,7 @@
 },
 {
 "name": "Scarblade Scout",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -14896,10 +14856,8 @@
 },
 {
 "name": "Sea Gate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Sea Gate Oracle",
@@ -14978,10 +14936,8 @@
 },
 {
 "name": "Selesnya Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Selesnya Signet",
@@ -15062,9 +15018,8 @@
 },
 {
 "name": "Seshiro the Anointed",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -15113,7 +15068,7 @@
 },
 {
 "name": "Shalai, Voice of Plenty",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15221,7 +15176,7 @@
 },
 {
 "name": "Shifting Grift",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15347,10 +15302,8 @@
 },
 {
 "name": "Simic Guildgate",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Simic Signet",
@@ -15510,10 +15463,8 @@
 },
 {
 "name": "Solphim, Mayhem Dominus",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Soltari Foot Soldier",
@@ -15554,9 +15505,9 @@
 },
 {
 "name": "Sosuke, Son of Seshiro",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"removal"
 ]
 },
 {
@@ -15685,7 +15636,7 @@
 },
 {
 "name": "Spiteful Visions",
-"source": "text",
+"source": "script",
 "tags": [
 "damage",
 "draw"
@@ -15815,16 +15766,19 @@
 },
 {
 "name": "Stiltzkin, Moogle Merchant",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
-"targets_yours"
+"targets_yours",
+"targets_opponents"
 ]
 },
 {
 "name": "Sting, the Glinting Dagger",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Stomping Ground",
@@ -16233,15 +16187,15 @@
 },
 {
 "name": "Tataru Taru",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
-"ramp"
+"targets_opponents"
 ]
 },
 {
 "name": "Taunt from the Rampart",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16495,7 +16449,7 @@
 },
 {
 "name": "The Locust God",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -16618,9 +16572,10 @@
 },
 {
 "name": "Thornbite Staff",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"targets_yours"
 ]
 },
 {
@@ -16690,7 +16645,7 @@
 },
 {
 "name": "Throne of the God-Pharaoh",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -16906,10 +16861,8 @@
 },
 {
 "name": "Tree of Tales",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Tribute to the World Tree",
@@ -16955,7 +16908,7 @@
 },
 {
 "name": "Trystan, Callous Cultivator // Trystan, Penitent Culler",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17131,7 +17084,7 @@
 },
 {
 "name": "Unforgiving Aim",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -17279,7 +17232,7 @@
 },
 {
 "name": "Valley Floodcaller",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -17376,7 +17329,7 @@
 },
 {
 "name": "Vedalken Plotter",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours",
 "targets_opponents"
@@ -17442,10 +17395,8 @@
 },
 {
 "name": "Vial Smasher the Fierce",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Vigor",
@@ -17777,11 +17728,8 @@
 },
 {
 "name": "Waste Not",
-"source": "text",
-"tags": [
-"draw",
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Wasteland",
@@ -17886,14 +17834,15 @@
 },
 {
 "name": "Wheel and Deal",
-"source": "text",
+"source": "script",
 "tags": [
-"draw"
+"draw",
+"targets_opponents"
 ]
 },
 {
 "name": "Wheel of Fate",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -18000,8 +17949,10 @@
 },
 {
 "name": "Windfall",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Winds of Abandon",
@@ -18076,7 +18027,7 @@
 },
 {
 "name": "Witty Roastmaster",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -18175,8 +18126,10 @@
 },
 {
 "name": "Wrong Turn",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Wurmcoil Engine",
@@ -18211,9 +18164,8 @@
 },
 {
 "name": "Xyris, the Writhing Storm",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "draw"
 ]
 },
@@ -18268,14 +18220,15 @@
 },
 {
 "name": "Yedora, Grave Gardener",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Yes Man, Personal Securitron",
-"source": "text",
+"source": "script",
 "tags": [
-"draw"
+"draw",
+"targets_opponents"
 ]
 },
 {
@@ -18324,10 +18277,11 @@
 },
 {
 "name": "Zedruu the Greathearted",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
-"targets_yours"
+"targets_yours",
+"targets_opponents"
 ]
 },
 {
@@ -19101,7 +19055,7 @@
 },
 {
 "name": "Bartolomé del Presidio",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20269,32 +20223,28 @@
 },
 {
 "name": "Aang's Journey",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp"
+"ramp",
+"tutor"
 ]
 },
 {
 "name": "Abandoned Air Temple",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Agna Qel'a",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Akoum Refuge",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Alena, Kessig Trapper",
@@ -20308,18 +20258,15 @@
 },
 {
 "name": "Altar of Bone",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "tutor"
 ]
 },
 {
 "name": "Ancient Amphitheater",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Ancient Crab",
@@ -20335,14 +20282,14 @@
 },
 {
 "name": "Annul",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Apprentice Wizard",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -20370,7 +20317,7 @@
 },
 {
 "name": "Armillary Sphere",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -20382,83 +20329,78 @@
 },
 {
 "name": "Assassinate",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Atarka Monument",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Atraxa's Fall",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Attune with Aether",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Atzocan Seer",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Auntie's Hovel",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Avengers Hangar",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Avoid Fate",
-"source": "text",
+"source": "script",
 "tags": [
-"counterspell",
-"targets_yours"
+"counterspell"
 ]
 },
 {
 "name": "Axebane Guardian",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Azorius Chancery",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Azorius Keyrune",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Azorius Locket",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20505,35 +20447,31 @@
 },
 {
 "name": "Bilbo's Deadly Slice",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Blackcleave Cliffs",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Blooming Marsh",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Borg Scout Sphere",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Boros Cluestone",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20541,14 +20479,14 @@
 },
 {
 "name": "Boros Keyrune",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Boros Locket",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20556,14 +20494,12 @@
 },
 {
 "name": "Boundless Realms",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Bountiful Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20571,7 +20507,7 @@
 },
 {
 "name": "Breath of Life",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20590,7 +20526,7 @@
 },
 {
 "name": "Bugenhagen, Wise Elder",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20606,46 +20542,41 @@
 },
 {
 "name": "Cancel",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Canopy Tactician",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Canyon Slough",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Cast Down",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Castle Embereth",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Castle Vantress",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Catalyst Stone",
@@ -20659,10 +20590,8 @@
 },
 {
 "name": "Celebrate the Harvest",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Centaur Garden",
@@ -20674,7 +20603,7 @@
 },
 {
 "name": "Chandra's Embercat",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -20706,17 +20635,14 @@
 },
 {
 "name": "Citanul Hierophants",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Coastal Peak",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
@@ -20733,7 +20659,7 @@
 },
 {
 "name": "Commander's Sphere",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20741,10 +20667,8 @@
 },
 {
 "name": "Concealed Courtyard",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Concentrate",
@@ -20762,7 +20686,7 @@
 },
 {
 "name": "Contaminated Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20777,21 +20701,21 @@
 },
 {
 "name": "Cradle to Grave",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Cruel Tutor",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Crypt of the Eternals",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -20803,21 +20727,21 @@
 },
 {
 "name": "Cut Down",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Cycle of Renewal",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Dark Petition",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp",
 "tutor"
@@ -20832,28 +20756,28 @@
 },
 {
 "name": "Deathbloom Gardener",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Deathbloom Ritualist",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Deathcap Cultivator",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Deathsprout",
-"source": "text",
+"source": "script",
 "tags": [
 "removal",
 "ramp"
@@ -20861,7 +20785,7 @@
 },
 {
 "name": "Deceptive Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20869,83 +20793,76 @@
 },
 {
 "name": "Dedicated Commons",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Defy Death",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Demolish",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Demystify",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Desert Twister",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Desert of the Fervent",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Desert of the Glorified",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Desert of the Indomitable",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Desert of the Mindful",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Desert of the True",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Dimir Keyrune",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Dimir Locket",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20953,26 +20870,26 @@
 },
 {
 "name": "Dina's Guidance",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Disallow",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Disenchant",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Dispel",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
@@ -20986,36 +20903,35 @@
 },
 {
 "name": "Draconic Disciple",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Dreadbore",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Drifting Meadow",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Drover of the Mighty",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Drumhunter",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -21028,10 +20944,8 @@
 },
 {
 "name": "Earth, Sector 001",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Earthshaking Si",
@@ -21040,19 +20954,17 @@
 },
 {
 "name": "Echoing Calm",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Eclipsed Steppe",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Elvish Aberration",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21071,44 +20983,48 @@
 },
 {
 "name": "Environmental Sciences",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Epic Downfall",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Erase",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Evil Reawakened",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Exorcise",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Explosive Vegetation",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Eyeblight's Ending",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Fang of Shigeki",
@@ -21117,17 +21033,13 @@
 },
 {
 "name": "Far Wanderings",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Fatehold Annex",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Feiyi Snake",
@@ -21136,18 +21048,16 @@
 },
 {
 "name": "Festering Thicket",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Fetid Pools",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
@@ -21160,17 +21070,15 @@
 },
 {
 "name": "Firemind's Foresight",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Fisk Tower",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Flame Slash",
@@ -21181,50 +21089,45 @@
 },
 {
 "name": "Flamebraider",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Flamekin Village",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Flare of Cultivation",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "ramp"
 ]
 },
 {
 "name": "Flashfreeze",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Foot Headquarters",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Force Spike",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Foreboding Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -21232,17 +21135,15 @@
 },
 {
 "name": "Fork in the Road",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Formidable Commons",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Fortified Rampart",
@@ -21256,27 +21157,25 @@
 },
 {
 "name": "Fracture",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Fragmentize",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Frog Butler",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Frostboil Snarl",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Furycalm Snarl",
@@ -21290,7 +21189,7 @@
 },
 {
 "name": "Fyndhorn Elder",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21302,14 +21201,12 @@
 },
 {
 "name": "Gemhide Sliver",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Ghastly Demise",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -21324,36 +21221,31 @@
 },
 {
 "name": "Gilt-Leaf Palace",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Glimmerpost",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Glittering Massif",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Gold Myr",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Goobbue Gardener",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21365,28 +21257,24 @@
 },
 {
 "name": "Graypelt Refuge",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Great Divide Guide",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Greenhouse Propagator",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Greenweaver Druid",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21398,24 +21286,22 @@
 },
 {
 "name": "Grotesque Demise",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Growth Spasm",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Guildless Commons",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Gut Shot",
@@ -21426,59 +21312,55 @@
 },
 {
 "name": "Guttural Response",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Harabaz Druid",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Hardbristle Bandit",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Hargilde, Kindly Runechanter",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Harvest Season",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Hazoret's Monument",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Hedron Crawler",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Hell's Kitchen",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Heroic Return",
@@ -21487,50 +21369,47 @@
 },
 {
 "name": "Hour of Promise",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Humble Naturalist",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Hydraulic Helper",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Illegitimate Business",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Illicit Shipment",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "tutor"
 ]
 },
 {
 "name": "Ilysian Caryatid",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Increasing Ambition",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -21542,14 +21421,12 @@
 },
 {
 "name": "Innovative Commons",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Insatiable Avarice",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "tutor"
@@ -21557,43 +21434,42 @@
 },
 {
 "name": "Into the North",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Iron Myr",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Irrigated Farmland",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Isolate",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Ixalli's Lorekeeper",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Izzet Locket",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -21601,10 +21477,8 @@
 },
 {
 "name": "Joiner Adept",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Judgment Bolt",
@@ -21615,41 +21489,37 @@
 },
 {
 "name": "Jwar Isle Refuge",
-"source": "text",
-"tags": [
-"ramp"
-]
-},
-{
-"name": "Karametra's Acolyte",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
-"name": "Kazandu Refuge",
-"source": "text",
+"name": "Karametra's Acolyte",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
+"name": "Kazandu Refuge",
+"source": "script",
+"tags": []
+},
+{
 "name": "Keening Stone",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Kefnet's Monument",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_opponents"
 ]
 },
 {
 "name": "Konstrari Annex",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Kraken Hatchling",
@@ -21658,7 +21528,7 @@
 },
 {
 "name": "Kydele, Chosen of Kruphix",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21679,34 +21549,33 @@
 },
 {
 "name": "Late to Dinner",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Lay of the Land",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Leafkin Druid",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Legions to Ashes",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "targets_opponents"
 ]
 },
 {
 "name": "Leyline Prowler",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21727,21 +21596,21 @@
 },
 {
 "name": "Llanowar Dead",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Llanowar Tribe",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Llanowar Visionary",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -21749,15 +21618,14 @@
 },
 {
 "name": "Lonely Sandbar",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Long-Term Plans",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -21771,7 +21639,7 @@
 },
 {
 "name": "Lullmage's Familiar",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21783,42 +21651,40 @@
 },
 {
 "name": "Mana Tithe",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Manakin",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Manaweft Sliver",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Many Partings",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Map the Frontier",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp"
+"tutor"
 ]
 },
 {
 "name": "Maraleaf Pixie",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21835,10 +21701,8 @@
 },
 {
 "name": "Meticulous Commons",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Mines of Moria",
@@ -21849,28 +21713,28 @@
 },
 {
 "name": "Minor Misstep",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Miscast",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Mnemonic Sphere",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
 },
 {
 "name": "Mona Lisa, Science Geek",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21884,17 +21748,15 @@
 },
 {
 "name": "Murder",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Mutant Town",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Nardole, Resourceful Cyborg",
@@ -21905,29 +21767,27 @@
 },
 {
 "name": "Natural Connection",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Naturalize",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Neutralizing Blast",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "New Benalia",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "New Generation's Technique",
@@ -21945,36 +21805,35 @@
 },
 {
 "name": "Night Market",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Nightshade Dryad",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Nissa's Expedition",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Nissa's Renewal",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Noxious Newt",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21986,14 +21845,14 @@
 },
 {
 "name": "Oaken Siren",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Oasis Gardener",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22022,7 +21881,7 @@
 },
 {
 "name": "Orzhov Cluestone",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22030,7 +21889,7 @@
 },
 {
 "name": "Orzhov Locket",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22038,7 +21897,7 @@
 },
 {
 "name": "Overgrown Battlement",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22059,7 +21918,7 @@
 },
 {
 "name": "Path to the Festival",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22071,7 +21930,7 @@
 },
 {
 "name": "Perilous Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22079,12 +21938,12 @@
 },
 {
 "name": "Persist",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Personal Tutor",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -22099,45 +21958,43 @@
 },
 {
 "name": "Plague Myr",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "ramp"
 ]
 },
 {
 "name": "Planar Incision",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Plummet",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Poison Dart Frog",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Polluted Mire",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Power Word Kill",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Primal Beyond",
@@ -22156,9 +22013,9 @@
 },
 {
 "name": "Prishe's Wanderings",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp",
+"tutor",
 "targets_yours"
 ]
 },
@@ -22169,28 +22026,26 @@
 },
 {
 "name": "Profane Tutor",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Puncturing Light",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Pym Technologies",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Quench",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
@@ -22204,48 +22059,43 @@
 },
 {
 "name": "Quiet Purity",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Quirion Elves",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Quirion Explorer",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Radha, Heir to Keld",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Radiant Summit",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Rain-Slicked Copse",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Rakdos Cluestone",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22253,14 +22103,14 @@
 },
 {
 "name": "Rakdos Keyrune",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Rakdos Locket",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22268,14 +22118,14 @@
 },
 {
 "name": "Raucous Audience",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Razaketh's Rite",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "tutor"
@@ -22304,42 +22154,40 @@
 },
 {
 "name": "Rebuff the Wicked",
-"source": "text",
+"source": "script",
 "tags": [
-"counterspell",
-"targets_yours"
+"counterspell"
 ]
 },
 {
 "name": "Reciprocate",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Relic Crush",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Remote Isle",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Remove Soul",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Repel Calamity",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -22360,52 +22208,50 @@
 },
 {
 "name": "Reshape the Earth",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Return Upon the Tide",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Revoke Existence",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Rhonas's Monument",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
 },
 {
 "name": "Rift Sower",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Ringsight",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Risa",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Rise Again",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22422,7 +22268,7 @@
 },
 {
 "name": "Roiling Terrain",
-"source": "text",
+"source": "script",
 "tags": [
 "damage"
 ]
@@ -22434,7 +22280,7 @@
 },
 {
 "name": "Sapphire Medallion",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22446,10 +22292,8 @@
 },
 {
 "name": "Scorched Geyser",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Scorching Shot",
@@ -22460,7 +22304,7 @@
 },
 {
 "name": "Scour from Existence",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -22474,43 +22318,41 @@
 },
 {
 "name": "Search for Tomorrow",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Secluded Glen",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Secluded Steppe",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Secret Salvage",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
 "tutor"
 ]
 },
 {
 "name": "Seek the Horizon",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Seething Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22518,17 +22360,13 @@
 },
 {
 "name": "Sejiri Refuge",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Selesnya Sanctuary",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Seraph Sanctuary",
@@ -22537,14 +22375,14 @@
 },
 {
 "name": "Shared Roots",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Shattered Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22564,8 +22402,10 @@
 },
 {
 "name": "Shoot the Sheriff",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Silent Observer",
@@ -22574,22 +22414,21 @@
 },
 {
 "name": "Silver Myr",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Simic Keyrune",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp",
-"targets_opponents"
+"ramp"
 ]
 },
 {
 "name": "Simic Locket",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22597,7 +22436,7 @@
 },
 {
 "name": "Skull Prophet",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22612,30 +22451,28 @@
 },
 {
 "name": "Slippery Karst",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Smokebraider",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Smoldering Crater",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Snapping Voidcraw",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22643,35 +22480,33 @@
 },
 {
 "name": "Sodden Verdure",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Solve the Equation",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Spell Snare",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Spell Stutter",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Spider Manifestation",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22685,10 +22520,8 @@
 },
 {
 "name": "Stark Industries",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Steel Wall",
@@ -22697,33 +22530,31 @@
 },
 {
 "name": "Stern Scolding",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Stifle",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Stone Rain",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Subterranean Cavern",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Sundering Growth",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22733,53 +22564,46 @@
 },
 {
 "name": "Sylvan Tutor",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Sylvok Explorer",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "TCRI Building",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Tale's End",
-"source": "text",
+"source": "script",
 "tags": [
 "counterspell"
 ]
 },
 {
 "name": "Talisman of Creativity",
-"source": "text",
+"source": "script",
 "tags": [
-"damage",
 "ramp"
 ]
 },
 {
 "name": "Temple of Deceit",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Temple of Malice",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Temple of the Dragon Queen",
@@ -22790,14 +22614,14 @@
 },
 {
 "name": "Tend the Sprigs",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Terramorph",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22831,14 +22655,12 @@
 },
 {
 "name": "Theorix Annex",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Three Tree Rootweaver",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22882,7 +22704,7 @@
 },
 {
 "name": "Tranquil Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22890,51 +22712,45 @@
 },
 {
 "name": "Transdimensional Bovine",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Transformative Commons",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Traverse the Outlands",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Traverse the Ulvenwald",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp",
-"tutor"
+"ramp"
 ]
 },
 {
 "name": "Trostani's Judgment",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Turn Aside",
-"source": "text",
+"source": "script",
 "tags": [
-"counterspell",
-"targets_yours"
+"counterspell"
 ]
 },
 {
 "name": "Twisted Landscape",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -22947,25 +22763,24 @@
 },
 {
 "name": "Umbral Expanse",
-"source": "text",
+"source": "script",
 "tags": [
-"draw",
-"ramp"
+"draw"
 ]
 },
 {
 "name": "Unbreakable Bond",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Unburial Rites",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Undercellar Myconid",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22977,35 +22792,35 @@
 },
 {
 "name": "Untamed Wilds",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Urborg Elf",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Vanishing Verse",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Vanquish the Weak",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Vastwood Surge",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -23019,8 +22834,9 @@
 },
 {
 "name": "Verdant Confluence",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
 "ramp"
 ]
 },
@@ -23033,36 +22849,34 @@
 },
 {
 "name": "Victim of Night",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Viewpoint Synchronization",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Vigorbloom Annex",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Vine Trellis",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Vulcan",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Wall of Mist",
@@ -23071,17 +22885,15 @@
 },
 {
 "name": "Wander Off",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Wanderwine Hub",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Wardscale Crocodile",
@@ -23090,56 +22902,56 @@
 },
 {
 "name": "Werebear",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Whir of Invention",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
 },
 {
 "name": "Whisperer of the Wilds",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Wing Snare",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
 },
 {
 "name": "Wirewood Channeler",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Wirewood Elf",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Wose Pathfinder",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Wrecking Ball",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -23166,7 +22978,7 @@
 },
 {
 "name": "Zookeeper Mechan",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp",
 "targets_yours"
@@ -24985,6 +24797,51 @@
 },
 {
 "name": "Myr",
+"source": "script",
+"tags": []
+},
+{
+"name": "Elf",
+"source": "script",
+"tags": []
+},
+{
+"name": "Worm",
+"source": "script",
+"tags": []
+},
+{
+"name": "Insect",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bird",
+"source": "script",
+"tags": []
+},
+{
+"name": "Everywhere",
+"source": "script",
+"tags": []
+},
+{
+"name": "Treefolk",
+"source": "script",
+"tags": []
+},
+{
+"name": "Insect",
+"source": "script",
+"tags": []
+},
+{
+"name": "Snake",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kraken",
 "source": "script",
 "tags": []
 }
