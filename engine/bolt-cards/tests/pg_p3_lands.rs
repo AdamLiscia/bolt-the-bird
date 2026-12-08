@@ -1,6 +1,8 @@
 //! Part 3 land families (lane PD): check, slow, fast and conditional lands; cycling lands.
 //! Scripts in scripts/pg_p3_lands.rs.
 //!
+//! Cycling family: all 30 scripted.
+//!
 //! Parked (check family, see phase2/progress_pd.md): Arena of Glory, Rivendell, Barad-dûr,
 //! Archway of Innovation, Monumental Henge, Fire Nation Palace, Ba Sing Se, Mines of Moria,
 //! Chocobo Camp, Realm of Koh, The Lonely Mountain.
@@ -200,4 +202,122 @@ fn agna_qela_and_air_temple_need_a_basic_land_and_activate() {
     act(&mut g, Action::Activate(t, 0));
     settle(&mut g);
     assert_eq!(g.obj(bears).counters, 1);
+}
+
+// ---- cycling lands ----
+
+const CYCLERS: &[(&str, &str)] = &[
+    ("Canyon Slough", "Swamp Mountain"),
+    ("Fetid Pools", "Island Swamp"),
+    ("Irrigated Farmland", "Plains Island"),
+    ("Festering Thicket", "Swamp Forest"),
+    ("Rain-Slicked Copse", "Forest Island"),
+    ("Coastal Peak", "Island Mountain"),
+    ("Glittering Massif", "Mountain Plains"),
+    ("Umbral Expanse", "Plains Swamp"),
+    ("Secluded Steppe", ""),
+    ("Lonely Sandbar", ""),
+    ("Smoldering Crater", ""),
+    ("Polluted Mire", ""),
+    ("Drifting Meadow", ""),
+    ("Slippery Karst", ""),
+    ("Remote Isle", ""),
+    ("Desert of the Mindful", "Desert"),
+    ("Desert of the Glorified", "Desert"),
+    ("Desert of the True", "Desert"),
+    ("Desert of the Fervent", "Desert"),
+    ("Desert of the Indomitable", "Desert"),
+    ("Night Market", ""),
+];
+
+const LANDSCAPES: &[(&str, [&str; 3])] = &[
+    ("Foreboding Landscape", ["Swamp", "Forest", "Island"]),
+    ("Twisted Landscape", ["Swamp", "Mountain", "Forest"]),
+    ("Perilous Landscape", ["Island", "Mountain", "Plains"]),
+    ("Tranquil Landscape", ["Forest", "Plains", "Island"]),
+    ("Shattered Landscape", ["Mountain", "Plains", "Swamp"]),
+    ("Deceptive Landscape", ["Plains", "Swamp", "Forest"]),
+    ("Contaminated Landscape", ["Plains", "Island", "Swamp"]),
+    ("Bountiful Landscape", ["Forest", "Island", "Mountain"]),
+    ("Seething Landscape", ["Island", "Swamp", "Mountain"]),
+];
+
+const FIVE: [&str; 15] = [
+    "Plains", "Plains", "Plains", "Island", "Island", "Island", "Swamp", "Swamp", "Swamp", "Mountain",
+    "Mountain", "Mountain", "Forest", "Forest", "Forest",
+];
+
+#[test]
+fn cycling_lands_enter_tapped_cycle_and_keep_their_types() {
+    for &(land, types) in CYCLERS {
+        let night = land == "Night Market";
+        if !night {
+            assert!(enters_tapped(land, &FIVE), "{land}");
+        }
+        let mut g = bare(&FIVE);
+        let c = put(&mut g, 0, land);
+        for t in types.split_whitespace() {
+            assert!(g.has_subtype(c, t), "{land} is a {t}");
+        }
+        // Cycling from hand: discard it, draw a card.
+        let mut g = bare(&FIVE);
+        let c = g.add_card(0, cid(land), Zone::Hand);
+        let hand = g.players[0].hand.len();
+        let n = g
+            .def_of(c)
+            .activated
+            .iter()
+            .position(|a| a.from_hand_discard)
+            .expect("cycling");
+        act(&mut g, Action::Activate(c, n));
+        settle(&mut g);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard, "{land}");
+        assert_eq!(g.players[0].hand.len(), hand, "{land}: discarded, drew one");
+    }
+    // Night Market: enters tapped after its color is chosen.
+    let mut g = bare(&FIVE);
+    let c = g.add_card(0, cid("Night Market"), Zone::Hand);
+    act(&mut g, Action::PlayLand(c));
+    settle(&mut g);
+    assert!(g.obj(c).tapped);
+    assert!(g.obj(c).chosen_color.is_some());
+}
+
+#[test]
+fn landscapes_fetch_one_of_their_three_basics_tapped() {
+    for &(land, types) in LANDSCAPES {
+        let mut g = bare(&[]);
+        let l = put(&mut g, 0, land);
+        let mut lib = Vec::new();
+        for b in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            lib.push((b, g.add_card(0, cid(b), Zone::Library)));
+        }
+        act(&mut g, Action::Activate(l, 0));
+        let mut offered = Vec::new();
+        for _ in 0..50 {
+            if let Some(Decision::Search { .. }) = g.decision {
+                offered = g.legal_actions();
+                break;
+            }
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.obj(l).zone, Zone::Graveyard, "{land}: sacrificed");
+        for &(b, id) in &lib {
+            assert_eq!(
+                offered.contains(&Action::Pick(id)),
+                types.contains(&b),
+                "{land}: {b}"
+            );
+        }
+        let pick = lib.iter().find(|e| e.0 == types[0]).unwrap().1;
+        act(&mut g, Action::Pick(pick));
+        settle(&mut g);
+        assert_eq!(g.obj(pick).zone, Zone::Battlefield);
+        assert!(g.obj(pick).tapped, "{land}");
+        // Cycling {X}{Y}{Z}.
+        assert!(
+            g.def_of(l).activated.iter().any(|a| a.from_hand_discard),
+            "{land}"
+        );
+    }
 }
