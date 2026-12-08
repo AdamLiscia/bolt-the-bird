@@ -946,7 +946,7 @@ fn heliod_god_of_the_sun_needs_devotion_grants_vigilance_and_makes_clerics() {
     assert_eq!(d.colors, [true, false, false, false, false]);
     assert!(d.subtypes.iter().any(|s| s == "Cleric"));
     assert!(g.keywords(c).has(Keywords::VIGILANCE));
-    assert_eq!(g.obj(c).def, set("CMD").unwrap().oracle.len() + 154, "token 154");
+    assert_eq!(g.obj(c).def, set("CMD").unwrap().base + 154, "token 154");
 }
 
 #[test]

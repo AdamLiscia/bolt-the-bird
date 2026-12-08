@@ -1249,7 +1249,7 @@ fn token_info(set: &str) -> PyResult<Vec<TokenInfo>> {
         .defs
         .iter()
         .enumerate()
-        .skip(cs.oracle.len())
+        .filter(|&(i, _)| cs.is_token(i))
         .map(|(i, d)| {
             let colors: String = "WUBRG"
                 .chars()
@@ -1343,7 +1343,7 @@ fn card_effects(set: &str) -> PyResult<Vec<CardEffects>> {
             for a in abilities {
                 collect_ability(a, &mut effects, &mut targets);
             }
-            let supported = cs.supported.get(i).copied().unwrap_or(true);
+            let supported = cs.is_token(i) || cs.supported.get(i).copied().unwrap_or(true);
             (d.name.clone(), supported, effects, targets, format!("{d:?}"))
         })
         .collect())

@@ -47,7 +47,7 @@ fn a_legendary_artifact_without_a_pt_box_is_still_not_a_commander() {
             "{name}: {p:?}"
         );
         assert!(
-            !can_be_commander(&set("CMD").unwrap().oracle[cid(name)]),
+            !can_be_commander(set("CMD").unwrap().oracle_of(cid(name)).unwrap()),
             "{name}"
         );
     }

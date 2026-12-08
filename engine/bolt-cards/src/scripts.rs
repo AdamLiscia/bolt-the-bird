@@ -1484,6 +1484,9 @@ pub struct Tokens {
     /// 201, lane PB: Chocobo Camp's 2/2 green Bird with "whenever a land you control enters, this
     /// token gets +1/+0 until end of turn".
     pub bird_landfall: usize,
+    /// Tokens grown after the pool's cards and tokens (pool-grow, `GROWN_TOKENS`): each one's card
+    /// number by its place in `GROWN_TOKENS`, or `usize::MAX` while the set doesn't list it.
+    pub grown: [usize; MAX_GROWN_TOKENS],
 }
 
 impl Tokens {
@@ -1691,7 +1694,44 @@ impl Tokens {
             urami: base + 199,
             phyrexian_myr: base + 200,
             bird_landfall: base + 201,
+            grown: [usize::MAX; MAX_GROWN_TOKENS],
         }
+    }
+}
+
+/// How many tokens pool-grow can add (`Tokens::grown`).
+pub const MAX_GROWN_TOKENS: usize = 64;
+
+/// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
+/// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
+/// card number there; scripts name it with `Tokens::grown`.
+pub const GROWN_TOKENS: &[&str] = &[];
+
+/// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
+#[allow(clippy::match_single_binding)]
+pub fn grown_token_def(key: &str) -> Option<CardDef> {
+    let _token = |name: &str, sub: &str, p, t, k| {
+        let mut d = CardDef::creature(name, "", p, t, k);
+        d.token = true;
+        d.subtypes = sub.split(' ').map(String::from).collect();
+        d
+    };
+    match key {
+        _ => None,
+    }
+}
+
+impl Tokens {
+    /// The card number of the grown token `key`; panics if the set doesn't list it (a script using it
+    /// needs its `{"token": key}` row first).
+    pub fn grown(&self, key: &str) -> usize {
+        let slot = GROWN_TOKENS
+            .iter()
+            .position(|&k| k == key)
+            .unwrap_or_else(|| panic!("{key} is not in GROWN_TOKENS"));
+        let n = self.grown[slot];
+        assert!(n != usize::MAX, "{key} has no row in the oracle extension");
+        n
     }
 }
 

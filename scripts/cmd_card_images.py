@@ -18,6 +18,13 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 
 
+def oracle_rows(set_code: str) -> list:
+    """assets/<set>_oracle.json, then the grown cards (assets/<set>_oracle_ext.json, pool-grow); as bolt.cards."""
+    ext = ASSETS / f"{set_code}_oracle_ext.json"
+    base = json.loads((ASSETS / f"{set_code}_oracle.json").read_text())
+    return base + [r for r in (json.loads(ext.read_text()) if ext.exists() else []) if "token" not in r]
+
+
 def by_name_api(name: str, face: str | None = None) -> str:
     """The by-name API image link: the fallback for a card the bulk file lacks."""
     q = {"exact": name, "format": "image", "version": "normal"} | ({"face": face} if face else {})
@@ -54,7 +61,7 @@ def find(bulk: dict, name: str) -> dict | None:
 
 def main():
     bulk = load_bulk(sys.argv[1])
-    rows = json.loads((ASSETS / "CMD_oracle.json").read_text())
+    rows = oracle_rows("CMD")  # with the grown cards (pool-grow)
     images_path, backs_path = ASSETS / "CMD_card_images.json", ASSETS / "CMD_back_images.json"
     have = json.loads(images_path.read_text()) if images_path.exists() else {}
     have_backs = json.loads(backs_path.read_text()) if backs_path.exists() else {}

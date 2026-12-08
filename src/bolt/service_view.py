@@ -89,12 +89,14 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
 
 
 def _oracle_rows() -> list:
-    import json
     from pathlib import Path
 
     path = Path(__file__).resolve().parents[2] / "assets" / f"{SET}_oracle.json"
     try:
-        return json.loads(path.read_text())
+        from .cards import oracle_rows
+
+        path.stat()
+        return oracle_rows(SET)  # with grown cards (pool-grow)
     except (OSError, ValueError):
         return []
 
