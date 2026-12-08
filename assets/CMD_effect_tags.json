@@ -19821,7 +19821,7 @@
 },
 {
 "name": "Teysa Karlov",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20216,8 +20216,10 @@
 },
 {
 "name": "Alena, Kessig Trapper",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Alpine Grizzly",
@@ -20482,8 +20484,9 @@
 },
 {
 "name": "Bring to Light",
-"source": "text",
+"source": "script",
 "tags": [
+"removal",
 "tutor"
 ]
 },
@@ -20540,12 +20543,12 @@
 },
 {
 "name": "Catalyst Stone",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Cauldron Dance",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20582,7 +20585,7 @@
 },
 {
 "name": "Chromatic Sphere",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -20602,7 +20605,7 @@
 },
 {
 "name": "Coiling Rebirth",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -20649,7 +20652,7 @@
 },
 {
 "name": "Coveted Prize",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -20931,7 +20934,7 @@
 },
 {
 "name": "Emergent Sequence",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21207,7 +21210,7 @@
 },
 {
 "name": "Graveyard Shift",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -21319,7 +21322,7 @@
 },
 {
 "name": "Heroic Return",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -21490,7 +21493,7 @@
 },
 {
 "name": "Land Grant",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21601,7 +21604,7 @@
 },
 {
 "name": "Magewright's Stone",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -21661,7 +21664,7 @@
 },
 {
 "name": "Mines of Moria",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21827,7 +21830,7 @@
 },
 {
 "name": "Orochi Merge-Keeper",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21968,7 +21971,7 @@
 },
 {
 "name": "Prison Break",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22087,17 +22090,15 @@
 },
 {
 "name": "Reach the Horizon",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp"
+"tutor"
 ]
 },
 {
 "name": "Realm of Koh",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Rebuff the Wicked",
@@ -22549,10 +22550,8 @@
 },
 {
 "name": "Temple of the Dragon Queen",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Tend the Sprigs",
@@ -22575,14 +22574,12 @@
 },
 {
 "name": "The Lonely Mountain",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "The Mind Stone",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp",
 "targets_yours"
@@ -22614,14 +22611,14 @@
 },
 {
 "name": "Thunderherd Migration",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Thwart the Grave",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22897,10 +22894,8 @@
 },
 {
 "name": "Writ of Return",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Yotian Medic",
@@ -24816,6 +24811,16 @@
 },
 {
 "name": "Bird",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dwarf",
+"source": "script",
+"tags": []
+},
+{
+"name": "Spirit",
 "source": "script",
 "tags": []
 }
