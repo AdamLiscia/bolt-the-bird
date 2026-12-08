@@ -111,13 +111,19 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsDamageToOpponent, vec![THAT_PLAYERS_ENCHANTMENT], vec![Effect::Destroy(0)]);
             },
         ),
+        "Odric, Master Tactician" => s(
+            &["Whenever Odric and at least three other creatures attack, you choose which creatures block this combat and how those creatures block."],
+            |d, _| {
+                d.lp_pa.chooses_blocks_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(LpPaEffect::YouChooseBlocksThisCombat)]);
+            },
+        ),
         _ => None,
     }
 }
 
 /// Every card this module scripts (checked by `tests/pg_p3_marisi.rs`). Komainu Battle Armor is in
-/// pg_p3_reconfig.rs. Parked: Odric, Master Tactician (you choose how the
-/// defending player's creatures block). Covered by lane PC: Naya Charm.
+/// pg_p3_reconfig.rs. Covered by lane PC: Naya Charm.
 pub const PG_P3_MARISI_SCRIPTED: &[&str] = &[
     "Ajani, Mentor of Heroes",
     "Baeloth Barrityl, Entertainer",
@@ -127,5 +133,6 @@ pub const PG_P3_MARISI_SCRIPTED: &[&str] = &[
     "Geode Rager",
     "Kutzil, Malamet Exemplar",
     "Mirri, Weatherlight Duelist",
+    "Odric, Master Tactician",
     "Soltari Visionary",
 ];

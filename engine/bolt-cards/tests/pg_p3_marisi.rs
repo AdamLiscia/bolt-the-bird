@@ -533,3 +533,131 @@ fn destroy(g: &mut Game, c: ObjId) {
     act(g, Action::Target(obj(c)));
     run(g, yes_or_first);
 }
+
+/// Player 0 attacks with Odric and `others` Savannah Lions, each at `at(i)` (Odric first); returns
+/// (Odric, the Lions) once blockers are to be declared.
+fn odric_attack(g: &mut Game, others: usize, at: impl Fn(usize) -> usize) -> (ObjId, Vec<ObjId>) {
+    let odric = put(g, 0, "Odric, Master Tactician");
+    let lions: Vec<ObjId> = (0..others).map(|_| put(g, 0, "Savannah Lions")).collect();
+    let all: Vec<(ObjId, usize)> = std::iter::once(odric)
+        .chain(lions.iter().copied())
+        .enumerate()
+        .map(|(i, c)| (c, at(i)))
+        .collect();
+    attack(g, &all);
+    advance(g, |g| {
+        matches!(g.pending, Pending::DeclareBlockers(_)) || g.step == Step::CombatDamage
+    });
+    (odric, lions)
+}
+
+#[test]
+fn odric_with_three_others_lets_you_declare_the_blocks() {
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let (odric, lions) = odric_attack(&mut g, 3, |_| 1);
+    assert_eq!(
+        g.pending,
+        Pending::DeclareBlockers(0),
+        "Odric's controller declares"
+    );
+    assert_eq!(g.block_side(0), 1, "for the defending player's creatures");
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Block {
+        blocker: elf,
+        attacker: odric
+    }));
+    assert!(l.contains(&Action::FinishBlocks), "no blocks at all is a choice");
+    // The elf chump-blocks Odric's first strike; the angel blocks a Lion.
+    act(
+        &mut g,
+        Action::Block {
+            blocker: elf,
+            attacker: odric,
+        },
+    );
+    act(
+        &mut g,
+        Action::Block {
+            blocker: angel,
+            attacker: lions[0],
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    let c = g.combat.as_ref().unwrap();
+    assert!(c.blocks.contains(&(elf, odric)) && c.blocks.contains(&(angel, lions[0])));
+    advance(&mut g, |g| g.combat.is_none());
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    assert_eq!(g.players[1].life, 36, "two Lions unblocked");
+}
+
+#[test]
+fn odric_with_two_others_leaves_the_blocks_to_the_defender() {
+    let mut g = game2();
+    put(&mut g, 1, "Llanowar Elves");
+    odric_attack(&mut g, 2, |_| 1);
+    assert_eq!(g.pending, Pending::DeclareBlockers(1));
+    assert_eq!(g.block_side(1), 1);
+}
+
+#[test]
+fn odric_declares_for_every_defending_player_at_four_seats() {
+    // multi_combat: two players attacked, both declared by player 0.
+    let mut g = multi(4);
+    let e1 = put(&mut g, 1, "Llanowar Elves");
+    let e3 = put(&mut g, 3, "Llanowar Elves");
+    let e2 = put(&mut g, 2, "Llanowar Elves");
+    let (odric, lions) = odric_attack(&mut g, 3, |i| if i < 2 { 1 } else { 3 });
+    assert_eq!(g.pending, Pending::DeclareBlockers(0));
+    assert_eq!(g.block_side(0), 1);
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Block {
+        blocker: e1,
+        attacker: odric
+    }));
+    assert!(!l
+        .iter()
+        .any(|a| matches!(a, Action::Block { blocker, .. } if *blocker == e3 || *blocker == e2)));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: e1,
+            attacker: lions[0],
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    assert_eq!(
+        g.pending,
+        Pending::DeclareBlockers(0),
+        "the next defending player, still by Odric's controller"
+    );
+    assert_eq!(g.block_side(0), 3);
+    act(
+        &mut g,
+        Action::Block {
+            blocker: e3,
+            attacker: lions[2],
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    let c = g.combat.as_ref().unwrap();
+    assert!(c.blocks.contains(&(e1, lions[0])) && c.blocks.contains(&(e3, lions[2])));
+    // Combat-lite: the one opponent attacked.
+    let mut g = game_n(4);
+    let e1 = put(&mut g, 1, "Llanowar Elves");
+    let odric = put(&mut g, 0, "Odric, Master Tactician");
+    let lions: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Savannah Lions")).collect();
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    for c in std::iter::once(odric).chain(lions) {
+        act(&mut g, Action::Attack(c));
+    }
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    assert_eq!(g.pending, Pending::DeclareBlockers(0));
+    assert_eq!(g.block_side(0), g.defender());
+    assert!(g.legal_actions().contains(&Action::Block {
+        blocker: e1,
+        attacker: odric
+    }));
+}
