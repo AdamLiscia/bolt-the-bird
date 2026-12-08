@@ -272,6 +272,18 @@ impl Game {
                     self.lose_game_now(p);
                 }
             }
+            LpPdEffect::DamageSlotControllerPerYourSubtype { slot, subtype } => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(x).controller;
+                    let n = self
+                        .permanents(p)
+                        .filter(|&y| self.has_subtype(y, subtype))
+                        .count() as i32;
+                    if n > 0 {
+                        self.deal_damage(src, Target::Player(q), n);
+                    }
+                }
+            }
             LpPdEffect::GateAttackersAtLeast(n) => {
                 let attacking = self.combat.as_ref().map_or(0, |c| c.attackers.len());
                 if attacking < n as usize {

@@ -9,6 +9,11 @@ fn lane(e: LpPdEffect) -> Effect {
     Effect::LaneLpPd(e)
 }
 
+/// "[This] deals N damage to [target]."
+fn burn(d: &mut CardDef, f: Filter, n: i32) {
+    spell(d, vec![f], vec![damage(n, Recipient::Target(0))]);
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -61,6 +66,51 @@ pub fn script(name: &str) -> Option<Script> {
             ];
             on(d, When::PlayerAttacks, vec![], five);
         }),
+        // ---- simple burn ----
+        "Lightning Strike" => s(&[
+                "Lightning Strike deals 3 damage to any target.",
+            ], |d, _| burn(d, Filter::ANY, 3)),
+        "Gut Shot" => s(&[
+                "Gut Shot deals 1 damage to any target.",
+            ], |d, _| burn(d, Filter::ANY, 1)),
+        "Shock" => s(&[
+                "Shock deals 2 damage to any target.",
+            ], |d, _| burn(d, Filter::ANY, 2)),
+        "Flame Slash" => s(&[
+                "Flame Slash deals 4 damage to target creature.",
+            ], |d, _| burn(d, CREATURE, 4)),
+        "Scorching Shot" => s(&[
+                "Scorching Shot deals 5 damage to target creature.",
+            ], |d, _| burn(d, CREATURE, 5)),
+        "Repulsor Rays" => s(&[
+                "Repulsor Rays deals 3 damage to target creature.",
+            ], |d, _| burn(d, CREATURE, 3)),
+        "Bathe in Dragonfire" => s(&[
+                "Bathe in Dragonfire deals 4 damage to target creature.",
+            ], |d, _| burn(d, CREATURE, 4)),
+        "Last Kiss" => s(&[
+                "Last Kiss deals 2 damage to target creature and you gain 2 life.",
+            ], |d, _| {
+            let gain = Effect::GainLife { who: Who::You, n: 2 };
+            spell(d, vec![CREATURE], vec![damage(2, Recipient::Target(0)), gain]);
+        }),
+        "Judgment Bolt" => s(&[
+                "Judgment Bolt deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control.",
+            ], |d, _| {
+            let x = LpPdEffect::DamageSlotControllerPerYourSubtype { slot: 0, subtype: "Equipment" };
+            spell(d, vec![CREATURE], vec![damage(5, Recipient::Target(0)), lane(x)]);
+        }),
+        "Conduct Electricity" => s(&[
+                "Conduct Electricity deals 6 damage to target creature and 2 damage to up to one target creature token.",
+            ], |d, _| {
+            let token = Filter { tokens_only: true, ..CREATURE };
+            let mut a = Ability::new(
+                vec![CREATURE, token],
+                vec![damage(6, Recipient::Target(0)), damage(2, Recipient::Target(1))],
+            );
+            a.min_targets = Some(1); // "up to one target creature token"
+            d.spell = Some(a);
+        }),
         _ => None,
     }
 }
@@ -72,4 +122,14 @@ pub const PG_P3_STAPLES_SCRIPTED: &[&str] = &[
     "Bartolomé del Presidio",
     "Haliya, Guided by Light",
     "Aurelia, the Law Above",
+    "Lightning Strike",
+    "Gut Shot",
+    "Shock",
+    "Flame Slash",
+    "Scorching Shot",
+    "Repulsor Rays",
+    "Bathe in Dragonfire",
+    "Last Kiss",
+    "Judgment Bolt",
+    "Conduct Electricity",
 ];

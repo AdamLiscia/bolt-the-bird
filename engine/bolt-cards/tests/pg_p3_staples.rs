@@ -248,3 +248,63 @@ fn aurelia_draws_on_three_attackers_and_burns_on_five() {
         assert_eq!(g.players[1].life, life - 2 * n - burn, "{n} attackers");
     }
 }
+
+// ---- simple burn ----
+
+#[test]
+fn burn_spells_deal_their_damage_to_what_they_may_target() {
+    let mut g = table(2);
+    let tribe = put(&mut g, 1, "Llanowar Tribe");
+    let life = g.players[1].life;
+    play(&mut g, "Lightning Strike", &[Target::Player(1)]);
+    play(&mut g, "Shock", &[Target::Player(1)]);
+    play(&mut g, "Gut Shot", &[Target::Player(1)]);
+    assert_eq!(g.players[1].life, life - 6);
+    for card in [
+        "Flame Slash",
+        "Scorching Shot",
+        "Repulsor Rays",
+        "Bathe in Dragonfire",
+    ] {
+        let d = &set("CMD").unwrap().defs[cid(card)];
+        let f = d.spell.as_ref().unwrap().targets[0];
+        assert!(!g.target_ok(&f, 0, Target::Player(1)), "{card}: creatures only");
+        assert!(g.target_ok(&f, 0, Target::Object(tribe)), "{card}");
+    }
+    play(&mut g, "Repulsor Rays", &[Target::Object(tribe)]);
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(tribe).zone, Zone::Graveyard);
+}
+
+#[test]
+fn last_kiss_gains_two_and_judgment_bolt_hits_the_controller_per_equipment() {
+    let mut g = table(2);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let life = g.players[0].life;
+    play(&mut g, "Last Kiss", &[Target::Object(bear)]);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].life, life + 2);
+    for _ in 0..2 {
+        put(&mut g, 0, "Swiftfoot Boots");
+    }
+    let tribe = put(&mut g, 1, "Llanowar Tribe");
+    let theirs = g.players[1].life;
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[l.0 as usize].tapped = false;
+    }
+    play(&mut g, "Judgment Bolt", &[Target::Object(tribe)]);
+    assert_eq!(g.obj(tribe).zone, Zone::Graveyard);
+    assert_eq!(g.players[1].life, theirs - 2, "two Equipment");
+}
+
+#[test]
+fn conduct_electricity_needs_a_token_for_its_second_target() {
+    let mut g = table(2);
+    let tribe = put(&mut g, 1, "Llanowar Tribe");
+    let c = hand(&mut g, 0, "Conduct Electricity");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(tribe)));
+    // No creature token: the second target is skipped (up to one).
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(tribe).zone, Zone::Graveyard);
+}

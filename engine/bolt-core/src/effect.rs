@@ -6725,6 +6725,9 @@ pub enum LpPdEffect {
     /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
     /// step" (not tapped by this).
     SkipNextUntap(u8),
+    /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
+    /// the permanents with `subtype` you control (Equipment).
+    DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },
     /// Aurelia, the Law Above: stop here unless at least `n` creatures are attacking ("whenever a
     /// player attacks with N or more creatures", from `When::PlayerAttacks`).
     GateAttackersAtLeast(u8),
