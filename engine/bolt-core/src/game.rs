@@ -24248,6 +24248,9 @@ impl Game {
                 }
                 self.torment_next(p, left, life);
             }
+            (Decision::ReanimateTotalManaValue { left }, a) if self.lppa.dirge.is_some() => {
+                self.lppa_dirge_answer(left, a); // Lively Dirge (game/lp_pa.rs)
+            }
             (Decision::ReanimateTotalManaValue { left }, a) => {
                 if let Action::Pick(c) = a {
                     let mv = self.def_of(c).cost.mana_value();
@@ -25557,6 +25560,9 @@ impl Game {
 
     /// Creature cards in any graveyard with mana value at most `left` (Ancient Brass Dragon).
     fn reanimate_total_options(&self, left: u32) -> Vec<ObjId> {
+        if self.lppa.dirge.is_some() {
+            return self.lppa_dirge_options(left); // Lively Dirge (game/lp_pa.rs)
+        }
         self.seats()
             .flat_map(|q| self.players[q].graveyard.iter().copied())
             .filter(|&c| self.def_of(c).types.creature && self.def_of(c).cost.mana_value() <= left)

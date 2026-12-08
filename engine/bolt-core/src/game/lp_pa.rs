@@ -96,6 +96,9 @@ pub struct LpPaState {
     /// Ria Ivor's shields: (creature, its zone-change count, Ria's controller, Mite token def,
     /// turn, combat of the turn, the combat damage step it was used in).
     pub ria_shields: Vec<RiaShield>,
+    /// Lively Dirge, while its `Decision::ReanimateTotalManaValue` is asked: (its controller, the
+    /// cards still to choose, the cards chosen so far).
+    pub dirge: Option<(PlayerId, u8, Vec<ObjId>)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -698,6 +701,10 @@ impl Game {
                     self.lppa.ria_shields.retain(|e| e.4 == turn);
                     self.lppa.ria_shields.push((c, zcc, p, mite, turn, k, None));
                 }
+            }
+            LpPaEffect::ReturnUpToCreaturesTotalMv { n, mv } => {
+                self.lppa.dirge = Some((p, n, Vec::new()));
+                self.lppa_dirge_next(mv);
             }
             LpPaEffect::ChargeCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
@@ -2052,5 +2059,75 @@ impl Game {
             c.item.targets.push(Chosen::Player(p));
         }
         true
+    }
+}
+
+impl Game {
+    /// Lively Dirge's choices: creature cards in its controller's graveyard with mana value `left`
+    /// or less, not yet chosen.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_dirge_options(&self, left: u32) -> Vec<ObjId> {
+        let Some((p, _, chosen)) = &self.lppa.dirge else {
+            return Vec::new();
+        };
+        self.players[*p]
+            .graveyard
+            .iter()
+            .copied()
+            .filter(|c| !chosen.contains(c))
+            .filter(|&c| self.def_of(c).types.creature && self.def_of(c).cost.mana_value() <= left)
+            .collect()
+    }
+
+    /// Asks Lively Dirge's controller for another card while one may still be chosen and fits in
+    /// `left`; otherwise the chosen ones return.
+    fn lppa_dirge_next(&mut self, left: u32) {
+        let Some((p, n, _)) = self.lppa.dirge.clone() else {
+            return;
+        };
+        if n > 0 && !self.lppa_dirge_options(left).is_empty() {
+            self.ask(p, Decision::ReanimateTotalManaValue { left });
+            if self.decision.is_some() || self.lppa.dirge.is_none() {
+                return; // asked (or stashed: asked later)
+            }
+            if self.has_left(p) {
+                self.lppa_dirge_finish();
+            }
+            return;
+        }
+        self.lppa_dirge_finish();
+    }
+
+    /// Answers Lively Dirge's `Decision::ReanimateTotalManaValue`: `Pick` adds a card, `No` stops.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_dirge_answer(&mut self, left: u32, a: Action) {
+        let Action::Pick(c) = a else {
+            self.lppa_dirge_finish();
+            return;
+        };
+        let mv = self.def_of(c).cost.mana_value();
+        if let Some((_, n, chosen)) = self.lppa.dirge.as_mut() {
+            *n = n.saturating_sub(1);
+            chosen.push(c);
+        }
+        self.lppa_dirge_next(left.saturating_sub(mv));
+    }
+
+    /// The chosen cards still in the graveyard enter the battlefield together under the Dirge's
+    /// controller.
+    fn lppa_dirge_finish(&mut self) {
+        let Some((p, _, chosen)) = self.lppa.dirge.take() else {
+            return;
+        };
+        let back: Vec<ObjId> = chosen
+            .into_iter()
+            .filter(|&c| self.obj(c).zone == Zone::Graveyard)
+            .collect();
+        for &c in &back {
+            self.move_to_under(c, p);
+        }
+        self.entered_together(&back);
     }
 }

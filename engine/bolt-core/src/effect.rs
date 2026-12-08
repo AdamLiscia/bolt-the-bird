@@ -4137,6 +4137,11 @@ pub enum LpPaEffect {
     /// "Destroy all other permanents except for artifacts, lands, and Phyrexians" (The Argent
     /// Etchings).
     DestroyOthersExceptArtifactsLandsPhyrexians,
+    /// "Return up to `n` creature cards with total mana value `mv` or less from your graveyard to
+    /// the battlefield" (Lively Dirge): chosen on resolution one at a time with
+    /// `Decision::ReanimateTotalManaValue` (your graveyard only, `No` to stop), then they enter
+    /// together.
+    ReturnUpToCreaturesTotalMv { n: u8, mv: u32 },
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
