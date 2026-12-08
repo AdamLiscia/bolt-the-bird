@@ -1134,3 +1134,114 @@ fn yedora_returns_a_dying_creature_as_a_face_down_forest() {
         assert_eq!(g.def_of(c).name, "Serra Angel");
     }
 }
+
+/// Activates Baba Lysaga sacrificing `picks` (none: `Activate`), then resolves.
+fn baba(g: &mut Game, b: ObjId, picks: &[ObjId]) {
+    if picks.is_empty() {
+        act(g, Action::Activate(b, 0));
+    } else {
+        act(g, Action::ActivateWith(b, 0, picks[0]));
+        for &c in &picks[1..] {
+            act(g, Action::Pick(c));
+        }
+        if picks.len() < 3 {
+            assert!(g.legal_actions().contains(&Action::Yes), "up to three: done");
+            act(g, Action::Yes);
+        }
+    }
+    settle(g);
+}
+
+#[test]
+fn baba_lysaga_needs_three_card_types_among_the_sacrificed() {
+    for n in [2, 4] {
+        // Land, artifact, creature: three types.
+        let mut g = game_n(n);
+        let b = put(&mut g, 0, "Baba Lysaga, Night Witch");
+        let land = put(&mut g, 0, "Mountain");
+        let ring = put(&mut g, 0, "Sol Ring");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let h = g.players[0].hand.len();
+        baba(&mut g, b, &[land, ring, lions]);
+        for c in [land, ring, lions] {
+            assert_eq!(g.obj(c).zone, Zone::Graveyard, "{n} seats");
+        }
+        assert!(g.obj(b).tapped);
+        assert_eq!(g.players[0].life, 43);
+        assert_eq!(g.players[0].hand.len(), h + 3);
+        for q in 1..n {
+            assert_eq!(g.players[q].life, 37, "each opponent");
+        }
+    }
+    // Two lands and a creature: two types, nothing happens.
+    let mut g = game2();
+    let b = put(&mut g, 0, "Baba Lysaga, Night Witch");
+    let l1 = put(&mut g, 0, "Mountain");
+    let l2 = put(&mut g, 0, "Forest");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    baba(&mut g, b, &[l1, l2, lions]);
+    assert_eq!(life(&g), vec![40, 40]);
+    // An artifact creature and a land, stopping at two: still three types.
+    let mut g = game2();
+    let b = put(&mut g, 0, "Baba Lysaga, Night Witch");
+    let myr = put(&mut g, 0, "Myr Convert");
+    let land = put(&mut g, 0, "Mountain");
+    baba(&mut g, b, &[myr, land]);
+    assert_eq!(life(&g), vec![43, 37]);
+    // None at all: just tapped.
+    let mut g = game2();
+    let b = put(&mut g, 0, "Baba Lysaga, Night Witch");
+    baba(&mut g, b, &[]);
+    assert!(g.obj(b).tapped);
+    assert_eq!(life(&g), vec![40, 40]);
+}
+
+#[test]
+fn baba_lysaga_may_sacrifice_herself_and_cancel() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Baba Lysaga, Night Witch");
+    let ring = put(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::ActivateWith(b, 0, ring));
+    assert!(
+        g.legal_actions().contains(&Action::Pick(b)),
+        "she's a permanent too"
+    );
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield, "cancelled: nothing paid");
+    assert!(!g.obj(b).tapped);
+}
+
+#[test]
+fn biotransference_makes_your_creatures_artifacts_everywhere() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let in_hand = hand(&mut g, 0, "Serra Angel");
+        let in_yard = graveyard(&mut g, 0, "Llanowar Elves");
+        let theirs = put(&mut g, n - 1, "Savannah Lions");
+        let their_hand = hand(&mut g, n - 1, "Serra Angel");
+        assert!(!g.types_of(lions).artifact);
+        let bio = put(&mut g, 0, "Biotransference");
+        for c in [lions, in_hand, in_yard] {
+            assert!(g.types_of(c).artifact, "{n} seats");
+        }
+        assert!(
+            !g.types_of(theirs).artifact && !g.types_of(their_hand).artifact,
+            "only yours"
+        );
+        // Casting a creature spell: an artifact spell.
+        let c = hand(&mut g, 0, "Llanowar Elves");
+        act(&mut g, Action::Cast(c));
+        settle(&mut g);
+        assert_eq!(g.players[0].life, 39);
+        assert_eq!(tokens(&g, 0, "Necron Warrior"), 1);
+        let t = g
+            .permanents(0)
+            .find(|&x| g.def_of(x).name == "Necron Warrior")
+            .unwrap();
+        assert!(g.types_of(t).artifact && g.types_of(t).creature);
+        // Gone: back to normal.
+        g.move_card(bio, Zone::Graveyard);
+        assert!(!g.types_of(lions).artifact && !g.types_of(in_hand).artifact);
+    }
+}

@@ -940,7 +940,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
-        // Lane PA's tokens, 186-192, one contiguous block (no identical earlier token exists:
+        // Lane PA's tokens, 186-193, one contiguous block (no identical earlier token exists:
         // checked against every Elf, Worm, Insect and Bird above).
         {
             // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
@@ -997,6 +997,13 @@ pub fn token_defs() -> Vec<CardDef> {
             // 192, lane PA: Docent of Perfection's "1/1 blue Human Wizard creature token".
             let mut t = token("Human Wizard", "Human Wizard", 1, 1, Keywords::NONE);
             t.colors = [false, true, false, false, false];
+            t
+        },
+        {
+            // 193, lane PA: Biotransference's "2/2 black Necron Warrior artifact creature token".
+            let mut t = token("Necron Warrior", "Necron Warrior", 2, 2, Keywords::NONE);
+            t.colors = [false, false, true, false, false];
+            t.types.artifact = true;
             t
         },
     ]
@@ -1395,6 +1402,8 @@ pub struct Tokens {
     pub treefolk_reach_3_4: usize,
     /// 192, lane PA: Docent of Perfection's 1/1 blue Human Wizard.
     pub human_wizard_blue: usize,
+    /// 193, lane PA: Biotransference's 2/2 black Necron Warrior artifact.
+    pub necron_warrior: usize,
 }
 
 impl Tokens {
@@ -1593,6 +1602,7 @@ impl Tokens {
             everywhere: base + 190,
             treefolk_reach_3_4: base + 191,
             human_wizard_blue: base + 192,
+            necron_warrior: base + 193,
         }
     }
 }

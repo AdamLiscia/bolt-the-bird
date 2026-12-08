@@ -4329,6 +4329,9 @@ impl Game {
         {
             t.creature = true;
         }
+        if t.creature && !t.artifact && !self.lppa.biotrans.is_empty() && self.lppa_biotransferred(id) {
+            t.artifact = true; // Biotransference (game/lp_pa.rs)
+        }
         if t.creature && !t.artifact && self.ygra_food(id) {
             t.artifact = true; // Ygra: "Food artifacts in addition to their other types"
         }
@@ -5609,9 +5612,7 @@ impl Game {
             if let Some(pos) = self.battlefield.iter().position(|&b| b == y) {
                 self.battlefield.remove(pos);
                 self.phased_out.push((y, p));
-                if !self.lppa.watch.is_empty() {
-                    self.lppa.watch.retain(|&w| w != y); // phased out (game/lp_pa.rs)
-                }
+                self.lppa_watch_leave(y); // phased out (game/lp_pa.rs)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
@@ -7894,8 +7895,8 @@ impl Game {
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
         self.zone_list(owner, to).push(id);
-        if from == Zone::Battlefield && !self.lppa.watch.is_empty() {
-            self.lppa.watch.retain(|&x| x != id); // lane PA (game/lp_pa.rs)
+        if from == Zone::Battlefield {
+            self.lppa_watch_leave(id); // lane PA (game/lp_pa.rs)
         }
         if to == Zone::Battlefield {
             self.lppa_watch_enter(id);
@@ -14193,6 +14194,14 @@ impl Game {
                 } else if self.lphz_forage_named(id, a) {
                     // Thornvault Forager: the Food or the graveyard cards named (game/lp_hz.rs).
                     v.extend(self.lphz_forage_actions(p, id, n));
+                } else if a.lppa_sacrifice_up_to > 0 {
+                    // Baba Lysaga: "Sacrifice up to three permanents": none, or name the first.
+                    v.push(Action::Activate(id, n));
+                    v.extend(
+                        self.permanents(p)
+                            .filter(|&c| !self.cant_be_sacrificed(c))
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if self.lpgu_cost(id, n).is_some() {
                     // Kuldotha Forgemaster, Master Transmuter: the artifacts named (game/lp_gu.rs).
                     v.extend(self.lpgu_cost_actions(p, id, n));
@@ -14271,6 +14280,9 @@ impl Game {
         }
         if self.activated_of(id, n).victim_in_extra {
             item.extra = victim; // Birthing Pod: the sacrificed creature's mana value
+        }
+        if self.activated_of(id, n).lppa_sacrifice_up_to > 0 {
+            item.amount = self.lppa_card_types_among(victim); // Baba Lysaga (game/lp_pa.rs)
         }
         if let (true, Some(v)) = (self.activated_of(id, n).x_from_victim_mana_value, victim) {
             item.x = self.def_of(v).cost.mana_value().min(255) as u8; // Kozilek: "with mana value X"
@@ -14516,6 +14528,9 @@ impl Game {
             self.forage(p, id); // Camellia: "{2}, Forage:"
         }
         self.lpgu_pay_cost(p, id, n, victim); // Kuldotha Forgemaster, Master Transmuter (game/lp_gu.rs)
+        if a.lppa_sacrifice_up_to > 0 {
+            self.lppa_pay_sacrifices(p, victim); // Baba Lysaga (game/lp_pa.rs)
+        }
         if a.life_per_commander_color {
             let n = self.commander_color_count(p);
             self.pay_life(p, n); // War Room
@@ -16805,7 +16820,18 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
-                if let Some(need) = self.lpgu_cost_needs_more(id, n) {
+                if a.lppa_sacrifice_up_to > 1 {
+                    // Baba Lysaga: up to two more permanents, then `Yes` (game/lp_pa.rs).
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need: a.lppa_sacrifice_up_to,
+                        },
+                    );
+                } else if let Some(need) = self.lpgu_cost_needs_more(id, n) {
                     // Kuldotha Forgemaster: the other artifacts to sacrifice (game/lp_gu.rs).
                     self.ask(
                         p,
@@ -20168,6 +20194,9 @@ impl Game {
                     .into_iter()
                     .map(Action::Pick)
                     .collect();
+                if self.lppa_up_to_cost(*source, *cost) {
+                    v.push(Action::Yes); // Baba Lysaga: done picking (game/lp_pa.rs)
+                }
                 v.push(Action::No);
                 v
             }

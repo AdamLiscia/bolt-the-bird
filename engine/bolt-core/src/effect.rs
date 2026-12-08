@@ -4086,6 +4086,9 @@ pub enum LpPaEffect {
     /// "Each opponent can't block with more than one creature this combat." (Mirri, Weatherlight
     /// Duelist)
     OpponentsBlockWithOneThisCombat,
+    /// Stop resolving unless the item's `amount` is at least `n` (Baba Lysaga: three card types
+    /// among the sacrificed permanents).
+    StopUnlessAmountAtLeast(i32),
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

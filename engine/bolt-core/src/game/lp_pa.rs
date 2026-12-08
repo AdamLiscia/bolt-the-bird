@@ -69,6 +69,9 @@ pub struct LpPaState {
     /// Mirri, Kutzil, Brimaz, Norn's Inquisitor, attached toxic), kept as they enter and leave, so
     /// each hook costs one `is_empty` check while none is in play.
     pub watch: Vec<ObjId>,
+    /// The Biotransferences on the battlefield, so `Game::types_of` costs one `is_empty` check
+    /// while there's none.
+    pub biotrans: Vec<ObjId>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -575,6 +578,13 @@ impl Game {
                 let turn = self.turn;
                 self.lppa.one_blocker.retain(|e| e.1 == turn);
                 self.lppa.one_blocker.push((p, turn));
+            }
+            LpPaEffect::StopUnlessAmountAtLeast(n) => {
+                if item.amount < n {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
+                }
             }
             LpPaEffect::IncubateN { def, n } => self.lppa_incubate(p, def, n),
             LpPaEffect::IncubateCreatureCardsInGraveyard(def) => {
@@ -1433,6 +1443,98 @@ impl Game {
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
         if hit && !self.lppa.watch.contains(&id) {
             self.lppa.watch.push(id);
+        }
+        let bio = |d: &CardDef| d.lp_pa.creatures_are_artifacts;
+        let bio = bio(d) || d.back.as_deref().is_some_and(bio) || bio(self.def_of(id));
+        if bio && !self.lppa.biotrans.contains(&id) {
+            self.lppa.biotrans.push(id);
+        }
+    }
+
+    /// `id` left the battlefield (or phased out): no longer watched.
+    pub(super) fn lppa_watch_leave(&mut self, id: ObjId) {
+        if !self.lppa.watch.is_empty() {
+            self.lppa.watch.retain(|&x| x != id);
+        }
+        if !self.lppa.biotrans.is_empty() {
+            self.lppa.biotrans.retain(|&x| x != id);
+        }
+    }
+
+    /// Biotransference: whether a Biotransference makes `id` (a creature) an artifact: a creature
+    /// or creature spell its controller controls, or a creature card elsewhere its owner owns.
+    pub(super) fn lppa_biotransferred(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        let who = match o.zone {
+            Zone::Battlefield | Zone::Stack => o.controller,
+            _ => o.owner,
+        };
+        self.lppa.biotrans.iter().any(|&b| {
+            let ob = self.obj(b);
+            ob.zone == Zone::Battlefield && ob.controller == who && !self.lost_abilities(b)
+        })
+    }
+
+    /// Whether `cost` on `source` is Baba Lysaga's "sacrifice up to N": `Yes` pays with what's
+    /// picked.
+    pub(super) fn lppa_up_to_cost(&self, source: ObjId, cost: s16::ObjectsCost) -> bool {
+        matches!(cost, s16::ObjectsCost::Activate(n)
+            if self.activated_of(source, n).lppa_sacrifice_up_to > 0)
+    }
+
+    /// For `Decision::PayWithObjects` on Baba Lysaga's ability: the permanents `p` could sacrifice
+    /// next (not one already chosen). `None` for any other ability.
+    pub(super) fn lppa_cost_objects(
+        &self,
+        p: PlayerId,
+        source: ObjId,
+        n: usize,
+        chosen: &[ObjId],
+    ) -> Option<Vec<ObjId>> {
+        if self.activated_of(source, n).lppa_sacrifice_up_to == 0 {
+            return None;
+        }
+        Some(
+            self.permanents(p)
+                .filter(|&c| !chosen.contains(&c) && !self.cant_be_sacrificed(c))
+                .collect(),
+        )
+    }
+
+    /// The number of card types (CR 205.2a) among `victim` and the others picked
+    /// (`S16State::cost_extra`), as they are on the battlefield before they're sacrificed.
+    pub(super) fn lppa_card_types_among(&self, victim: Option<ObjId>) -> i32 {
+        let mut seen = [false; 8];
+        for c in victim.into_iter().chain(self.s16.cost_extra.iter().copied()) {
+            let t = self.types_of(c);
+            let kindred = self.def_of(c).lp_pa.kindred;
+            for (k, has) in [
+                t.land,
+                t.creature,
+                t.artifact,
+                t.enchantment,
+                t.planeswalker,
+                t.battle,
+                kindred,
+                t.instant || t.sorcery,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                seen[k] |= has;
+            }
+        }
+        seen.iter().filter(|&&b| b).count() as i32
+    }
+
+    /// Pays Baba Lysaga's "Sacrifice up to three permanents": `victim` and the others picked.
+    pub(super) fn lppa_pay_sacrifices(&mut self, p: PlayerId, victim: Option<ObjId>) {
+        let extra = std::mem::take(&mut self.s16.cost_extra);
+        for c in victim.into_iter().chain(extra) {
+            if self.obj(c).zone == Zone::Battlefield {
+                self.move_to(c, Zone::Graveyard); // CR 701.21a
+                self.sacrificed(c, p);
+            }
         }
     }
 }

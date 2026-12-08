@@ -406,6 +406,30 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Tree of Tales" => s(&["{T}: Add {G}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Green]))),
+        "Baba Lysaga, Night Witch" => s(
+            &["{T}, Sacrifice up to three permanents: If there were three or more card types among the sacrificed permanents, each opponent loses 3 life, you gain 3 life, and you draw three cards."],
+            |d, _| {
+                let effects = vec![
+                    Effect::LaneLpPa(LpPaEffect::StopUnlessAmountAtLeast(3)),
+                    Effect::LoseLife { who: Who::EachOpponent, n: 3 },
+                    Effect::GainLife { who: Who::You, n: 3 },
+                    draw(3),
+                ];
+                let n = activated(d, "", true, vec![], effects);
+                d.activated[n].lppa_sacrifice_up_to = 3;
+            },
+        ),
+        "Biotransference" => s(
+            &[
+                "Creatures you control are artifacts in addition to their other types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.",
+                "Whenever you cast an artifact spell, you lose 1 life and create a 2/2 black Necron Warrior artifact creature token.",
+            ],
+            |d, t| {
+                d.lp_pa.creatures_are_artifacts = true;
+                let necron = Effect::CreateToken { who: Who::You, def: t.necron_warrior, n: 1 };
+                on(d, When::YouCastArtifact, vec![], vec![Effect::LoseLife { who: Who::You, n: 1 }, necron]);
+            },
+        ),
         _ => None,
     }
 }
@@ -454,8 +478,6 @@ pub const PG_LP_PA_SCRIPTED: &[&str] = &[
     "Tree of Tales",
     "Overlord of the Hauntwoods",
     "Yedora, Grave Gardener",
-    // Parked: Baba Lysaga, Night Witch ("Sacrifice up to three permanents" as a cost, with the
-    // card types counted on resolution: a new cost path, ~100 lines); Biotransference (creature
-    // spells and creature cards in every zone become artifacts: a types_of change off the
-    // battlefield, on the hot path).
+    "Baba Lysaga, Night Witch",
+    "Biotransference",
 ];

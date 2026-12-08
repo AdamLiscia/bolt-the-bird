@@ -528,6 +528,10 @@ pub struct Activated {
     /// Lane PA: "Put this creature on the bottom of its owner's library" in the cost (Timestream
     /// Navigator).
     pub lppa_bottom_self: bool,
+    /// Lane PA: "Sacrifice up to N permanents" in the cost (Baba Lysaga: 3): `Action::Activate`
+    /// sacrifices none, `Action::ActivateWith` names the first, `Decision::PayWithObjects` picks
+    /// more (`Yes` when done). The resolving item's `amount` is the number of card types among them.
+    pub lppa_sacrifice_up_to: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -3600,6 +3604,10 @@ pub struct LpPaExt {
     /// Kutzil: its `When::Never` trigger (index) for "whenever one or more creatures you control
     /// each with power greater than its base power deals combat damage to a player".
     pub pumped_creatures_hit_trigger: Option<usize>,
+    /// "Creatures you control are artifacts in addition to their other types. The same is true for
+    /// creature spells you control and creature cards you own that aren't on the battlefield."
+    /// (Biotransference), in `Game::types_of`.
+    pub creatures_are_artifacts: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in
