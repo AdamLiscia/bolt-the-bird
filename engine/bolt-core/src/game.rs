@@ -11575,7 +11575,9 @@ impl Game {
                         .count()
                         >= n as usize
                 });
-                if (def.kicker.is_some() && def.buyback_sacrifice.is_none())
+                // Fuse: both halves only from hand (CR 702.102a).
+                let fuse_ok = !def.lp_pc.fuse || self.obj(c).zone == Zone::Hand;
+                if (def.kicker.is_some() && def.buyback_sacrifice.is_none() && fuse_ok)
                     || buyback
                     || (def.behold != Behold::No && self.can_behold(p, c))
                     || self.offspring_cost(p, c).is_some()

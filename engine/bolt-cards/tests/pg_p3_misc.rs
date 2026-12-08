@@ -572,3 +572,51 @@ fn arena_of_glory_exerts_for_two_red_and_hastes_a_creature_spent_on() {
     }
     assert!(g.obj(arena).tapped);
 }
+
+// ---- fuse ----
+
+#[test]
+fn wear_tear_casts_either_half_or_both_fused_from_hand() {
+    let mut g = table();
+    let rock = put(&mut g, 1, "Mind Stone");
+    let aura = put(&mut g, 1, "Anthem of Champions");
+    let wt = hand(&mut g, 0, "Wear // Tear");
+    // {1}{R} only: Wear, not fused.
+    leave_untapped(&mut g, 0, &[("Mountain", 2)]);
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Cast(wt)));
+    assert!(
+        !legal.contains(&Action::CastKicked(wt)),
+        "fused costs {{1}}{{R}}{{W}}"
+    );
+    // {1}{R}{W}: both halves.
+    leave_untapped(&mut g, 0, &[("Mountain", 2), ("Plains", 1)]);
+    act(&mut g, Action::CastKicked(wt));
+    act(&mut g, Action::Target(Target::Object(rock)));
+    act(&mut g, Action::Target(Target::Object(aura)));
+    assert_eq!(
+        g.stack_mana_cost(wt).mana_value(),
+        3,
+        "a fused split spell: both halves"
+    );
+    assert_eq!(g.colors_of(wt), [true, false, false, true, false]);
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(rock).zone, Zone::Graveyard);
+    assert_eq!(g.obj(aura).zone, Zone::Graveyard);
+    assert_eq!(g.obj(wt).zone, Zone::Graveyard);
+    // Not from the graveyard (CR 702.102a), even where it could be cast from there.
+    assert!(!g.legal_actions().contains(&Action::CastKicked(wt)));
+}
+
+#[test]
+fn tear_alone_is_the_right_half() {
+    let mut g = table();
+    let aura = put(&mut g, 1, "Anthem of Champions");
+    let wt = hand(&mut g, 0, "Wear // Tear");
+    leave_untapped(&mut g, 0, &[("Plains", 1)]);
+    act(&mut g, Action::CastOmen(wt));
+    act(&mut g, Action::Target(Target::Object(aura)));
+    assert_eq!(g.stack_mana_cost(wt).mana_value(), 1);
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(aura).zone, Zone::Graveyard);
+}

@@ -3623,6 +3623,11 @@ pub struct LpPcExt {
     pub defender_no_combat_damage_while_kind_counters: bool,
     /// "If it's neither day nor night, it becomes day as this enters." (The Celestus; CR 726.2)
     pub day_as_it_enters: bool,
+    /// Fuse (CR 702.102): a split card whose two halves may be cast together from hand, written
+    /// as its kicker (the right half's cost) with `kicked_spell` both halves' effects. A fused
+    /// split spell has both halves' characteristics (CR 702.102c): its mana cost on the stack is
+    /// the whole card's (`Game::stack_mana_cost`). (Wear // Tear)
+    pub fuse: bool,
     /// "Whenever you tap a land for mana while you're the monarch, add an additional one mana of
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)

@@ -197,6 +197,19 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{R}", true, vec![], rr);
             },
         ),
+        // ---- fuse ----
+        "Wear // Tear" => s(
+            &["Destroy target artifact.", "Fuse", "Split: Destroy target enchantment.", "Split: Fuse"],
+            |d, _| {
+                let enchantment = Filter { artifacts: false, ..ARTIFACT_OR_ENCHANTMENT };
+                spell(d, vec![ARTIFACT], vec![Effect::Destroy(0)]); // Wear
+                omen(d, Ability::new(vec![enchantment], vec![Effect::Destroy(0)])); // Tear
+                // Fused from hand: Wear's cost plus Tear's ({W}), both halves (CR 702.102b-d).
+                d.lp_pc.fuse = true;
+                d.kicker = ManaCost::parse("{W}");
+                d.kicked_spell = Some(Ability::new(vec![ARTIFACT, enchantment], vec![Effect::Destroy(0), Effect::Destroy(1)]));
+            },
+        ),
         _ => None,
     }
 }
@@ -208,6 +221,7 @@ pub const PG_P3_MISC_SCRIPTED: &[&str] = &[
     "Zhur-Taa Druid",
     "Oblivion Stone",
     "Arena of Glory",
+    "Wear // Tear",
     "Relic of Legends",
     "The Celestus",
     "Naya Charm",
