@@ -1394,6 +1394,9 @@ pub struct CardDef {
     pub lp_hz: LpHzExt,
     /// Lane GU's pieces (Gears of Urza), grouped so adding one touches only [`LpGuExt`].
     pub lp_gu: LpGuExt,
+    /// Lane PB's pieces (The Lich King, Wheel of Snakes), grouped so adding one touches only
+    /// [`LpPbExt`]; read in game/lp_pb.rs.
+    pub lp_pb: LpPbExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2292,6 +2295,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pb: LpPbExt::default(),
         }
     }
 
@@ -2643,6 +2647,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pb: LpPbExt::default(),
         }
     }
 
@@ -2994,6 +2999,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            lp_pb: LpPbExt::default(),
         }
     }
 }
@@ -3568,4 +3574,22 @@ pub enum LpGuCost {
     /// "Return an artifact you control to its owner's hand" (Master Transmuter): the source may be
     /// it.
     ReturnArtifact,
+}
+
+/// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpPbExt {
+    /// Solphim, Mayhem Dominus: noncombat damage a source you control would deal to an opponent or
+    /// a permanent an opponent controls is doubled (CR 614.1a).
+    pub doubles_noncombat_damage_to_opponents: bool,
+    /// Nightscape Familiar: "Blue spells and red spells you cast cost {N} less to cast."
+    pub blue_red_spell_discount: u8,
+    /// Sosuke, Son of Seshiro: "Whenever a Warrior you control deals combat damage to a creature,
+    /// destroy that creature at end of combat." The index of its delayed trigger (`When::Never`).
+    pub warrior_hits_destroy_trigger: Option<usize>,
+    /// Folio of Fancies: "Players have no maximum hand size."
+    pub players_no_max_hand_size: bool,
+    /// Wheel and Deal: "any number of target opponents" is one "target" (CR 115.3): each player
+    /// at most once among the spell's player slots.
+    pub distinct_player_targets: bool,
 }

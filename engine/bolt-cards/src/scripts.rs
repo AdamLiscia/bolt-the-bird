@@ -940,6 +940,25 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        {
+            // 186, lane PB: The Locust God's "1/1 blue and red Insect creature token with flying
+            // and haste".
+            let mut t = token("Insect", "Insect", 1, 1, Keywords::FLYING.with(Keywords::HASTE));
+            t.colors = [false, true, false, true, false];
+            t
+        },
+        {
+            // 187, lane PB: Xyris's "1/1 green Snake creature token".
+            let mut t = token("Snake", "Snake", 1, 1, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
+        {
+            // 188, lane PB: Ominous Seas' "8/8 blue Kraken creature token".
+            let mut t = token("Kraken", "Kraken", 8, 8, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
+            t
+        },
     ]
 }
 
@@ -1322,6 +1341,12 @@ pub struct Tokens {
     pub dog_green_vigilance: usize,
     /// 185, lane GU: Myr Battlesphere's 1/1 colorless Myr artifact creature.
     pub myr: usize,
+    /// 186, lane PB: The Locust God's 1/1 blue and red Insect with flying and haste.
+    pub insect_ur_flying_haste: usize,
+    /// 187, lane PB: Xyris's 1/1 green Snake.
+    pub snake_green: usize,
+    /// 188, lane PB: Ominous Seas' 8/8 blue Kraken.
+    pub kraken_8: usize,
 }
 
 impl Tokens {
@@ -1513,6 +1538,9 @@ impl Tokens {
             cat_green_haste: base + 183,
             dog_green_vigilance: base + 184,
             myr: base + 185,
+            insect_ur_flying_haste: base + 186,
+            snake_green: base + 187,
+            kraken_8: base + 188,
         }
     }
 }
@@ -1961,6 +1989,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_ns::script(name))
         .or_else(|| pg_lp_hz::script(name))
         .or_else(|| pg_lp_gu::script(name))
+        .or_else(|| pg_lp_pb::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2093,6 +2122,10 @@ pub use pg_lp_hz::PG_LP_HZ_SCRIPTED;
 // Lane GU (Mac): the missing cards of Adam's Gears of Urza (NL 5).
 mod pg_lp_gu;
 pub use pg_lp_gu::PG_LP_GU_SCRIPTED;
+// Lane PB (Mac): the missing cards of DonSpider's The Lich King (NL 138) and Spr3adsh33t's Wheel
+// of Snakes (NL 82).
+mod pg_lp_pb;
+pub use pg_lp_pb::PG_LP_PB_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5821,6 +5854,7 @@ mod one_script_per_card {
             ("pg_lp_ns", PG_LP_NS_SCRIPTED),
             ("pg_lp_hz", PG_LP_HZ_SCRIPTED),
             ("pg_lp_gu", PG_LP_GU_SCRIPTED),
+            ("pg_lp_pb", PG_LP_PB_SCRIPTED),
         ]
     }
 

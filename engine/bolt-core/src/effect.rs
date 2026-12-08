@@ -3925,6 +3925,9 @@ pub enum Effect {
     MyriadCopies,
     /// Lane PB's multiplayer effects (phase 2): game/mp_pb.rs.
     MpPb(MpPbEffect),
+    /// Lane PB's playgroup effects (DonSpider's The Lich King, Spr3adsh33t's Wheel of Snakes):
+    /// game/lp_pb.rs.
+    LaneLpPb(LpPbEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4657,6 +4660,8 @@ pub enum Condition {
     LpGuControlNoArtifacts,
     /// Lane GU: it's your upkeep (Scourglass: "Activate only during your upkeep.").
     LpGuYourUpkeep,
+    /// Lane PB: you control a red permanent (Kederekt Parasite's intervening "if", CR 603.4).
+    LpPbControlRedPermanent,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5606,6 +5611,11 @@ pub enum When {
     /// Lane PB, more than two players only: this permanent entered (Stalking Leonin's secret
     /// choice: with one opponent there is nothing to choose).
     MpPbEnters,
+    /// Lane PB: "Whenever you cast your first spell each turn" (Vial Smasher; the spell as
+    /// `extra`, its mana value as `amount`).
+    LpPbYouCastFirstSpellEachTurn,
+    /// Lane PB: "Whenever one or more creatures attack" (Roar of Resistance), any player's attack.
+    LpPbCreaturesAttack,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6629,4 +6639,76 @@ pub enum MpPbEffect {
     /// 2 damage to each opponent and each creature they control per vote they got, and a card per
     /// vote you got.
     MobVerdict,
+}
+
+/// Lane PB's playgroup effects ([`Effect::LaneLpPb`]), resolved in game/lp_pb.rs: DonSpider's The
+/// Lich King (NL 138) and Spr3adsh33t's Wheel of Snakes (NL 82). Every "each player" and "each
+/// opponent" runs over the players still in the game, in turn order from the controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbEffect {
+    /// "Each player discards their hand, then draws cards equal to the greatest number of cards a
+    /// player discarded this way." (Windfall, Jace's Archivist; CR 701.9)
+    DiscardHandsDrawGreatest,
+    /// "Each player discards all the cards in their hand, then draws that many cards."
+    /// (Incendiary Command)
+    DiscardHandsDrawThatMany,
+    /// "Each player shuffles the cards from their hand into their library, then draws that many
+    /// cards." (Molten Psyche)
+    ShuffleHandsDrawThatMany,
+    /// Molten Psyche's metalcraft: if you control three or more artifacts as it resolves, damage
+    /// to each opponent equal to the number of cards that player has drawn this turn.
+    MetalcraftDamagePerCardsDrawn,
+    /// "Each player shuffles their hand and graveyard into their library, then draws seven cards."
+    /// (Day's Undoing, Echo of Eons, Memory)
+    ShuffleHandsAndGraveyardsDrawSeven,
+    /// Day's Undoing: "If it's your turn, end the turn." (CR 723)
+    EndTheTurnIfYours,
+    /// Hour of Devastation: all creatures lose indestructible until end of turn (those on the
+    /// battlefield as it resolves, CR 611.2c), then 5 damage to each creature and each
+    /// non-Bolas planeswalker.
+    HourOfDevastation,
+    /// Iron Maiden: damage to the active player equal to the cards in their hand minus 4.
+    DamageActivePlayerHandMinusFour,
+    /// Phyrexian Tyranny: the player who drew (the controller with `you`, else "that player")
+    /// loses 2 life unless they pay {2} (`Decision::PayToStop`).
+    LoseTwoUnlessPayTwo { you: bool },
+    /// Kederekt Parasite: "you may": `Decision::May`, and the rest only if `Yes`.
+    YouMay,
+    /// Waste Not: by the discarded card (slot 0): a creature card, a 2/2 black Zombie (`zombie`);
+    /// a land card, {B}{B}; otherwise, draw a card.
+    WasteNot { zombie: usize },
+    /// Forced Fruition: "that player draws seven cards."
+    ThatPlayerDrawsSeven,
+    /// Fevered Visions: the active player draws a card; if they're your opponent with four or
+    /// more cards in hand, 2 damage to them.
+    FeveredVisions,
+    /// Throne of the God-Pharaoh: each opponent loses life equal to the number of tapped
+    /// creatures you control.
+    EachOpponentLosesPerTappedCreature,
+    /// Folio of Fancies: each opponent mills cards equal to the number of cards in their hand.
+    EachOpponentMillsHandSize,
+    /// Vial Smasher: an opponent chosen at random (CR 705-style random choice, not a player's) is
+    /// dealt damage equal to the mana value of the spell in slot 0, or a planeswalker they control
+    /// (`Decision::Pick`, `No` for the player).
+    VialSmasher,
+    /// Reality Shift: exile the creature in slot 0; its controller manifests the top card of
+    /// their library (CR 701.40a).
+    ExileThenControllerManifests(u8),
+    /// Nicol Bolas, Planeswalker's −9: 7 damage to the player or planeswalker in slot 0; that
+    /// player (the planeswalker's controller) discards seven cards, then sacrifices seven
+    /// permanents of their choice.
+    BolasUltimate(u8),
+    /// Xyris: you and the player dealt the combat damage each draw that many cards.
+    YouAndDamagedPlayerDrawAmount,
+    /// Wheel and Deal: the player in slot `n` discards their hand, then draws seven cards.
+    SlotPlayerWheels(u8),
+    /// Commit: the spell or nonland permanent in `slot` goes into its owner's library second from
+    /// the top (a spell leaves the stack).
+    SecondFromTop(u8),
+    /// Biomass Mutation: creatures you control (as it resolves) have base power and toughness
+    /// X/X until end of turn (layer 7b, CR 613.4b).
+    YourCreaturesBaseXEot,
+    /// Roar of Resistance: creatures attacking your opponents and/or planeswalkers they control
+    /// get +2/+0 until end of turn.
+    AttackersAtYourOpponentsGetTwo,
 }

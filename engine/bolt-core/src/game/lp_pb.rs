@@ -1,0 +1,496 @@
+//! Lane PB: the pieces DonSpider's The Lich King (NL 138) and Spr3adsh33t's Wheel of Snakes (NL 82)
+//! need. Each is reached only through its own effect, variant or flag, so every other card plays as
+//! before. "Each player" runs from the controller in turn order and "each opponent" over the
+//! opponents still in the game (game/seats.rs), so all of it is correct at any number of seats.
+//!
+//! - Wheels: discard hands and draw the greatest number discarded (Windfall, Jace's Archivist),
+//!   discard and draw that many (Incendiary Command), shuffle hands in and draw that many (Molten
+//!   Psyche), shuffle hands and graveyards in and draw seven (Day's Undoing, Echo of Eons,
+//!   Memory). Discarding is a card going from hand to graveyard (CR 701.9), so Megrim, Waste Not
+//!   and the rest see each card.
+//! - Solphim's doubling of noncombat damage to opponents and their permanents (CR 614.1a), a
+//!   factor of `Game::damage_doubling`.
+//! - Hour of Devastation's "lose indestructible until end of turn" for the creatures on the
+//!   battlefield as it resolves (CR 611.2c), read by `Game::keywords`.
+//! - Nightscape Familiar's discount for blue and red spells (CR 601.2f).
+//! - Sosuke's "destroy that creature at end of combat": a delayed triggered ability (CR 603.7)
+//!   for each creature a Warrior you control dealt combat damage to, put on the stack at the
+//!   beginning of the end of combat step.
+
+use super::*;
+use crate::effect::LpPbEffect;
+
+/// Lane PB's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct LpPbState {
+    /// Hour of Devastation: (creature, its zcc, the turn) that lost indestructible until end of
+    /// turn.
+    pub lose_indestructible: Vec<(ObjId, u32, u32)>,
+    /// Sosuke's delayed triggers waiting for the end of combat: (Sosuke, its trigger index, the
+    /// creature, its zcc).
+    pub destroy_at_end_of_combat: Vec<(ObjId, usize, ObjId, u32)>,
+}
+
+impl Game {
+    /// You, then each opponent in turn order.
+    fn lppb_each_player(&self, p: PlayerId) -> Vec<PlayerId> {
+        std::iter::once(p).chain(self.opponents(p)).collect()
+    }
+
+    pub(super) fn lppb_effect(&mut self, item: &StackItem, legal: &[bool], e: LpPbEffect) {
+        let p = item.controller;
+        let src = item.source;
+        match e {
+            LpPbEffect::DiscardHandsDrawGreatest | LpPbEffect::DiscardHandsDrawThatMany => {
+                let players = self.lppb_each_player(p);
+                let mut counts = Vec::new();
+                for &q in &players {
+                    let hand = self.players[q].hand.clone();
+                    counts.push(hand.len());
+                    for c in hand {
+                        self.move_to(c, Zone::Graveyard); // discarded (CR 701.9)
+                    }
+                }
+                let greatest = counts.iter().copied().max().unwrap_or(0);
+                for (i, &q) in players.iter().enumerate() {
+                    let n = if e == LpPbEffect::DiscardHandsDrawGreatest {
+                        greatest
+                    } else {
+                        counts[i]
+                    };
+                    for _ in 0..n {
+                        self.draw(q);
+                    }
+                }
+            }
+            LpPbEffect::ShuffleHandsDrawThatMany => {
+                let players = self.lppb_each_player(p);
+                let mut counts = Vec::new();
+                for &q in &players {
+                    let hand = self.players[q].hand.clone();
+                    counts.push(hand.len());
+                    for c in hand {
+                        self.move_to(c, Zone::Library);
+                    }
+                    self.shuffle_library(q);
+                }
+                for (i, &q) in players.iter().enumerate() {
+                    for _ in 0..counts[i] {
+                        self.draw(q);
+                    }
+                }
+            }
+            LpPbEffect::MetalcraftDamagePerCardsDrawn => {
+                let artifacts = self.permanents(p).filter(|&x| self.types_of(x).artifact).count();
+                if artifacts >= 3 {
+                    for q in self.opponents(p).collect::<Vec<_>>() {
+                        let n = self.cards_drawn_this_turn_by(q) as i32;
+                        if n > 0 {
+                            self.deal_damage(src, Target::Player(q), n);
+                        }
+                    }
+                }
+            }
+            LpPbEffect::ShuffleHandsAndGraveyardsDrawSeven => {
+                let players = self.lppb_each_player(p);
+                for &q in &players {
+                    let cards: Vec<ObjId> = self.players[q]
+                        .hand
+                        .iter()
+                        .chain(self.players[q].graveyard.iter())
+                        .copied()
+                        .filter(|&c| c != src) // the resolving spell isn't in the graveyard yet
+                        .collect();
+                    for c in cards {
+                        self.move_to(c, Zone::Library);
+                    }
+                    self.shuffle_library(q);
+                }
+                for &q in &players {
+                    for _ in 0..7 {
+                        self.draw(q);
+                    }
+                }
+            }
+            LpPbEffect::EndTheTurnIfYours => {
+                if self.active == p {
+                    self.run_effect(item, legal, Effect::EndTheTurn);
+                }
+            }
+            LpPbEffect::HourOfDevastation => {
+                let turn = self.turn;
+                let creatures: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.types_of(x).creature)
+                    .collect();
+                for &c in &creatures {
+                    let zcc = self.obj(c).zcc;
+                    self.lppb.lose_indestructible.push((c, zcc, turn));
+                }
+                let hit: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| {
+                        self.types_of(x).creature
+                            || (self.types_of(x).planeswalker && !self.has_subtype(x, "Bolas"))
+                    })
+                    .collect();
+                for x in hit {
+                    self.deal_damage(src, Target::Object(x), 5);
+                }
+            }
+            LpPbEffect::DamageActivePlayerHandMinusFour => {
+                let a = self.active;
+                let n = self.players[a].hand.len() as i32 - 4;
+                if n > 0 {
+                    self.deal_damage(src, Target::Player(a), n);
+                }
+            }
+            LpPbEffect::LoseTwoUnlessPayTwo { you } => {
+                let payer = if you { p } else { self.that_player(item) };
+                if let Some(r) = self.resolving.as_mut() {
+                    r.remaining.push_front(Effect::LoseLife {
+                        who: Who::Seat(payer as u8),
+                        n: 2,
+                    });
+                }
+                let cost = ManaCost {
+                    generic: 2,
+                    ..ManaCost::default()
+                };
+                self.ask(payer, Decision::PayToStop { cost });
+            }
+            LpPbEffect::YouMay => self.ask(p, Decision::May),
+            LpPbEffect::WasteNot { zombie } => {
+                let card = match item.targets.first() {
+                    Some(&Chosen::Object(id, _)) => id,
+                    _ => return,
+                };
+                let t = self.types_of(card);
+                if t.creature {
+                    self.create_token(p, zombie);
+                } else if t.land {
+                    for _ in 0..2 {
+                        self.players[p].pool.push(ManaSource::of(&[crate::Color::Black]));
+                    }
+                } else {
+                    self.draw(p);
+                }
+            }
+            LpPbEffect::ThatPlayerDrawsSeven => {
+                let q = self.that_player(item);
+                for _ in 0..7 {
+                    self.draw(q);
+                }
+            }
+            LpPbEffect::FeveredVisions => {
+                let a = self.active;
+                self.draw(a);
+                if a != p && self.players[a].hand.len() >= 4 {
+                    self.deal_damage(src, Target::Player(a), 2);
+                }
+            }
+            LpPbEffect::EachOpponentLosesPerTappedCreature => {
+                let n = self.creatures(p).filter(|&c| self.obj(c).tapped).count() as i32;
+                if n > 0 {
+                    for q in self.opponents(p).collect::<Vec<_>>() {
+                        self.lose_life(q, n);
+                    }
+                }
+            }
+            LpPbEffect::EachOpponentMillsHandSize => {
+                for q in self.opponents(p).collect::<Vec<_>>() {
+                    let n = self.players[q].hand.len();
+                    self.mill(q, n);
+                }
+            }
+            LpPbEffect::VialSmasher => {
+                let opponents: Vec<PlayerId> = self.opponents(p).collect();
+                if opponents.is_empty() {
+                    return;
+                }
+                // "Choose an opponent at random": the game's random choice, not a player's.
+                let q = opponents[self.rng.below(opponents.len())];
+                let amount = item.amount;
+                if amount <= 0 {
+                    return;
+                }
+                if self.permanents(q).any(|x| self.types_of(x).planeswalker) {
+                    self.ask(
+                        p,
+                        Decision::LpPbPlayerOrPlaneswalker {
+                            source: src,
+                            player: q,
+                            amount,
+                        },
+                    );
+                } else {
+                    self.deal_damage(src, Target::Player(q), amount);
+                }
+            }
+            LpPbEffect::ExileThenControllerManifests(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(id).controller;
+                    self.move_to(id, Zone::Exile);
+                    if let Some(top) = self.players[q].library.last().copied() {
+                        self.manifest(q, top);
+                    }
+                }
+            }
+            LpPbEffect::BolasUltimate(slot) => {
+                let n = slot as usize;
+                if !legal.get(n).copied().unwrap_or(false) {
+                    return;
+                }
+                let (target, q) = match item.targets.get(n) {
+                    Some(&Chosen::Player(q)) => (Target::Player(q), q),
+                    Some(&Chosen::Object(id, _)) => (Target::Object(id), self.obj(id).controller),
+                    None => return,
+                };
+                self.deal_damage(src, target, 7);
+                if let Some(r) = self.resolving.as_mut() {
+                    let who = Who::Seat(q as u8);
+                    r.remaining.push_front(Effect::SacrificePermanents { who, n: 7 });
+                    r.remaining.push_front(Effect::Discard { who, n: 7 });
+                }
+            }
+            LpPbEffect::YouAndDamagedPlayerDrawAmount => {
+                let q = self.damaged_player(item);
+                let n = item.amount.max(0);
+                for who in [p, q] {
+                    for _ in 0..n {
+                        self.draw(who);
+                    }
+                }
+            }
+            LpPbEffect::SlotPlayerWheels(slot) => {
+                if !legal.get(slot as usize).copied().unwrap_or(false) {
+                    return;
+                }
+                if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
+                    for c in self.players[q].hand.clone() {
+                        self.move_to(c, Zone::Graveyard);
+                    }
+                    for _ in 0..7 {
+                        self.draw(q);
+                    }
+                }
+            }
+            LpPbEffect::SecondFromTop(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if let Some(pos) = self
+                        .items
+                        .iter()
+                        .position(|i| i.kind == StackKind::Spell && i.source == id)
+                    {
+                        self.items.remove(pos);
+                    }
+                    let owner = self.obj(id).owner;
+                    self.move_to(id, Zone::Library);
+                    let lib = &mut self.players[owner].library;
+                    let n = lib.len();
+                    if n >= 2 && lib[n - 1] == id {
+                        lib.swap(n - 1, n - 2); // the top is the end
+                    }
+                }
+            }
+            LpPbEffect::YourCreaturesBaseXEot => {
+                let x = item.x as i32;
+                let turn = self.turn;
+                for c in self.creatures(p).collect::<Vec<_>>() {
+                    let change = TypeChange {
+                        turn,
+                        base_pt: Some((x, x)),
+                        ..TypeChange::default()
+                    };
+                    self.add_type_change(c, change);
+                }
+            }
+            LpPbEffect::AttackersAtYourOpponentsGetTwo => {
+                let attacking: Vec<ObjId> = match &self.combat {
+                    Some(c) => c.attackers.clone(),
+                    None => return,
+                };
+                for a in attacking {
+                    let defender = self.defending_player(a);
+                    if defender != p && self.obj(a).zone == Zone::Battlefield {
+                        let zcc = self.obj(a).zcc;
+                        self.until_eot.push(Modifier {
+                            obj: a,
+                            zcc,
+                            power: 2,
+                            toughness: 0,
+                            keywords: Keywords::NONE,
+                            dies: None,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// `Decision::LpPbPlayerOrPlaneswalker`: `Pick` a planeswalker of `player`'s, or `No` for the
+    /// player.
+    pub(super) fn lppb_decide(&mut self, _p: PlayerId, d: Decision, a: Action) {
+        if let Decision::LpPbPlayerOrPlaneswalker {
+            source,
+            player,
+            amount,
+        } = d
+        {
+            let target = match a {
+                Action::Pick(pw) => Target::Object(pw),
+                _ => Target::Player(player),
+            };
+            self.deal_damage(source, target, amount);
+        }
+    }
+
+    /// The legal answers to lane PB's decisions.
+    pub(super) fn lppb_legal(&self, d: &Decision) -> Vec<Action> {
+        match d {
+            Decision::LpPbPlayerOrPlaneswalker { player, .. } => self
+                .permanents(*player)
+                .filter(|&x| self.types_of(x).planeswalker)
+                .map(Action::Pick)
+                .chain(std::iter::once(Action::No))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Wheel and Deal: a player already chosen for another of the spell's slots can't be chosen
+    /// again (one "target" word, CR 115.3).
+    pub(super) fn lppb_player_taken(&self, item: &StackItem, q: PlayerId) -> bool {
+        self.def_of(item.source).lp_pb.distinct_player_targets && item.targets.contains(&Chosen::Player(q))
+    }
+
+    /// Folio of Fancies: "Players have no maximum hand size."
+    pub(super) fn lppb_players_no_max_hand_size(&self) -> bool {
+        self.battlefield
+            .iter()
+            .any(|&x| self.def_of(x).lp_pb.players_no_max_hand_size && !self.lost_abilities(x))
+    }
+
+    /// Kederekt Parasite: "if you control a red permanent".
+    pub(super) fn lppb_controls_red(&self, p: PlayerId) -> bool {
+        self.permanents(p).any(|x| self.colors_of(x)[3])
+    }
+
+    /// Solphim: 2 per Solphim the source's controller controls, for noncombat damage to an
+    /// opponent or a permanent an opponent controls.
+    pub(super) fn lppb_doubling(&self, source: ObjId, target: Target) -> i32 {
+        if self.in_combat_damage {
+            return 1;
+        }
+        let c = self.obj(source).controller;
+        let to_opponent = match target {
+            Target::Player(q) => q != c,
+            Target::Object(id) => self.obj(id).controller != c,
+        };
+        if !to_opponent {
+            return 1;
+        }
+        let n = self
+            .permanents(c)
+            .filter(|&x| {
+                self.def_of(x).lp_pb.doubles_noncombat_damage_to_opponents && !self.lost_abilities(x)
+            })
+            .count();
+        1 << n.min(10)
+    }
+
+    /// Hour of Devastation: the creatures that lost indestructible this turn.
+    pub(super) fn lppb_keywords_lost(&self, id: ObjId, k: Keywords) -> Keywords {
+        if self.lppb.lose_indestructible.is_empty() {
+            return k;
+        }
+        let o = self.obj(id);
+        if self.lppb.lose_indestructible.iter().any(|&(x, zcc, turn)| {
+            x == id && zcc == o.zcc && turn == self.turn && o.zone == Zone::Battlefield
+        }) {
+            return k.without(Keywords::INDESTRUCTIBLE);
+        }
+        k
+    }
+
+    /// Nightscape Familiar: the discount for a blue or red spell `p` casts.
+    pub(super) fn lppb_spell_discount(&self, p: PlayerId, def: &CardDef) -> u8 {
+        if !(def.colors[1] || def.colors[3]) {
+            return 0;
+        }
+        self.permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .map(|x| self.def_of(x).lp_pb.blue_red_spell_discount)
+            .sum()
+    }
+
+    /// Sosuke: each creature a Warrior dealt combat damage to in this step, for each Sosuke its
+    /// controller controls.
+    pub(super) fn lppb_combat_damage(&mut self, events_before: usize) {
+        let mut hits: Vec<(ObjId, usize, ObjId, u32)> = Vec::new();
+        for e in &self.events[events_before..] {
+            let Event::Damage {
+                source,
+                target: Target::Object(id),
+                amount,
+            } = *e
+            else {
+                continue;
+            };
+            if amount <= 0 || !self.types_of(id).creature || !self.has_subtype(source, "Warrior") {
+                continue;
+            }
+            let c = self.obj(source).controller;
+            for s in self.permanents(c) {
+                if self.lost_abilities(s) {
+                    continue;
+                }
+                if let Some(n) = self.def_of(s).lp_pb.warrior_hits_destroy_trigger {
+                    let zcc = self.obj(id).zcc;
+                    if !hits.iter().any(|h| h.0 == s && h.2 == id && h.3 == zcc) {
+                        hits.push((s, n, id, zcc));
+                    }
+                }
+            }
+        }
+        self.lppb.destroy_at_end_of_combat.extend(hits);
+    }
+
+    /// The end of combat step begins: Sosuke's delayed triggers (CR 603.7, 511.2).
+    pub(super) fn lppb_end_of_combat(&mut self) {
+        for (s, n, id, zcc) in std::mem::take(&mut self.lppb.destroy_at_end_of_combat) {
+            let controller = self.obj(s).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                targets: vec![Chosen::Object(id, zcc)],
+                ..Game::casting(s, controller)
+            });
+        }
+    }
+
+    /// Vial Smasher: "Whenever you cast your first spell each turn" (the spell's mana value as
+    /// `amount`, the spell as `extra`).
+    pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32) {
+        if self.spells_cast[p] != 1 {
+            return;
+        }
+        let before = self.triggered.len();
+        self.fire(p, When::LpPbYouCastFirstSpellEachTurn, None);
+        for t in &mut self.triggered[before..] {
+            t.extra = Some(card);
+            t.amount = mv as i32;
+        }
+    }
+
+    /// Roar of Resistance: "Whenever one or more creatures attack", for each player's.
+    pub(super) fn lppb_attacks_declared(&mut self) {
+        let seats: Vec<PlayerId> = self.apnap().collect();
+        for p in seats {
+            self.fire(p, When::LpPbCreaturesAttack, None);
+        }
+    }
+}
