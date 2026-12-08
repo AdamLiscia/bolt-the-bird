@@ -2347,6 +2347,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_grow_r2_pc::script(name))
         .or_else(|| pg_grow_r3_pd::script(name))
         .or_else(|| pg_grow_r8_pd::script(name))
+        .or_else(|| pg_grow_r12_pd::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2553,6 +2554,8 @@ mod pg_grow_r3_pd;
 pub use pg_grow_r3_pd::PG_GROW_R3_PD_SCRIPTED;
 mod pg_grow_r8_pd;
 pub use pg_grow_r8_pd::PG_GROW_R8_PD_SCRIPTED;
+mod pg_grow_r12_pd;
+pub use pg_grow_r12_pd::PG_GROW_R12_PD_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6313,6 +6316,7 @@ mod one_script_per_card {
             ("pg_grow_r2_pc", PG_GROW_R2_PC_SCRIPTED),
             ("pg_grow_r3_pd", PG_GROW_R3_PD_SCRIPTED),
             ("pg_grow_r8_pd", PG_GROW_R8_PD_SCRIPTED),
+            ("pg_grow_r12_pd", PG_GROW_R12_PD_SCRIPTED),
         ]
     }
 
