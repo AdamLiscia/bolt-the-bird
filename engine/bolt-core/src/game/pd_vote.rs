@@ -10,7 +10,8 @@
 //!   everyone has voted (CR 701.38c: "secretly vote ... then those votes are revealed").
 //!
 //! A player who left the game doesn't vote (CR 800.4a). Returning "a card from your graveyard"
-//! per Moria vote is asked as `Decision::GraveyardToHand`, which also allows stopping early.
+//! per Moria vote is asked as `Decision::GraveyardToHand` without its `No`: as many cards as
+//! votes (or as the graveyard holds), the player choosing which.
 
 use super::*;
 use crate::effect::LpPbEffect;
@@ -96,8 +97,11 @@ impl Game {
                 }
             }
             LpPbEffect::PdMoriaReturn => {
-                let n = self.lppb.pd_result.no;
-                if n > 0 && !self.players[p].graveyard.is_empty() {
+                // "For each Mines of Moria vote, return a card": as many as there are votes and
+                // cards, the player choosing which (`pdv_return_is_mandatory`: no stopping early).
+                let n = (self.lppb.pd_result.no as usize).min(self.players[p].graveyard.len()) as u8;
+                self.lppb.pd_moria = Some(item.source);
+                if n > 0 {
                     self.ask(p, Decision::GraveyardToHand { left: n });
                 }
             }
@@ -123,6 +127,15 @@ impl Game {
             }
             _ => {}
         }
+    }
+
+    /// Whether the `Decision::GraveyardToHand` being asked is Mines of Moria's: every return is
+    /// owed, so `No` isn't offered. A cheap check otherwise (no Travel Through Caradhras resolved).
+    #[inline]
+    pub(super) fn pdv_return_is_mandatory(&self) -> bool {
+        self.lppb
+            .pd_moria
+            .is_some_and(|s| self.resolving.as_ref().is_some_and(|r| r.item.source == s))
     }
 
     /// `voter` answered `why` for `source`'s vote.

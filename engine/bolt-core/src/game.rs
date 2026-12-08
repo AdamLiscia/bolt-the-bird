@@ -21562,7 +21562,9 @@ impl Game {
                     .filter(|&&c| self.t8_graveyard_to_hand_ok(c)) // Smuggler's Surprise: the milled ones
                     .map(|&c| Action::Pick(c))
                     .collect();
-                v.push(Action::No);
+                if v.is_empty() || !self.pdv_return_is_mandatory() {
+                    v.push(Action::No); // Mines of Moria's returns aren't optional (game/pd_vote.rs)
+                }
                 v
             }
             Decision::GraveyardShuffle { owner, .. } => {

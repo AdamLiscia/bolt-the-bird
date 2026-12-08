@@ -67,6 +67,9 @@ pub struct LpPbState {
     pub pd_vote: Option<super::pd_vote::PdVote>,
     /// Lane PD: the last finished vote's results, read by the effects after it.
     pub pd_result: super::pd_vote::PdVote,
+    /// Lane PD: the Travel Through Caradhras whose Mines of Moria returns are being asked (no
+    /// stopping early while it resolves).
+    pub pd_moria: Option<ObjId>,
     /// Ojer Axonil was ever in this game (gates its damage replacement and Temple of Power's count).
     pub ojer_seen: bool,
     /// Temple of Power: (player, turn, noncombat damage their red sources dealt that turn).

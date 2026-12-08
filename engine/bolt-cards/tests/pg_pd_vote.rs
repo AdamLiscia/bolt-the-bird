@@ -200,3 +200,33 @@ fn secret_vote_offers_every_player_including_yourself() {
     legal.sort_by_key(|a| format!("{a:?}"));
     assert_eq!(legal, (0..4).map(Action::ChoosePlayer).collect::<Vec<_>>());
 }
+
+/// Mines of Moria: a card back for each vote, as many as the graveyard holds, and no stopping
+/// early; the player chooses which.
+#[test]
+fn mines_of_moria_returns_are_mandatory() {
+    for (cards, seats) in [(3, 2), (1, 4)] {
+        let mut g = table(seats);
+        let grave: Vec<ObjId> = (0..cards)
+            .map(|_| g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard))
+            .collect();
+        let t = hand(&mut g, 0, "Travel Through Caradhras");
+        act(&mut g, Action::Cast(t));
+        let votes = vec![Action::No; seats]; // every vote Mines of Moria
+        let mut asked = Vec::new();
+        let mut vote = voting(&votes, &mut asked);
+        let mut offered_no = false;
+        settle(&mut g, &mut |g: &Game| {
+            if let Some(Decision::GraveyardToHand { .. }) = g.decision {
+                let legal = g.legal_actions();
+                offered_no |= legal.contains(&Action::No);
+                return legal[0];
+            }
+            vote(g)
+        });
+        drop(vote);
+        assert!(!offered_no, "no stopping early");
+        let back = grave.iter().filter(|&&c| g.obj(c).zone == Zone::Hand).count();
+        assert_eq!(back, cards.min(seats), "{seats} votes, {cards} cards");
+    }
+}
