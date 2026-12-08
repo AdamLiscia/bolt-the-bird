@@ -1306,9 +1306,8 @@ pub struct CardDef {
     pub your_minus_counters_minus_one: bool,
     /// Opposition Agent: "While an opponent is searching their library, they exile each card they
     /// find. You may play those cards for as long as they remain exiled, and you may spend mana as
-    /// though it were mana of any color to cast them." (`SearchTo::ExiledForOpponent`). Not
-    /// modeled: "You control your opponents while they're searching their libraries" (1v1, the
-    /// searcher still chooses).
+    /// though it were mana of any color to cast them." (`SearchTo::ExiledForOpponent`), and
+    /// "You control your opponents while they're searching their libraries": game/oa.rs.
     pub opponents_searches_exiled_for_you: bool,
     /// Loyalty abilities planeswalkers you control have (Ichormoon Gauntlet: "[0]: Proliferate" and
     /// "[−12]: Take an extra turn after this one."), after their own (`Game::loyalty_ability`).
