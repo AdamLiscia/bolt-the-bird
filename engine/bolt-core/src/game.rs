@@ -13022,7 +13022,17 @@ impl Game {
                 self.pay_failed = Some(what); // `apply` rolls the cast back
                 return;
             }
-            panic!("payable: {what}");
+            // Diagnostic only: the card's name, seat count and turn identify a farm rollout's
+            // caught panic (`Game` keeps no seed: `Rng` holds only its running state).
+            let card = match spell {
+                PayFor::Spell(x) | PayFor::Ability(x) | PayFor::OmenSpell(x) => self.def_of(x).name.as_str(),
+                PayFor::Other => "-",
+            };
+            panic!(
+                "payable: {what}; card {card}; seats {}; turn {}",
+                self.n_players(),
+                self.turn
+            );
         };
         paid.sort_unstable_by(|a, b| b.cmp(a));
         // Pain lands: 1 damage for each one whose colored mana the payment needed, i.e.
