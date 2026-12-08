@@ -188,6 +188,9 @@ impl Game {
     fn lpjn_become(&mut self, id: ObjId, def: usize) {
         self.riot_pending.retain(|r| r.0 != id);
         self.note_def_gates(def); // the lanes' O(1) gates
+        if self.obj(id).zone == Zone::Battlefield {
+            self.lppd_note_entering(def); // lane PD's on-the-battlefield gates (game/lp_pd.rs)
+        }
         let o = self.obj_mut(id);
         o.def = def;
         o.printed_def = None;
