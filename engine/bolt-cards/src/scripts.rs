@@ -1705,18 +1705,24 @@ pub const MAX_GROWN_TOKENS: usize = 64;
 /// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
 /// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
 /// card number there; scripts name it with `Tokens::grown`.
-pub const GROWN_TOKENS: &[&str] = &[];
+pub const GROWN_TOKENS: &[&str] = &[
+    "ape_3_3_green", // Pongify: "a 3/3 green Ape creature token"
+];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
-#[allow(clippy::match_single_binding)]
 pub fn grown_token_def(key: &str) -> Option<CardDef> {
-    let _token = |name: &str, sub: &str, p, t, k| {
+    let token = |name: &str, sub: &str, p, t, k| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
         d.subtypes = sub.split(' ').map(String::from).collect();
         d
     };
     match key {
+        "ape_3_3_green" => {
+            let mut t = token("Ape", "Ape", 3, 3, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            Some(t)
+        }
         _ => None,
     }
 }
