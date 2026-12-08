@@ -44,10 +44,19 @@ pub struct LpPdState {
     /// Statics this game has seen on the battlefield (`SEEN_*` bits): until one has, its checks
     /// cost nothing.
     pub seen: u8,
+    /// "Can't attack [player] or permanents they control during their next turn": attacker,
+    /// protected player, that turn's number (The Second Doctor).
+    pub cant_attack: Vec<(PlayerId, PlayerId, u32)>,
+    /// The Second Doctor's question in progress: the player asked and their draws this turn before.
+    pub doctor_asked: Option<(PlayerId, u32)>,
 }
 
 /// `LpPdState::seen`: a Soulless Jailer.
 pub(super) const SEEN_JAILER: u8 = 1;
+/// `LpPdState::seen`: a Pramikon, Sky Rampart.
+pub(super) const SEEN_PRAMIKON: u8 = 2;
+/// `LpPdState::seen`: "Players have no maximum hand size." (The Second Doctor)
+pub(super) const SEEN_NO_MAX_HAND: u8 = 4;
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -295,6 +304,24 @@ impl Game {
                     let n = n * self.doubling(self.obj(src).controller);
                     self.obj_mut(src).kind_counters += n;
                     self.counters_placed(item.controller, n);
+                }
+            }
+            LpPdEffect::DoctorMayDraw(k) => {
+                let me = item.controller;
+                if let Some((q, before)) = self.lppd.doctor_asked.take() {
+                    if q != me && self.draws_this_turn[q] > before {
+                        let until = self.next_turn_of(q);
+                        let turn = self.turn;
+                        self.lppd.cant_attack.retain(|e| e.2 >= turn);
+                        self.lppd.cant_attack.push((q, me, until));
+                    }
+                }
+                let seats: Vec<PlayerId> = std::iter::once(me).chain(self.opponents(me)).collect();
+                if let Some(&q) = seats.get(k as usize) {
+                    if !self.players[q].lost {
+                        self.lppd.doctor_asked = Some((q, self.draws_this_turn[q]));
+                        self.ask(q, Decision::MayDrawCard { source: src });
+                    }
                 }
             }
             LpPdEffect::DamageSlotControllerPerYourSubtype { slot, subtype } => {
@@ -867,6 +894,12 @@ impl Game {
             if f.lp_pd.jailer {
                 seen |= SEEN_JAILER;
             }
+            if f.lp_pd.attack_nearest_only {
+                seen |= SEEN_PRAMIKON;
+            }
+            if f.lp_pd.players_no_max_hand_size {
+                seen |= SEEN_NO_MAX_HAND;
+            }
         }
         self.lppd.seen |= seen;
     }
@@ -896,5 +929,111 @@ impl Game {
             && matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile)
             && !self.def_of(c).types.creature
             && self.lppd_jailer_out()
+    }
+
+    // ---- per-player attack restrictions (Pramikon, Sky Rampart; The Second Doctor) ----
+
+    /// The nearest opponent of `p` still in the game, to the left (next in turn order, CR 101.4)
+    /// or to the right (previous).
+    fn lppd_nearest_opponent(&self, p: PlayerId, right: bool) -> Option<PlayerId> {
+        let mut opps = self.opponents(p);
+        if right {
+            opps.last()
+        } else {
+            opps.next()
+        }
+    }
+
+    /// Whether `p`'s creatures can't attack `q` or `q`'s planeswalkers now (CR 508.1c: a
+    /// restriction on attacking). A bit test and an empty-list check when nothing applies.
+    pub(super) fn lppd_attack_barred(&self, p: PlayerId, q: PlayerId) -> bool {
+        if !self.lppd.cant_attack.is_empty()
+            && self
+                .lppd
+                .cant_attack
+                .iter()
+                .any(|&(a, d, t)| a == p && d == q && t == self.turn)
+        {
+            return true;
+        }
+        if self.lppd.seen & SEEN_PRAMIKON == 0 {
+            return false;
+        }
+        self.battlefield.iter().any(|&x| {
+            let o = self.obj(x);
+            self.def_of(x).lp_pd.attack_nearest_only
+                && !self.lost_abilities(x)
+                && !self.phased_out_now(x)
+                && o.chosen_mode
+                    .is_some_and(|m| self.lppd_nearest_opponent(p, m == 1) != Some(q))
+        })
+    }
+
+    /// Whether `p`'s creatures can't attack battle `b`: Pramikon allows only a player and their
+    /// planeswalkers; The Second Doctor's "permanents you control" includes a battle.
+    pub(super) fn lppd_battle_barred(&self, p: PlayerId, b: ObjId) -> bool {
+        if self.lppd.cant_attack.is_empty() && self.lppd.seen & SEEN_PRAMIKON == 0 {
+            return false;
+        }
+        let c = self.obj(b).controller;
+        if self
+            .lppd
+            .cant_attack
+            .iter()
+            .any(|&(a, d, t)| a == p && d == c && t == self.turn)
+        {
+            return true;
+        }
+        self.lppd.seen & SEEN_PRAMIKON != 0
+            && self.battlefield.iter().any(|&x| {
+                self.def_of(x).lp_pd.attack_nearest_only
+                    && !self.lost_abilities(x)
+                    && !self.phased_out_now(x)
+                    && self.obj(x).chosen_mode.is_some()
+            })
+    }
+
+    /// The Second Doctor: "Players have no maximum hand size."
+    pub(super) fn lppd_no_max_hand(&self) -> bool {
+        self.lppd.seen & SEEN_NO_MAX_HAND != 0
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_pd.players_no_max_hand_size && !self.lost_abilities(x))
+    }
+
+    /// Whether any per-player attack restriction can apply (else every check below is free).
+    fn lppd_attack_limits_live(&self) -> bool {
+        !self.lppd.cant_attack.is_empty() || self.lppd.seen & SEEN_PRAMIKON != 0
+    }
+
+    /// Combat-lite (more than two players): the opponent attacked by default, the next one in
+    /// turn order that `a` may attack (just the next one while no restriction applies).
+    pub(super) fn lppd_default_attack_target(&self, a: PlayerId) -> PlayerId {
+        let next = self.next_seat(a);
+        if !self.lppd_attack_limits_live() || self.n_players() == 2 {
+            return next;
+        }
+        self.opponents(a)
+            .find(|&q| !self.lppd_attack_barred(a, q))
+            .unwrap_or(next)
+    }
+
+    /// Combat-lite: point the defending player at one `a` may attack before asking whether `a`
+    /// can attack at all (a no-op while no restriction applies).
+    pub(super) fn lppd_open_attack_target(&mut self, a: PlayerId) {
+        if self.lppd_attack_limits_live() && self.n_players() > 2 {
+            self.attack_target = self.lppd_default_attack_target(a);
+        }
+    }
+
+    /// Combat-lite: how many opponents `a` may attack (all of them while no restriction applies).
+    pub(super) fn lppd_open_opponents(&self, a: PlayerId) -> usize {
+        if !self.lppd_attack_limits_live() {
+            return self.opponents(a).len();
+        }
+        self.opponents(a)
+            .filter(|&q| !self.lppd_attack_barred(a, q))
+            .count()
     }
 }

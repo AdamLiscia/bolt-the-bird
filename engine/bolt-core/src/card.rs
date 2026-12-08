@@ -3603,4 +3603,10 @@ pub struct LpPdExt {
     /// Soulless Jailer: "Permanent cards in graveyards can't enter the battlefield." and "Players
     /// can't cast noncreature spells from graveyards or exile." (`Game::lppd_jailed`)
     pub jailer: bool,
+    /// Pramikon, Sky Rampart: "Each player may attack only the nearest opponent in the chosen
+    /// direction and planeswalkers controlled by that opponent." The direction is its enter mode
+    /// (`enter_modes`; 0 left, 1 right). (`Game::lppd_attack_barred`)
+    pub attack_nearest_only: bool,
+    /// The Second Doctor: "Players have no maximum hand size."
+    pub players_no_max_hand_size: bool,
 }

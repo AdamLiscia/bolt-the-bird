@@ -9543,6 +9543,7 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|&b| self.battle_protector(b).is_some_and(|q| q != p))
+                    .filter(|&b| !self.lppd_battle_barred(p, b)) // lane PD (game/lp_pd.rs)
                     .collect();
                 let mut v: Vec<Action> = Vec::new();
                 let (at_player, at_walker) = (
@@ -15379,10 +15380,12 @@ impl Game {
             .map(|c| c.attackers.clone())
             .unwrap_or_default();
         let arbiter = self.silent_arbiter();
+        let barred = self.lppd_attack_barred(p, self.defender()); // Pramikon, The Second Doctor
         self.creatures(p).filter(move |&id| {
             let o = self.obj(id);
             let k = self.keywords(id);
             !o.tapped
+                && !barred
                 && (!k.has(Keywords::DEFENDER) || o.defender_ignored_turn == self.turn)
                 && (o.since_turn < self.turn || k.has(Keywords::HASTE) || self.attacks_as_though_haste(id))
                 && !declared.contains(&id)
@@ -21577,7 +21580,12 @@ impl Game {
             d @ (Decision::LpGuRevealArtifacts { .. }
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
-            Decision::ChooseOpponent { .. } => self.opponents(p).map(Action::ChoosePlayer).collect(),
+            Decision::ChooseOpponent { purpose } => self
+                .opponents(p)
+                // Pramikon, The Second Doctor: not a player who can't be attacked (game/lp_pd.rs).
+                .filter(|&q| *purpose != PlayerPurpose::AttackTarget || !self.lppd_attack_barred(p, q))
+                .map(Action::ChoosePlayer)
+                .collect(),
             Decision::ChoosePlayer { .. } => self.apnap().map(Action::ChoosePlayer).collect(),
         }
     }
@@ -37139,9 +37147,10 @@ impl Game {
                 }
                 // Combat-lite (more than two players): the active player first chooses the one
                 // opponent to attack this combat (CR 506.2, 508.1b: here one defending player).
+                self.lppd_open_attack_target(a); // Pramikon, The Second Doctor (game/lp_pd.rs)
                 if self.n_players() > 2 && self.attack_candidates(a).next().is_some() {
-                    self.attack_target = self.next_seat(a);
-                    if self.opponents(a).len() > 1 {
+                    self.attack_target = self.lppd_default_attack_target(a);
+                    if self.lppd_open_opponents(a) > 1 {
                         let purpose = PlayerPurpose::AttackTarget;
                         self.ask(a, Decision::ChooseOpponent { purpose });
                         return;
@@ -37212,6 +37221,7 @@ impl Game {
             Step::Cleanup => {
                 if self.players[a].hand.len() > self.max_hand(a)
                     && !self.permanents(a).any(|c| self.def_of(c).no_max_hand_size)
+                    && !self.lppd_no_max_hand() // The Second Doctor (game/lp_pd.rs)
                     && !self
                         .emblems
                         .iter()

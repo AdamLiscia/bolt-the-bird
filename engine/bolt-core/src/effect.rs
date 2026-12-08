@@ -6749,6 +6749,11 @@ pub enum LpPdEffect {
     /// Communal Brewing: put a kind counter on the source, then each target player draws a card
     /// and the source gets another kind counter for each card drawn this way.
     KindCounterSelfThenEachTargetDraws,
+    /// The Second Doctor: "each player may draw a card. Each opponent who does can't attack you or
+    /// permanents you control during their next turn." Step `k` (0..=MAX_SEATS) first settles
+    /// step k-1's player, then asks the k-th player in turn order from you
+    /// (`Decision::MayDrawCard`).
+    DoctorMayDraw(u8),
     /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
     /// the permanents with `subtype` you control (Equipment).
     DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },
