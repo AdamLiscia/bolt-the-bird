@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-VERSION = 2
+VERSION = 3
 TAGS = ["removal", "wipe", "damage", "draw", "ramp", "counterspell", "tutor", "targets_yours", "targets_opponents"]
 ROOT = Path(__file__).resolve().parents[2]
 
