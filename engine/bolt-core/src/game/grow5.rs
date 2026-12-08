@@ -708,9 +708,9 @@ impl Game {
     /// City of Traitors: `p` played the land `c`; each other City of Traitors of theirs triggers.
     pub(super) fn g5_land_played(&mut self, p: PlayerId, c: ObjId) {
         if self.lppb.g5.inquisitor.contains(&c) {
-            // Lightstall Inquisitor: "Each land played this way enters tapped."
+            // Lightstall Inquisitor: it entered tapped (the replacement in the battlefield entry);
+            // its permission is used up.
             self.lppb.g5.inquisitor.retain(|&x| x != c);
-            self.obj_mut(c).tapped = true;
         }
         let cities: Vec<(ObjId, usize)> = self
             .permanents(p)

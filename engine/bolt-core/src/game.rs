@@ -9179,6 +9179,10 @@ impl Game {
             // Phyrexian Censor
                 || self.lppb_enters_tapped(id, controller_now)
             // Archon of Emeria (game/lp_pb.rs)
+                || (!self.lppb.g5.inquisitor.is_empty()
+                    && self.types_of(id).land
+                    && self.lppb.g5.inquisitor.contains(&id))
+            // Lightstall Inquisitor: "each land played this way enters tapped" (CR 614.1c)
             // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;
