@@ -519,3 +519,163 @@ fn game_plan_no_helper_mana_casts_plainly() {
     settle(&mut g);
     assert_eq!(g.obj(gp).zone, Zone::Exile);
 }
+
+// ---- Ojer Axonil (CR 614.1a, 616.1) ----
+
+const OJER: &str = "Ojer Axonil, Deepest Might // Temple of Power";
+
+#[test]
+fn ojer_raises_a_red_spells_damage_to_an_opponent_two_players() {
+    let mut g = game(2);
+    let ojer = put(&mut g, 0, OJER);
+    assert_eq!(g.power(ojer), 4);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(1)]);
+    assert_eq!(life(&g), vec![40, 36], "3 becomes Ojer's power");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    play(&mut g, Action::Cast(bolt), &[obj(elf)]);
+    assert_eq!(
+        g.obj(elf).zone,
+        Zone::Graveyard,
+        "a creature isn't an opponent: as is"
+    );
+}
+
+#[test]
+fn ojer_with_solphim_applies_last_four_seats() {
+    let mut g = game4();
+    put(&mut g, 0, OJER);
+    put(&mut g, 0, "Solphim, Mayhem Dominus");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(2)]);
+    // Solphim doubles 3 to 6; Ojer last: not less than 4, so 6 (Ojer first would make 8).
+    assert_eq!(life(&g)[2], 34);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(0)]);
+    assert_eq!(life(&g)[0], 37, "not to an opponent");
+}
+
+#[test]
+fn ojer_dies_and_returns_as_temple_of_power_which_transforms_back() {
+    let mut g = game(2);
+    let ojer = put(&mut g, 0, OJER);
+    let blade = hand(&mut g, 1, "Doom Blade");
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(1));
+    play(&mut g, Action::Cast(blade), &[obj(ojer)]);
+    let temple = ojer; // the same object, returned transformed (CR 712)
+    assert_eq!(g.obj(temple).zone, Zone::Battlefield);
+    assert!(g.types_of(temple).land);
+    assert!(g.obj(temple).tapped);
+    assert!(!g.types_of(temple).creature);
+    // Next turn: the transform needs 4 noncombat damage from red sources this turn.
+    to_main1(&mut g, 4, 0);
+    let transform = |g: &Game| {
+        g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Activate(x, _) if *x == temple))
+    };
+    assert!(!transform(&g));
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(1)]);
+    assert!(!transform(&g), "3 isn't 4");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(1)]);
+    assert_eq!(life(&g)[1], 34);
+    assert!(transform(&g));
+}
+
+// ---- Whispering Madness (cipher, CR 702.99) ----
+
+/// Casts Whispering Madness for seat 0, encoding it on `on` (or not, `None`).
+fn cast_madness(g: &mut Game, on: Option<ObjId>) -> ObjId {
+    let wm = hand(g, 0, "Whispering Madness");
+    act(g, Action::Cast(wm));
+    settle_with(g, |g, _| match g.decision {
+        Some(Decision::LpPbAsk { .. }) => Some(on.map_or(Action::No, Action::Pick)),
+        _ => None,
+    });
+    wm
+}
+
+fn attack_with(g: &mut Game, c: ObjId, q: usize, turn: u32) {
+    to_attacks(g, turn, 0);
+    if g.multi_combat {
+        act(g, Action::AttackPlayer(c, q));
+    } else {
+        act(g, Action::Attack(c));
+    }
+    act(g, Action::FinishAttacks);
+}
+
+#[test]
+fn whispering_madness_encoded_creature_hits_and_casts_a_copy_two_players() {
+    let mut g = game(2);
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    let wm = cast_madness(&mut g, Some(elf));
+    assert_eq!(g.obj(wm).zone, Zone::Exile, "encoded");
+    let h = hands(&g);
+    assert_eq!(h[0], h[1], "both drew the greatest number discarded");
+    hand(&mut g, 1, "Shock"); // seat 1 now holds one more card than seat 0
+    attack_with(&mut g, elf, 1, 4);
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        step(&mut g);
+    }
+    let copy = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Cast(_)))
+        .expect("may cast the copy");
+    let before = hands(&g);
+    act(&mut g, copy);
+    settle(&mut g);
+    let most = before.iter().copied().max().unwrap();
+    assert_eq!(hands(&g), vec![most, most]);
+    assert_eq!(
+        g.obj(wm).zone,
+        Zone::Exile,
+        "the encoded card stays; the copy isn't encoded"
+    );
+}
+
+#[test]
+fn whispering_madness_four_seats_decline_goes_to_graveyard() {
+    let mut g = game4();
+    ready(&mut g, 0, "Llanowar Elves");
+    let wm = cast_madness(&mut g, None);
+    assert_eq!(g.obj(wm).zone, Zone::Graveyard);
+}
+
+#[test]
+fn whispering_madness_four_seats_link_breaks_when_the_creature_leaves() {
+    let mut g = game4();
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    let other = ready(&mut g, 0, "Llanowar Elves");
+    let wm = cast_madness(&mut g, Some(elf));
+    assert_eq!(g.obj(wm).zone, Zone::Exile);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[obj(elf)]); // it dies (CR 702.99c)
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    attack_with(&mut g, other, 2, 4);
+    let mut free = false;
+    while g.step != Step::Main2 {
+        free |= matches!(g.pending, Pending::FreeCast(_));
+        step(&mut g);
+    }
+    assert!(!free, "no longer encoded");
+}
+
+#[test]
+fn whispering_madness_four_seats_hit_triggers() {
+    let mut g = game4();
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    cast_madness(&mut g, Some(elf));
+    attack_with(&mut g, elf, 3, 4);
+    let mut free = false;
+    while g.step != Step::Main2 {
+        free |= matches!(g.pending, Pending::FreeCast(0));
+        step(&mut g);
+    }
+    assert!(free, "its controller may cast a copy");
+}

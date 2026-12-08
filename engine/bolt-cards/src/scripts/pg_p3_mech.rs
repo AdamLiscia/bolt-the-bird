@@ -62,6 +62,34 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPbFirstDrawRevealedNonland, vec![Filter::ANY], vec![damage(3, Recipient::Target(0))]);
             },
         ),
+        "Ojer Axonil, Deepest Might // Temple of Power" => s(
+            &[
+                "If a red source you control would deal an amount of noncombat damage less than Ojer Axonil's power to an opponent, that source deals damage equal to Ojer Axonil's power instead.",
+                "When Ojer Axonil dies, return it to the battlefield tapped and transformed under its owner's control.",
+                "Back: {T}: Add {R}.",
+                "Back: {2}{R}, {T}: Transform this land. Activate only if red sources you controlled dealt 4 or more noncombat damage this turn and only as a sorcery.",
+            ],
+            |d, _| {
+                d.lp_pb.noncombat_damage_at_least_power = true; // CR 614.1a, 616.1 (game/lp_pb.rs)
+                on(d, When::Dies, vec![], vec![Effect::ReturnSelfTappedTransformed]);
+                let b = d.back.as_mut().expect("Temple of Power");
+                b.mana = Some(ManaSource::of(&[Color::Red]));
+                let n = activated(b, "{2}{R}", true, vec![], vec![Effect::TransformSelf]);
+                b.activated[n].sorcery = true;
+                b.activated[n].lppb_min_red_noncombat_damage = 4;
+            },
+        ),
+        "Whispering Madness" => s(
+            &[
+                "Each player discards their hand, then draws cards equal to the greatest number of cards a player discarded this way.",
+                "Cipher",
+            ],
+            |d, _| {
+                spell(d, vec![], vec![lane(LpPbEffect::DiscardHandsDrawGreatest), lane(LpPbEffect::Cipher)]);
+                // CR 702.99a: the encoded creature's "may cast a copy" ability, fired by game/lp_pb.rs.
+                on(d, When::LpPbEncodedCreatureHit, vec![], vec![lane(LpPbEffect::CastCipherCopy)]);
+            },
+        ),
         "Sycorax Commander" => s(
             &["Sanctified Rules of Combat — When this creature enters, each opponent faces a villainous choice — That opponent discards all the cards in their hand, then draws that many cards minus one, or this creature deals damage to that player equal to the number of cards in their hand."],
             |d, _| on(d, When::Enters, vec![], vec![lane(LpPbEffect::VillainousDiscardOrDamage)]),
@@ -86,5 +114,7 @@ pub const PG_P3_MECH_SCRIPTED: &[&str] = &[
     "Mogis, God of Slaughter",
     "Keranos, God of Storms",
     "Sycorax Commander",
+    "Ojer Axonil, Deepest Might // Temple of Power",
+    "Whispering Madness",
     "Diminishing Returns",
 ];

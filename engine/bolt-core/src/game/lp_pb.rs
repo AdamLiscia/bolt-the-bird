@@ -57,6 +57,12 @@ pub struct LpPbState {
     pub assist_credit: Vec<(ObjId, u8)>,
     /// Assist: (caster, spell) while the chosen helper picks an amount.
     pub assist_pending: Option<(PlayerId, ObjId)>,
+    /// Ojer Axonil was ever in this game (gates its damage replacement and Temple of Power's count).
+    pub ojer_seen: bool,
+    /// Temple of Power: (player, turn, noncombat damage their red sources dealt that turn).
+    pub red_noncombat: Vec<(PlayerId, u32, i32)>,
+    /// Cipher (CR 702.99): (creature, its zcc, encoded card, the card's zcc in exile).
+    pub ciphers: Vec<(ObjId, u32, ObjId, u32)>,
 }
 
 /// A round of numbers chosen one player at a time (APNAP), each unseen by the others until all
@@ -475,6 +481,35 @@ impl Game {
                 let with_x = StackItem { x, ..item.clone() };
                 self.run_effect(&with_x, legal, e);
             }
+            LpPbEffect::Cipher => {
+                // CR 702.99a: only the spell card itself, while it's still on the stack.
+                let card = self.obj(src);
+                if item.kind == StackKind::Spell
+                    && !card.card_copy
+                    && card.zone == Zone::Stack
+                    && self.creatures(p).next().is_some()
+                {
+                    self.ask(
+                        p,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: p,
+                            why: LpPbWhy::CipherOnto,
+                        },
+                    );
+                }
+            }
+            LpPbEffect::CastCipherCopy => {
+                if self.obj(src).zone == Zone::Exile {
+                    let def = self.obj(src).def;
+                    let copy = self.add_card(p, def, Zone::Exile);
+                    let o = self.obj_mut(copy);
+                    o.card_copy = true;
+                    o.cast_free = true;
+                    self.free_casts.push(copy);
+                    self.free_caster = p;
+                }
+            }
             LpPbEffect::JoinForcesDraw => {
                 // CR 101.4: starting with you, in turn order.
                 self.ask_pay_any_amount(p, crate::effect::LPPB_JOIN_FORCES_DRAW, Vec::new());
@@ -648,6 +683,15 @@ impl Game {
                     self.lppb_villain_next(source);
                 }
                 LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
+                LpPbWhy::CipherOnto => {
+                    if let Action::Pick(c) = a {
+                        if self.obj(source).zone == Zone::Stack && self.obj(c).zone == Zone::Battlefield {
+                            self.move_to(source, Zone::Exile);
+                            let (cz, kz) = (self.obj(c).zcc, self.obj(source).zcc);
+                            self.lppb.ciphers.push((c, cz, source, kz));
+                        }
+                    }
+                }
                 LpPbWhy::SacrificeOrDamage => match a {
                     Action::Pick(c) if self.obj(c).zone == Zone::Battlefield => {
                         self.move_to(c, Zone::Graveyard);
@@ -682,6 +726,11 @@ impl Game {
                     .chain(std::iter::once(Action::No))
                     .collect(),
                 LpPbWhy::FriendOrFoe | LpPbWhy::VillainousChoice => vec![Action::Yes, Action::No],
+                LpPbWhy::CipherOnto => self
+                    .creatures(*player)
+                    .map(Action::Pick)
+                    .chain(std::iter::once(Action::No))
+                    .collect(),
                 LpPbWhy::AssistWho => {
                     let Decision::LpPbAsk { source, .. } = d else {
                         unreachable!()
@@ -1244,6 +1293,7 @@ impl Game {
             x.gates_enter_untapped,
             x.warrior_hits_destroy_trigger.is_some(),
         );
+        let ojer = x.noncombat_damage_at_least_power;
         let cast_mv = d
             .triggers
             .iter()
@@ -1256,6 +1306,7 @@ impl Game {
         st.gond_seen |= flags.4;
         st.warrior_hits_seen |= flags.5;
         st.cast_mv_seen |= cast_mv;
+        st.ojer_seen |= ojer;
         if d.triggers.iter().any(|t| {
             matches!(
                 t.when,
@@ -1344,5 +1395,98 @@ impl Game {
                 max,
             },
         );
+    }
+    /// Ojer Axonil: `amount` of damage `source` would deal to `target`, raised to the greatest power
+    /// among the Ojer Axonils its controller controls if `source` is red, the damage is noncombat
+    /// and `target` is an opponent.
+    ///
+    /// CR 616.1: with other replacements (Solphim, Torbran, Gisela, the doublers) the affected
+    /// player orders them. Each of the others only raises the amount, so "Ojer last" always gives
+    /// that player the least damage (max(g(a), P) <= g(max(a, P))); like the counter replacements
+    /// (game/lp_hs.rs), the engine takes that order without asking. Alone, there's nothing to order.
+    #[inline]
+    pub(super) fn lppb_at_least_power(&self, source: ObjId, target: Target, amount: i32) -> i32 {
+        if !self.lppb.ojer_seen || self.in_combat_damage || amount <= 0 {
+            return amount;
+        }
+        self.lppb_at_least_power_scan(source, target, amount)
+    }
+
+    fn lppb_at_least_power_scan(&self, source: ObjId, target: Target, amount: i32) -> i32 {
+        let c = self.obj(source).controller;
+        let Target::Player(q) = target else {
+            return amount;
+        };
+        if q == c || !self.colors_of(source)[3] {
+            return amount;
+        }
+        self.permanents(c)
+            .filter(|&x| self.def_of(x).lp_pb.noncombat_damage_at_least_power && !self.lost_abilities(x))
+            .map(|x| self.power(x))
+            .fold(amount, i32::max)
+    }
+
+    /// Temple of Power's count: `source` dealt `amount` damage (after every replacement).
+    #[inline]
+    pub(super) fn lppb_note_damage(&mut self, source: ObjId, amount: i32) {
+        if self.lppb.ojer_seen && amount > 0 && !self.in_combat_damage && self.colors_of(source)[3] {
+            let (c, turn) = (self.obj(source).controller, self.turn);
+            let v = &mut self.lppb.red_noncombat;
+            v.retain(|e| e.1 == turn);
+            match v.iter_mut().find(|e| e.0 == c) {
+                Some(e) => e.2 += amount,
+                None => v.push((c, turn, amount)),
+            }
+        }
+    }
+
+    /// Noncombat damage `p`'s red sources dealt this turn (Temple of Power).
+    pub(super) fn lppb_red_noncombat_this_turn(&self, p: PlayerId) -> i32 {
+        let turn = self.turn;
+        self.lppb
+            .red_noncombat
+            .iter()
+            .find(|e| e.0 == p && e.1 == turn)
+            .map_or(0, |e| e.2)
+    }
+
+    /// Cipher (CR 702.99a): each creature with a card encoded on it that dealt combat damage to a
+    /// player triggers that card's granted ability, controlled by the creature's controller. The
+    /// link ends once the creature or the card leaves (CR 702.99c: zcc checked lazily here).
+    #[inline]
+    pub(super) fn lppb_cipher_hits(&mut self, hit_player: &[(ObjId, i32)]) {
+        if !self.lppb.ciphers.is_empty() {
+            self.lppb_cipher_hits_scan(hit_player);
+        }
+    }
+
+    fn lppb_cipher_hits_scan(&mut self, hit_player: &[(ObjId, i32)]) {
+        let live = |g: &Game, e: &(ObjId, u32, ObjId, u32)| {
+            g.obj(e.0).zone == Zone::Battlefield
+                && g.obj(e.0).zcc == e.1
+                && g.obj(e.2).zone == Zone::Exile
+                && g.obj(e.2).zcc == e.3
+        };
+        let links = std::mem::take(&mut self.lppb.ciphers);
+        let links: Vec<_> = links.into_iter().filter(|e| live(self, e)).collect();
+        for &(creature, _, card, _) in &links {
+            if !hit_player.iter().any(|h| h.0 == creature && h.1 > 0) {
+                continue;
+            }
+            let Some(n) = self
+                .def_of(card)
+                .triggers
+                .iter()
+                .position(|t| t.when == When::LpPbEncodedCreatureHit)
+            else {
+                continue;
+            };
+            let controller = self.obj(creature).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(card, controller)
+            });
+        }
+        self.lppb.ciphers = links;
     }
 }

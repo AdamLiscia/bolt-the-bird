@@ -5649,6 +5649,9 @@ pub enum When {
     LpPbFirstDrawRevealedLand,
     /// Keranos: "... Whenever you reveal a nonland card this way, ..." (lane PB).
     LpPbFirstDrawRevealedNonland,
+    /// Cipher: the creature a card is encoded on dealt combat damage to a player (the encoded
+    /// card's trigger; lane PB).
+    LpPbEncodedCreatureHit,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6829,6 +6832,12 @@ pub enum LpPbEffect {
     /// "Then each player draws up to `n` cards": each chooses 0 to `n` (`Decision::ChooseNumber`,
     /// APNAP), then they draw.
     EachPlayerDrawsUpTo(u8),
+    /// Cipher (CR 702.99a): "Then you may exile this spell card encoded on a creature you
+    /// control." (`Decision::LpPbAsk`, `LpPbWhy::CipherOnto`; a copy isn't a card and isn't asked.)
+    Cipher,
+    /// Cipher's granted trigger resolving (CR 702.99a): its controller may cast a copy of the
+    /// encoded card (the source, in exile) without paying its mana cost.
+    CastCipherCopy,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

@@ -2356,6 +2356,9 @@ pub enum LpPbWhy {
     /// Assist (CR 702.132a), asked of the caster as they cast `source`: `ChoosePlayer` the player
     /// who may help pay (they then choose how much, `Decision::ChooseNumber`), or `No`.
     AssistWho,
+    /// Cipher (CR 702.99a), asked of the spell's controller: `Pick` a creature they control to
+    /// encode the card on, or `No`.
+    CipherOnto,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -13805,6 +13808,8 @@ impl Game {
                     || (a.if_created_token_this_turn && self.token_created_turn[p] != self.turn)
                     || (a.lpj_min_total_power > 0 && self.lpj_total_power(p) < a.lpj_min_total_power as i32)
                     || !self.lpa_activation_ok(a, p, id) // lane A (game/lp_a.rs)
+                    || (a.lppb_min_red_noncombat_damage > 0
+                        && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
@@ -38152,6 +38157,7 @@ impl Game {
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         self.mppb_combat_hits(&hit_player); // Edric, Nelly, Super State, 3+ players (game/mp_pb.rs)
+        self.lppb_cipher_hits(&hit_player); // cipher (game/lp_pb.rs)
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
@@ -38529,6 +38535,8 @@ impl Game {
             .filter(|&x| self.def_of(x).prevents_half_damage_to_you_and_yours && !self.lost_abilities(x))
             .count();
         let amount = amount << doublers.min(10);
+        // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
+        let amount = self.lppb_at_least_power(source, target, amount);
         let before_prevention = amount;
         let amount = if unpreventable {
             amount
@@ -38827,6 +38835,7 @@ impl Game {
                 self.fire_source(source, When::DealsDamageToOneOrMoreCreatures);
             }
         }
+        self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
         self.events.push(Event::Damage {
             source,
             target,

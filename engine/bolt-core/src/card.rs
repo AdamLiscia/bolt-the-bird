@@ -516,6 +516,9 @@ pub struct Activated {
     /// Lane PB: "This ability costs {1} less to activate for each [subtype] you control."
     /// (Sanctum of Tranquil Light: Shrines), generic mana only.
     pub lppb_less_per_subtype: Option<&'static str>,
+    /// Temple of Power: "Activate only if red sources you controlled dealt `n` or more noncombat
+    /// damage this turn" (0: no such condition).
+    pub lppb_min_red_noncombat_damage: u8,
     /// Lane V's activation restrictions and costs (game/lp_v.rs), all off by default.
     pub lp_v: LpVActivated,
     /// Lane CL, ninjutsu (CR 702.49): "[cost], Return an unblocked attacker you control to hand:
@@ -3616,6 +3619,9 @@ pub struct LpPbExt {
     pub at_most_two_attack_you: bool,
     /// Assist (CR 702.132a): another player may pay any amount of the spell's generic mana.
     pub assist: bool,
+    /// Ojer Axonil: "If a red source you control would deal an amount of noncombat damage less
+    /// than [its] power to an opponent, that source deals damage equal to [its] power instead."
+    pub noncombat_damage_at_least_power: bool,
 }
 
 /// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the

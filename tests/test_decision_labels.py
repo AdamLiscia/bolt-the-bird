@@ -964,3 +964,9 @@ def test_lane_pb_assist():
     dec = {"kind": "LpPbAsk", "why": "AssistWho", "player": 0}  # Game Plan
     assert label(dec, "ChoosePlayer", 2) == "Ask player 3 to help pay (assist)"
     assert label(dec, "No", 0) == "Pay it all yourself (no assist)"
+
+
+def test_lane_pb_cipher():
+    dec = {"kind": "LpPbAsk", "why": "CipherOnto", "player": 0}  # Whispering Madness
+    assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Encode the card on Llanowar Elves"
+    assert label(dec, "No", 0) == "Don't encode it (cipher)"
