@@ -1051,8 +1051,6 @@ def test_season_of_gathering_and_scavengers_talent_choices():
     assert sv._decision_label(back, "Pick", 0, "Grizzly Bears") == "Return (with a finality counter): Grizzly Bears"
 
 
-
-
 def test_pool_grow_pd_round_three():
     money = {"kind": "LpPbAsk", "why": "GrPdMoney", "player": 1}  # Master of Ceremonies
     assert label(money, "Yes", 0).startswith("Choose money")

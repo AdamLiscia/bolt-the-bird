@@ -24,6 +24,7 @@ FACE_DOWN = -2  # the engine's card number for a face-down permanent the viewer 
 # `PARAGON_CAST` (pool-grow cast id registry: ~/bolt-handoff/merger/pool_grow/cast_ids.md).
 PARAGON_CAST = 10
 
+
 def name(card_index: int) -> str:
     if card_index == FACE_DOWN:
         return "Face-down creature"
@@ -655,12 +656,18 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         grpd = {  # pool-grow round 3 (lane PD)
             "GrPdMayDraw": ("Draw a card", "Don't draw"),  # Heartwood Storyteller
             "GrPdMoney": ("Choose money (you and they each create a Treasure)", "Don't choose money"),
-            "GrPdFriends": ("Choose friends (you and they each create a Citizen)", "Choose secrets (you and they each draw)"),  # fmt: skip
+            "GrPdFriends": (
+                "Choose friends (you and they each create a Citizen)",
+                "Choose secrets (you and they each draw)",
+            ),  # fmt: skip
             "GrPdEvidence": ("Vote evidence (a Clue)", "Vote bribery (a Treasure)"),  # Tivit
             "GrPdVoteAgain": ("Vote an additional time", "Don't vote again"),
             "GrPdElspethPick": (None, "Put nothing onto the battlefield"),  # Elspeth Resplendent
             "GrPdTransmuteSearch": (None, "Find nothing"),  # Transmute Artifact
-            "GrPdTransmutePay": ("Pay the difference (put it onto the battlefield)", "Don't pay (it goes to the graveyard)"),  # fmt: skip
+            "GrPdTransmutePay": (
+                "Pay the difference (put it onto the battlefield)",
+                "Don't pay (it goes to the graveyard)",
+            ),  # fmt: skip
         }
         if why in grpd and grpd[why][0 if yes else 1]:
             return grpd[why][0 if yes else 1]
@@ -695,6 +702,7 @@ _GLUNTCH = {
     "GrPdGluntchDraw": "draws a card",
     "GrPdGluntchTreasures": "creates two Treasure tokens",
 }
+
 
 def _viewer_side(label: str, kind: str, a: int, me: int, viewer: int) -> str:
     """A label written for seat `me`, rewritten for `viewer`, who answers for `me` during a turn it controls
