@@ -239,6 +239,118 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].lppa_energy = 4;
             },
         ),
+        "Spit Flame" => s(
+            &[
+                "Spit Flame deals 4 damage to target creature.",
+                "Whenever a Dragon you control enters, you may pay {R}. If you do, return this card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                spell(d, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
+                // From the graveyard only (`LpPaState::graveyard_triggers`).
+                d.lp_pa.graveyard_subtype_enters_trigger = Some(("Dragon", d.triggers.len()));
+                let r = ManaCost::parse("{R}").expect("cost");
+                on(d, When::Never, vec![], vec![Effect::MayPay(r), Effect::ReturnSelfToHand]);
+            },
+        ),
+        "Narset's Reversal" => s(
+            &["Copy target instant or sorcery spell, then return it to its owner's hand. You may choose new targets for the copy."],
+            |d, _| {
+                let it = Filter { spell_instant_or_sorcery: true, ..SPELL };
+                spell(d, vec![it], vec![Effect::CopyTargetSpell(0), Effect::BounceSpellOrPermanent(0)]);
+            },
+        ),
+        "Perplex" => s(&["Counter target spell unless its controller discards their hand.", "Transmute {1}{U}{B}"], |d, _| {
+            spell(d, vec![SPELL], vec![lane(LpPaEffect::CounterUnlessControllerDiscardsHand(0))]);
+            // Transmute (CR 702.53): discard it from your hand, as a sorcery, for a card with its mana value.
+            let n = activated(d, "{1}{U}{B}", false, vec![], vec![search(SearchFor::ManaValue(3), SearchTo::Hand)]);
+            d.activated[n].from_hand_discard = true;
+            d.activated[n].sorcery = true;
+        }),
+        "Obscura Storefront" => s(
+            &["When this land enters, sacrifice it. When you do, search your library for a basic Plains, Island, or Swamp card, put it onto the battlefield tapped, then shuffle and you gain 1 life."],
+            |d, _| {
+                // "When you do": the search follows the sacrifice in the one ability.
+                let what = SearchFor::LandTypes { types: [true, true, true, false, false], basic: true };
+                let effects = vec![
+                    Effect::SacrificeSource,
+                    search(what, SearchTo::Battlefield { tapped: true }),
+                    Effect::GainLife { who: Who::You, n: 1 },
+                ];
+                on(d, When::Enters, vec![], effects);
+            },
+        ),
+        "Victimize" => s(
+            &["Choose two target creature cards in your graveyard. Sacrifice a creature. If you do, return the chosen cards to the battlefield tapped."],
+            |d, _| {
+                let card = graveyard_cards(true, Controller::You);
+                let effects = vec![lane(LpPaEffect::SacrificeCreatureIfYouDo), Effect::ReanimateTapped(0), Effect::ReanimateTapped(1)];
+                spell(d, vec![card, card], effects);
+            },
+        ),
+        "Entropic Battlecruiser" => s(
+            &[
+                "Station",
+                "1+ | Whenever an opponent discards a card, they lose 3 life.",
+                "8+ | Flying, deathtouch",
+                "Whenever this Spacecraft attacks, each opponent discards a card. Each opponent who can't loses 3 life.",
+            ],
+            |d, _| {
+                // Station: tap another creature you control (named as it's activated), its power in
+                // charge counters, only as a sorcery (Hearthhull's).
+                let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].sorcery = true;
+                d.activated[n].amount_from_victim_power = true;
+                let lose = Effect::LoseLife { who: Who::OpponentThatPlayer, n: 3 };
+                conditional(d, When::OpponentDiscards, Condition::SourceKindCountersAtLeast(1), vec![], vec![lose]);
+                d.station_creature_at = 8;
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::DEATHTOUCH);
+                // "Who can't": an empty hand, checked before the discards.
+                let attack = vec![lane(LpPaEffect::EachOpponentWithEmptyHandLoses(3)), Effect::Discard { who: Who::EachOpponent, n: 1 }];
+                on(d, When::Attacks, vec![], attack);
+            },
+        ),
+        "Frontier Siege" => s(
+            &[
+                "As this enchantment enters, choose Khans or Dragons.",
+                "\u{2022} Khans \u{2014} At the beginning of each of your main phases, add {G}{G}.",
+                "\u{2022} Dragons \u{2014} Whenever a creature you control with flying enters, you may have it fight target creature you don't control.",
+            ],
+            |d, _| {
+                d.enter_modes = true;
+                for when in [When::FirstMainPhaseYourTurn, When::PostcombatMainYourTurn] {
+                    conditional(d, when, Condition::ChosenMode(0), vec![], vec![Effect::AddMana { color: Color::Green, n: 2 }]);
+                }
+                let it = Filter { triggering: true, ..CREATURE };
+                let mut fight = Ability::new(vec![it, OPP_CREATURE], vec![Effect::FightBetween { a: 0, b: 1 }]).optional();
+                fight.condition = Some(Condition::ChosenMode(1));
+                d.triggers.push(Trigger { when: When::CreatureWithFlyingYouControlEnters, ability: fight });
+            },
+        ),
+        "Rith, Liberated Primeval" => s(
+            &[
+                "Flying, ward {2}",
+                "Other Dragons you control have ward {2}.",
+                "At the beginning of your end step, if a creature or planeswalker an opponent controlled was dealt excess damage this turn, create a 4/4 red Dragon creature token with flying.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                d.ward = ManaCost::parse("{2}");
+                d.lp_pa.others_subtype_ward = Some(("Dragon", 2));
+                // Excess damage to creatures (CR 120.10), tracked while Rith is out; planeswalkers aren't.
+                d.lp_pa.tracks_excess_damage = true;
+                let dragon = Effect::CreateToken { who: Who::You, def: t.dragon, n: 1 };
+                conditional(d, When::EndStep { your_turn_only: true }, Condition::LpPaOpponentDealtExcessThisTurn, vec![], vec![dragon]);
+            },
+        ),
+        "Stasis" => s(
+            &["Players skip their untap steps.", "At the beginning of your upkeep, sacrifice this enchantment unless you pay {U}."],
+            |d, _| {
+                d.lp_pa.players_skip_untap = true;
+                let u = ManaCost::parse("{U}").expect("cost");
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![lane(LpPaEffect::SacrificeSourceUnlessPay(u))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -275,4 +387,13 @@ pub const PG_GROW_R4_PA_SCRIPTED: &[&str] = &[
     "Renari, Merchant of Marvels",
     "Ureni of the Unwritten",
     "Demon of Dark Schemes",
+    "Spit Flame",
+    "Narset's Reversal",
+    "Perplex",
+    "Obscura Storefront",
+    "Victimize",
+    "Entropic Battlecruiser",
+    "Frontier Siege",
+    "Rith, Liberated Primeval",
+    "Stasis",
 ];

@@ -838,3 +838,279 @@ fn demon_of_dark_schemes_shrinks_others_gains_energy_and_reanimates() {
         assert_eq!(g.players[0].energy, 0);
     }
 }
+
+/// Picks the player `q` when offered, else the first legal answer.
+fn pick_player(q: usize) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Player(q))) {
+            Action::Target(Target::Player(q))
+        } else {
+            l[0]
+        }
+    }
+}
+
+#[test]
+fn spit_flame_burns_and_comes_back_when_a_dragon_enters() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let flame = hand(&mut g, 0, "Spit Flame");
+        cast(&mut g, flame);
+        run(&mut g, pick_target(bears));
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        assert_eq!(g.obj(flame).zone, Zone::Graveyard);
+        let dragon = hand(&mut g, 0, "Wrathful Red Dragon");
+        cast(&mut g, dragon);
+        run(&mut g, yes_or_first);
+        assert_eq!(g.obj(flame).zone, Zone::Hand);
+    }
+}
+
+#[test]
+fn narsets_reversal_copies_a_spell_and_bounces_it() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let q = n - 1;
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let reversal = hand(&mut g, 0, "Narset's Reversal");
+        cast(&mut g, bolt);
+        act(&mut g, Action::Target(Target::Player(q)));
+        cast(&mut g, reversal);
+        act(&mut g, Action::Target(Target::Object(bolt)));
+        run(&mut g, pick_player(q)); // the copy's new target: the same player
+        assert_eq!(g.obj(bolt).zone, Zone::Hand);
+        assert_eq!(g.players[q].life, 40 - 3, "only the copy resolved");
+    }
+}
+
+#[test]
+fn perplex_counters_unless_its_controller_discards_their_hand() {
+    for discard in [false, true] {
+        for n in [2, 4] {
+            let mut g = game_n(n);
+            hand(&mut g, 0, "Opt");
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            let perplex = hand(&mut g, 0, "Perplex");
+            cast(&mut g, bears);
+            cast(&mut g, perplex);
+            run(&mut g, |g: &Game| {
+                if g.decision == Some(Decision::May) {
+                    return if discard { Action::Yes } else { Action::No };
+                }
+                pick_target(bears)(g)
+            });
+            if discard {
+                assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+                assert!(g.players[0].hand.is_empty());
+            } else {
+                assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+                assert!(!g.players[0].hand.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn perplex_transmutes_for_a_three() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let perplex = hand(&mut g, 0, "Perplex");
+        let three = top(&mut g, 0, "Painful Truths");
+        act(&mut g, Action::Activate(perplex, 0));
+        run(&mut g, pick_target(three));
+        assert_eq!(g.obj(three).zone, Zone::Hand);
+        assert_eq!(g.obj(perplex).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn obscura_storefront_trades_itself_for_a_tapped_basic_and_a_life() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let store = hand(&mut g, 0, "Obscura Storefront");
+        let island = top(&mut g, 0, "Island");
+        let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+        act(&mut g, Action::PlayLand(store));
+        run(&mut g, pick_target(island));
+        assert_eq!(g.obj(store).zone, Zone::Graveyard);
+        assert_eq!(g.obj(island).zone, Zone::Battlefield);
+        assert!(g.obj(island).tapped);
+        assert_eq!(g.permanents(0).filter(|&x| g.types_of(x).land).count(), lands + 1);
+        assert_eq!(g.players[0].life, 41);
+    }
+}
+
+#[test]
+fn victimize_requires_the_sacrifice_and_returns_two_tapped() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let a = graveyard(&mut g, 0, "Grizzly Bears");
+        let b = graveyard(&mut g, 0, "Wrathful Red Dragon");
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let victimize = hand(&mut g, 0, "Victimize");
+        cast(&mut g, victimize);
+        run(&mut g, |g: &Game| {
+            if matches!(g.decision, Some(Decision::SacrificeAnother { .. })) {
+                assert!(
+                    !g.legal_actions().contains(&Action::No),
+                    "the sacrifice isn't optional"
+                );
+                return Action::Pick(elves);
+            }
+            first(g)
+        });
+        assert_eq!(g.obj(elves).zone, Zone::Graveyard);
+        for x in [a, b] {
+            assert_eq!(g.obj(x).zone, Zone::Battlefield);
+            assert!(g.obj(x).tapped);
+        }
+        // With no creature to sacrifice, nothing returns.
+        let mut g = game_n(n);
+        let a = graveyard(&mut g, 0, "Grizzly Bears");
+        graveyard(&mut g, 0, "Wrathful Red Dragon");
+        let victimize = hand(&mut g, 0, "Victimize");
+        cast(&mut g, victimize);
+        settle(&mut g);
+        assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn entropic_battlecruiser_punishes_discards_and_empty_hands() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let ship = put(&mut g, 0, "Entropic Battlecruiser");
+        assert!(!g.types_of(ship).creature);
+        g.objects[ship.0 as usize].kind_counters = 8;
+        assert!(g.types_of(ship).creature);
+        for q in 1..n {
+            hand(&mut g, q, "Grizzly Bears");
+        }
+        let empty = n - 1;
+        while let Some(c) = g.players[empty].hand.pop() {
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[empty].library.push(c);
+        }
+        attack_to_end(&mut g, ship);
+        let lost: i32 = (1..n).map(|q| 40 - g.players[q].life).sum();
+        assert_eq!(
+            lost,
+            3 * (n as i32 - 1) + 3,
+            "each opponent 3 (discard or empty hand), plus 3 combat"
+        );
+        assert!(g.players[empty].life <= 40 - 3);
+    }
+}
+
+#[test]
+fn frontier_siege_khans_adds_green_and_dragons_fights() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let siege = hand(&mut g, 0, "Frontier Siege");
+        cast(&mut g, siege);
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Mode(0)) {
+                Action::Mode(0)
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(g.obj(siege).zone, Zone::Battlefield);
+        advance(&mut g, |g| {
+            g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+        });
+        let green = g.players[0].pool.iter().filter(|m| m.colors[4]).count();
+        assert_eq!(green, 2, "{:?}", g.players[0].pool);
+
+        let mut g = game_n(n);
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let siege = hand(&mut g, 0, "Frontier Siege");
+        cast(&mut g, siege);
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Mode(1)) {
+                Action::Mode(1)
+            } else {
+                l[0]
+            }
+        });
+        let dragon = hand(&mut g, 0, "Wrathful Red Dragon");
+        cast(&mut g, dragon);
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Yes) {
+                Action::Yes
+            } else {
+                pick_target(bears)(g)
+            }
+        });
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn rith_makes_a_dragon_after_excess_damage_and_wards_other_dragons() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let t = token_defs();
+        put(&mut g, 0, "Rith, Liberated Primeval");
+        let elves = put(&mut g, n - 1, "Llanowar Elves");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast(&mut g, bolt);
+        run(&mut g, pick_target(elves));
+        advance(&mut g, |g| g.step == Step::Cleanup || g.active != 0);
+        let dragons = g.permanents(0).filter(|&x| g.obj(x).def == t.dragon).count();
+        assert_eq!(dragons, 1);
+
+        // No excess damage: no Dragon.
+        let mut g = game_n(n);
+        put(&mut g, 0, "Rith, Liberated Primeval");
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let shock = hand(&mut g, 0, "Shock");
+        cast(&mut g, shock);
+        run(&mut g, pick_target(bears));
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        advance(&mut g, |g| g.step == Step::Cleanup || g.active != 0);
+        assert_eq!(g.permanents(0).filter(|&x| g.obj(x).def == t.dragon).count(), 0);
+
+        // An opponent's spell targeting another Dragon of Rith's controller triggers ward.
+        let wrathful = put(&mut g, 0, "Wrathful Red Dragon");
+        let mut g2 = game_n(n);
+        put(&mut g2, 0, "Rith, Liberated Primeval");
+        let wrathful2 = put(&mut g2, 0, "Wrathful Red Dragon");
+        let q = n - 1;
+        let bolt = hand(&mut g2, q, "Lightning Bolt");
+        let opt = hand(&mut g2, 0, "Opt");
+        cast_then_give_priority(&mut g2, opt, q);
+        act(&mut g2, Action::Cast(bolt));
+        act(&mut g2, Action::Target(Target::Object(wrathful2)));
+        assert!(
+            !g2.triggered.is_empty() || g2.items.len() >= 3,
+            "ward triggered: {:?}",
+            g2.pending
+        );
+        let _ = wrathful;
+    }
+}
+
+#[test]
+fn stasis_skips_untap_steps_until_its_upkeep_cost_goes_unpaid() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let stasis = put(&mut g, 0, "Stasis");
+        let q = g.next_seat(0);
+        let land = g.permanents(q).find(|&x| g.types_of(x).land).unwrap();
+        g.objects[land.0 as usize].tapped = true;
+        advance(&mut g, |g| g.active == q && g.step == Step::Main1);
+        assert!(g.obj(land).tapped, "the untap step was skipped");
+        advance(&mut g, |g| {
+            g.active == 0 && matches!(g.decision, Some(Decision::PayUpkeep { .. }))
+        });
+        act(&mut g, Action::No);
+        settle(&mut g);
+        assert_eq!(g.obj(stasis).zone, Zone::Graveyard);
+    }
+}
