@@ -3787,6 +3787,16 @@ pub struct LpPaExt {
     /// pool-grow round 4 (Renari, Merchant of Marvels): "You may cast [subtype] spells and artifact
     /// spells as though they had flash."
     pub flash_subtype_and_artifacts: Option<&'static str>,
+    /// pool-grow round 4 (Spit Flame): "Whenever a [subtype] you control enters", while this card is
+    /// in your graveyard: the subtype and trigger number (`LpPaState::graveyard_triggers`).
+    pub graveyard_subtype_enters_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Stasis): "Players skip their untap steps."
+    pub players_skip_untap: bool,
+    /// pool-grow round 4 (Rith, Liberated Primeval): "Other [subtype]s you control have ward {N}."
+    pub others_subtype_ward: Option<(&'static str, u8)>,
+    /// pool-grow round 4 (Rith): track excess damage dealt to creatures this turn
+    /// (`Condition::LpPaOpponentDealtExcessThisTurn`).
+    pub tracks_excess_damage: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

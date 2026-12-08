@@ -144,6 +144,18 @@ pub struct LpPaState {
     /// pool-grow (Kess): spells cast with Kess's permission, exiled instead of going to the
     /// graveyard.
     pub kess_cast: Vec<ObjId>,
+    /// pool-grow round 4 (Spit Flame): cards with `graveyard_subtype_enters_trigger` put into a
+    /// graveyard this game (dropped once they've left it).
+    pub graveyard_triggers: Vec<ObjId>,
+    /// pool-grow round 4 (Perplex): while `Decision::May` is asked of its controller, the spell
+    /// that's countered unless they discard their hand.
+    pub perplex: Option<ObjId>,
+    /// pool-grow round 4 (Victimize): `Decision::SacrificeAnother` is a required sacrifice (no
+    /// `Action::No`).
+    pub forced_sacrifice: bool,
+    /// pool-grow round 4 (Rith): (the controller of a creature dealt excess damage, the turn), while a
+    /// watched permanent tracks it.
+    pub excess: Vec<(PlayerId, u32)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -1109,6 +1121,45 @@ impl Game {
                         let zcc = self.obj(c).zcc;
                         self.return_to_hand_at_end.push((c, zcc));
                     }
+                }
+            }
+            LpPaEffect::CounterUnlessControllerDiscardsHand(slot) => {
+                if let Some(spell) = Game::slot_object(item, legal, slot) {
+                    let on_stack = self
+                        .items
+                        .iter()
+                        .any(|i| i.kind == StackKind::Spell && i.source == spell);
+                    if on_stack && !self.uncounterable(spell) {
+                        let q = self.obj(spell).controller;
+                        self.lppa.perplex = Some(spell);
+                        self.ask(q, Decision::May);
+                        if self.decision.is_none() {
+                            self.lppa.perplex = None; // the player left the game
+                        }
+                    }
+                }
+            }
+            LpPaEffect::SacrificeCreatureIfYouDo => {
+                if self.creatures(p).any(|c| c != src) {
+                    self.lppa.forced_sacrifice = true;
+                    self.ask(p, Decision::SacrificeAnother { source: src });
+                    if self.decision.is_none() {
+                        self.lppa.forced_sacrifice = false;
+                    }
+                } else {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
+            }
+            LpPaEffect::EachOpponentWithEmptyHandLoses(n) => {
+                for q in self.opponents(p).collect::<Vec<_>>() {
+                    if self.players[q].hand.is_empty() {
+                        self.lose_life(q, n);
+                    }
+                }
+            }
+            LpPaEffect::SacrificeSourceUnlessPay(cost) => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    self.ask(p, Decision::PayUpkeep { cost, source: src });
                 }
             }
             LpPaEffect::FlashThisTurn => {
@@ -2207,6 +2258,9 @@ impl Game {
 
     /// `id` just arrived on the battlefield: watched if it has one of lane PA's per-call hooks.
     pub(super) fn lppa_watch_enter(&mut self, id: ObjId) {
+        if !self.lppa.graveyard_triggers.is_empty() {
+            self.lppa_graveyard_enter_triggers(id); // Spit Flame
+        }
         let watched = |d: &CardDef| {
             let e = &d.lp_pa;
             e.goads_lesser_power_opponents
@@ -2238,6 +2292,9 @@ impl Game {
                 || e.cast_adventure_or_subtype_trigger.is_some()
                 || e.subtype_dealt_damage_trigger.is_some()
                 || e.flash_subtype_and_artifacts.is_some()
+                || e.players_skip_untap
+                || e.others_subtype_ward.is_some()
+                || e.tracks_excess_damage
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -3225,6 +3282,18 @@ impl Game {
     /// Wrathful Red Dragon: the permanent `id` was dealt `amount` damage.
     pub(super) fn lppa_dealt_damage(&mut self, id: ObjId, amount: i32) {
         let q = self.obj(id).controller;
+        // Rith: excess damage (CR 120.10), the damage beyond lethal, to a creature.
+        if self.types_of(id).creature && self.obj(id).damage > self.toughness(id) && amount > 0 {
+            let turn = self.turn;
+            let tracked = self
+                .lppa_watched()
+                .iter()
+                .any(|&x| self.def_of(x).lp_pa.tracks_excess_damage);
+            if tracked && !self.lppa.excess.contains(&(q, turn)) {
+                self.lppa.excess.retain(|e| e.1 == turn);
+                self.lppa.excess.push((q, turn));
+            }
+        }
         for x in self.lppa_watched() {
             if self.obj(x).controller != q {
                 continue;
@@ -3276,6 +3345,81 @@ impl Game {
                     ..Game::casting(x, c)
                 });
             }
+        }
+    }
+
+    /// Spit Flame: `id` entered; the cards in its controller's graveyard that trigger on it.
+    fn lppa_graveyard_enter_triggers(&mut self, id: ObjId) {
+        let q = self.obj(id).controller;
+        self.lppa
+            .graveyard_triggers
+            .retain(|&c| self.objects[c.0 as usize].zone == Zone::Graveyard);
+        let mut hits = Vec::new();
+        for &c in &self.lppa.graveyard_triggers {
+            if self.obj(c).owner != q {
+                continue;
+            }
+            if let Some((sub, n)) = self.def_of(c).lp_pa.graveyard_subtype_enters_trigger {
+                if self.has_subtype(id, sub) {
+                    hits.push((c, n));
+                }
+            }
+        }
+        for (c, n) in hits {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(c, q)
+            });
+        }
+    }
+
+    /// Stasis: a watched permanent makes players skip their untap steps.
+    pub(super) fn lppa_skip_untap(&self) -> bool {
+        self.lppa_watched()
+            .into_iter()
+            .any(|x| self.def_of(x).lp_pa.players_skip_untap)
+    }
+
+    /// Rith: the ward costs `id` has from its controller's other permanents with "Other [subtype]s
+    /// you control have ward {N}" (each instance triggers separately, CR 702.21b).
+    pub(super) fn lppa_granted_ward(&self, id: ObjId) -> Vec<ManaCost> {
+        let p = self.obj(id).controller;
+        self.lppa_watched()
+            .into_iter()
+            .filter(|&x| x != id && self.obj(x).controller == p)
+            .filter_map(|x| self.def_of(x).lp_pa.others_subtype_ward)
+            .filter(|&(sub, _)| self.has_subtype(id, sub))
+            .map(|(_, n)| ManaCost {
+                generic: n,
+                ..ManaCost::default()
+            })
+            .collect()
+    }
+
+    /// Rith: whether a creature one of `p`'s opponents controlled was dealt excess damage this turn.
+    pub(super) fn lppa_excess_this_turn(&self, p: PlayerId) -> bool {
+        let turn = self.turn;
+        self.lppa.excess.iter().any(|&(q, t)| t == turn && q != p)
+    }
+
+    /// Perplex: `p` answered whether to discard their hand.
+    pub(super) fn lppa_perplex_answer(&mut self, p: PlayerId, a: Action) {
+        let Some(spell) = self.lppa.perplex.take() else {
+            return;
+        };
+        if a == Action::Yes {
+            for c in self.players[p].hand.clone() {
+                self.move_to(c, Zone::Graveyard);
+            }
+            return;
+        }
+        if let Some(pos) = self
+            .items
+            .iter()
+            .position(|i| i.kind == StackKind::Spell && i.source == spell)
+        {
+            let countered = self.items.remove(pos);
+            self.leave_stack(spell, countered.flashback);
         }
     }
 }

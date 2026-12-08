@@ -8195,6 +8195,11 @@ impl Game {
             if !self.lppa.watch.is_empty() {
                 self.lppa_card_to_graveyard(id); // Energy Field (game/lp_pa.rs)
             }
+            if self.def_of(id).lp_pa.graveyard_subtype_enters_trigger.is_some()
+                && !self.lppa.graveyard_triggers.contains(&id)
+            {
+                self.lppa.graveyard_triggers.push(id); // Spit Flame (game/lp_pa.rs)
+            }
         }
         if to == Zone::Graveyard && from == Zone::Battlefield {
             self.fire_source(id, When::ThisPutIntoGraveyardFromBattlefield); // the Wicked Role
@@ -19849,12 +19854,18 @@ impl Game {
                 let cloak = self.lpo_cloak_ward(id); // Ransom Note's cloak (game/lp_o.rs)
                 let bronze = self.lpgu_granted_ward(id); // Bronze Guardian (game/lp_gu.rs)
                 let disguise = self.lppc_disguise_ward(id); // Hunted Bonebrute (game/lp_pc.rs)
+                let rith = if self.lppa.watch.is_empty() {
+                    Vec::new()
+                } else {
+                    self.lppa_granted_ward(id) // Rith, Liberated Primeval (game/lp_pa.rs)
+                };
                 for cost in granted
                     .into_iter()
                     .chain(self.lpf_granted_ward(id))
                     .chain(cloak)
                     .chain(bronze)
                     .chain(disguise)
+                    .chain(rith)
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
@@ -21749,7 +21760,9 @@ impl Game {
                     .filter(|&c| c != *source)
                     .map(Action::Pick)
                     .collect();
-                v.push(Action::No);
+                if !self.lppa.forced_sacrifice {
+                    v.push(Action::No); // Victimize's is required (game/lp_pa.rs)
+                }
                 v
             }
             Decision::SacrificeLandToCopy { .. } => self.sacrifice_land_to_copy_actions(p),
@@ -23073,6 +23086,11 @@ impl Game {
             self.give_priority(then);
             return;
         }
+        if let (Decision::May, true) = (&d, self.lppa.perplex.is_some()) {
+            self.lppa_perplex_answer(p, a); // Perplex (game/lp_pa.rs)
+            self.continue_resolving();
+            return;
+        }
         if let (Decision::May, true) = (&d, self.lppa.ripple.is_some()) {
             self.lppa_ripple_answer(p, a); // Thrumming Stone (game/lp_pa.rs)
             self.continue_resolving();
@@ -23314,6 +23332,7 @@ impl Game {
                 self.pay_mana(p, &cost, None)
             }
             (Decision::SacrificeAnother { .. }, Action::Pick(c)) => {
+                self.lppa.forced_sacrifice = false; // Victimize (game/lp_pa.rs)
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
@@ -37233,6 +37252,7 @@ impl Game {
                 self.lpgu_condition(c, controller)
             }
             Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
+            Some(Condition::LpPaOpponentDealtExcessThisTurn) => self.lppa_excess_this_turn(controller),
             Some(Condition::LpPaSubtypeDiedUnderYouThisTurn(sub)) => self.lppa_subtype_died(controller, sub),
             Some(Condition::LpPaDuringDeclareAttackers) => self.step == Step::DeclareAttackers,
             Some(Condition::LpPaSourceAttachedToCreature) => {
@@ -38285,7 +38305,9 @@ impl Game {
                     self.lppa.combat_damage_draws.retain(|e| e.4 != a); // Tamiyo: "until your next turn"
                 }
                 // Savor the Moment: this turn's untap step is skipped (its permanents stay tapped).
-                if std::mem::take(&mut self.skip_next_untap[a]) {
+                // Stasis: every untap step is (game/lp_pa.rs).
+                let savor = std::mem::take(&mut self.skip_next_untap[a]);
+                if savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap()) {
                     for id in self.permanents(a).collect::<Vec<_>>() {
                         self.obj_mut(id).skip_untap = true;
                     }

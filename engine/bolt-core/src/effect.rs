@@ -4384,6 +4384,17 @@ pub enum LpPaEffect {
     /// pool-grow round 4 (Liesa, Forgotten Archangel): return the card in `slot` from its graveyard to
     /// its owner's hand at the beginning of the next end step.
     ReturnSlotToHandAtNextEnd(u8),
+    /// pool-grow round 4 (Perplex): counter the spell in `slot` unless its controller discards their
+    /// hand (`Decision::May`, asked of that player; `LpPaState::perplex`).
+    CounterUnlessControllerDiscardsHand(u8),
+    /// pool-grow round 4 (Victimize): "Sacrifice a creature. If you do, ..." (required; the rest of
+    /// the effects only if one is sacrificed).
+    SacrificeCreatureIfYouDo,
+    /// pool-grow round 4 (Entropic Battlecruiser): each opponent with no cards in hand loses `n`
+    /// life ("each opponent who can't [discard] loses 3 life", checked before they discard).
+    EachOpponentWithEmptyHandLoses(i32),
+    /// pool-grow round 4 (Stasis): "sacrifice this unless you pay {cost}" (`Decision::PayUpkeep`).
+    SacrificeSourceUnlessPay(crate::mana::ManaCost),
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -5221,6 +5232,9 @@ pub enum Condition {
     /// Lane PA: a creature with this subtype died under your control this turn (Brimaz, Blight of
     /// Oreskos: Phyrexian), as it last existed.
     LpPaSubtypeDiedUnderYouThisTurn(&'static str),
+    /// pool-grow round 4 (Rith, Liberated Primeval): a creature an opponent controlled was dealt
+    /// excess damage this turn (`LpPaState::excess`).
+    LpPaOpponentDealtExcessThisTurn,
     /// Lane PA: the source is attached to a creature (reconfigure's unattach, CR 702.151a).
     LpPaSourceAttachedToCreature,
     /// Lane PA: it's the declare attackers step (Portal Mage: "enters during the declare attackers
