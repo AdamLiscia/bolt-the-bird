@@ -6076,6 +6076,10 @@ pub enum LpJEffect {
     /// combat damage to a player" trigger; 1v1: the controller's opponent), until the controller's
     /// next turn, as `Effect::Goad`.
     GoadEachCreatureOpponentControls,
+    /// "Goad all creatures you don't control." (Disrupt Decorum): every opponent's creatures, until
+    /// the controller's next turn, as `Effect::Goad`. Two players: the same as
+    /// `GoadEachCreatureOpponentControls`.
+    GoadEachCreatureOpponentsControl,
 }
 
 /// Lane K's effects ([`Effect::LaneLpK`]), resolved in game/lp_k.rs.

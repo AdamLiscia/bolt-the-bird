@@ -92,6 +92,14 @@ impl Game {
                     self.goaded.push((c, zcc, until, p));
                 }
             }
+            LpJEffect::GoadEachCreatureOpponentsControl => {
+                let until = self.next_turn_of(p);
+                let theirs: Vec<ObjId> = self.opponents_creatures(p).collect();
+                for c in theirs {
+                    let zcc = self.obj(c).zcc;
+                    self.goaded.push((c, zcc, until, p));
+                }
+            }
         }
     }
 

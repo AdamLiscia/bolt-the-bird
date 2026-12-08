@@ -347,8 +347,8 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![], vec![lane(LpOEffect::DestroyAllUnenchantedNoRegen)]);
         }),
         "Disrupt Decorum" => s(&["Goad all creatures you don't control."], |d, _| {
-            // Two players: the creatures you don't control are the opponent's (Marisi's goad).
-            spell(d, vec![], vec![Effect::LaneLpJ(LpJEffect::GoadEachCreatureOpponentControls)]);
+            // Every opponent's creatures (Marisi's effect now goads only the damaged player's).
+            spell(d, vec![], vec![Effect::LaneLpJ(LpJEffect::GoadEachCreatureOpponentsControl)]);
         }),
         "Furycalm Snarl" => s(
             &[
