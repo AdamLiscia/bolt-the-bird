@@ -18,6 +18,7 @@
     "scripts/train_ppo_play.py",
     "--name",
     "cmd_mp_2",
+    "--resume",
     "--init",
     "checkpoints/play/cmd_play_1/iter_3918.pt",
     "--init-state",
