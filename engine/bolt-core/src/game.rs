@@ -8192,6 +8192,9 @@ impl Game {
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             self.fire_source(id, When::PutIntoGraveyardFromAnywhere);
+            if !self.lppa.watch.is_empty() {
+                self.lppa_card_to_graveyard(id); // Energy Field (game/lp_pa.rs)
+            }
         }
         if to == Zone::Graveyard && from == Zone::Battlefield {
             self.fire_source(id, When::ThisPutIntoGraveyardFromBattlefield); // the Wicked Role
@@ -9968,8 +9971,11 @@ impl Game {
                         let taken = self.lppb_player_taken(&c.item, p); // Wheel and Deal (game/lp_pb.rs)
                                                                         // Cruel Entertainment's "another target player" (game/lp_pc_l.rs).
                         let another = self.lppc.chaos_game && self.lpl_another_player_taken(&c.item, p);
+                        let lppa = (filter.lppa_not_about || filter.lppa_not_commander)
+                            && !self.lppa_slot_ok(&c.item, &filter, Target::Player(p)); // The Lord of Pain
                         !pro && !taken
                             && !another
+                            && !lppa
                             && (self.divide_total(&c.item) == 0
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
@@ -10671,6 +10677,9 @@ impl Game {
     /// Target legality that depends on the stack entry itself: "other" and "mana value at most the
     /// source's power".
     fn slot_ok(&self, item: &StackItem, f: &Filter, t: Target) -> bool {
+        if (f.lppa_not_about || f.lppa_not_commander) && !self.lppa_slot_ok(item, f, t) {
+            return false; // The Lord of Pain, Lozhan (game/lp_pa.rs)
+        }
         if let Target::Player(q) = t {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until) {
                 return false; // The One Ring: protection from everything
@@ -11130,6 +11139,7 @@ impl Game {
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
                 || (self.grpc.on && self.grpc_flash(c)) // Vernal Equinox (game/gr_pc.rs)
+                || (!self.lppa.watch.is_empty() && self.lppa_flash(p, c)) // Renari (game/lp_pa.rs)
                 || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)); // Gandalf
                                                                                                    // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -14225,6 +14235,7 @@ impl Game {
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
+                    || self.players[p].energy < a.lppa_energy as u32 // Demon of Dark Schemes
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
                     || (a.remove_counters_self as i32 > self.counter_total(id))
                     || (a.sacrifice_n_creatures > 0
@@ -15235,6 +15246,9 @@ impl Game {
         }
         if a.life > 0 {
             self.pay_life(p, a.life);
+        }
+        if a.lppa_energy > 0 {
+            self.players[p].energy -= a.lppa_energy as u32; // Demon of Dark Schemes (CR 107.14)
         }
         if a.life_x && x > 0 {
             self.pay_life(p, x as i32);
@@ -20521,6 +20535,7 @@ impl Game {
             Pick::LpPbHistoric => {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
+            Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
         }
     }
 
@@ -20858,6 +20873,9 @@ impl Game {
                     SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
                     SearchFor::LpPaArtifactOrSubtype(sub) => {
                         d.types.artifact || d.subtypes.iter().any(|s| s == sub)
+                    }
+                    SearchFor::LpPaSubtypeCreature(sub) => {
+                        d.types.creature && d.subtypes.iter().any(|s| s == sub)
                     }
                 }
             })
@@ -39633,6 +39651,9 @@ impl Game {
                 // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
                 return self.lpns_damage_prevented(target, amount);
             }
+            if amount > 0 && !self.lppa.watch.is_empty() && self.lppa_prevents(source, target) {
+                return self.lpns_damage_prevented(target, amount); // Dolmen Gate, Energy Field (game/lp_pa.rs)
+            }
             if let (true, Target::Player(_)) = (self.in_combat_damage && amount > 0, target) {
                 if !self.lppa.ria_shields.is_empty() && self.lppa_ria_prevents(source, amount) {
                     return self.lpns_damage_prevented(target, amount); // Ria Ivor (game/lp_pa.rs)
@@ -39715,6 +39736,11 @@ impl Game {
         let amount = match (target, self.plus_two_to_players) {
             (Target::Player(_), (t, n)) if amount > 0 && t == self.turn => amount + 2 * n as i32,
             _ => amount,
+        };
+        let amount = if amount > 0 && !self.lppa.watch.is_empty() {
+            self.lppa_plus_two(source, target, amount) // Torbran, Thane of Red Fell (game/lp_pa.rs)
+        } else {
+            amount
         };
         // Gisela: any source's damage to her controller's opponent or their permanents is doubled.
         let owner = match target {
@@ -40028,6 +40054,9 @@ impl Game {
                     for t in &mut self.triggered[before..] {
                         t.amount = amount;
                         t.extra = t.extra.or(Some(source)); // borrowed from d2: the damage source (Rona)
+                    }
+                    if !self.lppa.watch.is_empty() {
+                        self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)
                     }
                 }
             }

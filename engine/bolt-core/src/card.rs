@@ -571,6 +571,9 @@ pub struct Activated {
     /// Lane PA: "This ability costs {1} more to activate for each card in your hand." (Loreseeker's
     /// Stone)
     pub lppa_more_per_card_in_hand: bool,
+    /// pool-grow round 4 (Demon of Dark Schemes): "Pay {E}{E}{E}{E}" in the cost: this many energy
+    /// counters (CR 122.1).
+    pub lppa_energy: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -3759,6 +3762,31 @@ pub struct LpPaExt {
     /// as though it were mana of any color." (`LpPaState::lattices`, read by `Game::types_of`,
     /// `Game::colors_of` and the any-color spending check)
     pub mycosynth: bool,
+    /// pool-grow round 4 (Dolmen Gate): "Prevent all combat damage that would be dealt to
+    /// attacking creatures you control." (`Game::lppa_prevents`)
+    pub prevent_combat_damage_to_your_attackers: bool,
+    /// pool-grow round 4 (Energy Field): "Prevent all damage that would be dealt to you by sources
+    /// you don't control." (`Game::lppa_prevents`)
+    pub prevent_damage_to_you_from_others: bool,
+    /// pool-grow round 4 (Energy Field): "When a card is put into your graveyard from anywhere":
+    /// this trigger number (`Game::lppa_card_to_graveyard`).
+    pub card_to_your_graveyard_trigger: Option<usize>,
+    /// pool-grow round 4 (Torbran, Thane of Red Fell): "If a red source you control would deal
+    /// damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2
+    /// instead." (`Game::lppa_plus_two`)
+    pub red_damage_plus_two: bool,
+    /// pool-grow round 4 (The Lord of Pain): "Whenever a player casts their first spell each
+    /// turn": this trigger number, its amount the spell's mana value and `about` the caster.
+    pub first_spell_each_turn_trigger: Option<usize>,
+    /// pool-grow round 4 (Lozhan, Dragons' Legacy): "Whenever you cast an Adventure or [subtype]
+    /// spell": the subtype and trigger number, its amount the spell's mana value.
+    pub cast_adventure_or_subtype_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Wrathful Red Dragon): "Whenever a [subtype] you control is dealt damage":
+    /// the subtype and trigger number, its amount the damage and `extra` the damaged permanent.
+    pub subtype_dealt_damage_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Renari, Merchant of Marvels): "You may cast [subtype] spells and artifact
+    /// spells as though they had flash."
+    pub flash_subtype_and_artifacts: Option<&'static str>,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

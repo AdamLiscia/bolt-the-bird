@@ -266,6 +266,12 @@ pub struct Filter {
     pub lppa_power_at_most_your_creatures: bool,
     /// Lane PA: creatures with power at most the first target's (Spawnbroker), in `Game::slot_ok`.
     pub lppa_power_at_most_first_target: bool,
+    /// pool-grow round 4 (The Lord of Pain): "another target player", a player other than the
+    /// trigger's `about` player (the caster), in `Game::slot_ok`.
+    pub lppa_not_about: bool,
+    /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
+    /// `Game::slot_ok`.
+    pub lppa_not_commander: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -429,6 +435,8 @@ impl Filter {
         lppa_about_controls: false,
         lppa_power_at_most_your_creatures: false,
         lppa_power_at_most_first_target: false,
+        lppa_not_about: false,
+        lppa_not_commander: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4359,6 +4367,23 @@ pub enum LpPaEffect {
     /// charge counters on the source from your hand onto the battlefield
     /// (`Decision::MayCreatureFromHand`, narrowed by `LpPaState::vial_mv`).
     MayPutCreatureFromHandMvChargeCounters,
+    /// pool-grow round 4 (Ancient Silver Dragon): roll a d`sides` (CR 706) and draw cards equal to
+    /// the result.
+    RollDieDraw(u32),
+    /// pool-grow round 4 (Painful Truths): converge, "you draw X cards and lose X life, where X is
+    /// the number of colors of mana spent to cast this spell" (CR 207.2c; `Game::lppa_converge`).
+    ConvergeDrawLose,
+    /// pool-grow round 4 (Thrakkus the Butcher): each permanent of this subtype you control gets
+    /// +X/+0 until end of turn, X its power ("double the power").
+    DoublePowerOfYourSubtype(&'static str),
+    /// pool-grow round 4 (Demon of Dark Schemes): all other creatures get +P/+T until end of turn.
+    OtherCreaturesGetUntilEot(i32, i32),
+    /// pool-grow round 4 (Wrathful Red Dragon): the trigger's `extra` permanent (the damaged
+    /// Dragon) deals the trigger's amount to the creature, planeswalker or player in `slot`.
+    ExtraDealsAmountToSlot(u8),
+    /// pool-grow round 4 (Liesa, Forgotten Archangel): return the card in `slot` from its graveyard to
+    /// its owner's hand at the beginning of the next end step.
+    ReturnSlotToHandAtNextEnd(u8),
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4539,6 +4564,8 @@ pub enum SearchFor {
     LpPdLegendaryCreature,
     /// pool-grow (Magda, Brazen Outlaw): an artifact card or a card with this subtype.
     LpPaArtifactOrSubtype(&'static str),
+    /// pool-grow (Sarkhan's Triumph): a creature card with this subtype.
+    LpPaSubtypeCreature(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4935,6 +4962,8 @@ pub enum Pick {
     LpPaAuraCreatureOrPlaneswalker,
     /// Lane PB: a historic card (artifact, legendary or Saga; CR 700.6) (Monumental Henge).
     LpPbHistoric,
+    /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
+    LpPaSubtypeCreature(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
