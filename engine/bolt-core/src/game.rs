@@ -5269,6 +5269,17 @@ impl Game {
                             s.toughness *= n;
                         }
                         let scaled = match s.scale {
+                            // Enigma Drake, Haughty Djinn (pool-grow round 10).
+                            Some(Scale::LpPaInstantSorceryInYourGraveyard) => Some(
+                                self.players[so.controller]
+                                    .graveyard
+                                    .iter()
+                                    .filter(|&&x| {
+                                        let t = self.def_of(x).types;
+                                        t.instant || t.sorcery
+                                    })
+                                    .count(),
+                            ),
                             Some(Scale::PerArtifactYouControl) => Some(
                                 self.permanents(so.controller)
                                     .filter(|&x| self.types_of(x).artifact)
@@ -10135,7 +10146,8 @@ impl Game {
                     Some(
                         Reduction::IfTargetsTapped(_)
                             | Reduction::MoreIfTargetsSubtype(..)
-                            | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
+                            | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..)
+                            | Reduction::LpPaIfTargetsBlueSpell(_),
                     )
                 );
                 if c.cast && reduces && c.item.targets.is_empty() {
@@ -12501,6 +12513,11 @@ impl Game {
                 Some(&Chosen::Object(x, _)) if self.obj(x).tapped && self.types_of(x).creature => *n,
                 _ => 0,
             },
+            // Mystical Dispute (game/lp_pa.rs).
+            Some(Reduction::LpPaIfTargetsBlueSpell(n)) => match targets.first() {
+                Some(&Chosen::Object(x, _)) if self.obj(x).zone == Zone::Stack && self.colors_of(x)[1] => *n,
+                _ => 0,
+            },
             Some(Reduction::IfOpponentGraveyardAtLeast(cards, n)) => {
                 if self
                     .opponents(p)
@@ -12951,7 +12968,8 @@ impl Game {
         if let Some(
             Reduction::IfTargetsTapped(_)
             | Reduction::MoreIfTargetsSubtype(..)
-            | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
+            | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..)
+            | Reduction::LpPaIfTargetsBlueSpell(_),
         ) = self.def_of(c).reduction
         {
             let f = self
@@ -22048,6 +22066,7 @@ impl Game {
                         LookRest::GraveyardTakeOne
                             | LookRest::GraveyardTakeTwo
                             | LookRest::BottomAnyOrderTakeOne
+                            | LookRest::LpPaBottomTakeTwo
                     )
                 );
                 if v.is_empty() || !must {
@@ -23888,6 +23907,28 @@ impl Game {
                     );
                     return;
                 }
+                // Stock Up, Pieces of the Puzzle (pool-grow round 10): the second pick, from the rest.
+                if let (Some(r @ (LookRest::LpPaBottomTakeTwo | LookRest::LpPaGraveyardUpToTwo)), Some(_)) =
+                    (rest, chosen)
+                {
+                    if !others.is_empty() {
+                        let second = if r == LookRest::LpPaBottomTakeTwo {
+                            LookRest::BottomAnyOrderTakeOne
+                        } else {
+                            LookRest::Graveyard
+                        };
+                        self.ask(
+                            p,
+                            Decision::LookPick {
+                                cards: others,
+                                pick,
+                                to,
+                                rest: Some(second),
+                            },
+                        );
+                        return;
+                    }
+                }
                 if rest == Some(LookRest::GraveyardElseCounter) && chosen.is_none() {
                     // Ainok Wayfarer: "If you don't, put a +1/+1 counter on this creature."
                     if let Some(src) = self.resolving.as_ref().map(|r| r.item.source) {
@@ -23901,13 +23942,16 @@ impl Game {
                         LookRest::Graveyard
                         | LookRest::GraveyardTakeOne
                         | LookRest::GraveyardTakeTwo
-                        | LookRest::GraveyardElseCounter,
+                        | LookRest::GraveyardElseCounter
+                        | LookRest::LpPaGraveyardUpToTwo,
                     ) => {
                         for c in others {
                             self.move_to(c, Zone::Graveyard);
                         }
                     }
-                    Some(LookRest::BottomAnyOrderTakeOne) => self.bottom_in_order(p, others),
+                    Some(LookRest::BottomAnyOrderTakeOne | LookRest::LpPaBottomTakeTwo) => {
+                        self.bottom_in_order(p, others)
+                    }
                     Some(LookRest::LpGuBottomAnyOrder) => self.bottom_in_order(p, others), // Muzzio (lane GU)
                     Some(LookRest::MayGraveyard) => {
                         if !others.is_empty() {
@@ -37478,6 +37522,7 @@ impl Game {
             }
             Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
             Some(Condition::LpPaOpponentDealtExcessThisTurn) => self.lppa_excess_this_turn(controller),
+            Some(Condition::LpPaControlNoCreatures) => self.creatures(controller).next().is_none(),
             Some(Condition::LpPaAPlayerHandAtMost(n)) => (0..self.n_players())
                 .any(|q| !self.players[q].lost && self.players[q].hand.len() <= *n as usize),
             Some(Condition::LpPaSubtypeDiedUnderYouThisTurn(sub)) => self.lppa_subtype_died(controller, sub),

@@ -261,6 +261,8 @@ pub enum Reduction {
     /// Lane PA: "{1} less to cast for each card type among cards in your graveyard." (Emrakul, the
     /// Promised End)
     PaPerCardTypeInYourGraveyard,
+    /// pool-grow round 10 (Mystical Dispute): `n` less if it targets a blue spell.
+    LpPaIfTargetsBlueSpell(u8),
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).

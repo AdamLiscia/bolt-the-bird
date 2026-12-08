@@ -4438,6 +4438,18 @@ pub enum LpPaEffect {
     ExileExtraFromGraveyard,
     /// pool-grow round 4 (Naktamun Lorespinner): the source becomes prepared (`Game::become_prepared`).
     BecomePrepared,
+    /// pool-grow round 10 (Temur Battle Rage's ferocious): the creature in `slot` gains `keywords`
+    /// until end of turn if you control a creature with at least `power` power.
+    GrantIfControlPowerAtLeast {
+        slot: u8,
+        power: i32,
+        keywords: Keywords,
+    },
+    /// pool-grow round 10 (Sokenzan): `n` tokens `def` for you; they gain haste until end of turn.
+    TokensWithHasteEot { def: usize, n: u8 },
+    /// pool-grow round 10: you (or `each` player) put your hand away (`shuffle`: shuffled into your
+    /// library, Whirlpool Rider; else discarded, Tolarian Winds), then draw that many cards.
+    HandAwayDrawThatMany { shuffle: bool, each: bool },
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4839,6 +4851,8 @@ pub enum Scale {
     /// Lane PB: opponents whose life total is less than half their starting life total (Anya,
     /// Merciless Angel), `Game::mppb_scale`.
     MpPbOpponentsBelowHalfStartingLife,
+    /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
+    LpPaInstantSorceryInYourGraveyard,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5066,6 +5080,12 @@ pub enum LookRest {
     /// Lane GU: the bottom of the library in the order you choose; taking one is optional (Muzzio,
     /// Visionary Architect).
     LpGuBottomAnyOrder,
+    /// pool-grow round 10 (Stock Up): two must be taken (one at a time) if they can; the rest on
+    /// the bottom of the library in the order you choose.
+    LpPaBottomTakeTwo,
+    /// pool-grow round 10 (Pieces of the Puzzle): up to two taken (one at a time); the rest into the
+    /// graveyard.
+    LpPaGraveyardUpToTwo,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution
@@ -5301,6 +5321,8 @@ pub enum Condition {
     LpPdEnchantedPlayersTurn,
     /// pool-grow r1: no permanents left the battlefield this turn (Sarevok, Deathbringer).
     GrowNoPermanentLeftThisTurn,
+    /// pool-grow round 10 (Thran Quarry): you control no creatures.
+    LpPaControlNoCreatures,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

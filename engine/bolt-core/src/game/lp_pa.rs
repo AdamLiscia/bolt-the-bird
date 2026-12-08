@@ -1296,6 +1296,62 @@ impl Game {
                 }
             }
             LpPaEffect::BecomePrepared => self.become_prepared(src),
+            LpPaEffect::GrantIfControlPowerAtLeast {
+                slot,
+                power,
+                keywords,
+            } => {
+                if self.creatures(p).any(|c| self.power(c) >= power) {
+                    self.run_effect(item, legal, Effect::Grant { slot, keywords });
+                }
+            }
+            LpPaEffect::TokensWithHasteEot { def, n } => {
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::CreateToken {
+                        who: Who::You,
+                        def,
+                        n,
+                    },
+                );
+                for c in self.last_created.clone() {
+                    if self.obj(c).zone == Zone::Battlefield {
+                        let zcc = self.obj(c).zcc;
+                        self.until_eot.push(Modifier {
+                            obj: c,
+                            zcc,
+                            power: 0,
+                            toughness: 0,
+                            keywords: Keywords::HASTE,
+                            dies: None,
+                        });
+                    }
+                }
+            }
+            LpPaEffect::HandAwayDrawThatMany { shuffle, each } => {
+                let players: Vec<PlayerId> = if each {
+                    std::iter::once(p).chain(self.opponents(p)).collect()
+                } else {
+                    vec![p]
+                };
+                let mut counts = Vec::new();
+                for &q in &players {
+                    let hand = self.players[q].hand.clone();
+                    counts.push(hand.len());
+                    for c in hand {
+                        self.move_to(c, if shuffle { Zone::Library } else { Zone::Graveyard });
+                    }
+                    if shuffle {
+                        self.shuffle_library(q);
+                    }
+                }
+                for (&q, n) in players.iter().zip(counts) {
+                    for _ in 0..n {
+                        self.draw(q);
+                    }
+                }
+            }
             LpPaEffect::ExileExtraFromGraveyard => {
                 if let Some(c) = item.extra {
                     if self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc as i32 == item.amount {
