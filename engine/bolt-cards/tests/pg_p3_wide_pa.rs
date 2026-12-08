@@ -397,3 +397,216 @@ fn melira_stops_persist_counters_poison_and_opposing_infect() {
         );
     }
 }
+
+// ---- Batch B ----
+
+fn picks(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Pick(c) => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn gift_of_immortality_returns_the_creature_then_itself_attached_at_the_end_step() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let gift = put(&mut g, 0, "Gift of Immortality");
+    let zcc = g.obj(bears).zcc;
+    g.objects[gift.0 as usize].attached_to = Some((bears, zcc));
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    advance(&mut g, |g| {
+        g.pending == Pending::Priority(1) && g.items.is_empty()
+    });
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield, "returned");
+    assert_eq!(g.obj(gift).zone, Zone::Graveyard, "not yet");
+    advance(&mut g, |g| {
+        g.step == Step::End && g.items.is_empty() && matches!(g.pending, Pending::Priority(_))
+    });
+    assert_eq!(g.obj(gift).zone, Zone::Battlefield);
+    assert_eq!(g.obj(gift).attached_to, Some((bears, g.obj(bears).zcc)));
+}
+
+#[test]
+fn unfinished_business_returns_a_creature_with_its_aura_and_equipment() {
+    let mut g = game2();
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let rancor = graveyard(&mut g, 0, "Rancor");
+    let greaves = graveyard(&mut g, 0, "Lightning Greaves");
+    let theirs = graveyard(&mut g, 1, "Swiftfoot Boots");
+    let c = hand(&mut g, 0, "Unfinished Business");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    let l = g.legal_actions();
+    assert!(
+        l.contains(&Action::Target(Target::Object(rancor)))
+            && l.contains(&Action::Target(Target::Object(greaves)))
+    );
+    assert!(!l.contains(&Action::Target(Target::Object(theirs))));
+    act(&mut g, Action::Target(Target::Object(rancor)));
+    act(&mut g, Action::Target(Target::Object(greaves)));
+    settle(&mut g);
+    let host = Some((bears, g.obj(bears).zcc));
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(rancor).attached_to, host);
+    assert_eq!(g.obj(greaves).attached_to, host);
+    assert_eq!(g.power(bears), 4, "Rancor's +2/+0");
+    assert!(g.keywords(bears).has(Keywords::HASTE) && g.keywords(bears).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn beseech_the_mirror_casts_free_only_when_bargained() {
+    for bargain in [true, false] {
+        let mut g = game2();
+        let stone = put(&mut g, 0, "Mind Stone");
+        let lotus = top(&mut g, 0, "Gilded Lotus"); // 5: never free
+        let ring = top(&mut g, 0, "Sol Ring");
+        let c = hand(&mut g, 0, "Beseech the Mirror");
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Cast(c)) && l.contains(&Action::CastWith(c, stone)));
+        act(
+            &mut g,
+            if bargain {
+                Action::CastWith(c, stone)
+            } else {
+                Action::Cast(c)
+            },
+        );
+        assert_eq!(
+            g.obj(stone).zone,
+            if bargain {
+                Zone::Graveyard
+            } else {
+                Zone::Battlefield
+            }
+        );
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::Search { .. })));
+        assert!(picks(&g).contains(&lotus));
+        act(&mut g, Action::Pick(ring));
+        advance(&mut g, |g| {
+            !matches!(g.pending, Pending::Priority(_)) || g.items.is_empty()
+        });
+        if bargain {
+            assert_eq!(g.pending, Pending::FreeCast(0));
+            act(&mut g, Action::Cast(ring));
+            settle(&mut g);
+            assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+        } else {
+            assert_eq!(g.obj(ring).zone, Zone::Hand);
+        }
+    }
+}
+
+#[test]
+fn tevesh_szat_sacrifices_for_cards_and_steals_every_commander() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let tevesh = put(&mut g, 0, "Tevesh Szat, Doom of Fools");
+        g.objects[tevesh.0 as usize].loyalty = 10;
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let hand0 = g.players[0].hand.len();
+        act(&mut g, Action::Loyalty(tevesh, 1));
+        advance(&mut g, |g| {
+            matches!(g.decision, Some(Decision::MaySacrificeArtifactOrCreature { .. }))
+        });
+        let o = picks(&g);
+        assert!(o.contains(&bears) && !o.contains(&tevesh));
+        act(&mut g, Action::Pick(bears));
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), hand0 + 2);
+        // -10 next turn: every commander, on the battlefield or in the command zone.
+        let mut g = game_n(n);
+        let tevesh = put(&mut g, 0, "Tevesh Szat, Doom of Fools");
+        g.objects[tevesh.0 as usize].loyalty = 10;
+        let theirs = g.commanders[1].expect("a commander");
+        g.move_card(theirs, Zone::Battlefield);
+        assert!(
+            g.legal_actions().contains(&Action::Loyalty(tevesh, 2)),
+            "{:?}",
+            g.legal_actions()
+        );
+        act(&mut g, Action::Loyalty(tevesh, 2));
+        settle(&mut g);
+        // At 4 seats two of them share a name: the legend rule keeps one of each.
+        let on: Vec<ObjId> = (0..n)
+            .filter_map(|q| g.commanders[q])
+            .filter(|&c| g.obj(c).zone == Zone::Battlefield)
+            .collect();
+        assert_eq!(on.len(), 2, "{n} seats");
+        assert!(on.iter().all(|&c| g.obj(c).controller == 0));
+    }
+}
+
+#[test]
+fn tevesh_szat_draws_three_for_a_commander_and_none_if_declined() {
+    let mut g = game2();
+    let tevesh = put(&mut g, 0, "Tevesh Szat, Doom of Fools");
+    let mine = g.commanders[0].expect("a commander");
+    g.move_card(mine, Zone::Battlefield);
+    let hand0 = g.players[0].hand.len();
+    act(&mut g, Action::Loyalty(tevesh, 1));
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::MaySacrificeArtifactOrCreature { .. }))
+    });
+    act(&mut g, Action::Pick(mine));
+    run(&mut g, no_or_first);
+    assert_eq!(g.players[0].hand.len(), hand0 + 3);
+    let mut g = game2();
+    let tevesh = put(&mut g, 0, "Tevesh Szat, Doom of Fools");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let hand0 = g.players[0].hand.len();
+    act(&mut g, Action::Loyalty(tevesh, 1));
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::MaySacrificeArtifactOrCreature { .. }))
+    });
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand0);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+}
+
+#[test]
+fn gathering_stone_discounts_and_digs_for_the_chosen_type() {
+    let mut g = game2();
+    let elf = top(&mut g, 0, "Llanowar Elves");
+    let stone = hand(&mut g, 0, "Gathering Stone");
+    act(&mut g, Action::Cast(stone));
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::ChooseCreatureType { .. }))
+    });
+    let Some(Decision::ChooseCreatureType { options, .. }) = g.decision.clone() else {
+        unreachable!()
+    };
+    let k = options.iter().position(|t| t == "Elf").expect("Elf offered");
+    act(&mut g, Action::Mode(k as u8));
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::May)));
+    act(&mut g, Action::Yes);
+    assert_eq!(g.obj(elf).zone, Zone::Hand);
+    settle(&mut g);
+    // A Wood Elves costs {1}{G}.
+    let wood = hand(&mut g, 0, "Wood Elves");
+    let before = g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count();
+    act(&mut g, Action::Cast(wood));
+    let after = g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count();
+    assert_eq!(before - after, 2);
+    settle(&mut g);
+    // Not the chosen type: the graveyard question only.
+    let plains = top(&mut g, 0, "Mind Stone");
+    advance(&mut g, |g| {
+        g.turn == 5 && matches!(g.decision, Some(Decision::May))
+    });
+    act(&mut g, Action::Yes);
+    assert_eq!(g.obj(plains).zone, Zone::Graveyard);
+}

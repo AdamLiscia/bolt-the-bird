@@ -453,7 +453,7 @@ fn basics_tapped(n: u8) -> Effect {
 
 /// Every card this module scripts (checked by `tests/pg_p3_search.rs`).
 pub const PG_P3_SEARCH_SCRIPTED: &[&str] = &[
-    // Tutors (parked: Beseech the Mirror, bargain; Splinter's Technique, sneak; Bring to Light, converge;
+    // Tutors (parked: Splinter's Technique, sneak; Bring to Light, converge;
     // Coveted Prize, the party cost reduction and the free cast from hand)
     "Altar of Bone",
     "Cruel Tutor",

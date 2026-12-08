@@ -75,6 +75,70 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| d.lp_pa.melira = true,
         ),
+        "Gift of Immortality" => s(
+            &[
+                "Enchant creature",
+                "When enchanted creature dies, return that card to the battlefield under its owner's control. Return this card to the battlefield attached to that creature at the beginning of the next end step.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.lp_pa.ghostform_trigger = Some(d.triggers.len());
+                d.lp_pa.ghostform_dies_only = true;
+                on(d, When::Never, vec![], vec![lane(LpPaEffect::ReturnExtraThenAuraAtEndStep)]);
+            },
+        ),
+        "Unfinished Business" => s(
+            &["Return target creature card from your graveyard to the battlefield, then return up to two target Aura and/or Equipment cards from your graveyard to the battlefield attached to that creature."],
+            |d, _| {
+                let creature = graveyard_cards(true, Controller::You);
+                let gear = Filter { subtypes_any: &["Aura", "Equipment"], ..graveyard_cards(false, Controller::You) };
+                let mut a = Ability::new(vec![creature, gear, gear], vec![lane(LpPaEffect::ReturnWithAttachments)]);
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+            },
+        ),
+        "Beseech the Mirror" => s(
+            &[
+                "Bargain",
+                "Search your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::LpPaBargain);
+                let find = Effect::Search { what: SearchFor::Any, to: SearchTo::LpPaHold, n: 1, kicked_n: None };
+                spell(d, vec![], vec![find, lane(LpPaEffect::ExileFoundMayCastIfBargained { mv: 4 })]);
+            },
+        ),
+        "Tevesh Szat, Doom of Fools" => s(
+            &[
+                "+2: Create two 0/1 black Thrull creature tokens.",
+                "+1: You may sacrifice another creature or planeswalker. If you do, draw two cards, then draw another card if the sacrificed permanent was a commander.",
+                "−10: Gain control of all commanders. Put all commanders from the command zone onto the battlefield under your control.",
+                "Tevesh Szat, Doom of Fools can be your commander.",
+                "Partner",
+            ],
+            |d, t| {
+                loyalty(d, 2, Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.thrull, n: 2 }]));
+                let sac = lane(LpPaEffect::MaySacrificeAnotherCreatureOrPlaneswalker);
+                loyalty(d, 1, Ability::new(vec![], vec![sac, draw(2), lane(LpPaEffect::DrawIfSacrificedCommander)]));
+                loyalty(d, -10, Ability::new(vec![], vec![lane(LpPaEffect::GainAllCommanders)]));
+            },
+        ),
+        "Gathering Stone" => s(
+            &[
+                "As this artifact enters, choose a creature type.",
+                "Spells you cast of the chosen type cost {1} less to cast.",
+                "When this artifact enters and at the beginning of your upkeep, look at the top card of your library. If it's a card of the chosen type, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard.",
+            ],
+            |d, _| {
+                d.choose_creature_type = true;
+                // Creature spells of the type (a Kindred noncreature spell isn't discounted).
+                d.mana_ext.chosen_type_creature_discount = 1;
+                let look = lane(LpPaEffect::LookTopChosenTypeToHandElseGraveyard);
+                on(d, When::Enters, vec![], vec![look]);
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![look]);
+            },
+        ),
         _ => None,
     }
 }
@@ -86,4 +150,9 @@ pub const PG_P3_WIDE_PA_SCRIPTED: &[&str] = &[
     "Tithe Taker",
     "Ba Sing Se",
     "Melira, Sylvok Outcast",
+    "Gift of Immortality",
+    "Unfinished Business",
+    "Beseech the Mirror",
+    "Tevesh Szat, Doom of Fools",
+    "Gathering Stone",
 ];
