@@ -2384,6 +2384,11 @@ pub enum LpPbWhy {
     /// Cipher (CR 702.99a), asked of the spell's controller: `Pick` a creature they control to
     /// encode the card on, or `No`.
     CipherOnto,
+    /// Guild Summit: `Pick` another untapped Gate to tap (a card is drawn for each), or `No` to stop.
+    TapToDraw,
+    /// Nine-Fingers Keene: `Pick` a Gate card from among the looked-at cards to put onto the
+    /// battlefield, or `No`.
+    KeeneGate,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -10160,6 +10165,9 @@ impl Game {
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
                         && (!f.nonland_cards || !d.types.land)
                         && (!f.lppb_enchantment_cards || d.types.enchantment) // lane PB
+                        && (!f.lppb_artifact_or_nonaura_enchantment_cards
+                            || d.types.artifact
+                            || (d.types.enchantment && !d.subtypes.iter().any(|s| s == "Aura")))
                         // Captain N'ghathrod (lane P)
                         && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
@@ -14220,6 +14228,18 @@ impl Game {
                             .filter(|&c| self.def_of(c).types.creature)
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
+                } else if let Some(sub) = a.lppb_discard_land_or_subtype {
+                    // Sanctum of Shattered Heights (game/lp_pb.rs)
+                    v.extend(
+                        self.players[p]
+                            .hand
+                            .iter()
+                            .copied()
+                            .filter(|&c| {
+                                self.def_of(c).types.land || self.def_of(c).subtypes.iter().any(|s| *s == sub)
+                            })
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if a.discard_land_card {
                     v.extend(
                         self.players[p]
@@ -14808,7 +14828,11 @@ impl Game {
                 if let Some(c) = second {
                     self.move_to(c, Zone::Graveyard);
                 }
-            } else if a.discard_creature_card || a.discard_any_card || a.discard_land_card {
+            } else if a.discard_creature_card
+                || a.discard_any_card
+                || a.discard_land_card
+                || a.lppb_discard_land_or_subtype.is_some()
+            {
                 if self.obj(v).zone == Zone::Hand {
                     self.move_to(v, Zone::Graveyard); // discarded
                 }
@@ -14966,6 +14990,9 @@ impl Game {
         if a.sacrifice_self {
             self.move_to(id, Zone::Graveyard);
             self.sacrificed(id, p);
+        }
+        if a.lppb_return_self && self.obj(id).zone == Zone::Battlefield {
+            self.move_to(id, Zone::Hand); // Maze's End: "Return this land to its owner's hand"
         }
         if a.exile_self && self.obj(id).zone == Zone::Graveyard {
             self.move_to(id, Zone::Exile); // renew: "Exile this card from your graveyard"
@@ -17485,8 +17512,10 @@ impl Game {
                 || a.discard_creature_card
                 || a.discard_cost
                 || a.discard_any_card
-                || a.discard_land_card)
-            && !(a.exile_self
+                || a.discard_land_card
+                || a.lppb_discard_land_or_subtype.is_some())
+            && !(a.lppb_return_self
+                || a.exile_self
                 || a.exile_creature_card
                 || a.exile_graveyard_card
                 || a.discard_cards > 0
@@ -37160,6 +37189,10 @@ impl Game {
                                 !self.colors_of(s).iter().any(|&c| c) && (zone == Zone::Stack || s != d)
                             }
                             // Cloud, Midgar Mercenary (lane F, game/lp_f.rs)
+                            // Sanctum of All (game/lp_pb.rs)
+                            TriggerDoubler::LpPbOtherSubtypeWhileAtLeast(sub, n) => {
+                                s != d && self.has_subtype(s, sub) && self.lppb_subtype_count(c, sub) >= n
+                            }
                             TriggerDoubler::LpFSelfOrItsEquipmentWhileEquipped => {
                                 self.lpf_equipped(d)
                                     && (s == d || self.obj(s).attached_to.is_some_and(|(a, _)| a == d))

@@ -422,3 +422,249 @@ fn greenside_watcher_untaps_a_gate() {
     play(&mut g, Action::Activate(watcher, 0), &[obj(gate)]);
     assert!(!g.obj(gate).tapped);
 }
+
+// ---- parks unparked (game/lp_pb.rs) ----
+
+const GUILDGATES: [&str; 10] = [
+    "Azorius Guildgate",
+    "Boros Guildgate",
+    "Dimir Guildgate",
+    "Golgari Guildgate",
+    "Gruul Guildgate",
+    "Izzet Guildgate",
+    "Orzhov Guildgate",
+    "Rakdos Guildgate",
+    "Selesnya Guildgate",
+    "Simic Guildgate",
+];
+
+#[test]
+fn sanctum_of_shattered_heights_discards_a_land_or_shrine_for_x() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let sanctum = put(&mut g, 0, "Sanctum of Shattered Heights");
+        put(&mut g, 0, "Honden of Seeing Winds");
+        let land = hand(&mut g, 0, "Mountain");
+        let shrine = hand(&mut g, 0, "Sanctum of Calm Waters");
+        let other = hand(&mut g, 0, "Lightning Bolt");
+        let ragavan = put(&mut g, seats - 1, "Ragavan, Nimble Pilferer");
+        let v = g.legal_actions();
+        assert!(v.contains(&Action::ActivateWith(sanctum, 0, land)));
+        assert!(v.contains(&Action::ActivateWith(sanctum, 0, shrine)));
+        assert!(!v.contains(&Action::ActivateWith(sanctum, 0, other)));
+        play(&mut g, Action::ActivateWith(sanctum, 0, shrine), &[obj(ragavan)]);
+        assert_eq!(g.obj(shrine).zone, Zone::Graveyard, "discarded");
+        assert_eq!(g.obj(ragavan).zone, Zone::Graveyard, "X = 2 Shrines");
+    }
+}
+
+#[test]
+fn sanctum_of_all_fetches_a_shrine_from_the_graveyard_four_seats() {
+    let mut g = game4();
+    put(&mut g, 0, "Sanctum of All");
+    let fangs = g.add_card(0, cid("Sanctum of Stone Fangs"), Zone::Graveyard);
+    to_main1(&mut g, 5, 0);
+    assert_eq!(g.obj(fangs).zone, Zone::Battlefield);
+    assert_eq!(
+        life(&g),
+        vec![42, 38, 38, 38],
+        "and it drains at the first main phase"
+    );
+}
+
+#[test]
+fn sanctum_of_all_doubles_other_shrines_at_six() {
+    for (seats, extra) in [(2usize, true), (4, true), (4, false)] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Sanctum of All");
+        put(&mut g, 0, "Sanctum of Stone Fangs");
+        put(&mut g, 0, "Honden of Seeing Winds");
+        put(&mut g, 0, "Honden of Cleansing Fire");
+        put(&mut g, 0, "Sanctum of Tranquil Light");
+        if extra {
+            put(&mut g, 0, "Honden of Infinite Rage");
+        }
+        // Nothing to fetch: the library is all Plains.
+        to_main1(&mut g, 5, 0);
+        let x = if extra { 6 } else { 5 };
+        let times = if extra { 2 } else { 1 };
+        assert_eq!(life(&g)[1], 40 - x * times, "{seats} seats, {x} Shrines");
+    }
+}
+
+#[test]
+fn guild_summit_taps_gates_to_draw_and_draws_per_entering_gate() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        for name in &GUILDGATES[..3] {
+            put(&mut g, 0, name);
+        }
+        let summit = hand(&mut g, 0, "Guild Summit");
+        let h = hands(&g)[0];
+        act(&mut g, Action::Cast(summit));
+        let mut tapped = 0;
+        settle_with(&mut g, |g, _| match g.decision {
+            Some(Decision::LpPbAsk { .. }) => {
+                let pick = g
+                    .legal_actions()
+                    .into_iter()
+                    .find(|a| matches!(a, Action::Pick(_)));
+                if tapped < 2 {
+                    tapped += 1;
+                    pick
+                } else {
+                    Some(Action::No)
+                }
+            }
+            _ => None,
+        });
+        assert_eq!(hands(&g)[0], h - 1 + 2, "{seats} seats: two Gates tapped");
+        let gate = hand(&mut g, 0, GUILDGATES[3]);
+        let h = hands(&g)[0];
+        play(&mut g, Action::PlayLand(gate), &[]);
+        assert_eq!(hands(&g)[0], h - 1 + 1, "a Gate entered");
+    }
+}
+
+#[test]
+fn mazes_end_returns_itself_fetches_a_gate_and_wins_at_ten() {
+    let mut g = game(2);
+    let maze = ready(&mut g, 0, "Maze's End");
+    for name in &GUILDGATES[..9] {
+        put(&mut g, 0, name);
+    }
+    let tenth = g.add_card(0, cid(GUILDGATES[9]), Zone::Library);
+    act(&mut g, Action::Activate(maze, 0));
+    settle_with(&mut g, |g, _| {
+        g.legal_actions().into_iter().find(|a| *a == Action::Pick(tenth))
+    });
+    assert_eq!(g.obj(maze).zone, Zone::Hand);
+    assert_eq!(g.obj(tenth).zone, Zone::Battlefield);
+    assert!(g.is_over(), "ten Gates with different names");
+}
+
+#[test]
+fn mazes_end_four_seats_nine_gates_doesnt_win() {
+    let mut g = game4();
+    let maze = ready(&mut g, 0, "Maze's End");
+    for name in &GUILDGATES[..8] {
+        put(&mut g, 0, name);
+    }
+    let ninth = g.add_card(0, cid(GUILDGATES[8]), Zone::Library);
+    act(&mut g, Action::Activate(maze, 0));
+    settle_with(&mut g, |g, _| {
+        g.legal_actions().into_iter().find(|a| *a == Action::Pick(ninth))
+    });
+    assert_eq!(g.obj(ninth).zone, Zone::Battlefield);
+    assert!(!g.is_over());
+}
+
+fn keene_hits(g: &mut Game, q: usize) {
+    let keene = ready(g, 0, "Nine-Fingers Keene");
+    to_main1(g, 4, 0);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    if g.multi_combat {
+        act(g, Action::AttackPlayer(keene, q));
+    } else {
+        act(g, Action::Attack(keene));
+    }
+    act(g, Action::FinishAttacks);
+}
+
+#[test]
+fn nine_fingers_keene_puts_a_gate_and_bottoms_the_rest() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let gate = g.add_card(0, cid("Izzet Guildgate"), Zone::Library);
+        for _ in 0..3 {
+            g.add_card(0, cid("Plains"), Zone::Library);
+        }
+        keene_hits(&mut g, seats - 1);
+        let (h, l) = (hands(&g)[0], library(&g, 0));
+        let mut picked = false;
+        while g.step != Step::Main2 {
+            if let Some(Decision::LpPbAsk { .. }) = g.decision {
+                assert!(g.legal_actions().contains(&Action::Pick(gate)));
+                act(&mut g, Action::Pick(gate));
+                picked = true;
+            } else {
+                step(&mut g);
+            }
+        }
+        assert!(picked);
+        assert_eq!(g.obj(gate).zone, Zone::Battlefield);
+        assert_eq!(
+            (hands(&g)[0], library(&g, 0)),
+            (h, l - 1),
+            "the other eight on the bottom"
+        );
+    }
+}
+
+#[test]
+fn nine_fingers_keene_with_nine_gates_takes_the_rest() {
+    let mut g = game(2);
+    for name in &GUILDGATES[..8] {
+        put(&mut g, 0, name);
+    }
+    let gate = g.add_card(0, cid("Izzet Guildgate"), Zone::Library);
+    g.add_card(0, cid("Plains"), Zone::Library);
+    keene_hits(&mut g, 1);
+    let h = hands(&g)[0];
+    while g.step != Step::Main2 {
+        if let Some(Decision::LpPbAsk { .. }) = g.decision {
+            act(&mut g, Action::Pick(gate));
+        } else {
+            step(&mut g);
+        }
+    }
+    assert_eq!(hands(&g)[0], h + 8, "nine Gates: the other eight to hand");
+}
+
+fn grave(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+#[test]
+fn dance_of_the_manse_returns_up_to_x_artifacts_and_nonaura_enchantments() {
+    let mut g = game(2);
+    let ring = grave(&mut g, 0, "Sol Ring");
+    let orrery = grave(&mut g, 0, "Ghirapur Orrery");
+    let aura = grave(&mut g, 0, "Psychic Impetus");
+    let honden = grave(&mut g, 0, "Honden of Seeing Winds");
+    let theirs = grave(&mut g, 1, "Sol Ring");
+    let dance = hand(&mut g, 0, "Dance of the Manse");
+    act(&mut g, Action::CastX(dance, 4));
+    let v = g.legal_actions();
+    assert!(v.contains(&Action::Target(obj(ring))) && v.contains(&Action::Target(obj(orrery))));
+    assert!(!v.contains(&Action::Target(obj(aura))), "an Aura");
+    assert!(!v.contains(&Action::Target(obj(honden))), "mana value 5 > X");
+    assert!(!v.contains(&Action::Target(obj(theirs))), "your graveyard");
+    act(&mut g, Action::Target(obj(ring)));
+    act(&mut g, Action::Target(obj(orrery)));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::No);
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    assert_eq!(g.obj(orrery).zone, Zone::Battlefield);
+    assert!(!g.types_of(ring).creature, "X < 6");
+}
+
+#[test]
+fn dance_of_the_manse_x_six_makes_them_4_4_creatures_four_seats() {
+    let mut g = game4();
+    let honden = grave(&mut g, 0, "Honden of Seeing Winds");
+    let dance = hand(&mut g, 0, "Dance of the Manse");
+    act(&mut g, Action::CastX(dance, 6));
+    act(&mut g, Action::Target(obj(honden)));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::No);
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(honden).zone, Zone::Battlefield);
+    assert!(g.types_of(honden).creature && g.types_of(honden).enchantment);
+    assert_eq!((g.power(honden), g.toughness(honden)), (4, 4));
+}

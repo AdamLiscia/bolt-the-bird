@@ -448,7 +448,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpPbPlayerOrPlaneswalker": "Deal the damage to"}.get(d)  # Vial Smasher
         verb = verb or {"LpPaReselectAttack": "Attack instead:"}.get(d)
         if d == "LpPbAsk":  # Mogis: the creature to sacrifice; cipher: the creature to encode on
-            verb = "Encode the card on" if dec.get("why") == "CipherOnto" else "Sacrifice"
+            verb = {"CipherOnto": "Encode the card on", "TapToDraw": "Tap (draw a card):", "KeeneGate": "Put onto the battlefield:"}.get(dec.get("why"), "Sacrifice")
 
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
@@ -603,6 +603,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return f"{who.capitalize()} is a friend" if yes else f"{who.capitalize()} is a foe"
         if why == "VillainousChoice":
             return "Discard your hand and draw one fewer" if yes else "Take damage equal to your hand size"
+        if why == "TapToDraw" and not yes:
+            return "Done tapping Gates"
+        if why == "KeeneGate" and not yes:
+            return "Put no Gate onto the battlefield"
         if why == "CipherOnto" and not yes:
             return "Don't encode it (cipher)"
         if why == "AssistWho" and not yes:

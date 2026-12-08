@@ -529,6 +529,11 @@ pub struct Activated {
     /// Temple of Power: "Activate only if red sources you controlled dealt `n` or more noncombat
     /// damage this turn" (0: no such condition).
     pub lppb_min_red_noncombat_damage: u8,
+    /// "Discard a land card or [subtype] card" in the cost (Sanctum of Shattered Heights):
+    /// activated with `Action::ActivateWith`, that card the victim.
+    pub lppb_discard_land_or_subtype: Option<&'static str>,
+    /// "Return this land to its owner's hand" in the cost (Maze's End), paid after {T}.
+    pub lppb_return_self: bool,
     /// Lane V's activation restrictions and costs (game/lp_v.rs), all off by default.
     pub lp_v: LpVActivated,
     /// Lane CL, ninjutsu (CR 702.49): "[cost], Return an unblocked attacker you control to hand:
@@ -1946,6 +1951,9 @@ pub enum TriggerDoubler {
     /// Lane F: "As long as [this] is equipped, if a triggered ability of [this] or an Equipment
     /// attached to it triggers, that ability triggers an additional time." (Cloud, Midgar Mercenary)
     LpFSelfOrItsEquipmentWhileEquipped,
+    /// Lane PB: "If a triggered ability of another [subtype] you control triggers while you control
+    /// `n` or more [subtype]s, that ability triggers an additional time." (Sanctum of All)
+    LpPbOtherSubtypeWhileAtLeast(&'static str, u8),
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).

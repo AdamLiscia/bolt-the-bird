@@ -69,6 +69,10 @@ pub struct LpPbState {
     pub red_noncombat: Vec<(PlayerId, u32, i32)>,
     /// Cipher (CR 702.99): (creature, its zcc, encoded card, the card's zcc in exile).
     pub ciphers: Vec<(ObjId, u32, ObjId, u32)>,
+    /// Guild Summit: (the subtype, permanents tapped so far) while its controller taps.
+    pub tapping: Option<(&'static str, u8)>,
+    /// Nine-Fingers Keene: the cards being looked at.
+    pub keene: Vec<ObjId>,
 }
 
 /// A round of numbers chosen one player at a time (APNAP), each unseen by the others until all
@@ -487,6 +491,87 @@ impl Game {
                 let with_x = StackItem { x, ..item.clone() };
                 self.run_effect(&with_x, legal, e);
             }
+            LpPbEffect::SubtypeFromLibraryOrGraveyard(subs) => {
+                let pick = Pick::SubtypesAny(subs);
+                let cards: Vec<ObjId> = self.players[p]
+                    .library
+                    .iter()
+                    .chain(&self.players[p].graveyard)
+                    .copied()
+                    .filter(|&c| {
+                        self.def_of(c)
+                            .subtypes
+                            .iter()
+                            .any(|s| subs.iter().any(|t| s == t))
+                    })
+                    .collect();
+                // "If you search your library this way, shuffle": the engine always looks at both.
+                self.shuffle_library(p);
+                if !cards.is_empty() {
+                    self.ask(
+                        p,
+                        Decision::LookPick {
+                            cards,
+                            pick,
+                            to: LookTo::Battlefield,
+                            rest: None,
+                        },
+                    );
+                }
+            }
+            LpPbEffect::TapAnyNumberOfSubtypeDraw(sub) => {
+                self.lppb.tapping = Some((sub, 0));
+                self.lppb_tap_next(src, p);
+            }
+            LpPbEffect::WinIfSubtypeDifferentNames(sub, n) => {
+                let mut names: Vec<&str> = self
+                    .permanents(p)
+                    .filter(|&x| self.has_subtype(x, sub))
+                    .map(|x| self.def_of(x).name.as_str())
+                    .collect();
+                names.sort_unstable();
+                names.dedup();
+                if names.len() >= n as usize {
+                    self.win_game(p);
+                }
+            }
+            LpPbEffect::KeeneLook => {
+                let lib = &self.players[p].library;
+                self.lppb.keene = lib.iter().rev().take(9).copied().collect();
+                if self
+                    .lppb
+                    .keene
+                    .iter()
+                    .any(|&c| self.def_of(c).subtypes.iter().any(|s| s == "Gate"))
+                {
+                    self.ask(
+                        p,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: p,
+                            why: LpPbWhy::KeeneGate,
+                        },
+                    );
+                } else {
+                    self.lppb_keene_rest(p);
+                }
+            }
+            LpPbEffect::ReturnTargetsAnimatedIfX { min_x } => {
+                let cards: Vec<ObjId> = (0..item.targets.len() as u8)
+                    .filter_map(|n| Game::slot_object(item, legal, n))
+                    .collect();
+                for &c in &cards {
+                    if self.obj(c).zone != Zone::Graveyard {
+                        continue;
+                    }
+                    self.move_to_under(c, p);
+                    if item.x >= min_x && self.obj(c).zone == Zone::Battlefield {
+                        // CR 205.1b: a 4/4 creature in addition to its other types.
+                        self.obj_mut(c).eot_creature = Some((u32::MAX, 4, 4, "", crate::Keywords::NONE));
+                    }
+                }
+                self.entered_together(&cards);
+            }
             LpPbEffect::Cipher => {
                 // CR 702.99a: only the spell card itself, while it's still on the stack.
                 let card = self.obj(src);
@@ -689,6 +774,28 @@ impl Game {
                     self.lppb_villain_next(source);
                 }
                 LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
+                LpPbWhy::TapToDraw => match a {
+                    Action::Pick(c) => {
+                        self.become_tapped(c);
+                        if let Some(t) = self.lppb.tapping.as_mut() {
+                            t.1 = t.1.saturating_add(1);
+                        }
+                        self.lppb_tap_next(source, player);
+                    }
+                    _ => {
+                        let (_, n) = self.lppb.tapping.take().unwrap_or(("", 0));
+                        for _ in 0..n {
+                            self.draw(player);
+                        }
+                    }
+                },
+                LpPbWhy::KeeneGate => {
+                    if let Action::Pick(c) = a {
+                        self.lppb.keene.retain(|&x| x != c);
+                        self.move_to(c, Zone::Battlefield);
+                    }
+                    self.lppb_keene_rest(player);
+                }
                 LpPbWhy::CipherOnto => {
                     if let Action::Pick(c) = a {
                         if self.obj(source).zone == Zone::Stack && self.obj(c).zone == Zone::Battlefield {
@@ -732,6 +839,23 @@ impl Game {
                     .chain(std::iter::once(Action::No))
                     .collect(),
                 LpPbWhy::FriendOrFoe | LpPbWhy::VillainousChoice => vec![Action::Yes, Action::No],
+                LpPbWhy::TapToDraw => {
+                    let sub = self.lppb.tapping.map_or("", |t| t.0);
+                    self.permanents(*player)
+                        .filter(|&x| !self.obj(x).tapped && self.has_subtype(x, sub))
+                        .map(Action::Pick)
+                        .chain(std::iter::once(Action::No))
+                        .collect()
+                }
+                LpPbWhy::KeeneGate => self
+                    .lppb
+                    .keene
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.def_of(c).subtypes.iter().any(|s| s == "Gate"))
+                    .map(Action::Pick)
+                    .chain(std::iter::once(Action::No))
+                    .collect(),
                 LpPbWhy::CipherOnto => self
                     .creatures(*player)
                     .map(Action::Pick)
@@ -1487,5 +1611,41 @@ impl Game {
             });
         }
         self.lppb.ciphers = links;
+    }
+
+    /// Guild Summit: ask for the next untapped permanent to tap, or draw for those tapped.
+    fn lppb_tap_next(&mut self, src: ObjId, p: PlayerId) {
+        let Some((sub, n)) = self.lppb.tapping else {
+            return;
+        };
+        if self
+            .permanents(p)
+            .any(|x| !self.obj(x).tapped && self.has_subtype(x, sub))
+        {
+            self.ask(
+                p,
+                Decision::LpPbAsk {
+                    source: src,
+                    player: p,
+                    why: LpPbWhy::TapToDraw,
+                },
+            );
+            return;
+        }
+        self.lppb.tapping = None;
+        for _ in 0..n {
+            self.draw(p);
+        }
+    }
+
+    /// Nine-Fingers Keene: the rest of the looked-at cards to the hand (nine or more Gates) or the
+    /// bottom of the library in a random order.
+    fn lppb_keene_rest(&mut self, p: PlayerId) {
+        let rest: Vec<ObjId> = std::mem::take(&mut self.lppb.keene)
+            .into_iter()
+            .filter(|&c| self.obj(c).zone == Zone::Library)
+            .collect();
+        let to_hand = self.lppb_subtype_count(p, "Gate") >= 9;
+        self.put_among_rest(p, rest, to_hand);
     }
 }

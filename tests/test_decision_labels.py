@@ -984,3 +984,12 @@ def test_lane_pb_cipher():
     dec = {"kind": "LpPbAsk", "why": "CipherOnto", "player": 0}  # Whispering Madness
     assert sv._decision_label(dec, "Pick", 0, "Llanowar Elves") == "Encode the card on Llanowar Elves"
     assert label(dec, "No", 0) == "Don't encode it (cipher)"
+
+
+def test_lane_pb_gates():
+    tap = {"kind": "LpPbAsk", "why": "TapToDraw", "player": 0}  # Guild Summit
+    assert sv._decision_label(tap, "Pick", 0, "Izzet Guildgate") == "Tap (draw a card): Izzet Guildgate"
+    assert label(tap, "No", 0) == "Done tapping Gates"
+    keene = {"kind": "LpPbAsk", "why": "KeeneGate", "player": 0}  # Nine-Fingers Keene
+    assert sv._decision_label(keene, "Pick", 0, "Izzet Guildgate") == "Put onto the battlefield: Izzet Guildgate"
+    assert label(keene, "No", 0) == "Put no Gate onto the battlefield"
