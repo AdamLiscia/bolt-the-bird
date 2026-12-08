@@ -743,7 +743,11 @@ def state(game, seat: int, version: int, game_id: str) -> dict:
             "stack": [{"id": i, "name": name(c), "card_id": c, "controller": ctl} for i, c, ctl in obs["stack"]],
             "exile": [_obj(x) for x in obs["exile"]],
             "combat": None if not combat else {"attackers": list(combat["attackers"]),
-                                               "blocks": [list(x) for x in combat["blocks"]]},
+                                               "blocks": [list(x) for x in combat["blocks"]],
+                                               # 3+ seats only (absent at 2): who is attacked
+                                               **({"defender": combat["defender"],
+                                                   "attacked": [list(x) for x in combat["attacked"]]}
+                                                  if "defender" in combat else {})},
         },
         "legal_actions": [] if seat != game.to_act() or over else actions(obs, seat),
     }  # fmt: skip
