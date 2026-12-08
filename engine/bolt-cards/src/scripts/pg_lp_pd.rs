@@ -303,6 +303,22 @@ pub fn script(name: &str) -> Option<Script> {
                 "Permanent cards in graveyards can't enter the battlefield.",
                 "Players can't cast noncreature spells from graveyards or exile.",
             ], |d, _| d.lp_pd.jailer = true),
+        "Pramikon, Sky Rampart" => s(&[
+                "As Pramikon enters, choose left or right.",
+                "Each player may attack only the nearest opponent in the chosen direction and planeswalkers controlled by that opponent.",
+            ], |d, _| {
+            // Mode 0 left (the next player in turn order), 1 right.
+            d.enter_modes = true;
+            d.lp_pd.attack_nearest_only = true;
+        }),
+        "The Second Doctor" => s(&[
+                "Players have no maximum hand size.",
+                "How Civil of You \u{2014} At the beginning of your end step, each player may draw a card. Each opponent who does can't attack you or permanents you control during their next turn.",
+            ], |d, _| {
+            d.lp_pd.players_no_max_hand_size = true;
+            let ask = (0..=bolt_core::game::MAX_SEATS as u8).map(|k| lane(LpPdEffect::DoctorMayDraw(k))).collect();
+            on(d, When::EndStep { your_turn_only: true }, vec![], ask);
+        }),
         _ => None,
     }
 }
@@ -338,4 +354,6 @@ pub const PG_LP_PD_SCRIPTED: &[&str] = &[
     "Nine Lives",
     "Pumpkin Bombs",
     "Soulless Jailer",
+    "Pramikon, Sky Rampart",
+    "The Second Doctor",
 ];

@@ -2,7 +2,7 @@
 //! game/lp_pd.rs. Two-player tests unless named "four seats" (seat 0 active; 1, 2, 3 follow).
 //!
 //! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange, Khârn the Betrayer,
-//! Pramikon, Sky Rampart, Sokrates, Athenian Teacher, The Second Doctor.
+//! Sokrates, Athenian Teacher.
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -765,5 +765,128 @@ fn soulless_jailer_stops_noncreature_casts_from_graveyards() {
         assert!(casts_it(&g));
         put(&mut g, 1, "Soulless Jailer"); // anyone's
         assert!(!casts_it(&g));
+    }
+}
+
+// ---- per-player attack restrictions: Pramikon, Sky Rampart; The Second Doctor ----
+
+/// Casts Pramikon for seat 0, choosing direction `mode` (0 left, 1 right) as it enters.
+fn pramikon(g: &mut Game, mode: u8) {
+    let c = hand(g, 0, "Pramikon, Sky Rampart");
+    act(g, Action::Cast(c));
+    settle(g, &mut |g| {
+        if g.legal_actions().contains(&Action::Mode(mode)) {
+            Action::Mode(mode)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.obj(c).chosen_mode, Some(mode));
+}
+
+#[test]
+fn pramikon_four_seats_attack_only_the_nearest_opponent_in_the_chosen_direction() {
+    for multi in [false, true] {
+        for (mode, only) in [(0, 1), (1, 3)] {
+            let mut g = table(4);
+            g.multi_combat = multi;
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            pramikon(&mut g, mode);
+            advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+            let legal = g.legal_actions();
+            if multi {
+                for q in 1..4 {
+                    let ok = legal.contains(&Action::AttackPlayer(bears, q));
+                    assert_eq!(ok, q == only, "mode {mode}, seat {q}");
+                }
+            } else {
+                // Combat-lite: one opponent can be attacked, so no choice is asked.
+                assert_eq!(g.defender(), only, "mode {mode}");
+                assert!(legal.contains(&Action::Attack(bears)));
+            }
+        }
+    }
+}
+
+#[test]
+fn pramikon_two_seats_changes_nothing_for_the_one_opponent() {
+    let mut g = table(2);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    pramikon(&mut g, 1);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    assert!(g.legal_actions().contains(&Action::Attack(bears)));
+}
+
+/// Plays to seat 0's end step and answers The Second Doctor's "may draw" for each seat
+/// (`yes[q]`), checking they're asked in turn order from seat 0.
+fn doctor_round(g: &mut Game, yes: &[bool]) {
+    advance(g, |g| matches!(g.decision, Some(Decision::MayDrawCard { .. })));
+    let mut asked = Vec::new();
+    while let (Pending::Decide(q), Some(Decision::MayDrawCard { .. })) = (g.pending, g.decision.clone()) {
+        asked.push(q);
+        act(g, if yes[q] { Action::Yes } else { Action::No });
+    }
+    assert_eq!(
+        asked,
+        (0..yes.len()).collect::<Vec<_>>(),
+        "each player, in turn order from you"
+    );
+}
+
+#[test]
+fn the_second_doctor_four_seats_an_opponent_who_drew_cant_attack_you() {
+    for multi in [false, true] {
+        let mut g = table(4);
+        g.multi_combat = multi;
+        put(&mut g, 0, "The Second Doctor");
+        let b1 = put(&mut g, 1, "Grizzly Bears");
+        let hands: Vec<usize> = (0..4).map(|q| g.players[q].hand.len()).collect();
+        doctor_round(&mut g, &[true, true, false, true]);
+        assert_eq!(g.players[2].hand.len(), hands[2], "seat 2 declined");
+        assert_eq!(g.players[1].hand.len(), hands[1] + 1);
+        if multi {
+            advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+            let legal = g.legal_actions();
+            assert!(
+                !legal.contains(&Action::AttackPlayer(b1, 0)),
+                "seat 1 drew: not you"
+            );
+            assert!(legal.contains(&Action::AttackPlayer(b1, 2)));
+        } else {
+            advance(&mut g, |g| {
+                matches!(g.decision, Some(Decision::ChooseOpponent { .. }))
+            });
+            assert_eq!(g.active, 1);
+            let legal = g.legal_actions();
+            assert!(!legal.contains(&Action::ChoosePlayer(0)), "{legal:?}");
+            assert!(legal.contains(&Action::ChoosePlayer(2)) && legal.contains(&Action::ChoosePlayer(3)));
+        }
+    }
+}
+
+#[test]
+fn the_second_doctor_two_seats_no_attack_after_drawing_and_no_maximum_hand_size() {
+    for drew in [true, false] {
+        let mut g = table(2);
+        put(&mut g, 0, "The Second Doctor");
+        let b1 = put(&mut g, 1, "Grizzly Bears");
+        for _ in 0..6 {
+            g.add_card(1, cid("Plains"), Zone::Hand);
+        }
+        doctor_round(&mut g, &[true, drew]);
+        let can_attack = |g: &mut Game| {
+            advance(g, |g| {
+                g.active == 1 && (g.pending == Pending::DeclareAttackers(1) || g.step == Step::Main2)
+            });
+            g.pending == Pending::DeclareAttackers(1) && g.legal_actions().contains(&Action::Attack(b1))
+        };
+        assert_eq!(can_attack(&mut g), !drew);
+        let n = g.players[1].hand.len();
+        assert!(n > 7);
+        advance(&mut g, |g| g.active == 0);
+        assert!(g.players[1].hand.len() >= n, "no discard to hand size");
+        // Seat 1 declines the next time: their following turn is free.
+        doctor_round(&mut g, &[true, false]);
+        assert!(can_attack(&mut g));
     }
 }
