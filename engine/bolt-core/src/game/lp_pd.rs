@@ -272,6 +272,16 @@ impl Game {
                     self.lose_game_now(p);
                 }
             }
+            LpPdEffect::SacrificeUnlessPay(n) => {
+                // CR 118.12: the controller may pay; if they don't, sacrifice the source.
+                if self.obj(src).zone == Zone::Battlefield {
+                    let cost = crate::mana::ManaCost {
+                        generic: n,
+                        ..crate::mana::ManaCost::default()
+                    };
+                    self.ask(item.controller, Decision::PayUpkeep { cost, source: src });
+                }
+            }
             LpPdEffect::SkipNextUntap(slot) => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     self.obj_mut(x).skip_untap = true;

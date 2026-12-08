@@ -6683,6 +6683,8 @@ pub enum LpPdEffect {
     /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
     /// step" (not tapped by this).
     SkipNextUntap(u8),
+    /// Gateway Plaza: "sacrifice it unless you pay {N}" (`Decision::PayUpkeep`, CR 118.12).
+    SacrificeUnlessPay(u8),
     /// Keening Stone: "Target player mills X cards, where X is the number of cards in that
     /// player's graveyard."
     MillPerGraveyard(u8),

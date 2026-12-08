@@ -3,6 +3,10 @@
 //!
 //! Cycling family: all 30 scripted.
 //!
+//! Other utility lands: 22 scripted here (Contested War Zone is in scripts/pg_lp_pd.rs). Parked:
+//! Eclipsed Realms, Heap Gate, Baldur's Gate, Mirrex, Maze's End, Gond Gate, The Seedcore, Plaza
+//! of Harmony.
+//!
 //! Parked (check family, see phase2/progress_pd.md): Arena of Glory, Rivendell, Barad-dûr,
 //! Archway of Innovation, Monumental Henge, Fire Nation Palace, Ba Sing Se, Mines of Moria,
 //! Chocobo Camp, Realm of Koh, The Lonely Mountain.
@@ -320,4 +324,146 @@ fn landscapes_fetch_one_of_their_three_basics_tapped() {
             "{land}"
         );
     }
+}
+
+// ---- other utility lands ----
+
+const GUILDGATES: [&str; 10] = [
+    "Golgari Guildgate",
+    "Simic Guildgate",
+    "Boros Guildgate",
+    "Dimir Guildgate",
+    "Selesnya Guildgate",
+    "Izzet Guildgate",
+    "Azorius Guildgate",
+    "Rakdos Guildgate",
+    "Orzhov Guildgate",
+    "Gruul Guildgate",
+];
+
+#[test]
+fn guildgates_and_the_thriving_gates_enter_tapped_as_gates() {
+    for land in GUILDGATES.iter().chain(&["Crumbling Necropolis"]) {
+        assert!(enters_tapped(land, &FIVE), "{land}");
+        assert!(set("CMD").unwrap().defs[cid(land)].mana.is_some(), "{land}");
+    }
+    assert!(!enters_tapped("Tree of Tales", &FIVE));
+    for land in [
+        "Manor Gate",
+        "Sea Gate",
+        "Cliffgate",
+        "Citadel Gate",
+        "Black Dragon Gate",
+    ] {
+        let mut g = bare(&FIVE);
+        let c = g.add_card(0, cid(land), Zone::Hand);
+        act(&mut g, Action::PlayLand(c));
+        settle(&mut g);
+        assert!(g.obj(c).tapped, "{land}");
+        assert!(g.obj(c).chosen_color.is_some(), "{land}");
+        assert!(g.has_subtype(c, "Gate"), "{land}");
+    }
+}
+
+#[test]
+fn gateway_plaza_is_sacrificed_unless_you_pay_one() {
+    for pay in [true, false] {
+        let mut g = bare(&FIVE);
+        let c = g.add_card(0, cid("Gateway Plaza"), Zone::Hand);
+        act(&mut g, Action::PlayLand(c));
+        for _ in 0..50 {
+            if g.items.is_empty() && g.triggered.is_empty() && !matches!(g.pending, Pending::Decide(_)) {
+                break;
+            }
+            let a = match (&g.pending, &g.decision) {
+                (_, Some(Decision::PayUpkeep { .. })) => {
+                    if pay {
+                        Action::Yes
+                    } else {
+                        Action::No
+                    }
+                }
+                (Pending::Priority(_), _) => Action::PassPriority,
+                _ => *g.legal_actions().first().unwrap(),
+            };
+            act(&mut g, a);
+        }
+        let zone = if pay { Zone::Battlefield } else { Zone::Graveyard };
+        assert_eq!(g.obj(c).zone, zone, "paid: {pay}");
+        assert!(!pay || g.obj(c).tapped);
+    }
+}
+
+#[test]
+fn basilisk_gate_pumps_by_the_number_of_gates() {
+    let mut g = bare(&["Basilisk Gate", "Dimir Guildgate", "Sea Gate", "Plains", "Plains"]);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let gate = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Basilisk Gate")
+        .unwrap();
+    act(&mut g, Action::Activate(gate, 0));
+    act(&mut g, Action::Target(Target::Object(bear)));
+    settle(&mut g);
+    assert_eq!((g.power(bear), g.toughness(bear)), (5, 5), "three Gates");
+}
+
+#[test]
+fn riptide_laboratory_bounces_a_wizard_and_hall_tops_an_enchantment() {
+    let mut g = bare(&[
+        "Riptide Laboratory",
+        "Hall of Heliod's Generosity",
+        "Island",
+        "Plains",
+        "Plains",
+        "Plains",
+    ]);
+    let wiz = put(&mut g, 0, "Thought Courier");
+    let rogue = put(&mut g, 0, "Merfolk Looter");
+    let study = g.add_card(0, cid("Rhystic Study"), Zone::Graveyard);
+    let find = |g: &Game, n: &str| g.permanents(0).find(|&x| g.def_of(x).name == n).unwrap();
+    let lab = find(&g, "Riptide Laboratory");
+    let hall = find(&g, "Hall of Heliod's Generosity");
+    act(&mut g, Action::Activate(lab, 0));
+    assert!(!g.legal_actions().contains(&Action::Target(Target::Object(rogue))));
+    act(&mut g, Action::Target(Target::Object(wiz)));
+    settle(&mut g);
+    assert_eq!(g.obj(wiz).zone, Zone::Hand);
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[l.0 as usize].tapped = false; // the lab's {1} may have come from the Hall
+    }
+    act(&mut g, Action::Activate(hall, 0));
+    act(&mut g, Action::Target(Target::Object(study)));
+    settle(&mut g);
+    assert_eq!(g.players[0].library.last(), Some(&study));
+}
+
+#[test]
+fn maestros_theater_sacrifices_itself_for_a_tapped_island_swamp_or_mountain() {
+    let mut g = bare(&[]);
+    let island = g.add_card(0, cid("Island"), Zone::Library);
+    let life = g.players[0].life;
+    let c = g.add_card(0, cid("Maestros Theater"), Zone::Hand);
+    act(&mut g, Action::PlayLand(c));
+    for _ in 0..50 {
+        if g.items.is_empty()
+            && g.triggered.is_empty()
+            && !matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_))
+        {
+            break;
+        }
+        let l = g.legal_actions();
+        let a = if l.contains(&Action::Pick(island)) {
+            Action::Pick(island)
+        } else if matches!(g.pending, Pending::Priority(_)) {
+            Action::PassPriority
+        } else {
+            l[0]
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(g.obj(island).zone, Zone::Battlefield);
+    assert!(g.obj(island).tapped);
+    assert_eq!(g.players[0].life, life + 1);
 }

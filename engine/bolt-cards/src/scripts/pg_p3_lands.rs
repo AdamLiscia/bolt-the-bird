@@ -66,6 +66,20 @@ fn landscape(d: &mut CardDef, types: [bool; 5], cost: &str) {
     cycling(d, cost);
 }
 
+/// "This land enters tapped." / its mana.
+fn tapped(d: &mut CardDef, colors: &[Color]) {
+    d.enters_tapped = true;
+    d.mana = Some(ManaSource::of(colors));
+}
+
+/// "{T}: Add {C}."
+fn colorless(d: &mut CardDef) {
+    d.mana = Some(ManaSource {
+        colorless: true,
+        ..ManaSource::default()
+    });
+}
+
 pub fn script(name: &str) -> Option<Script> {
     use Color::{Black as B, Blue as U, Green as G, Red as R, White as W};
     let s = |lines, build| Some(Script { lines, build });
@@ -320,6 +334,145 @@ pub fn script(name: &str) -> Option<Script> {
                 "{T}, Sacrifice this land: Search your library for a basic Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.",
                 "Cycling {U}{B}{R}",
             ], |d, _| landscape(d, [false, true, true, true, false], "{U}{B}{R}")),
+        // ---- other utility lands: Guildgates ----
+        "Golgari Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {B} or {G}.",
+            ], |d, _| tapped(d, &[B, G])),
+        "Simic Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {G} or {U}.",
+            ], |d, _| tapped(d, &[G, U])),
+        "Boros Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {R} or {W}.",
+            ], |d, _| tapped(d, &[R, W])),
+        "Dimir Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {U} or {B}.",
+            ], |d, _| tapped(d, &[U, B])),
+        "Selesnya Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {G} or {W}.",
+            ], |d, _| tapped(d, &[G, W])),
+        "Izzet Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {U} or {R}.",
+            ], |d, _| tapped(d, &[U, R])),
+        "Azorius Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {W} or {U}.",
+            ], |d, _| tapped(d, &[W, U])),
+        "Rakdos Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {B} or {R}.",
+            ], |d, _| tapped(d, &[B, R])),
+        "Orzhov Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {W} or {B}.",
+            ], |d, _| tapped(d, &[W, B])),
+        "Gruul Guildgate" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {R} or {G}.",
+            ], |d, _| tapped(d, &[R, G])),
+        // ---- the Thriving-style Gates (CR 614.12: the color is chosen as it enters) ----
+        "Manor Gate" => s(&[
+                "This land enters tapped.",
+                "As this land enters, choose a color other than green.",
+                "{T}: Add {G} or one mana of the chosen color.",
+            ], |d, _| {
+            d.enters_tapped = true;
+            d.choose_color = true;
+            d.thriving_color = Some(Color::Green);
+        }),
+        "Sea Gate" => s(&[
+                "This land enters tapped.",
+                "As this land enters, choose a color other than blue.",
+                "{T}: Add {U} or one mana of the chosen color.",
+            ], |d, _| {
+            d.enters_tapped = true;
+            d.choose_color = true;
+            d.thriving_color = Some(Color::Blue);
+        }),
+        "Cliffgate" => s(&[
+                "This land enters tapped.",
+                "As this land enters, choose a color other than red.",
+                "{T}: Add {R} or one mana of the chosen color.",
+            ], |d, _| {
+            d.enters_tapped = true;
+            d.choose_color = true;
+            d.thriving_color = Some(Color::Red);
+        }),
+        "Citadel Gate" => s(&[
+                "This land enters tapped.",
+                "As this land enters, choose a color other than white.",
+                "{T}: Add {W} or one mana of the chosen color.",
+            ], |d, _| {
+            d.enters_tapped = true;
+            d.choose_color = true;
+            d.thriving_color = Some(Color::White);
+        }),
+        "Black Dragon Gate" => s(&[
+                "This land enters tapped.",
+                "As this land enters, choose a color other than black.",
+                "{T}: Add {B} or one mana of the chosen color.",
+            ], |d, _| {
+            d.enters_tapped = true;
+            d.choose_color = true;
+            d.thriving_color = Some(Color::Black);
+        }),
+        // ---- other utility lands ----
+        "Crumbling Necropolis" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {U}, {B}, or {R}.",
+            ], |d, _| tapped(d, &[U, B, R])),
+        "Tree of Tales" => s(&[
+                "{T}: Add {G}.",
+            ], |d, _| mono(d, G)),
+        "Gateway Plaza" => s(&[
+                "This land enters tapped.",
+                "When this land enters, sacrifice it unless you pay {1}.",
+                "{T}: Add one mana of any color.",
+            ], |d, _| {
+            tapped(d, &[W, U, B, R, G]);
+            on(d, When::Enters, vec![], vec![Effect::LaneLpPd(bolt_core::LpPdEffect::SacrificeUnlessPay(1))]);
+        }),
+        "Hall of Heliod's Generosity" => s(&[
+                "{T}: Add {C}.",
+                "{1}{W}, {T}: Put target enchantment card from your graveyard on top of your library.",
+            ], |d, _| {
+            colorless(d);
+            let enchantment_card = Filter { enchantment_cards: true, ..graveyard_cards(false, Controller::You) };
+            activated(d, "{1}{W}", true, vec![enchantment_card], vec![Effect::ToLibrary(0, true)]);
+        }),
+        "Riptide Laboratory" => s(&[
+                "{T}: Add {C}.",
+                "{1}{U}, {T}: Return target Wizard you control to its owner's hand.",
+            ], |d, _| {
+            colorless(d);
+            let wizard = Filter { subtype: Some("Wizard"), ..YOUR_CREATURE };
+            activated(d, "{1}{U}", true, vec![wizard], vec![Effect::Bounce(0)]);
+        }),
+        "Basilisk Gate" => s(&[
+                "{T}: Add {C}.",
+                "{2}, {T}: Target creature gets +X/+X until end of turn, where X is the number of Gates you control. Activate only as a sorcery.",
+            ], |d, _| {
+            colorless(d);
+            let pump = Effect::PumpPerYourSubtype { slot: 0, sub: "Gate" };
+            let n = activated(d, "{2}", true, vec![CREATURE], vec![pump]);
+            d.activated[n].sorcery = true;
+        }),
+        "Maestros Theater" => s(&[
+                "When this land enters, sacrifice it. When you do, search your library for a basic Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle and you gain 1 life.",
+            ], |d, _| {
+            let what = SearchFor::LandTypes { types: [false, true, true, true, false], basic: true };
+            let effects = vec![
+                Effect::SacrificeSource,
+                search(what, SearchTo::Battlefield { tapped: true }),
+                Effect::GainLife { who: Who::You, n: 1 },
+            ];
+            on(d, When::Enters, vec![], effects);
+        }),
         _ => None,
     }
 }
@@ -376,4 +529,26 @@ pub const PG_P3_LANDS_SCRIPTED: &[&str] = &[
     "Contaminated Landscape",
     "Bountiful Landscape",
     "Seething Landscape",
+    "Golgari Guildgate",
+    "Simic Guildgate",
+    "Boros Guildgate",
+    "Dimir Guildgate",
+    "Selesnya Guildgate",
+    "Izzet Guildgate",
+    "Azorius Guildgate",
+    "Rakdos Guildgate",
+    "Orzhov Guildgate",
+    "Gruul Guildgate",
+    "Manor Gate",
+    "Sea Gate",
+    "Cliffgate",
+    "Citadel Gate",
+    "Black Dragon Gate",
+    "Crumbling Necropolis",
+    "Tree of Tales",
+    "Gateway Plaza",
+    "Hall of Heliod's Generosity",
+    "Riptide Laboratory",
+    "Basilisk Gate",
+    "Maestros Theater",
 ];
