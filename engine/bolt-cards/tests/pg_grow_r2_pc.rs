@@ -215,15 +215,31 @@ fn the_grown_tokens_are_the_printed_ones() {
     assert_eq!(fractal.len(), 1);
     let f = fractal[0];
     assert!(g.is_token(f));
-    assert_eq!((g.power(f), g.toughness(f)), (3, 3), "three +1/+1 counters on a 0/0");
-    assert_eq!(g.colors_of(f), [false, true, false, false, true], "green and blue");
+    assert_eq!(
+        (g.power(f), g.toughness(f)),
+        (3, 3),
+        "three +1/+1 counters on a 0/0"
+    );
+    assert_eq!(
+        g.colors_of(f),
+        [false, true, false, false, true],
+        "green and blue"
+    );
     assert!(g.def_of(f).subtypes.iter().any(|s| s == "Fractal"));
     // Sandwurm Convergence's Wurm: a 5/5 green Wurm without trample.
     let defs = &set("CMD").unwrap().defs;
-    let wurm = defs.iter().find(|d| d.token && d.name == "Wurm" && d.power == 5 && d.keywords == Keywords::NONE);
+    let wurm = defs
+        .iter()
+        .find(|d| d.token && d.name == "Wurm" && d.power == 5 && d.keywords == Keywords::NONE);
     assert!(wurm.is_some_and(|d| d.colors == [false, false, false, false, true]));
-    let mutant = defs.iter().find(|d| d.token && d.name == "Mutant").expect("Mutant token");
-    assert_eq!((mutant.power, mutant.toughness, mutant.colors), (2, 2, [false, false, false, true, false]));
+    let mutant = defs
+        .iter()
+        .find(|d| d.token && d.name == "Mutant")
+        .expect("Mutant token");
+    assert_eq!(
+        (mutant.power, mutant.toughness, mutant.colors),
+        (2, 2, [false, false, false, true, false])
+    );
 }
 
 #[test]
@@ -345,10 +361,20 @@ fn cryptic_command_taps_only_opponents_creatures_and_draws() {
         let cmd = hand(&mut g, 0, "Cryptic Command");
         let hand_before = g.players[0].hand.len();
         // Modes in pair order: (0,1) (0,2) (0,3) (1,2) (1,3) (2,3): the last is tap + draw.
-        let modes: Vec<Action> =
-            g.legal_actions().into_iter().filter(|a| matches!(a, Action::CastModal(c, _) if *c == cmd)).collect();
+        let modes: Vec<Action> = g
+            .legal_actions()
+            .into_iter()
+            .filter(|a| matches!(a, Action::CastModal(c, _) if *c == cmd))
+            .collect();
         // Six pairs; with no spell to counter, only the three without "counter target spell".
-        assert_eq!(modes, vec![Action::CastModal(cmd, 3), Action::CastModal(cmd, 4), Action::CastModal(cmd, 5)]);
+        assert_eq!(
+            modes,
+            vec![
+                Action::CastModal(cmd, 3),
+                Action::CastModal(cmd, 4),
+                Action::CastModal(cmd, 5)
+            ]
+        );
         act(&mut g, Action::CastModal(cmd, 5));
         run(&mut g, first);
         assert!(!g.obj(mine).tapped);
@@ -394,7 +420,13 @@ fn sandwurm_convergence_keeps_flyers_off_its_controller_only() {
     // Its end step Wurm.
     let mut g = game2();
     put(&mut g, 0, "Sandwurm Convergence");
-    advance(&mut g, |g| g.step == Step::End && g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_)) && !named(g, 0, "Wurm").is_empty());
+    advance(&mut g, |g| {
+        g.step == Step::End
+            && g.items.is_empty()
+            && g.triggered.is_empty()
+            && matches!(g.pending, Pending::Priority(_))
+            && !named(g, 0, "Wurm").is_empty()
+    });
     let w = named(&g, 0, "Wurm")[0];
     assert_eq!((g.power(w), g.toughness(w)), (5, 5));
     assert!(!g.keywords(w).has(Keywords::TRAMPLE));
@@ -419,7 +451,11 @@ fn stranglehold_stops_only_its_controllers_opponents_searching() {
         let rg = hand(&mut g, opp, "Rampant Growth");
         cast_with(&mut g, rg, |g: &Game| {
             let l = g.legal_actions();
-            assert!(!l.iter().any(|a| matches!(a, Action::Pick(c) if g.obj(*c).zone == Zone::Library)), "no library card offered");
+            assert!(
+                !l.iter()
+                    .any(|a| matches!(a, Action::Pick(c) if g.obj(*c).zone == Zone::Library)),
+                "no library card offered"
+            );
             l[0]
         });
         assert_eq!(lands(&g, opp), before);
@@ -540,8 +576,15 @@ fn raph_and_mikey_put_a_creature_in_attacking_and_the_regalia_a_land() {
         let bears = named(&g, 0, "Grizzly Bears");
         assert_eq!(bears.len(), 1);
         assert!(g.obj(bears[0]).tapped);
-        assert!(g.combat.as_ref().unwrap().attackers.contains(&bears[0]), "tapped and attacking");
-        assert_eq!(g.def_of(*g.players[0].library.first().unwrap()).name, "Forest", "the rest on the bottom");
+        assert!(
+            g.combat.as_ref().unwrap().attackers.contains(&bears[0]),
+            "tapped and attacking"
+        );
+        assert_eq!(
+            g.def_of(*g.players[0].library.first().unwrap()).name,
+            "Forest",
+            "the rest on the bottom"
+        );
     }
     let mut g = game2();
     let reg = put(&mut g, 0, "The Regalia");
@@ -592,7 +635,11 @@ fn mana_sculpt_adds_the_mana_spent_with_a_wizard() {
     act(&mut g, Action::Target(Target::Object(maw)));
     run(&mut g, first);
     assert_eq!(g.obj(maw).zone, Zone::Graveyard);
-    assert!(g.next_main_colorless.iter().any(|&(p, n, _, _)| p == 1 && n == 6), "{:?}", g.next_main_colorless);
+    assert!(
+        g.next_main_colorless.iter().any(|&(p, n, _, _)| p == 1 && n == 6),
+        "{:?}",
+        g.next_main_colorless
+    );
 }
 
 #[test]
@@ -677,6 +724,378 @@ fn obelisk_of_urd_pumps_the_chosen_type() {
         }
         l[0]
     });
-    let pumped = [bears, elf].iter().filter(|&&c| g.power(c) > g.def_of(c).power).count();
+    let pumped = [bears, elf]
+        .iter()
+        .filter(|&&c| g.power(c) > g.def_of(c).power)
+        .count();
     assert_eq!(pumped, 1, "one creature type chosen");
+}
+
+// ---- batch 2 ----
+
+#[test]
+fn belladonna_took_counts_its_resolutions_each_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Belladonna Took");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let (life0, hand0) = (g.players[0].life, g.players[0].hand.len());
+    let evo = hand(&mut g, 0, "Additive Evolution"); // one token
+    cast_with(&mut g, evo, first);
+    assert_eq!(g.players[0].life, life0 + 1, "first: 1 life");
+    let vish = hand(&mut g, 0, "Vishgraz, the Doomhive"); // three Mites
+    cast_with(&mut g, vish, first);
+    assert_eq!(
+        g.players[0].hand.len(),
+        hand0 + 1,
+        "second: a card (two added, two cast)"
+    );
+    assert_eq!(g.obj(bears).counters, 1, "third: a counter on each creature");
+    assert_eq!(g.players[0].life, life0 + 1, "the fourth does nothing");
+}
+
+#[test]
+fn brokers_confluence_may_repeat_modes() {
+    let d = &set("CMD").unwrap().defs[cid("Brokers Confluence")];
+    assert_eq!(d.modes.len(), 10, "every multiset of three modes");
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let elves = put(&mut g, 1, "Llanowar Elves");
+    let bc = hand(&mut g, 0, "Brokers Confluence");
+    // The multisets in order: 000 001 002 011 012 022 111 112 122 222; 3 is (proliferate, phase, phase).
+    act(&mut g, Action::CastModal(bc, 3));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    act(&mut g, Action::Target(Target::Object(elves)));
+    run(&mut g, first);
+    let out = |g: &Game, c: ObjId| g.phased_out.iter().any(|e| e.0 == c);
+    assert!(out(&g, bears) && out(&g, elves), "phased out");
+}
+
+#[test]
+fn dictate_of_the_twin_gods_doubles_every_sources_damage() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, n - 1, "Dictate of the Twin Gods");
+        let before = life(&g);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![Target::Player(n - 1)]));
+        assert_eq!(life(&g)[n - 1], before[n - 1] - 6);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![Target::Player(0)]));
+        assert_eq!(life(&g)[0], before[0] - 6, "its controller too");
+    }
+}
+
+#[test]
+fn groundchuck_adds_green_for_each_land_tapped() {
+    let mut g = game2();
+    let forest = put(&mut g, 0, "Mountain");
+    let before = g.mana_sources(0).iter().filter(|(x, _)| *x == forest).count();
+    put(&mut g, 0, "Groundchuck & Dirtbag");
+    let after: Vec<_> = g
+        .mana_sources(0)
+        .into_iter()
+        .filter(|(x, _)| *x == forest)
+        .collect();
+    assert_eq!(after.len(), before + 1);
+    assert!(after
+        .iter()
+        .any(|(_, m)| m.colors == [false, false, false, false, true]));
+}
+
+#[test]
+fn vernal_equinox_lets_any_player_flash_creatures_and_enchantments() {
+    let mut g = game2();
+    put(&mut g, 0, "Vernal Equinox");
+    let bears = hand(&mut g, 1, "Grizzly Bears");
+    let divination = hand(&mut g, 1, "Divination");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(1));
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::Cast(bears)), "a creature at instant speed");
+    assert!(!l.contains(&Action::Cast(divination)), "not a sorcery");
+}
+
+#[test]
+fn kindred_charge_copies_the_chosen_type_with_haste() {
+    let mut g = game2();
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Llanowar Elves");
+    let kc = hand(&mut g, 0, "Kindred Charge");
+    cast_with(&mut g, kc, |g: &Game| {
+        if let Some(Decision::ChooseCreatureType { options, .. }) = g.decision.clone() {
+            return Action::Mode(options.iter().position(|t| t == "Bear").unwrap() as u8);
+        }
+        g.legal_actions()[0]
+    });
+    let copies: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(copies.len(), 2);
+    assert!(copies
+        .iter()
+        .all(|&c| g.def_of(c).name == "Grizzly Bears" && g.keywords(c).has(Keywords::HASTE)));
+    advance(&mut g, |g| g.step == Step::Cleanup || g.turn > 3);
+    assert_eq!(
+        g.permanents(0).filter(|&x| g.is_token(x)).count(),
+        0,
+        "exiled at the end step"
+    );
+}
+
+#[test]
+fn march_of_the_world_ooze_sets_six_six_and_makes_elephants_off_turn() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "March of the World Ooze");
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        assert_eq!((g.power(elf), g.toughness(elf)), (6, 6));
+        assert!(g.has_subtype(elf, "Ooze") && g.has_subtype(elf, "Elf"));
+        let theirs = put(&mut g, 1, "Llanowar Elves");
+        assert_eq!(g.power(theirs), 1);
+        // An opponent's instant on my turn: an Elephant.
+        let shock = hand(&mut g, n - 1, "Shock");
+        advance(&mut g, |g| {
+            g.pending == Pending::Priority(n - 1) && g.items.is_empty()
+        });
+        act(&mut g, Action::Cast(shock));
+        act(&mut g, Action::Target(Target::Player(0)));
+        run(&mut g, first);
+        let el = named(&g, 0, "Elephant");
+        assert_eq!(el.len(), 1);
+        assert_eq!(g.power(el[0]), 6, "the Elephant is a 6/6 Ooze too");
+    }
+}
+
+#[test]
+fn rhinos_rampage_destroys_an_artifact_only_on_excess() {
+    // Bears get +1/+0 (3 power): 3 to a 1/1 is excess, 3 to a 1/3 is exactly lethal.
+    for (theirs, ring_dies) in [("Llanowar Elves", true), ("Maritime Guard", false)] {
+        let mut g = game2();
+        let maw = put(&mut g, 0, "Grizzly Bears");
+        let t = put(&mut g, 1, theirs);
+        let ring = put(&mut g, 1, "Sol Ring");
+        let rr = hand(&mut g, 0, "Rhino's Rampage");
+        cast_with(
+            &mut g,
+            rr,
+            pick(vec![Target::Object(maw), Target::Object(t), Target::Object(ring)]),
+        );
+        assert_eq!(g.obj(t).zone, Zone::Graveyard, "{theirs} dies to 3");
+        assert_eq!(g.obj(ring).zone == Zone::Graveyard, ring_dies, "{theirs}");
+    }
+}
+
+#[test]
+fn valgavoth_triggers_on_an_opponents_first_life_loss_in_their_turn() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Valgavoth, Harrower of Souls");
+    // My turn: an opponent losing life doesn't count.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!(g.obj(v).counters, 0);
+    // Their turn: the first loss only.
+    g.start_turn(4, 1);
+    let hand0 = g.players[0].hand.len();
+    for _ in 0..2 {
+        let shock = hand(&mut g, 0, "Shock");
+        advance(&mut g, |g| {
+            g.pending == Pending::Priority(0) && g.items.is_empty()
+        });
+        act(&mut g, Action::Cast(shock));
+        act(&mut g, Action::Target(Target::Player(1)));
+        run(&mut g, first);
+    }
+    assert_eq!(g.obj(v).counters, 1);
+    assert_eq!(g.players[0].hand.len(), hand0 + 1);
+}
+
+#[test]
+fn the_unagis_ward_can_be_paid_by_tapping_artifacts_and_creatures() {
+    let mut g = game2();
+    let unagi = put(&mut g, 1, "The Unagi of Kyoshi Island");
+    // Player 0 has one untapped land left and four creatures: Bolt ({R}) and ward {4} by waterbend.
+    only_lands(&mut g, 0, "Mountain", 1);
+    let crew: Vec<ObjId> = (0..4).map(|_| put(&mut g, 0, "Memnite")).collect();
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Object(unagi)));
+    run(&mut g, yes_or_first);
+    assert!(
+        crew.iter().all(|&c| g.obj(c).tapped),
+        "four helpers tapped for {{4}}"
+    );
+    assert_eq!(g.obj(unagi).damage, 3, "the Bolt resolved");
+}
+
+#[test]
+fn fynn_gives_two_poison_for_a_deathtouch_hit() {
+    let mut g = game2();
+    put(&mut g, 0, "Fynn, the Fangbearer");
+    let nighthawk = put(&mut g, 0, "Vampire Nighthawk"); // flying, deathtouch, lifelink
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::Attack(nighthawk));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].poison, 2);
+}
+
+#[test]
+fn orcrist_makes_treasures_for_the_chosen_type() {
+    let mut g = game2();
+    let orc = put(&mut g, 0, "Orcrist, Goblin-cleaver");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(orc, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.power(bears), 4);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::ChooseCreatureType { .. }))
+    });
+    let Some(Decision::ChooseCreatureType { options, .. }) = g.decision.clone() else {
+        unreachable!()
+    };
+    act(
+        &mut g,
+        Action::Mode(options.iter().position(|t| t == "Bear").unwrap() as u8),
+    );
+    run(&mut g, first);
+    assert_eq!(named(&g, 0, "Treasure").len(), 2);
+}
+
+#[test]
+fn doors_of_durin_puts_a_revealed_creature_in_attacking() {
+    let mut g = game2();
+    put(&mut g, 0, "Doors of Durin");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Llanowar Elves"); // an Elf: hexproof
+    let top_card = top(&mut g, 0, "Maritime Guard"); // no trample of its own
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    // Scry 2: keep both on top (the first answer may bottom: answer No to bottoming).
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        match &g.decision {
+            Some(Decision::May) => Action::Yes,
+            Some(Decision::ScryOrder { kept, .. }) if kept.contains(&top_card) => Action::Pick(top_card),
+            _ if l.contains(&Action::No) => Action::No,
+            _ => l[0],
+        }
+    });
+    if g.obj(top_card).zone == Zone::Battlefield {
+        assert!(g.obj(top_card).tapped);
+        assert!(g.combat.as_ref().unwrap().attackers.contains(&top_card));
+        assert!(g.keywords(top_card).has(Keywords::HEXPROOF));
+        assert!(!g.keywords(top_card).has(Keywords::TRAMPLE), "no Dwarf");
+    } else {
+        panic!("Maritime Guard stayed at {:?}", g.obj(top_card).zone);
+    }
+}
+
+// ---- batch 3 ----
+
+/// Taps all of `p`'s lands except `keep` of the land named `name`.
+fn only_lands(g: &mut Game, p: usize, name: &str, keep: usize) {
+    let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.types_of(x).land).collect();
+    let mut kept = 0;
+    for x in lands {
+        if g.def_of(x).name == name && kept < keep {
+            kept += 1;
+            continue;
+        }
+        g.objects[x.0 as usize].tapped = true;
+    }
+}
+
+#[test]
+fn everything_comes_to_dust_spares_the_convokers_kin() {
+    let mut g = game2();
+    let bears: Vec<ObjId> = (0..7).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    let elf = put(&mut g, 0, "Llanowar Elves"); // a mana source: doesn't convoke
+    let their_bear = put(&mut g, 1, "Grizzly Bears");
+    let their_maw = put(&mut g, 1, "Colossal Dreadmaw");
+    let ring = put(&mut g, 1, "Sol Ring");
+    only_lands(&mut g, 0, "Plains", 3);
+    g.objects[elf.0 as usize].tapped = true;
+    let dust = hand(&mut g, 0, "Everything Comes to Dust");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(dust)),
+        "seven Bears convoke for {{7}}"
+    );
+    cast_with(&mut g, dust, first);
+    assert!(
+        bears.iter().all(|&b| g.obj(b).zone == Zone::Battlefield),
+        "convokers stay"
+    );
+    assert_eq!(g.obj(their_bear).zone, Zone::Battlefield, "a Bear shares a type");
+    assert_eq!(g.obj(their_maw).zone, Zone::Exile);
+    assert_eq!(g.obj(elf).zone, Zone::Exile, "didn't convoke");
+    assert_eq!(g.obj(ring).zone, Zone::Exile, "all artifacts");
+}
+
+#[test]
+fn winnowing_keeps_each_players_chosen_creatures_kin() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let mut bears = Vec::new();
+        let mut elves = Vec::new();
+        for q in 0..n {
+            bears.push(put(&mut g, q, "Grizzly Bears"));
+            bears.push(put(&mut g, q, "Grizzly Bears"));
+            elves.push(put(&mut g, q, "Llanowar Elves"));
+        }
+        let w = hand(&mut g, 0, "Winnowing");
+        cast_with(&mut g, w, |g: &Game| {
+            if let Some(Decision::PickOneOf { cards, .. }) = g.decision.clone() {
+                // The caster chooses a Bear for each player.
+                return Action::Pick(
+                    *cards
+                        .iter()
+                        .find(|&&c| g.def_of(c).name == "Grizzly Bears")
+                        .unwrap(),
+                );
+            }
+            g.legal_actions()[0]
+        });
+        assert!(
+            bears.iter().all(|&b| g.obj(b).zone == Zone::Battlefield),
+            "Bears share a type"
+        );
+        assert!(
+            elves.iter().all(|&e| g.obj(e).zone == Zone::Graveyard),
+            "{n} seats"
+        );
+    }
+}
+
+#[test]
+fn dazzling_theater_gives_creature_spells_convoke_and_prop_room_untaps() {
+    let mut g = game2();
+    let room = hand(&mut g, 0, "Dazzling Theater // Prop Room");
+    cast_with(&mut g, room, first);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield);
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    only_lands(&mut g, 0, "Plains", 0);
+    let maw = hand(&mut g, 0, "Grizzly Bears");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(maw)),
+        "two green creatures convoke {{1}}{{G}}"
+    );
+    // Prop Room (the locked right door) does nothing yet; cast as its own half it untaps.
+    let mut g = game2();
+    let room = hand(&mut g, 0, "Dazzling Theater // Prop Room");
+    act(&mut g, Action::CastOmen(room));
+    run(&mut g, first);
+    assert_eq!(g.obj(room).zone, Zone::Battlefield);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bears.0 as usize].tapped = true;
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.step == Step::Main1);
+    assert!(!g.obj(bears).tapped, "untapped in the other player's untap step");
 }

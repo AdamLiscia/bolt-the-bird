@@ -4133,6 +4133,29 @@ pub struct GrowPcExt {
     /// "This creature enters with a number of stun counters on it equal to three minus X. If X is 2
     /// or less, it enters tapped." (Slumbering Trudge)
     pub enters_stunned_three_minus_x: bool,
+    /// "If a source would deal damage to a permanent or player, it deals double that damage to that
+    /// permanent or player instead." (Dictate of the Twin Gods)
+    pub doubles_all_damage: bool,
+    /// "Whenever you tap a land for mana, add {G}." (Groundchuck & Dirtbag)
+    pub lands_tap_add_green: bool,
+    /// "Any player may cast creature and enchantment spells as though they had flash." (Vernal
+    /// Equinox)
+    pub creature_enchantment_flash_for_all: bool,
+    /// "Creatures you control have base power and toughness 6/6" (March of the World Ooze).
+    pub your_creatures_base_six: bool,
+    /// Ward—Waterbend: the ward's generic cost may be paid by tapping untapped artifacts and
+    /// creatures, each for {1} (The Unagi of Kyoshi Island).
+    pub ward_waterbend: bool,
+    /// "Whenever an opponent loses life for the first time during each of their turns" (Valgavoth,
+    /// Harrower of Souls): its trigger number (a `When::Never` trigger), plus one (0: none).
+    pub first_life_loss_on_their_turn_trigger: u8,
+    /// Dazzling Theater (a Room's left door, CR 709.5): "Creature spells you cast have convoke."
+    pub room_creature_spells_convoke: bool,
+    /// Prop Room (the right door): "Untap each creature you control during each other player's
+    /// untap step."
+    pub room_untap_on_others_untap: bool,
+    /// Everything Comes to Dust: the creatures that convoked it are remembered as it's cast.
+    pub remembers_convokers: bool,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

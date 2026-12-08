@@ -1724,15 +1724,41 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
     };
     // Colors WUBRG.
     match key {
-        "ape_3_3_green" => Some(token("Ape", "Ape", 3, 3, Keywords::NONE, [false, false, false, false, true])),
+        "ape_3_3_green" => Some(token(
+            "Ape",
+            "Ape",
+            3,
+            3,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
         // Additive Evolution's 0/0 green and blue Fractal (it enters with three +1/+1 counters).
-        "fractal" => Some(token("Fractal", "Fractal", 0, 0, Keywords::NONE, [false, true, false, false, true])),
+        "fractal" => Some(token(
+            "Fractal",
+            "Fractal",
+            0,
+            0,
+            Keywords::NONE,
+            [false, true, false, false, true],
+        )),
         // Slash, Reptile Rampager's 2/2 red Mutant.
-        "mutant" => Some(token("Mutant", "Mutant", 2, 2, Keywords::NONE, [false, false, false, true, false])),
+        "mutant" => Some(token(
+            "Mutant",
+            "Mutant",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
         // Sandwurm Convergence's 5/5 green Wurm, without trample (`Tokens::wurm_5` has it).
-        "wurm_5_no_trample" => {
-            Some(token("Wurm", "Wurm", 5, 5, Keywords::NONE, [false, false, false, false, true]))
-        }
+        "wurm_5_no_trample" => Some(token(
+            "Wurm",
+            "Wurm",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
         _ => None,
     }
 }

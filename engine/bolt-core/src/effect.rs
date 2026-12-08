@@ -7642,6 +7642,33 @@ pub enum GrowPcEffect {
     /// Mana Sculpt: counter the spell in `slot`; if you control a Wizard, {C} equal to the mana
     /// spent to cast it at the beginning of your next main phase.
     CounterThenSpentIfWizard(u8),
+    /// Belladonna Took: count this ability's resolution this turn; the first gains 1 life, the
+    /// second draws a card, the third puts a +1/+1 counter on each creature you control.
+    BelladonnaResolution,
+    /// Doors of Durin, after "you may reveal": the top card, if a creature card, onto the
+    /// battlefield tapped and attacking; until your next turn it gains trample if you control a
+    /// Dwarf and hexproof if you control an Elf.
+    DoorsOfDurinReveal,
+    /// Fynn, the Fangbearer: if the creature in `slot` (that dealt combat damage) has deathtouch,
+    /// the player it hit gets two poison counters.
+    FynnPoison(u8),
+    /// "Choose a creature type" as this resolves (`Decision::ChooseCreatureType`), then: 0 Kindred
+    /// Charge (hasty token copies of each creature you control of that type, exiled at the next end
+    /// step), 1 Orcrist (a `def` token, its Treasure, for each creature you control of that type).
+    ChooseTypeThen { kind: u8, def: usize },
+    /// March of the World Ooze: if the triggering spell's controller isn't the active player, create
+    /// a `def` token.
+    TokenIfCastOffTurn { def: usize },
+    /// Rhino's Rampage: the creatures in slots 0 and 1 fight; if damage beyond lethal (CR 120.4a) is
+    /// dealt to the one in slot 1, the source's trigger `n` (reflexive, CR 603.12).
+    FightReflexiveOnExcess(u8),
+    /// Everything Comes to Dust: exile all creatures except those that share a creature type with a
+    /// creature that convoked it, all artifacts and all enchantments.
+    ExileAllButConvokersKin,
+    /// Winnowing: for each player, you choose a creature that player controls (`Decision::PickOneOf`,
+    /// in turn order); then each player sacrifices all other creatures they control that don't share
+    /// a creature type with their chosen one.
+    Winnowing,
 }
 
 /// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.

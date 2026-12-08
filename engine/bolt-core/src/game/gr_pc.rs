@@ -14,6 +14,22 @@ use crate::effect::GrowPcEffect;
 pub struct GrowPcState {
     /// A card with a round 2 piece has been in this game (any zone, either face).
     pub on: bool,
+    /// A creature-type choice asked as a round 2 ability resolves: (its source, the kind, a token
+    /// def), as `GrowPcEffect::ChooseTypeThen`.
+    pub type_choice: Option<(ObjId, u8, usize)>,
+    /// Everything Comes to Dust spells cast: (the spell, its zcc on the stack, the creature types of
+    /// the creatures that convoked it).
+    pub convoked: Vec<(ObjId, u32, Vec<String>)>,
+    /// Winnowing mid-resolution: the players still to choose for, and the creatures chosen.
+    pub winnow: Option<Winnow>,
+}
+
+/// Winnowing's choices so far (see `GrowPcEffect::Winnowing`).
+#[derive(Clone, Debug, Default)]
+pub struct Winnow {
+    pub chooser: PlayerId,
+    pub left: Vec<PlayerId>,
+    pub chosen: Vec<(PlayerId, ObjId)>,
 }
 
 impl Game {
@@ -38,9 +54,23 @@ impl Game {
         match e {
             GrowPcEffect::DamageEachCreaturePerCreature => {
                 // Chain Reaction: X is counted as it resolves (CR 608.2h).
-                let x = self.battlefield.iter().filter(|&&c| self.types_of(c).creature).count() as i32;
-                let to = Recipient::EachCreature { without_flying: false };
-                self.run_effect(item, legal, Effect::Damage { amount: x, kicked: None, to });
+                let x = self
+                    .battlefield
+                    .iter()
+                    .filter(|&&c| self.types_of(c).creature)
+                    .count() as i32;
+                let to = Recipient::EachCreature {
+                    without_flying: false,
+                };
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::Damage {
+                        amount: x,
+                        kicked: None,
+                        to,
+                    },
+                );
             }
             GrowPcEffect::GainsInfectEot(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -78,7 +108,10 @@ impl Game {
             }
             GrowPcEffect::LandBecomesElementalPerEnchantment(slot) => {
                 // Destiny Spinner: X is counted as it resolves (CR 608.2h) and doesn't change after.
-                let x = self.permanents(p).filter(|&c| self.types_of(c).enchantment).count() as i32;
+                let x = self
+                    .permanents(p)
+                    .filter(|&c| self.types_of(c).enchantment)
+                    .count() as i32;
                 let e = Effect::SlotBecomesCreatureUntilEot {
                     slot,
                     power: x,
@@ -99,7 +132,15 @@ impl Game {
                     // Eshki's power after its counter (or as it last existed, CR 608.2h).
                     let amount = self.power(src);
                     let to = Recipient::EachOpponent;
-                    self.run_effect(item, legal, Effect::Damage { amount, kicked: None, to });
+                    self.run_effect(
+                        item,
+                        legal,
+                        Effect::Damage {
+                            amount,
+                            kicked: None,
+                            to,
+                        },
+                    );
                 }
             }
             GrowPcEffect::RevealUntilOntoBattlefield { creature } => {
@@ -139,7 +180,11 @@ impl Game {
                 let Some(s) = item.extra else {
                     return;
                 };
-                let x = self.items.iter().find(|i| i.source == s && i.kind == StackKind::Spell).map_or(0, |i| i.x);
+                let x = self
+                    .items
+                    .iter()
+                    .find(|i| i.source == s && i.kind == StackKind::Spell)
+                    .map_or(0, |i| i.x);
                 let cost = self.def_of(s).cost;
                 let mv = cost.mana_value() + cost.x as u32 * x as u32;
                 self.discover(p, mv);
@@ -156,6 +201,137 @@ impl Game {
                     }
                 }
                 self.run_effect(item, legal, Effect::Counter(slot));
+            }
+            GrowPcEffect::BelladonnaResolution => {
+                // "If this is the first/second/third time this ability has resolved this turn."
+                let turn = self.turn;
+                let o = self.obj_mut(src);
+                o.resolved_this_turn = if o.resolved_this_turn.0 == turn {
+                    (turn, o.resolved_this_turn.1 + 1)
+                } else {
+                    (turn, 1)
+                };
+                let e = match o.resolved_this_turn.1 {
+                    1 => Effect::GainLife { who: Who::You, n: 1 },
+                    2 => Effect::Draw { who: Who::You, n: 1 },
+                    3 => Effect::CountersAll { who: Who::You, n: 1 },
+                    _ => return,
+                };
+                self.run_effect(item, legal, e);
+            }
+            GrowPcEffect::DoorsOfDurinReveal => {
+                let Some(&c) = self.players[p].library.last() else {
+                    return;
+                };
+                if !self.def_of(c).types.creature {
+                    return; // revealed, stays on top
+                }
+                self.move_to(c, Zone::Battlefield);
+                if self.obj(c).zone != Zone::Battlefield {
+                    return;
+                }
+                self.obj_mut(c).tapped = true;
+                if self.combat.is_some() && self.types_of(c).creature {
+                    if let Some(cb) = self.combat.as_mut() {
+                        cb.attackers.push(c); // CR 506.3a: attacking without being declared
+                    }
+                    self.mppa_token_attacks(c, item);
+                }
+                let zcc = self.obj(c).zcc;
+                let mut k = Keywords::NONE;
+                if self.permanents(p).any(|x| self.has_subtype(x, "Dwarf")) {
+                    k = k.with(Keywords::TRAMPLE);
+                }
+                if self.permanents(p).any(|x| self.has_subtype(x, "Elf")) {
+                    k = k.with(Keywords::HEXPROOF);
+                }
+                if k != Keywords::NONE {
+                    self.until_your_next_turn.push((c, zcc, k, p));
+                }
+            }
+            GrowPcEffect::FynnPoison(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.keywords(c).has(Keywords::DEATHTOUCH) {
+                    let q = self.defending_player(c);
+                    self.gain_poison(q, 2, Some(src));
+                }
+            }
+            GrowPcEffect::ChooseTypeThen { kind, def } => {
+                let options = self.creature_types_known_to(p);
+                if !options.is_empty() {
+                    self.grpc.type_choice = Some((src, kind, def));
+                    self.ask(p, Decision::ChooseCreatureType { card: src, options });
+                }
+            }
+            GrowPcEffect::TokenIfCastOffTurn { def } => {
+                // "If it's not their turn" (an intervening if, CR 603.4): checked as it resolves.
+                let caster = item.extra.map(|s| self.obj(s).controller);
+                if caster.is_some_and(|q| q != self.active) {
+                    self.run_effect(
+                        item,
+                        legal,
+                        Effect::CreateToken {
+                            who: Who::You,
+                            def,
+                            n: 1,
+                        },
+                    );
+                }
+            }
+            GrowPcEffect::ExileAllButConvokersKin => {
+                let zcc = self.obj(src).zcc;
+                let kin: Vec<String> = self
+                    .grpc
+                    .convoked
+                    .iter()
+                    .filter(|e| e.0 == src && e.1 == zcc)
+                    .flat_map(|e| e.2.clone())
+                    .collect();
+                let all: Vec<ObjId> = self.battlefield.clone();
+                for x in all {
+                    let t = self.types_of(x);
+                    let spared = t.creature && kin.iter().any(|k| self.has_subtype(x, k));
+                    if ((t.creature && !spared) || t.artifact || t.enchantment)
+                        && self.obj(x).zone == Zone::Battlefield
+                    {
+                        self.move_to(x, Zone::Exile);
+                    }
+                }
+                self.grpc.convoked.retain(|e| e.0 != src);
+            }
+            GrowPcEffect::Winnowing => {
+                let active = self.active;
+                let mut left: Vec<PlayerId> = self.seats().filter(|&q| !self.has_left(q)).collect();
+                left.sort_by_key(|&q| self.turn_dist(active, q));
+                self.grpc.winnow = Some(Winnow {
+                    chooser: p,
+                    left,
+                    chosen: Vec::new(),
+                });
+                self.grpc_winnow_next();
+            }
+            GrowPcEffect::FightReflexiveOnExcess(n) => {
+                let (Some(a), Some(b)) = (
+                    Game::slot_object(item, legal, 0),
+                    Game::slot_object(item, legal, 1),
+                ) else {
+                    return;
+                };
+                // CR 120.4a: excess is damage beyond lethal (1 from a deathtouch source).
+                let before = self.obj(b).damage;
+                let left = (self.toughness(b) - before).max(0);
+                let lethal = if self.keywords(a).has(Keywords::DEATHTOUCH) {
+                    left.min(1)
+                } else {
+                    left
+                };
+                self.run_effect(item, legal, Effect::FightBetween { a: 0, b: 1 });
+                let dealt = self.obj(b).damage - before;
+                if dealt > lethal {
+                    self.run_effect(item, legal, Effect::Reflexive(n as usize));
+                }
             }
         }
     }
@@ -181,9 +357,9 @@ impl Game {
     /// enchantment half; the creature half is `your_creature_spells_uncounterable`).
     pub(super) fn grpc_uncounterable(&self, id: ObjId) -> bool {
         self.types_of(id).enchantment
-            && self
-                .permanents(self.obj(id).controller)
-                .any(|x| self.def_of(x).gr_pc.your_enchantment_spells_uncounterable && !self.lost_abilities(x))
+            && self.permanents(self.obj(id).controller).any(|x| {
+                self.def_of(x).gr_pc.your_enchantment_spells_uncounterable && !self.lost_abilities(x)
+            })
     }
 
     /// Hexing Squelcher: "Other creatures you control have 'Ward—Pay 2 life.'" (CR 702.21a): the
@@ -214,7 +390,7 @@ impl Game {
             return 0;
         }
         let c = self.obj(id).controller;
-        self.opponents(c).map(|q| self.players[q].poison as i32).sum()
+        self.opponents(c).map(|q| self.players[q].poison).sum()
     }
 
     /// Stranglehold: "Your opponents can't search libraries." A search decision `d` asked of `p`
@@ -251,5 +427,297 @@ impl Game {
         self.combat
             .as_ref()
             .is_some_and(|c| c.blocks.iter().any(|&(b, a)| b == source && a == x))
+    }
+}
+
+impl Game {
+    /// Dictate of the Twin Gods: each one doubles every source's damage (CR 616.1: applied with
+    /// the other doublers, after prevention).
+    pub(super) fn grpc_damage_doubling(&self) -> i32 {
+        let n = self
+            .battlefield
+            .iter()
+            .filter(|&&x| self.def_of(x).gr_pc.doubles_all_damage && !self.lost_abilities(x))
+            .count();
+        1 << n.min(10)
+    }
+
+    /// Groundchuck & Dirtbag: how many extra {G} a land `p` taps for mana adds (a triggered mana
+    /// ability, CR 605.1b, resolving at once).
+    pub(super) fn grpc_lands_add_green(&self, p: PlayerId) -> usize {
+        self.permanents(p)
+            .filter(|&x| self.def_of(x).gr_pc.lands_tap_add_green && !self.lost_abilities(x))
+            .count()
+    }
+
+    /// Vernal Equinox: card `c` is a creature or enchantment spell any player may cast as though it
+    /// had flash.
+    pub(super) fn grpc_flash(&self, c: ObjId) -> bool {
+        let t = self.def_of(c).types;
+        (t.creature || t.enchantment) && self.grpc_any(|g| g.creature_enchantment_flash_for_all)
+    }
+
+    /// March of the World Ooze: a creature its controller controls has base power and toughness
+    /// 6/6 (layer 7b).
+    pub(super) fn grpc_base_pt(&self, id: ObjId) -> Option<(i32, i32)> {
+        let o = self.obj(id);
+        (o.zone == Zone::Battlefield
+            && self.types_of(id).creature
+            && self
+                .permanents(o.controller)
+                .any(|x| self.def_of(x).gr_pc.your_creatures_base_six && !self.lost_abilities(x)))
+        .then_some((6, 6))
+    }
+
+    /// `p` is losing life now: Valgavoth's "whenever an opponent loses life for the first time
+    /// during each of their turns" (called before the loss is recorded for this turn).
+    pub(super) fn grpc_life_loss(&mut self, p: PlayerId) {
+        if p != self.active || self.life_lost_turn[p].0 == self.turn {
+            return;
+        }
+        for q in self.opponents(p).collect::<Vec<_>>() {
+            for v in self.permanents(q).collect::<Vec<_>>() {
+                let n = self.def_of(v).gr_pc.first_life_loss_on_their_turn_trigger;
+                if n > 0 && !self.lost_abilities(v) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n as usize - 1),
+                        about: Some(p),
+                        ..Game::casting(v, q)
+                    });
+                }
+            }
+        }
+    }
+
+    /// The creature type chosen as a round 2 ability resolves (Kindred Charge, Orcrist): false for
+    /// any other "choose a creature type".
+    pub(super) fn grpc_type_chosen(&mut self, card: ObjId, t: &str) -> bool {
+        let Some((src, kind, def)) = self.grpc.type_choice else {
+            return false;
+        };
+        let Some(r) = self.resolving.as_ref() else {
+            return false;
+        };
+        if src != card || r.item.source != card {
+            return false;
+        }
+        self.grpc.type_choice = None;
+        let item = r.item.clone();
+        let p = item.controller;
+        let mine: Vec<ObjId> = self.creatures(p).filter(|&c| self.has_subtype(c, t)).collect();
+        match kind {
+            0 => {
+                // Kindred Charge: a token copy of each, with haste, exiled at the next end step.
+                for c in mine {
+                    let one = StackItem {
+                        targets: vec![Chosen::Object(c, self.obj(c).zcc)],
+                        ..item.clone()
+                    };
+                    self.copies_exile_at_end(&one, &[true], 0, 1);
+                }
+            }
+            _ => {
+                let n = mine.len().min(u8::MAX as usize) as u8;
+                if n > 0 {
+                    self.run_effect(
+                        &item,
+                        &[],
+                        Effect::CreateToken {
+                            who: Who::You,
+                            def,
+                            n,
+                        },
+                    );
+                }
+            }
+        }
+        true
+    }
+
+    /// The Unagi's ward—waterbend {N} being asked of `p` (the resolving item is its ward trigger).
+    fn grpc_waterbend_ward(&self) -> bool {
+        self.resolving.as_ref().is_some_and(|r| {
+            matches!(r.item.kind, StackKind::Ward { .. }) && self.def_of(r.item.source).gr_pc.ward_waterbend
+        })
+    }
+
+    /// Waterbend's helpers for `p`: untapped artifacts and creatures, those without mana abilities
+    /// first (the payment taps the fewest, CR 701.67 [CR?]: each pays for {1}).
+    fn grpc_waterbend_helpers(&self, p: PlayerId) -> Vec<ObjId> {
+        let mut v: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| !self.obj(x).tapped && (self.types_of(x).artifact || self.types_of(x).creature))
+            .collect();
+        let sources: Vec<ObjId> = self.mana_sources(p).into_iter().map(|e| e.0).collect();
+        v.sort_by_key(|x| sources.contains(x));
+        v
+    }
+
+    /// Ward—waterbend: how many helpers `p` taps to pay `cost`, if it can be paid (0: mana alone).
+    fn grpc_waterbend_taps(&self, p: PlayerId, cost: &ManaCost) -> Option<usize> {
+        if self.can_pay(p, cost, None) {
+            return Some(0);
+        }
+        let helpers = self.grpc_waterbend_helpers(p);
+        for k in 1..=helpers.len().min(cost.generic as usize) {
+            let mut g = self.clone();
+            for &h in &helpers[..k] {
+                g.obj_mut(h).tapped = true;
+            }
+            let mut c = *cost;
+            c.generic -= k as u8;
+            if g.can_pay(p, &c, None) {
+                return Some(k);
+            }
+        }
+        None
+    }
+
+    /// `Decision::PayWard`'s Yes for the Unagi's ward: offered if mana and helpers can pay.
+    pub(super) fn grpc_ward_payable(&self, p: PlayerId, cost: &ManaCost) -> Option<bool> {
+        (self.grpc.on && self.grpc_waterbend_ward()).then(|| self.grpc_waterbend_taps(p, cost).is_some())
+    }
+
+    /// `Decision::PayWard` answered Yes for the Unagi's ward: taps the helpers needed, then pays
+    /// the rest. False for any other ward.
+    pub(super) fn grpc_pay_ward(&mut self, p: PlayerId, cost: &ManaCost) -> bool {
+        if !(self.grpc.on && self.grpc_waterbend_ward()) {
+            return false;
+        }
+        let k = self.grpc_waterbend_taps(p, cost).unwrap_or(0);
+        let helpers = self.grpc_waterbend_helpers(p);
+        for &h in helpers.iter().take(k) {
+            self.become_tapped(h);
+        }
+        let mut c = *cost;
+        c.generic -= k as u8;
+        self.pay_mana(p, &c, None);
+        true
+    }
+}
+
+impl Game {
+    /// Dazzling Theater: `p` controls one with its left door unlocked, and `c` is a creature spell.
+    pub(super) fn grpc_room_convoke(&self, p: PlayerId, c: ObjId) -> bool {
+        self.def_of(c).types.creature
+            && self.permanents(p).any(|x| {
+                self.def_of(x).gr_pc.room_creature_spells_convoke
+                    && self.door_applies(x, 0)
+                    && !self.lost_abilities(x)
+            })
+    }
+
+    /// Prop Room: `o` controls one with its right door unlocked.
+    pub(super) fn grpc_room_untap(&self, o: PlayerId) -> bool {
+        self.permanents(o).any(|x| {
+            self.def_of(x).gr_pc.room_untap_on_others_untap
+                && self.door_applies(x, 1)
+                && !self.lost_abilities(x)
+        })
+    }
+
+    /// The creatures that could convoke `c` for `p` now: untapped, not mana sources (CR 702.51a).
+    pub(super) fn grpc_convoke_candidates(&self, p: PlayerId, c: ObjId) -> Vec<ObjId> {
+        let sources: Vec<ObjId> = self.untapped_sources(p).into_iter().map(|e| e.0).collect();
+        self.creatures(p)
+            .filter(|&x| x != c && !self.obj(x).tapped && !sources.contains(&x))
+            .collect()
+    }
+
+    /// After paying for `c`: those of `before` now tapped convoked it; their creature types are
+    /// remembered as they were then (CR 702.51c, last known information).
+    pub(super) fn grpc_note_convokers(&mut self, c: ObjId, before: Vec<ObjId>) {
+        let mut types: Vec<String> = Vec::new();
+        for x in before {
+            if self.obj(x).tapped {
+                types.extend(
+                    self.def_of(x)
+                        .subtypes
+                        .iter()
+                        .filter(|s| self.has_subtype(x, s))
+                        .cloned(),
+                );
+            }
+        }
+        types.sort();
+        types.dedup();
+        let zcc = self.obj(c).zcc;
+        let live: Vec<bool> = self
+            .grpc
+            .convoked
+            .iter()
+            .map(|e| self.obj(e.0).zcc == e.1)
+            .collect();
+        let mut i = 0;
+        self.grpc.convoked.retain(|_| {
+            i += 1;
+            live[i - 1]
+        });
+        self.grpc.convoked.push((c, zcc, types));
+    }
+
+    /// Winnowing: ask the chooser about the next player with a creature, or finish.
+    fn grpc_winnow_next(&mut self) {
+        loop {
+            let Some(w) = self.grpc.winnow.as_mut() else {
+                return;
+            };
+            let Some(q) = w.left.first().copied() else {
+                break;
+            };
+            let chooser = w.chooser;
+            let cards: Vec<ObjId> = self.creatures(q).collect();
+            if cards.is_empty() {
+                self.grpc.winnow.as_mut().expect("winnow").left.remove(0);
+                continue;
+            }
+            self.ask(
+                chooser,
+                Decision::PickOneOf {
+                    cards,
+                    to_hand: false,
+                },
+            );
+            return;
+        }
+        let w = self.grpc.winnow.take().expect("winnow");
+        for (q, keep) in w.chosen {
+            let doomed: Vec<ObjId> = self
+                .creatures(q)
+                .filter(|&x| x != keep && !self.shares_creature_type(x, keep))
+                .filter(|&x| !self.cant_be_sacrificed(x))
+                .collect();
+            for x in doomed {
+                self.move_to(x, Zone::Graveyard);
+                self.sacrificed(x, q);
+            }
+        }
+    }
+
+    /// Winnowing: the chooser picked `c` for the next player.
+    pub(super) fn grpc_winnow_picked(&mut self, c: ObjId) {
+        if let Some(w) = self.grpc.winnow.as_mut() {
+            if !w.left.is_empty() {
+                let q = w.left.remove(0);
+                w.chosen.push((q, c));
+            }
+        }
+        self.grpc_winnow_next();
+        if self.decision.is_none() {
+            self.continue_resolving();
+        }
+    }
+
+    /// Whether creatures `a` and `b` share a creature type (changelings have all).
+    fn shares_creature_type(&self, a: ObjId, b: ObjId) -> bool {
+        self.def_of(a)
+            .subtypes
+            .iter()
+            .any(|s| self.has_subtype(a, s) && self.has_subtype(b, s))
+            || self
+                .def_of(b)
+                .subtypes
+                .iter()
+                .any(|s| self.has_subtype(b, s) && self.has_subtype(a, s))
     }
 }

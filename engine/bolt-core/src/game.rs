@@ -6034,6 +6034,11 @@ impl Game {
         if let Some(pt) = self.type_changes(id).filter_map(|c| c.base_pt).last() {
             return pt; // Mirror Entity
         }
+        if self.grpc.on {
+            if let Some(pt) = self.grpc_base_pt(id) {
+                return pt; // March of the World Ooze (game/gr_pc.rs)
+            }
+        }
         if let Some((_, p, t, _, _)) = self.eot_creature(id) {
             return (p, t);
         }
@@ -7307,6 +7312,9 @@ impl Game {
         } else {
             n
         };
+        if self.grpc.on && n > 0 {
+            self.grpc_life_loss(p); // Valgavoth (game/gr_pc.rs)
+        }
         self.players[p].life -= n;
         self.life_lost_this_turn[p] = true;
         self.events.push(Event::LifeLost { player: p, amount: n });
@@ -11098,6 +11106,7 @@ impl Game {
                 || self.colorless_or_artifact_flash(p, c)
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
+                || (self.grpc.on && self.grpc_flash(c)) // Vernal Equinox (game/gr_pc.rs)
                 || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)); // Gandalf
                                                                                                    // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -12854,6 +12863,20 @@ impl Game {
 
     /// Pays `cost`, for casting `spell` if given (restricted mana can then help).
     fn pay_mana_for(&mut self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) {
+        // Everything Comes to Dust: which creatures convoked it (game/gr_pc.rs).
+        let convokers = match spell {
+            PayFor::Spell(c) if self.grpc.on && self.def_of(c).gr_pc.remembers_convokers => {
+                Some((c, self.grpc_convoke_candidates(p, c)))
+            }
+            _ => None,
+        };
+        self.pay_mana_for_inner(p, cost, exclude, spell);
+        if let Some((c, before)) = convokers {
+            self.grpc_note_convokers(c, before);
+        }
+    }
+
+    fn pay_mana_for_inner(&mut self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) {
         // Food Chain: its mana pays for a creature spell first.
         let (after_chain, used, used_colors, klauth, nest) = self.after_creature_mana(p, cost, spell);
         if used > 0 {
@@ -13602,6 +13625,7 @@ impl Game {
         };
         let improvise = self.has_improvise(p, c);
         let convoke = self.def_of(c).mana_ext.convoke
+            || (self.grpc.on && self.grpc_room_convoke(p, c)) // Dazzling Theater (game/gr_pc.rs)
             || self.exile_spell_convoke(p, c)
             || self.lpgu_artifact_convoke(p, c); // Chief Engineer (game/lp_gu.rs)
         if !convoke && !improvise {
@@ -15593,6 +15617,14 @@ impl Game {
                 out.extend(std::iter::repeat_n(
                     (id, ManaSource::of(&[crate::Color::Green])),
                     nissas,
+                ));
+            }
+            // Groundchuck & Dirtbag: a land tapped for mana adds an additional {G} (game/gr_pc.rs).
+            if self.grpc.on && self.types_of(id).land {
+                let n = self.grpc_lands_add_green(p);
+                out.extend(std::iter::repeat_n(
+                    (id, ManaSource::of(&[crate::Color::Green])),
+                    n,
                 ));
             }
             // Forsaken Monument: a permanent tapped for {C} adds an additional {C}.
@@ -19719,7 +19751,11 @@ impl Game {
                     continue;
                 }
                 // Hexing Squelcher grants "Ward—Pay 2 life." to others (game/gr_pc.rs).
-                let granted_life = if self.grpc.on { self.grpc_granted_ward_life(id) } else { Vec::new() };
+                let granted_life = if self.grpc.on {
+                    self.grpc_granted_ward_life(id)
+                } else {
+                    Vec::new()
+                };
                 for life in self.def_of(id).ward_life.into_iter().chain(granted_life) {
                     self.triggered.push(StackItem {
                         source: id,
@@ -21793,7 +21829,11 @@ impl Game {
             }
             Decision::PayWard { cost, .. } | Decision::PayOrCountered { cost, .. } => {
                 let mut v = Vec::new();
-                if self.can_pay(p, cost, None) {
+                // The Unagi's ward—waterbend (game/gr_pc.rs).
+                let waterbend = matches!(self.decision, Some(Decision::PayWard { .. }))
+                    .then(|| self.grpc_ward_payable(p, cost))
+                    .flatten();
+                if waterbend.unwrap_or_else(|| self.can_pay(p, cost, None)) {
                     v.push(Action::Yes);
                 }
                 v.push(Action::No);
@@ -22429,6 +22469,9 @@ impl Game {
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (&self.lppc.succession, &d, a) {
             return self.lpl_succession_picked(p, c); // Order of Succession (game/lp_pc_l.rs)
         }
+        if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (&self.grpc.winnow, &d, a) {
+            return self.grpc_winnow_picked(c); // Winnowing (game/gr_pc.rs)
+        }
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (self.lppc.risky_pick, &d, a) {
             return self.lppc_risky_picked(p, c); // Risky Move (game/lp_pc.rs)
         }
@@ -23021,6 +23064,13 @@ impl Game {
             return;
         }
         if let (Decision::ChooseCreatureType { card, options }, Action::Mode(i)) = (&d, a) {
+            if self.grpc.type_choice.is_some() && self.grpc_type_chosen(*card, &options[i as usize]) {
+                // Kindred Charge, Orcrist (game/gr_pc.rs).
+                if self.decision.is_none() {
+                    self.continue_resolving();
+                }
+                return;
+            }
             if self.lppa_crescendo_type_chosen(*card, &options[i as usize]) {
                 // Harmonized Crescendo, chosen as it resolves (game/lp_pa.rs).
                 if self.decision.is_none() {
@@ -23203,6 +23253,7 @@ impl Game {
             return;
         }
         match (d, a) {
+            (Decision::PayWard { cost, .. }, Action::Yes) if self.grpc_pay_ward(p, &cost) => {} // the Unagi
             (Decision::PayWard { cost, .. } | Decision::PayOrCountered { cost, .. }, Action::Yes) => {
                 self.pay_mana(p, &cost, None)
             }
@@ -38185,6 +38236,8 @@ impl Game {
                     if self
                         .permanents(o)
                         .any(|x| self.def_of(x).creatures_untap_on_others_untap && !self.lost_abilities(x))
+                        || (self.grpc.on && self.grpc_room_untap(o))
+                    // Prop Room (game/gr_pc.rs)
                     {
                         for id in self.creatures(o).collect::<Vec<_>>() {
                             if self.obj(id).stun > 0 && self.obj(id).tapped {
@@ -39459,6 +39512,7 @@ impl Game {
             * self.opponent_damage_doubling(source, target)
             * self.lpo_duo_doubling(target) // Fiendish Duo (game/lp_o.rs)
             * self.lppb_doubling(source, target) // Solphim (game/lp_pb.rs)
+            * if self.grpc.on { self.grpc_damage_doubling() } else { 1 } // Dictate (game/gr_pc.rs)
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
@@ -39499,7 +39553,7 @@ impl Game {
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
             || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
-        // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
+                                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)

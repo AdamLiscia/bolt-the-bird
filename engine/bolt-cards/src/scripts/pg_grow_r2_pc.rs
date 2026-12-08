@@ -148,7 +148,8 @@ pub fn script(name: &str) -> Option<Script> {
                 // Defiance's per-combination costs.
                 let art = Filter { players: false, creatures: false, planeswalkers: false, artifacts: true, ..Filter::ANY };
                 let ench = Filter { players: false, creatures: false, planeswalkers: false, enchantments: true, ..Filter::ANY };
-                let all: [(Filter, fn(u8) -> Effect); 3] = [
+                type Mode = (Filter, fn(u8) -> Effect);
+                let all: [Mode; 3] = [
                     (art, Effect::Destroy),
                     (ench, Effect::Destroy),
                     (CREATURE, |slot| Effect::Grant { slot, keywords: Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE) }),
@@ -419,6 +420,177 @@ pub fn script(name: &str) -> Option<Script> {
             &["This creature enters with a number of stun counters on it equal to three minus X. If X is 2 or less, it enters tapped."],
             |d, _| d.gr_pc.enters_stunned_three_minus_x = true,
         ),
+        // ---- batch 2: the medium pieces ----
+        "Belladonna Took" => s(
+            &["Whenever a token you control enters, you gain 1 life if this is the first time this ability has resolved this turn. If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control."],
+            |d, _| on(d, When::TokenYouControlEnters, vec![], vec![gr(GrowPcEffect::BelladonnaResolution)]),
+        ),
+        "Brokers Confluence" => s(
+            &[
+                "Choose three. You may choose the same mode more than once.",
+                "\u{2022} Proliferate.",
+                "\u{2022} Target creature phases out.",
+                "\u{2022} Counter target activated or triggered ability.",
+            ],
+            |d, _| {
+                // Every multiset of three modes is one mode (10), as Verdant Confluence. A mode chosen
+                // twice has two "target" words, so it may target the same object twice (CR 115.3).
+                let ability = Filter { spells: false, abilities: true, ..SPELL };
+                let mut sets = Vec::new();
+                for a in 0..3 {
+                    for b in a..3 {
+                        for c in b..3 {
+                            let (mut targets, mut effects) = (Vec::new(), Vec::new());
+                            for i in [a, b, c] {
+                                let slot = targets.len() as u8;
+                                match i {
+                                    0 => effects.push(Effect::Proliferate),
+                                    1 => {
+                                        targets.push(CREATURE);
+                                        effects.push(Effect::PhaseOutSlot(slot));
+                                    }
+                                    _ => {
+                                        targets.push(ability);
+                                        effects.push(Effect::CounterSpellOrAbility(slot));
+                                    }
+                                }
+                            }
+                            sets.push(Ability::new(targets, effects));
+                        }
+                    }
+                }
+                modes(d, sets);
+            },
+        ),
+        "Dictate of the Twin Gods" => s(
+            &["If a source would deal damage to a permanent or player, it deals double that damage to that permanent or player instead."],
+            |d, _| d.gr_pc.doubles_all_damage = true,
+        ),
+        "Doors of Durin" => s(
+            &["Whenever you attack, scry 2, then you may reveal the top card of your library. If a creature card is revealed this way, put it onto the battlefield tapped and attacking. Until your next turn, it gains trample if you control a Dwarf and hexproof if you control an Elf."],
+            |d, _| {
+                let effects = vec![Effect::Scry { n: 2 }, Effect::MayContinue, gr(GrowPcEffect::DoorsOfDurinReveal)];
+                on(d, When::YouAttack, vec![], effects);
+            },
+        ),
+        "Fynn, the Fangbearer" => s(
+            &["Whenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters."],
+            |d, _| {
+                let it = Filter { triggering: true, ..CREATURE };
+                on(d, When::YourCreatureDealsCombatDamageToPlayerIt, vec![it], vec![gr(GrowPcEffect::FynnPoison(0))]);
+            },
+        ),
+        "Groundchuck & Dirtbag" => s(&["Whenever you tap a land for mana, add {G}."], |d, _| {
+            d.gr_pc.lands_tap_add_green = true;
+        }),
+        "Kindred Charge" => s(
+            &["Choose a creature type. For each creature you control of the chosen type, create a token that's a copy of that creature. Those tokens gain haste. Exile them at the beginning of the next end step."],
+            |d, _| spell(d, vec![], vec![gr(GrowPcEffect::ChooseTypeThen { kind: 0, def: 0 })]),
+        ),
+        "Orcrist, Goblin-cleaver" => s(
+            &[
+                "Equipped creature gets +2/+2 and has trample.",
+                "Whenever equipped creature deals combat damage to a player, choose a creature type. Create a Treasure token for each creature you control of that type.",
+                "Equip {3}",
+            ],
+            |d, t| {
+                attached(d, false, 2, 2, Keywords::TRAMPLE);
+                let e = gr(GrowPcEffect::ChooseTypeThen { kind: 1, def: t.treasure });
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![e]);
+                equip(d, "{3}");
+            },
+        ),
+        "March of the World Ooze" => s(
+            &[
+                "Creatures you control have base power and toughness 6/6 and are Oozes in addition to their other types.",
+                "Whenever an opponent casts a spell, if it's not their turn, you create a 3/3 green Elephant creature token.",
+            ],
+            |d, t| {
+                d.gr_pc.your_creatures_base_six = true;
+                d.statics.push(Static { subtype: Some("Ooze"), ..plain(Scope::YourCreatures) });
+                on(d, When::OpponentCasts, vec![], vec![gr(GrowPcEffect::TokenIfCastOffTurn { def: t.elephant_3 })]);
+            },
+        ),
+        "Rhino's Rampage" => s(
+            &["Target creature you control gets +1/+0 until end of turn. It fights target creature an opponent controls. When excess damage is dealt to the creature an opponent controls this way, destroy up to one target noncreature artifact with mana value 3 or less."],
+            |d, _| {
+                let effects = vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, gr(GrowPcEffect::FightReflexiveOnExcess(0))];
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], effects);
+                // The reflexive trigger (CR 603.12), trigger 0.
+                let art = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    artifacts: true,
+                    noncreature: true,
+                    max_mana_value: Some(3),
+                    ..Filter::ANY
+                };
+                let mut ability = Ability::new(vec![art], vec![Effect::Destroy(0)]);
+                ability.min_targets = Some(0);
+                d.triggers.push(Trigger { when: When::Never, ability });
+            },
+        ),
+        "The Unagi of Kyoshi Island" => s(
+            &[
+                "Ward\u{2014}Waterbend {4}.",
+                "Whenever an opponent draws their second card each turn, you draw two cards.",
+            ],
+            |d, _| {
+                d.ward = ManaCost::parse("{4}");
+                d.gr_pc.ward_waterbend = true;
+                on(d, When::OpponentDrawsSecond, vec![], vec![draw(2)]);
+            },
+        ),
+        "Valgavoth, Harrower of Souls" => s(
+            &[
+                "Ward\u{2014}Pay 2 life.",
+                "Whenever an opponent loses life for the first time during each of their turns, put a +1/+1 counter on Valgavoth and draw a card.",
+            ],
+            |d, _| {
+                d.ward_life = Some(2);
+                on(d, When::Never, vec![], vec![Effect::CountersSelf { n: 1 }, draw(1)]);
+                d.gr_pc.first_life_loss_on_their_turn_trigger = d.triggers.len() as u8;
+            },
+        ),
+        "Vernal Equinox" => s(&["Any player may cast creature and enchantment spells as though they had flash."], |d, _| {
+            d.gr_pc.creature_enchantment_flash_for_all = true;
+        }),
+        // ---- batch 3: the large pieces ----
+        "Everything Comes to Dust" => s(
+            &[
+                "Convoke",
+                "Exile all creatures except those that share a creature type with a creature that convoked this spell, all artifacts, and all enchantments.",
+            ],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                d.gr_pc.remembers_convokers = true;
+                spell(d, vec![], vec![gr(GrowPcEffect::ExileAllButConvokersKin)]);
+            },
+        ),
+        "Winnowing" => s(
+            &[
+                "Convoke",
+                "For each player, you choose a creature that player controls. Then each player sacrifices all other creatures they control that don't share a creature type with the chosen creature they control.",
+            ],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                spell(d, vec![], vec![gr(GrowPcEffect::Winnowing)]);
+            },
+        ),
+        "Dazzling Theater // Prop Room" => s(
+            &[
+                "Creature spells you cast have convoke.",
+                "Split: Untap each creature you control during each other player's untap step.",
+            ],
+            |d, _| {
+                // A Room (CR 709.5): each door's static applies only while it's unlocked.
+                d.zones.room = true;
+                omen(d, Ability::new(vec![], vec![]));
+                d.gr_pc.room_creature_spells_convoke = true;
+                d.gr_pc.room_untap_on_others_untap = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -463,4 +635,20 @@ pub const PG_GROW_R2_PC_SCRIPTED: &[&str] = &[
     "Mana Sculpt",
     "Timeless Witness",
     "Slumbering Trudge",
+    "Belladonna Took",
+    "Brokers Confluence",
+    "Dictate of the Twin Gods",
+    "Doors of Durin",
+    "Fynn, the Fangbearer",
+    "Groundchuck & Dirtbag",
+    "Kindred Charge",
+    "Orcrist, Goblin-cleaver",
+    "March of the World Ooze",
+    "Rhino's Rampage",
+    "The Unagi of Kyoshi Island",
+    "Valgavoth, Harrower of Souls",
+    "Vernal Equinox",
+    "Everything Comes to Dust",
+    "Winnowing",
+    "Dazzling Theater // Prop Room",
 ];
