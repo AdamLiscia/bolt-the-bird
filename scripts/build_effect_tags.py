@@ -19,10 +19,11 @@ from bolt import effect_tags as et  # noqa: E402
 
 
 def coverage(set_name: str, cards: list[dict]) -> str:
+    import bolt_engine as _be
     import bolt_engine as be
 
-    n_oracle = len(json.loads((ROOT / "assets" / f"{set_name}_oracle.json").read_text()))
-    real = cards[:n_oracle]
+    tokens = {t[0] for t in _be.token_info(set_name)}
+    real = [c for i, c in enumerate(cards) if i not in tokens]  # grown cards (pool-grow) follow the tokens
     src = collections.Counter(c["source"] for c in real)
     tagged = collections.Counter((c["source"], bool(c["tags"])) for c in real)
     per_tag = collections.Counter(t for c in real for t in c["tags"])

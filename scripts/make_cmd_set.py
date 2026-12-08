@@ -17,7 +17,9 @@ SOURCES = ["FDN", "TDM", "BLC", "PG"]
 
 
 def main():
-    seen, out = set(), []
+    # Cards grown after the tokens (assets/CMD_oracle_ext.json, pool-grow) keep their numbers there: never here.
+    ext = ASSETS / "CMD_oracle_ext.json"
+    seen, out = {c["name"] for c in json.loads(ext.read_text()) if "token" not in c} if ext.exists() else set(), []
     for code in SOURCES:
         for c in json.loads((ASSETS / f"{code}_oracle.json").read_text()):
             if c["name"] not in seen:

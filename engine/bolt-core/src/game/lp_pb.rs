@@ -103,6 +103,28 @@ pub struct LpPbState {
     pub mayhem: Vec<(ObjId, u32, u32)>,
     /// Aminatou's −6 asked `LpPbWhy::LeftOrRight` (Order of Succession asks it too).
     pub rotating: bool,
+    /// The last turn a permanent left the battlefield (Sarevok, Deathbringer; pool-grow).
+    pub left_battlefield_turn: u32,
+    /// A Sarevok ("if no permanents left the battlefield this turn") was ever in this game (gates
+    /// the store into `left_battlefield_turn`).
+    pub leave_seen: bool,
+    /// A Winter Moon was ever in this game (gates its untap-step check).
+    pub moon_seen: bool,
+    /// A Scavenger's Talent, a Tifa or a Wedding Ring was ever in this game (gates their hooks).
+    pub talent_seen: bool,
+    pub tifa_seen: bool,
+    pub wedding_seen: bool,
+    /// pool-grow round 5 (game/grow5.rs).
+    pub g5: super::grow5::G5State,
+    /// pool-grow round 9 (game/grow9.rs).
+    pub g9: super::grow9::G9State,
+    /// pool-grow round 13 (game/grow13.rs).
+    pub g13: super::grow13::G13State,
+    /// Scavenger's Talent: the permanents chosen so far to sacrifice.
+    pub talent: Vec<ObjId>,
+    /// The power of the creature last sacrificed to `Decision::SacrificeAnother`, as it last
+    /// existed on the battlefield (Ziatora; pool-grow).
+    pub sacrificed_power: i32,
     /// Noncreature spells each player has cast: (turn, count) (Deafening Silence).
     pub noncreature_cast: [(u32, u32); crate::game::MAX_SEATS],
     /// "When you spend this mana" sources' mana paid for a spell: (source, spell), until the spell
@@ -561,6 +583,158 @@ impl Game {
                     }
                 }
             }
+            LpPbEffect::GrowLoseHalfLife(who) => {
+                for q in self.players_for(item, legal, who) {
+                    let life = self.players[q].life;
+                    if life > 0 {
+                        self.lose_life(q, (life + 1) / 2); // rounded up
+                    }
+                }
+            }
+            LpPbEffect::GrowDestroyAllTappedCreatures => {
+                let tapped: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.types_of(x).creature && self.obj(x).tapped)
+                    .collect();
+                for x in tapped {
+                    self.destroy(x);
+                }
+            }
+            LpPbEffect::GrowRevealTopLandTappedElseDraw => {
+                if let Some(&top) = self.players[p].library.last() {
+                    if self.def_of(top).types.land {
+                        self.move_to(top, Zone::Battlefield);
+                        if self.obj(top).zone == Zone::Battlefield {
+                            self.obj_mut(top).tapped = true;
+                        }
+                    } else {
+                        self.draws_with_dredge(vec![(p, 1)], false);
+                    }
+                }
+            }
+            LpPbEffect::GrowTokensPerSacrificedPower { def } => {
+                let n = self.lppb.sacrificed_power.clamp(0, 30) as u8;
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::CreateToken {
+                        who: Who::You,
+                        def,
+                        n,
+                    },
+                );
+            }
+            LpPbEffect::GrowCounterOntoVigilanceTrample => {
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                match mine.len() {
+                    0 => {}
+                    1 => self.grow_counter_onto(mine[0]),
+                    _ => self.ask(
+                        p,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: p,
+                            why: LpPbWhy::GrowCounterOnto,
+                        },
+                    ),
+                }
+            }
+            LpPbEffect::GrowDestroyAllChosenArtifactOrEnchantment => self.ask(
+                p,
+                Decision::LpPbAsk {
+                    source: src,
+                    player: p,
+                    why: LpPbWhy::GrowArtifactOrEnchantment,
+                },
+            ),
+            LpPbEffect::GrowDrawGreatestPower => {
+                let n = self
+                    .creatures(p)
+                    .map(|c| self.power(c))
+                    .max()
+                    .unwrap_or(0)
+                    .clamp(0, 60);
+                for _ in 0..n {
+                    self.draw(p);
+                }
+            }
+            LpPbEffect::GrowTalentSacrificeThreeReturn => {
+                self.lppb.talent.clear();
+                if self.grow_talent_options(src, p).len() >= 3 {
+                    self.ask(
+                        p,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: p,
+                            why: LpPbWhy::GrowTalentSacrifice,
+                        },
+                    );
+                }
+            }
+            LpPbEffect::GrowMelee => {
+                // CR 702.121a: opponents attacked (directly: a planeswalker or battle is not its
+                // controller or protector attacked).
+                let mut attacked: Vec<PlayerId> = Vec::new();
+                if let Some(c) = self.combat.as_ref() {
+                    for &a in &c.attackers {
+                        if self.obj(a).controller != p || c.at_planeswalker.iter().any(|e| e.0 == a) {
+                            continue;
+                        }
+                        let q = self.defending_player(a);
+                        if q != p && !attacked.contains(&q) {
+                            attacked.push(q);
+                        }
+                    }
+                }
+                let n = attacked.len() as i32;
+                if n > 0 && self.obj(src).zone == Zone::Battlefield {
+                    let zcc = self.obj(src).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: src,
+                        zcc,
+                        power: n,
+                        toughness: n,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
+            LpPbEffect::GrowUntapCreaturesExtraCombatIfFirst => {
+                for c in self.creatures(p).collect::<Vec<_>>() {
+                    self.untap_by_effect(c);
+                }
+                if self.active == p && self.combats_this_turn <= 1 {
+                    self.combats_after_this_phase = self.combats_after_this_phase.saturating_add(1);
+                }
+            }
+            LpPbEffect::GrowTargetPlayerCopiesSource(slot) => {
+                if let (Some(&Chosen::Player(q)), true) = (
+                    item.targets.get(slot as usize),
+                    legal.get(slot as usize).copied().unwrap_or(false),
+                ) {
+                    let def = self.obj(src).def;
+                    self.last_created.clear();
+                    for _ in 0..self.token_doubling(q) {
+                        let id = self.add_card(q, def, Zone::Hand);
+                        self.obj_mut(id).copy_token = true;
+                        self.move_to(id, Zone::Battlefield);
+                        self.last_created.push(id);
+                    }
+                }
+            }
+            LpPbEffect::G5(g) => self.g5_effect(item, legal, g),
+            LpPbEffect::G9(g) => self.g9_effect(item, legal, g), // game/grow9.rs
+            LpPbEffect::G13(g) => self.g13_effect(item, legal, g), // game/grow13.rs
+            LpPbEffect::GrowReflexiveSacrificedPower(n) => {
+                let amount = self.lppb.sacrificed_power.max(0);
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n as usize),
+                    amount,
+                    ..Game::casting(src, p)
+                });
+            }
             LpPbEffect::AminatouRotate => {
                 if self.n_players() > 2 {
                     self.lppb.rotating = true;
@@ -897,7 +1071,41 @@ impl Game {
     /// player.
     pub(super) fn lppb_decide(&mut self, _p: PlayerId, d: Decision, a: Action) {
         if let Decision::LpPbAsk { source, player, why } = d {
+            if Game::grpd_why(why) {
+                return self.grpd_answer(source, player, why, a); // pool-grow round 3 (game/gr_pd.rs)
+            }
             match why {
+                LpPbWhy::GrPdMayDraw
+                | LpPbWhy::GrPdGluntchCounters
+                | LpPbWhy::GrPdGluntchDraw
+                | LpPbWhy::GrPdGluntchTreasures
+                | LpPbWhy::GrPdGluntchCreature
+                | LpPbWhy::GrPdMoney
+                | LpPbWhy::GrPdFriends
+                | LpPbWhy::GrPdEvidence
+                | LpPbWhy::GrPdVoteAgain
+                | LpPbWhy::GrPdElspethPick
+                | LpPbWhy::GrPdTransmuteSacrifice
+                | LpPbWhy::GrPdTransmuteSearch
+                | LpPbWhy::GrPdTransmutePay
+                | LpPbWhy::GrPdAttachAura
+                | LpPbWhy::GrPdDuneblastKeep
+                | LpPbWhy::GrPdKarnExiled
+                | LpPbWhy::GrPdVivienSacrifice
+                | LpPbWhy::GrPdVivienMilled
+                | LpPbWhy::GrPdEachSacrifice
+                | LpPbWhy::GrPdRecruitDiscard
+                | LpPbWhy::GrPdBarrowMill
+                | LpPbWhy::GrPdBarrowTake
+                | LpPbWhy::GrPdFaramirOpponent
+                | LpPbWhy::GrPdInvokeDespair
+                | LpPbWhy::GrPdKillingWave
+                | LpPbWhy::GrPdMasteryCopy
+                | LpPbWhy::GrPdTeferiReturn
+                | LpPbWhy::GrPdThoughtLash
+                | LpPbWhy::GrPdZenosPick
+                | LpPbWhy::GrPdShinryuOpponent
+                | LpPbWhy::GrPdCourtDiscard => {} // answered above
                 LpPbWhy::FriendOrFoe => {
                     if a == Action::No {
                         if let Some((_, foes)) = self.lppb.fury.as_mut() {
@@ -1009,6 +1217,73 @@ impl Game {
                         }
                     }
                 }
+                LpPbWhy::G5Pick => self.g5_decide(source, player, a),
+                LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
+                LpPbWhy::GrowCounterOnto => {
+                    if let Action::Pick(c) = a {
+                        self.grow_counter_onto(c);
+                    }
+                }
+                LpPbWhy::GrowArtifactOrEnchantment => {
+                    let artifact = a == Action::Yes;
+                    let doomed: Vec<ObjId> = self
+                        .battlefield
+                        .iter()
+                        .copied()
+                        .filter(|&x| {
+                            let t = self.types_of(x);
+                            if artifact {
+                                t.artifact
+                            } else {
+                                t.enchantment
+                            }
+                        })
+                        .collect();
+                    for x in doomed {
+                        self.destroy(x);
+                    }
+                }
+                LpPbWhy::GrowTalentSacrifice => match a {
+                    Action::Pick(c) => {
+                        self.lppb.talent.push(c);
+                        if self.lppb.talent.len() < 3 {
+                            self.ask(
+                                player,
+                                Decision::LpPbAsk {
+                                    source,
+                                    player,
+                                    why: LpPbWhy::GrowTalentSacrifice,
+                                },
+                            );
+                        } else {
+                            for c in std::mem::take(&mut self.lppb.talent) {
+                                if self.obj(c).zone == Zone::Battlefield {
+                                    self.move_to(c, Zone::Graveyard);
+                                    self.sacrificed(c, player);
+                                }
+                            }
+                            let cards = self.grow_talent_creature_cards(player);
+                            match cards.len() {
+                                0 => {}
+                                1 => self.grow_talent_return(cards[0], player),
+                                _ => self.ask(
+                                    player,
+                                    Decision::LpPbAsk {
+                                        source,
+                                        player,
+                                        why: LpPbWhy::GrowTalentReturn,
+                                    },
+                                ),
+                            }
+                        }
+                    }
+                    _ => self.lppb.talent.clear(), // not sacrificing: nothing returns
+                },
+                LpPbWhy::GrowTalentReturn => {
+                    if let Action::Pick(c) = a {
+                        self.grow_talent_return(c, player);
+                    }
+                }
                 LpPbWhy::SacrificeOrDamage => match a {
                     Action::Pick(c) if self.obj(c).zone == Zone::Battlefield => {
                         self.move_to(c, Zone::Graveyard);
@@ -1036,7 +1311,41 @@ impl Game {
     /// The legal answers to lane PB's decisions.
     pub(super) fn lppb_legal(&self, d: &Decision) -> Vec<Action> {
         match d {
+            Decision::LpPbAsk { player, why, .. } if Game::grpd_why(*why) => {
+                self.grpd_legal(*player, *why) // pool-grow round 3 (game/gr_pd.rs)
+            }
             Decision::LpPbAsk { player, why, .. } => match why {
+                LpPbWhy::GrPdMayDraw
+                | LpPbWhy::GrPdGluntchCounters
+                | LpPbWhy::GrPdGluntchDraw
+                | LpPbWhy::GrPdGluntchTreasures
+                | LpPbWhy::GrPdGluntchCreature
+                | LpPbWhy::GrPdMoney
+                | LpPbWhy::GrPdFriends
+                | LpPbWhy::GrPdEvidence
+                | LpPbWhy::GrPdVoteAgain
+                | LpPbWhy::GrPdElspethPick
+                | LpPbWhy::GrPdTransmuteSacrifice
+                | LpPbWhy::GrPdTransmuteSearch
+                | LpPbWhy::GrPdTransmutePay
+                | LpPbWhy::GrPdAttachAura
+                | LpPbWhy::GrPdDuneblastKeep
+                | LpPbWhy::GrPdKarnExiled
+                | LpPbWhy::GrPdVivienSacrifice
+                | LpPbWhy::GrPdVivienMilled
+                | LpPbWhy::GrPdEachSacrifice
+                | LpPbWhy::GrPdRecruitDiscard
+                | LpPbWhy::GrPdBarrowMill
+                | LpPbWhy::GrPdBarrowTake
+                | LpPbWhy::GrPdFaramirOpponent
+                | LpPbWhy::GrPdInvokeDespair
+                | LpPbWhy::GrPdKillingWave
+                | LpPbWhy::GrPdMasteryCopy
+                | LpPbWhy::GrPdTeferiReturn
+                | LpPbWhy::GrPdThoughtLash
+                | LpPbWhy::GrPdZenosPick
+                | LpPbWhy::GrPdShinryuOpponent
+                | LpPbWhy::GrPdCourtDiscard => Vec::new(), // above
                 LpPbWhy::SacrificeOrDamage => self
                     .creatures(*player)
                     .map(Action::Pick)
@@ -1046,7 +1355,27 @@ impl Game {
                 | LpPbWhy::VillainousChoice
                 | LpPbWhy::SearchLibraryToo
                 | LpPbWhy::VoteRedhornOrMoria
-                | LpPbWhy::LeftOrRight => vec![Action::Yes, Action::No],
+                | LpPbWhy::LeftOrRight
+                | LpPbWhy::GrowArtifactOrEnchantment => vec![Action::Yes, Action::No],
+                LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
+                LpPbWhy::G5Pick => self.g5_legal(*player),
+                LpPbWhy::G13Pick => self.g13_legal(),
+                LpPbWhy::GrowTalentReturn => self
+                    .grow_talent_creature_cards(*player)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect(),
+                LpPbWhy::GrowTalentSacrifice => {
+                    let Decision::LpPbAsk { source, .. } = d else {
+                        unreachable!()
+                    };
+                    self.grow_talent_options(*source, *player)
+                        .into_iter()
+                        .filter(|c| !self.lppb.talent.contains(c))
+                        .map(Action::Pick)
+                        .chain(std::iter::once(Action::No))
+                        .collect()
+                }
                 LpPbWhy::SecretVotePlayer => {
                     self.pdv_players().into_iter().map(Action::ChoosePlayer).collect()
                 }
@@ -1229,6 +1558,15 @@ impl Game {
         if !self.lppb.next_bird.is_empty() {
             self.lppb_next_bird(p, card);
         }
+        if self.lppb.g5.cast_seen {
+            self.g5_spell_cast(p, card, mv); // Imoti, Kolaghan, Helga (game/grow5.rs)
+        }
+        if self.lppb.g9.cast_seen {
+            self.g9_spell_cast(p, card); // Magebane, Ruric Thar, Nullstone (game/grow9.rs)
+        }
+        if self.lppb.g13.cast_seen {
+            self.g13_spell_cast(p, card); // Bloodbond March (game/grow13.rs)
+        }
         if !self.lppb.assist_credit.is_empty() {
             self.lppb.assist_credit.retain(|e| e.0 != card); // the cost is paid
         }
@@ -1312,6 +1650,10 @@ impl Game {
                 self.has_subtype(c, sub)
             }
             (LpPbManaUse::NoncreatureSpells, PayFor::Spell(c)) => !self.def_of(c).types.creature,
+            // Gwenna, Eyes of Gaea: creature spells, or abilities of creature sources.
+            (LpPbManaUse::CreatureSpellsOrAbilities, PayFor::Spell(c) | PayFor::Ability(c)) => {
+                self.types_of(c).creature
+            }
             (LpPbManaUse::ElementalOrChandraPlaneswalkerSpell, PayFor::Spell(c)) => {
                 self.has_subtype(c, "Elemental")
                     || (self.types_of(c).planeswalker && self.has_subtype(c, "Chandra"))
@@ -1667,7 +2009,41 @@ impl Game {
                 || x.another_dies_subtypes.is_some()
                 || x.on_nontoken_artifact
                 || x.on_creature_hits_player;
+            st.moon_seen |= x.untap_one_nonbasic_land;
+            st.talent_seen |= x.dies_once_each_turn;
+            st.tifa_seen |= x.power7_hits_trigger.is_some();
+            st.wedding_seen |= x.wedding_ring;
+            st.g5.traitors_seen |= x.g5_on_other_land_played.is_some();
+            st.g5.kw_seen |= x.g5_hexproof_entered_turn;
+            st.g5.guildpact_seen |= x.g5_nonland_all_colors;
+            st.g5.miracle_seen |= x.g5_miracle_grant.is_some();
+            st.g5.alt_seen |= x.g5_warp_grant || x.g5_alt_wubrg;
+            super::grow13::g13_note(&mut st.g13, f); // pool-grow r13 (game/grow13.rs)
+
+            // pool-grow r9 (game/grow9.rs)
+            st.g9.kw_seen |= x.g9_opp_lose != crate::Keywords::NONE
+                || f.loyalty_abilities.iter().any(|(_, a)| {
+                    a.effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::Emblem(crate::effect::EmblemKind::G9DomriRade)))
+                });
+            st.g9.flash_seen |= x.g9_first_creature_flash || x.g9_green_creature_flash;
+            st.g9.nikya_seen |= x.g9_cant_cast_noncreature;
+            st.g9.visitor_seen |= x.g9_artifact_tokens_instead.is_some();
+            st.g9.ward_seen |= x.g9_others_ward > 0;
+            match x.g9_hook {
+                Some((crate::card::G9Hook::ArtifactCreaturesAttack, _)) => st.g9.attack_seen = true,
+                Some((crate::card::G9Hook::OpponentActivatesCreatureOrLand, _)) => st.g9.activate_seen = true,
+                Some(_) => st.g9.cast_seen = true,
+                None => {}
+            }
+            match x.g5_hook {
+                Some((crate::card::G5Hook::NoncombatDamaged, _)) => st.g5.damage_seen = true,
+                Some(_) => st.g5.cast_seen = true,
+                None => {}
+            }
             for t in &f.triggers {
+                st.leave_seen |= matches!(t.ability.condition, Some(Condition::GrowNoPermanentLeftThisTurn));
                 st.cast_mv_seen |= matches!(t.when, When::LpPbYouCastMvAtLeast(_));
                 st.reveal_seen |= matches!(
                     t.when,
@@ -2375,6 +2751,157 @@ impl Game {
         for (x, q) in gets {
             self.lppd_give_control(x, q);
         }
+    }
+
+    /// The power of `x`: on the battlefield its current power, elsewhere its card's (CR 208.3).
+    pub(super) fn grow_power_of(&self, x: ObjId) -> i32 {
+        if self.obj(x).zone == Zone::Battlefield {
+            self.power(x)
+        } else {
+            self.def_of(x).power
+        }
+    }
+
+    /// The least power among creature cards in `p`'s graveyard (Ruthless Technomancer's X).
+    pub(super) fn grow_least_graveyard_creature_power(&self, p: PlayerId) -> Option<i32> {
+        self.players[p]
+            .graveyard
+            .iter()
+            .filter(|&&c| self.def_of(c).types.creature)
+            .map(|&c| self.def_of(c).power)
+            .min()
+    }
+
+    /// Season of Gathering: a +1/+1 counter on `c`, which gains vigilance and trample until end of
+    /// turn.
+    fn grow_counter_onto(&mut self, c: ObjId) {
+        if self.obj(c).zone != Zone::Battlefield {
+            return;
+        }
+        self.add_counters(c, 1);
+        let zcc = self.obj(c).zcc;
+        self.until_eot.push(Modifier {
+            obj: c,
+            zcc,
+            power: 0,
+            toughness: 0,
+            keywords: Keywords::VIGILANCE.with(Keywords::TRAMPLE),
+            dies: None,
+        });
+    }
+
+    /// Scavenger's Talent: the other nonland permanents `p` could sacrifice.
+    fn grow_talent_options(&self, src: ObjId, p: PlayerId) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| x != src && !self.types_of(x).land && !self.cant_be_sacrificed(x))
+            .collect()
+    }
+
+    /// The creature cards in `p`'s graveyard.
+    fn grow_talent_creature_cards(&self, p: PlayerId) -> Vec<ObjId> {
+        self.players[p]
+            .graveyard
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).types.creature)
+            .collect()
+    }
+
+    /// Scavenger's Talent: `c` returns to the battlefield under `p`'s control with a finality
+    /// counter (CR 122.1h: if it would die, it's exiled instead).
+    fn grow_talent_return(&mut self, c: ObjId, p: PlayerId) {
+        if self.obj(c).zone != Zone::Graveyard {
+            return;
+        }
+        self.obj_mut(c).controller = p;
+        self.obj_mut(c).enters_with_finality = true;
+        self.move_to(c, Zone::Battlefield);
+        if self.obj(c).zone == Zone::Battlefield {
+            self.obj_mut(c).finality = true;
+        }
+    }
+
+    /// Scavenger's Talent: "This ability triggers only once each turn": of the triggers just fired
+    /// (from `before`), keep a flagged source's first one this turn.
+    pub(super) fn grow_dies_once_each_turn(&mut self, before: usize) {
+        let turn = self.turn;
+        let mut i = before;
+        while i < self.triggered.len() {
+            let src = self.triggered[i].source;
+            if self.def_of(src).lp_pb.dies_once_each_turn {
+                if self.obj(src).once_each_turn == turn {
+                    self.triggered.remove(i);
+                    continue;
+                }
+                self.obj_mut(src).once_each_turn = turn;
+            }
+            i += 1;
+        }
+    }
+
+    /// Tifa, Martial Artist: creatures with power 7 or greater just dealt combat damage to
+    /// players (`hit`: attacker, amount); her trigger once for each player so dealt damage
+    /// (CR 603.2c).
+    pub(super) fn grow_power7_hits(&mut self, hit: &[(ObjId, i32)]) {
+        let tifas: Vec<(ObjId, usize)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| self.def_of(x).lp_pb.power7_hits_trigger.map(|n| (x, n)))
+            .collect();
+        for (x, n) in tifas {
+            let k = self.obj(x).controller;
+            let mut players: Vec<PlayerId> = hit
+                .iter()
+                .filter(|&&(a, amount)| amount > 0 && self.obj(a).controller == k && self.power(a) >= 7)
+                .map(|e| self.defending_player(e.0))
+                .collect();
+            players.sort_unstable();
+            players.dedup();
+            for q in players {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    about: (self.n_players() > 2).then_some(q),
+                    ..Game::casting(x, k)
+                });
+            }
+        }
+    }
+
+    /// Wedding Ring: `p` drew a card (`n` 1) or gained `amount` life (`n` 2). During `p`'s turn,
+    /// if `p` controls an artifact named Wedding Ring, each Wedding Ring of an opponent of `p`
+    /// triggers.
+    pub(super) fn grow_wedding(&mut self, p: PlayerId, n: usize, amount: i32) {
+        if p != self.active {
+            return;
+        }
+        let ring = |g: &Self, x: ObjId| g.def_of(x).lp_pb.wedding_ring && g.types_of(x).artifact;
+        if !self.permanents(p).any(|x| ring(self, x)) {
+            return;
+        }
+        let rings: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| ring(self, x) && !self.lost_abilities(x))
+            .filter(|&x| self.opponents(p).any(|q| q == self.obj(x).controller))
+            .collect();
+        for x in rings {
+            let k = self.obj(x).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                amount,
+                ..Game::casting(x, k)
+            });
+        }
+    }
+
+    /// Winter Moon is on the battlefield (with its abilities).
+    pub(super) fn grow_moon_on(&self) -> bool {
+        self.battlefield
+            .iter()
+            .any(|&x| self.def_of(x).lp_pb.untap_one_nonbasic_land && !self.lost_abilities(x))
     }
 
     /// Shuri's copy: not legendary this turn (`types_of` and the legend rule read it).

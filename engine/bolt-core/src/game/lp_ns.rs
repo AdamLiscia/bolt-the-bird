@@ -114,7 +114,11 @@ impl Game {
     /// Miracle (CR 702.94a): `p` just drew `card`. If it's the first card they drew this turn and
     /// it has miracle, its reveal is offered before anyone next gets priority.
     pub(super) fn lpns_drew(&mut self, p: PlayerId, card: ObjId) {
-        if self.turn == 0 || self.draws_this_turn[p] != 1 || self.def_of(card).lp_ns.miracle.is_none() {
+        let granted = self.lppb.g5.miracle_seen && self.g5_miracle_granted(card); // Lorehold (game/grow5.rs)
+        if self.turn == 0
+            || self.draws_this_turn[p] != 1
+            || (self.def_of(card).lp_ns.miracle.is_none() && !granted)
+        {
             return; // the opening hand isn't drawn "this turn"
         }
         let (zcc, turn) = (self.obj(card).zcc, self.turn);
@@ -155,6 +159,18 @@ impl Game {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(card, owner)
                 });
+            } else if self.g5_miracle_granted(card) {
+                // Lorehold's granted miracle: its trigger, the card as `extra` (game/grow5.rs).
+                let (zcc, turn, owner) = (self.obj(card).zcc, self.turn, self.obj(card).owner);
+                if let Some((lorehold, n)) = self.g5_lorehold(owner) {
+                    self.lpns.miracle_revealed.retain(|e| e.2 == turn);
+                    self.lpns.miracle_revealed.push((card, zcc, turn));
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(card),
+                        ..Game::casting(lorehold, owner)
+                    });
+                }
             }
         }
         let then = self.lpns.miracle_then;

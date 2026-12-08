@@ -176,6 +176,10 @@ pub enum ExtraCost {
     /// control or a [subtype] card in your hand (behold); it is exiled as the cost is
     /// paid and remembered for "return the exiled card".
     LpPaBeholdAndExile(&'static str),
+    /// pool-grow round 4 (Dragon's Fire): "As an additional cost to cast this spell, you may reveal a
+    /// [subtype] card from your hand or choose a [subtype] you control." Cast plainly, or with
+    /// `Action::CastWith` naming it (the named object as the spell's `extra`).
+    LpPaMayBehold(&'static str),
     /// Lane PA: "As an additional cost to cast this spell, sacrifice an artifact." on an {X} spell
     /// (Reshape): `Action::CastX` names X, then the artifact is picked with
     /// `Decision::PayWithObjects` (`ObjectsCost::LpPaSacrificeForX`) before it's cast.
@@ -187,6 +191,12 @@ pub enum ExtraCost {
     /// cast this spell." `Action::Cast` doesn't, `Action::CastWith` names the permanent (the
     /// spell's `extra`: bargained).
     LpPaBargain,
+    /// Pool-grow round 8 (lane PD): "As an additional cost to cast this spell, sacrifice a
+    /// creature or discard a card." (Bone Shards), paid as `SacrificeArtifactOrDiscard` is.
+    GrPdSacrificeCreatureOrDiscard,
+    /// Pool-grow round 12 (lane PD): "Kicker—Tap an untapped Vampire you control." (Blood
+    /// Tribute): `Action::CastWith` names the Vampire, tapped as the spell is cast; kicked.
+    GrPdKickerTapVampire,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -245,6 +255,9 @@ pub enum Reduction {
     /// Lane W: "This spell costs {N} less to cast if an opponent controls no basic lands." (Hagra
     /// Mauling: 1)
     IfOpponentControlsNoBasicLand(u8),
+    /// pool-grow round 4 (Scion of Draco): domain, {N} less for each basic land type among lands you
+    /// control.
+    LpPaDomain(u8),
     /// Lane F: "This spell costs {X} less to cast, where X is the total mana value of historic
     /// permanents you control." (Excalibur, Sword of Eden; artifacts, legendaries and Sagas)
     LpFHistoricManaValue,
@@ -259,6 +272,8 @@ pub enum Reduction {
     LpPdPerPartyMember,
     /// Lane PD: "This spell costs {N} less to cast if a creature is attacking you." (Heroic Return)
     LpPdIfCreatureAttackingYou(u8),
+    /// pool-grow round 10 (Mystical Dispute): `n` less if it targets a blue spell.
+    LpPaIfTargetsBlueSpell(u8),
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -399,6 +414,10 @@ pub struct Activated {
     /// how many you control; the engine picks which (tokens first, then the lowest mana value,
     /// the source last).
     pub sacrifice_x_of_subtype: Option<&'static str>,
+    /// pool-grow: "Sacrifice X artifacts" in the cost, X at least 1 (Ruthless Technomancer):
+    /// `Action::ActivateX`, then the player picks the artifacts
+    /// (`Decision::GrowSacrificeArtifactsForCost`) before the ability is activated.
+    pub grow_sacrifice_x_artifacts: bool,
     /// "Forage" in the cost (Camellia): exile three cards from your graveyard or sacrifice a Food.
     /// The engine picks: a Food if you have one, else three graveyard cards (as for delve).
     pub forage: bool,
@@ -576,6 +595,12 @@ pub struct Activated {
     /// Lane PA: "This ability costs {1} more to activate for each card in your hand." (Loreseeker's
     /// Stone)
     pub lppa_more_per_card_in_hand: bool,
+    /// pool-grow round 4 (Demon of Dark Schemes): "Pay {E}{E}{E}{E}" in the cost: this many energy
+    /// counters (CR 122.1).
+    pub lppa_energy: u8,
+    /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
+    /// a permanent": any permanent you control.
+    pub lppa_sacrifice_any_permanent: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -632,6 +657,9 @@ pub struct CardDef {
     /// The Omen half (Tarkir: Dragonstorm): cast instead as this instant or sorcery; it then shuffles
     /// into its owner's library.
     pub omen: Option<Omen>,
+    /// A prepare card (Secrets of Strixhaven): `omen` holds its spell half, which is cast only as a
+    /// copy while this permanent is prepared, never from hand (game/prepare.rs).
+    pub prepare: Prepare,
     /// "You may cast sorcery spells and Dragon spells as though they had flash." (Whirlwing Stormbrood)
     pub flash_sorceries_and_dragons: bool,
     /// Doubling Season: tokens you'd create and counters you'd put on your permanents are doubled
@@ -1465,6 +1493,10 @@ pub struct CardDef {
     pub mp_pc: MpPcExt,
     /// Lane PC's pieces (DonSpider's Hoo'se Turn is it?, NL 487), read in game/lp_pc.rs.
     pub lp_pc: LpPcExt,
+    /// Pool-grow round 2's pieces (lane PC), read in game/gr_pc.rs.
+    pub gr_pc: GrowPcExt,
+    /// Pool-grow round 3's pieces (lane PD), read in game/gr_pd.rs.
+    pub gr_pd: GrowPdExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1990,6 +2022,9 @@ pub enum TriggerDoubler {
     /// Lane PB: "If a triggered ability of another [subtype] you control triggers while you control
     /// `n` or more [subtype]s, that ability triggers an additional time." (Sanctum of All)
     LpPbOtherSubtypeWhileAtLeast(&'static str, u8),
+    /// pool-grow round 10 (Veyran, Voice of Duality): a trigger of a permanent you control caused by
+    /// your casting or copying an instant or sorcery spell (game/lp_pa.rs).
+    LpPaInstantSorceryCastOrCopy,
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).
@@ -2017,6 +2052,16 @@ pub struct Omen {
     pub cost: ManaCost,
     pub instant: bool,
     pub spell: Ability,
+}
+
+/// Prepare (Secrets of Strixhaven): "While it's prepared, you may cast a copy of its spell. Doing
+/// so unprepares it." The spell half is the card's `omen`. Shared core piece (game/prepare.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Prepare {
+    /// The card has a prepare spell (its `omen`).
+    pub card: bool,
+    /// "This creature enters prepared." (Studious First-Year)
+    pub enters_prepared: bool,
 }
 
 /// How a card uses behold (see [`CardDef::behold`]).
@@ -2109,6 +2154,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -2386,6 +2435,8 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            gr_pc: GrowPcExt::default(),
+            gr_pd: GrowPdExt::default(),
         }
     }
 
@@ -2466,6 +2517,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -2743,6 +2798,8 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            gr_pc: GrowPcExt::default(),
+            gr_pd: GrowPdExt::default(),
         }
     }
 
@@ -2823,6 +2880,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -3100,6 +3161,8 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            gr_pc: GrowPcExt::default(),
+            gr_pd: GrowPdExt::default(),
         }
     }
 }
@@ -3741,11 +3804,116 @@ pub struct LpPaExt {
     /// Melira, Sylvok Outcast: "You can't get poison counters. Creatures you control can't have
     /// -1/-1 counters put on them. Creatures your opponents control lose infect."
     pub melira: bool,
+    /// pool-grow (Magda, Brazen Outlaw): "Whenever a [subtype] you control becomes tapped", its
+    /// trigger number (written with `When::Never`); `Game::lppa_became_tapped`.
+    pub subtype_tapped_trigger: Option<(&'static str, usize)>,
+    /// pool-grow (Leader's Talent): this card's `When::CreatureYouControlLeavesBattlefield` triggers
+    /// only if the creature had a counter on it (an intervening "if", CR 603.4):
+    /// `Game::lppa_drop_counterless_leaves`.
+    pub leaves_if_had_counter: bool,
+    /// pool-grow (Master Chef): "Commander creatures you own have 'This creature enters with an
+    /// additional +1/+1 counter on it' and 'Other creatures you control enter with an additional
+    /// +1/+1 counter on them.'" (`Game::lppa_enter_bonus`).
+    pub commanders_enter_counters: bool,
+    /// pool-grow (Krang, the All-Powerful): "If a player drawing a card causes a triggered ability
+    /// of a permanent you control to trigger, that ability triggers an additional time."
+    pub draw_triggers_twice: bool,
+    /// pool-grow (Kess, Dissident Mage): "Once during each of your turns, you may cast an instant or
+    /// sorcery spell from your graveyard. If a spell cast this way would be put into your graveyard,
+    /// exile it instead." (`KESS_CAST`; game/lp_pa.rs)
+    pub kess: bool,
     /// Mycosynth Lattice: "All permanents are artifacts in addition to their other types. All cards
     /// that aren't on the battlefield, spells, and permanents are colorless. Players may spend mana
     /// as though it were mana of any color." (`LpPaState::lattices`, read by `Game::types_of`,
     /// `Game::colors_of` and the any-color spending check)
     pub mycosynth: bool,
+    /// pool-grow round 4 (Dolmen Gate): "Prevent all combat damage that would be dealt to
+    /// attacking creatures you control." (`Game::lppa_prevents`)
+    pub prevent_combat_damage_to_your_attackers: bool,
+    /// pool-grow round 4 (Energy Field): "Prevent all damage that would be dealt to you by sources
+    /// you don't control." (`Game::lppa_prevents`)
+    pub prevent_damage_to_you_from_others: bool,
+    /// pool-grow round 4 (Energy Field): "When a card is put into your graveyard from anywhere":
+    /// this trigger number (`Game::lppa_card_to_graveyard`).
+    pub card_to_your_graveyard_trigger: Option<usize>,
+    /// pool-grow round 4 (Torbran, Thane of Red Fell): "If a red source you control would deal
+    /// damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2
+    /// instead." (`Game::lppa_plus_two`)
+    pub red_damage_plus_two: bool,
+    /// pool-grow round 4 (The Lord of Pain): "Whenever a player casts their first spell each
+    /// turn": this trigger number, its amount the spell's mana value and `about` the caster.
+    pub first_spell_each_turn_trigger: Option<usize>,
+    /// pool-grow round 4 (Lozhan, Dragons' Legacy): "Whenever you cast an Adventure or [subtype]
+    /// spell": the subtype and trigger number, its amount the spell's mana value.
+    pub cast_adventure_or_subtype_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Wrathful Red Dragon): "Whenever a [subtype] you control is dealt damage":
+    /// the subtype and trigger number, its amount the damage and `extra` the damaged permanent.
+    pub subtype_dealt_damage_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Renari, Merchant of Marvels): "You may cast [subtype] spells and artifact
+    /// spells as though they had flash."
+    pub flash_subtype_and_artifacts: Option<&'static str>,
+    /// pool-grow round 4 (Spit Flame): "Whenever a [subtype] you control enters", while this card is
+    /// in your graveyard: the subtype and trigger number (`LpPaState::graveyard_triggers`).
+    pub graveyard_subtype_enters_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Stasis): "Players skip their untap steps."
+    pub players_skip_untap: bool,
+    /// pool-grow round 4 (Rith, Liberated Primeval): "Other [subtype]s you control have ward {N}."
+    pub others_subtype_ward: Option<(&'static str, u8)>,
+    /// pool-grow round 4 (Rith): track excess damage dealt to creatures this turn
+    /// (`Condition::LpPaOpponentDealtExcessThisTurn`).
+    pub tracks_excess_damage: bool,
+    /// pool-grow round 4 (Boseiju, Who Shelters All): "If that mana is spent on an instant or
+    /// sorcery spell, that spell can't be countered." (`Game::note_haste_mana`)
+    pub mana_uncounterable_instant_sorcery: bool,
+    /// pool-grow round 4 (Meteor Crater): "{T}: Choose a color of a permanent you control. Add one
+    /// mana of that color." (`Game::lppa_crater_mana`)
+    pub color_of_your_permanents_mana: bool,
+    /// pool-grow round 4 (The World Tree): "As long as you control six or more lands, lands you
+    /// control have '{T}: Add one mana of any color.'"
+    pub lands_any_color_with_six_lands: bool,
+    /// pool-grow round 4 (Scion of Draco): "Each creature you control has vigilance if it's white,
+    /// hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's
+    /// green." (`Game::lppa_keywords`)
+    pub color_keywords: bool,
+    /// pool-grow round 4 (Winter Orb): "As long as this artifact is untapped, players can't untap
+    /// more than one land during their untap steps." (Winter Moon's `Decision::GrowUntapOneNonbasic`)
+    pub untap_one_land_while_untapped: bool,
+    /// pool-grow round 4 (Fist of Suns): "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost
+    /// for spells you cast." (`Game::lppa_fist_alt`: an extra `Action::CastAlternative` mode)
+    pub wubrg_rather_than_mana_cost: bool,
+    /// pool-grow round 4 (Rivaz of the Claw): "Once during each of your turns, you may cast a
+    /// Dragon creature spell from your graveyard." (`RIVAZ_CAST`) and, for spells cast that way,
+    /// "it gains 'When this creature dies, exile it.'" (this card's trigger number, `When::Never`).
+    pub rivaz: Option<usize>,
+    /// pool-grow round 10 (Baral): "Whenever a spell or ability you control counters a spell" (this
+    /// card's trigger number).
+    pub counters_a_spell_trigger: Option<usize>,
+    /// pool-grow round 10 (Prismari, the Inspiration): "Instant and sorcery spells you cast have
+    /// storm." (this card's storm trigger number: `LpPaEffect::StormCopyExtra`).
+    pub grants_storm_trigger: Option<usize>,
+    /// pool-grow round 10 (Samut, Tyrant of Naktamun): "Instant and sorcery spells you control have
+    /// split second."
+    pub instants_sorceries_split_second: bool,
+    /// pool-grow round 10 (Sigil of Sleep): "Whenever enchanted creature deals damage to a player"
+    /// (this card's trigger number; that player is the trigger's `about`).
+    pub enchanted_damages_player_trigger: Option<usize>,
+    /// pool-grow round 10 (Verity Circle): "Whenever a creature an opponent controls becomes tapped,
+    /// if it isn't being declared as an attacker" (this card's trigger number).
+    pub opponent_creature_tapped_trigger: Option<usize>,
+    /// pool-grow round 10 (Generous Patron): "Whenever you put one or more counters on a creature
+    /// you don't control" (this card's trigger number).
+    pub counters_on_others_trigger: Option<usize>,
+    /// pool-grow round 10 (Cavalcade of Calamity): "Whenever a creature you control with power 1 or
+    /// less attacks" (this card's trigger number; the attacker as `extra`).
+    pub small_attacker_trigger: Option<usize>,
+    /// pool-grow round 10 (Phyrexian Revoker): "As this creature enters, choose a nonland card name."
+    pub revoker: bool,
+    /// pool-grow round 10 (Ral, Crackling Wit): the storm trigger its emblem uses (this card's
+    /// trigger number; not a static of Ral itself).
+    pub storm_emblem_trigger: Option<usize>,
+    /// pool-grow round 10 (Veyran, Voice of Duality): records which triggers casting or copying an
+    /// instant or sorcery caused (`TriggerDoubler::LpPaInstantSorceryCastOrCopy`).
+    pub veyran: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in
@@ -4032,6 +4200,141 @@ pub struct LpPbExt {
     pub mayhem: Option<ManaCost>,
     /// Grenzo, Havoc Raiser: see `When::LpPbYourCreatureHitsPlayer`.
     pub on_creature_hits_player: bool,
+    /// Winter, Misanthropic Guide (pool-grow): with delirium, "each opponent's maximum hand size
+    /// is equal to seven minus the number of those card types" (CR 402.2).
+    pub opponents_hand_seven_minus_types: bool,
+    /// Winter Moon (pool-grow): "Players can't untap more than one nonbasic land during their
+    /// untap steps." (`Decision::GrowUntapOneNonbasic`)
+    pub untap_one_nonbasic_land: bool,
+    /// Scavenger's Talent (pool-grow): its "Whenever one or more creatures you control die" trigger
+    /// (`When::CreatureYouControlDies`) triggers only once each turn (`Object::once_each_turn`).
+    pub dies_once_each_turn: bool,
+    /// Tifa, Martial Artist (pool-grow): "Whenever one or more creatures you control with power 7
+    /// or greater deal combat damage to a player": this trigger (a `When::Never` one), once per
+    /// player dealt damage (CR 603.2c).
+    pub power7_hits_trigger: Option<usize>,
+    /// Wedding Ring (pool-grow): its two mirror triggers (`When::Never`, numbers 1 and 2): an
+    /// opponent who controls an artifact named Wedding Ring draws a card, or gains life (the
+    /// amount), during their turn.
+    pub wedding_ring: bool,
+    /// City of Traitors (pool-grow r5): "When you play another land, sacrifice this land." This
+    /// trigger (a `When::Never` one), put on the stack by `Game::g5_land_played`.
+    pub g5_on_other_land_played: Option<usize>,
+    /// Pool-grow r5: a `When::Never` trigger (index `.1`) that game/grow5.rs puts on the stack
+    /// when `.0` happens.
+    pub g5_hook: Option<(G5Hook, usize)>,
+    /// Zurgo and Ojutai (pool-grow r5): hexproof as long as it entered this turn.
+    pub g5_hexproof_entered_turn: bool,
+    /// Leyline of the Guildpact (pool-grow r5): "Each nonland permanent you control is all colors."
+    pub g5_nonland_all_colors: bool,
+    /// Lorehold (pool-grow r5): "Each instant and sorcery card in your hand has miracle {2}." The
+    /// index of its `When::Never` trigger that opens a revealed card's cast window.
+    pub g5_miracle_grant: Option<usize>,
+    /// Tannuk (pool-grow r5): "Artifact cards and red creature cards in your hand have warp {2}{R}."
+    pub g5_warp_grant: bool,
+    /// Leyline of Mutation (pool-grow r5): "You may pay {W}{U}{B}{R}{G} rather than pay the mana
+    /// cost for spells you cast."
+    pub g5_alt_wubrg: bool,
+    /// Pool-grow r9: a `When::Never` trigger (index `.1`) that game/grow9.rs puts on the stack
+    /// when `.0` happens.
+    pub g9_hook: Option<(G9Hook, usize)>,
+    /// The Archetypes (pool-grow r9): "Creatures your opponents control lose [these] and can't have
+    /// or gain [them]."
+    pub g9_opp_lose: Keywords,
+    /// Giant Ankheg (pool-grow r9): "Other creatures you control have ward {N}."
+    pub g9_others_ward: u8,
+    /// Augur of Autumn (pool-grow r9): coven: creature spells from the top of your library.
+    pub g9_coven_top_creatures: bool,
+    /// Radagast of Rhosgobel (pool-grow r9): the first creature spell each turn has flash.
+    pub g9_first_creature_flash: bool,
+    /// Yeva, Nature's Herald (pool-grow r9): green creature spells have flash.
+    pub g9_green_creature_flash: bool,
+    /// Nikya of the Old Ways (pool-grow r9): "You can't cast noncreature spells."
+    pub g9_cant_cast_noncreature: bool,
+    /// Draconic Visitor (pool-grow r9): artifact tokens are created as this token instead.
+    pub g9_artifact_tokens_instead: Option<usize>,
+    /// Spellbreaker Behemoth (pool-grow r9): your creature spells with power 5 or greater can't be
+    /// countered.
+    pub g9_power5_uncounterable: bool,
+    /// Topiary Stomper (pool-grow r9): it can't attack or block unless you control this many lands.
+    pub g9_fight_min_lands: u8,
+    /// Pool-grow r13: a `When::Never` trigger (index `.1`) that game/grow13.rs puts on the stack
+    /// when `.0` happens.
+    pub g13_hook: Option<(G13Hook, usize)>,
+    /// Karumonix, the Rat King (pool-grow r13): "Other Rats you control have toxic 1."
+    pub g13_other_rats_toxic: bool,
+    /// Doran, Besieged by Time (pool-grow r13): "Each creature spell you cast with toughness greater
+    /// than its power costs {1} less to cast."
+    pub g13_doran_discount: bool,
+    /// Mirror Box (pool-grow r13): "Each legendary creature you control gets +1/+1. Each nontoken
+    /// creature you control gets +1/+1 for each other creature you control with the same name."
+    pub g13_mirror_box: bool,
+    /// Porcelain Gallery (pool-grow r13, a Room's right door): "Creatures you control have base power
+    /// and toughness each equal to the number of creatures you control."
+    pub g13_gallery: bool,
+    /// Realmwalker (pool-grow r13): creature spells of the chosen type from the top of your library.
+    pub g13_top_chosen_type: bool,
+    /// Rat King, Pale Piper (pool-grow r13): its `When::CreatureYouControlLeavesBattlefield`
+    /// triggers ignore tokens other than itself ("Rat King or another nontoken creature").
+    pub g13_leaves_nontoken_only: bool,
+    /// Echoing Deeps (pool-grow r13): with `enters_as_land_copy_tapped`, it copies a land card in a
+    /// graveyard instead of a land on the battlefield.
+    pub g13_copy_graveyard_land: bool,
+    /// Excavation (pool-grow r13): "Any player may activate this ability." (all its abilities)
+    pub g13_any_player_activates: bool,
+    /// Talon Gates of Madara (pool-grow r13): its activated ability with this index is activated from
+    /// your hand ("{4}: Put this card from your hand onto the battlefield.").
+    pub g13_from_hand: Option<usize>,
+    /// Rat King, Verminister (pool-grow r13): its disappear trigger checks whether a permanent left
+    /// the battlefield under your control this turn.
+    pub g13_disappear: bool,
+    /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
+    /// learns that creature's power as it last existed (the trigger's amount).
+    pub g13_minn: bool,
+}
+
+/// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G13Hook {
+    /// Bloodbond March: a player casts a creature spell (the spell as `extra`).
+    PlayerCastsCreature,
+    /// Dollmaker's Shop: one or more non-Toy creatures you control attack a player (once for each
+    /// player attacked).
+    NonToyAttackPlayer,
+    /// Doran, Besieged by Time: a creature you control attacks or blocks (the creature as `extra`).
+    CreatureYouControlAttacksOrBlocks,
+    /// Persistent Marshstalker (from your graveyard): you attack with one or more Rats.
+    RatsAttackFromGraveyard,
+}
+
+/// What a [`LpPbExt::g9_hook`] trigger waits for (game/grow9.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G9Hook {
+    /// Alibou: one or more artifact creatures you control attack.
+    ArtifactCreaturesAttack,
+    /// Magebane Lizard, Ruric Thar: a player casts a noncreature spell (that player as `about`).
+    PlayerCastsNoncreature,
+    /// Scytheclaw Raptor: a player casts a spell during a turn that isn't theirs.
+    PlayerCastsOffTurn,
+    /// Nullstone Gargoyle: the first noncreature spell of a turn is cast (the spell as `extra`).
+    FirstNoncreatureOfTurn,
+    /// Runic Armasaur: an opponent activates a non-mana ability of a creature or land.
+    OpponentActivatesCreatureOrLand,
+}
+
+/// What a [`LpPbExt::g5_hook`] trigger waits for (game/grow5.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G5Hook {
+    /// Smaug the Impenetrable: it is dealt noncombat damage (the amount as the trigger's).
+    NoncombatDamaged,
+    /// Imoti: its controller casts a spell with mana value 6 or greater (cascade, the spell as
+    /// `extra`).
+    YourSpellMvSixCascade,
+    /// Dragonlord Kolaghan: an opponent casts a creature or planeswalker spell with the same name
+    /// as a card in their graveyard (that player as `about`).
+    OpponentCastsGraveyardName,
+    /// Helga: its controller casts a creature spell with mana value 4 or greater.
+    YouCastCreatureMvFour,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).
@@ -4070,6 +4373,8 @@ pub enum LpPbManaUse {
     ElementalOrChandraPlaneswalkerSpell,
     /// "to cast noncreature spells" (Nardole).
     NoncreatureSpells,
+    /// "to cast creature spells or activate abilities of creature sources" (Gwenna, Eyes of Gaea).
+    CreatureSpellsOrAbilities,
 }
 
 /// A card's lane PC multiplayer pieces (see [`CardDef::mp_pc`]), read only in games of more than
@@ -4143,6 +4448,303 @@ pub enum ChaosHook {
     /// Cruel Entertainment: one player controls another during that player's next turn (CR 722;
     /// only turns the gate on, and "another target player" in the target list).
     TurnControl,
+}
+
+/// A card's pool-grow round 3 pieces (lane PD; see [`CardDef::gr_pd`]), read in game/gr_pd.rs. Any
+/// card with one in a game turns on the per-game `GrowPdState::on` gate the hooks sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GrowPdExt {
+    /// "You have protection from each of your opponents." (Absolute Virtue, CR 702.16k)
+    pub you_protection_from_opponents: bool,
+    /// "Spells your opponents cast cost {N} more to cast." (Grand Arbiter Augustin IV: 1)
+    pub opponents_spells_cost_more: u8,
+    /// "[Color] spells you cast cost {1} less to cast.", per color WUBRG (Grand Arbiter Augustin IV:
+    /// white and blue; a white and blue spell costs {2} less).
+    pub color_discounts: [u8; 5],
+    /// "Angel spells and Human spells you cast cost {1} less to cast for each +1/+1 counter on this
+    /// creature." (Herald of War)
+    pub subtypes_discount_per_counter: Option<(&'static str, &'static str)>,
+    /// "Whenever this Equipment becomes unattached from a permanent, sacrifice that permanent."
+    /// (Grafted Exoskeleton): the trigger's index on the card.
+    pub sacrifice_when_unattached: Option<u8>,
+    /// "The Tarrasque has haste and ward {N} as long as it was cast." (N = 10)
+    pub haste_ward_if_cast: u8,
+    /// "Legendary creatures you control get +N/+0." (Rising of the Day: 1)
+    pub legendary_creatures_power: i32,
+    /// "Enchanted land has '{T}: Add one mana of any color.'" (Urban Utopia)
+    pub enchanted_land_any_color: bool,
+    /// A Vivid land: its "{T}: Add {color}." (WUBRG index) doesn't remove a charge counter; the
+    /// other colors do (`ManaExt::colored_removes_kind_counter`).
+    pub charge_free_color: Option<u8>,
+    /// "Whenever a creature you control with toxic deals combat damage to a player, that player gets
+    /// an additional poison counter." (Necrogen Rotpriest): the trigger's index on the card.
+    pub toxic_hit_trigger: Option<u8>,
+    /// "If an opponent cast three or more spells this turn, you may pay {0} rather than pay this
+    /// spell's mana cost." (Mindbreak Trap): the alternative cost needs it.
+    pub alt_cost_if_opponent_cast_three: bool,
+    /// "Whenever another player attacks with two or more creatures, they draw a card if none of
+    /// those creatures attacked you." (Firemane Commando): the trigger's index on the card.
+    pub other_player_attacks_two_trigger: Option<u8>,
+    /// "Whenever a player casts a noncreature spell, each of that player's opponents may draw a
+    /// card." (Heartwood Storyteller): the trigger's index on the card for an opponent's spell (your
+    /// own fire `When::YouCastNoncreature`).
+    pub noncreature_cast_by_opponent_trigger: Option<u8>,
+    /// "Each legendary spell you cast that's one or more colors has web-slinging {G}{W}{U}."
+    /// (Amazing Spider-Man, CR 702.188a)
+    pub legendary_web_slinging: bool,
+    /// "{1}, {T}: Add one mana of any color in your commander's color identity. If you spend this
+    /// mana to cast your commander, it enters with a number of additional +1/+1 counters on it equal
+    /// to the number of times it's been cast from the command zone this game." (Opal Palace: its
+    /// `paid_mana` outputs are narrowed to the identity, CR 903.4)
+    pub commander_identity_mana: bool,
+    /// "Once during each of your turns, you may play a land from your graveyard or cast a permanent
+    /// spell with mana value 3 or less from your graveyard. If you do, it gains 'When this permanent
+    /// is put into a graveyard from the battlefield, exile it and you gain 2 life.'" (Serra
+    /// Paragon): the granted trigger's index on the card.
+    pub graveyard_play_once: Option<u8>,
+    // ---- pool-grow round 8 (lane PD) ----
+    /// "You may have this creature enter as a copy of any creature card in a graveyard that was put
+    /// there from the battlefield this turn, except it's a Phyrexian in addition to its other
+    /// types." (Activated Sleeper)
+    pub enter_as_copy_of_died_this_turn: bool,
+    /// "If a player would begin an extra turn, that player skips that turn instead." (Gerrard's
+    /// Hourglass Pendant)
+    pub players_skip_extra_turns: bool,
+    /// "Whenever one or more nontoken creatures die, ... This ability triggers only once each turn."
+    /// (Ghoulish Procession): the trigger's index.
+    pub nontoken_creatures_die_once_trigger: Option<u8>,
+    /// "Whenever an artifact enters, ..." (anyone's; Grinding Station): the trigger's index.
+    pub artifact_enters_trigger: Option<u8>,
+    /// "You may cast spells from the top of your library by sacrificing a nonland permanent in
+    /// addition to paying their other costs." (Into the Pit)
+    pub top_spells_sacrificing_nonland: bool,
+    /// "Whenever a creature you control is dealt damage, you may have this deal that much damage
+    /// to any target. Do this only once each turn." (The Sensational She-Hulk): the trigger's index.
+    pub your_creature_dealt_damage_trigger: Option<u8>,
+    /// "Activated abilities of artifacts your opponents control can't be activated." (Karn, the
+    /// Great Creator)
+    pub opponents_artifact_abilities_stopped: bool,
+    /// "Foods you control have '{T}, Sacrifice this artifact: Add one mana of any color.'" (Ninja
+    /// Pizza)
+    pub foods_tap_any_color: bool,
+    /// "Cast this spell only during your turn." (Seedtime)
+    pub cast_only_your_turn: bool,
+    /// "Whenever one or more artifact and/or creature cards leave your graveyard during your turn,
+    /// ..." (Thran Vigil): the trigger's index.
+    pub artifact_or_creature_cards_leave_graveyard_trigger: Option<u8>,
+    /// "Whenever an enchantment you control enters, ... that enchantment ..." (Ajani's Chosen): the
+    /// entering enchantment rides in its triggers' `extra`.
+    pub entering_enchantment_in_extra: bool,
+    // ---- round 12 (game/gr_pd12.rs) ----
+    /// "Whenever you draw your fifth card each turn" (Alandra): the trigger's index.
+    pub draw_fifth_trigger: Option<u8>,
+    /// "You may cast this spell as though it had flash if you control a Human." (Bard's Company)
+    pub flash_if_control_human: bool,
+    /// Barrowgoyf: +N/+N, N the card types among cards in all graveyards (its printed 0/1 is the
+    /// "*/1+*").
+    pub pt_card_types_in_graveyards: bool,
+    /// "If a land is tapped for mana, it produces {B} instead of any other type." (Infernal
+    /// Darkness)
+    pub lands_produce_black: bool,
+    /// "Cumulative upkeep—Pay {B} and 1 life." (Infernal Darkness): `Decision::PayUpkeep` also pays
+    /// the life, one per age counter.
+    pub cumulative_upkeep_life: bool,
+    /// "Prevent all damage that would be dealt to [this creature]." (Black Panther)
+    pub prevent_all_damage_to_self: bool,
+    /// "Noncreature spells you control can't be countered." (Benevolent Geist)
+    pub your_noncreature_spells_uncounterable: bool,
+    /// "Whenever another permanent leaves the battlefield" (Super Shredder): the trigger's index.
+    pub another_permanent_leaves_trigger: Option<u8>,
+    /// "Whenever a player draws their second card during their turn" (The Council of Four): the
+    /// trigger's index.
+    pub second_draw_on_own_turn_trigger: Option<u8>,
+    /// "Whenever a player casts their second spell during their turn" (The Council of Four): the
+    /// trigger's index.
+    pub second_spell_on_own_turn_trigger: Option<u8>,
+    /// "When the chosen player loses the game, you win the game." (Shinryu)
+    pub chosen_player_loses_you_win: bool,
+}
+
+/// A card's pool-grow round 2 pieces (lane PC; see [`CardDef::gr_pc`]), read in game/gr_pc.rs. Any
+/// card with one in a game turns on the per-game `GrowPcState::on` gate the hooks sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GrowPcExt {
+    /// "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more
+    /// artifacts." (Mox Opal): its mana ability works only with this many artifacts.
+    pub mana_only_with_artifacts: u8,
+    /// "Damage can't be prevented." (Leyline of Punishment)
+    pub damage_cant_be_prevented: bool,
+    /// "Combat damage can't be prevented." (Frenzied Baloth)
+    pub combat_damage_cant_be_prevented: bool,
+    /// "Creature and enchantment spells you control can't be countered." (Destiny Spinner: the
+    /// enchantment half; `your_creature_spells_uncounterable` is the creature half)
+    pub your_enchantment_spells_uncounterable: bool,
+    /// "Other creatures you control have 'Ward—Pay N life.'" (Hexing Squelcher: 2)
+    pub others_ward_life: u8,
+    /// "Creatures with flying can't attack you or planeswalkers you control." (Sandwurm Convergence)
+    pub flyers_cant_attack_you: bool,
+    /// "This gets +1/+1 for each poison counter your opponents have." (Vishgraz, the Doomhive)
+    pub pt_per_opponents_poison: bool,
+    /// "Your opponents can't search libraries." (Stranglehold)
+    pub opponents_cant_search: bool,
+    /// "This creature enters with a number of stun counters on it equal to three minus X. If X is 2
+    /// or less, it enters tapped." (Slumbering Trudge)
+    pub enters_stunned_three_minus_x: bool,
+    /// "If a source would deal damage to a permanent or player, it deals double that damage to that
+    /// permanent or player instead." (Dictate of the Twin Gods)
+    pub doubles_all_damage: bool,
+    /// "Whenever you tap a land for mana, add {G}." (Groundchuck & Dirtbag)
+    pub lands_tap_add_green: bool,
+    /// "Any player may cast creature and enchantment spells as though they had flash." (Vernal
+    /// Equinox)
+    pub creature_enchantment_flash_for_all: bool,
+    /// "Creatures you control have base power and toughness 6/6" (March of the World Ooze).
+    pub your_creatures_base_six: bool,
+    /// Ward—Waterbend: the ward's generic cost may be paid by tapping untapped artifacts and
+    /// creatures, each for {1} (The Unagi of Kyoshi Island).
+    pub ward_waterbend: bool,
+    /// "Whenever an opponent loses life for the first time during each of their turns" (Valgavoth,
+    /// Harrower of Souls): its trigger number (a `When::Never` trigger), plus one (0: none).
+    pub first_life_loss_on_their_turn_trigger: u8,
+    /// Fynn, the Fangbearer: its "whenever a creature you control with deathtouch deals combat
+    /// damage to a player" trigger (checked as the damage is dealt).
+    pub deathtouch_hits_poison: bool,
+    /// Dazzling Theater (a Room's left door, CR 709.5): "Creature spells you cast have convoke."
+    pub room_creature_spells_convoke: bool,
+    /// Prop Room (the right door): "Untap each creature you control during each other player's
+    /// untap step."
+    pub room_untap_on_others_untap: bool,
+    /// Everything Comes to Dust: the creatures that convoked it are remembered as it's cast.
+    pub remembers_convokers: bool,
+    // ---- round 6 (game/gr_pc6.rs) ----
+    /// "This land enters tapped unless your opponents control N or more lands." (the Turbulent
+    /// lands: 8, counted together)
+    pub enters_tapped_unless_opponents_lands: u8,
+    /// Pit of Offerings: "{T}: Add one mana of any of the exiled cards' colors" (the cards its
+    /// enters trigger exiled).
+    pub mana_of_exiled_colors: bool,
+    /// Archmage of Echoes: its `When::YouCast` trigger only for a Faerie or Wizard permanent spell.
+    pub copies_faerie_or_wizard_permanent_spells: bool,
+    /// Eladamri, Lord of Leaves: "Other Elf creatures have forestwalk" and "Other Elves have
+    /// shroud."
+    pub other_elves_forestwalk_shroud: bool,
+    /// Norwood Priestess: its activated abilities only before attackers are declared this turn.
+    pub activate_before_attackers: bool,
+    /// Thundermane Dragon: "You may cast creature spells with power 4 or greater from the top of
+    /// your library. If you cast a creature spell this way, it gains haste until end of turn."
+    pub top_creatures_power_four_haste: bool,
+    /// Codie, Vociferous Codex: "You can't cast permanent spells."
+    pub cant_cast_permanent_spells: bool,
+    // ---- round 7 (game/gr_pc7.rs) ----
+    /// Bloodghast: "This creature has haste as long as an opponent has N or less life."
+    pub haste_while_opponent_life_at_most: u8,
+    /// Its triggers with a `When::GrPcGraveyard...` event trigger while it's in its owner's
+    /// graveyard (Bloodghast, Nether Traitor).
+    pub graveyard_triggers: bool,
+    /// Gisa, the Hellraiser: "Ward—{2}, Pay N life." (with `CardDef::ward` the mana part): one
+    /// ward cost, both parts paid together.
+    pub ward_also_life: u8,
+    /// Gisa, the Hellraiser: "Skeletons and Zombies you control get +1/+1 and have menace."
+    pub skeletons_zombies_lord: bool,
+    /// Indoraptor: "Bloodthirst X" (CR 702.54a), X the damage dealt to your opponents this turn.
+    pub bloodthirst_x: bool,
+    /// Indoraptor's enrage: the damage-or-sacrifice choice (`GrowPcEffect::IndoraptorEnrage`).
+    pub enrage_random_opponent: bool,
+    /// Locket of Yesterdays: "Spells you cast cost {1} less to cast for each card with the same name
+    /// as that spell in your graveyard."
+    pub namesake_graveyard_discount: bool,
+    /// Semblance Anvil: imprints a nonland card; spells you cast that share a card type with it
+    /// cost {N} less.
+    pub imprint_type_discount: u8,
+    /// Shatterskull Smashing: X damage divided among up to two targets, twice X if X is 6 or more.
+    pub divide_x_doubled_at_six: bool,
+    /// Silverquill, the Disputant: "Each instant and sorcery spell you cast has casualty N."
+    pub instants_sorceries_casualty: u8,
+    /// The Masamune: equipped creature has first strike and must be blocked while attacking, and
+    /// its dying-caused triggers (and those of your emblems) trigger an additional time.
+    pub masamune: bool,
+    /// Tinybones, the Pickpocket: its graveyard target is a card of the player it hit (more than
+    /// two players).
+    pub targets_hit_players_graveyard: bool,
+    /// Moseo, Vein's New Dean: its graveyard target's mana value is at most the life its controller
+    /// gained this turn.
+    pub target_mv_at_most_life_gained: bool,
+    /// Meathook Massacre II: its two death triggers (`When::Never`, numbers 1 and 2).
+    pub meathook: bool,
+    /// The Skullspore Nexus: "Whenever one or more nontoken creatures you control die" collects the
+    /// total power of those creatures (`When::GrPcNontokenCreaturesYouControlDie`).
+    pub nontoken_deaths_total_power: bool,
+    /// Endrek Sahr: "When you control seven or more Thrulls, sacrifice Endrek Sahr." (a state
+    /// trigger, CR 603.8; its `When::Never` trigger number 1)
+    pub sacrifice_at_seven_thrulls: bool,
+    /// Veilstone Amulet's shield and Omenpath Journey's exiled lands use the round 7 state.
+    pub round7_state: bool,
+    /// Altar of the Wretched: the index of its craft ability ("Craft with one or more creatures").
+    pub craft_with_creatures: Option<u8>,
+    /// Zodiark, Umbral God: "each player sacrifices half the non-God creatures they control".
+    pub zodiark: bool,
+    /// Ainok Strike Leader: "Whenever you attack with this creature and/or your commander"
+    /// (`When::GrPcYouAttackWithThisOrCommander`).
+    pub attack_with_this_or_commander: bool,
+    /// Valakut, the Molten Pinnacle: "Whenever a Mountain you control enters, if you control at
+    /// least five other Mountains" (`When::GrPcMountainYouControlEnters`).
+    pub mountain_enters_five_others: bool,
+    // ---- round 11 (game/gr_pc11.rs) ----
+    /// Turns on the round 11 hooks for a card whose pieces are all effects.
+    pub round11: bool,
+    /// Bender's Waterskin: "Untap this artifact during each other player's untap step."
+    pub untaps_self_on_others_untap: bool,
+    /// Tarnished Citadel: its colored mana deals this much damage to you (a pain land's 1 if 0).
+    pub pain_damage: u8,
+    /// Defense Grid: "Each spell costs {3} more to cast except during its controller's turn."
+    pub defense_grid: bool,
+    /// Commandeer: "You may exile N blue cards from your hand rather than pay this spell's mana
+    /// cost." (the first named as it's cast, the rest picked right after).
+    pub pitch_blue: u8,
+    /// Disrupting Shoal: its pitched blue card must have mana value X, and X is that value.
+    pub pitch_mv_is_x: bool,
+    /// Copy Artifact: copies only an artifact, and it's an enchantment in addition.
+    pub copy_artifact_also_enchantment: bool,
+    /// Copy Enchantment: copies only an enchantment.
+    pub copy_enchantment_only: bool,
+    /// Flesh Duplicate: the copy has vanishing N if the copied creature doesn't.
+    pub copy_vanishing: u8,
+    /// Imposter Mech: copies a creature an opponent controls, as a Vehicle artifact with crew N
+    /// that loses its other card types.
+    pub copy_as_vehicle_crew: u8,
+    /// Firestorm: "As an additional cost to cast this spell, discard X cards." (X chosen as it's
+    /// cast; the cards picked right after).
+    pub x_is_discard_count: bool,
+    /// Paradise Mantle: equipped creature has "{T}: Add one mana of any color."
+    pub equipped_taps_any_color: bool,
+    /// Glint-Horn Buccaneer: its ability with this index can be activated only while it's attacking.
+    pub activate_only_attacking: Option<u8>,
+    /// Spider-Punk: riot (CR 702.136).
+    pub riot: bool,
+    /// Spider-Punk: "Other Spiders you control have riot."
+    pub other_spiders_riot: bool,
+    /// Spider-Punk: "Spells and abilities can't be countered."
+    pub nothing_countered: bool,
+    /// Volatile Stormdrake: "hexproof from activated and triggered abilities" (CR 702.11d).
+    pub hexproof_from_abilities: bool,
+    /// Flash Photography: "You may cast this spell as though it had flash if it targets a permanent
+    /// you control."
+    pub flash_if_targets_yours: bool,
+    /// Rielle, the Everwise: +1/+0 for each instant and sorcery card in your graveyard.
+    pub power_per_instant_sorcery: bool,
+    /// Rielle: "Whenever you discard one or more cards for the first time each turn" (its
+    /// `When::Never` trigger with this index, batched as `When::YouDiscardOneOrMore` is).
+    pub first_discard_each_turn: Option<u8>,
+    /// Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile
+    /// it instead."
+    pub own_graveyard_exiled: bool,
+    /// Necrodominance: "Your maximum hand size is N."
+    pub max_hand_size: u8,
+    /// Redirect Lightning: "As an additional cost to cast this spell, pay N life or pay {M}." as
+    /// (N, M): `Action::Cast` pays the mana, `Action::CastAlternative` the life.
+    pub life_or_generic: Option<(u8, u8)>,
+    /// Subtlety: its target is a creature spell or a planeswalker spell.
+    pub target_creature_or_planeswalker_spell: bool,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

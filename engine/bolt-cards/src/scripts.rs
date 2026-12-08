@@ -1504,6 +1504,9 @@ pub struct Tokens {
     /// 203, lane PD: Realm of Koh's 1/1 colorless Spirit that can't block or be blocked by
     /// non-Spirits.
     pub spirit_koh: usize,
+    /// Tokens grown after the pool's cards and tokens (pool-grow, `GROWN_TOKENS`): each one's card
+    /// number by its place in `GROWN_TOKENS`, or `usize::MAX` while the set doesn't list it.
+    pub grown: [usize; MAX_GROWN_TOKENS],
 }
 
 impl Tokens {
@@ -1713,7 +1716,358 @@ impl Tokens {
             bird_landfall: base + 201,
             dwarf_red: base + 202,
             spirit_koh: base + 203,
+            grown: [usize::MAX; MAX_GROWN_TOKENS],
         }
+    }
+}
+
+/// How many tokens pool-grow can add (`Tokens::grown`).
+pub const MAX_GROWN_TOKENS: usize = 64;
+
+/// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
+/// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
+/// card number there; scripts name it with `Tokens::grown`.
+pub const GROWN_TOKENS: &[&str] = &[
+    "ape_3_3_green", // Pongify: "a 3/3 green Ape creature token"
+    // Round 2 (lane PC): Additive Evolution, Slash, Reptile Rampager, Sandwurm Convergence.
+    "fractal",
+    "mutant",
+    "wurm_5_no_trample",
+    // Round 3 (lane PD): Peter Parker.
+    "spider_2_1_green_reach",
+    // Round 5 (lane PB): Resculpt.
+    "elemental_4_4_blue_red",
+    // Round 6 (lane PC): Twitching Doll.
+    "spider_2_2_reach",
+    // Round 7 (lane PC): Endrek Sahr, Gisa, Infernal Genesis, Moseo, The Skullspore Nexus.
+    "thrull_1_1_black",
+    "zombie_rogue_ub",
+    "minion_1_1_black",
+    "pest_bg_attack_life",
+    "fungus_dinosaur_x",
+    // Round 8 (lane PD): Vivien on the Hunt.
+    "rhino_warrior_4_4_green",
+    // Round 9 (lane PB): Vraska, Soul of Stone.
+    "sculpture_treasure_1_1",
+    // Round 10 (lane PA): Ral, Crackling Wit; Sokka, Tenacious Tactician; Shark Typhoon.
+    "otter_ur_prowess",
+    "ally_1_1_white",
+    "shark_x_flying",
+    // Round 12 (lane PD): Dreadhorde Invasion, Great Unclean One, Teferi, Temporal Pilgrim, The
+    // Council of Four.
+    "zombie_army",
+    "plaguebearer_of_nurgle",
+    "spirit_2_2_blue_vigilance_draws",
+    "knight_2_2_white",
+    // Round 13 (lane PF): The Theorist, Minn, Dollmaker's Shop, Fatehold Charm.
+    "illusion_1_1_blue", // The Theorist, Jace Beleren: "a 1/1 blue Illusion creature token"
+    "illusion_minn", // Minn, Wily Illusionist: a 1/1 blue Illusion, +1/+0 for each other Illusion you control
+    "toy_1_1_white", // Dollmaker's Shop: "a 1/1 white Toy artifact creature token"
+    "jace_empower",  // Empower Jace (Fatehold Charm): the blue Jace planeswalker token
+];
+
+/// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
+pub fn grown_token_def(key: &str) -> Option<CardDef> {
+    let token = |name: &str, sub: &str, p, t, k, colors: [bool; 5]| {
+        let mut d = CardDef::creature(name, "", p, t, k);
+        d.token = true;
+        d.subtypes = sub.split(' ').map(String::from).collect();
+        d.colors = colors;
+        d
+    };
+    // Colors WUBRG.
+    match key {
+        "ape_3_3_green" => Some(token(
+            "Ape",
+            "Ape",
+            3,
+            3,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Additive Evolution's 0/0 green and blue Fractal (it enters with three +1/+1 counters).
+        "fractal" => Some(token(
+            "Fractal",
+            "Fractal",
+            0,
+            0,
+            Keywords::NONE,
+            [false, true, false, false, true],
+        )),
+        // Slash, Reptile Rampager's 2/2 red Mutant.
+        "mutant" => Some(token(
+            "Mutant",
+            "Mutant",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Sandwurm Convergence's 5/5 green Wurm, without trample (`Tokens::wurm_5` has it).
+        "wurm_5_no_trample" => Some(token(
+            "Wurm",
+            "Wurm",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Peter Parker's 2/1 green Spider with reach.
+        "spider_2_1_green_reach" => Some(token(
+            "Spider",
+            "Spider",
+            2,
+            1,
+            Keywords::REACH,
+            [false, false, false, false, true],
+        )),
+        // Ral, Crackling Wit's "1/1 blue and red Otter creature token with prowess".
+        "otter_ur_prowess" => {
+            let mut d = token(
+                "Otter",
+                "Otter",
+                1,
+                1,
+                Keywords::NONE,
+                [false, true, false, true, false],
+            );
+            on(
+                &mut d,
+                When::YouCastNoncreature,
+                vec![],
+                vec![Effect::PumpSelf {
+                    power: 1,
+                    toughness: 1,
+                }],
+            );
+            Some(d)
+        }
+        // Sokka, Tenacious Tactician's "1/1 white Ally creature token".
+        "ally_1_1_white" => Some(token(
+            "Ally",
+            "Ally",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Shark Typhoon's "X/X blue Shark creature token with flying" (0/0, given X as it's made).
+        "shark_x_flying" => Some(token(
+            "Shark",
+            "Shark",
+            0,
+            0,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        "elemental_4_4_blue_red" => {
+            let t = token(
+                "Elemental",
+                "Elemental",
+                4,
+                4,
+                Keywords::NONE,
+                [false, true, false, true, false],
+            );
+            Some(t)
+        }
+        "sculpture_treasure_1_1" => {
+            // '... with "{T}, Sacrifice this token: Add one mana of any color."' (CR 111.10a)
+            let mut t = token(
+                "Sculpture Treasure",
+                "Sculpture Treasure",
+                1,
+                1,
+                Keywords::NONE,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            t.mana = Some(ManaSource::of(&Color::ALL));
+            t.sac_for_mana = true;
+            Some(t)
+        }
+        // Twitching Doll's "2/2 green Spider creature token with reach".
+        "spider_2_2_reach" => Some(token(
+            "Spider",
+            "Spider",
+            2,
+            2,
+            Keywords::REACH,
+            [false, false, false, false, true],
+        )),
+        // Endrek Sahr's 1/1 black Thrull.
+        "thrull_1_1_black" => Some(token(
+            "Thrull",
+            "Thrull",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Gisa, the Hellraiser's 2/2 blue and black Zombie Rogue.
+        "zombie_rogue_ub" => Some(token(
+            "Zombie Rogue",
+            "Zombie Rogue",
+            2,
+            2,
+            Keywords::NONE,
+            [false, true, true, false, false],
+        )),
+        // Infernal Genesis's 1/1 black Minion.
+        "minion_1_1_black" => Some(token(
+            "Minion",
+            "Minion",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Moseo's 1/1 black and green Pest with "Whenever this token attacks, you gain 1 life."
+        "pest_bg_attack_life" => {
+            let mut d = token(
+                "Pest",
+                "Pest",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, true, false, true],
+            );
+            d.triggers.push(Trigger {
+                when: When::Attacks,
+                ability: Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]),
+            });
+            Some(d)
+        }
+        // The Skullspore Nexus's green Fungus Dinosaur: its base power and toughness are set as it's
+        // created (`Effect::CreateTokenXxAmount`).
+        "fungus_dinosaur_x" => Some(token(
+            "Fungus Dinosaur",
+            "Fungus Dinosaur",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Vivien on the Hunt's 4/4 green Rhino Warrior.
+        "rhino_warrior_4_4_green" => Some(token(
+            "Rhino Warrior",
+            "Rhino Warrior",
+            4,
+            4,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Amass Zombies (Dreadhorde Invasion): "a 0/0 black Zombie Army creature token".
+        "zombie_army" => Some(token(
+            "Zombie Army",
+            "Zombie Army",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Great Unclean One: "a 1/3 black Demon creature token named Plaguebearer of Nurgle".
+        "plaguebearer_of_nurgle" => Some(token(
+            "Plaguebearer of Nurgle",
+            "Demon",
+            1,
+            3,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Teferi, Temporal Pilgrim's −2: a 2/2 blue Spirit with vigilance and "Whenever you draw a
+        // card, put a +1/+1 counter on this token."
+        "spirit_2_2_blue_vigilance_draws" => {
+            let mut d = token(
+                "Spirit",
+                "Spirit",
+                2,
+                2,
+                Keywords::VIGILANCE,
+                [false, true, false, false, false],
+            );
+            on(&mut d, When::YouDraw, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            Some(d)
+        }
+        // The Council of Four: "a 2/2 white Knight creature token".
+        "knight_2_2_white" => Some(token(
+            "Knight",
+            "Knight",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        "illusion_1_1_blue" => Some(token(
+            "Illusion",
+            "Illusion",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        "illusion_minn" => {
+            // '... with "This token gets +1/+0 for each other Illusion you control."': a 0/1 that
+            // gets +1/+0 for each Illusion you control, itself included.
+            let mut t = token(
+                "Illusion",
+                "Illusion",
+                0,
+                1,
+                Keywords::NONE,
+                [false, true, false, false, false],
+            );
+            static_on(&mut t, Scope::This, false, Keywords::NONE);
+            let st = t.statics.last_mut().expect("just added");
+            st.power = 1;
+            st.scale = Some(Scale::PerYouControlSubtype("Illusion"));
+            Some(t)
+        }
+        "toy_1_1_white" => {
+            let mut t = token(
+                "Toy",
+                "Toy",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        "jace_empower" => {
+            // Empower Jace's token: "a blue Jace planeswalker token with 0 loyalty and
+            // '−1: Surveil 1.' and '−3: Draw a card.'" (Reality Fracture). Not legendary.
+            let mut t = token(
+                "Jace",
+                "Jace",
+                0,
+                0,
+                Keywords::NONE,
+                [false, true, false, false, false],
+            );
+            t.types.creature = false;
+            t.types.planeswalker = true;
+            t.loyalty = Some(0);
+            loyalty(&mut t, -1, Ability::new(vec![], vec![Effect::Surveil { n: 1 }]));
+            loyalty(&mut t, -3, Ability::new(vec![], vec![draw(1)]));
+            Some(t)
+        }
+        _ => None,
+    }
+}
+
+impl Tokens {
+    /// The card number of the grown token `key`; panics if the set doesn't list it (a script using it
+    /// needs its `{"token": key}` row first).
+    pub fn grown(&self, key: &str) -> usize {
+        let slot = GROWN_TOKENS
+            .iter()
+            .position(|&k| k == key)
+            .unwrap_or_else(|| panic!("{key} is not in GROWN_TOKENS"));
+        let n = self.grown[slot];
+        assert!(n != usize::MAX, "{key} has no row in the oracle extension");
+        n
     }
 }
 
@@ -2213,9 +2567,23 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_wide_pa::script(name))
         .or_else(|| pg_p3_mana::script(name))
         .or_else(|| pg_p3_wide::script(name))
+        .or_else(|| pg_grow_r1_pb::script(name))
+        .or_else(|| pg_grow_r5_pb::script(name))
+        .or_else(|| pg_grow_r9_pb::script(name))
+        .or_else(|| pg_grow_r13_pb::script(name))
         .or_else(|| pg_p3_final::script(name))
         .or_else(|| pg_p4_inpool::script(name))
         .or_else(|| pg_p3_ctl_pa::script(name))
+        .or_else(|| pg_grow_r1_pa::script(name))
+        .or_else(|| pg_grow_r2_pc::script(name))
+        .or_else(|| pg_grow_r3_pd::script(name))
+        .or_else(|| pg_grow_r4_pa::script(name))
+        .or_else(|| pg_grow_r10_pa::script(name))
+        .or_else(|| pg_grow_r6_pc::script(name))
+        .or_else(|| pg_grow_r7_pc::script(name))
+        .or_else(|| pg_grow_r8_pd::script(name))
+        .or_else(|| pg_grow_r11_pc::script(name))
+        .or_else(|| pg_grow_r12_pd::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2410,12 +2778,45 @@ mod pg_p3_mana;
 pub use pg_p3_mana::PG_P3_MANA_SCRIPTED;
 mod pg_p3_wide;
 pub use pg_p3_wide::PG_P3_WIDE_SCRIPTED;
+mod pg_grow_r1_pb;
+pub use pg_grow_r1_pb::PG_GROW_R1_PB_SCRIPTED;
+mod pg_grow_r5_pb;
+pub use pg_grow_r5_pb::PG_GROW_R5_PB_SCRIPTED;
+mod pg_grow_r9_pb;
+pub use pg_grow_r9_pb::PG_GROW_R9_PB_SCRIPTED;
+mod pg_grow_r13_pb;
+pub use pg_grow_r13_pb::PG_GROW_R13_PB_SCRIPTED;
 mod pg_p3_final;
 pub use pg_p3_final::PG_P3_FINAL_SCRIPTED;
 mod pg_p4_inpool;
 pub use pg_p4_inpool::PG_P4_INPOOL_SCRIPTED;
 mod pg_p3_ctl_pa;
 pub use pg_p3_ctl_pa::PG_P3_CTL_PA_SCRIPTED;
+mod pg_grow_r1_pa;
+pub use pg_grow_r1_pa::PG_GROW_R1_PA_SCRIPTED;
+// Pool-grow round 2, lane PC (game/gr_pc.rs).
+mod pg_grow_r2_pc;
+pub use pg_grow_r2_pc::PG_GROW_R2_PC_SCRIPTED;
+// Pool-grow round 3 (lane PD): grow_rounds.json[2].
+mod pg_grow_r3_pd;
+pub use pg_grow_r3_pd::PG_GROW_R3_PD_SCRIPTED;
+// Pool-grow round 4, lane PA.
+mod pg_grow_r4_pa;
+pub use pg_grow_r4_pa::PG_GROW_R4_PA_SCRIPTED;
+mod pg_grow_r10_pa;
+pub use pg_grow_r10_pa::PG_GROW_R10_PA_SCRIPTED;
+// Pool-grow round 6, lane PC (game/gr_pc.rs, game/gr_pc6.rs).
+mod pg_grow_r6_pc;
+pub use pg_grow_r6_pc::PG_GROW_R6_PC_SCRIPTED;
+mod pg_grow_r7_pc;
+pub use pg_grow_r7_pc::PG_GROW_R7_PC_SCRIPTED;
+mod pg_grow_r8_pd;
+pub use pg_grow_r8_pd::PG_GROW_R8_PD_SCRIPTED;
+// Pool-grow round 11, lane PC (game/gr_pc11.rs).
+mod pg_grow_r11_pc;
+pub use pg_grow_r11_pc::PG_GROW_R11_PC_SCRIPTED;
+mod pg_grow_r12_pd;
+pub use pg_grow_r12_pd::PG_GROW_R12_PD_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6176,6 +6577,20 @@ mod one_script_per_card {
             ("pg_p3_final", PG_P3_FINAL_SCRIPTED),
             ("pg_p4_inpool", PG_P4_INPOOL_SCRIPTED),
             ("pg_p3_ctl_pa", PG_P3_CTL_PA_SCRIPTED),
+            ("pg_grow_r1_pb", PG_GROW_R1_PB_SCRIPTED),
+            ("pg_grow_r1_pa", PG_GROW_R1_PA_SCRIPTED),
+            ("pg_grow_r2_pc", PG_GROW_R2_PC_SCRIPTED),
+            ("pg_grow_r3_pd", PG_GROW_R3_PD_SCRIPTED),
+            ("pg_grow_r4_pa", PG_GROW_R4_PA_SCRIPTED),
+            ("pg_grow_r10_pa", PG_GROW_R10_PA_SCRIPTED),
+            ("pg_grow_r5_pb", PG_GROW_R5_PB_SCRIPTED),
+            ("pg_grow_r9_pb", PG_GROW_R9_PB_SCRIPTED),
+            ("pg_grow_r6_pc", PG_GROW_R6_PC_SCRIPTED),
+            ("pg_grow_r7_pc", PG_GROW_R7_PC_SCRIPTED),
+            ("pg_grow_r8_pd", PG_GROW_R8_PD_SCRIPTED),
+            ("pg_grow_r11_pc", PG_GROW_R11_PC_SCRIPTED),
+            ("pg_grow_r12_pd", PG_GROW_R12_PD_SCRIPTED),
+            ("pg_grow_r13_pb", PG_GROW_R13_PB_SCRIPTED),
         ]
     }
 

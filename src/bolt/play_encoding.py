@@ -9,7 +9,6 @@ library search still says which card), its numbers, and which player it targets.
 """
 
 import functools
-import json
 import os
 from pathlib import Path
 
@@ -144,8 +143,11 @@ def card_table(set_name: str) -> tuple:
     try:
         import bolt_engine as be
 
+        from .cards import oracle_rows
+
         names = be.card_names() if set_name == "FDN" else be.card_names(set_name)
-        oracle = json.loads(path.read_text())
+        path.stat()  # missing -> OSError -> empty table
+        oracle = oracle_rows(set_name)  # with grown cards (pool-grow), matched by name
     except (ImportError, OSError, TypeError, ValueError):
         return ()
     return tuple(tuple(r) for r in static_rows(names, oracle, tag_rows(set_name, names)))

@@ -478,7 +478,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
     def cards(set: str = "FDN"):  # noqa: A002 (the API's parameter name)
         check_set(set)
         cards_ = [{"card_id": i, "name": c["name"], "rarity": c["rarity"], "colors": c["color"], "types": c["types"],
-                   "image": kit.images.get(c["name"]) or None, "token": False} for i, c in enumerate(kit.info.info)]  # fmt: skip
+                   "image": kit.images.get(c["name"]) or None, "token": False} for i, c in enumerate(kit.info.info) if c["name"]]  # fmt: skip
         cards_ += [{"card_id": t["card_id"], "name": t["name"], "rarity": "token", "colors": t["colors"],
                     "types": t["types"], "image": t["image"], "token": True, "power": t["power"],
                     "toughness": t["toughness"]} for t in kit.tokens]  # fmt: skip

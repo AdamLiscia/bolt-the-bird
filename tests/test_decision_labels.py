@@ -255,6 +255,9 @@ def test_the_ring_tempting_you_names_the_ring_bearer():
 def test_a_split_or_omen_second_half_is_cast_by_its_name():
     assert sv._label("CastOmen", ["Fire // Ice"], (), 0, (0, 0, 0)) == "Cast Ice"
     assert sv._label("CastOmen", ["Sol Ring"], (), 0, (0, 0, 0)) == "Cast Sol Ring's Omen"
+    # A prepared permanent's spell (prepare, game/prepare.rs): the action names the permanent.
+    studious = "Studious First-Year // Rampant Growth"
+    assert sv._label("CastOmen", [studious], (), 0, (0, 0, 0)) == "Cast Rampant Growth"
     tergrid = "Tergrid, God of Fright // Tergrid's Lantern"
     assert sv._label("CastModal", [tergrid], (1,), 0, (0, 1, 0)) == "Cast Tergrid's Lantern"
 
@@ -615,6 +618,14 @@ def test_a_cost_paid_with_several_objects_names_each_pick():
     dec = {"kind": "PayWithObjects"}
     assert sv._decision_label(dec, "Pick", 0, "Opt") == "Choose (for the cost): Opt"
     assert label(dec, "No", 0) == "Don't pay it"
+
+
+def test_waterbend_names_each_tap_and_the_mana_rest():
+    # The Unagi of Kyoshi Island's ward—waterbend {4} (pool-grow round 2, lane PC).
+    dec = {"kind": "PayWithObjects", "waterbend": True}
+    assert sv._decision_label(dec, "Pick", 0, "Memnite") == "Tap (waterbend, pays {1}): Memnite"
+    assert label(dec, "Yes", 0) == "Pay the rest with mana"
+    assert label(dec, "No", 0) == "Don't pay (it's countered)"
 
 
 def test_invasion_of_arcavios_searches_the_library_or_graveyard(monkeypatch):
@@ -1032,3 +1043,119 @@ def test_lane_pd_round_6_decisions():
     assert label(who, "ChoosePlayer", 2) == "Give Secluded Courtyard to player 3"
     mine = {"kind": "LpPdVerdantPlace", "stage": 2}
     assert sv._decision_label(mine, "Pick", 0, "Island") == "Put onto the battlefield tapped under your control: Island"
+
+
+def test_ruthless_technomancer_picks_each_artifact_to_sacrifice():
+    dec = {"kind": "GrowSacrificeArtifactsForCost", "left": 2}
+    assert sv._decision_label(dec, "Pick", 0, "Mind Stone") == "Sacrifice (for the cost): Mind Stone"
+    assert label(dec, "No", 0) == "Don't activate it"
+
+
+def test_winter_moon_picks_the_one_nonbasic_land_to_untap():
+    dec = {"kind": "GrowUntapOneNonbasic"}
+    assert sv._decision_label(dec, "Pick", 0, "Command Tower") == "Untap (the one nonbasic land): Command Tower"
+
+
+def test_season_of_gathering_and_scavengers_talent_choices():
+    ask = {"kind": "LpPbAsk", "player": 0}
+    season = {**ask, "why": "GrowArtifactOrEnchantment"}
+    assert label(season, "Yes", 0) == "Destroy all artifacts"
+    assert label(season, "No", 0) == "Destroy all enchantments"
+    onto = {**ask, "why": "GrowCounterOnto"}
+    assert sv._decision_label(onto, "Pick", 0, "Grizzly Bears") == "Put a +1/+1 counter on Grizzly Bears"
+    sac = {**ask, "why": "GrowTalentSacrifice"}
+    assert sv._decision_label(sac, "Pick", 0, "Mind Stone") == "Sacrifice (Scavenger's Talent): Mind Stone"
+    assert label(sac, "No", 0) == "Don't sacrifice (return nothing)"
+    back = {**ask, "why": "GrowTalentReturn"}
+    assert sv._decision_label(back, "Pick", 0, "Grizzly Bears") == "Return (with a finality counter): Grizzly Bears"
+
+
+def test_pool_grow_pd_round_three():
+    money = {"kind": "LpPbAsk", "why": "GrPdMoney", "player": 1}  # Master of Ceremonies
+    assert label(money, "Yes", 0).startswith("Choose money")
+    friends = {"kind": "LpPbAsk", "why": "GrPdFriends", "player": 1}
+    assert label(friends, "No", 0).startswith("Choose secrets")
+    vote = {"kind": "LpPbAsk", "why": "GrPdEvidence", "player": 0}  # Tivit
+    assert label(vote, "Yes", 0) == "Vote evidence (a Clue)"
+    assert label(vote, "No", 0) == "Vote bribery (a Treasure)"
+    gluntch = {"kind": "LpPbAsk", "why": "GrPdGluntchDraw", "player": 0}
+    assert label(gluntch, "ChoosePlayer", 2) == "Player 3 draws a card"
+    elspeth = {"kind": "LpPbAsk", "why": "GrPdElspethPick", "player": 0}
+    assert label(elspeth, "No", 0) == "Put nothing onto the battlefield"
+    pay = {"kind": "LpPbAsk", "why": "GrPdTransmutePay", "player": 0}  # Transmute Artifact
+    assert label(pay, "No", 0) == "Don't pay (it goes to the graveyard)"
+    k = sv.PARAGON_CAST  # Serra Paragon
+    paragon = sv._label("CastFromGraveyardAs", ["Grizzly Bears"], (k,), 0, (0, k, -1))
+    assert paragon == "Cast Grizzly Bears from your graveyard (Serra Paragon)"
+
+
+def test_pool_grow_round_five_picks():
+    ask = {"kind": "LpPbAsk", "player": 0, "why": "G5Pick"}
+    pick = lambda d, n: sv._decision_label(d, "Pick", 0, n)  # noqa: E731
+    assert pick({**ask, "g5": "LibraryToBattlefield"}, "Shivan Dragon") == "Put onto the battlefield: Shivan Dragon"
+    assert pick({**ask, "g5": "BounceOne"}, "Shivan Dragon") == "Return to its owner's hand: Shivan Dragon"
+    assert pick({**ask, "g5": "IntuitionGive"}, "Opt") == "Give to them (the rest go to the graveyard): Opt"
+    assert pick(ask, "Opt") == "Choose: Opt"
+    assert label({**ask, "g5": "ShowAndTell"}, "No", 0) == "Done choosing"
+    assert label({**ask, "g5": "WarOrPeace"}, "Yes", 0) == "Choose war (+3/+0)"
+    assert label({**ask, "g5": "WarOrPeace"}, "No", 0) == "Choose peace (+0/+3)"
+    spouts = {**ask, "g5": "TopOrBottom", "card": [7, 0]}
+    assert label(spouts, "Yes", 0) == f"Put {CARDS[0]} on top of its owner's library"
+    assert label(spouts, "No", 0) == f"Put {CARDS[0]} on the bottom"
+    bidding = {**ask, "g5": "ChooseType", "options": ["Bear", "Dragon"]}
+    assert label(bidding, "Mode", 1) == "Choose Dragon (Patriarch's Bidding)"
+
+
+def test_pool_grow_pd_round_eight():
+    aura = {"kind": "LpPbAsk", "why": "GrPdAttachAura", "player": 0}  # Ajani's Chosen
+    assert label(aura, "Yes", 0) == "Attach the Aura to the Cat"
+    keep = {"kind": "LpPbAsk", "why": "GrPdDuneblastKeep", "player": 0}  # Duneblast
+    assert label(keep, "No", 0) == "Keep no creature (destroy them all)"
+    karn = {"kind": "LpPbAsk", "why": "GrPdKarnExiled", "player": 0}
+    assert label(karn, "No", 0) == "Put nothing into your hand"
+    viv = {"kind": "LpPbAsk", "why": "GrPdVivienSacrifice", "player": 0}
+    assert label(viv, "No", 0) == "Don't sacrifice (no search)"
+    milled = {"kind": "LpPbAsk", "why": "GrPdVivienMilled", "player": 0}
+    assert label(milled, "No", 0) == "Done (leave the rest in the graveyard)"
+    k = sv.TOMB_CAST  # The Tomb of Aclazotz
+    assert k != sv.PARAGON_CAST
+    tomb = sv._label("CastFromGraveyardAs", ["Grizzly Bears"], (k,), 0, (0, k, -1))
+    assert tomb == "Cast Grizzly Bears from your graveyard (The Tomb of Aclazotz, with a finality counter)"
+
+
+def test_pool_grow_cast_ids_differ():
+    # cast_ids.md: KESS 9, PARAGON 10, RIVAZ 11, TOMB 12 (bolt-core game.rs has the same numbers).
+    assert (sv.PARAGON_CAST, sv.RIVAZ_CAST, sv.TOMB_CAST) == (10, 11, 12)
+    k = sv.RIVAZ_CAST  # Rivaz of the Claw
+    rivaz = sv._label("CastFromGraveyardAs", ["Shivan Dragon"], (k,), 0, (0, k, -1))
+    assert rivaz == "Cast Shivan Dragon from your graveyard (Rivaz of the Claw)"
+
+
+def test_pool_grow_pd_round_twelve():
+    wave = {"kind": "LpPbAsk", "why": "GrPdKillingWave", "player": 0}  # Killing Wave
+    assert label(wave, "Yes", 0) == "Pay the life (keep this creature)"
+    assert label(wave, "No", 0) == "Sacrifice this creature"
+    lash = {"kind": "LpPbAsk", "why": "GrPdThoughtLash", "player": 0}  # Thought Lash
+    assert label(lash, "No", 0) == "Don't pay (sacrifice it, exile your library)"
+    court = {"kind": "LpPbAsk", "why": "GrPdCourtDiscard", "player": 1}  # Court of Ambition
+    assert label(court, "No", 1) == "Don't discard (lose the life)"
+    goyf = {"kind": "LpPbAsk", "why": "GrPdBarrowMill", "player": 0}  # Barrowgoyf
+    assert label(goyf, "Yes", 0) == "Mill that many cards"
+
+
+def test_pool_grow_round_thirteen_picks():
+    ask = {"kind": "LpPbAsk", "player": 0, "why": "G13Pick"}
+    pick = lambda d, n: sv._decision_label(d, "Pick", 0, n)  # noqa: E731
+    assert pick({**ask, "g13": "GraveyardToHand", "x": 7}, "Opt") == "Return to your hand: Opt"
+    assert pick({**ask, "g13": "LibraryToBattlefield"}, "Grizzly Bears") == "Put onto the battlefield: Grizzly Bears"
+    assert pick({**ask, "g13": "RecruitDiscard"}, "Opt") == "Discard (recruit): Opt"
+    assert pick(ask, "Opt") == "Choose: Opt"
+    assert label({**ask, "g13": "LibraryToHand"}, "No", 0) == "Done choosing"
+    assert label({**ask, "g13": "RecruitDiscard"}, "No", 0) == "Don't discard (no token)"
+    assert label({**ask, "g13": "SpelunkingLand"}, "No", 0) == "Put no land onto the battlefield"
+    kindred = {**ask, "g13": "ChooseType", "options": ["Bear", "Rat", ""]}
+    assert label(kindred, "Mode", 1) == "Choose Rat (Kindred Dominance)"
+    assert label(kindred, "Mode", 2) == "Choose a type no creature has (Kindred Dominance)"
+    plague = {**ask, "g13": "PayLife", "paid": [0, 0]}
+    assert label(plague, "Mode", 3) == "Pay 3 life (Plague of Vermin)"
+    assert label(plague, "Mode", 0) == "Pay no life (Plague of Vermin)"

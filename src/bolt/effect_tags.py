@@ -168,7 +168,9 @@ def derive(set_name: str) -> list[dict]:
 
     s = set_name.upper()
     names = list(be.card_names(s))
-    oracle = json.loads((ROOT / "assets" / f"{s}_oracle.json").read_text())
+    from .cards import oracle_rows
+
+    oracle = oracle_rows(s)  # with grown cards (pool-grow); matched by name
     text = {o["name"]: o.get("oracle_text") or "" for o in oracle}
     out = []
     for i, (name, supported, effects, targets, debug) in enumerate(be.card_effects(s)):
@@ -176,7 +178,7 @@ def derive(set_name: str) -> list[dict]:
             tags = script_tags(effects, targets, debug, names)
             source = "script"
         else:
-            tags = text_tags(text.get(name, oracle[i].get("oracle_text") or ""))
+            tags = text_tags(text.get(name, ""))
             source = "text"
         if name in PINNED.get(s, {}):
             tags = set(PINNED[s][name])

@@ -12,6 +12,9 @@ pub mod mana;
 pub mod rng;
 pub mod rollout;
 
+pub use card::G13Hook;
+pub use card::G5Hook;
+pub use card::G9Hook;
 pub use card::LpAExt;
 pub use card::LpBExt;
 pub use card::LpClExt;
@@ -36,11 +39,16 @@ pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
-pub use card::{ChaosHook, LpPcExt, MpPcExt, MpPcRole};
+pub use card::{ChaosHook, GrowPcExt, GrowPdExt, LpPcExt, MpPcExt, MpPcRole};
 pub use card::{LpGuCost, LpGuExt, LpPdExt};
 pub use card::{LpPbExt, LpPbGrant, LpPbManaUse};
 pub use card::{LpVActivated, LpVExt};
 pub use card::{Suppression, TriggerDoubler};
+pub use effect::G13Effect;
+pub use effect::G5Effect;
+pub use effect::G9Effect;
+pub use effect::GrowPcEffect;
+pub use effect::GrowPdEffect;
 pub use effect::LpAEffect;
 pub use effect::LpBEffect;
 pub use effect::LpCEffect;
@@ -71,6 +79,7 @@ pub use effect::LpWEffect;
 pub use effect::LpXEffect;
 pub use effect::MpPbEffect;
 pub use effect::MpPdEffect;
+pub use effect::RestrictedManaUse;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,

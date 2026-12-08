@@ -863,6 +863,11 @@ impl Game {
                         e.set_item("cost", cost_text(cost))?;
                         e.set_item("card", one(*source))?;
                     }
+                    // The Unagi's ward—waterbend: the artifacts and creatures tapped to help pay it.
+                    D::PayWithObjects {
+                        cost: bolt_core::game::s16::ObjectsCost::GrPcWaterbend,
+                        ..
+                    } => e.set_item("waterbend", true)?,
                     D::PayWard { cost, against } | D::PayOrCountered { cost, against } => {
                         e.set_item("cost", cost_text(cost))?;
                         e.set_item("card", one(*against))?;
@@ -927,6 +932,9 @@ impl Game {
                         e.set_item("left", *need as usize - chosen.len())?;
                     }
                     D::SacrificeCreatures { left } => e.set_item("left", *left)?,
+                    D::GrowSacrificeArtifactsForCost { chosen, x, .. } => {
+                        e.set_item("left", *x as usize - chosen.len())?;
+                    }
                     D::Search { what, .. } => e.set_item("what", format!("{what:?}"))?,
                     D::PutPicksOntoBattlefield { cards, left, .. } => {
                         e.set_item("cards", objs(cards))?;
@@ -983,6 +991,40 @@ impl Game {
                     D::LpPbAsk { player, why, .. } => {
                         e.set_item("why", format!("{why:?}"))?;
                         e.set_item("player", *player)?;
+                        // Pool-grow r5: what a `G5Pick` is for, Patriarch's Bidding's types and
+                        // the card Aetherspouts asks about (all public).
+                        if let (bolt_core::game::LpPbWhy::G5Pick, Some(k)) = (why, g.lppb.g5.pick.as_ref()) {
+                            use bolt_core::game::grow5::G5PickKind;
+                            e.set_item("g5", format!("{:?}", k.kind))?;
+                            if k.kind == G5PickKind::ChooseType {
+                                e.set_item("options", k.options.clone())?;
+                            }
+                            if k.kind == G5PickKind::TopOrBottom {
+                                let next = k
+                                    .cards
+                                    .iter()
+                                    .find(|c| !k.chosen.contains(c) && !k.bottom.contains(c));
+                                if let Some(&c) = next {
+                                    e.set_item("card", one(c))?;
+                                }
+                            }
+                        }
+                        // Pool-grow r13: what a `G13Pick` is for, Kindred Dominance's types, Pair
+                        // o' Dice Lost's total and Plague of Vermin's life paid so far (all public).
+                        if let (bolt_core::game::LpPbWhy::G13Pick, Some(k)) = (why, g.lppb.g13.pick.as_ref())
+                        {
+                            use bolt_core::game::grow13::G13PickKind;
+                            e.set_item("g13", format!("{:?}", k.kind))?;
+                            match k.kind {
+                                G13PickKind::ChooseType => e.set_item("options", k.options.clone())?,
+                                G13PickKind::GraveyardToHand if k.budget > 0 => e.set_item("x", k.budget)?,
+                                G13PickKind::PayLife => e.set_item(
+                                    "paid",
+                                    k.paid[..(g.n_players as usize).min(k.paid.len())].to_vec(),
+                                )?,
+                                _ => {}
+                            }
+                        }
                     }
                     // Scuttlemutt (lane PD): the creature, and the color (WUBRG index) asked now.
                     D::LpPdColorsOfChoice { target, next, .. } => {
@@ -1289,7 +1331,7 @@ fn token_info(set: &str) -> PyResult<Vec<TokenInfo>> {
         .defs
         .iter()
         .enumerate()
-        .skip(cs.oracle.len())
+        .filter(|&(i, _)| cs.is_token(i))
         .map(|(i, d)| {
             let colors: String = "WUBRG"
                 .chars()
@@ -1383,7 +1425,7 @@ fn card_effects(set: &str) -> PyResult<Vec<CardEffects>> {
             for a in abilities {
                 collect_ability(a, &mut effects, &mut targets);
             }
-            let supported = cs.supported.get(i).copied().unwrap_or(true);
+            let supported = cs.is_token(i) || cs.supported.get(i).copied().unwrap_or(true);
             (d.name.clone(), supported, effects, targets, format!("{d:?}"))
         })
         .collect())

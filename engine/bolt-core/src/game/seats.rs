@@ -399,7 +399,7 @@ impl Game {
     pub(crate) fn win_game(&mut self, p: PlayerId) {
         let losers: Vec<PlayerId> = self
             .opponents(p)
-            .filter(|&q| !self.permanents(q).any(|c| self.cant_lose_from(c)) && !self.players[q].lost)
+            .filter(|&q| !self.g5_cant_lose(q) && !self.players[q].lost)
             .collect();
         if losers.is_empty() {
             return;

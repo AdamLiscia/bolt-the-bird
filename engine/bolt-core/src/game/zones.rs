@@ -260,7 +260,7 @@ impl Game {
 
     /// The turn whose end step is `p`'s next one: this turn's, unless it has begun already or it
     /// isn't `p`'s turn.
-    fn next_end_step_turn(&self, p: PlayerId) -> u32 {
+    pub(super) fn next_end_step_turn(&self, p: PlayerId) -> u32 {
         if self.active == p && !matches!(self.step, Step::End | Step::Cleanup) {
             self.turn
         } else {
@@ -672,6 +672,9 @@ impl Game {
     /// The card `x` in hand that `source`'s imprint may exile: a colorless card with mana value at
     /// least N (Ugin's Labyrinth), else a nonartifact, nonland card (Chrome Mox).
     pub(super) fn imprintable(&self, source: ObjId, x: ObjId) -> bool {
+        if let Some(ok) = self.grpc7_imprintable(source, x) {
+            return ok; // Semblance Anvil: any nonland card (game/gr_pc7.rs)
+        }
         let d = self.def_of(x);
         match self.def_of(source).zones.imprint_colorless_mv_at_least {
             0 => !d.types.artifact && !d.types.land,

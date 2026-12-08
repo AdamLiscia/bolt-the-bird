@@ -20,6 +20,15 @@ SACRIFICE_FOR_MANA = {"Treasure"}  # tokens whose mana ability sacrifices them
 FACE_DOWN = -2  # the engine's card number for a face-down permanent the viewer can't see (manifest dread)
 
 
+# `Action::CastFromGraveyardAs`'s number for Serra Paragon's permission: bolt-core game.rs
+# `PARAGON_CAST` (pool-grow cast id registry: ~/bolt-handoff/merger/pool_grow/cast_ids.md).
+PARAGON_CAST = 10
+# ... and The Tomb of Aclazotz's (`TOMB_CAST`, same registry).
+TOMB_CAST = 12
+# ... and Rivaz of the Claw's (`RIVAZ_CAST`, same registry).
+RIVAZ_CAST = 11
+
+
 def name(card_index: int) -> str:
     if card_index == FACE_DOWN:
         return "Face-down creature"
@@ -70,6 +79,14 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c} from exile (Dawnhand Dissident, removing three counters)"
     if kind == "CastFromGraveyardAs" and n == 8:  # DISTURB_CAST: its back face, for its disturb cost
         return f"Cast {c.split(' // ', 1)[-1]} from your graveyard with disturb"
+    if kind == "CastFromGraveyardAs" and n == 9:  # KESS_CAST: Kess's once-each-turn instant or sorcery
+        return f"Cast {c} from your graveyard (Kess, exiled after)"
+    if kind == "CastFromGraveyardAs" and n == PARAGON_CAST:  # Serra Paragon's once-each-turn spell
+        return f"Cast {c} from your graveyard (Serra Paragon)"
+    if kind == "CastFromGraveyardAs" and n == TOMB_CAST:  # The Tomb of Aclazotz's creature spell
+        return f"Cast {c} from your graveyard (The Tomb of Aclazotz, with a finality counter)"
+    if kind == "CastFromGraveyardAs" and n == RIVAZ_CAST:  # Rivaz of the Claw's once-each-turn Dragon
+        return f"Cast {c} from your graveyard (Rivaz of the Claw)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",
@@ -89,12 +106,14 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
 
 
 def _oracle_rows() -> list:
-    import json
     from pathlib import Path
 
     path = Path(__file__).resolve().parents[2] / "assets" / f"{SET}_oracle.json"
     try:
-        return json.loads(path.read_text())
+        from .cards import oracle_rows
+
+        path.stat()
+        return oracle_rows(SET)  # with grown cards (pool-grow)
     except (OSError, ValueError):
         return []
 
@@ -222,6 +241,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"Vote for player {value + 1}"  # secret council (Círdan the Shipwright, lane PD)
     if d == "LpPdVerdantPlace" and kind == "ChoosePlayer":  # Verdant Mastery (lane PD), seats 0-based
         return f"Give {card} to player {value + 1}" if card else f"Give it to player {value + 1}"
+    if d == "LpPbAsk" and kind == "ChoosePlayer" and dec.get("why") in _GLUNTCH:  # Gluntch (pool-grow PD)
+        return f"Player {value + 1} {_GLUNTCH[dec['why']]}"
     if d == "LpPbAsk" and kind == "ChoosePlayer":  # assist (Game Plan): the helper
         return f"Ask player {value + 1} to help pay (assist)"
     if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
@@ -236,6 +257,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         (_, cid), k = opts[value]
         what = kinds[k] if 0 <= k < len(kinds) else "a"
         return f"Remove a {what} counter from {name(cid)} (to cast {card})"
+    if d == "PayWithObjects" and dec.get("waterbend") and kind in ("Yes", "No"):  # the Unagi's ward
+        return "Pay the rest with mana" if kind == "Yes" else "Don't pay (it's countered)"
     if d == "AdNauseamAgain" and kind in ("Yes", "No"):
         return "Reveal another card (Ad Nauseam)" if kind == "Yes" else "Stop (Ad Nauseam)"
     if d == "Proliferate":
@@ -246,6 +269,17 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if kind == "Yes":
             return "Done choosing (proliferate)"
     if kind == "Mode":
+        if d == "LpPbAsk" and dec.get("why") == "G5Pick":  # Patriarch's Bidding (pool-grow r5)
+            opts = dec.get("options", [])
+            return f"Choose {opts[value]} (Patriarch's Bidding)" if 0 <= value < len(opts) else None
+        if d == "LpPbAsk" and dec.get("why") == "G13Pick":  # pool-grow r13
+            if dec.get("g13") == "PayLife":  # Plague of Vermin
+                return f"Pay {value} life (Plague of Vermin)" if value else "Pay no life (Plague of Vermin)"
+            opts = dec.get("options", [])
+            if not 0 <= value < len(opts):
+                return None
+            t = f"Choose {opts[value]}" if opts[value] else "Choose a type no creature has"
+            return t + " (Kindred Dominance)"
         if d == "LpJnTokensInstead" and 0 <= value < 3:  # Jinnie Fay, Jetmir's Second (lane JN)
             n = dec.get("n", 0)
             s = "" if n == 1 else "s"
@@ -375,7 +409,11 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"RemoveCountersFromOthers": "Remove a counter from"}.get(d)
         verb = verb or {"ImprintNonartifactNonland": "Exile (imprint):", "DiscardLandOrGraveyard": "Discard (it stays):"}.get(d)  # fmt: skip
         verb = verb or {"SacrificeCreaturesForCost": "Sacrifice (for the cost):"}.get(d)
+        verb = verb or {"GrowSacrificeArtifactsForCost": "Sacrifice (for the cost):"}.get(d)  # pool-grow
+        verb = verb or {"GrowUntapOneNonbasic": "Untap (the one nonbasic land):"}.get(d)  # Winter Moon
         verb = verb or {"TapNamedForCost": "Tap (for the cost):"}.get(d)
+        if d == "PayWithObjects" and dec.get("waterbend"):
+            verb = "Tap (waterbend, pays {1}):"
         verb = verb or {"PayWithObjects": "Choose (for the cost):"}.get(d)
         verb = verb or {"SacrificeLandToCopy": "Sacrifice (and copy the spell):"}.get(d)
         verb = verb or {"ExhumePick": "Put onto the battlefield:"}.get(d)
@@ -461,6 +499,28 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "CipherOnto": "Encode the card on",
                 "TapToDraw": "Tap (draw a card):",
                 "KeeneGate": "Put onto the battlefield:",
+                "GrowTalentSacrifice": "Sacrifice (Scavenger's Talent):",
+                "GrowTalentReturn": "Return (with a finality counter):",
+                "GrowCounterOnto": "Put a +1/+1 counter on",
+                "G5Pick": {  # pool-grow round 5: what the pick is for (`g5`)
+                    "LibraryToBattlefield": "Put onto the battlefield:",
+                    "HandToBattlefield": "Put onto the battlefield:",
+                    "ShowAndTell": "Put onto the battlefield:",
+                    "BounceOne": "Return to its owner's hand:",
+                    "IntuitionSearch": "Reveal (Intuition):",
+                    "IntuitionGive": "Give to them (the rest go to the graveyard):",
+                    "InquisitorExile": "Exile (you may play it for {1} more):",
+                }.get(dec.get("g5"), "Choose:"),
+                "G13Pick": {  # pool-grow round 13: what the pick is for (`g13`)
+                    "GraveyardToHand": "Return to your hand:",
+                    "LibraryToHandRestBottom": "Reveal and put into your hand:",
+                    "LibraryToHand": "Put into your hand:",
+                    "LibraryToBattlefield": "Put onto the battlefield:",
+                    "HandToBattlefield": "Put onto the battlefield:",
+                    "SpelunkingLand": "Put onto the battlefield:",
+                    "RecruitDiscard": "Discard (recruit):",
+                    "JaceToken": "Put the loyalty counters on",
+                }.get(dec.get("g13"), "Choose:"),
             }.get(dec.get("why"), "Sacrifice")
 
         if d == "LoseUnless":
@@ -523,6 +583,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "RemoveCountersFromOthers": ("Remove a counter", "Don't activate it"),
         "ImprintNonartifactNonland": ("Exile a card", "Don't exile a card"),
         "SacrificeCreaturesForCost": ("Sacrifice it", "Don't activate it"),
+        "GrowSacrificeArtifactsForCost": ("Sacrifice it", "Don't activate it"),  # Ruthless Technomancer
         "TapNamedForCost": ("Tap it", "Don't activate it"),
         "PayWithObjects": ("Choose it", "Don't pay it"),
         "UpkeepAddManaOrSacrifice": (
@@ -636,6 +697,54 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return "Vote Redhorn Pass" if yes else "Vote Mines of Moria"
         if why == "LeftOrRight":  # Order of Succession (lane PC)
             return "Left (next seat)" if yes else "Right"
+        if why == "GrowArtifactOrEnchantment":  # Season of Gathering (pool-grow)
+            return "Destroy all artifacts" if yes else "Destroy all enchantments"
+        if why == "GrowTalentSacrifice" and not yes:  # Scavenger's Talent (pool-grow)
+            return "Don't sacrifice (return nothing)"
+        grpd = {  # pool-grow round 3 (lane PD)
+            "GrPdMayDraw": ("Draw a card", "Don't draw"),  # Heartwood Storyteller
+            "GrPdMoney": ("Choose money (you and they each create a Treasure)", "Don't choose money"),
+            "GrPdFriends": (
+                "Choose friends (you and they each create a Citizen)",
+                "Choose secrets (you and they each draw)",
+            ),  # fmt: skip
+            "GrPdEvidence": ("Vote evidence (a Clue)", "Vote bribery (a Treasure)"),  # Tivit
+            "GrPdVoteAgain": ("Vote an additional time", "Don't vote again"),
+            "GrPdElspethPick": (None, "Put nothing onto the battlefield"),  # Elspeth Resplendent
+            "GrPdTransmuteSearch": (None, "Find nothing"),  # Transmute Artifact
+            "GrPdTransmutePay": (
+                "Pay the difference (put it onto the battlefield)",
+                "Don't pay (it goes to the graveyard)",
+            ),  # fmt: skip
+            # pool-grow round 8 (lane PD)
+            "GrPdAttachAura": ("Attach the Aura to the Cat", "Leave the Aura where it is"),  # Ajani's Chosen
+            "GrPdDuneblastKeep": (None, "Keep no creature (destroy them all)"),  # Duneblast
+            "GrPdKarnExiled": (None, "Put nothing into your hand"),  # Karn, the Great Creator
+            "GrPdVivienSacrifice": (None, "Don't sacrifice (no search)"),  # Vivien on the Hunt
+            "GrPdVivienMilled": (None, "Done (leave the rest in the graveyard)"),
+            # pool-grow round 12 (lane PD)
+            "GrPdBarrowMill": ("Mill that many cards", "Don't mill"),  # Barrowgoyf
+            "GrPdBarrowTake": (None, "Take no creature card"),
+            "GrPdKillingWave": ("Pay the life (keep this creature)", "Sacrifice this creature"),
+            "GrPdMasteryCopy": ("Copy the countered spell", "Don't copy it"),  # Psychic Rebuttal
+            "GrPdThoughtLash": ("Pay the upkeep (exile the top cards)", "Don't pay (sacrifice it, exile your library)"),
+            "GrPdCourtDiscard": (None, "Don't discard (lose the life)"),  # Court of Ambition
+        }
+        if why in grpd and grpd[why][0 if yes else 1]:
+            return grpd[why][0 if yes else 1]
+        if why == "G5Pick":  # pool-grow round 5
+            g5 = dec.get("g5")
+            if g5 == "TopOrBottom":  # Aetherspouts
+                return f"Put {subject} on top of its owner's library" if yes else f"Put {subject} on the bottom"
+            if g5 == "WarOrPeace":  # Archangel of Strife
+                return "Choose war (+3/+0)" if yes else "Choose peace (+0/+3)"
+            if not yes:
+                return "Done choosing"
+        if why == "G13Pick" and not yes:  # pool-grow round 13
+            return {
+                "RecruitDiscard": "Don't discard (no token)",
+                "SpelunkingLand": "Put no land onto the battlefield",
+            }.get(dec.get("g13"), "Done choosing")
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:
@@ -659,6 +768,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "ExploreVastlands": "Take nothing more (the rest go to the bottom)",
                 "RemoveCountersForCast": "Don't cast it"}.get(d)  # fmt: skip
     return None
+
+
+# Gluntch, the Bestower: what each ChoosePlayer gives (pool-grow round 3, lane PD).
+_GLUNTCH = {
+    "GrPdGluntchCounters": "puts two +1/+1 counters on a creature they control",
+    "GrPdGluntchDraw": "draws a card",
+    "GrPdGluntchTreasures": "creates two Treasure tokens",
+}
 
 
 def _viewer_side(label: str, kind: str, a: int, me: int, viewer: int) -> str:

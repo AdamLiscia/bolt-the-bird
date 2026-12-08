@@ -134,6 +134,49 @@ pub struct LpPaState {
     pub cast_from_hand_free: Seats<bool>,
     /// Tamiyo's emblems for the view: (its owner, the Tamiyo that made it).
     pub cast_from_hand_free_emblems: Vec<(PlayerId, ObjId)>,
+    /// pool-grow: (player, turn): that player may cast spells that turn as though they had flash
+    /// (Alchemist's Refuge).
+    pub flash_turns: Vec<(PlayerId, u32)>,
+    /// pool-grow (Aether Vial): while `Decision::MayCreatureFromHand` is asked for it, the mana value
+    /// the creature card must have.
+    pub vial_mv: Option<u32>,
+    /// pool-grow (Kess, Dissident Mage): the turn each player last cast a spell with Kess's
+    /// permission.
+    pub kess_turn: Seats<u32>,
+    /// pool-grow (Kess): spells cast with Kess's permission, exiled instead of going to the
+    /// graveyard.
+    pub kess_cast: Vec<ObjId>,
+    /// pool-grow round 4 (Spit Flame): cards with `graveyard_subtype_enters_trigger` put into a
+    /// graveyard this game (dropped once they've left it).
+    pub graveyard_triggers: Vec<ObjId>,
+    /// pool-grow round 4 (Perplex): while `Decision::May` is asked of its controller, the spell
+    /// that's countered unless they discard their hand.
+    pub perplex: Option<ObjId>,
+    /// pool-grow round 4 (Victimize): `Decision::SacrificeAnother` is a required sacrifice (no
+    /// `Action::No`).
+    pub forced_sacrifice: bool,
+    /// pool-grow round 4 (Rith): (the controller of a creature dealt excess damage, the turn), while a
+    /// watched permanent tracks it.
+    pub excess: Vec<(PlayerId, u32)>,
+    /// pool-grow round 4 (Legion's Initiative): (card, its zcc in exile) to return at the beginning
+    /// of the next combat.
+    pub legion: Vec<(ObjId, u32)>,
+    /// pool-grow round 4 (Rivaz of the Claw): the turn each player last cast a spell with its
+    /// permission.
+    pub rivaz_turn: Seats<u32>,
+    /// Rivaz: (the spell, its zcc on the stack, the Rivaz): when that creature dies, exile it.
+    pub rivaz_cast: Vec<(ObjId, u32, ObjId)>,
+    /// pool-grow round 10 (Banishing Knack): (creature, its zcc, turn) with the granted bounce ability.
+    pub knack: Vec<(ObjId, u32, u32)>,
+    /// pool-grow round 10 (Ral, Crackling Wit's emblem): (player, the Ral whose storm trigger it uses).
+    pub storm_emblems: Vec<(PlayerId, ObjId)>,
+    /// pool-grow round 10 (Veyran): ranges of `Game::triggered` caused by player `p` casting or
+    /// copying an instant or sorcery: (from, to, p). Cleared as triggers go on the stack.
+    pub veyran: Vec<(usize, usize, PlayerId)>,
+    /// pool-grow round 10 (Phyrexian Revoker): the Revoker asking for its name.
+    pub revoker_pick: Option<ObjId>,
+    /// Phyrexian Revoker: (Revoker, its zcc, the chosen name).
+    pub revoked: Vec<(ObjId, u32, String)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -151,7 +194,240 @@ pub fn face_down_forest_def() -> &'static CardDef {
     })
 }
 
+/// Banishing Knack's granted "{T}: Return target nonland permanent to its owner's hand."
+fn knack_ability() -> &'static Activated {
+    static A: std::sync::OnceLock<Activated> = std::sync::OnceLock::new();
+    A.get_or_init(|| Activated {
+        tap: true,
+        ability: Ability::new(
+            vec![Filter {
+                players: false,
+                creatures: false,
+                planeswalkers: false,
+                nonland_permanents: true,
+                ..Filter::ANY
+            }],
+            vec![Effect::Bounce(0)],
+        ),
+        ..Activated::default()
+    })
+}
+
 impl Game {
+    /// Whether `p` may cast spells as though they had flash: a permanent that says so (Vedalken
+    /// Orrery), or an ability that did this turn (Alchemist's Refuge).
+    pub(super) fn flash_all(&self, p: PlayerId) -> bool {
+        self.permanents(p).any(|x| self.def_of(x).grants_flash)
+            || (!self.lppa.flash_turns.is_empty() && self.lppa.flash_turns.contains(&(p, self.turn)))
+    }
+
+    /// pool-grow (Necklace of Girion): `land` entered under `p`'s control; if it's a Forest, `p`'s
+    /// "Whenever a Forest you control enters" triggers.
+    pub(super) fn lppa_land_entered(&mut self, p: PlayerId, land: ObjId) {
+        if self.has_subtype(land, "Forest") {
+            self.fire(p, When::LpPaForestYouControlEnters, None);
+        }
+    }
+
+    /// pool-grow (Magda, Brazen Outlaw): `id` became tapped; each watched permanent its controller
+    /// controls with "Whenever a [subtype] you control becomes tapped" triggers if `id` has it.
+    pub(super) fn lppa_became_tapped(&mut self, id: ObjId) {
+        self.lppa_verity(id);
+        let p = self.obj(id).controller;
+        let hits: Vec<(ObjId, usize)> = self
+            .lppa
+            .watch
+            .iter()
+            .filter(|&&x| self.obj(x).zone == Zone::Battlefield && self.obj(x).controller == p)
+            .filter(|&&x| !self.lost_abilities(x))
+            .filter_map(|&x| {
+                let (sub, n) = self.def_of(x).lp_pa.subtype_tapped_trigger?;
+                self.has_subtype(id, sub).then_some((x, n))
+            })
+            .collect();
+        for (x, n) in hits {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(id),
+                ..Game::casting(x, p)
+            });
+        }
+    }
+
+    /// Leader's Talent: drop the `When::CreatureYouControlLeavesBattlefield` triggers (from `before`
+    /// on) of sources with `leaves_if_had_counter` when `id` left with no counters on it.
+    pub(super) fn lppa_drop_counterless_leaves(&mut self, before: usize, id: ObjId) {
+        let (plus, stun, kw) = self.obj(id).last_counters;
+        if plus != 0 || stun != 0 || kw != Keywords::NONE {
+            return;
+        }
+        let mut i = before;
+        while i < self.triggered.len() {
+            let t = &self.triggered[i];
+            let drop =
+                matches!(t.kind, StackKind::Trigger(_)) && self.def_of(t.source).lp_pa.leaves_if_had_counter;
+            if drop {
+                self.triggered.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Krang: each triggered ability (from `before` on) that a draw caused, of a permanent controlled
+    /// by a player with Krang, triggers an additional time per Krang.
+    pub(super) fn lppa_draw_triggers_again(&mut self, before: usize) {
+        let mut extra = Vec::new();
+        for t in &self.triggered[before..] {
+            if self.obj(t.source).zone != Zone::Battlefield || !matches!(t.kind, StackKind::Trigger(_)) {
+                continue;
+            }
+            let q = self.obj(t.source).controller;
+            let krangs = self
+                .lppa
+                .watch
+                .iter()
+                .filter(|&&x| {
+                    self.obj(x).zone == Zone::Battlefield
+                        && self.obj(x).controller == q
+                        && self.def_of(x).lp_pa.draw_triggers_twice
+                        && !self.lost_abilities(x)
+                })
+                .count();
+            for _ in 0..krangs {
+                extra.push(t.clone());
+            }
+        }
+        self.triggered.extend(extra);
+    }
+
+    /// Kess: the instant and sorcery cards `p` may cast from their graveyard now
+    /// (`Action::CastFromGraveyardAs(card, KESS_CAST)`).
+    pub(super) fn lppa_kess_actions(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
+        if self.lppa.watch.is_empty() || p != self.active || self.lppa.kess_turn[p] == self.turn {
+            return;
+        }
+        let kess = self.lppa.watch.iter().any(|&x| {
+            self.obj(x).zone == Zone::Battlefield
+                && self.obj(x).controller == p
+                && self.def_of(x).lp_pa.kess
+                && !self.lost_abilities(x)
+        });
+        if !kess {
+            return;
+        }
+        let flash_all = self.flash_all(p);
+        for &c in &self.players[p].graveyard {
+            let def = self.def_of(c);
+            let timing =
+                sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+            if (def.types.instant || def.types.sorcery)
+                && def.modes.is_empty()
+                && timing
+                && self.mode_affordable(p, c, CastMode::default())
+                && def
+                    .spell
+                    .as_ref()
+                    .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a))
+            {
+                v.push(Action::CastFromGraveyardAs(c, KESS_CAST));
+            }
+        }
+    }
+
+    /// Rivaz of the Claw: the Dragon creature cards `p` may cast from their graveyard now
+    /// (`Action::CastFromGraveyardAs(card, RIVAZ_CAST)`), once during each of their turns.
+    pub(super) fn lppa_rivaz_actions(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
+        if self.lppa.watch.is_empty() || p != self.active || self.lppa.rivaz_turn[p] == self.turn {
+            return;
+        }
+        if self.lppa_rivaz_of(p).is_none() {
+            return;
+        }
+        let flash_all = self.flash_all(p);
+        for &c in &self.players[p].graveyard {
+            let def = self.def_of(c);
+            let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+            if def.types.creature
+                && def.subtypes.iter().any(|s| s == "Dragon")
+                && timing
+                && self.mode_affordable(p, c, CastMode::default())
+            {
+                v.push(Action::CastFromGraveyardAs(c, RIVAZ_CAST));
+            }
+        }
+    }
+
+    /// A Rivaz of the Claw `p` controls (with its abilities).
+    fn lppa_rivaz_of(&self, p: PlayerId) -> Option<ObjId> {
+        self.lppa.watch.iter().copied().find(|&x| {
+            self.obj(x).zone == Zone::Battlefield
+                && self.obj(x).controller == p
+                && self.def_of(x).lp_pa.rivaz.is_some()
+                && !self.lost_abilities(x)
+        })
+    }
+
+    /// Rivaz: cast `c` from `p`'s graveyard with its permission; the creature it becomes gains
+    /// "When this creature dies, exile it."
+    pub(super) fn lppa_rivaz_cast(&mut self, p: PlayerId, c: ObjId) {
+        self.lppa.rivaz_turn[p] = self.turn;
+        let rivaz = self.lppa_rivaz_of(p);
+        self.cast(p, c, CastMode::default());
+        if let (Some(r), Zone::Stack) = (rivaz, self.obj(c).zone) {
+            let zcc = self.obj(c).zcc;
+            self.lppa.rivaz_cast.push((c, zcc, r));
+        }
+    }
+
+    /// Kess: cast `c` from `p`'s graveyard with its permission.
+    pub(super) fn lppa_kess_cast(&mut self, p: PlayerId, c: ObjId) {
+        self.lppa.kess_turn[p] = self.turn;
+        self.lppa.kess_cast.push(c);
+        self.cast(p, c, CastMode::default());
+    }
+
+    /// Rivaz: a creature cast with its permission left the battlefield; if it died, its granted
+    /// "When this creature dies, exile it." triggers (Rivaz's trigger, the card as `extra`).
+    fn lppa_rivaz_left(&mut self, id: ObjId, left_zcc: u32, to: Zone, now_zcc: u32) {
+        let Some(i) = self
+            .lppa
+            .rivaz_cast
+            .iter()
+            .position(|&(c, z, _)| c == id && z + 1 == left_zcc)
+        else {
+            return;
+        };
+        let (_, _, r) = self.lppa.rivaz_cast.swap_remove(i);
+        if to != Zone::Graveyard || !self.def_of(id).types.creature {
+            return;
+        }
+        if let Some(n) = self.def_of(r).lp_pa.rivaz {
+            let controller = self.obj(id).owner;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(id),
+                amount: now_zcc as i32,
+                ..Game::casting(r, controller)
+            });
+        }
+    }
+
+    /// Kess: a spell cast with its permission that would go to the graveyard is exiled instead.
+    pub(super) fn lppa_kess_exiled_instead(&mut self, id: ObjId, from: Zone) -> bool {
+        match self.lppa.kess_cast.iter().position(|&x| x == id) {
+            Some(i) if from == Zone::Stack => {
+                self.lppa.kess_cast.swap_remove(i);
+                true
+            }
+            Some(i) if from != Zone::Graveyard => {
+                self.lppa.kess_cast.swap_remove(i); // it left the stack some other way
+                false
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn lppa_effect(&mut self, item: &StackItem, legal: &[bool], e: LpPaEffect) {
         let p = item.controller;
         let src = item.source;
@@ -900,6 +1176,405 @@ impl Game {
                 self.lppa.cast_from_hand_free[p] = true;
                 self.lppa.cast_from_hand_free_emblems.push((p, src));
             }
+            LpPaEffect::RollDieDraw(sides) => {
+                let n = self.roll_die(sides);
+                self.draws_with_dredge(vec![(p, n)], false);
+            }
+            LpPaEffect::ConvergeDrawLose => {
+                let x = self.lppa_converge(src);
+                if x > 0 {
+                    self.draws_with_dredge(vec![(p, x)], false);
+                    self.lose_life(p, x as i32);
+                }
+            }
+            LpPaEffect::DoublePowerOfYourSubtype(sub) => {
+                let mine: Vec<ObjId> = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).collect();
+                for x in mine {
+                    let (power, zcc) = (self.power(x), self.obj(x).zcc);
+                    self.until_eot.push(Modifier {
+                        obj: x,
+                        zcc,
+                        power,
+                        toughness: 0,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
+            LpPaEffect::OtherCreaturesGetUntilEot(power, toughness) => {
+                let others: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| x != src && self.types_of(x).creature)
+                    .collect();
+                for x in others {
+                    let zcc = self.obj(x).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: x,
+                        zcc,
+                        power,
+                        toughness,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
+            LpPaEffect::ExtraDealsAmountToSlot(slot) => {
+                let target = match item.targets.get(slot as usize) {
+                    Some(&Chosen::Player(q)) if legal[slot as usize] => Some(Target::Player(q)),
+                    Some(&Chosen::Object(id, _)) if legal[slot as usize] => Some(Target::Object(id)),
+                    _ => None,
+                };
+                if let (Some(t), Some(it), true) = (target, item.extra, item.amount > 0) {
+                    self.deal_damage(it, t, item.amount); // last known information if it's gone
+                }
+            }
+            LpPaEffect::ReturnSlotToHandAtNextEnd(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Graveyard {
+                        let zcc = self.obj(c).zcc;
+                        self.return_to_hand_at_end.push((c, zcc));
+                    }
+                }
+            }
+            LpPaEffect::CounterUnlessControllerDiscardsHand(slot) => {
+                if let Some(spell) = Game::slot_object(item, legal, slot) {
+                    let on_stack = self
+                        .items
+                        .iter()
+                        .any(|i| i.kind == StackKind::Spell && i.source == spell);
+                    if on_stack && !self.uncounterable(spell) {
+                        let q = self.obj(spell).controller;
+                        self.lppa.perplex = Some(spell);
+                        self.ask(q, Decision::May);
+                        if self.decision.is_none() {
+                            self.lppa.perplex = None; // the player left the game
+                        }
+                    }
+                }
+            }
+            LpPaEffect::SacrificeCreatureIfYouDo => {
+                if self.creatures(p).any(|c| c != src) {
+                    self.lppa.forced_sacrifice = true;
+                    self.ask(p, Decision::SacrificeAnother { source: src });
+                    if self.decision.is_none() {
+                        self.lppa.forced_sacrifice = false;
+                    }
+                } else {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
+            }
+            LpPaEffect::EachOpponentWithEmptyHandLoses(n) => {
+                for q in self.opponents(p).collect::<Vec<_>>() {
+                    if self.players[q].hand.is_empty() {
+                        self.lose_life(q, n);
+                    }
+                }
+            }
+            LpPaEffect::SacrificeSourceUnlessPay(cost) => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    self.ask(p, Decision::PayUpkeep { cost, source: src });
+                }
+            }
+            LpPaEffect::RandomEncounter => {
+                self.shuffle_library(p);
+                let milled = self.mill(p, 4);
+                let creatures: Vec<ObjId> = milled
+                    .into_iter()
+                    .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.def_of(c).types.creature)
+                    .collect();
+                for c in creatures {
+                    self.move_to_under(c, p);
+                    if self.obj(c).zone == Zone::Battlefield {
+                        let zcc = self.obj(c).zcc;
+                        self.until_eot.push(Modifier {
+                            obj: c,
+                            zcc,
+                            power: 0,
+                            toughness: 0,
+                            keywords: Keywords::HASTE,
+                            dies: None,
+                        });
+                        self.return_to_hand_at_end.push((c, zcc));
+                    }
+                }
+            }
+            LpPaEffect::SearchSubtypeAnyNumberToBattlefield(sub) => {
+                let n = self.players[p]
+                    .library
+                    .iter()
+                    .filter(|&&c| self.def_of(c).subtypes.iter().any(|s| s == sub))
+                    .count();
+                if let Some(r) = self.resolving.as_mut() {
+                    for _ in 0..n {
+                        r.remaining.push_front(Effect::Search {
+                            what: SearchFor::Subtype(sub),
+                            to: SearchTo::Battlefield { tapped: false },
+                            n: 1,
+                            kicked_n: None,
+                        });
+                    }
+                }
+            }
+            LpPaEffect::DamageEqualToBeheldPower(slot) => {
+                let n = item.extra.map_or(3, |x| {
+                    if self.obj(x).zone == Zone::Battlefield {
+                        self.power(x)
+                    } else {
+                        self.def_of(x).power
+                    }
+                });
+                if let Some(t) = Game::slot_object(item, legal, slot) {
+                    if n > 0 {
+                        self.deal_damage(src, Target::Object(t), n);
+                    }
+                }
+            }
+            LpPaEffect::BecomePrepared => self.become_prepared(src),
+            LpPaEffect::GrantBounceAbilityEot(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let zcc = self.obj(c).zcc;
+                    self.lppa.knack.push((c, zcc, self.turn));
+                }
+            }
+            LpPaEffect::StormCopyExtra => {
+                for _ in 0..item.amount.max(0) {
+                    self.run_effect(item, legal, Effect::CopyExtraSpell);
+                }
+            }
+            LpPaEffect::StormEmblem => self.lppa.storm_emblems.push((p, src)),
+            LpPaEffect::DrawUpToOpponentsHand => {
+                let Some(q) = self.effect_opponent(p, Effect::LaneLpPa(e)) else {
+                    return; // asked: this runs again with the answer
+                };
+                let (theirs, mine) = (self.players[q].hand.len(), self.players[p].hand.len());
+                for _ in mine..theirs {
+                    self.draw(p);
+                }
+            }
+            LpPaEffect::FiveXDamageToEachTarget => {
+                let amount = 5 * item.x as i32;
+                for slot in 0..item.targets.len() as u8 {
+                    if item.targets[..slot as usize].contains(&item.targets[slot as usize]) {
+                        continue; // each target once
+                    }
+                    self.run_effect(
+                        item,
+                        legal,
+                        Effect::Damage {
+                            amount,
+                            kicked: None,
+                            to: Recipient::Target(slot),
+                        },
+                    );
+                }
+            }
+            LpPaEffect::CreateTokenXxX { def } => {
+                let x = item.x as i32;
+                self.create_token(p, def);
+                for t in self.last_created.clone() {
+                    self.obj_mut(t).copy_base_pt = Some((x, x));
+                }
+            }
+            LpPaEffect::SpellUncounterable(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Stack {
+                        self.obj_mut(c).cast_uncounterable = true;
+                    }
+                }
+            }
+            LpPaEffect::DamageWhatExtraAttacks(n) => {
+                if let Some(a) = item.extra {
+                    if let Some(t) = self.lppa_attacked_by(a) {
+                        self.deal_damage(src, t, n);
+                    }
+                }
+            }
+            LpPaEffect::InstantsSorceriesGainFlashback => {
+                for c in self.players[p].graveyard.clone() {
+                    let t = self.def_of(c).types;
+                    if t.instant || t.sorcery {
+                        self.obj_mut(c).flashback_eot = true;
+                    }
+                }
+            }
+            LpPaEffect::RevokerChooseName => {
+                let mut seen: Vec<String> = Vec::new();
+                let mut cards = Vec::new();
+                let commanders: Vec<ObjId> = self.command.clone();
+                for c in self.battlefield.clone().into_iter().chain(commanders) {
+                    let name = self.def_of(c).name.clone();
+                    if !self.def_of(c).types.land && !self.is_token(c) && !seen.contains(&name) {
+                        seen.push(name);
+                        cards.push(c);
+                    }
+                }
+                if !cards.is_empty() {
+                    self.lppa.revoker_pick = Some(src);
+                    self.ask(
+                        p,
+                        Decision::PickOneOf {
+                            cards,
+                            to_hand: false,
+                        },
+                    );
+                }
+            }
+            LpPaEffect::GrantIfControlPowerAtLeast {
+                slot,
+                power,
+                keywords,
+            } => {
+                if self.creatures(p).any(|c| self.power(c) >= power) {
+                    self.run_effect(item, legal, Effect::Grant { slot, keywords });
+                }
+            }
+            LpPaEffect::TokensWithHasteEot { def, n } => {
+                self.run_effect(
+                    item,
+                    legal,
+                    Effect::CreateToken {
+                        who: Who::You,
+                        def,
+                        n,
+                    },
+                );
+                for c in self.last_created.clone() {
+                    if self.obj(c).zone == Zone::Battlefield {
+                        let zcc = self.obj(c).zcc;
+                        self.until_eot.push(Modifier {
+                            obj: c,
+                            zcc,
+                            power: 0,
+                            toughness: 0,
+                            keywords: Keywords::HASTE,
+                            dies: None,
+                        });
+                    }
+                }
+            }
+            LpPaEffect::HandAwayDrawThatMany { shuffle, each } => {
+                let players: Vec<PlayerId> = if each {
+                    std::iter::once(p).chain(self.opponents(p)).collect()
+                } else {
+                    vec![p]
+                };
+                let mut counts = Vec::new();
+                for &q in &players {
+                    let hand = self.players[q].hand.clone();
+                    counts.push(hand.len());
+                    for c in hand {
+                        self.move_to(c, if shuffle { Zone::Library } else { Zone::Graveyard });
+                    }
+                    if shuffle {
+                        self.shuffle_library(q);
+                    }
+                }
+                for (&q, n) in players.iter().zip(counts) {
+                    for _ in 0..n {
+                        self.draw(q);
+                    }
+                }
+            }
+            LpPaEffect::ExileExtraFromGraveyard => {
+                if let Some(c) = item.extra {
+                    if self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc as i32 == item.amount {
+                        self.move_to(c, Zone::Exile);
+                    }
+                }
+            }
+            LpPaEffect::ExileYourCreaturesUntilNextCombat => {
+                for c in self.creatures(p).collect::<Vec<_>>() {
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone == Zone::Exile {
+                        let zcc = self.obj(c).zcc;
+                        self.lppa.legion.push((c, zcc));
+                    }
+                }
+            }
+            LpPaEffect::FlashThisTurn => {
+                let turn = self.turn;
+                self.lppa.flash_turns.retain(|&(_, t)| t == turn);
+                if !self.lppa.flash_turns.contains(&(p, turn)) {
+                    self.lppa.flash_turns.push((p, turn));
+                }
+            }
+            LpPaEffect::TokensPerOpponentArtifactOrEnchantment(def) => {
+                let n = self
+                    .opponents_permanents(p)
+                    .filter(|&x| {
+                        let t = self.types_of(x);
+                        t.artifact || t.enchantment
+                    })
+                    .count();
+                for _ in 0..n {
+                    self.create_token(p, def);
+                }
+            }
+            LpPaEffect::DestroySlotControllerDrawsIfDestroyed(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let (q, zcc) = (self.obj(c).controller, self.obj(c).zcc);
+                    self.run_effect(item, legal, Effect::Destroy(slot));
+                    if self.obj(c).zcc != zcc || self.obj(c).zone != Zone::Battlefield {
+                        self.draws_with_dredge(vec![(q, 1)], false);
+                    }
+                }
+            }
+            LpPaEffect::DamageSourcePowerAnyTarget(slot) => {
+                let power = if self.obj(src).zone == Zone::Battlefield {
+                    self.power(src)
+                } else {
+                    self.obj(src).last_power
+                };
+                let target = match item.targets.get(slot as usize) {
+                    Some(&Chosen::Player(q)) if legal[slot as usize] => Some(Target::Player(q)),
+                    Some(&Chosen::Object(id, _)) if legal[slot as usize] => Some(Target::Object(id)),
+                    _ => None,
+                };
+                if let (Some(t), true) = (target, power > 0) {
+                    self.deal_damage(src, t, power);
+                }
+            }
+            LpPaEffect::SlotPowerToEachOtherCreatureAndOpponent(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let power = self.power(c);
+                    if power > 0 {
+                        let others: Vec<ObjId> = self
+                            .seats()
+                            .flat_map(|q| self.creatures(q).collect::<Vec<_>>())
+                            .filter(|&x| x != c)
+                            .collect();
+                        for x in others {
+                            self.deal_damage(c, Target::Object(x), power);
+                        }
+                        for q in self.opponents(p) {
+                            self.deal_damage(c, Target::Player(q), power);
+                        }
+                    }
+                }
+            }
+            LpPaEffect::MayPutCreatureFromHandMvChargeCounters => {
+                let mv = self.obj(src).kind_counters.max(0) as u32;
+                let fits = |x: ObjId| self.def_of(x).types.creature && self.def_of(x).cost.mana_value() == mv;
+                if self.players[p].hand.iter().any(|&x| fits(x)) {
+                    self.lppa.vial_mv = Some(mv);
+                    self.ask(p, Decision::MayCreatureFromHand);
+                    if self.decision.is_none() {
+                        self.lppa.vial_mv = None; // the player left the game
+                    }
+                }
+            }
+            LpPaEffect::SlotControllerDrawsX(slot) => {
+                // Read while the creature is still on the battlefield (its damage was dealt first;
+                // state-based actions haven't been checked).
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(c).controller;
+                    if item.x > 0 {
+                        self.draws_with_dredge(vec![(q, item.x as u32)], false);
+                    }
+                }
+            }
             LpPaEffect::NoteProliferated => self.lppa.proliferated = Some((p, Vec::new())),
             LpPaEffect::PhaseOutChosenProliferated => {
                 if self.lppa_phase_out_options(&[]).is_empty() {
@@ -1125,6 +1800,9 @@ impl Game {
     /// As Champions of the Perfect's costs are paid: exiles the beheld card `x` and remembers it.
     /// False (nothing done) for any other spell.
     pub(super) fn lppa_behold_exile(&mut self, card: ObjId, x: Option<ObjId>) -> bool {
+        if let Some(ExtraCost::LpPaMayBehold(_)) = &self.def_of(card).extra_cost {
+            return true; // Dragon's Fire: only revealed or chosen
+        }
         let (Some(ExtraCost::LpPaBeholdAndExile(_)), Some(x)) = (&self.def_of(card).extra_cost, x) else {
             return false;
         };
@@ -1170,6 +1848,9 @@ impl Game {
                     ..Game::casting(a, controller)
                 });
             }
+        }
+        if !self.lppa.rivaz_cast.is_empty() {
+            self.lppa_rivaz_left(id, left_zcc, to, now_zcc);
         }
         let turn = self.turn;
         let dies = to == Zone::Graveyard && self.def_of(id).types.creature;
@@ -1345,9 +2026,47 @@ impl Game {
     /// Academy Elite: +1/+1 counters it enters with (the instant and sorcery cards in all
     /// graveyards).
     pub(super) fn lppa_enter_bonus(&self, id: ObjId) -> i32 {
+        let chef = if self.lppa.watch.is_empty() {
+            0
+        } else {
+            self.lppa_master_chef_bonus(id)
+        };
         if !self.def_of(id).lp_pa.enters_counters_per_graveyard_spells {
+            return chef;
+        }
+        chef + self.lppa_graveyard_spells_bonus()
+    }
+
+    /// Master Chef: the extra +1/+1 counters `id` enters with. Each Master Chef gives the commander
+    /// creatures its controller owns both abilities: a commander creature entering gets one, and
+    /// each other creature entering gets one per such commander its controller controls.
+    fn lppa_master_chef_bonus(&self, id: ObjId) -> i32 {
+        if !self.types_of(id).creature {
             return 0;
         }
+        let controller = self.obj(id).controller;
+        let mut n = 0;
+        for &x in &self.lppa.watch {
+            if self.obj(x).zone != Zone::Battlefield
+                || x == id
+                || !self.def_of(x).lp_pa.commanders_enter_counters
+                || self.lost_abilities(x)
+            {
+                continue;
+            }
+            let you = self.obj(x).controller;
+            if self.is_commander(id) && self.obj(id).owner == you {
+                n += 1;
+            }
+            n += self
+                .creatures(controller)
+                .filter(|&k| k != id && self.is_commander(k) && self.obj(k).owner == you)
+                .count() as i32;
+        }
+        n
+    }
+
+    fn lppa_graveyard_spells_bonus(&self) -> i32 {
         self.seats()
             .flat_map(|q| self.players[q].graveyard.iter())
             .filter(|&&c| self.def_of(c).types.instant || self.def_of(c).types.sorcery)
@@ -1513,6 +2232,9 @@ impl Game {
             });
         }
         // Brimaz: "whenever you cast a Phyrexian creature spell".
+        if !self.lppa.watch.is_empty() {
+            self.lppa_cast_triggers(p, card); // The Lord of Pain, Lozhan (pool-grow round 4)
+        }
         if !self.lppa.watch.is_empty() && self.types_of(card).creature {
             let brimaz: Vec<(ObjId, usize)> = self
                 .lppa
@@ -1793,6 +2515,7 @@ impl Game {
             }
         }
         self.lppa_dethrone(&attackers);
+        self.lppa_small_attackers(&attackers); // Cavalcade of Calamity
         let gahijis: Vec<(ObjId, usize)> = self
             .lppa
             .watch
@@ -1873,6 +2596,9 @@ impl Game {
 
     /// `id` just arrived on the battlefield: watched if it has one of lane PA's per-call hooks.
     pub(super) fn lppa_watch_enter(&mut self, id: ObjId) {
+        if !self.lppa.graveyard_triggers.is_empty() {
+            self.lppa_graveyard_enter_triggers(id); // Spit Flame
+        }
         let watched = |d: &CardDef| {
             let e = &d.lp_pa;
             e.goads_lesser_power_opponents
@@ -1891,6 +2617,36 @@ impl Game {
                 || e.opp_source_damage_trigger.is_some()
                 || e.opp_tax_your_turn > 0
                 || e.melira
+                || e.subtype_tapped_trigger.is_some()
+                || e.leaves_if_had_counter
+                || e.commanders_enter_counters
+                || e.draw_triggers_twice
+                || e.kess
+                || e.prevent_combat_damage_to_your_attackers
+                || e.prevent_damage_to_you_from_others
+                || e.card_to_your_graveyard_trigger.is_some()
+                || e.red_damage_plus_two
+                || e.first_spell_each_turn_trigger.is_some()
+                || e.cast_adventure_or_subtype_trigger.is_some()
+                || e.subtype_dealt_damage_trigger.is_some()
+                || e.flash_subtype_and_artifacts.is_some()
+                || e.players_skip_untap
+                || e.others_subtype_ward.is_some()
+                || e.tracks_excess_damage
+                || e.lands_any_color_with_six_lands
+                || e.color_keywords
+                || e.untap_one_land_while_untapped
+                || e.wubrg_rather_than_mana_cost
+                || e.rivaz.is_some()
+                || e.counters_a_spell_trigger.is_some()
+                || e.grants_storm_trigger.is_some()
+                || e.instants_sorceries_split_second
+                || e.enchanted_damages_player_trigger.is_some()
+                || e.opponent_creature_tapped_trigger.is_some()
+                || e.counters_on_others_trigger.is_some()
+                || e.small_attacker_trigger.is_some()
+                || e.revoker
+                || e.veyran
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -2776,5 +3532,557 @@ impl Game {
             .lattices
             .iter()
             .any(|&x| self.ability_loss(x).is_none() && !self.type_changes(x).any(|c| c.lose_abilities))
+    }
+
+    // ---- pool-grow round 4 ----
+
+    /// Converge (Painful Truths): the number of colors of mana spent to cast `card` (CR 207.2c), from
+    /// the mana that actually paid (the converge lane's `Game::lppd_converge`).
+    pub(super) fn lppa_converge(&self, card: ObjId) -> u32 {
+        self.lppd_converge(card) as u32
+    }
+
+    /// The watched permanents with lane PA pieces on the battlefield, with their abilities.
+    fn lppa_watched(&self) -> Vec<ObjId> {
+        self.lppa
+            .watch
+            .iter()
+            .copied()
+            .filter(|&x| self.obj(x).zone == Zone::Battlefield && !self.lost_abilities(x))
+            .collect()
+    }
+
+    /// The Lord of Pain ("another target player") and Lozhan ("any target that isn't a commander").
+    pub(super) fn lppa_slot_ok(&self, item: &StackItem, f: &Filter, t: Target) -> bool {
+        match t {
+            Target::Player(q) => !(f.lppa_not_about && item.about == Some(q)),
+            Target::Object(x) => !(f.lppa_not_commander && self.is_commander(x)),
+        }
+    }
+
+    /// Renari, Merchant of Marvels: `c` is a spell `p` may cast as though it had flash.
+    pub(super) fn lppa_flash(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        self.lppa_watched().into_iter().any(|x| {
+            self.obj(x).controller == p
+                && self
+                    .def_of(x)
+                    .lp_pa
+                    .flash_subtype_and_artifacts
+                    .is_some_and(|sub| d.types.artifact || d.subtypes.iter().any(|s| s == sub))
+        })
+    }
+
+    /// Torbran, Thane of Red Fell: plus 2 for each Torbran the red source's controller controls,
+    /// when it deals damage to that player's opponent or a permanent an opponent controls.
+    pub(super) fn lppa_plus_two(&self, source: ObjId, target: Target, amount: i32) -> i32 {
+        let c = self.obj(source).controller;
+        let victim = match target {
+            Target::Player(q) => q,
+            Target::Object(x) => self.obj(x).controller,
+        };
+        if victim == c || !self.colors_of(source)[3] {
+            return amount;
+        }
+        let n = self
+            .lppa_watched()
+            .into_iter()
+            .filter(|&x| self.obj(x).controller == c && self.def_of(x).lp_pa.red_damage_plus_two)
+            .count() as i32;
+        amount + 2 * n
+    }
+
+    /// Dolmen Gate (combat damage to an attacking creature its controller controls) and Energy
+    /// Field (damage to its controller from a source they don't control).
+    pub(super) fn lppa_prevents(&self, source: ObjId, target: Target) -> bool {
+        let watched = self.lppa_watched();
+        match target {
+            Target::Player(q) => {
+                self.obj(source).controller != q
+                    && watched.iter().any(|&x| {
+                        self.obj(x).controller == q && self.def_of(x).lp_pa.prevent_damage_to_you_from_others
+                    })
+            }
+            Target::Object(id) => {
+                let q = self.obj(id).controller;
+                self.in_combat_damage
+                    && self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id))
+                    && watched.iter().any(|&x| {
+                        self.obj(x).controller == q
+                            && self.def_of(x).lp_pa.prevent_combat_damage_to_your_attackers
+                    })
+            }
+        }
+    }
+
+    /// Energy Field: the card `id` was put into its owner's graveyard.
+    pub(super) fn lppa_card_to_graveyard(&mut self, id: ObjId) {
+        let owner = self.obj(id).owner;
+        for x in self.lppa_watched() {
+            if self.obj(x).controller != owner {
+                continue;
+            }
+            if let Some(n) = self.def_of(x).lp_pa.card_to_your_graveyard_trigger {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(x, owner)
+                });
+            }
+        }
+    }
+
+    /// Wrathful Red Dragon: the permanent `id` was dealt `amount` damage.
+    pub(super) fn lppa_dealt_damage(&mut self, id: ObjId, amount: i32) {
+        let q = self.obj(id).controller;
+        // Rith: excess damage (CR 120.10), the damage beyond lethal, to a creature.
+        if self.types_of(id).creature && self.obj(id).damage > self.toughness(id) && amount > 0 {
+            let turn = self.turn;
+            let tracked = self
+                .lppa_watched()
+                .iter()
+                .any(|&x| self.def_of(x).lp_pa.tracks_excess_damage);
+            if tracked && !self.lppa.excess.contains(&(q, turn)) {
+                self.lppa.excess.retain(|e| e.1 == turn);
+                self.lppa.excess.push((q, turn));
+            }
+        }
+        for x in self.lppa_watched() {
+            if self.obj(x).controller != q {
+                continue;
+            }
+            if let Some((sub, n)) = self.def_of(x).lp_pa.subtype_dealt_damage_trigger {
+                if self.has_subtype(id, sub) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        amount,
+                        extra: Some(id),
+                        ..Game::casting(x, q)
+                    });
+                }
+            }
+        }
+    }
+
+    /// The Lord of Pain (any player's first spell each turn) and Lozhan (its controller's Adventure
+    /// or Dragon spells): `p` cast `card`.
+    fn lppa_cast_triggers(&mut self, p: PlayerId, card: ObjId) {
+        let item = self.items.iter().rev().find(|i| i.source == card).cloned();
+        let adventure = item
+            .as_ref()
+            .is_some_and(|i| i.mode == Some(OMEN_MODE) && self.def_of(card).adventure);
+        let mv = match (&item, &self.def_of(card).omen) {
+            (Some(i), Some(o)) if adventure => o.cost.mana_value() + o.cost.x as u32 * i.x as u32,
+            (Some(i), _) => {
+                let cost = self.cast_mana_cost(i);
+                cost.mana_value() + cost.x as u32 * i.x as u32
+            }
+            (None, _) => self.def_of(card).cost.mana_value(),
+        } as i32;
+        for x in self.lppa_watched() {
+            let (c, e) = (self.obj(x).controller, &self.def_of(x).lp_pa);
+            let mut hits = Vec::new();
+            if let (Some(n), 1) = (e.first_spell_each_turn_trigger, self.spells_cast[p]) {
+                hits.push(n);
+            }
+            if let Some((sub, n)) = e.cast_adventure_or_subtype_trigger {
+                if c == p && (adventure || self.has_subtype(card, sub)) {
+                    hits.push(n);
+                }
+            }
+            for n in hits {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    amount: mv,
+                    about: Some(p),
+                    ..Game::casting(x, c)
+                });
+            }
+        }
+    }
+
+    /// Spit Flame: `id` entered; the cards in its controller's graveyard that trigger on it.
+    fn lppa_graveyard_enter_triggers(&mut self, id: ObjId) {
+        let q = self.obj(id).controller;
+        self.lppa
+            .graveyard_triggers
+            .retain(|&c| self.objects[c.0 as usize].zone == Zone::Graveyard);
+        let mut hits = Vec::new();
+        for &c in &self.lppa.graveyard_triggers {
+            if self.obj(c).owner != q {
+                continue;
+            }
+            if let Some((sub, n)) = self.def_of(c).lp_pa.graveyard_subtype_enters_trigger {
+                if self.has_subtype(id, sub) {
+                    hits.push((c, n));
+                }
+            }
+        }
+        for (c, n) in hits {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(c, q)
+            });
+        }
+    }
+
+    /// Stasis: a watched permanent makes players skip their untap steps.
+    pub(super) fn lppa_skip_untap(&self) -> bool {
+        self.lppa_watched()
+            .into_iter()
+            .any(|x| self.def_of(x).lp_pa.players_skip_untap)
+    }
+
+    /// Rith: the ward costs `id` has from its controller's other permanents with "Other [subtype]s
+    /// you control have ward {N}" (each instance triggers separately, CR 702.21b).
+    pub(super) fn lppa_granted_ward(&self, id: ObjId) -> Vec<ManaCost> {
+        let p = self.obj(id).controller;
+        self.lppa_watched()
+            .into_iter()
+            .filter(|&x| x != id && self.obj(x).controller == p)
+            .filter_map(|x| self.def_of(x).lp_pa.others_subtype_ward)
+            .filter(|&(sub, _)| self.has_subtype(id, sub))
+            .map(|(_, n)| ManaCost {
+                generic: n,
+                ..ManaCost::default()
+            })
+            .collect()
+    }
+
+    /// Rith: whether a creature one of `p`'s opponents controlled was dealt excess damage this turn.
+    pub(super) fn lppa_excess_this_turn(&self, p: PlayerId) -> bool {
+        let turn = self.turn;
+        self.lppa.excess.iter().any(|&(q, t)| t == turn && q != p)
+    }
+
+    /// Perplex: `p` answered whether to discard their hand.
+    pub(super) fn lppa_perplex_answer(&mut self, p: PlayerId, a: Action) {
+        let Some(spell) = self.lppa.perplex.take() else {
+            return;
+        };
+        if a == Action::Yes {
+            for c in self.players[p].hand.clone() {
+                self.move_to(c, Zone::Graveyard);
+            }
+            return;
+        }
+        if let Some(pos) = self
+            .items
+            .iter()
+            .position(|i| i.kind == StackKind::Spell && i.source == spell)
+        {
+            let countered = self.items.remove(pos);
+            self.leave_stack(spell, countered.flashback);
+        }
+    }
+
+    /// Domain: the basic land types among lands `p` controls (Scion of Draco).
+    pub(super) fn lppa_domain(&self, p: PlayerId) -> u8 {
+        const NAMES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+        let lands: Vec<ObjId> = self.permanents(p).filter(|&x| self.types_of(x).land).collect();
+        NAMES
+            .iter()
+            .filter(|n| lands.iter().any(|&l| self.has_subtype(l, n)))
+            .count() as u8
+    }
+
+    /// Meteor Crater: one mana of any color among permanents `p` controls (none: no mana).
+    pub(super) fn lppa_crater_mana(&self, p: PlayerId) -> ManaSource {
+        let mut m = ManaSource::default();
+        for x in self.permanents(p) {
+            for (c, &has) in self.colors_of(x).iter().enumerate() {
+                m.colors[c] |= has;
+            }
+        }
+        m
+    }
+
+    /// Fist of Suns: `p` controls one, and spell `c` has no other alternative cost of its own (its
+    /// `CastAlternative` mode would mean that one), so {W}{U}{B}{R}{G} may be paid rather than its
+    /// mana cost.
+    pub(super) fn lppa_fist_alt(&self, p: PlayerId, c: ObjId) -> bool {
+        if self.lppa.watch.is_empty() {
+            return false;
+        }
+        let d = self.def_of(c);
+        let defiler = d.types.is_permanent()
+            && d.colors[4]
+            && d.cost.colored[4] > 0
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).green_permanents_pay_life_for_g && !self.lost_abilities(x));
+        !d.types.land
+            && d.alt_cost.is_none()
+            && d.lp_pb.sneak.is_none()
+            && d.lp_pb.mayhem.is_none()
+            && d.mana_ext.alt_cost_ext.is_none()
+            && d.mana_ext.escape.is_none()
+            && d.mana_ext.madness.is_none()
+            && d.lp_ns.miracle.is_none()
+            && Game::phyrexian_pips(d) == 0
+            && d.morph.is_none()
+            && d.mana_ext.prototype.is_none()
+            && d.warp.is_none()
+            && d.mana_ext.freerunning.is_none()
+            && d.mana_ext.cleave.is_none()
+            && !self.monolith_alt(p, c)
+            && !defiler
+            && self
+                .lppa_watched()
+                .into_iter()
+                .any(|x| self.obj(x).controller == p && self.def_of(x).lp_pa.wubrg_rather_than_mana_cost)
+    }
+
+    /// Legion's Initiative: the beginning of a combat returns the cards it exiled (still in exile as
+    /// those objects) under their owners' control; they gain haste until end of turn.
+    pub(super) fn lppa_legion_return(&mut self) {
+        for (c, zcc) in std::mem::take(&mut self.lppa.legion) {
+            if self.obj(c).zone != Zone::Exile || self.obj(c).zcc != zcc {
+                continue;
+            }
+            let owner = self.obj(c).owner;
+            self.move_to_under(c, owner);
+            if self.obj(c).zone == Zone::Battlefield {
+                let zcc = self.obj(c).zcc;
+                self.until_eot.push(Modifier {
+                    obj: c,
+                    zcc,
+                    power: 0,
+                    toughness: 0,
+                    keywords: Keywords::HASTE,
+                    dies: None,
+                });
+            }
+        }
+    }
+
+    /// Banishing Knack, Retraction Helix: the granted "{T}: Return target nonland permanent to its
+    /// owner's hand." of a creature that has it this turn.
+    pub(super) fn lppa_granted_activated(&self, id: ObjId) -> Option<&'static Activated> {
+        if self.lppa.knack.is_empty() {
+            return None;
+        }
+        let o = self.obj(id);
+        let turn = self.turn;
+        (o.zone == Zone::Battlefield
+            && self
+                .lppa
+                .knack
+                .iter()
+                .any(|&(c, zcc, t)| c == id && zcc == o.zcc && t == turn))
+        .then(knack_ability)
+    }
+
+    /// Verity Circle: `id` became tapped; each watched Circle an opponent of its controller controls
+    /// triggers, unless `id` is being declared as an attacker.
+    fn lppa_verity(&mut self, id: ObjId) {
+        let q = self.obj(id).controller;
+        if !self.types_of(id).creature || (self.step == Step::DeclareAttackers && q == self.active) {
+            return;
+        }
+        for x in self.lppa_watched() {
+            let k = self.obj(x).controller;
+            if let (Some(n), true) = (self.def_of(x).lp_pa.opponent_creature_tapped_trigger, k != q) {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(id),
+                    ..Game::casting(x, k)
+                });
+            }
+        }
+    }
+
+    /// Cavalcade of Calamity: each attacker with power 1 or less its controller's Cavalcades see.
+    fn lppa_small_attackers(&mut self, attackers: &[ObjId]) {
+        for x in self.lppa_watched() {
+            let Some(n) = self.def_of(x).lp_pa.small_attacker_trigger else {
+                continue;
+            };
+            let k = self.obj(x).controller;
+            for &a in attackers {
+                if self.obj(a).controller == k && self.power(a) <= 1 {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(a),
+                        ..Game::casting(x, k)
+                    });
+                }
+            }
+        }
+    }
+
+    /// The player or planeswalker attacker `a` is attacking.
+    fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
+        let c = self.combat.as_ref()?;
+        if !c.attackers.contains(&a) {
+            return None;
+        }
+        if let Some(&(_, w)) = c.at_planeswalker.iter().find(|w| w.0 == a) {
+            return Some(Target::Object(w));
+        }
+        if let Some(&(_, q)) = c.attacked.iter().find(|x| x.0 == a) {
+            return Some(Target::Player(q));
+        }
+        Some(Target::Player(self.defender()))
+    }
+
+    /// Samut: an instant or sorcery spell its controller controls a Samut.
+    pub(super) fn lppa_split_second(&self, i: &StackItem) -> bool {
+        if self.lppa.watch.is_empty() {
+            return false;
+        }
+        let t = self.types_of(i.source);
+        (t.instant || t.sorcery)
+            && self.lppa.watch.iter().any(|&x| {
+                self.obj(x).zone == Zone::Battlefield
+                    && self.obj(x).controller == i.controller
+                    && self.def_of(x).lp_pa.instants_sorceries_split_second
+                    && !self.lost_abilities(x)
+            })
+    }
+
+    /// Baral: a spell or ability `p` controls countered a spell.
+    pub(super) fn lppa_countered(&mut self, p: PlayerId) {
+        for x in self.lppa_watched() {
+            if let (Some(n), true) = (
+                self.def_of(x).lp_pa.counters_a_spell_trigger,
+                self.obj(x).controller == p,
+            ) {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// Generous Patron: counters were put on creature `id`; "you" is the resolving item's controller.
+    pub(super) fn lppa_counters_put(&mut self, id: ObjId) {
+        let owner = self.obj(id).controller;
+        let Some(p) = self.resolving.as_ref().map(|r| r.item.controller) else {
+            return;
+        };
+        if p == owner {
+            return;
+        }
+        for x in self.lppa_watched() {
+            if let (Some(n), true) = (
+                self.def_of(x).lp_pa.counters_on_others_trigger,
+                self.obj(x).controller == p,
+            ) {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// Sigil of Sleep: the creature (`source`, `zcc`) it enchants dealt damage to player `q`.
+    pub(super) fn lppa_enchanted_damaged_player(&mut self, source: ObjId, zcc: u32, q: PlayerId) {
+        for x in self.lppa_watched() {
+            let Some(n) = self.def_of(x).lp_pa.enchanted_damages_player_trigger else {
+                continue;
+            };
+            if self.obj(x).attached_to == Some((source, zcc)) {
+                let k = self.obj(x).controller;
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    about: Some(q),
+                    ..Game::casting(x, k)
+                });
+            }
+        }
+    }
+
+    /// Phyrexian Revoker: its controller named the card `c`'s name.
+    pub(super) fn lppa_revoker_named(&mut self, c: ObjId) {
+        if let Some(r) = self.lppa.revoker_pick.take() {
+            if self.obj(r).zone == Zone::Battlefield {
+                let (zcc, name) = (self.obj(r).zcc, self.def_of(c).name.clone());
+                self.lppa.revoked.push((r, zcc, name));
+            }
+        }
+    }
+
+    /// Phyrexian Revoker: `id` has a name a Revoker on the battlefield chose.
+    pub(super) fn lppa_revoked(&self, id: ObjId) -> bool {
+        let name = &self.def_of(id).name;
+        self.lppa.revoked.iter().any(|(r, zcc, n)| {
+            let o = self.obj(*r);
+            o.zone == Zone::Battlefield && o.zcc == *zcc && n == name && !self.lost_abilities(*r)
+        })
+    }
+
+    /// An instant or sorcery `card` was cast by `p`: Veyran's record of the triggers it caused (from
+    /// `from`), and storm from Prismari, the Inspiration or Ral's emblem.
+    pub(super) fn lppa_instant_sorcery_cast(&mut self, p: PlayerId, card: ObjId, from: usize) {
+        if !self.lppa.watch.is_empty() {
+            let to = self.triggered.len();
+            self.lppa.veyran.push((from, to, p));
+        }
+        let earlier: i32 = self.seats().map(|q| self.spells_cast[q] as i32).sum::<i32>() - 1;
+        let mut storms: Vec<(ObjId, usize)> = self
+            .lppa_watched()
+            .into_iter()
+            .filter(|&x| self.obj(x).controller == p)
+            .filter_map(|x| self.def_of(x).lp_pa.grants_storm_trigger.map(|n| (x, n)))
+            .collect();
+        for &(q, ral) in &self.lppa.storm_emblems {
+            if let (true, Some(n)) = (q == p, self.def_of(ral).lp_pa.storm_emblem_trigger) {
+                storms.push((ral, n));
+            }
+        }
+        for (x, n) in storms {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(card),
+                amount: earlier.max(0),
+                ..Game::casting(x, p)
+            });
+        }
+    }
+
+    /// Winter Orb: an untapped one on the battlefield (read as the untap step begins).
+    pub(super) fn lppa_winter_orb(&self) -> bool {
+        !self.lppa.watch.is_empty()
+            && self
+                .lppa_watched()
+                .into_iter()
+                .any(|x| self.def_of(x).lp_pa.untap_one_land_while_untapped && !self.obj(x).tapped)
+    }
+
+    /// The World Tree: `p` controls one with six or more lands.
+    pub(super) fn lppa_lands_any_color(&self, p: PlayerId) -> bool {
+        self.lppa_watched()
+            .into_iter()
+            .any(|x| self.obj(x).controller == p && self.def_of(x).lp_pa.lands_any_color_with_six_lands)
+            && self.permanents(p).filter(|&x| self.types_of(x).land).count() >= 6
+    }
+
+    /// Scion of Draco: a creature's keywords by its colors, while its controller controls one.
+    pub(super) fn lppa_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        let o = self.obj(id);
+        if o.zone != Zone::Battlefield || !self.types_of(id).creature {
+            return k;
+        }
+        let p = o.controller;
+        let scion = self.lppa.watch.iter().any(|&x| {
+            self.obj(x).zone == Zone::Battlefield
+                && self.obj(x).controller == p
+                && self.def_of(x).lp_pa.color_keywords
+                && !self.lost_abilities(x)
+        });
+        if !scion {
+            return k;
+        }
+        const BY_COLOR: [Keywords; 5] = [
+            Keywords::VIGILANCE,
+            Keywords::HEXPROOF,
+            Keywords::LIFELINK,
+            Keywords::FIRST_STRIKE,
+            Keywords::TRAMPLE,
+        ];
+        let colors = self.colors_of(id);
+        (0..5).filter(|&c| colors[c]).fold(k, |k, c| k.with(BY_COLOR[c]))
     }
 }

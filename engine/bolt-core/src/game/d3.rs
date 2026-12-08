@@ -519,7 +519,7 @@ impl Game {
             names.push(self.def_of(*source).name.as_str());
         }
         let mut seen: Vec<&str> = Vec::new();
-        self.players[p]
+        let mut v: Vec<ObjId> = self.players[p]
             .library
             .iter()
             .copied()
@@ -537,7 +537,11 @@ impl Game {
                     true
                 }
             })
-            .collect()
+            .collect();
+        if self.grpc.on {
+            self.grpc7_different_names_filter(&mut v); // Omenpath Journey: lands (game/gr_pc7.rs)
+        }
+        v
     }
 
     pub(super) fn search_different_names_actions(&self, p: PlayerId, d: &Decision) -> Vec<Action> {
@@ -584,6 +588,9 @@ impl Game {
         picks: u8,
         to_hand: bool,
     ) {
+        if self.grpc.on && self.grpc7_different_names_finish(p, &found) {
+            return; // Omenpath Journey: exiled with it (game/gr_pc7.rs)
+        }
         self.shuffle_library(p);
         if found.is_empty() || (exactly && found.len() < max as usize) {
             return; // Burning-Rune Demon: exactly two, or nothing

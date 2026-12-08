@@ -352,7 +352,7 @@ impl Game {
                 }
             }
             LpPdEffect::YouLoseTheGame => {
-                let protected = self.permanents(p).any(|c| self.cant_lose_from(c));
+                let protected = self.g5_cant_lose(p);
                 if !protected && !self.players[p].lost && !self.has_left(p) {
                     self.lose_game_now(p);
                 }
@@ -784,7 +784,7 @@ impl Game {
     /// library search (Leonin Arbiter).
     pub(super) fn lppd_searching(&mut self, p: PlayerId) {
         // Leonin Arbiter, and lane PB's Aven Mindcensor (`lock_seen`) reads it too.
-        if self.lppd.seen2 & SEEN2_ARBITER != 0 || self.lppb.lock_seen {
+        if self.lppd.seen2 & SEEN2_ARBITER != 0 || self.lppb.lock_seen || self.grpc.on {
             self.lppd.search_ctx = Some(self.lppd_search_key(p));
         }
     }
