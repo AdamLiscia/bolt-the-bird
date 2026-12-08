@@ -5581,6 +5581,7 @@ impl Game {
             if let Some(pos) = self.battlefield.iter().position(|&b| b == y) {
                 self.battlefield.remove(pos);
                 self.phased_out.push((y, p));
+                self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
@@ -17354,7 +17355,10 @@ impl Game {
     /// the ability-loss sources (`check_invariants` checks both).
     pub(crate) fn resync_static_source(&mut self, id: ObjId) {
         let listed = self.static_sources.contains(&id);
-        let wanted = self.obj(id).zone == Zone::Battlefield && !self.def_of(id).statics.is_empty();
+        // CR 702.26b: a phased-out permanent is treated as though it doesn't exist.
+        let wanted = self.obj(id).zone == Zone::Battlefield
+            && !self.phased_out_now(id)
+            && !self.def_of(id).statics.is_empty();
         if listed && !wanted {
             self.static_sources.retain(|&x| x != id);
         } else if wanted && !listed {
@@ -36950,6 +36954,7 @@ impl Game {
                 for (x, _) in back {
                     if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
                         self.battlefield.push(x);
+                        self.resync_static_source(x); // its statics apply again
                     }
                 }
                 // Savor the Moment: this turn's untap step is skipped (its permanents stay tapped).
@@ -39010,19 +39015,11 @@ impl Game {
                 self.stack
             ));
         }
-        // Phased-out permanents stay in `static_sources` and the ability-loss count (pre-existing,
-        // two-player too; CR 702.26 says they shouldn't apply, but changing it would change 1v1
-        // games): counted here as the engine does.
-        let phased_listed: Vec<ObjId> = self
-            .phased_out
-            .iter()
-            .map(|e| e.0)
-            .filter(|&id| self.obj(id).zone == Zone::Battlefield && self.static_sources.contains(&id))
-            .collect();
+        // Phased-out permanents are out of `static_sources` and the ability-loss count (CR
+        // 702.26b): only the battlefield list counts.
         let loss = self
             .battlefield
             .iter()
-            .chain(&phased_listed)
             .filter(|&&id| self.def_of(id).statics.iter().any(|s| s.lose_abilities))
             .count() as u32;
         let mut with_statics: Vec<ObjId> = self
@@ -39031,11 +39028,6 @@ impl Game {
             .copied()
             .filter(|&id| !self.def_of(id).statics.is_empty())
             .collect();
-        with_statics.extend(
-            phased_listed
-                .iter()
-                .filter(|&&id| !self.def_of(id).statics.is_empty()),
-        );
         let mut listed = self.static_sources.clone();
         with_statics.sort_unstable();
         listed.sort_unstable();

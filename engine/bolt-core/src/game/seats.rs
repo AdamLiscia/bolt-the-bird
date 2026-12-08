@@ -305,6 +305,7 @@ impl Game {
         for x in back {
             if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
                 self.battlefield.push(x);
+                self.resync_static_source(x);
             }
         }
         let owned: Vec<ObjId> = (0..self.objects.len())

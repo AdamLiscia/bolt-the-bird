@@ -106,3 +106,37 @@ fn item2_yawgmoths_will_offers_only_castable_targeted_spells() {
     put(&mut g, 1, "Grizzly Bears");
     assert!(g.legal_actions().contains(&Action::CastFromGraveyardAs(murder, cast)));
 }
+
+// ---- 3. A phased-out permanent's statics don't apply (CR 702.26b) ----
+
+#[test]
+fn item3_a_phased_out_anthem_stops_applying() {
+    let mut g = table();
+    let anthem = put(&mut g, 0, "Anthem of Champions");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(bears), 3);
+    let c = hand(&mut g, 0, "Clever Concealment");
+    cast_with(&mut g, Action::Cast(c), &mut |g: &Game| {
+        let legal = g.legal_actions();
+        let want = Action::Target(Target::Object(anthem));
+        if legal.contains(&want) {
+            return want;
+        }
+        *legal
+            .iter()
+            .find(|a| !matches!(a, Action::Target(_)))
+            .unwrap_or(&legal[0])
+    });
+    assert!(g.phased_out_now(anthem));
+    assert!(!g.phased_out_now(bears));
+    assert_eq!(g.power(bears), 2, "the phased-out Anthem doesn't exist (CR 702.26b)");
+    g.check_invariants().unwrap();
+    // It phases back in at its controller's next untap step and applies again.
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(!g.phased_out_now(anthem));
+    assert_eq!(g.power(bears), 3);
+    g.check_invariants().unwrap();
+}
