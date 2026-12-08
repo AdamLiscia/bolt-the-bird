@@ -1112,3 +1112,133 @@ fn pramikon_put_onto_the_battlefield_still_chooses_a_direction() {
         }
     }
 }
+
+// ---- the exchange-of-control trio (Adam's Chaos) ----
+
+fn yes_else_first(g: &Game) -> Action {
+    let legal = g.legal_actions();
+    if legal.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        legal[0]
+    }
+}
+
+fn target_options(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The entering permanent's controller chooses (here the opponent), among permanents other
+/// players control that share a card type with it; the two are exchanged.
+#[test]
+fn confusion_in_the_ranks_lets_the_entering_permanents_controller_choose() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let conf = put(&mut g, 0, "Confusion in the Ranks");
+        let my_bears = put(&mut g, 0, "Grizzly Bears");
+        let my_ring = put(&mut g, 0, "Sol Ring");
+        let q = seats - 1;
+        let theirs = g.add_card(q, cid("Serra Angel"), Zone::Hand);
+        g.move_card(theirs, Zone::Battlefield);
+        act(&mut g, Action::PassPriority);
+        assert_eq!(
+            g.pending,
+            Pending::ChooseTarget(q),
+            "{seats} seats: the entering creature's controller"
+        );
+        let opts = target_options(&g);
+        assert!(opts.contains(&my_bears), "a creature another player controls");
+        assert!(!opts.contains(&my_ring) && !opts.contains(&conf) && !opts.contains(&theirs));
+        act(&mut g, Action::Target(Target::Object(my_bears)));
+        settle(&mut g, &mut first);
+        assert_eq!(
+            (controller(&g, my_bears), controller(&g, theirs)),
+            (q, 0),
+            "{seats} seats"
+        );
+        assert_eq!(controller(&g, conf), 0, "the enchantment stays");
+    }
+}
+
+/// A permanent entering with nothing to share a type with: no target, the trigger is removed
+/// (CR 603.3d). An artifact entering under its controller: they pick an artifact of another's.
+#[test]
+fn confusion_in_the_ranks_without_a_match_does_nothing() {
+    let mut g = table(2);
+    put(&mut g, 0, "Confusion in the Ranks");
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Hand);
+    g.move_card(ring, Zone::Battlefield);
+    act(&mut g, Action::PassPriority);
+    assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+    let signet = put(&mut g, 1, "Arcane Signet");
+    let bauble = g.add_card(0, cid("Wayfarer's Bauble"), Zone::Hand);
+    g.move_card(bauble, Zone::Battlefield);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::ChooseTarget(0));
+    assert_eq!(target_options(&g), vec![signet]);
+    act(&mut g, Action::Target(Target::Object(signet)));
+    settle(&mut g, &mut first);
+    assert_eq!((controller(&g, signet), controller(&g, bauble)), (0, 1));
+}
+
+/// Conjured Currency trades itself for a permanent you neither own nor control; on its new
+/// controller's upkeep the permanent it went for (owned by them) isn't a legal target.
+#[test]
+fn conjured_currency_trades_itself_away() {
+    let mut g = table(2);
+    let cc = put(&mut g, 0, "Conjured Currency");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    advance(&mut g, |g| g.pending == Pending::ChooseTarget(0));
+    assert!(target_options(&g).contains(&bears));
+    assert!(!target_options(&g).contains(&cc));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    settle(&mut g, &mut yes_else_first);
+    assert_eq!((controller(&g, cc), controller(&g, bears)), (1, 0));
+    // Player 1's upkeep: they own the Bears, so they can't target them.
+    advance(&mut g, |g| {
+        g.pending == Pending::ChooseTarget(1) || (g.active == 1 && g.step == Step::Main1)
+    });
+    if g.pending == Pending::ChooseTarget(1) {
+        assert!(!target_options(&g).contains(&bears));
+    }
+}
+
+/// Puca's Mischief: your nonland permanent for an opponent's with equal or lesser mana value.
+#[test]
+fn pucas_mischief_exchanges_for_equal_or_lesser_mana_value() {
+    let mut g = table(2);
+    put(&mut g, 0, "Puca's Mischief");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let angel = put(&mut g, 1, "Serra Angel");
+    advance(&mut g, |g| g.pending == Pending::ChooseTarget(0));
+    assert!(target_options(&g).contains(&bears));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    let opts = target_options(&g);
+    assert!(
+        opts.contains(&ring) && !opts.contains(&angel),
+        "mana value 1, not 5"
+    );
+    act(&mut g, Action::Target(Target::Object(ring)));
+    settle(&mut g, &mut yes_else_first);
+    assert_eq!((controller(&g, bears), controller(&g, ring)), (1, 0));
+}
+
+/// Path of the Animist: up to two basics onto the battlefield tapped (its Planechase vote does
+/// nothing outside Planechase).
+#[test]
+fn path_of_the_animist_fetches_two_tapped_basics() {
+    let mut g = table(2);
+    let before: Vec<ObjId> = g.permanents(0).collect();
+    let p = hand(&mut g, 0, "Path of the Animist");
+    cast(&mut g, p, &[]);
+    let new: Vec<ObjId> = g.permanents(0).filter(|x| !before.contains(x)).collect();
+    assert_eq!(new.len(), 2, "two basics");
+    assert!(new.iter().all(|&x| g.obj(x).tapped && g.types_of(x).land));
+}

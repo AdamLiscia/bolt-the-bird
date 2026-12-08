@@ -10,7 +10,10 @@ use bolt_core::{Action, Game, ObjId, Pending, Step, Target, Zone};
 use common::act;
 
 fn cid(name: &str) -> usize {
-    set("CMD").unwrap().index_of(name).unwrap_or_else(|| panic!("{name}"))
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name}"))
 }
 
 fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
@@ -57,7 +60,10 @@ fn a_taxed_target_is_offered_only_when_affordable() {
     let (mut g, r, them) = game(4, &["Jubilant Skybonder", "Grizzly Bears"]);
     act(&mut g, Action::Cast(r));
     let legal = g.legal_actions();
-    assert!(!legal.contains(&Action::Target(Target::Object(them[0]))), "{legal:?}");
+    assert!(
+        !legal.contains(&Action::Target(Target::Object(them[0]))),
+        "{legal:?}"
+    );
     assert!(legal.contains(&Action::Target(Target::Object(them[1]))));
     act(&mut g, Action::Target(Target::Object(them[1])));
     while g.pending != Pending::Priority(0) || !g.items.is_empty() {
