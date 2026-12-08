@@ -71,6 +71,8 @@ pub struct LpPcState {
     /// Order of Succession mid-resolution: the picks still to make (chooser, whose creature), and
     /// those made (chooser, creature).
     pub succession: Option<super::lp_pc_l::Succession>,
+    /// Thieves' Auction mid-resolution: the exiled cards not chosen yet, and who picks next.
+    pub auction: Option<(Vec<ObjId>, PlayerId)>,
 }
 
 impl Game {
@@ -384,6 +386,8 @@ impl Game {
             }
             LpPcEffect::OrderOfSuccession { left } => self.lpl_succession(p, left),
             LpPcEffect::OrderOfSuccessionNext => self.lpl_succession_next(),
+            LpPcEffect::ThievesAuction => self.lpl_auction(p),
+            LpPcEffect::ThievesAuctionNext => self.lpl_auction_next(),
             LpPcEffect::ReverseTurnOrder => self.lppc.reversed = !self.lppc.reversed,
             LpPcEffect::PossibilityStormExile => {
                 let (Some(spell), Some(q)) = (item.extra, item.about) else {

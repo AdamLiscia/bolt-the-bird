@@ -890,3 +890,35 @@ fn order_of_succession_passes_creatures_the_chosen_way() {
     assert_eq!(succession(4, true), vec![3, 0, 1, 2]);
     assert_eq!(succession(4, false), vec![1, 2, 3, 0]);
 }
+
+#[test]
+fn thieves_auction_deals_out_every_nontoken_permanent_in_turn_order() {
+    let mut g = table();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let total = g.battlefield.len();
+    let c = hand(&mut g, 0, "Thieves' Auction");
+    act(&mut g, Action::Cast(c));
+    let mut pickers = Vec::new();
+    settle(&mut g, &mut |g: &Game| match (&g.pending, &g.decision) {
+        (Pending::Decide(q), Some(Decision::PickOneOf { cards, .. })) => {
+            pickers.push(*q);
+            // Seat 0 goes for the Angel first; then whatever is first.
+            if cards.contains(&angel) && *q == 0 {
+                Action::Pick(angel)
+            } else {
+                Action::Pick(cards[0])
+            }
+        }
+        _ => first(g),
+    });
+    assert_eq!(pickers.len(), total, "every card chosen");
+    assert!(
+        pickers.iter().enumerate().all(|(i, &q)| q == i % 2),
+        "starting with you, alternating"
+    );
+    assert_eq!(g.battlefield.len(), total);
+    assert_eq!(g.obj(angel).controller, 0);
+    assert!(g.obj(angel).tapped && g.obj(bears).tapped);
+    assert!(g.battlefield.iter().all(|&x| g.obj(x).tapped));
+}

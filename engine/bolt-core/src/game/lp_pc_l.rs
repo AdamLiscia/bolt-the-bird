@@ -295,4 +295,101 @@ impl Game {
         o.since_turn = turn;
         self.lppc_control_changed(c, from, q);
     }
+
+    /// Thieves' Auction: exile all nontoken permanents; then the picks, starting with `p`.
+    pub(super) fn lpl_auction(&mut self, p: PlayerId) {
+        let all: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.is_token(x))
+            .collect();
+        let mut cards = Vec::new();
+        for x in all {
+            if self.obj(x).zone != Zone::Battlefield {
+                continue;
+            }
+            self.move_to(x, Zone::Exile);
+            if self.obj(x).zone == Zone::Exile {
+                cards.push(x);
+            }
+        }
+        self.lppc.auction = Some((cards, p));
+        self.lpl_auction_next();
+    }
+
+    /// The next Thieves' Auction pick, in turn order (CR 101.4), until every card has been chosen.
+    pub(super) fn lpl_auction_next(&mut self) {
+        let Some((cards, next)) = self.lppc.auction.as_mut() else {
+            return;
+        };
+        let next = *next;
+        let left: Vec<ObjId> = std::mem::take(cards);
+        let left: Vec<ObjId> = left
+            .into_iter()
+            .filter(|&c| self.obj(c).zone == Zone::Exile)
+            .collect();
+        if left.is_empty() {
+            self.lppc.auction = None;
+            return;
+        }
+        let q = if self.has_left(next) {
+            self.next_seat(next)
+        } else {
+            next
+        };
+        if let Some(a) = self.lppc.auction.as_mut() {
+            a.0 = left.clone();
+        }
+        self.lpl_then(LpPcEffect::ThievesAuctionNext);
+        self.ask(
+            q,
+            Decision::PickOneOf {
+                cards: left,
+                to_hand: false,
+            },
+        );
+    }
+
+    /// Thieves' Auction: `p` chose `c`: onto the battlefield tapped under their control. An Aura
+    /// card first gets its host (CR 303.4f); one that can't enchant anything stays in exile,
+    /// chosen (CR 303.4g).
+    pub(super) fn lpl_auction_picked(&mut self, p: PlayerId, c: ObjId) {
+        let next = self.next_seat(p);
+        if let Some(a) = self.lppc.auction.as_mut() {
+            a.0.retain(|&x| x != c);
+            a.1 = next;
+        }
+        let d = self.def_of(c);
+        if d.aura || d.reanimating_aura {
+            if !self.aura_hosts(c, p).is_empty() {
+                let ask = Decision::AuraEntersAttachedTo {
+                    aura: c,
+                    auras: Vec::new(),
+                    rest: Vec::new(),
+                };
+                self.ask(p, ask);
+                return;
+            }
+        } else {
+            self.move_to_under(c, p);
+            if self.obj(c).zone == Zone::Battlefield {
+                self.obj_mut(c).tapped = true;
+            }
+        }
+        if self.decision.is_none() && !self.is_over() {
+            self.continue_resolving();
+        }
+    }
+
+    /// Thieves' Auction: the chosen Aura `aura` enters tapped attached to `host`.
+    pub(super) fn lpl_auction_aura(&mut self, p: PlayerId, aura: ObjId, host: ObjId) {
+        let zcc = self.obj(host).zcc;
+        if self.put_aura_attached(aura, host, zcc, p) {
+            self.obj_mut(aura).tapped = true;
+        }
+        if self.decision.is_none() && !self.is_over() {
+            self.continue_resolving();
+        }
+    }
 }

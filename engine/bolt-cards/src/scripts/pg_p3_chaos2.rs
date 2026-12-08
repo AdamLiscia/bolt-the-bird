@@ -194,6 +194,10 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![choose, lane(LpPcEffect::OrderOfSuccession { left: true })]);
             },
         ),
+        "Thieves' Auction" => s(
+            &["Exile all nontoken permanents. Starting with you, each player chooses one of the exiled cards and puts it onto the battlefield tapped under their control. Repeat this process until all cards exiled this way have been chosen."],
+            |d, _| spell(d, vec![], vec![lane(LpPcEffect::ThievesAuction)]),
+        ),
         _ => None,
     }
 }
@@ -218,4 +222,5 @@ pub const PG_P3_CHAOS2_SCRIPTED: &[&str] = &[
     "Warp World",
     "Collision of Realms",
     "Order of Succession",
+    "Thieves' Auction",
 ];

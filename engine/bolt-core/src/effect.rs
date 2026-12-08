@@ -6713,4 +6713,10 @@ pub enum LpPcEffect {
     OrderOfSuccession { left: bool },
     /// Order of Succession's next pick, or the control changes once all have chosen.
     OrderOfSuccessionNext,
+    /// Thieves' Auction: exile all nontoken permanents; starting with you, each player in turn
+    /// picks one of the exiled cards (`Decision::PickOneOf`) to put onto the battlefield tapped
+    /// under their control, until all have been chosen.
+    ThievesAuction,
+    /// Thieves' Auction's next pick.
+    ThievesAuctionNext,
 }
