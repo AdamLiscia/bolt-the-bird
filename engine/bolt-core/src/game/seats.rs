@@ -99,6 +99,35 @@ impl Game {
         out
     }
 
+    /// Whether the active player has left the game during their turn: the turn continues to its
+    /// completion without an active player (CR 800.4j), so their turn-based actions (draw,
+    /// declare attackers, discard to hand size) don't happen. Never true in a two-player game.
+    #[inline]
+    pub fn no_active_player(&self) -> bool {
+        self.has_left(self.active)
+    }
+
+    /// CR 800.4m: "until [their] next turn" effects for a player who left last until that turn
+    /// would have begun. A turn just went from `from`'s to `to`'s in the normal order: each left
+    /// seat the turn order passed in between would have begun a turn by now (one who left on their
+    /// own turn: a round later). Extra turns pass nobody. Effects kept as a turn number (`next_turn_of`) already end there:
+    /// the turns after a left seat move up one. This ends those kept per player.
+    pub(crate) fn mpmc_passed_left_seats(&mut self, from: PlayerId, to: PlayerId) {
+        let n = self.n_players();
+        let back = self.lppc.reversed; // Aeon Engine (game/lp_pc.rs)
+        for k in 1..n {
+            let q = if back { (from + n - k) % n } else { (from + k) % n };
+            if q == to {
+                break;
+            }
+            if self.has_left(q) {
+                self.until_your_next_turn.retain(|e| e.3 != q);
+                self.lppa.combat_damage_draws.retain(|e| e.4 != q);
+                self.control_until_your_next_turn.retain(|e| e.3 != q);
+            }
+        }
+    }
+
     /// The players still in the game.
     pub fn live_players(&self) -> usize {
         if self.n_players == 2 {
@@ -204,8 +233,9 @@ impl Game {
         match self.pending {
             Pending::Mulligan(_) | Pending::Bottom(..) => self.after_keep(q),
             Pending::DeclareAttackers(_) => {
-                self.combat = None;
-                self.give_priority(q); // goes to the next player; the turn ends once all pass
+                // CR 800.4j: no attackers; the turn goes on (CR 508.8: on to end of combat).
+                self.combat = Some(Combat::default());
+                self.give_priority(q);
             }
             Pending::DeclareBlockers(_) => {
                 if self.multi_combat_now() && self.multi_next_blockers() {
@@ -342,6 +372,18 @@ impl Game {
                 c.attackers.clear();
                 c.blocks.clear();
                 c.at_planeswalker.clear();
+            }
+        }
+        if gone(self.active) {
+            // CR 800.4j: the turn goes on with no attacking player. Their attackers left with them;
+            // any still here changed control and are removed from combat (CR 506.4).
+            if let Some(c) = self.combat.as_mut() {
+                c.attackers.clear();
+                c.blocks.clear();
+                c.at_planeswalker.clear();
+                c.attacked.clear();
+                c.unblocked_damage.clear();
+                c.blockers_left.clear();
             }
         }
         let heir = if gone(self.active) {
