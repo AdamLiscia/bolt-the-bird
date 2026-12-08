@@ -3037,6 +3037,10 @@ pub struct Game {
     /// imagined games turn it off, since a panic there is caught and the snapshot each cast or
     /// activation would slow them down.
     pub cast_guard: bool,
+    /// A permanent with a per-target cost increase (Charix's `targeted_tax`, Jubilant Skybonder's
+    /// flier tax) has been on the battlefield this game (`Game::note_target_tax`), so
+    /// `targeted_tax_possible` scans the battlefield only in games that have one.
+    target_tax_seen: bool,
     /// The game as it was before the cast or activation in progress, and the action that began it.
     cast_snapshot: Option<(Box<Game>, Action)>,
     /// Set when a guarded payment failed: what was being paid for, and the cost.
@@ -3624,6 +3628,7 @@ impl Game {
             tokens_created_count: [(0, 0); MAX_SEATS],
             attacking_battle: false,
             cast_guard: true,
+            target_tax_seen: false,
             cast_snapshot: None,
             pay_failed: None,
             failed_casts: Vec::new(),
@@ -3879,6 +3884,7 @@ impl Game {
         }
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
+            self.note_target_tax(def);
         }
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
@@ -7668,6 +7674,7 @@ impl Game {
         }
         if to == Zone::Battlefield {
             self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
+            self.note_target_tax(self.obj(id).def);
         }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
             if self.obj(id).zone == Zone::Exile {
@@ -12202,6 +12209,20 @@ impl Game {
     /// Whether a spell `p` casts could cost more for its targets: an opponent controls Charix's
     /// `targeted_tax` or Jubilant Skybonder's flier tax (game/lp_p.rs, game/lp_d.rs).
     fn targeted_tax_possible(&self, p: PlayerId) -> bool {
+        self.target_tax_seen && self.targeted_tax_on_battlefield(p)
+    }
+
+    /// A permanent of `def` (either face) entered or a permanent became a copy of it: note a
+    /// per-target cost increase (`Game::target_tax_seen`).
+    fn note_target_tax(&mut self, def: usize) {
+        let d = &self.defs[def];
+        self.target_tax_seen |= std::iter::once(d)
+            .chain(d.back.as_deref())
+            .any(|f| f.lp_p.targeted_tax > 0 || f.mana_ext.your_fliers_targeted_tax > 0);
+    }
+
+    #[cold]
+    fn targeted_tax_on_battlefield(&self, p: PlayerId) -> bool {
         self.battlefield.iter().any(|&x| {
             let o = self.obj(x);
             o.controller != p && {
@@ -17413,6 +17434,7 @@ impl Game {
         self.resync_static_source(id); // the copied statics (CR 707.2)
         if self.obj(id).zone == Zone::Battlefield {
             self.lpdk_note_entering(of); // a copy of Dream Devourer (lane DK)
+            self.note_target_tax(of); // a copy of Charix or Jubilant Skybonder
         }
     }
 
