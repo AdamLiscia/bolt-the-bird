@@ -411,4 +411,21 @@ impl Game {
             && self.types_of(id).planeswalker
             && self.lpl_player_protected(self.obj(id).controller, self.obj(source).controller)
     }
+
+    /// Eon Frolicker, as a state-based action (CR 704.5m, 702.16d): an Aura attached to a player
+    /// who has protection from its controller goes to the graveyard. (Attaching one in the first
+    /// place goes through `target_ok`, which refuses it, so the Aura stays where it was.)
+    pub(super) fn lpl_auras_on_protected_players(&self, dies: &mut Vec<ObjId>) {
+        if self.lppc.protected_from.is_empty() {
+            return;
+        }
+        for &id in &self.battlefield {
+            let o = self.obj(id);
+            if let Some(q) = o.enchanted_player {
+                if self.lpl_player_protected(q, o.controller) {
+                    dies.push(id);
+                }
+            }
+        }
+    }
 }

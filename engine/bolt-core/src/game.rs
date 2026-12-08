@@ -39037,6 +39037,9 @@ impl Game {
                     }
                 }
             }
+            if self.lppc.chaos_game {
+                self.lpl_auras_on_protected_players(&mut dies); // Eon Frolicker (game/lp_pc_l.rs)
+            }
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self
                 .objects

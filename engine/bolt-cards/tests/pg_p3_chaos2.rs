@@ -954,3 +954,16 @@ fn eon_frolicker_gives_an_extra_turn_and_protection_from_that_player() {
     act(&mut g, Action::PassPriority);
     assert!(g.extra_turns.is_empty());
 }
+
+#[test]
+fn eon_frolicker_protection_knocks_that_players_aura_off_you() {
+    // Seat 1's Curse of Verbosity on seat 0; seat 0's Frolicker gives seat 0 protection from seat
+    // 1, so it falls off as a state-based action (CR 702.16d, 704.5m).
+    let mut g = table();
+    let curse = put(&mut g, 1, "Curse of Verbosity");
+    g.objects[curse.0 as usize].enchanted_player = Some(0);
+    let c = hand(&mut g, 0, "Eon Frolicker");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g, &mut at_them);
+    assert_eq!(g.obj(curse).zone, Zone::Graveyard);
+}
