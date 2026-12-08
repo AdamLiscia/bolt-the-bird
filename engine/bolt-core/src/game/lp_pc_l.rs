@@ -6,6 +6,10 @@
 use super::*;
 use crate::effect::LpPcEffect;
 
+/// Order of Succession's picks still to make (chooser, whose creature) and those made (chooser,
+/// creature) (`LpPcState::succession`).
+pub type Succession = (VecDeque<(PlayerId, PlayerId)>, Vec<(PlayerId, ObjId)>);
+
 /// Warp World between its steps (`LpPcState::warp`).
 #[derive(Clone, Debug, Default)]
 pub struct Warp {
@@ -207,5 +211,88 @@ impl Game {
             entered.push(c);
         }
         self.entered_together(&entered);
+    }
+
+    /// The next player in the game sitting to `p`'s left (`left`: the next seat up, the way turns
+    /// pass before any Aeon Engine) or right.
+    fn lpl_neighbor(&self, p: PlayerId, left: bool) -> PlayerId {
+        let n = self.n_players();
+        (1..n)
+            .map(|k| if left { (p + k) % n } else { (p + n - k) % n })
+            .find(|&q| !self.has_left(q))
+            .unwrap_or(p)
+    }
+
+    /// Order of Succession in direction `left`: starting with `p` and going that way, each player
+    /// picks a creature the next player that way controls.
+    pub(super) fn lpl_succession(&mut self, p: PlayerId, left: bool) {
+        let mut picks = VecDeque::new();
+        let mut q = p;
+        loop {
+            let next = self.lpl_neighbor(q, left);
+            picks.push_back((q, next));
+            q = next;
+            if q == p {
+                break;
+            }
+        }
+        self.lppc.succession = Some((picks, Vec::new()));
+        self.lpl_succession_next();
+    }
+
+    /// The next Order of Succession pick; once all are made, each player gains control of the
+    /// creature they chose (at once; CR 302.6 summoning sickness for the new controller).
+    pub(super) fn lpl_succession_next(&mut self) {
+        loop {
+            let Some((picks, chosen)) = self.lppc.succession.as_mut() else {
+                return;
+            };
+            if let Some((q, of)) = picks.pop_front() {
+                let cards: Vec<ObjId> = self.creatures(of).collect();
+                if cards.is_empty() {
+                    continue;
+                }
+                self.lpl_then(LpPcEffect::OrderOfSuccessionNext);
+                self.ask(
+                    q,
+                    Decision::PickOneOf {
+                        cards,
+                        to_hand: false,
+                    },
+                );
+                return;
+            }
+            let chosen = std::mem::take(chosen);
+            self.lppc.succession = None;
+            for (q, c) in chosen {
+                if self.obj(c).zone == Zone::Battlefield {
+                    self.lpl_give_control(c, q);
+                }
+            }
+            return;
+        }
+    }
+
+    /// Order of Succession: `p` chose `c`.
+    pub(super) fn lpl_succession_picked(&mut self, p: PlayerId, c: ObjId) {
+        if let Some((_, chosen)) = self.lppc.succession.as_mut() {
+            chosen.push((p, c));
+        }
+        if self.decision.is_none() && !self.is_over() {
+            self.continue_resolving();
+        }
+    }
+
+    /// `q` gains control of `c` (CR 302.6), through the control-change hook.
+    pub(super) fn lpl_give_control(&mut self, c: ObjId, q: PlayerId) {
+        let from = self.obj(c).controller;
+        if from == q {
+            return;
+        }
+        let turn = self.turn;
+        let o = self.obj_mut(c);
+        o.controller = q;
+        o.since_turn = turn;
+        self.lppc_control_changed(c, from, q);
     }
 }

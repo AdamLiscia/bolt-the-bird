@@ -186,6 +186,14 @@ pub fn script(name: &str) -> Option<Script> {
             &["Each player shuffles all creatures they own into their library. Each player who shuffled a nontoken creature into their library this way reveals cards from the top of their library until they reveal a creature card, then puts that card onto the battlefield and the rest on the bottom of their library in a random order."],
             |d, _| spell(d, vec![], vec![lane(LpPcEffect::CollisionOfRealms)]),
         ),
+        "Order of Succession" => s(
+            &["Choose left or right. Starting with you and proceeding in the chosen direction, each player chooses a creature controlled by the next player in that direction. Each player gains control of the creature they chose."],
+            |d, _| {
+                // `May` Yes: left (the effect after it); No: right (`LpPcState::on_no`).
+                let choose = lane(LpPcEffect::OrderOfSuccessionChoose);
+                spell(d, vec![], vec![choose, lane(LpPcEffect::OrderOfSuccession { left: true })]);
+            },
+        ),
         _ => None,
     }
 }
@@ -209,4 +217,5 @@ pub const PG_P3_CHAOS2_SCRIPTED: &[&str] = &[
     "Struggle for Project Purity",
     "Warp World",
     "Collision of Realms",
+    "Order of Succession",
 ];

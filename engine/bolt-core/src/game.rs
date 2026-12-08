@@ -21620,6 +21620,9 @@ impl Game {
             let land = if let Action::Pick(c) = a { Some(c) } else { None };
             return self.lppc_averna_done(land); // Averna (game/lp_pc.rs)
         }
+        if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (&self.lppc.succession, &d, a) {
+            return self.lpl_succession_picked(p, c); // Order of Succession (game/lp_pc_l.rs)
+        }
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (self.lppc.risky_pick, &d, a) {
             return self.lppc_risky_picked(p, c); // Risky Move (game/lp_pc.rs)
         }

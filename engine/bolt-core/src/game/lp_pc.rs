@@ -68,6 +68,9 @@ pub struct LpPcState {
     pub linked: Vec<(ObjId, u32, ObjId, u32)>,
     /// Warp World mid-resolution (game/lp_pc_l.rs).
     pub warp: Option<super::lp_pc_l::Warp>,
+    /// Order of Succession mid-resolution: the picks still to make (chooser, whose creature), and
+    /// those made (chooser, creature).
+    pub succession: Option<super::lp_pc_l::Succession>,
 }
 
 impl Game {
@@ -372,6 +375,15 @@ impl Game {
             LpPcEffect::WarpWorld => self.lpl_warp_world(),
             LpPcEffect::WarpWorldNext => self.lpl_warp_next(),
             LpPcEffect::CollisionOfRealms => self.lpl_collision(),
+            LpPcEffect::OrderOfSuccessionChoose => {
+                if self.n_players() > 2 {
+                    let right = LpPcEffect::OrderOfSuccession { left: false };
+                    self.lppc.on_no = Some(Effect::LaneLpPc(right));
+                    self.ask(p, Decision::May);
+                }
+            }
+            LpPcEffect::OrderOfSuccession { left } => self.lpl_succession(p, left),
+            LpPcEffect::OrderOfSuccessionNext => self.lpl_succession_next(),
             LpPcEffect::ReverseTurnOrder => self.lppc.reversed = !self.lppc.reversed,
             LpPcEffect::PossibilityStormExile => {
                 let (Some(spell), Some(q)) = (item.extra, item.about) else {

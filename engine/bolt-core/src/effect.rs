@@ -6704,4 +6704,13 @@ pub enum LpPcEffect {
     /// who shuffled in a nontoken creature reveals until a creature card, which enters, the rest
     /// to the bottom in a random order.
     CollisionOfRealms,
+    /// Order of Succession: "Choose left or right" (`Decision::May`: `Yes` left, `No` right;
+    /// two players: not asked, both directions are the one opponent); then the picks, left.
+    OrderOfSuccessionChoose,
+    /// Order of Succession's picks in direction `left`: starting with you, each player chooses a
+    /// creature controlled by the next player that way (`Decision::PickOneOf`); then each gains
+    /// control of the creature they chose.
+    OrderOfSuccession { left: bool },
+    /// Order of Succession's next pick, or the control changes once all have chosen.
+    OrderOfSuccessionNext,
 }

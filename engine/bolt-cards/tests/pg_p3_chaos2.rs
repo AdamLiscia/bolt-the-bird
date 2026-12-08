@@ -853,3 +853,40 @@ fn collision_of_realms_trades_each_creature_for_the_next_one_revealed() {
     settle(&mut g, &mut first);
     assert_eq!((g.players[1].library.len(), g.permanents(1).count()), before);
 }
+
+/// Seat 0 casts Order of Succession at an `n`-seat table where seat `i` has one creature, answering
+/// the left/right question with `yes` (left); each seat's creature's controller after.
+fn succession(n: usize, yes: bool) -> Vec<usize> {
+    let mut g = table_n(n, false);
+    let names = ["Grizzly Bears", "Savannah Lions", "Serra Angel", "Grizzly Bears"];
+    let mine: Vec<ObjId> = (0..n).map(|i| put(&mut g, i, names[i])).collect();
+    let c = hand(&mut g, 0, "Order of Succession");
+    act(&mut g, Action::Cast(c));
+    let mut asked = false;
+    settle(&mut g, &mut |g: &Game| match g.decision {
+        Some(Decision::May) => {
+            asked = true;
+            if yes {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        }
+        _ => first(g),
+    });
+    assert_eq!(
+        asked,
+        n > 2,
+        "two seats: left and right are the same opponent, not asked"
+    );
+    mine.iter().map(|&x| g.obj(x).controller).collect()
+}
+
+#[test]
+fn order_of_succession_passes_creatures_the_chosen_way() {
+    assert_eq!(succession(2, true), vec![1, 0]);
+    // Left: each player takes the creature of the player to their left, so seat i's creature
+    // goes to the seat on its right.
+    assert_eq!(succession(4, true), vec![3, 0, 1, 2]);
+    assert_eq!(succession(4, false), vec![1, 2, 3, 0]);
+}
