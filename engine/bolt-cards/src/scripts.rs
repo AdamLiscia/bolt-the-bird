@@ -1992,6 +1992,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_interact::script(name))
         .or_else(|| pg_p3_staples::script(name))
         .or_else(|| pg_p3_exhaust::script(name))
+        .or_else(|| pg_p3_final::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2138,6 +2139,8 @@ mod pg_p3_staples;
 pub use pg_p3_staples::PG_P3_STAPLES_SCRIPTED;
 mod pg_p3_exhaust;
 pub use pg_p3_exhaust::PG_P3_EXHAUST_SCRIPTED;
+mod pg_p3_final;
+pub use pg_p3_final::PG_P3_FINAL_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5872,6 +5875,7 @@ mod one_script_per_card {
             ("pg_p3_interact", PG_P3_INTERACT_SCRIPTED),
             ("pg_p3_staples", PG_P3_STAPLES_SCRIPTED),
             ("pg_p3_exhaust", PG_P3_EXHAUST_SCRIPTED),
+            ("pg_p3_final", PG_P3_FINAL_SCRIPTED),
         ]
     }
 
