@@ -210,6 +210,14 @@ pub struct Filter {
     /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
     /// `Game::lpo_target_ok`.
     pub lpo_dealt_damage_to_you_this_turn: bool,
+    /// Lane PB, more than two players: only permanents the active player controls ("target
+    /// creature that player controls" in an each-opponent's-turn trigger: Citadel Siege), in
+    /// `Game::slot_ok`. Two players: ignored.
+    pub mppb_active_player: bool,
+    /// Lane PB, more than two players: only creatures attacking the ability's controller
+    /// themselves, not another player or a planeswalker (Stalking Leonin), in `Game::slot_ok`.
+    /// Two players: ignored.
+    pub mppb_attacking_you: bool,
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
@@ -303,6 +311,8 @@ impl Filter {
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
         lpo_dealt_damage_to_you_this_turn: false,
+        mppb_active_player: false,
+        mppb_attacking_you: false,
         lpu_toughness_at_most_x: false,
     };
 
@@ -358,6 +368,8 @@ pub enum Recipient {
     You,
     /// Each creature with flying and each player (Squall Line).
     FliersAndEachPlayer,
+    /// Multiplayer, core only (never scripted): this one seat ("that player", game/mp_pb.rs).
+    Seat(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3911,6 +3923,8 @@ pub enum Effect {
     /// attacking each opponent other than the defending player (`StackItem::about`), exiled at end
     /// of combat.
     MyriadCopies,
+    /// Lane PB's multiplayer effects (phase 2): game/mp_pb.rs.
+    MpPb(MpPbEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4227,6 +4241,9 @@ pub enum Scale {
     /// Lane DK: permanents you control that are Spirits and/or enchantments, this one included
     /// (Katilda, Dawnhart Martyr and Katilda's Rising Dawn; `Game::lpdk_spirits_or_enchantments`).
     LpDkSpiritsOrEnchantmentsYouControl,
+    /// Lane PB: opponents whose life total is less than half their starting life total (Anya,
+    /// Merciless Angel), `Game::mppb_scale`.
+    MpPbOpponentsBelowHalfStartingLife,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5570,6 +5587,25 @@ pub enum When {
     /// triggers only once each turn." (Losheel, Clockwork Scholar), fired by
     /// `Game::lpgu_artifact_creature_entered`.
     LpGuArtifactCreaturesYouControlEnterOnceEachTurn,
+    /// Lane PB, more than two players only (game/mp_pb.rs): a creature another player controls
+    /// dealt combat damage to one of your opponents (Edric), once for each such creature, the
+    /// creature in `extra`.
+    MpPbOtherCreatureHitsYourOpponent,
+    /// Lane PB, more than two players only: one or more creatures another player controls dealt
+    /// combat damage to one or more of your opponents (Nelly Borca), once a combat damage step,
+    /// `about` that player.
+    MpPbOtherPlayerHitsYourOpponent,
+    /// Lane PB, more than two players only: creatures another player controls attack one of your
+    /// opponents or their planeswalkers (Frontier Warmonger), once per declaration.
+    MpPbOtherPlayerAttacksYourOpponent,
+    /// Lane PB, more than two players only: the creature this Aura enchants dealt combat damage to
+    /// an opponent (Super State): `about` that opponent, `extra` the creature, `amount` the damage.
+    MpPbEnchantedHitsOpponent,
+    /// Lane PB, more than two players only: the beginning of combat on your turn (Hot Pursuit).
+    MpPbBeginCombatYourTurn,
+    /// Lane PB, more than two players only: this permanent entered (Stalking Leonin's secret
+    /// choice: with one opponent there is nothing to choose).
+    MpPbEnters,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6562,4 +6598,32 @@ pub enum LpGuEffect {
     /// "You may put an artifact card from your hand onto the battlefield." (Master Transmuter):
     /// `Decision::LpGuArtifactFromHand`.
     MayPutArtifactFromHand,
+}
+
+/// Lane PB's multiplayer effects ([`Effect::MpPb`]), resolved in game/mp_pb.rs. Each is reached
+/// only in games of more than two players.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPbEffect {
+    /// Edric, Spymaster of Trest: the controller of the creature in `extra` may draw a card.
+    ExtraControllerMayDraw,
+    /// Nelly Borca: you and the player `about` (whose creatures dealt the damage) each draw a card.
+    YouAndThatPlayerDraw,
+    /// Frontier Warmonger: the attacking creatures that attack one of your opponents or a
+    /// planeswalker they control gain menace until end of turn.
+    MenaceAttackersAtYourOpponents,
+    /// Super State: the creature in `extra` deals `amount` damage to each opponent other than
+    /// `about`.
+    ExtraDamagesEachOtherOpponent,
+    /// Hot Pursuit: "if two or more players have lost the game, gain control of all goaded and/or
+    /// suspected creatures until end of turn. Untap them. They gain haste until end of turn."
+    HotPursuitSteal,
+    /// Stalking Leonin: secretly choose an opponent (remembered for this object).
+    ChooseOpponentForSource,
+    /// Stalking Leonin: "Exile target creature that's attacking you if it's controlled by the
+    /// chosen player." Two players: exiles the target (the chosen player is the only opponent).
+    ExileSlotIfChosenPlayers(u8),
+    /// Mob Verdict (secret council, CR 701.38 [CR?]): each player votes for another player, then
+    /// 2 damage to each opponent and each creature they control per vote they got, and a card per
+    /// vote you got.
+    MobVerdict,
 }

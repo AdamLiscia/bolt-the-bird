@@ -624,6 +624,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         lp_q: Default::default(),
         lp_v: Default::default(),
         lp_mill: Default::default(),
+        mp_pb: Default::default(),
         lp_tax: Default::default(),
         lp_dk: Default::default(),
         lp_cl: Default::default(),

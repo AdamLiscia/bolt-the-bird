@@ -1374,6 +1374,9 @@ pub struct CardDef {
     pub lp_v: LpVExt,
     /// Lane MILL's pieces (mill replacements), grouped so adding one touches only [`LpMillExt`].
     pub lp_mill: LpMillExt,
+    /// Lane PB's multiplayer pieces (phase 2), grouped so adding one touches only [`MpPbExt`];
+    /// read in game/mp_pb.rs, and only in games of more than two players.
+    pub mp_pb: MpPbExt,
     /// Lane TAX's attack and block taxes (Norn's Annex, Archangel of Tithes), grouped so adding
     /// one touches only [`LpTaxExt`]; read in game/lp_tax.rs.
     pub lp_tax: LpTaxExt,
@@ -2281,6 +2284,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            mp_pb: MpPbExt::default(),
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
@@ -2631,6 +2635,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            mp_pb: MpPbExt::default(),
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
@@ -2981,6 +2986,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            mp_pb: MpPbExt::default(),
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
@@ -3486,6 +3492,16 @@ pub struct LpMillExt {
     /// "If an opponent would mill one or more cards, they mill twice that many cards instead."
     /// (Bruvac the Grandiloquent), in `Game::mill_count` (CR 614.1a).
     pub opponents_mill_doubled: bool,
+}
+
+/// A card's lane PB multiplayer pieces (see [`CardDef::mp_pb`]), read in game/mp_pb.rs. Each is
+/// read only in games of more than two players, so two-player games play exactly as before.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MpPbExt {
+    /// "Whenever an opponent [draws, casts, discards] ... that player" / "deals combat damage to a
+    /// player, that player ...": this card's triggered abilities' "each opponent" means the player
+    /// the trigger is about (`StackItem::about`, or the attacker's defending player).
+    pub that_player: bool,
 }
 
 /// A card's lane DK pieces (see [`CardDef::lp_dk`]), read in game/lp_dk.rs.

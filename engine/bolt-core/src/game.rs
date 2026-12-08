@@ -115,6 +115,8 @@ pub mod lp_hz;
 pub mod lp_gu;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
+// Lane PB, multiplayer phase 2: its cards' pieces for more than two players (game/mp_pb.rs).
+pub mod mp_pb;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3188,6 +3190,8 @@ pub struct Game {
     pub lpa: lp_a::LpAState,
     /// Lane O (RuricMo's goad deck): suspect, lasting goad, damage pieces: game/lp_o.rs.
     pub lpo: lp_o::LpOState,
+    /// Lane PB's multiplayer state (game/mp_pb.rs).
+    pub mppb: mp_pb::MpPbState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
     /// player (O-Kagachi): game/lp_u.rs.
     pub lpu: lp_u::LpUState,
@@ -3667,6 +3671,7 @@ impl Game {
             lpx: lp_x::LpXState::default(),
             lpa: lp_a::LpAState::default(),
             lpo: lp_o::LpOState::default(),
+            mppb: mp_pb::MpPbState::default(),
             lpu: lp_u::LpUState::default(),
             lpq: lp_q::LpQState::default(),
             lpv: lp_v::LpVState::default(),
@@ -5126,6 +5131,10 @@ impl Game {
                             // Katilda (lane DK, game/lp_dk.rs)
                             Some(Scale::LpDkSpiritsOrEnchantmentsYouControl) => {
                                 Some(self.lpdk_spirits_or_enchantments(src))
+                            }
+                            // Anya, Merciless Angel (lane PB, game/mp_pb.rs)
+                            Some(sc @ Scale::MpPbOpponentsBelowHalfStartingLife) => {
+                                Some(self.mppb_scale(sc, src))
                             }
                             _ => None,
                         };
@@ -9304,7 +9313,9 @@ impl Game {
                     ..Game::casting(id, controller)
                 });
             }
-            if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death {
+            // Lane PB: "When this enters" abilities that exist only with more than two players.
+            let mp_enters = when == When::MpPbEnters && enters && self.n_players() > 2;
+            if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death || mp_enters {
                 self.triggered.push(StackItem {
                     source: id,
                     controller,
@@ -10370,6 +10381,9 @@ impl Game {
         }
         if !self.lpo_target_ok(f, item.controller, x) {
             return false; // Labyrinth of Skophos, Otherworldly Escort (game/lp_o.rs)
+        }
+        if !self.mppb_slot_ok(f, item, x) {
+            return false; // Citadel Siege, Stalking Leonin with more than two players (game/mp_pb.rs)
         }
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
@@ -16807,7 +16821,8 @@ impl Game {
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire_opponents_of(self.active, When::PlayerAttacks, None);
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
-                                                 // Hermes: "Whenever you attack with one or more Birds".
+                    self.mppb_attacks_declared(); // Frontier Warmonger, 3+ players (game/mp_pb.rs)
+                                                  // Hermes: "Whenever you attack with one or more Birds".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for id in self.permanents(self.active).collect::<Vec<_>>() {
                         if self.lost_abilities(id) {
@@ -25450,6 +25465,7 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.split_each_opponent(item.controller, e) {
             return; // queued once per opponent (game/seats.rs)
         }
@@ -25468,6 +25484,7 @@ impl Game {
                         None => vec![],
                     },
                     Recipient::EachOpponent => self.opponents(item.controller).map(Target::Player).collect(),
+                    Recipient::Seat(q) => vec![Target::Player(q as PlayerId)],
                     Recipient::You => vec![Target::Player(item.controller)],
                     Recipient::EachPlayer => std::iter::once(item.controller)
                         .chain(self.opponents(item.controller))
@@ -32098,6 +32115,7 @@ impl Game {
             }
             Effect::TemptExpand => self.tempt_expand(),
             Effect::MyriadCopies => self.myriad_copies(item),
+            Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -35273,7 +35291,13 @@ impl Game {
             Effect::StopUnlessOpponentHasMostLife => {
                 let p = item.controller;
                 // Dethrone (CR 702.105a): the defending player has the most life or is tied.
-                let d = self.defender_of(p);
+                // multi_combat: the player this attacker attacks (lane PB).
+                let attacking = self.combat.as_ref().is_some_and(|c| c.attackers.contains(&src));
+                let d = if self.multi_combat_now() && attacking {
+                    self.defending_player(src)
+                } else {
+                    self.defender_of(p)
+                };
                 let most = self.seats().map(|q| self.players[q].life).max().unwrap_or(0);
                 let tied_most = if self.n_players() == 2 {
                     self.players[d].life >= self.players[p].life
@@ -37144,6 +37168,7 @@ impl Game {
                     }
                 }
                 self.fire(a, When::BeginCombatYourTurn, None);
+                self.mppb_begin_combat(a); // Hot Pursuit, 3+ players (game/mp_pb.rs)
                 self.fire(a, When::BeginCombatEachTurn, None);
                 self.fire_opponents_of(a, When::BeginCombatEachTurn, None);
                 for c in self.players[a].graveyard.clone() {
@@ -37960,6 +37985,7 @@ impl Game {
             }
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
+        self.mppb_combat_hits(&hit_player); // Edric, Nelly, Super State, 3+ players (game/mp_pb.rs)
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);

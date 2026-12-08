@@ -28,6 +28,7 @@ pub use card::LpRExt;
 pub use card::LpTaxExt;
 pub use card::LpUExt;
 pub use card::LpXExt;
+pub use card::MpPbExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
 pub use card::ZonesExt;
@@ -60,6 +61,7 @@ pub use effect::LpUEffect;
 pub use effect::LpVEffect;
 pub use effect::LpWEffect;
 pub use effect::LpXEffect;
+pub use effect::MpPbEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,
