@@ -756,3 +756,32 @@ fn token_id(g: &Game, name: &str) -> usize {
         .position(|d| d.name == name && d.token)
         .unwrap_or_else(|| panic!("no {name} token"))
 }
+
+// ---- 3 (lane BX). The Rat token is black (CR 111.4: "1/1 black Rat") ----
+
+#[test]
+fn item3b_rat_tokens_are_black() {
+    let mut g = table();
+    put(&mut g, 0, "Ogre Slumlord");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Doom Blade");
+    cast_with(&mut g, Action::Cast(c), &mut |g: &Game| {
+        let want = Action::Target(Target::Object(bears));
+        let legal = g.legal_actions();
+        if legal.contains(&want) {
+            want
+        } else if legal.contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            legal[0]
+        }
+    });
+    let rats: Vec<ObjId> = g
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == "Rat")
+        .collect();
+    assert_eq!(rats.len(), 1);
+    assert_eq!(g.def_of(rats[0]).colors, [false, false, true, false, false]);
+}
