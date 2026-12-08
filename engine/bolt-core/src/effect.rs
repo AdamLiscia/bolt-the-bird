@@ -4160,6 +4160,13 @@ pub enum LpPaEffect {
     /// counter put on them this way. Those permanents phase out." (CR 702.26; picked with
     /// `Decision::Proliferate`, `Yes` when done)
     PhaseOutChosenProliferated,
+    /// Earthbend N (the land in `slot`, a land you control): it becomes a 0/0 creature with haste
+    /// that's still a land, gets N +1/+1 counters, and "When it dies or is exiled, return it to the
+    /// battlefield tapped" (the source card's `LpPaExt::earthbend_return_trigger`).
+    Earthbend { slot: u8, n: u8 },
+    /// Return the card in `extra` from a graveyard or exile to the battlefield tapped under its
+    /// owner's control (earthbend's return).
+    ReturnExtraTapped,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

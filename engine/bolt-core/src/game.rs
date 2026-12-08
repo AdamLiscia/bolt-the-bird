@@ -6094,6 +6094,9 @@ impl Game {
         if n <= 0 || !self.types_of(id).creature {
             return n.max(0);
         }
+        if !self.lppa.watch.is_empty() && self.lppa_no_minus_counters(id) {
+            return 0; // Melira (game/lp_pa.rs)
+        }
         let viziers = self
             .permanents(self.obj(id).controller)
             .filter(|&x| self.def_of(x).your_minus_counters_minus_one && !self.lost_abilities(x))
@@ -7078,6 +7081,9 @@ impl Game {
         if n <= 0 {
             return;
         }
+        if !self.lppa.watch.is_empty() && self.lppa_poison_immune(p) {
+            return; // Melira (game/lp_pa.rs)
+        }
         self.players[p].poison += n;
         self.events.push(Event::PoisonGained {
             player: p,
@@ -7903,6 +7909,10 @@ impl Game {
         self.zone_list(owner, to).push(id);
         if from == Zone::Battlefield {
             self.lppa_watch_leave(id); // lane PA (game/lp_pa.rs)
+            if !self.lppa.earthbent.is_empty() {
+                let zcc = self.obj(id).zcc;
+                self.lppa_earthbent_leaves(id, zcc, to); // earthbend (game/lp_pa.rs)
+            }
         }
         if to == Zone::Battlefield {
             self.lppa_watch_enter(id);
@@ -12135,6 +12145,10 @@ impl Game {
                 .map(|&x| self.def_of(x).mana_ext.noncreature_spell_tax as u32)
                 .sum();
             cost.generic = cost.generic.saturating_add(tax.min(255) as u8);
+        }
+        if !self.lppa.watch.is_empty() {
+            cost.generic = cost.generic.saturating_add(self.lppa_opponent_tax(p));
+            // Tithe Taker
         }
         cost
     }
@@ -36751,6 +36765,9 @@ impl Game {
 
     /// Whether `id` has infect (Triumph of the Hordes grants it until end of turn).
     fn has_infect(&self, id: ObjId) -> bool {
+        if !self.lppa.watch.is_empty() && self.lppa_infect_stripped(id) {
+            return false; // Melira (game/lp_pa.rs)
+        }
         let (zcc, turn) = (self.obj(id).zcc, self.turn);
         (self.def_of(id).infect && !self.lost_abilities(id))
             || self.lpq_enchanted_infect(id) // Corrupted Conscience (game/lp_q.rs)

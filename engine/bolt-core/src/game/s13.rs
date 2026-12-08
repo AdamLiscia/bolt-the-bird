@@ -65,6 +65,15 @@ impl Game {
         zirda: bool,
     ) -> ManaCost {
         let mana_ability = a.ability.effects.iter().any(Game::adds_mana);
+        // CR 601.2f: increases first, then reductions.
+        if a.lppa_more_per_card_in_hand {
+            let n = self.players[p].hand.len().min(200) as u8; // Loreseeker's Stone
+            cost.generic = cost.generic.saturating_add(n);
+        }
+        if !mana_ability && !self.lppa.watch.is_empty() {
+            cost.generic = cost.generic.saturating_add(self.lppa_opponent_tax(p));
+            // Tithe Taker
+        }
         let mut n = if mana_ability || !zirda {
             0
         } else {

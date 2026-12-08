@@ -545,6 +545,9 @@ pub struct Activated {
     /// Lane PA: "Sacrifice all lands you control" in the cost (Tomb of Urami), after the mana (so
     /// they may tap for it first).
     pub lppa_sacrifice_all_lands: bool,
+    /// Lane PA: "This ability costs {1} more to activate for each card in your hand." (Loreseeker's
+    /// Stone)
+    pub lppa_more_per_card_in_hand: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -3647,6 +3650,15 @@ pub struct LpPaExt {
     /// "{T}: Add ... [this] deals `mana_tap_damage` damage to you if you don't control a
     /// [subtype]." (Tomb of Urami: Ogre)
     pub tap_damage_unless_subtype: Option<&'static str>,
+    /// "During your turn, spells your opponents cast cost {N} more to cast and abilities your
+    /// opponents activate cost {N} more to activate unless they're mana abilities." (Tithe Taker: 1)
+    pub opp_tax_your_turn: u8,
+    /// Earthbend's granted "When it dies or is exiled, return it to the battlefield tapped": this
+    /// card's `When::Never` trigger, put on the stack with the card in `extra` (Ba Sing Se).
+    pub earthbend_return_trigger: Option<usize>,
+    /// Melira, Sylvok Outcast: "You can't get poison counters. Creatures you control can't have
+    /// -1/-1 counters put on them. Creatures your opponents control lose infect."
+    pub melira: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

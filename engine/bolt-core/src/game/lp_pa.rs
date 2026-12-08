@@ -108,6 +108,9 @@ pub struct LpPaState {
     pub proliferated: Option<(PlayerId, Vec<ObjId>)>,
     /// Ripples of Potential: `Decision::Proliferate` is asking which of those phase out.
     pub phase_out_choosing: bool,
+    /// Earthbent lands: (land, its zone-change count, the source whose `earthbend_return_trigger`
+    /// returns it, that source's controller).
+    pub earthbent: Vec<(ObjId, u32, ObjId, PlayerId)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -735,6 +738,31 @@ impl Game {
                 }
             }
             LpPaEffect::ExchangeControlWithSpell => self.lppa_exchange_with_spell(item),
+            LpPaEffect::Earthbend { slot, n } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield && self.types_of(id).land {
+                        self.obj_mut(id).eot_creature = Some((u32::MAX, 0, 0, "", Keywords::HASTE));
+                        self.add_counters(id, n as i32);
+                        if self.def_of(src).lp_pa.earthbend_return_trigger.is_some()
+                            && self.obj(id).zone == Zone::Battlefield
+                        {
+                            let zcc = self.obj(id).zcc;
+                            self.lppa.earthbent.push((id, zcc, src, p));
+                        }
+                    }
+                }
+            }
+            LpPaEffect::ReturnExtraTapped => {
+                if let Some(c) = item.extra {
+                    if matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile) {
+                        let owner = self.obj(c).owner;
+                        self.move_to_under(c, owner);
+                        if self.obj(c).zone == Zone::Battlefield {
+                            self.obj_mut(c).tapped = true;
+                        }
+                    }
+                }
+            }
             LpPaEffect::NoteProliferated => self.lppa.proliferated = Some((p, Vec::new())),
             LpPaEffect::PhaseOutChosenProliferated => {
                 if self.lppa_phase_out_options(&[]).is_empty() {
@@ -1724,6 +1752,8 @@ impl Game {
                 || e.counter_creature_dies_trigger.is_some()
                 || e.nonphyrexian_creatures_enter_tapped
                 || e.opp_source_damage_trigger.is_some()
+                || e.opp_tax_your_turn > 0
+                || e.melira
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -2372,5 +2402,80 @@ impl Game {
                 self.phase_out(x, q);
             }
         }
+    }
+}
+
+impl Game {
+    /// Tithe Taker: the {N} more `p`'s spells and non-mana abilities cost during an opponent's turn
+    /// while that opponent controls Tithe Takers.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_opponent_tax(&self, p: PlayerId) -> u8 {
+        let active = self.active;
+        if active == p {
+            return 0;
+        }
+        let n: u32 = self
+            .lppa
+            .watch
+            .iter()
+            .filter(|&&x| self.obj(x).controller == active && !self.lost_abilities(x))
+            .map(|&x| self.def_of(x).lp_pa.opp_tax_your_turn as u32)
+            .sum();
+        n.min(255) as u8
+    }
+}
+
+impl Game {
+    /// An earthbent land `id` (zone-change count `zcc`) is leaving the battlefield for `to`: if it
+    /// dies or is exiled, its return trigger waits for the stack.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_earthbent_leaves(&mut self, id: ObjId, zcc: u32, to: Zone) {
+        let Some(k) = self.lppa.earthbent.iter().position(|e| e.0 == id && e.1 == zcc) else {
+            return;
+        };
+        let (_, _, src, p) = self.lppa.earthbent.remove(k);
+        if !matches!(to, Zone::Graveyard | Zone::Exile) {
+            return;
+        }
+        if let Some(n) = self.def_of(src).lp_pa.earthbend_return_trigger {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(id),
+                ..Game::casting(src, p)
+            });
+        }
+    }
+
+    /// Melira: whether a Melira `p` controls keeps poison counters off them.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_poison_immune(&self, p: PlayerId) -> bool {
+        self.lppa
+            .watch
+            .iter()
+            .any(|&x| self.obj(x).controller == p && self.def_of(x).lp_pa.melira && !self.lost_abilities(x))
+    }
+
+    /// Melira: whether creature `id`'s controller controls a Melira (no -1/-1 counters on it).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_no_minus_counters(&self, id: ObjId) -> bool {
+        self.lppa_poison_immune(self.obj(id).controller)
+    }
+
+    /// Melira: whether `id` loses infect (an opponent of its controller controls a Melira).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_infect_stripped(&self, id: ObjId) -> bool {
+        if !self.types_of(id).creature {
+            return false;
+        }
+        let q = self.obj(id).controller;
+        self.lppa
+            .watch
+            .iter()
+            .any(|&x| self.obj(x).controller != q && self.def_of(x).lp_pa.melira && !self.lost_abilities(x))
     }
 }
