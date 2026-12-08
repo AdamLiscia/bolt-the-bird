@@ -37867,7 +37867,19 @@ impl Game {
                 Target::Player(d) => self.players[d].life,
                 Target::Object(_) => 0,
             };
+            let dealt_from = self.events.len();
             self.deal_damage(source, target, amount);
+            // The damage actually dealt to a player: none when it was all prevented (CR 615.1), and
+            // less when part of it was; "deals combat damage to a player" reads that (CR 120.3,
+            // 510.3a). Not more than assigned: a doubled hit counts as before.
+            let dealt_to_player = self.events[dealt_from..].iter().find_map(|e| match *e {
+                Event::Damage {
+                    source: s,
+                    target: Target::Player(q),
+                    amount: n,
+                } if s == source && n > 0 => Some((q, n.min(amount))),
+                _ => None,
+            });
             // Flitterwing Nuisance's delayed "a creature you control deals combat damage to a player
             // or planeswalker this turn".
             let at_player_or_walker = match target {
@@ -37904,12 +37916,10 @@ impl Game {
                     }
                 }
             }
-            if matches!(target, Target::Player(_)) && combat.attackers.contains(&source) {
-                hit_player.push((source, amount));
-                if let Target::Player(q) = target {
-                    if !self.hit_players_step.contains(&q) {
-                        self.hit_players_step.push(q);
-                    }
+            if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
+                hit_player.push((source, dealt));
+                if !self.hit_players_step.contains(&q) {
+                    self.hit_players_step.push(q);
                 }
             }
         }

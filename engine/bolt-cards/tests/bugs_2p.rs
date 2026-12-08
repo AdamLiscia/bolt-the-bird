@@ -841,3 +841,40 @@ fn item4b_lithoform_engine_cant_target_an_opponents_ability() {
         );
     }
 }
+
+// ---- 15 (lane BX). Prevented combat damage isn't "deals combat damage to a player" (CR 615.1,
+// 120.3, 510.3a) ----
+
+/// Player 0 attacks with Grizzly Bears under Ohran Frostfang ("Whenever a creature you control
+/// deals combat damage to a player, draw a card"), all combat damage prevented or not; returns
+/// how many cards player 0 drew in combat and player 1's life.
+fn ohran_hit(prevented: bool) -> (usize, i32) {
+    let mut g = table();
+    put(&mut g, 0, "Ohran Frostfang");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[bears], None);
+    if prevented {
+        g.combat_damage_prevented_turn = Some(g.turn); // Spore Frog / a Fog
+    }
+    let hand = g.players[0].hand.len();
+    for _ in 0..200 {
+        if g.step == Step::Main2 {
+            break;
+        }
+        let a = match g.pending {
+            Pending::Decide(_) | Pending::ChooseTarget(_) => first(&g),
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.step, Step::Main2);
+    (g.players[0].hand.len() - hand, g.players[1].life)
+}
+
+#[test]
+fn item15_prevented_combat_damage_doesnt_trigger_on_a_hit() {
+    let (drew, life) = ohran_hit(false);
+    assert_eq!((drew, life), (1, 38));
+    let (drew, life) = ohran_hit(true);
+    assert_eq!((drew, life), (0, 40), "all of it prevented: no hit");
+}
