@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::card::G5Hook;
-use crate::effect::{G5Effect, G5ManaUse};
+use crate::effect::G5Effect;
 use crate::game::LpPbWhy;
 
 /// Round 5's state, in [`LpPbState`].
@@ -33,8 +33,6 @@ pub struct G5State {
     pub grace: Vec<(PlayerId, u32)>,
     /// Archangel of Strife: (source, its zcc, player, chose war).
     pub strife: Vec<(ObjId, u32, PlayerId, bool)>,
-    /// Restricted mana: (player, use, colors it may be, amount, turn, step).
-    pub pool: Vec<(PlayerId, G5ManaUse, [bool; 5], u32, u32, Step)>,
     /// A Leyline of the Guildpact was ever in this game (gates `Game::colors_of`'s hook).
     pub guildpact_seen: bool,
     /// A Lorehold was ever in this game (gates the miracle hooks).
@@ -351,12 +349,11 @@ impl Game {
                 });
                 self.g5_round_advance();
             }
-            G5Effect::AddRestrictedAnyColors(n, use_) => self.g5_add_mana(p, use_, [true; 5], n as u32),
             G5Effect::AddSourcePowerRestricted(color, use_) => {
                 let n = self.power(src).max(0) as u32;
                 let mut mask = [false; 5];
                 mask[color as usize] = true;
-                self.g5_add_mana(p, use_, mask, n);
+                self.add_restricted_mana(p, use_, mask, n); // game/restricted_mana.rs
             }
             G5Effect::DamageEachCreatureExceptSubtype(n, sub) => {
                 let hit: Vec<ObjId> = self
@@ -897,78 +894,6 @@ impl Game {
         self.permanents(p)
             .filter(|&x| !self.lost_abilities(x))
             .find_map(|x| self.def_of(x).lp_pb.g5_miracle_grant.map(|n| (x, n)))
-    }
-
-    /// Restricted mana: `n` mana of the colors in `mask` (any one of them for each) for `p`.
-    fn g5_add_mana(&mut self, p: PlayerId, use_: G5ManaUse, mask: [bool; 5], n: u32) {
-        if n == 0 {
-            return;
-        }
-        let (turn, step) = (self.turn, self.step);
-        self.lppb.g5.pool.retain(|e| e.4 == turn && e.5 == step); // CR 106.4: it empties
-        self.lppb.g5.pool.push((p, use_, mask, n, turn, step));
-    }
-
-    /// Whether `use_` restricted mana may pay for `spell`.
-    fn g5_mana_ok(&self, use_: G5ManaUse, spell: PayFor) -> bool {
-        match (use_, spell) {
-            (G5ManaUse::DragonSpellOrAbility | G5ManaUse::DragonSpell, PayFor::Spell(c)) => {
-                self.has_subtype(c, "Dragon")
-            }
-            (G5ManaUse::DragonSpellOrAbility, PayFor::Ability(s)) => self.has_subtype(s, "Dragon"),
-            (G5ManaUse::CreatureMvFourOrX, PayFor::Spell(c)) => {
-                let d = self.def_of(c);
-                d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
-            }
-            _ => false,
-        }
-    }
-
-    /// The restricted mana `p` could spend on `spell` now, applied to `cost`: what's left of the
-    /// cost, and how much was used from each pool entry (`G5State::pool`'s order).
-    pub(super) fn g5_apply_pool(&self, p: PlayerId, cost: &mut ManaCost, spell: PayFor) -> Vec<u32> {
-        let (turn, step) = (self.turn, self.step);
-        let mut used = vec![0; self.lppb.g5.pool.len()];
-        for (i, e) in self.lppb.g5.pool.iter().enumerate() {
-            if e.0 != p || e.4 != turn || e.5 != step || !self.g5_mana_ok(e.1, spell) {
-                continue;
-            }
-            let mut left = e.3;
-            let mask = e.2;
-            for (k, pips) in cost.colored.iter_mut().enumerate() {
-                if mask[k] {
-                    let n = (*pips as u32).min(left);
-                    *pips -= n as u8;
-                    left -= n;
-                }
-            }
-            for (j, &(a, b)) in crate::mana::PAIRS.iter().enumerate() {
-                if mask[a] || mask[b] {
-                    let n = (cost.hybrid[j] as u32).min(left);
-                    cost.hybrid[j] -= n as u8;
-                    left -= n;
-                }
-            }
-            for (k, pips) in cost.twobrid.iter_mut().enumerate() {
-                if mask[k] {
-                    let n = (*pips as u32).min(left);
-                    *pips -= n as u8;
-                    left -= n;
-                }
-            }
-            let n = (cost.generic as u32).min(left);
-            cost.generic -= n as u8;
-            left -= n;
-            used[i] = e.3 - left;
-        }
-        used
-    }
-
-    /// Spends what `g5_apply_pool` said was used.
-    pub(super) fn g5_spend_pool(&mut self, used: &[u32]) {
-        for (e, &n) in self.lppb.g5.pool.iter_mut().zip(used) {
-            e.3 -= n;
-        }
     }
 
     /// The next player of a round (Archangel of Strife, Patriarch's Bidding), else the end.

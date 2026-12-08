@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{G5Effect, G5Hook, G5ManaUse, LpPbEffect, S13Effect};
+use bolt_core::{G5Effect, G5Hook, LpPbEffect, RestrictedManaUse, S13Effect};
 
 fn g5(e: G5Effect) -> Effect {
     Effect::LaneLpPb(LpPbEffect::G5(e))
@@ -453,7 +453,10 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}", true, vec![], vec![Effect::KindCounterSelf(1)]);
                 // X from 1 to 8: one ability each, offered while that many counters are there.
                 for x in 1..=8u8 {
-                    let add = g5(G5Effect::AddRestrictedAnyColors(x, G5ManaUse::DragonSpellOrAbility));
+                    let add = Effect::AddRestrictedMana {
+                        n: x,
+                        use_: RestrictedManaUse::DragonSpellOrAbility,
+                    };
                     let n = activated(d, "", true, vec![], vec![add]);
                     d.activated[n].remove_kind_counters = x as i32;
                 }
@@ -466,7 +469,10 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 let burn = g5(G5Effect::DamageEachCreatureExceptSubtype(3, "Dragon"));
-                let mana = g5(G5Effect::AddRestrictedAnyColors(4, G5ManaUse::DragonSpell));
+                let mana = Effect::AddRestrictedMana {
+                    n: 4,
+                    use_: RestrictedManaUse::DragonSpell,
+                };
                 spell(d, vec![], vec![burn, mana]);
             },
         ),
@@ -493,7 +499,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_pb.g5_hook = Some((G5Hook::YouCastCreatureMvFour, 0));
                 // One ability per color, as Somberwald Sage's.
                 for k in 0..5u8 {
-                    let add = g5(G5Effect::AddSourcePowerRestricted(k, G5ManaUse::CreatureMvFourOrX));
+                    let add = g5(G5Effect::AddSourcePowerRestricted(k, RestrictedManaUse::CreatureMvFourOrX));
                     activated(d, "", true, vec![], vec![add]);
                 }
             },

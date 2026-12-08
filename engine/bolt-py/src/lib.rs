@@ -962,6 +962,24 @@ impl Game {
                     D::LpPbAsk { player, why, .. } => {
                         e.set_item("why", format!("{why:?}"))?;
                         e.set_item("player", *player)?;
+                        // Pool-grow r5: what a `G5Pick` is for, Patriarch's Bidding's types and
+                        // the card Aetherspouts asks about (all public).
+                        if let (bolt_core::game::LpPbWhy::G5Pick, Some(k)) = (why, g.lppb.g5.pick.as_ref()) {
+                            use bolt_core::game::grow5::G5PickKind;
+                            e.set_item("g5", format!("{:?}", k.kind))?;
+                            if k.kind == G5PickKind::ChooseType {
+                                e.set_item("options", k.options.clone())?;
+                            }
+                            if k.kind == G5PickKind::TopOrBottom {
+                                let next = k
+                                    .cards
+                                    .iter()
+                                    .find(|c| !k.chosen.contains(c) && !k.bottom.contains(c));
+                                if let Some(&c) = next {
+                                    e.set_item("card", one(c))?;
+                                }
+                            }
+                        }
                     }
                     _ => {}
                 }
