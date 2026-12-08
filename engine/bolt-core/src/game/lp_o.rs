@@ -514,12 +514,12 @@ impl Game {
         }
     }
 
-    /// Curse of Opulence: attackers were declared against the active player's opponent.
+    /// Curse of Opulence: attackers were declared. A player is attacked only by creatures
+    /// attacking them, not their planeswalkers (CR 506.2; the curse's ruling).
     pub(super) fn lpo_attacks_declared(&mut self) {
-        // multi_combat: every player attacked (as in 1v1, attacking their planeswalkers counts).
         let defenders: Vec<PlayerId> = match self.combat.as_ref() {
-            Some(c) if self.multi_combat_now() => c.attacked.iter().map(|e| e.1).collect(),
-            _ => vec![self.defender()],
+            Some(c) => c.attackers.iter().filter_map(|&a| self.lpo_attacked_player(a)).collect(),
+            None => Vec::new(),
         };
         let curses: Vec<ObjId> = self
             .battlefield

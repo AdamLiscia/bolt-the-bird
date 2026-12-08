@@ -339,3 +339,28 @@ fn item9_stalking_leonin_ignores_attackers_at_your_planeswalker() {
     attack(&mut g, &[lions], None);
     assert!(g.legal_actions().contains(&Action::Activate(leonin, 0)));
 }
+
+// ---- 10. Curse of Opulence: a player is attacked only by creatures attacking them ----
+
+#[test]
+fn item10_curse_of_opulence_ignores_attacks_on_planeswalkers() {
+    let gold = |g: &Game| {
+        g.battlefield
+            .iter()
+            .filter(|&&x| g.obj(x).controller == 0 && g.def_of(x).name == "Gold")
+            .count()
+    };
+    let mut g = table();
+    let curse = put(&mut g, 0, "Curse of Opulence");
+    g.objects[curse.0 as usize].enchanted_player = Some(1);
+    let w = walker(&mut g, 1);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    attack(&mut g, &[lions], Some(w));
+    assert_eq!(gold(&g), 0, "only Garruk was attacked");
+    let mut g = table();
+    let curse = put(&mut g, 0, "Curse of Opulence");
+    g.objects[curse.0 as usize].enchanted_player = Some(1);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    attack(&mut g, &[lions], None);
+    assert_eq!(gold(&g), 1);
+}
