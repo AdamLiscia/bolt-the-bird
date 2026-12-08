@@ -1,6 +1,8 @@
 //! Part 3 (lane PD): staples, simple burn and draw, pain lands. Scripts in
 //! scripts/pg_p3_staples.rs. Two-player tests.
 //!
+//! Windfall, Reality Shift, Rancor and The Locust God are other lanes' (pa, pb).
+//!
 //! Staples parked (see phase2/progress_pd.md): Kutzil, Malamet Exemplar; Wear // Tear; Tamiyo,
 //! Field Researcher; Teysa Karlov; Sanctum of All; Reflections of Littjara; Kaya's Ghostform;
 //! Avatar's Wrath; Ripples of Potential; Sarkhan, Soul Aflame; Solphim, Mayhem Dominus; Brudiclad,
@@ -164,32 +166,6 @@ fn attack(g: &mut Game, attackers: &[ObjId]) {
 }
 
 #[test]
-fn windfall_refills_every_hand_to_the_most_discarded() {
-    let mut g = table(2);
-    for _ in 0..3 {
-        hand(&mut g, 1, "Plains");
-    }
-    let (a, b) = (g.players[0].hand.len(), g.players[1].hand.len());
-    play(&mut g, "Windfall", &[]);
-    let most = a.max(b); // measured before Windfall went to the hand
-    assert_eq!(g.players[0].hand.len(), most);
-    assert_eq!(g.players[1].hand.len(), most);
-}
-
-#[test]
-fn reality_shift_exiles_and_its_controller_manifests() {
-    let mut g = table(2);
-    let bear = put(&mut g, 1, "Grizzly Bears");
-    let top = *g.players[1].library.last().unwrap();
-    play(&mut g, "Reality Shift", &[Target::Object(bear)]);
-    assert_eq!(g.obj(bear).zone, Zone::Exile);
-    assert_eq!(g.obj(top).zone, Zone::Battlefield);
-    assert!(g.obj(top).face_down);
-    assert_eq!(g.obj(top).controller, 1);
-    assert_eq!((g.power(top), g.toughness(top)), (2, 2));
-}
-
-#[test]
 fn shalai_gives_you_your_planeswalkers_and_other_creatures_hexproof() {
     let mut g = table(2);
     let shalai = put(&mut g, 0, "Shalai, Voice of Plenty");
@@ -246,38 +222,6 @@ fn bartolome_sacrifices_another_creature_or_artifact() {
     settle(&mut g, &mut first);
     assert_eq!(g.obj(ring).zone, Zone::Graveyard);
     assert_eq!(g.power(bart), 3);
-}
-
-#[test]
-fn rancor_pumps_and_returns_to_hand() {
-    let mut g = table(2);
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let rancor = play(&mut g, "Rancor", &[Target::Object(bear)]);
-    assert_eq!(g.power(bear), 4);
-    assert!(g.keywords(bear).has(Keywords::TRAMPLE));
-    play(&mut g, "Murder", &[Target::Object(bear)]);
-    settle(&mut g, &mut first);
-    assert_eq!(g.obj(rancor).zone, Zone::Hand);
-}
-
-#[test]
-fn the_locust_god_makes_insects_on_draws_and_comes_back() {
-    let mut g = table(2);
-    let god = put(&mut g, 0, "The Locust God");
-    activate(&mut g, god, 0, &[]); // loot: one draw
-    let insects: Vec<ObjId> = g
-        .permanents(0)
-        .filter(|&x| g.is_token(x) && g.def_of(x).name == "Insect")
-        .collect();
-    assert_eq!(insects.len(), 1);
-    assert!(g.keywords(insects[0]).has(Keywords::HASTE));
-    for l in g.permanents(0).collect::<Vec<_>>() {
-        g.objects[l.0 as usize].tapped = false;
-    }
-    play(&mut g, "Murder", &[Target::Object(god)]);
-    assert_eq!(g.obj(god).zone, Zone::Graveyard);
-    advance(&mut g, |g| g.obj(god).zone == Zone::Hand || g.active == 1);
-    assert_eq!(g.obj(god).zone, Zone::Hand);
 }
 
 #[test]

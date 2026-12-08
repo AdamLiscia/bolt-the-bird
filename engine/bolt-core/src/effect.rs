@@ -6725,12 +6725,6 @@ pub enum LpPdEffect {
     /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
     /// step" (not tapped by this).
     SkipNextUntap(u8),
-    /// Windfall: each player discards their hand, then draws cards equal to the greatest number
-    /// of cards a player discarded this way.
-    Windfall,
-    /// Reality Shift: exile the creature in `slot`; its controller manifests the top card of their
-    /// library (CR 701.40a).
-    ExileThenControllerManifests(u8),
     /// Aurelia, the Law Above: stop here unless at least `n` creatures are attacking ("whenever a
     /// player attacks with N or more creatures", from `When::PlayerAttacks`).
     GateAttackersAtLeast(u8),

@@ -940,13 +940,6 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
-        {
-            // 186, lane PD: The Locust God's "1/1 blue and red Insect creature token with flying and
-            // haste".
-            let mut t = token("Insect", "Insect", 1, 1, Keywords::FLYING.with(Keywords::HASTE));
-            t.colors = [false, true, false, true, false];
-            t
-        },
     ]
 }
 
@@ -1329,8 +1322,6 @@ pub struct Tokens {
     pub dog_green_vigilance: usize,
     /// 185, lane GU: Myr Battlesphere's 1/1 colorless Myr artifact creature.
     pub myr: usize,
-    /// 186, lane PD: The Locust God's 1/1 blue and red Insect with flying and haste.
-    pub insect_ur_flying_haste: usize,
 }
 
 impl Tokens {
@@ -1522,7 +1513,6 @@ impl Tokens {
             cat_green_haste: base + 183,
             dog_green_vigilance: base + 184,
             myr: base + 185,
-            insect_ur_flying_haste: base + 186,
         }
     }
 }

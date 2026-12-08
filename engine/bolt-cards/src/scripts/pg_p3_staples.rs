@@ -13,14 +13,6 @@ pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
         // ---- staples ----
-        "Windfall" => s(&[
-                "Each player discards their hand, then draws cards equal to the greatest number of cards a player discarded this way.",
-            ], |d, _| spell(d, vec![], vec![lane(LpPdEffect::Windfall)])),
-        "Reality Shift" => s(&[
-                "Exile target creature. Its controller manifests the top card of their library.",
-            ], |d, _| {
-            spell(d, vec![CREATURE], vec![lane(LpPdEffect::ExileThenControllerManifests(0))])
-        }),
         "Shalai, Voice of Plenty" => s(&[
                 "You, planeswalkers you control, and other creatures you control have hexproof.",
                 "{4}{G}{G}: Put a +1/+1 counter on each creature you control.",
@@ -42,27 +34,6 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
             d.activated[n].sacrifice_artifact_or_creature = true;
             d.activated[n].sacrifice_another = true;
-        }),
-        "Rancor" => s(&[
-                "Enchant creature",
-                "Enchanted creature gets +2/+0 and has trample.",
-                "When this Aura is put into a graveyard from the battlefield, return it to its owner's hand.",
-            ], |d, _| {
-            d.aura = true;
-            d.spell = Some(Ability::new(vec![CREATURE], vec![]));
-            attached(d, false, 2, 0, Keywords::TRAMPLE);
-            // CR 700.4: "put into a graveyard from the battlefield" is `When::Dies` for any permanent.
-            on(d, When::Dies, vec![], vec![Effect::ReturnSelfToHand]);
-        }),
-        "The Locust God" => s(&[
-                "Whenever you draw a card, create a 1/1 blue and red Insect creature token with flying and haste.",
-                "{2}{U}{R}: Draw a card, then discard a card.",
-                "When The Locust God dies, return it to its owner's hand at the beginning of the next end step.",
-            ], |d, t| {
-            let insect = Effect::CreateToken { who: Who::You, def: t.insect_ur_flying_haste, n: 1 };
-            on(d, When::YouDraw, vec![], vec![insect]);
-            activated(d, "{2}{U}{R}", false, vec![], vec![draw(1), discard(1)]);
-            on(d, When::Dies, vec![], vec![Effect::ReturnSelfFromGraveyardToHandAtNextEnd]);
         }),
         "Haliya, Guided by Light" => s(&[
                 "Whenever Haliya or another creature or artifact you control enters, you gain 1 life.",
@@ -96,13 +67,9 @@ pub fn script(name: &str) -> Option<Script> {
 
 /// Every card this module scripts (one lane per card: `scripts::tests`).
 pub const PG_P3_STAPLES_SCRIPTED: &[&str] = &[
-    "Windfall",
-    "Reality Shift",
     "Shalai, Voice of Plenty",
     "Dualcaster Mage",
     "Bartolomé del Presidio",
-    "Rancor",
-    "The Locust God",
     "Haliya, Guided by Light",
     "Aurelia, the Law Above",
 ];
