@@ -627,6 +627,9 @@ pub struct CardDef {
     /// The Omen half (Tarkir: Dragonstorm): cast instead as this instant or sorcery; it then shuffles
     /// into its owner's library.
     pub omen: Option<Omen>,
+    /// A prepare card (Secrets of Strixhaven): `omen` holds its spell half, which is cast only as a
+    /// copy while this permanent is prepared, never from hand (game/prepare.rs).
+    pub prepare: Prepare,
     /// "You may cast sorcery spells and Dragon spells as though they had flash." (Whirlwing Stormbrood)
     pub flash_sorceries_and_dragons: bool,
     /// Doubling Season: tokens you'd create and counters you'd put on your permanents are doubled
@@ -2011,6 +2014,16 @@ pub struct Omen {
     pub spell: Ability,
 }
 
+/// Prepare (Secrets of Strixhaven): "While it's prepared, you may cast a copy of its spell. Doing
+/// so unprepares it." The spell half is the card's `omen`. Shared core piece (game/prepare.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Prepare {
+    /// The card has a prepare spell (its `omen`).
+    pub card: bool,
+    /// "This creature enters prepared." (Studious First-Year)
+    pub enters_prepared: bool,
+}
+
 /// How a card uses behold (see [`CardDef::behold`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Behold {
@@ -2101,6 +2114,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -2459,6 +2476,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -2817,6 +2838,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -4194,6 +4219,8 @@ pub struct GrowPcExt {
     /// Thundermane Dragon: "You may cast creature spells with power 4 or greater from the top of
     /// your library. If you cast a creature spell this way, it gains haste until end of turn."
     pub top_creatures_power_four_haste: bool,
+    /// Codie, Vociferous Codex: "You can't cast permanent spells."
+    pub cant_cast_permanent_spells: bool,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

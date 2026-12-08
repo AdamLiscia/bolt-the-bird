@@ -213,6 +213,88 @@ impl Game {
                     }
                 }
             }
+            GrowPcEffect::CodieNextSpell => {
+                self.grpc.on = true;
+                let turn = self.turn;
+                self.grpc.codie.retain(|e| e.2 == turn);
+                self.grpc.codie.push((p, src, turn));
+            }
+            GrowPcEffect::CodieExileUntilLesser => {
+                // "Exile cards from the top of your library until you exile an instant or sorcery
+                // card with lesser mana value" than the spell (its mana value as it was cast).
+                let mv = item.amount.max(0) as u32;
+                let mut rest = Vec::new();
+                let mut found = None;
+                while let Some(&c) = self.players[p].library.last() {
+                    self.move_to(c, Zone::Exile);
+                    let d = self.def_of(c);
+                    if (d.types.instant || d.types.sorcery) && d.cost.mana_value() < mv {
+                        found = Some(c);
+                        break;
+                    }
+                    rest.push(c);
+                }
+                if let Some(c) = found {
+                    let turn = self.turn;
+                    let o = self.obj_mut(c);
+                    o.playable = Some((p, turn));
+                    o.cast_free = true;
+                }
+                self.rng.shuffle(&mut rest);
+                for c in rest {
+                    if self.obj(c).zone == Zone::Exile {
+                        self.put_on_bottom(c);
+                    }
+                }
+            }
+            GrowPcEffect::RevealCreatureFromHandOrTop => {
+                // The player reveals any card from their hand or the top card of their library; only
+                // a creature card does anything.
+                let mut cards = self.players[p].hand.clone();
+                if let Some(&top) = self.players[p].library.last() {
+                    cards.push(top);
+                }
+                if cards.iter().any(|&c| self.def_of(c).types.creature) {
+                    self.grpc.korvecdal = true;
+                    self.ask(
+                        p,
+                        Decision::PickOneOf {
+                            cards,
+                            to_hand: false,
+                        },
+                    );
+                }
+            }
+            GrowPcEffect::FinaleCast => {
+                let copies = item.x >= 10;
+                for slot in 0..item.targets.len() as u8 {
+                    let Some(c) = Game::slot_object(item, legal, slot) else {
+                        continue;
+                    };
+                    if self.obj(c).zone != Zone::Graveyard {
+                        continue;
+                    }
+                    let zcc = self.obj(c).zcc;
+                    self.lpp.exile_casts.push((c, zcc)); // exiled instead of a graveyard (game/lp_p.rs)
+                    self.obj_mut(c).cast_free = true;
+                    self.free_casts.push(c);
+                    self.free_caster = p;
+                    self.grpc.on = true;
+                    self.grpc.finale_window = true;
+                    if copies {
+                        self.grpc.on = true;
+                        self.grpc.finale_copy.push(c);
+                    }
+                }
+            }
+            GrowPcEffect::PrepareSourceWhenSlotHitsPlayer(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Battlefield && self.obj(src).zone == Zone::Battlefield {
+                        self.prepare.on = true;
+                        self.prepare_mark_on_hit(c, src);
+                    }
+                }
+            }
             _ => unreachable!("not a round 6 effect: {e:?}"),
         }
     }
@@ -277,6 +359,9 @@ impl Game {
     /// The `When::YouCast` triggers from `before` for `card`: Archmage of Echoes triggers only for
     /// a Faerie or Wizard permanent spell (checked as it's cast, CR 603.2).
     pub(super) fn grpc_cast_triggers(&mut self, before: usize, card: ObjId) {
+        if !self.grpc.codie.is_empty() {
+            self.grpc_codie_cast(card); // Codie's "When you next cast a spell this turn"
+        }
         let fits = self.def_of(card).types.is_permanent()
             && (self.has_subtype(card, "Faerie") || self.has_subtype(card, "Wizard"));
         let mut i = before;
@@ -370,5 +455,89 @@ impl Game {
             self.step,
             Step::Untap | Step::Upkeep | Step::Draw | Step::Main1 | Step::BeginCombat
         ) && self.grpc.attackers_declared_turn != self.turn
+    }
+
+    /// Eladamri, Korvecdal: `c` revealed; a creature card onto the battlefield.
+    pub(super) fn grpc_korvecdal_picked(&mut self, c: ObjId) {
+        self.grpc.korvecdal = false;
+        if self.def_of(c).types.creature && matches!(self.obj(c).zone, Zone::Hand | Zone::Library) {
+            self.move_to(c, Zone::Battlefield);
+        }
+        if self.decision.is_none() {
+            self.continue_resolving();
+        }
+    }
+
+    /// Codie, Vociferous Codex: "You can't cast permanent spells." An Omen, Adventure or prepare
+    /// half (`Action::CastOmen`) is the spell half, not a permanent spell.
+    pub(super) fn grpc_cast_locked(&self, p: PlayerId, a: Action) -> bool {
+        let c = match a {
+            Action::CastOmen(_) => return false,
+            Action::Cast(c)
+            | Action::CastKicked(c)
+            | Action::CastWith(c, _)
+            | Action::CastFlashback(c)
+            | Action::CastModal(c, _)
+            | Action::CastAlternative(c)
+            | Action::CastX(c, _)
+            | Action::CastFromGraveyard(c)
+            | Action::CastFromGraveyardAs(c, _)
+            | Action::CastHarmonize(c, _) => c,
+            _ => return false,
+        };
+        self.def_of(c).types.is_permanent()
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).gr_pc.cant_cast_permanent_spells && !self.lost_abilities(x))
+    }
+
+    /// Finale of Promise: the second target is of the other card type than the first.
+    pub(super) fn grpc_other_spell_type_ok(&self, item: &StackItem, x: ObjId) -> bool {
+        let t = self.def_of(x).types;
+        if !(t.instant || t.sorcery) {
+            return false;
+        }
+        match item.targets.first() {
+            Some(&Chosen::Object(f, _)) if f != x => {
+                let ft = self.def_of(f).types;
+                (t.instant && !ft.instant) || (t.sorcery && !ft.sorcery)
+            }
+            _ => true,
+        }
+    }
+
+    /// Codie's delayed triggers for `card`, the next spell its controller casts this turn.
+    fn grpc_codie_cast(&mut self, card: ObjId) {
+        let p = self.obj(card).controller;
+        let turn = self.turn;
+        let mine: Vec<ObjId> = self
+            .grpc
+            .codie
+            .iter()
+            .filter(|e| e.0 == p && e.2 == turn)
+            .map(|e| e.1)
+            .collect();
+        if mine.is_empty() {
+            return;
+        }
+        self.grpc.codie.retain(|e| !(e.0 == p && e.2 == turn));
+        let d = self.def_of(card);
+        let mv = d.cost.mana_value() + self.obj(card).x as u32 * d.cost.x as u32;
+        for codie in mine {
+            let Some(n) = self
+                .def_of(codie)
+                .triggers
+                .iter()
+                .position(|t| t.when == When::Never)
+            else {
+                continue;
+            };
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                amount: mv as i32,
+                extra: Some(card),
+                ..Game::casting(codie, p)
+            });
+        }
     }
 }

@@ -141,6 +141,7 @@ pub mod mp_pc;
 // Pool-grow round 2 (lane PC): the new cards' pieces, behind the per-game `GrowPcState::on` gate.
 pub mod gr_pc;
 pub mod gr_pc6;
+pub mod prepare;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3331,6 +3332,8 @@ pub struct Game {
     pub lppc: lp_pc::LpPcState,
     /// Pool-grow round 2 (lane PC): game/gr_pc.rs.
     pub grpc: gr_pc::GrowPcState,
+    /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
+    pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
 }
@@ -3812,6 +3815,7 @@ impl Game {
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
             grpc: gr_pc::GrowPcState::default(),
+            prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
         }
     }
@@ -4011,6 +4015,7 @@ impl Game {
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
+        self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9199,6 +9204,9 @@ impl Game {
             if self.grpc.on {
                 self.grpc_entered(id); // Slumbering Trudge (game/gr_pc.rs)
             }
+            if self.prepare.on {
+                self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
+            }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
                 let n = self.minus_counters_for(id, def.mana_ext.enters_with_minus_counters as i32);
@@ -10801,6 +10809,9 @@ impl Game {
         if f.grpc_blocked_by_source && !self.grpc_blocked_by(item.source, x) {
             return false; // Tinder Wall (game/gr_pc.rs)
         }
+        if f.grpc_other_spell_type && !self.grpc_other_spell_type_ok(item, x) {
+            return false; // Finale of Promise (game/gr_pc6.rs)
+        }
         if f.grpc_creature_or_vehicle && !(self.types_of(x).creature || self.has_subtype(x, "Vehicle")) {
             return false; // Agonasaur Rex: "creature or Vehicle" (game/gr_pc6.rs)
         }
@@ -11095,7 +11106,8 @@ impl Game {
             } else {
                 Zone::Hand
             };
-            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone) {
+            // A prepare card's spell half is cast only as a copy while it's prepared (game/prepare.rs).
+            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone && !def.prepare.card) {
                 let omen_mode = CastMode {
                     mode: Some(OMEN_MODE),
                     ..CastMode::default()
@@ -11379,6 +11391,9 @@ impl Game {
                 }
             }
         }
+        if self.prepare.on {
+            self.prepare_actions(p, sorcery_timing, &mut v); // prepared permanents (game/prepare.rs)
+        }
         self.lppb_sneak_actions(p, &mut v); // Sneak (game/lp_pb.rs)
                                             // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
@@ -11398,6 +11413,7 @@ impl Game {
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.creature_walker_spell_locked(c)
                     && !self.lppd_jailer_blocks_cast(c) // Soulless Jailer (game/lp_pd.rs)
+                    && (!self.grpc.on || !self.grpc_cast_locked(p, *a)) // Codie (game/gr_pc6.rs)
             }
             _ => true,
         });
@@ -17440,14 +17456,22 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
-            (Pending::Priority(p), Action::CastOmen(c)) => self.cast_maybe_x(
-                p,
-                c,
-                CastMode {
-                    mode: Some(OMEN_MODE),
-                    ..CastMode::default()
-                },
-            ),
+            (Pending::Priority(p), Action::CastOmen(c)) => {
+                // A prepared permanent: a copy of its spell (game/prepare.rs).
+                let c = if self.prepare.on {
+                    self.prepare_cast_copy(p, c)
+                } else {
+                    c
+                };
+                self.cast_maybe_x(
+                    p,
+                    c,
+                    CastMode {
+                        mode: Some(OMEN_MODE),
+                        ..CastMode::default()
+                    },
+                )
+            }
             (Pending::Priority(p), Action::CastFlashback(c)) => self.cast(
                 p,
                 c,
@@ -19082,8 +19106,9 @@ impl Game {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
         }
         if self.grpc.on {
-            self.grpc_cast_triggers(before, card); // Archmage of Echoes (game/gr_pc6.rs)
+            self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
         }
+        let finale = self.grpc.on && self.grpc.finale_copy.contains(&card);
         let ty = self.types_of(card);
         if ty.artifact || ty.instant || ty.sorcery {
             // Jin-Gitaxias, Progress Tyrant: each of its two triggers once each turn.
@@ -19123,7 +19148,19 @@ impl Game {
         if instant_or_sorcery || casts_this {
             self.cast_snapshots.push(item.clone());
         }
-        self.push_item(item);
+        if finale {
+            // Finale of Promise with X 10 or more: two copies (keeping its targets).
+            self.grpc.finale_copy.retain(|&c| c != card);
+            let copy = StackItem {
+                kind: StackKind::SpellCopy,
+                ..item.clone()
+            };
+            self.push_item(item);
+            self.push_item(copy.clone());
+            self.push_item(copy);
+        } else {
+            self.push_item(item);
+        }
         if casts_this {
             // Storm counts the spells cast before this one, as it's cast (CR 702.40a).
             let before = self.triggered.len();
@@ -19415,9 +19452,11 @@ impl Game {
         let one = self.free_casts_one;
         let lib = self.free_casts_from_library; // Descendants' Path
         let hand = self.free_casts_from_hand; // The Great Synthesis
+        let graveyard = self.grpc.on && self.grpc.finale_window; // Finale of Promise (game/gr_pc6.rs)
         let free_zone = |z: Zone| {
             z == Zone::Exile
                 || (one && matches!(z, Zone::Hand | Zone::Graveyard))
+                || (graveyard && z == Zone::Graveyard)
                 || (lib && z == Zone::Library)
                 || (hand && z == Zone::Hand)
         };
@@ -19482,6 +19521,7 @@ impl Game {
         let to_hand = std::mem::take(&mut self.free_casts_to_hand);
         let to_bottom = std::mem::take(&mut self.free_casts_to_bottom);
         self.free_casts_one = false;
+        self.grpc.finale_window = false;
         self.lppc.must_free_cast = false;
         self.free_casts_from_hand = false;
         self.free_casts_lands = false;
@@ -20130,6 +20170,9 @@ impl Game {
                     let zcc = self.obj(source).zcc;
                     self.paradigms.push((p, source, zcc));
                 }
+            } else if omen && self.obj(source).card_copy && self.obj(source).zone == Zone::Stack {
+                // A copy of a prepare spell (game/prepare.rs): it ceases to exist (CR 707.10f).
+                self.move_to(source, Zone::Graveyard);
             } else if aftermath && self.obj(source).zone == Zone::Stack {
                 self.move_to(source, Zone::Exile); // Aftermath: "Then exile it."
             } else if omen && self.def_of(source).adventure && self.obj(source).zone == Zone::Stack {
@@ -22548,6 +22591,9 @@ impl Game {
         }
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (&self.grpc.winnow, &d, a) {
             return self.grpc_winnow_picked(c); // Winnowing (game/gr_pc.rs)
+        }
+        if let (true, Decision::PickOneOf { .. }, Action::Pick(c)) = (self.grpc.korvecdal, &d, a) {
+            return self.grpc_korvecdal_picked(c); // Eladamri, Korvecdal (game/gr_pc6.rs)
         }
         if let (true, Decision::PickOneOf { .. }, Action::Pick(c)) = (self.grpc.study, &d, a) {
             return self.grpc_study_picked(p, c); // Stinging Study (game/gr_pc6.rs)
@@ -39308,6 +39354,9 @@ impl Game {
             self.fill_triggering(before, a); // "that creature"
             if self.grpc.on {
                 self.grpc_combat_hit(before, a); // Fynn (game/gr_pc.rs)
+            }
+            if self.prepare.on {
+                self.prepare_combat_hit(a); // Stensian Sanguinist (game/prepare.rs)
             }
             for t in &mut self.triggered[before..] {
                 t.amount = amount; // "that many" (Necropolis Regent)

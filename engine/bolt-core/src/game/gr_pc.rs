@@ -46,6 +46,14 @@ pub struct GrowPcState {
     pub study: bool,
     /// The turn attackers were last declared (Norwood Priestess: "before attackers are declared").
     pub attackers_declared_turn: u32,
+    /// Codie's "When you next cast a spell this turn": (you, the Codie, the turn).
+    pub codie: Vec<(PlayerId, ObjId, u32)>,
+    /// `Decision::PickOneOf` for Eladamri, Korvecdal: the card to reveal.
+    pub korvecdal: bool,
+    /// Finale of Promise (X 10 or more): cards whose spell is copied twice as it's cast.
+    pub finale_copy: Vec<ObjId>,
+    /// Finale of Promise's free-cast window: its cards are cast from the graveyard (both of them).
+    pub finale_window: bool,
 }
 
 /// Winnowing's choices so far (see `GrowPcEffect::Winnowing`).
@@ -345,9 +353,12 @@ impl Game {
             | GrowPcEffect::PermanentFromHandMvAtMostLandsTapped
             | GrowPcEffect::GreenCreatureFromHand
             | GrowPcEffect::CountersOnYourCreaturesSourcePower
-            | GrowPcEffect::DamageOpponentsAndTheirPlaneswalkersPerLandCard) => {
-                self.grpc6_effect(item, legal, e)
-            }
+            | GrowPcEffect::DamageOpponentsAndTheirPlaneswalkersPerLandCard
+            | GrowPcEffect::CodieNextSpell
+            | GrowPcEffect::CodieExileUntilLesser
+            | GrowPcEffect::RevealCreatureFromHandOrTop
+            | GrowPcEffect::FinaleCast
+            | GrowPcEffect::PrepareSourceWhenSlotHitsPlayer(_)) => self.grpc6_effect(item, legal, e),
             GrowPcEffect::FightReflexiveOnExcess(n) => {
                 let (Some(a), Some(b)) = (
                     Game::slot_object(item, legal, 0),

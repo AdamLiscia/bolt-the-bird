@@ -858,3 +858,242 @@ fn daze_returns_an_island_instead_of_its_cost() {
     assert_eq!(named(&g, 0, "Island").len(), islands - 1, "an Island returned");
     assert_eq!(g.obj(bears).zone, Zone::Graveyard, "they couldn't pay {{1}}");
 }
+
+const STUDIOUS: &str = "Studious First-Year // Rampant Growth";
+const STENSIAN: &str = "Stensian Sanguinist // Exsanguinate";
+
+#[test]
+fn studious_first_year_enters_prepared_and_casts_a_copy_of_rampant_growth_once() {
+    let mut g = game2();
+    let bear = hand(&mut g, 0, STUDIOUS);
+    assert!(
+        !g.legal_actions().contains(&Action::CastOmen(bear)),
+        "not from hand"
+    );
+    cast_with(&mut g, bear, first);
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+    assert!(g.is_prepared(bear), "enters prepared");
+    let before = lands(&g, 0);
+    act(&mut g, Action::CastOmen(bear));
+    assert!(!g.is_prepared(bear), "casting the copy unprepares it");
+    run(&mut g, first);
+    assert_eq!(lands(&g, 0), before + 1, "a basic land");
+    let newest = *g
+        .battlefield
+        .iter()
+        .filter(|&&x| g.obj(x).controller == 0)
+        .last()
+        .unwrap();
+    assert!(
+        g.types_of(newest).land && g.obj(newest).tapped,
+        "onto the battlefield tapped"
+    );
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield, "the creature stays");
+    assert!(!g.legal_actions().contains(&Action::CastOmen(bear)));
+    // The copy ceased to exist: nothing named Rampant Growth or Studious in the graveyard.
+    assert!(g.players[0].graveyard.is_empty());
+}
+
+#[test]
+fn stensian_sanguinist_is_prepared_when_its_deathtouch_creature_hits_a_player() {
+    let mut g = game2();
+    let s = put(&mut g, 0, STENSIAN);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert!(g.keywords(bears).has(Keywords::DEATHTOUCH));
+    assert!(!g.is_prepared(s));
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.pending == Pending::Priority(0)
+    });
+    assert_eq!(life(&g)[1], 38);
+    assert!(g.is_prepared(s), "that creature dealt combat damage to a player");
+}
+
+#[test]
+fn exsanguinate_drains_each_opponent_for_x() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let s = put(&mut g, 0, STENSIAN);
+        g.become_prepared(s);
+        act(&mut g, Action::CastOmen(s));
+        run(&mut g, |g: &Game| {
+            if matches!(g.decision, Some(Decision::ChooseCastX { .. })) {
+                Action::Amount(3)
+            } else {
+                first(g)
+            }
+        });
+        let l = life(&g);
+        for q in 1..n {
+            assert_eq!(l[q], 37, "{n} seats");
+        }
+        assert_eq!(l[0], 40 + 3 * (n as i32 - 1), "the life lost");
+        assert!(!g.is_prepared(s));
+    }
+}
+
+#[test]
+fn codie_stops_permanent_spells_and_finds_a_cheaper_instant_or_sorcery() {
+    let mut g = game2();
+    let codie = put(&mut g, 0, "Codie, Vociferous Codex");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(bears)),
+        "no permanent spells"
+    );
+    let opt = top(&mut g, 0, "Opt");
+    let wurm = top(&mut g, 0, "Colossal Dreadmaw"); // on top: not an instant or sorcery
+    g.players[0].pool.clear();
+    activate(&mut g, codie, 0);
+    run(&mut g, first);
+    for c in 0..5 {
+        assert_eq!(pool_can(&g, 0, c), 1, "{{W}}{{U}}{{B}}{{R}}{{G}}");
+    }
+    let div = hand(&mut g, 0, "Divination"); // mana value 3
+    cast_with(&mut g, div, first);
+    assert_eq!(g.obj(opt).zone, Zone::Exile, "mana value 1 < 3");
+    assert_eq!(g.players[0].library[0], wurm, "the rest on the bottom");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(opt)),
+        "castable free this turn"
+    );
+    let h = g.players[0].hand.len();
+    cast_with(&mut g, opt, first);
+    assert_eq!(g.obj(opt).zone, Zone::Graveyard);
+    assert!(g.players[0].hand.len() > h - 1);
+    // Only the next spell.
+    let lib = g.players[0].library.len();
+    let div2 = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, div2, first);
+    assert_eq!(g.players[0].library.len(), lib - 2, "just the draw");
+}
+
+#[test]
+fn eladamri_korvecdal_casts_creatures_off_the_top_and_reveals_one_in() {
+    let mut g = game2();
+    let el = put(&mut g, 0, "Eladamri, Korvecdal");
+    let top_bears = top(&mut g, 0, "Grizzly Bears");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(top_bears)),
+        "creature spells from the top"
+    );
+    put(&mut g, 0, "Llanowar Elves");
+    put(&mut g, 0, "Elvish Mystic");
+    let wurm = hand(&mut g, 0, "Colossal Dreadmaw");
+    // The cost names creatures to tap (`ActivateWith`).
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::ActivateWith(x, 0, _) if *x == el))
+        .expect("the ability");
+    act(&mut g, a);
+    let mut offered = Vec::new();
+    run(&mut g, |g: &Game| {
+        if matches!(g.decision, Some(Decision::PickOneOf { .. })) {
+            offered = g.legal_actions();
+            return Action::Pick(wurm);
+        }
+        first(g)
+    });
+    assert!(offered.contains(&Action::Pick(top_bears)), "or the top card");
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+    assert_eq!(g.obj(top_bears).zone, Zone::Library);
+    g.start_turn(4, 1);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(el, 0)),
+        "only during your turn"
+    );
+}
+
+#[test]
+fn finale_of_promise_casts_an_instant_and_a_sorcery_free_then_exiles_them() {
+    let mut g = game2();
+    let opt = graveyard(&mut g, 0, "Opt");
+    let div = graveyard(&mut g, 0, "Divination");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let finale = hand(&mut g, 0, "Finale of Promise");
+    act(&mut g, Action::CastX(finale, 3));
+    let mut second = Vec::new();
+    let mut slot = 0;
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            slot += 1;
+            if slot == 1 {
+                assert!(l.contains(&Action::Target(Target::Object(div))));
+                return Action::Target(Target::Object(opt));
+            }
+            second = l.clone();
+            return Action::Target(Target::Object(div));
+        }
+        if matches!(g.pending, Pending::FreeCast(_)) {
+            for c in [opt, div] {
+                if l.contains(&Action::Cast(c)) {
+                    return Action::Cast(c);
+                }
+            }
+            return Action::PassPriority;
+        }
+        first(g)
+    });
+    free_cast(&mut g, &[opt, div]);
+    assert!(
+        !second.contains(&Action::Target(Target::Object(bolt))),
+        "another instant"
+    );
+    assert_eq!(g.obj(opt).zone, Zone::Exile, "exiled instead");
+    assert_eq!(g.obj(div).zone, Zone::Exile);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+}
+
+#[test]
+fn finale_of_promise_at_ten_copies_each_spell_twice() {
+    let mut g = game2();
+    let div = graveyard(&mut g, 0, "Divination");
+    let finale = hand(&mut g, 0, "Finale of Promise");
+    let lib = g.players[0].library.len();
+    act(&mut g, Action::CastX(finale, 10));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            if l.contains(&Action::Target(Target::Object(div))) {
+                return Action::Target(Target::Object(div));
+            }
+            return no_or_first(g);
+        }
+        if l.contains(&Action::Cast(div)) {
+            return Action::Cast(div);
+        }
+        if matches!(g.pending, Pending::FreeCast(_)) {
+            return Action::PassPriority;
+        }
+        first(g)
+    });
+    free_cast(&mut g, &[div]);
+    assert_eq!(g.players[0].library.len(), lib - 6, "three Divinations");
+    assert_eq!(g.obj(div).zone, Zone::Exile);
+}
+
+/// In a free-cast window: casts each of `cards` offered, closes it, then resolves everything.
+fn free_cast(g: &mut Game, cards: &[ObjId]) {
+    let mut guard = 0;
+    while let Pending::FreeCast(_) = g.pending {
+        guard += 1;
+        assert!(guard < 20);
+        let l = g.legal_actions();
+        let a = cards
+            .iter()
+            .map(|&c| Action::Cast(c))
+            .find(|a| l.contains(a))
+            .unwrap_or(Action::PassPriority);
+        act(g, a);
+        while matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)) {
+            let a = first(g);
+            act(g, a);
+        }
+    }
+    run(g, first);
+}

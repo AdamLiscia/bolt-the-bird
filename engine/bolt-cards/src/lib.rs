@@ -459,6 +459,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         filter_mana: None,
         harmonize: false,
         omen: None,
+        prepare: bolt_core::card::Prepare::default(),
         flash_sorceries_and_dragons: false,
         subtype_enters_with_counter: None,
         enters_tapped_unless: None,

@@ -218,6 +218,10 @@ pub struct Filter {
     pub grpc_blocked_by_source: bool,
     /// Pool-grow round 6 (Agonasaur Rex): "target creature or Vehicle" (with `artifacts`).
     pub grpc_creature_or_vehicle: bool,
+    /// Pool-grow round 6 (Finale of Promise): an instant or sorcery card of a different card type
+    /// than the object in the first target slot, if one is chosen ("up to one target instant card
+    /// and/or up to one target sorcery card").
+    pub grpc_other_spell_type: bool,
     /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
     pub lppb_enchantment_cards: bool,
     /// Lane PB: with `graveyard`, artifact and/or non-Aura enchantment cards only (Dance of the
@@ -417,6 +421,7 @@ impl Filter {
         lpo_attacking_or_blocking: false,
         grpc_blocked_by_source: false,
         grpc_creature_or_vehicle: false,
+        grpc_other_spell_type: false,
         lppb_enchantment_cards: false,
         lppb_artifact_or_nonaura_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
@@ -7740,6 +7745,22 @@ pub enum GrowPcEffect {
     /// Cavalier of Flame: X damage to each opponent and each planeswalker they control, X the land
     /// cards in your graveyard.
     DamageOpponentsAndTheirPlaneswalkersPerLandCard,
+    /// Codie, Vociferous Codex: "When you next cast a spell this turn, ..." (its `When::Never`
+    /// trigger, put on the stack by game/gr_pc6.rs as that spell is cast).
+    CodieNextSpell,
+    /// Codie's delayed trigger: exile from the top until an instant or sorcery card with lesser mana
+    /// value than the spell (the item's `amount`); you may cast it free this turn; the rest on the
+    /// bottom in a random order.
+    CodieExileUntilLesser,
+    /// Eladamri, Korvecdal: reveal a card from your hand or the top card of your library; a creature
+    /// card revealed this way onto the battlefield.
+    RevealCreatureFromHandOrTop,
+    /// Finale of Promise: you may cast the target cards free, exiled instead of going to a graveyard;
+    /// with X 10 or more, each spell cast this way is copied twice.
+    FinaleCast,
+    /// Stensian Sanguinist: when the creature in this slot deals combat damage to a player this
+    /// combat, the source becomes prepared (game/prepare.rs).
+    PrepareSourceWhenSlotHitsPlayer(u8),
 }
 
 /// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.

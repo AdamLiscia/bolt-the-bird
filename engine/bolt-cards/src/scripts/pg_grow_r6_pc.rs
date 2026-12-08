@@ -464,6 +464,73 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(b, "", true, vec![], vec![gr(GrowPcEffect::AddGreenPerCreatureYouControl)]);
             },
         ),
+        "Codie, Vociferous Codex" => s(
+            &[
+                "You can't cast permanent spells.",
+                "{4}, {T}: Add {W}{U}{B}{R}{G}. When you next cast a spell this turn, exile cards from the top of your library until you exile an instant or sorcery card with lesser mana value. Until end of turn, you may cast that card without paying its mana cost. Put each other card exiled this way on the bottom of your library in a random order.",
+            ],
+            |d, _| {
+                d.gr_pc.cant_cast_permanent_spells = true;
+                // A mana ability (CR 605.1a) that also sets up the delayed trigger (CR 603.7).
+                let mut effects: Vec<Effect> = Color::ALL.iter().map(|&color| Effect::AddMana { color, n: 1 }).collect();
+                effects.push(gr(GrowPcEffect::CodieNextSpell));
+                activated(d, "{4}", true, vec![], effects);
+                // The delayed trigger, put on the stack as that spell is cast (game/gr_pc6.rs).
+                on(d, When::Never, vec![], vec![gr(GrowPcEffect::CodieExileUntilLesser)]);
+            },
+        ),
+        "Eladamri, Korvecdal" => s(
+            &[
+                "You may look at the top card of your library any time.",
+                "You may cast creature spells from the top of your library.",
+                "{G}, {T}, Tap two untapped creatures you control: Reveal a card from your hand or the top card of your library. If you reveal a creature card this way, put it onto the battlefield. Activate only during your turn.",
+            ],
+            |d, _| {
+                // Looking at the top card is information only.
+                d.top_spells_creatures = true;
+                let n = activated(d, "{G}", true, vec![], vec![gr(GrowPcEffect::RevealCreatureFromHandOrTop)]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].tap_named_count = 2;
+                d.activated[n].your_turn_only = true;
+            },
+        ),
+        "Finale of Promise" => s(
+            &["You may cast up to one target instant card and/or up to one target sorcery card from your graveyard each with mana value X or less without paying their mana costs. If a spell cast this way would be put into your graveyard, exile it instead. If X is 10 or more, copy each of those spells twice. You may choose new targets for the copies."],
+            |d, _| {
+                // Two slots of one "target" word: different cards, and of different card types.
+                let card = Filter { mana_value_at_most_x: true, grpc_other_spell_type: true, ..GRAVEYARD_INSTANT_OR_SORCERY };
+                let mut ability = Ability::new(vec![card, card], vec![gr(GrowPcEffect::FinaleCast)]);
+                ability.min_targets = Some(0);
+                d.spell = Some(ability);
+            },
+        ),
+        "Stensian Sanguinist // Exsanguinate" => s(
+            &["Whenever you attack, target creature gains deathtouch until end of turn. Whenever that creature deals combat damage to a player this combat, this creature becomes prepared."],
+            |d, _| {
+                d.prepare.card = true;
+                d.omen = Some(bolt_core::Omen {
+                    name: "Exsanguinate".into(),
+                    cost: ManaCost::parse("{X}{B}{B}").expect("cost"),
+                    instant: false,
+                    spell: Ability::new(vec![], vec![Effect::DrainX]),
+                });
+                let effects = vec![
+                    Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH },
+                    gr(GrowPcEffect::PrepareSourceWhenSlotHitsPlayer(0)),
+                ];
+                on(d, When::YouAttack, vec![CREATURE], effects);
+            },
+        ),
+        "Studious First-Year // Rampant Growth" => s(&["This creature enters prepared."], |d, _| {
+            d.prepare.card = true;
+            d.prepare.enters_prepared = true;
+            d.omen = Some(bolt_core::Omen {
+                name: "Rampant Growth".into(),
+                cost: ManaCost::parse("{1}{G}").expect("cost"),
+                instant: false,
+                spell: Ability::new(vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]),
+            });
+        }),
         _ => None,
     }
 }
@@ -519,4 +586,9 @@ pub const PG_GROW_R6_PC_SCRIPTED: &[&str] = &[
     "Spitebellows",
     "Thundermane Dragon",
     "Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun",
+    "Codie, Vociferous Codex",
+    "Eladamri, Korvecdal",
+    "Finale of Promise",
+    "Stensian Sanguinist // Exsanguinate",
+    "Studious First-Year // Rampant Growth",
 ];
