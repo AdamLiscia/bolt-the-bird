@@ -4395,6 +4395,17 @@ pub enum LpPaEffect {
     EachOpponentWithEmptyHandLoses(i32),
     /// pool-grow round 4 (Stasis): "sacrifice this unless you pay {cost}" (`Decision::PayUpkeep`).
     SacrificeSourceUnlessPay(crate::mana::ManaCost),
+    /// pool-grow round 4 (Random Encounter): shuffle your library, mill four, put each creature card
+    /// milled this way onto the battlefield with haste until end of turn, and return those creatures
+    /// to their owner's hand at the beginning of the next end step.
+    RandomEncounter,
+    /// pool-grow round 4 (The World Tree): search your library for any number of cards with this
+    /// subtype and put them onto the battlefield (one search per such card, each may find nothing).
+    SearchSubtypeAnyNumberToBattlefield(&'static str),
+    /// pool-grow round 4 (Dragon's Fire): 3 damage to the creature or planeswalker in `slot`, or, if
+    /// a Dragon was beheld (`extra`: the card in hand, or the Dragon you control), damage equal to its
+    /// power instead.
+    DamageEqualToBeheldPower(u8),
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

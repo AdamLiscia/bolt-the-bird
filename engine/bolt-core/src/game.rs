@@ -5354,6 +5354,11 @@ impl Game {
             k
         };
         let k = self.lppc_keywords(id, k); // Woolly Razorback's defender (game/lp_pc.rs)
+        let k = if self.lppa.watch.is_empty() {
+            k
+        } else {
+            self.lppa_keywords(id, k) // Scion of Draco (game/lp_pa.rs)
+        };
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -11778,6 +11783,10 @@ impl Game {
                 .collect(),
             Some(ExtraCost::TapUntappedSubtype(sub)) => self.lpjn_tap_subtype_options(p, c, sub),
             Some(ExtraCost::LpPaBeholdAndExile(sub)) => self.lppa_behold_options(p, c, sub), // game/lp_pa.rs
+            // Dragon's Fire: not beheld, or beheld by naming the Dragon (game/lp_pa.rs).
+            Some(ExtraCost::LpPaMayBehold(sub)) => std::iter::once((Action::Cast(c), CastMode::default()))
+                .chain(self.lppa_behold_options(p, c, sub))
+                .collect(),
             // Bargain (Beseech the Mirror): not bargained, or bargained by naming the permanent.
             Some(ExtraCost::LpPaBargain) => std::iter::once((Action::Cast(c), CastMode::default()))
                 .chain(
@@ -12263,6 +12272,7 @@ impl Game {
                     0
                 }
             }
+            Some(Reduction::LpPaDomain(n)) => *n * self.lppa_domain(p), // Scion of Draco (game/lp_pa.rs)
             Some(Reduction::IfOpponentControlsNoBasicLand(n)) => {
                 if self.lpw_opponent_controls_no_basic_land(p) {
                     *n
@@ -13178,6 +13188,11 @@ impl Game {
         self.lppb_note_spent(source, spell); // Scaled Nurturer, Gilanra (game/lp_pb.rs)
                                              // Cavern of Souls: a creature spell of the chosen type its mana pays for can't be countered.
         if let PayFor::Spell(c) = spell {
+            // Boseiju, Who Shelters All: an instant or sorcery spell its mana pays for.
+            let t = self.def_of(c).types;
+            if self.def_of(source).lp_pa.mana_uncounterable_instant_sorcery && (t.instant || t.sorcery) {
+                self.obj_mut(c).cast_uncounterable = true;
+            }
             let chosen = self.obj(source).chosen_type.clone();
             if self.def_of(source).chosen_type_mana_uncounterable
                 && self.def_of(c).types.creature
@@ -15707,7 +15722,8 @@ impl Game {
         let lantern = self
             .permanents(p)
             .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
-            || self.lppb_lands_any_color(p); // Great Divide Guide (game/lp_pb.rs)
+            || self.lppb_lands_any_color(p) // Great Divide Guide (game/lp_pb.rs)
+            || (!self.lppa.watch.is_empty() && self.lppa_lands_any_color(p)); // The World Tree
         self.permanents(p)
             .filter(|&id| {
                 (self.can_tap(id)
@@ -15997,6 +16013,8 @@ impl Game {
                     Some(ManaSource::default())
                 } else if d.lp_gu.black_instead_if_land_played {
                     Some(self.lpgu_land_mana(p)) // River of Tears (game/lp_gu.rs)
+                } else if d.lp_pa.color_of_your_permanents_mana {
+                    Some(self.lppa_crater_mana(p)) // Meteor Crater (game/lp_pa.rs)
                 } else {
                     d.mana
                 };
@@ -25772,6 +25790,7 @@ impl Game {
             .permanents(p)
             .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
             || self.lppb_lands_any_color(p)
+            || (!self.lppa.watch.is_empty() && self.lppa_lands_any_color(p))
         {
             add(&mut m, all); // Chromatic Lantern, Great Divide Guide
         }

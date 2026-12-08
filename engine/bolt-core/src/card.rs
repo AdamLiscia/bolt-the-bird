@@ -176,6 +176,10 @@ pub enum ExtraCost {
     /// control or a [subtype] card in your hand (behold); it is exiled as the cost is
     /// paid and remembered for "return the exiled card".
     LpPaBeholdAndExile(&'static str),
+    /// pool-grow round 4 (Dragon's Fire): "As an additional cost to cast this spell, you may reveal a
+    /// [subtype] card from your hand or choose a [subtype] you control." Cast plainly, or with
+    /// `Action::CastWith` naming it (the named object as the spell's `extra`).
+    LpPaMayBehold(&'static str),
     /// Lane PA: "As an additional cost to cast this spell, sacrifice an artifact." on an {X} spell
     /// (Reshape): `Action::CastX` names X, then the artifact is picked with
     /// `Decision::PayWithObjects` (`ObjectsCost::LpPaSacrificeForX`) before it's cast.
@@ -245,6 +249,9 @@ pub enum Reduction {
     /// Lane W: "This spell costs {N} less to cast if an opponent controls no basic lands." (Hagra
     /// Mauling: 1)
     IfOpponentControlsNoBasicLand(u8),
+    /// pool-grow round 4 (Scion of Draco): domain, {N} less for each basic land type among lands you
+    /// control.
+    LpPaDomain(u8),
     /// Lane F: "This spell costs {X} less to cast, where X is the total mana value of historic
     /// permanents you control." (Excalibur, Sword of Eden; artifacts, legendaries and Sagas)
     LpFHistoricManaValue,
@@ -3797,6 +3804,19 @@ pub struct LpPaExt {
     /// pool-grow round 4 (Rith): track excess damage dealt to creatures this turn
     /// (`Condition::LpPaOpponentDealtExcessThisTurn`).
     pub tracks_excess_damage: bool,
+    /// pool-grow round 4 (Boseiju, Who Shelters All): "If that mana is spent on an instant or
+    /// sorcery spell, that spell can't be countered." (`Game::note_haste_mana`)
+    pub mana_uncounterable_instant_sorcery: bool,
+    /// pool-grow round 4 (Meteor Crater): "{T}: Choose a color of a permanent you control. Add one
+    /// mana of that color." (`Game::lppa_crater_mana`)
+    pub color_of_your_permanents_mana: bool,
+    /// pool-grow round 4 (The World Tree): "As long as you control six or more lands, lands you
+    /// control have '{T}: Add one mana of any color.'"
+    pub lands_any_color_with_six_lands: bool,
+    /// pool-grow round 4 (Scion of Draco): "Each creature you control has vigilance if it's white,
+    /// hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's
+    /// green." (`Game::lppa_keywords`)
+    pub color_keywords: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

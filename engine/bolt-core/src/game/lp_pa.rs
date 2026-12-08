@@ -1162,6 +1162,60 @@ impl Game {
                     self.ask(p, Decision::PayUpkeep { cost, source: src });
                 }
             }
+            LpPaEffect::RandomEncounter => {
+                self.shuffle_library(p);
+                let milled = self.mill(p, 4);
+                let creatures: Vec<ObjId> = milled
+                    .into_iter()
+                    .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.def_of(c).types.creature)
+                    .collect();
+                for c in creatures {
+                    self.move_to_under(c, p);
+                    if self.obj(c).zone == Zone::Battlefield {
+                        let zcc = self.obj(c).zcc;
+                        self.until_eot.push(Modifier {
+                            obj: c,
+                            zcc,
+                            power: 0,
+                            toughness: 0,
+                            keywords: Keywords::HASTE,
+                            dies: None,
+                        });
+                        self.return_to_hand_at_end.push((c, zcc));
+                    }
+                }
+            }
+            LpPaEffect::SearchSubtypeAnyNumberToBattlefield(sub) => {
+                let n = self.players[p]
+                    .library
+                    .iter()
+                    .filter(|&&c| self.def_of(c).subtypes.iter().any(|s| s == sub))
+                    .count();
+                if let Some(r) = self.resolving.as_mut() {
+                    for _ in 0..n {
+                        r.remaining.push_front(Effect::Search {
+                            what: SearchFor::Subtype(sub),
+                            to: SearchTo::Battlefield { tapped: false },
+                            n: 1,
+                            kicked_n: None,
+                        });
+                    }
+                }
+            }
+            LpPaEffect::DamageEqualToBeheldPower(slot) => {
+                let n = item.extra.map_or(3, |x| {
+                    if self.obj(x).zone == Zone::Battlefield {
+                        self.power(x)
+                    } else {
+                        self.def_of(x).power
+                    }
+                });
+                if let Some(t) = Game::slot_object(item, legal, slot) {
+                    if n > 0 {
+                        self.deal_damage(src, Target::Object(t), n);
+                    }
+                }
+            }
             LpPaEffect::FlashThisTurn => {
                 let turn = self.turn;
                 self.lppa.flash_turns.retain(|&(_, t)| t == turn);
@@ -1469,6 +1523,9 @@ impl Game {
     /// As Champions of the Perfect's costs are paid: exiles the beheld card `x` and remembers it.
     /// False (nothing done) for any other spell.
     pub(super) fn lppa_behold_exile(&mut self, card: ObjId, x: Option<ObjId>) -> bool {
+        if let Some(ExtraCost::LpPaMayBehold(_)) = &self.def_of(card).extra_cost {
+            return true; // Dragon's Fire: only revealed or chosen
+        }
         let (Some(ExtraCost::LpPaBeholdAndExile(_)), Some(x)) = (&self.def_of(card).extra_cost, x) else {
             return false;
         };
@@ -2295,6 +2352,8 @@ impl Game {
                 || e.players_skip_untap
                 || e.others_subtype_ward.is_some()
                 || e.tracks_excess_damage
+                || e.lands_any_color_with_six_lands
+                || e.color_keywords
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -3421,5 +3480,61 @@ impl Game {
             let countered = self.items.remove(pos);
             self.leave_stack(spell, countered.flashback);
         }
+    }
+
+    /// Domain: the basic land types among lands `p` controls (Scion of Draco).
+    pub(super) fn lppa_domain(&self, p: PlayerId) -> u8 {
+        const NAMES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+        let lands: Vec<ObjId> = self.permanents(p).filter(|&x| self.types_of(x).land).collect();
+        NAMES
+            .iter()
+            .filter(|n| lands.iter().any(|&l| self.has_subtype(l, n)))
+            .count() as u8
+    }
+
+    /// Meteor Crater: one mana of any color among permanents `p` controls (none: no mana).
+    pub(super) fn lppa_crater_mana(&self, p: PlayerId) -> ManaSource {
+        let mut m = ManaSource::default();
+        for x in self.permanents(p) {
+            for (c, &has) in self.colors_of(x).iter().enumerate() {
+                m.colors[c] |= has;
+            }
+        }
+        m
+    }
+
+    /// The World Tree: `p` controls one with six or more lands.
+    pub(super) fn lppa_lands_any_color(&self, p: PlayerId) -> bool {
+        self.lppa_watched()
+            .into_iter()
+            .any(|x| self.obj(x).controller == p && self.def_of(x).lp_pa.lands_any_color_with_six_lands)
+            && self.permanents(p).filter(|&x| self.types_of(x).land).count() >= 6
+    }
+
+    /// Scion of Draco: a creature's keywords by its colors, while its controller controls one.
+    pub(super) fn lppa_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        let o = self.obj(id);
+        if o.zone != Zone::Battlefield || !self.types_of(id).creature {
+            return k;
+        }
+        let p = o.controller;
+        let scion = self.lppa.watch.iter().any(|&x| {
+            self.obj(x).zone == Zone::Battlefield
+                && self.obj(x).controller == p
+                && self.def_of(x).lp_pa.color_keywords
+                && !self.lost_abilities(x)
+        });
+        if !scion {
+            return k;
+        }
+        const BY_COLOR: [Keywords; 5] = [
+            Keywords::VIGILANCE,
+            Keywords::HEXPROOF,
+            Keywords::LIFELINK,
+            Keywords::FIRST_STRIKE,
+            Keywords::TRAMPLE,
+        ];
+        let colors = self.colors_of(id);
+        (0..5).filter(|&c| colors[c]).fold(k, |k, c| k.with(BY_COLOR[c]))
     }
 }
