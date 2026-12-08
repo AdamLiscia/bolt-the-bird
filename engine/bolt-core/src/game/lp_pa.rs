@@ -156,6 +156,14 @@ pub struct LpPaState {
     /// pool-grow round 4 (Rith): (the controller of a creature dealt excess damage, the turn), while a
     /// watched permanent tracks it.
     pub excess: Vec<(PlayerId, u32)>,
+    /// pool-grow round 4 (Legion's Initiative): (card, its zcc in exile) to return at the beginning
+    /// of the next combat.
+    pub legion: Vec<(ObjId, u32)>,
+    /// pool-grow round 4 (Rivaz of the Claw): the turn each player last cast a spell with its
+    /// permission.
+    pub rivaz_turn: Seats<u32>,
+    /// Rivaz: (the spell, its zcc on the stack, the Rivaz): when that creature dies, exile it.
+    pub rivaz_cast: Vec<(ObjId, u32, ObjId)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -294,11 +302,82 @@ impl Game {
         }
     }
 
+    /// Rivaz of the Claw: the Dragon creature cards `p` may cast from their graveyard now
+    /// (`Action::CastFromGraveyardAs(card, RIVAZ_CAST)`), once during each of their turns.
+    pub(super) fn lppa_rivaz_actions(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
+        if self.lppa.watch.is_empty() || p != self.active || self.lppa.rivaz_turn[p] == self.turn {
+            return;
+        }
+        if self.lppa_rivaz_of(p).is_none() {
+            return;
+        }
+        let flash_all = self.flash_all(p);
+        for &c in &self.players[p].graveyard {
+            let def = self.def_of(c);
+            let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+            if def.types.creature
+                && def.subtypes.iter().any(|s| s == "Dragon")
+                && timing
+                && self.mode_affordable(p, c, CastMode::default())
+            {
+                v.push(Action::CastFromGraveyardAs(c, RIVAZ_CAST));
+            }
+        }
+    }
+
+    /// A Rivaz of the Claw `p` controls (with its abilities).
+    fn lppa_rivaz_of(&self, p: PlayerId) -> Option<ObjId> {
+        self.lppa.watch.iter().copied().find(|&x| {
+            self.obj(x).zone == Zone::Battlefield
+                && self.obj(x).controller == p
+                && self.def_of(x).lp_pa.rivaz.is_some()
+                && !self.lost_abilities(x)
+        })
+    }
+
+    /// Rivaz: cast `c` from `p`'s graveyard with its permission; the creature it becomes gains
+    /// "When this creature dies, exile it."
+    pub(super) fn lppa_rivaz_cast(&mut self, p: PlayerId, c: ObjId) {
+        self.lppa.rivaz_turn[p] = self.turn;
+        let rivaz = self.lppa_rivaz_of(p);
+        self.cast(p, c, CastMode::default());
+        if let (Some(r), Zone::Stack) = (rivaz, self.obj(c).zone) {
+            let zcc = self.obj(c).zcc;
+            self.lppa.rivaz_cast.push((c, zcc, r));
+        }
+    }
+
     /// Kess: cast `c` from `p`'s graveyard with its permission.
     pub(super) fn lppa_kess_cast(&mut self, p: PlayerId, c: ObjId) {
         self.lppa.kess_turn[p] = self.turn;
         self.lppa.kess_cast.push(c);
         self.cast(p, c, CastMode::default());
+    }
+
+    /// Rivaz: a creature cast with its permission left the battlefield; if it died, its granted
+    /// "When this creature dies, exile it." triggers (Rivaz's trigger, the card as `extra`).
+    fn lppa_rivaz_left(&mut self, id: ObjId, left_zcc: u32, to: Zone, now_zcc: u32) {
+        let Some(i) = self
+            .lppa
+            .rivaz_cast
+            .iter()
+            .position(|&(c, z, _)| c == id && z + 1 == left_zcc)
+        else {
+            return;
+        };
+        let (_, _, r) = self.lppa.rivaz_cast.swap_remove(i);
+        if to != Zone::Graveyard || !self.def_of(id).types.creature {
+            return;
+        }
+        if let Some(n) = self.def_of(r).lp_pa.rivaz {
+            let controller = self.obj(id).owner;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(id),
+                amount: now_zcc as i32,
+                ..Game::casting(r, controller)
+            });
+        }
     }
 
     /// Kess: a spell cast with its permission that would go to the graveyard is exiled instead.
@@ -1217,6 +1296,22 @@ impl Game {
                 }
             }
             LpPaEffect::BecomePrepared => self.become_prepared(src),
+            LpPaEffect::ExileExtraFromGraveyard => {
+                if let Some(c) = item.extra {
+                    if self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc as i32 == item.amount {
+                        self.move_to(c, Zone::Exile);
+                    }
+                }
+            }
+            LpPaEffect::ExileYourCreaturesUntilNextCombat => {
+                for c in self.creatures(p).collect::<Vec<_>>() {
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone == Zone::Exile {
+                        let zcc = self.obj(c).zcc;
+                        self.lppa.legion.push((c, zcc));
+                    }
+                }
+            }
             LpPaEffect::FlashThisTurn => {
                 let turn = self.turn;
                 self.lppa.flash_turns.retain(|&(_, t)| t == turn);
@@ -1572,6 +1667,9 @@ impl Game {
                     ..Game::casting(a, controller)
                 });
             }
+        }
+        if !self.lppa.rivaz_cast.is_empty() {
+            self.lppa_rivaz_left(id, left_zcc, to, now_zcc);
         }
         let turn = self.turn;
         let dies = to == Zone::Graveyard && self.def_of(id).types.creature;
@@ -2357,6 +2455,7 @@ impl Game {
                 || e.color_keywords
                 || e.untap_one_land_while_untapped
                 || e.wubrg_rather_than_mana_cost
+                || e.rivaz.is_some()
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -3540,6 +3639,29 @@ impl Game {
                 .lppa_watched()
                 .into_iter()
                 .any(|x| self.obj(x).controller == p && self.def_of(x).lp_pa.wubrg_rather_than_mana_cost)
+    }
+
+    /// Legion's Initiative: the beginning of a combat returns the cards it exiled (still in exile as
+    /// those objects) under their owners' control; they gain haste until end of turn.
+    pub(super) fn lppa_legion_return(&mut self) {
+        for (c, zcc) in std::mem::take(&mut self.lppa.legion) {
+            if self.obj(c).zone != Zone::Exile || self.obj(c).zcc != zcc {
+                continue;
+            }
+            let owner = self.obj(c).owner;
+            self.move_to_under(c, owner);
+            if self.obj(c).zone == Zone::Battlefield {
+                let zcc = self.obj(c).zcc;
+                self.until_eot.push(Modifier {
+                    obj: c,
+                    zcc,
+                    power: 0,
+                    toughness: 0,
+                    keywords: Keywords::HASTE,
+                    dies: None,
+                });
+            }
+        }
     }
 
     /// Winter Orb: an untapped one on the battlefield (read as the untap step begins).

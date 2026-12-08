@@ -4429,6 +4429,13 @@ pub enum LpPaEffect {
     /// a Dragon was beheld (`extra`: the card in hand, or the Dragon you control), damage equal to its
     /// power instead.
     DamageEqualToBeheldPower(u8),
+    /// pool-grow round 4 (Legion's Initiative): exile all creatures you control; at the beginning of
+    /// the next combat they return under their owners' control with haste until end of turn
+    /// (`LpPaState::legion`).
+    ExileYourCreaturesUntilNextCombat,
+    /// pool-grow round 4 (Rivaz of the Claw): exile the card in `extra` if it's still in a
+    /// graveyard as the object it was (`amount`: its zcc there).
+    ExileExtraFromGraveyard,
     /// pool-grow round 4 (Naktamun Lorespinner): the source becomes prepared (`Game::become_prepared`).
     BecomePrepared,
 }
@@ -4748,6 +4755,8 @@ pub enum Scope {
     LpGuYourArtifacts,
     /// Lane PD: planeswalkers you control (Shalai, Voice of Plenty).
     LpPdYourPlaneswalkers,
+    /// pool-grow round 4 (Legion's Initiative): creatures you control of this color (WUBRG index).
+    LpPaYourCreaturesOfColor(u8),
 }
 
 /// What a scaled static ability counts.

@@ -3384,6 +3384,11 @@ pub const DISTURB_CAST: u8 = 8;
 /// Dissident Mage's once-each-turn permission (pool-grow; game/lp_pa.rs).
 pub const KESS_CAST: u8 = 9;
 
+/// `Action::CastFromGraveyardAs`'s second number for a Dragon creature spell cast with Rivaz of
+/// the Claw's once-each-turn permission (pool-grow round 4; game/lp_pa.rs). Claimed in
+/// ~/bolt-handoff/merger/pool_grow/cast_ids.md.
+pub const RIVAZ_CAST: u8 = 11;
+
 impl Game {
     /// Starts a game: shuffles both decks, draws opening hands, and asks `first` about a mulligan.
     /// `decks` hold indices into `defs`.
@@ -5090,6 +5095,9 @@ impl Game {
                             // Darksteel Forge, Indomitable Archangel (lane GU)
                             Scope::LpGuYourArtifacts => mine && self.types_of(id).artifact,
                             Scope::LpPdYourPlaneswalkers => mine && self.types_of(id).planeswalker,
+                            Scope::LpPaYourCreaturesOfColor(c) => {
+                                mine && creature && self.colors_of(id)[c as usize]
+                            }
                         };
                         let condition_ok = match s.condition {
                             None => true,
@@ -11379,6 +11387,7 @@ impl Game {
         // Kess, Dissident Mage: once each turn, an instant or sorcery from your graveyard.
         if !cant_cast {
             self.lppa_kess_actions(p, sorcery_timing, &mut v); // game/lp_pa.rs
+            self.lppa_rivaz_actions(p, sorcery_timing, &mut v); // Rivaz of the Claw (game/lp_pa.rs)
         }
         // Disturb (CR 702.146a): cast transformed from your graveyard (game/lp_dk.rs).
         if !cant_cast {
@@ -17320,6 +17329,9 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, KESS_CAST)) => {
                 self.lppa_kess_cast(p, c); // Kess, Dissident Mage (game/lp_pa.rs)
+            }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, RIVAZ_CAST)) => {
+                self.lppa_rivaz_cast(p, c); // Rivaz of the Claw (game/lp_pa.rs)
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISTURB_CAST)) => {
                 self.lpdk_cast_disturbed(p, c); // disturb (CR 702.146a; game/lp_dk.rs)
@@ -38729,6 +38741,9 @@ impl Game {
             }
             Step::BeginCombat => {
                 self.combats_this_turn = self.combats_this_turn.saturating_add(1);
+                if !self.lppa.legion.is_empty() {
+                    self.lppa_legion_return(); // Legion's Initiative (game/lp_pa.rs)
+                }
                 if std::mem::take(&mut self.untap_attackers_at_combat) {
                     // World at War: "untap all creatures that attacked this turn".
                     for c in self.attacked_creatures_this_turn.clone() {

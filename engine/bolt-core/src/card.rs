@@ -3852,6 +3852,10 @@ pub struct LpPaExt {
     /// pool-grow round 4 (Fist of Suns): "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost
     /// for spells you cast." (`Game::lppa_fist_alt`: an extra `Action::CastAlternative` mode)
     pub wubrg_rather_than_mana_cost: bool,
+    /// pool-grow round 4 (Rivaz of the Claw): "Once during each of your turns, you may cast a
+    /// Dragon creature spell from your graveyard." (`RIVAZ_CAST`) and, for spells cast that way,
+    /// "it gains 'When this creature dies, exile it.'" (this card's trigger number, `When::Never`).
+    pub rivaz: Option<usize>,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in
