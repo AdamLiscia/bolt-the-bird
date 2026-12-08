@@ -1487,3 +1487,81 @@ fn perplexing_chimera_may_decline_and_ignores_its_controllers_spells() {
     assert_eq!(g.obj(chimera).controller, 0);
     assert_eq!(g.players[0].life, 37);
 }
+
+// ---- Phasing (phase 2) ----
+
+#[test]
+fn ripples_of_potential_phases_out_chosen_permanents_you_control_that_got_counters() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let kept = put(&mut g, 0, "Savannah Lions");
+        let plain = put(&mut g, 0, "Llanowar Elves"); // no counter: never offered
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        for x in [mine, kept, theirs] {
+            g.objects[x.0 as usize].counters = 1;
+        }
+        if n == 4 {
+            g.players[3].poison = 2;
+        }
+        let c = hand(&mut g, 0, "Ripples of Potential");
+        act(&mut g, Action::Cast(c));
+        advance(&mut g, |g| {
+            matches!(g.decision, Some(Decision::Proliferate { .. }))
+        });
+        for x in [mine, kept, theirs] {
+            act(&mut g, Action::Pick(x));
+        }
+        if n == 4 {
+            act(&mut g, Action::Mode(3)); // seat 3, not seat 1
+        }
+        act(&mut g, Action::Yes);
+        for x in [mine, kept, theirs] {
+            assert_eq!(g.obj(x).counters, 2);
+        }
+        if n == 4 {
+            assert_eq!((g.players[3].poison, g.players[1].poison), (3, 0));
+        }
+        // The phase-out choice: your permanents that got a counter this way.
+        assert!(
+            matches!(g.decision, Some(Decision::Proliferate { .. })),
+            "{:?}",
+            g.decision
+        );
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Pick(mine)) && l.contains(&Action::Pick(kept)));
+        assert!(!l.contains(&Action::Pick(theirs)) && !l.contains(&Action::Pick(plain)));
+        assert!(!l.iter().any(|a| matches!(a, Action::Mode(_))));
+        act(&mut g, Action::Pick(mine));
+        act(&mut g, Action::Yes);
+        settle(&mut g);
+        assert!(g.phased_out_now(mine));
+        assert!(!g.phased_out_now(kept) && !g.phased_out_now(theirs));
+        assert!(g.lppa.proliferated.is_none() && !g.lppa.phase_out_choosing);
+        // It phases back in on its controller's next untap step, counters and all.
+        advance(&mut g, |g| g.turn == 4);
+        assert!(g.phased_out_now(mine), "still out on the next player's turn");
+        advance(&mut g, |g| g.active == 0 && g.step == Step::Main1);
+        assert!(!g.phased_out_now(mine));
+        assert_eq!(g.obj(mine).counters, 2);
+    }
+}
+
+#[test]
+fn ripples_of_potential_asks_nothing_more_without_counters_put_on_yours() {
+    let mut g = game2();
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[theirs.0 as usize].counters = 1;
+    let c = hand(&mut g, 0, "Ripples of Potential");
+    act(&mut g, Action::Cast(c));
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::Proliferate { .. }))
+    });
+    act(&mut g, Action::Pick(theirs));
+    act(&mut g, Action::Yes);
+    assert!(g.decision.is_none());
+    settle(&mut g);
+    assert_eq!(g.obj(theirs).counters, 2);
+    assert!(!g.phased_out_now(theirs));
+    assert!(g.lppa.proliferated.is_none());
+}

@@ -476,6 +476,16 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::OpponentCasts, ability });
             },
         ),
+        // ---- Phasing (CR 702.26) ----
+        "Ripples of Potential" => s(
+            &["Proliferate, then choose any number of permanents you control that had a counter put on them this way. Those permanents phase out."],
+            |d, _| {
+                // Phased-out statics: lane PC's bugs-2p fix (not merged yet) makes a phased-out
+                // permanent's statics stop applying; this card relies on the engine's phasing.
+                let effects = vec![lane(LpPaEffect::NoteProliferated), Effect::Proliferate, lane(LpPaEffect::PhaseOutChosenProliferated)];
+                spell(d, vec![], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -530,4 +540,5 @@ pub const PG_LP_PA_SCRIPTED: &[&str] = &[
     "Brudiclad, Telchor Engineer",
     "Sarkhan, Soul Aflame",
     "Perplexing Chimera",
+    "Ripples of Potential",
 ];
