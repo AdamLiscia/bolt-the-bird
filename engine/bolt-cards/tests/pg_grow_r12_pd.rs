@@ -908,3 +908,44 @@ fn teferi_spirit_grows_on_draws() {
     assert_eq!(g.obj(s).counters, 2, "a counter per card drawn");
     assert_eq!(g.objects[t.0 as usize].loyalty, before + 2);
 }
+
+#[test]
+fn whisper_sacrifices_two_creatures_the_player_picks() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Whisper, Blood Liturgist");
+    let keep = put(&mut g, 0, "Serra Angel");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Savannah Lions");
+    let back = graveyard(&mut g, 0, "Llanowar Elves");
+    let act_w = g
+        .legal_actions()
+        .into_iter()
+        .find(|x| matches!(x, Action::Activate(s, _) if *s == w))
+        .expect("Whisper's ability");
+    act(&mut g, act_w);
+    let mut offered = Vec::new();
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::SacrificeCreaturesForCost { .. })) {
+            let l = g.legal_actions();
+            offered.extend(l.iter().copied());
+            for x in [a, b] {
+                if l.contains(&Action::Pick(x)) {
+                    return Action::Pick(x);
+                }
+            }
+        }
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(obj(back))) {
+            return Action::Target(obj(back));
+        }
+        first(g)
+    });
+    assert!(
+        offered.contains(&Action::Pick(keep)),
+        "the player chooses among all their creatures"
+    );
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(g.obj(keep).zone, Zone::Battlefield);
+    assert_eq!(g.obj(back).zone, Zone::Battlefield);
+}

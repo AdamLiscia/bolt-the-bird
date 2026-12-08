@@ -511,8 +511,9 @@ pub fn script(name: &str) -> Option<Script> {
             &["{T}, Sacrifice two creatures: Return target creature card from your graveyard to the battlefield."],
             |d, _| {
                 let n = activated(d, "", true, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
-                d.activated[n].sacrifice_creature = true;
-                d.activated[n].sacrifice_two_others = true; // the second: the engine's pick
+                // "Sacrifice two creatures" (it may be one): the player picks both
+                // (Decision::SacrificeCreaturesForCost), as Westvale Abbey's five.
+                d.activated[n].sacrifice_n_creatures = 2;
             },
         ),
         "Zenos yae Galvus // Shinryu, Transcendent Rival" => s(
