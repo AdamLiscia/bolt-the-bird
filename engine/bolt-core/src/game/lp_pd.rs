@@ -39,6 +39,8 @@ pub struct LpPdState {
     pub triggered_turn: Vec<(ObjId, u32, u32)>,
     /// Some card in the pool has Godhead of Awe's static (so base power and toughness look for it).
     pub godhead: bool,
+    /// Exhaust abilities activated (CR 702.177): object, zone-change count, ability number.
+    pub exhausted: Vec<(ObjId, u32, usize)>,
 }
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
@@ -831,5 +833,20 @@ impl Game {
             }
             _ => true,
         }
+    }
+
+    // ---- exhaust (`Activated::exhaust`, CR 702.177) ----
+
+    /// Whether exhaust ability `n` of `id` was already activated (by this object, CR 400.7).
+    pub(super) fn lppd_exhausted(&self, id: ObjId, n: usize) -> bool {
+        let zcc = self.obj(id).zcc;
+        self.lppd.exhausted.contains(&(id, zcc, n))
+    }
+
+    /// Exhaust ability `n` of `id` is being activated: it can't be again (CR 702.177a).
+    pub(super) fn lppd_exhaust(&mut self, id: ObjId, n: usize) {
+        let zcc = self.obj(id).zcc;
+        self.lppd.exhausted.retain(|&(x, z, _)| x != id || z == zcc);
+        self.lppd.exhausted.push((id, zcc, n));
     }
 }

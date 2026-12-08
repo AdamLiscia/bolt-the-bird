@@ -257,6 +257,11 @@ pub struct Activated {
     pub life: i32,
     /// "Activate only once."
     pub once: bool,
+    /// Exhaust (CR 702.177a): "Exhaust — [cost]: [effect]" means "[cost]: [effect]. Activate this
+    /// ability only once." Each exhaust ability counts on its own (reminder text: "Activate each
+    /// exhaust ability only once"), per object: a permanent that leaves and returns is a new object
+    /// (CR 400.7). Lane PD (game/lp_pd.rs).
+    pub exhaust: bool,
     /// "Tap N untapped [subtype] you control" (other than the source) as a cost.
     pub tap_untapped: Option<(&'static str, u8)>,
     /// Tap the creature this is attached to as part of the cost (Fishing Pole).

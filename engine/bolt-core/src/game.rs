@@ -13693,6 +13693,7 @@ impl Game {
                 if (a.tap && !self.can_tap(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
+                    || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
@@ -14663,6 +14664,9 @@ impl Game {
         self.obj_mut(id).incubation -= a.remove_incubation;
         if a.once {
             self.obj_mut(id).used_once = true;
+        }
+        if a.exhaust {
+            self.lppd_exhaust(id, n); // lane PD (game/lp_pd.rs)
         }
         if a.once_each_turn {
             self.obj_mut(id).activated_turn = Some(self.turn);
