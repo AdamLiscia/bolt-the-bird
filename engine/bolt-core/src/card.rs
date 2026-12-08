@@ -3614,6 +3614,12 @@ pub struct LpPaExt {
     /// Odric, Master Tactician: its `When::Never` trigger (index) for "Whenever Odric and at least
     /// three other creatures attack", pushed as attackers are declared.
     pub chooses_blocks_trigger: Option<usize>,
+    /// Marchesa, the Black Rose: its `When::Never` trigger (index) for dethrone on each attacking
+    /// creature you control (its own and "other creatures you control have dethrone", CR 702.105).
+    pub grants_dethrone_trigger: Option<usize>,
+    /// Marchesa: its `When::Never` trigger (index) for "whenever a creature you control with a
+    /// +1/+1 counter on it dies" (the card in slot 0).
+    pub counter_creature_dies_trigger: Option<usize>,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

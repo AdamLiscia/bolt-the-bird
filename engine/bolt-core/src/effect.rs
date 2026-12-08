@@ -218,6 +218,11 @@ pub struct Filter {
     /// Lane PA: only objects "that player" controls, the trigger's `about` player when it has one
     /// (Soltari Visionary, more than two players), in `Game::slot_ok`.
     pub lppa_about_controls: bool,
+    /// Lane PA: creatures with power at most the number of creatures the ability's controller
+    /// controls (Beguiler of Wills), in `Game::slot_ok`.
+    pub lppa_power_at_most_your_creatures: bool,
+    /// Lane PA: creatures with power at most the first target's (Spawnbroker), in `Game::slot_ok`.
+    pub lppa_power_at_most_first_target: bool,
 }
 
 impl Filter {
@@ -311,6 +316,8 @@ impl Filter {
         lpu_toughness_at_most_x: false,
         lppa_one_one: false,
         lppa_about_controls: false,
+        lppa_power_at_most_your_creatures: false,
+        lppa_power_at_most_first_target: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4100,6 +4107,22 @@ pub enum LpPaEffect {
     /// "You choose which creatures block this combat and how those creatures block" (Odric,
     /// Master Tactician): its controller declares every defending player's blockers this combat.
     YouChooseBlocksThisCombat,
+    /// "Gain control of" the creature in the slot (Beguiler of Wills), for as long as the game
+    /// lasts (CR 613.1b).
+    GainControl(u8),
+    /// "Exchange control of" the two slots' permanents (CR 701.12b: neither changes unless both are
+    /// still legal targets): Spawnbroker.
+    ExchangeControl(u8, u8),
+    /// Black Sun's Twilight: "If X is 5 or more, return a creature card with mana value X or less
+    /// from your graveyard to the battlefield tapped" (`Decision::PickOneOf`, the card chosen on
+    /// resolution).
+    ReturnCreatureMvAtMostXTappedIfXAtLeast(u8),
+    /// "Return that card to the battlefield under your control at the beginning of the next end
+    /// step" (Marchesa, the Black Rose): the card in the slot.
+    ReturnAtNextEndStepUnderYou(u8),
+    /// Portal Mage: "you may reselect which player or permanent target attacking creature is
+    /// attacking" (`Decision::LpPaReselectAttack`).
+    ReselectAttack(u8),
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4906,6 +4929,9 @@ pub enum Condition {
     LpPaSubtypeDiedUnderYouThisTurn(&'static str),
     /// Lane PA: the source is attached to a creature (reconfigure's unattach, CR 702.151a).
     LpPaSourceAttachedToCreature,
+    /// Lane PA: it's the declare attackers step (Portal Mage: "enters during the declare attackers
+    /// step").
+    LpPaDuringDeclareAttackers,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

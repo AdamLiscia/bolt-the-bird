@@ -2325,6 +2325,9 @@ pub enum Decision {
         to: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Portal Mage (lane PA, game/lp_pa.rs): reselect what `attacker` attacks: `ChoosePlayer(q)` a
+    /// player, `Pick(w)` a planeswalker or battle, or `No` to leave it be.
+    LpPaReselectAttack { attacker: ObjId },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -10339,6 +10342,11 @@ impl Game {
         let Target::Object(x) = t else { return true };
         if f.lppa_about_controls && item.about.is_some_and(|q| self.obj(x).controller != q) {
             return false; // Soltari Visionary: "that player controls" (lane PA)
+        }
+        if (f.lppa_power_at_most_your_creatures || f.lppa_power_at_most_first_target)
+            && !self.lppa_power_cap_ok(f, item, x)
+        {
+            return false; // Beguiler of Wills, Spawnbroker (game/lp_pa.rs)
         }
         if self.protected_from(x, item.source) {
             return false; // CR 702.16c
@@ -20735,6 +20743,7 @@ impl Game {
             }
             Decision::MayDrawGainOne { .. } => vec![Action::Yes, Action::No],
             Decision::MyriadCopy { .. } => vec![Action::Yes, Action::No],
+            Decision::LpPaReselectAttack { attacker } => self.lppa_reselect_actions(*attacker),
             Decision::SylvanDraw => vec![Action::Yes, Action::No],
             Decision::SylvanPick { chosen, .. } => self
                 .drawn_in_hand(p)
@@ -23378,6 +23387,9 @@ impl Game {
             (Decision::ChainCopy { .. }, Action::No) => {}
             (Decision::PickOneOf { to_hand, .. }, Action::Pick(c)) => {
                 self.move_to(c, if to_hand { Zone::Hand } else { Zone::Battlefield });
+                if std::mem::take(&mut self.lppa.pick_one_tapped) && self.obj(c).zone == Zone::Battlefield {
+                    self.obj_mut(c).tapped = true; // Black Sun's Twilight (game/lp_pa.rs)
+                }
             }
             (Decision::MayCreatureFromHand, Action::Pick(c)) => self.move_to(c, Zone::Battlefield),
             (Decision::MayCreatureFromHand, Action::No) => {}
@@ -23785,6 +23797,7 @@ impl Game {
                 },
                 a,
             ) => self.vastlands_answer(p, cards, land, spell, next, a),
+            (Decision::LpPaReselectAttack { attacker }, a) => self.lppa_reselect(attacker, a),
             (Decision::MyriadCopy { source, to, mut rest }, a) => {
                 if a == Action::Yes {
                     self.myriad_copy(p, source, to);
@@ -36183,6 +36196,7 @@ impl Game {
             }
             Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
             Some(Condition::LpPaSubtypeDiedUnderYouThisTurn(sub)) => self.lppa_subtype_died(controller, sub),
+            Some(Condition::LpPaDuringDeclareAttackers) => self.step == Step::DeclareAttackers,
             Some(Condition::LpPaSourceAttachedToCreature) => {
                 self.obj(source).attached_to.is_some_and(|(c, z)| {
                     self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == z && self.types_of(c).creature
@@ -37531,7 +37545,10 @@ impl Game {
                 self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
                 self.lph_end_step_counters(); // Protean Hydra (game/lp_h.rs)
                 self.lpr_end_step_returns(); // Grave Betrayal (game/lp_r.rs)
-                                             // CR 513.1: "at the beginning of the end step" triggers.
+                if !self.lppa.end_returns.is_empty() {
+                    self.lppa_end_step_returns(); // Marchesa (game/lp_pa.rs)
+                }
+                // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
                     a,

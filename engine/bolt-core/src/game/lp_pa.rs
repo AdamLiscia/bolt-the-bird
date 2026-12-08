@@ -78,6 +78,14 @@ pub struct LpPaState {
     /// While Odric's controller declares blockers (`Pending::DeclareBlockers(chooser)`): the
     /// defending player whose creatures block. Reset each time a declaration is handed out.
     pub declaring_for: Option<PlayerId>,
+    /// Black Sun's Twilight: the next `Decision::PickOneOf` answer enters tapped.
+    pub pick_one_tapped: bool,
+    /// Marchesa: (dying creature, Marchesa, trigger, its controller), noted as the creature dies and
+    /// pushed once it's in the graveyard (`lppa_creature_died`).
+    pub counter_deaths: Vec<(ObjId, ObjId, usize, PlayerId)>,
+    /// Marchesa: (card, its zone-change count, who gets it, the first turn it may return):
+    /// returned at the beginning of the next end step.
+    pub end_returns: Vec<(ObjId, u32, PlayerId, u32)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -593,6 +601,68 @@ impl Game {
             LpPaEffect::YouChooseBlocksThisCombat => {
                 let (turn, k) = (self.turn, self.combats_this_turn);
                 self.lppa.block_chooser = Some((p, turn, k));
+            }
+            LpPaEffect::GainControl(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    self.lppa_set_controller(id, p);
+                }
+            }
+            LpPaEffect::ExchangeControl(a, b) => {
+                // CR 701.12b: both must still be legal targets.
+                if let (Some(x), Some(y)) = (
+                    Game::slot_object(item, legal, a),
+                    Game::slot_object(item, legal, b),
+                ) {
+                    let (cx, cy) = (self.obj(x).controller, self.obj(y).controller);
+                    if cx != cy {
+                        self.lppa_set_controller(x, cy);
+                        self.lppa_set_controller(y, cx);
+                    }
+                }
+            }
+            LpPaEffect::ReturnCreatureMvAtMostXTappedIfXAtLeast(n) => {
+                if item.x < n {
+                    return;
+                }
+                let x = item.x as u32;
+                let cards: Vec<ObjId> = self.players[p]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.types_of(c).creature && self.def_of(c).cost.mana_value() <= x)
+                    .collect();
+                if !cards.is_empty() {
+                    self.lppa.pick_one_tapped = true;
+                    self.ask(
+                        p,
+                        Decision::PickOneOf {
+                            cards,
+                            to_hand: false,
+                        },
+                    );
+                }
+            }
+            LpPaEffect::ReturnAtNextEndStepUnderYou(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let o = self.obj(c);
+                    if o.zone == Zone::Graveyard && !self.is_token(c) {
+                        // During an end step, "the next end step" is next turn's.
+                        let from = if matches!(self.step, Step::End | Step::Cleanup) {
+                            self.turn + 1
+                        } else {
+                            self.turn
+                        };
+                        self.lppa.end_returns.push((c, o.zcc, p, from));
+                    }
+                }
+            }
+            LpPaEffect::ReselectAttack(slot) => {
+                if let Some(a) = Game::slot_object(item, legal, slot) {
+                    if self.lppa_reselect_actions(a).len() > 2 {
+                        // More than one place to attack, besides `No`.
+                        self.ask(p, Decision::LpPaReselectAttack { attacker: a });
+                    }
+                }
             }
             LpPaEffect::ReconfigureUnattach => {
                 let src = item.source;
@@ -1213,7 +1283,20 @@ impl Game {
 
     /// A creature `id` died under `p`'s control, with subtypes `last` (as it last existed, the
     /// ones a `Condition::LpPaSubtypeDiedUnderYouThisTurn` asked about): Brimaz.
-    pub(super) fn lppa_creature_died(&mut self, _id: ObjId, p: PlayerId, last: &[&'static str]) {
+    pub(super) fn lppa_creature_died(&mut self, id: ObjId, p: PlayerId, last: &[&'static str]) {
+        if !self.lppa.counter_deaths.is_empty() {
+            // Marchesa: "return that card", the card now in the graveyard.
+            let zcc = self.obj(id).zcc;
+            for (c, m, n, k) in std::mem::take(&mut self.lppa.counter_deaths) {
+                if c == id && self.obj(id).zone == Zone::Graveyard {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        targets: vec![Chosen::Object(id, zcc)],
+                        ..Game::casting(m, k)
+                    });
+                }
+            }
+        }
         if last.is_empty() {
             return;
         }
@@ -1297,6 +1380,20 @@ impl Game {
     pub(super) fn lppa_dying(&mut self, id: ObjId) {
         if self.lppa.watch.is_empty() {
             return;
+        }
+        self.lppa.counter_deaths.clear();
+        if self.obj(id).counters > 0 && self.types_of(id).creature {
+            // Marchesa: "a creature you control with a +1/+1 counter on it dies" (as it last
+            // existed: Marchesa dying at the same time sees it).
+            let k = self.obj(id).controller;
+            for m in self.lppa.watch.clone() {
+                if self.obj(m).controller != k || self.lost_abilities(m) {
+                    continue;
+                }
+                if let Some(n) = self.def_of(m).lp_pa.counter_creature_dies_trigger {
+                    self.lppa.counter_deaths.push((id, m, n, k));
+                }
+            }
         }
         let baeloths: Vec<(ObjId, usize)> = self
             .lppa
@@ -1405,6 +1502,7 @@ impl Game {
                 }
             }
         }
+        self.lppa_dethrone(&attackers);
         let gahijis: Vec<(ObjId, usize)> = self
             .lppa
             .watch
@@ -1497,6 +1595,8 @@ impl Game {
                 || e.transforms_into_phyrexian_trigger.is_some()
                 || e.attached_toxic > 0
                 || e.chooses_blocks_trigger.is_some()
+                || e.grants_dethrone_trigger.is_some()
+                || e.counter_creature_dies_trigger.is_some()
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -1628,5 +1728,148 @@ impl Game {
     /// unless Odric's controller `p` declares for them.
     pub fn block_side(&self, p: PlayerId) -> PlayerId {
         self.lppa.declaring_for.unwrap_or(p)
+    }
+}
+
+impl Game {
+    /// `id` comes under `p`'s control (CR 302.6: summoning sick for them).
+    fn lppa_set_controller(&mut self, id: ObjId, p: PlayerId) {
+        if self.obj(id).controller != p {
+            let turn = self.turn;
+            let o = self.obj_mut(id);
+            o.controller = p;
+            o.since_turn = turn;
+        }
+    }
+
+    /// `Filter::lppa_power_at_most_your_creatures` / `lppa_power_at_most_first_target`.
+    pub(super) fn lppa_power_cap_ok(&self, f: &Filter, item: &StackItem, x: ObjId) -> bool {
+        if f.lppa_power_at_most_your_creatures
+            && self.power(x) > self.creatures(item.controller).count() as i32
+        {
+            return false;
+        }
+        if f.lppa_power_at_most_first_target {
+            if let Some(Chosen::Object(c, _)) = item.targets.first() {
+                if *c != x && self.power(x) > self.power(*c) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Marchesa: a dethrone trigger (CR 702.105a) on each attacking creature of a Marchesa's
+    /// controller that attacks the player with the most life or tied for most life (a player, not
+    /// a planeswalker or battle).
+    fn lppa_dethrone(&mut self, attackers: &[ObjId]) {
+        let marchesas: Vec<(ObjId, usize)> = self
+            .lppa
+            .watch
+            .iter()
+            .copied()
+            .filter(|&m| !self.lost_abilities(m))
+            .filter_map(|m| self.def_of(m).lp_pa.grants_dethrone_trigger.map(|n| (m, n)))
+            .collect();
+        if marchesas.is_empty() {
+            return;
+        }
+        let most = self.seats().map(|q| self.players[q].life).max().unwrap_or(0);
+        for &a in attackers {
+            let at_walker = self
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.at_planeswalker.iter().any(|&(x, _)| x == a));
+            let q = self.defending_player(a);
+            if at_walker || self.players[q].life < most {
+                continue;
+            }
+            let k = self.obj(a).controller;
+            let zcc = self.obj(a).zcc;
+            for &(m, n) in &marchesas {
+                if self.obj(m).controller == k {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        targets: vec![Chosen::Object(a, zcc)],
+                        ..Game::casting(m, k)
+                    });
+                }
+            }
+        }
+    }
+
+    /// Marchesa: the cards due back at the beginning of this end step.
+    pub(super) fn lppa_end_step_returns(&mut self) {
+        let turn = self.turn;
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lppa.end_returns)
+            .into_iter()
+            .partition(|e| e.3 <= turn);
+        self.lppa.end_returns = later;
+        for (c, zcc, p, _) in due {
+            let o = self.obj(c);
+            if o.zcc == zcc && o.zone == Zone::Graveyard {
+                self.move_to_under(c, p);
+            }
+        }
+    }
+
+    /// Portal Mage: where `a` could attack instead (its controller's opponents under multi_combat,
+    /// else the one defending player; their planeswalkers; battles its controller doesn't
+    /// protect), then `No`. Empty when `a` no longer attacks.
+    pub(super) fn lppa_reselect_actions(&self, a: ObjId) -> Vec<Action> {
+        let Some(c) = self.combat.as_ref() else {
+            return Vec::new();
+        };
+        if !c.attackers.contains(&a) || self.obj(a).zone != Zone::Battlefield {
+            return Vec::new();
+        }
+        let k = self.obj(a).controller;
+        let players: Vec<PlayerId> = if self.multi_combat_now() {
+            self.opponents(k).collect()
+        } else {
+            vec![self.defender()]
+        };
+        let mut v: Vec<Action> = players.iter().map(|&q| Action::ChoosePlayer(q)).collect();
+        for &q in &players {
+            v.extend(
+                self.permanents(q)
+                    .filter(|&w| self.types_of(w).planeswalker && !self.lpcl_cant_be_attacked(w))
+                    .map(Action::Pick),
+            );
+        }
+        v.extend(
+            self.battlefield
+                .iter()
+                .copied()
+                .filter(|&b| {
+                    self.battle_protector(b)
+                        .is_some_and(|q| q != k && players.contains(&q))
+                })
+                .map(Action::Pick),
+        );
+        v.push(Action::No);
+        v
+    }
+
+    /// Portal Mage's answer: `a` now attacks the player or the planeswalker or battle chosen. It
+    /// isn't declared again, so no "attacks" trigger.
+    pub(super) fn lppa_reselect(&mut self, a: ObjId, act: Action) {
+        let (q, w) = match act {
+            Action::ChoosePlayer(q) => (q, None),
+            Action::Pick(w) => (self.attacked_through(w), Some(w)),
+            _ => return,
+        };
+        let multi = self.multi_combat_now();
+        let Some(c) = self.combat.as_mut() else {
+            return;
+        };
+        c.at_planeswalker.retain(|e| e.0 != a);
+        if let Some(w) = w {
+            c.at_planeswalker.push((a, w));
+        }
+        if multi {
+            c.attacked.retain(|e| e.0 != a);
+            c.attacked.push((a, q));
+        }
     }
 }

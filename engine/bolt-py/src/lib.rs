@@ -768,6 +768,8 @@ impl Game {
                     }
                     // Myriad: the player this copy would attack (seat, 0-based).
                     D::MyriadCopy { to, .. } => e.set_item("player", *to)?,
+                    // Portal Mage (lane PA): the attacker whose attack may be reselected.
+                    D::LpPaReselectAttack { attacker } => e.set_item("card", one(*attacker))?,
                     D::ChooseCreatureType { card, options } => {
                         e.set_item("card", one(*card))?;
                         e.set_item("options", options.clone())?;

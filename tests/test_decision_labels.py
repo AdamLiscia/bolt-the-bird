@@ -940,3 +940,11 @@ def test_multiplayer_myriad_copy_names_the_seat():
     dec = {"kind": "MyriadCopy", "source": [7, 1], "player": 2}
     assert label(dec, "Yes", 0) == "Thriving Heath: myriad copy attacking player 3"
     assert label(dec, "No", 0) == "Thriving Heath: no copy for player 3"
+
+
+def test_portal_mage_reselect_names_the_new_attack():
+    # Decision::LpPaReselectAttack (lane PA): the attacker is "card"; ChoosePlayer(seat), Pick(planeswalker), No.
+    dec = {"kind": "LpPaReselectAttack", "source": [9, 2], "card": [7, 1]}
+    assert label(dec, "ChoosePlayer", 2) == "Thriving Heath: attack player 3 instead"
+    assert sv._decision_label(dec, "Pick", 0, "Thran Portal") == "Attack instead: Thran Portal"
+    assert label(dec, "No", 0) == "Thriving Heath: keep attacking as it is"
