@@ -2,10 +2,7 @@
 //! Conventions: docs/lane-brief.md. Card text: assets/CMD_oracle.json. Tests: tests/pg_lp_pc.rs.
 //! Engine pieces: bolt-core/src/game/lp_pc.rs.
 //!
-//! Parked (not scripted): Airbender Ascension and Avatar's Wrath (airbend, CR 701.65: exile, and
-//! its owner may cast it for {2} from exile while it stays there; a new cast permission and
-//! alternative cost from exile for any player's card, plus Avatar's Wrath's "can't cast spells from
-//! anywhere other than their hands" until your next turn).
+//! Airbender Ascension and Avatar's Wrath (airbend) are in pg_p3_misc.rs.
 #![allow(unused_imports)]
 
 use super::*;

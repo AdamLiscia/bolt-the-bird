@@ -5575,6 +5575,8 @@ pub enum When {
     /// "Whenever you cast a historic spell" (artifact, legendary or Saga; CR 700.6): lane PC,
     /// Traxos, Scourge of Kroog.
     LpPcYouCastHistoric,
+    /// "Whenever day becomes night or night becomes day" (CR 726.2; lane PC, The Celestus).
+    LpPcDayNightChanges,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6603,4 +6605,21 @@ pub enum LpPcEffect {
     SacrificeSelf,
     /// "Whenever this creature blocks, remove an ice counter from it." (Woolly Razorback)
     RemoveKindCounterSelf,
+    /// "Target player discards all the cards in their hand, then draws that many cards."
+    /// (Collective Defiance; CR 701.9 discard)
+    TargetPlayerDiscardsHandDrawsThatMany(u8),
+    /// "Tap all creatures target player controls." (Naya Charm)
+    TapAllCreaturesTargetPlayerControls(u8),
+    /// "If it's night, it becomes day. Otherwise, it becomes night." (The Celestus; CR 726.2)
+    ToggleDayNight,
+    /// "Airbend up to one target creature." (Airbender Ascension): exile it; while it remains
+    /// exiled, its owner may cast it for {2} rather than its mana cost (the keyword action's
+    /// reminder text; Avatar: The Last Airbender). A token exiled this way ceases to exist (CR
+    /// 111.7).
+    AirbendSlot(u8),
+    /// "Choose up to one target creature, then airbend all other creatures." (Avatar's Wrath)
+    AirbendAllCreaturesExceptSlot(u8),
+    /// "Until your next turn, your opponents can't cast spells from anywhere other than their
+    /// hands." (Avatar's Wrath; as Drannith Magistrate's, CR 611.2b duration)
+    OpponentsCastOnlyFromHandUntilYourNextTurn,
 }

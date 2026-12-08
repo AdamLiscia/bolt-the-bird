@@ -30,6 +30,14 @@ pub struct LpPcState {
     pub on_no: Option<Effect>,
     /// Nyxathid's chosen opponent: (Nyxathid, its zcc, the player).
     pub chosen_opponent: Vec<(ObjId, u32, PlayerId)>,
+    /// Day and night (CR 726): `None` neither (the game starts so), `Some(true)` night,
+    /// `Some(false)` day.
+    pub night: Option<bool>,
+    /// Airbent cards: (card, its zcc in exile). Their owner may cast them for {2}.
+    pub airbent: Vec<(ObjId, u32)>,
+    /// Avatar's Wrath: its controller, whose opponents can't cast spells from anywhere but their
+    /// hands until that player's next turn begins (removed then, in `begin_next_turn`).
+    pub hand_only: Vec<PlayerId>,
 }
 
 impl Game {
@@ -151,6 +159,50 @@ impl Game {
                     self.lppc_sacrifice_self(src, p);
                 }
             }
+            LpPcEffect::TargetPlayerDiscardsHandDrawsThatMany(slot) => {
+                for q in self.players_for(item, _legal, Who::TargetPlayer(slot)) {
+                    let hand = self.players[q].hand.clone();
+                    let n = hand.len();
+                    for c in hand {
+                        self.move_to(c, Zone::Graveyard); // discarded (CR 701.9)
+                    }
+                    for _ in 0..n {
+                        self.draw(q);
+                    }
+                }
+            }
+            LpPcEffect::TapAllCreaturesTargetPlayerControls(slot) => {
+                for q in self.players_for(item, _legal, Who::TargetPlayer(slot)) {
+                    let theirs: Vec<ObjId> = self.creatures(q).collect();
+                    for c in theirs {
+                        self.become_tapped(c);
+                    }
+                }
+            }
+            LpPcEffect::ToggleDayNight => {
+                let night = self.lppc.night == Some(true);
+                self.lppc_set_night(!night);
+            }
+            LpPcEffect::AirbendSlot(slot) => {
+                if let Some(c) = Game::slot_object(item, _legal, slot) {
+                    self.lppc_airbend(c);
+                }
+            }
+            LpPcEffect::AirbendAllCreaturesExceptSlot(slot) => {
+                let spared = Game::slot_object(item, _legal, slot);
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.types_of(x).creature && Some(x) != spared)
+                    .collect();
+                for c in all {
+                    self.lppc_airbend(c);
+                }
+            }
+            LpPcEffect::OpponentsCastOnlyFromHandUntilYourNextTurn => {
+                self.lppc.hand_only.push(p);
+            }
             LpPcEffect::RemoveKindCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).kind_counters > 0 {
                     self.obj_mut(src).kind_counters -= 1;
@@ -240,6 +292,9 @@ impl Game {
     /// Nyxathid entering: "choose an opponent". Two players: the opponent; more: its controller
     /// is asked (`Decision::ChooseOpponent`, game/mp_pc.rs).
     pub(super) fn lppc_entered(&mut self, id: ObjId) {
+        if self.def_of(id).lp_pc.day_as_it_enters && self.lppc.night.is_none() {
+            self.lppc.night = Some(false); // The Celestus: it becomes day
+        }
         if !self.def_of(id).lp_pc.minus_per_card_in_chosen_opponents_hand {
             return;
         }
@@ -273,5 +328,68 @@ impl Game {
     pub(super) fn lppc_historic(&self, card: ObjId) -> bool {
         let t = self.types_of(card);
         t.artifact || t.legendary || self.has_subtype(card, "Saga")
+    }
+
+    /// Airbend `c` (a permanent): exile it; its owner may cast it for {2} while it stays there.
+    fn lppc_airbend(&mut self, c: ObjId) {
+        if self.obj(c).zone != Zone::Battlefield {
+            return;
+        }
+        self.move_to(c, Zone::Exile);
+        let o = self.obj(c);
+        if o.zone == Zone::Exile && !self.is_token(c) {
+            let (zcc, owner) = (o.zcc, o.owner);
+            self.lppc.airbent.retain(|e| e.0 != c);
+            self.lppc.airbent.push((c, zcc));
+            let o = self.obj_mut(c);
+            o.playable = Some((owner, u32::MAX));
+            o.playable_cast_only = true;
+        }
+    }
+
+    /// The cost of casting `c` if it's an airbent card in exile (or a spell cast from there): {2}
+    /// rather than its mana cost (CR 118.9 alternative cost; X is 0, CR 107.3b).
+    pub(super) fn lppc_airbend_cost(&self, c: ObjId) -> Option<ManaCost> {
+        if self.lppc.airbent.is_empty() {
+            return None;
+        }
+        let o = self.obj(c);
+        self.lppc
+            .airbent
+            .iter()
+            .any(|&(x, z)| {
+                x == c && ((o.zone == Zone::Exile && o.zcc == z) || (o.zone == Zone::Stack && o.zcc == z + 1))
+            })
+            .then(|| ManaCost {
+                generic: 2,
+                ..ManaCost::default()
+            })
+    }
+
+    /// Avatar's Wrath: whether `p` may cast spells only from their hand now.
+    pub(super) fn lppc_cast_only_from_hand(&self, p: PlayerId) -> bool {
+        self.lppc.hand_only.iter().any(|&caster| caster != p)
+    }
+
+    /// Day becomes night (`true`) or night becomes day: "whenever day becomes night or night
+    /// becomes day" triggers (CR 726.2). From neither, it just becomes that.
+    pub(super) fn lppc_set_night(&mut self, night: bool) {
+        let before = self.lppc.night;
+        self.lppc.night = Some(night);
+        if before.is_some() && before != Some(night) {
+            for q in self.apnap() {
+                self.fire(q, When::LpPcDayNightChanges, None);
+            }
+        }
+    }
+
+    /// CR 726.3a, as a turn begins: day becomes night if the previous turn's active player cast no
+    /// spells that turn (`spells`); night becomes day if they cast two or more.
+    pub(super) fn lppc_day_night_turn(&mut self, spells: u32) {
+        match self.lppc.night {
+            Some(false) if spells == 0 => self.lppc_set_night(true),
+            Some(true) if spells >= 2 => self.lppc_set_night(false),
+            _ => {}
+        }
     }
 }

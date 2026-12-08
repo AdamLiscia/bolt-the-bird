@@ -3621,4 +3621,6 @@ pub struct LpPcExt {
     /// "As long as this creature has an ice counter on it, prevent all combat damage it would deal
     /// and it has defender." (Woolly Razorback; ice counters are `Object::kind_counters`)
     pub defender_no_combat_damage_while_kind_counters: bool,
+    /// "If it's neither day nor night, it becomes day as this enters." (The Celestus; CR 726.2)
+    pub day_as_it_enters: bool,
 }

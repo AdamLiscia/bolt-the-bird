@@ -1,8 +1,8 @@
 //! Mac lane PC: the missing cards of DonSpider's Hoo'se Turn is it? (NL 487). Engine pieces in
 //! game/lp_pc.rs. Cards that mention opponents or players are also played at a 4-seat table.
 //!
-//! Parked (not scripted, so not in `PG_LP_PC_SCRIPTED`): Airbender Ascension, Avatar's Wrath
-//! (airbend: casting another player's exiled card for {2}).
+//! Airbender Ascension and Avatar's Wrath (airbend) are scripted in pg_p3_misc.rs and tested in
+//! tests/pg_p3_misc.rs.
 #![allow(dead_code)]
 
 mod common;
@@ -148,7 +148,7 @@ fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
 
 #[test]
 fn every_lane_lp_pc_card_is_supported() {
-    // Parked: Airbender Ascension, Avatar's Wrath (airbend).
+    // Airbender Ascension, Avatar's Wrath: tests/pg_p3_misc.rs.
     for &name in bolt_cards::scripts::PG_LP_PC_SCRIPTED {
         assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
     }

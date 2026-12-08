@@ -6090,9 +6090,10 @@ impl Game {
     /// Whether Drannith Magistrate stops `p` casting the card in `zone` (anywhere but a hand).
     fn cast_zone_blocked(&self, p: PlayerId, zone: Zone) -> bool {
         zone != Zone::Hand
-            && self
+            && (self
                 .opponents_permanents(p)
                 .any(|x| self.def_of(x).opponents_cast_only_from_hand && !self.lost_abilities(x))
+                || self.lppc_cast_only_from_hand(p)) // Avatar's Wrath (game/lp_pc.rs)
     }
 
     /// Reckless Endeavor's results: `source` deals `damage` to each creature, then `p` creates
@@ -11677,6 +11678,8 @@ impl Game {
             def.omen.as_ref().expect("an Omen").cost.with_x(mode.x)
         } else if let Some(left) = def.subsystems.left_cost {
             left.with_x(mode.x) // a split card's left half
+        } else if let Some(f) = self.lppc_airbend_cost(c) {
+            f // airbent: {2} rather than its mana cost (game/lp_pc.rs)
         } else if let (Some(f), true) = (def.mana_ext.foretell, self.foretold_cast(c)) {
             f.with_x(mode.x) // foretold: its foretell cost
         } else if let Some(f) = self.lpdk_disturb_cost(c) {
@@ -36888,6 +36891,10 @@ impl Game {
         self.ready_foretold();
         self.instants_sorceries_cast = [0; MAX_SEATS];
         self.spells_cast_last_turn = self.spells_cast;
+        if self.lppc.night.is_some() {
+            // Day and night (CR 726.3a; game/lp_pc.rs): the previous turn's active player's spells.
+            self.lppc_day_night_turn(self.spells_cast[self.active]);
+        }
         self.spells_cast = [0; MAX_SEATS];
         self.cast_creature_noncreature = [[false; 2]; MAX_SEATS];
         self.delayed_on_attack.clear();
@@ -36945,6 +36952,9 @@ impl Game {
             self.attack_target = self.next_seat(active); // combat-lite: until chosen at attacks
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if !self.lppc.hand_only.is_empty() {
+            self.lppc.hand_only.retain(|&c| c != active); // Avatar's Wrath ends (game/lp_pc.rs)
+        }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
