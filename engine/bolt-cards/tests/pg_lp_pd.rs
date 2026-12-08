@@ -2,8 +2,7 @@
 //! game/lp_pd.rs. Two-player tests unless named "four seats" (seat 0 active; 1, 2, 3 follow).
 //!
 //! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange, Khârn the Betrayer,
-//! Pramikon, Sky Rampart, Sokrates, Athenian Teacher, Soulless Jailer, The Second
-//! Doctor.
+//! Pramikon, Sky Rampart, Sokrates, Athenian Teacher, The Second Doctor.
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -726,4 +725,45 @@ fn pumpkin_bombs_discards_two_draws_three_burns_and_moves() {
     assert_eq!(g.players[2].life, life - 1, "one fuse counter");
     assert_eq!(controller(&g, b), 2);
     assert_eq!(g.obj(b).kind_counters, 1);
+}
+
+// ---- Soulless Jailer ----
+
+#[test]
+fn soulless_jailer_keeps_permanent_cards_in_graveyards() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let bears = g.add_card(1, cid("Grizzly Bears"), Zone::Graveyard);
+        let jailer = put(&mut g, 0, "Soulless Jailer");
+        g.move_card(bears, Zone::Battlefield);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard, "can't enter");
+        // A real return: Reanimate targets it and does nothing; the next permanent enters
+        // normally, under its own controller.
+        let r = hand(&mut g, 0, "Reanimate");
+        cast(&mut g, r, &[Target::Object(bears)]);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        let ring = hand(&mut g, 0, "Sol Ring");
+        cast(&mut g, ring, &[]);
+        assert_eq!((g.obj(ring).zone, controller(&g, ring)), (Zone::Battlefield, 0));
+        // Gone: it returns.
+        g.move_card(jailer, Zone::Graveyard);
+        g.move_card(bears, Zone::Battlefield);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn soulless_jailer_stops_noncreature_casts_from_graveyards() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let tt = g.add_card(0, cid("Think Twice"), Zone::Graveyard);
+        let casts_it = |g: &Game| {
+            g.legal_actions()
+                .iter()
+                .any(|a| matches!(a, Action::CastFlashback(c) if *c == tt))
+        };
+        assert!(casts_it(&g));
+        put(&mut g, 1, "Soulless Jailer"); // anyone's
+        assert!(!casts_it(&g));
+    }
 }

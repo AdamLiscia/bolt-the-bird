@@ -299,6 +299,10 @@ pub fn script(name: &str) -> Option<Script> {
             let pump = lane(LpPdEffect::PumpUntapYourSubtypes(&["Bird", "Frog", "Otter", "Rat"]));
             on(d, When::YouCastNoncreature, vec![], vec![pump]);
         }),
+        "Soulless Jailer" => s(&[
+                "Permanent cards in graveyards can't enter the battlefield.",
+                "Players can't cast noncreature spells from graveyards or exile.",
+            ], |d, _| d.lp_pd.jailer = true),
         _ => None,
     }
 }
@@ -333,4 +337,5 @@ pub const PG_LP_PD_SCRIPTED: &[&str] = &[
     "Valley Floodcaller",
     "Nine Lives",
     "Pumpkin Bombs",
+    "Soulless Jailer",
 ];
