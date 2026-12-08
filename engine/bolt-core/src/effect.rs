@@ -210,6 +210,9 @@ pub struct Filter {
     /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
     /// `Game::lpo_target_ok`.
     pub lpo_dealt_damage_to_you_this_turn: bool,
+    /// Lane O: creatures attacking the ability's controller themself, not a planeswalker or battle
+    /// (Stalking Leonin's "creature that's attacking you", CR 506.2, 508.1b), `Game::lpo_target_ok`.
+    pub lpo_attacking_you: bool,
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
@@ -303,6 +306,7 @@ impl Filter {
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
         lpo_dealt_damage_to_you_this_turn: false,
+        lpo_attacking_you: false,
         lpu_toughness_at_most_x: false,
     };
 

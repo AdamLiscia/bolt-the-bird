@@ -282,8 +282,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // Two players: the chosen opponent is the only one, and every creature attacking
-                // you is theirs.
-                let attacker = Filter { attacking: true, ..OPP_CREATURE };
+                // you is theirs. "Attacking you": not your planeswalkers (CR 506.2).
+                let attacker = Filter { attacking: true, lpo_attacking_you: true, ..OPP_CREATURE };
                 let n = activated(d, "", false, vec![attacker], vec![Effect::Exile(0)]);
                 d.activated[n].once = true;
             },

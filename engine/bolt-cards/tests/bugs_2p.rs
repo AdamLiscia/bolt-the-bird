@@ -319,3 +319,23 @@ fn item7_vinelasher_targets_only_an_opponent() {
     }
     assert_eq!(g.legal_actions(), vec![Action::Target(Target::Player(1))]);
 }
+
+// ---- 9. Stalking Leonin exiles only a creature attacking you (CR 506.2, 508.1b) ----
+
+#[test]
+fn item9_stalking_leonin_ignores_attackers_at_your_planeswalker() {
+    let mut g = table();
+    let leonin = put(&mut g, 1, "Stalking Leonin");
+    let w = walker(&mut g, 1);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    attack(&mut g, &[lions], Some(w));
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(leonin, 0)),
+        "the Lions attack Garruk, not you"
+    );
+    let mut g = table();
+    let leonin = put(&mut g, 1, "Stalking Leonin");
+    let lions = put(&mut g, 0, "Savannah Lions");
+    attack(&mut g, &[lions], None);
+    assert!(g.legal_actions().contains(&Action::Activate(leonin, 0)));
+}

@@ -500,6 +500,20 @@ impl Game {
         }
     }
 
+    /// The player attacker `x` is attacking, if it's attacking a player rather than a planeswalker
+    /// or battle (CR 506.2, 508.1b).
+    pub(super) fn lpo_attacked_player(&self, x: ObjId) -> Option<PlayerId> {
+        let c = self.combat.as_ref()?;
+        if !c.attackers.contains(&x) || c.at_planeswalker.iter().any(|e| e.0 == x) {
+            return None;
+        }
+        if self.multi_combat_now() {
+            c.attacked.iter().find(|e| e.0 == x).map(|e| e.1)
+        } else {
+            Some(self.defender())
+        }
+    }
+
     /// Curse of Opulence: attackers were declared against the active player's opponent.
     pub(super) fn lpo_attacks_declared(&mut self) {
         // multi_combat: every player attacked (as in 1v1, attacking their planeswalkers counts).
@@ -636,6 +650,9 @@ impl Game {
             if !in_combat {
                 return false;
             }
+        }
+        if f.lpo_attacking_you && self.lpo_attacked_player(x) != Some(p) {
+            return false;
         }
         if f.lpo_dealt_damage_to_you_this_turn {
             let (zcc, turn) = (self.obj(x).zcc, self.turn);
