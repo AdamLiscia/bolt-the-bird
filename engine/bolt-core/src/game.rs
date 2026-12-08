@@ -138,6 +138,8 @@ pub mod lp_pb;
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
 pub mod mp_pc;
+// Pool-grow round 2 (lane PC): the new cards' pieces, behind the per-game `GrowPcState::on` gate.
+pub mod gr_pc;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3326,6 +3328,8 @@ pub struct Game {
     pub lppa: lp_pa::LpPaState,
     /// Lane PC's state (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
     pub lppc: lp_pc::LpPcState,
+    /// Pool-grow round 2 (lane PC): game/gr_pc.rs.
+    pub grpc: gr_pc::GrowPcState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
 }
@@ -3802,6 +3806,7 @@ impl Game {
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
+            grpc: gr_pc::GrowPcState::default(),
             mppc: mp_pc::MpPcState::default(),
         }
     }
@@ -4000,6 +4005,7 @@ impl Game {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
+        self.grpc_note_def(def); // game/gr_pc.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5953,6 +5959,9 @@ impl Game {
         }
         b += self.garruk_emblems(id);
         b += self.lppc_pt_bonus(id); // Nyxathid (game/lp_pc.rs)
+        if self.grpc.on {
+            b += self.grpc_pt_bonus(id); // Vishgraz (game/gr_pc.rs)
+        }
         if d.pt_opponents_graveyards {
             let c = self.obj(id).controller;
             b += self
@@ -6621,6 +6630,7 @@ impl Game {
             || self.obj(id).cast_uncounterable
             || self.statically_uncounterable(id)
             || self.uncounterable_this_turn(id)
+            || (self.grpc.on && self.obj(id).zone == Zone::Stack && self.grpc_uncounterable(id))
     }
 
     /// Veil of Summer: "Spells you control can't be countered this turn."
@@ -9154,6 +9164,9 @@ impl Game {
                 self.mppc_entered(id); // Sower of Discord's two players (game/mp_pc.rs)
             }
             self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
+            if self.grpc.on {
+                self.grpc_entered(id); // Slumbering Trudge (game/gr_pc.rs)
+            }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
                 let n = self.minus_counters_for(id, def.mana_ext.enters_with_minus_counters as i32);
@@ -10747,6 +10760,9 @@ impl Game {
         }
         if f.lpf_attached_to_your_creature && !self.lpf_target_ok(item.controller, x) {
             return false; // Halvar, God of Battle (game/lp_f.rs)
+        }
+        if f.grpc_blocked_by_source && !self.grpc_blocked_by(item.source, x) {
+            return false; // Tinder Wall (game/gr_pc.rs)
         }
         if !self.lpo_target_ok(f, item.controller, x) {
             return false; // Labyrinth of Skophos, Otherworldly Escort (game/lp_o.rs)
@@ -15683,6 +15699,9 @@ impl Game {
                 if d.mana_taps_creature && self.relic_partner(p, None).is_none() {
                     return None; // "Tap an untapped creature you control"
                 }
+                if self.grpc.on && self.grpc_mana_blocked(id) {
+                    return None; // Mox Opal's metalcraft (game/gr_pc.rs)
+                }
                 if d.mana_only_if_you_control
                     .is_some_and(|sub| !self.permanents(p).any(|x| self.has_subtype(x, sub)))
                 {
@@ -15955,6 +15974,7 @@ impl Game {
                 && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, self.defender())
+                && !(self.grpc.on && self.grpc_cant_attack(id, self.defender())) // Sandwurm Convergence
                 && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
                 // (for the player, or for a planeswalker when there is one).
@@ -19698,7 +19718,9 @@ impl Game {
                 if zone != Zone::Battlefield || controller == item.controller {
                     continue;
                 }
-                if let Some(life) = self.def_of(id).ward_life {
+                // Hexing Squelcher grants "Ward—Pay 2 life." to others (game/gr_pc.rs).
+                let granted_life = if self.grpc.on { self.grpc_granted_ward_life(id) } else { Vec::new() };
+                for life in self.def_of(id).ward_life.into_iter().chain(granted_life) {
                     self.triggered.push(StackItem {
                         source: id,
                         controller,
@@ -20648,6 +20670,9 @@ impl Game {
         }
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
+        }
+        if self.grpc.on {
+            self.grpc_search_locked(p, &d); // Stranglehold (game/gr_pc.rs)
         }
         if self.lppd.seen2 & lp_pd::SEEN2_ARBITER != 0 && self.lppd_arbiter_stashes(p, &d) {
             return; // asked once Leonin Arbiter's {2} is answered (game/lp_pd.rs)
@@ -34676,6 +34701,7 @@ impl Game {
             Effect::LaneMpPa(e) => self.mppa_effect(item, legal, e),
             Effect::LaneLpPa(e) => self.lppa_effect(item, legal, e), // game/lp_pa.rs
             Effect::LaneLpPc(e) => self.lppc_effect(item, legal, e),
+            Effect::GrowPc(e) => self.grpc_effect(item, legal, e), // game/gr_pc.rs
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -39471,7 +39497,8 @@ impl Game {
                 && self.types_of(source).creature
                 && self
                     .permanents(self.obj(source).controller)
-                    .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)));
+                    .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
+            || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
         // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)

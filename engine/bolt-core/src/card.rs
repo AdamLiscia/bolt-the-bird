@@ -1460,6 +1460,8 @@ pub struct CardDef {
     pub mp_pc: MpPcExt,
     /// Lane PC's pieces (DonSpider's Hoo'se Turn is it?, NL 487), read in game/lp_pc.rs.
     pub lp_pc: LpPcExt,
+    /// Pool-grow round 2's pieces (lane PC), read in game/gr_pc.rs.
+    pub gr_pc: GrowPcExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2376,6 +2378,7 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            gr_pc: GrowPcExt::default(),
         }
     }
 
@@ -2733,6 +2736,7 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            gr_pc: GrowPcExt::default(),
         }
     }
 
@@ -3090,6 +3094,7 @@ impl CardDef {
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
+            gr_pc: GrowPcExt::default(),
         }
     }
 }
@@ -4101,6 +4106,33 @@ pub enum ChaosHook {
     /// Cruel Entertainment: one player controls another during that player's next turn (CR 722;
     /// only turns the gate on, and "another target player" in the target list).
     TurnControl,
+}
+
+/// A card's pool-grow round 2 pieces (lane PC; see [`CardDef::gr_pc`]), read in game/gr_pc.rs. Any
+/// card with one in a game turns on the per-game `GrowPcState::on` gate the hooks sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GrowPcExt {
+    /// "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more
+    /// artifacts." (Mox Opal): its mana ability works only with this many artifacts.
+    pub mana_only_with_artifacts: u8,
+    /// "Damage can't be prevented." (Leyline of Punishment)
+    pub damage_cant_be_prevented: bool,
+    /// "Combat damage can't be prevented." (Frenzied Baloth)
+    pub combat_damage_cant_be_prevented: bool,
+    /// "Creature and enchantment spells you control can't be countered." (Destiny Spinner: the
+    /// enchantment half; `your_creature_spells_uncounterable` is the creature half)
+    pub your_enchantment_spells_uncounterable: bool,
+    /// "Other creatures you control have 'Ward—Pay N life.'" (Hexing Squelcher: 2)
+    pub others_ward_life: u8,
+    /// "Creatures with flying can't attack you or planeswalkers you control." (Sandwurm Convergence)
+    pub flyers_cant_attack_you: bool,
+    /// "This gets +1/+1 for each poison counter your opponents have." (Vishgraz, the Doomhive)
+    pub pt_per_opponents_poison: bool,
+    /// "Your opponents can't search libraries." (Stranglehold)
+    pub opponents_cant_search: bool,
+    /// "This creature enters with a number of stun counters on it equal to three minus X. If X is 2
+    /// or less, it enters tapped." (Slumbering Trudge)
+    pub enters_stunned_three_minus_x: bool,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

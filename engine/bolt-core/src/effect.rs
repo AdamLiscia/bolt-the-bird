@@ -214,6 +214,8 @@ pub struct Filter {
     pub lpa_or_battlefield_creature: bool,
     /// Lane O: attacking or blocking creatures only (Labyrinth of Skophos), `Game::lpo_target_ok`.
     pub lpo_attacking_or_blocking: bool,
+    /// "Target creature it's blocking" (Tinder Wall; game/gr_pc.rs).
+    pub grpc_blocked_by_source: bool,
     /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
     pub lppb_enchantment_cards: bool,
     /// Lane PB: with `graveyard`, artifact and/or non-Aura enchantment cards only (Dance of the
@@ -411,6 +413,7 @@ impl Filter {
         lpf_attached_to_your_creature: false,
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
+        grpc_blocked_by_source: false,
         lppb_enchantment_cards: false,
         lppb_artifact_or_nonaura_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
@@ -4047,6 +4050,8 @@ pub enum Effect {
     LaneLpGu(LpGuEffect),
     /// Lane PC's effects (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
     LaneLpPc(LpPcEffect),
+    /// Pool-grow round 2's effects (lane PC): game/gr_pc.rs.
+    GrowPc(GrowPcEffect),
     /// Multiplayer, core only (never scripted): after every opponent answered a tempting offer
     /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
     /// (game/seats.rs).
@@ -7610,6 +7615,34 @@ pub enum LpPbEffect {
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
 pub const LPPB_JOIN_FORCES_DRAW: usize = usize::MAX;
+
+/// Pool-grow round 2's effects ([`Effect::GrowPc`], lane PC), resolved in game/gr_pc.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowPcEffect {
+    /// Chain Reaction: X damage to each creature, X the creatures on the battlefield.
+    DamageEachCreaturePerCreature,
+    /// The creature in `slot` gains infect until end of turn (Tainted Strike).
+    GainsInfectEot(u8),
+    /// Tap all creatures your opponents control (Cryptic Command).
+    TapOpponentsCreatures,
+    /// A loyalty counter on each planeswalker you control (Brokers Ascendancy).
+    LoyaltyEachPlaneswalkerYouControl,
+    /// Create a `def` token and put `n` +1/+1 counters on it (Additive Evolution's Fractal).
+    TokenWithCounters { def: usize, n: u8 },
+    /// Destiny Spinner: the land in `slot` becomes an X/X Elemental creature with trample and
+    /// haste until end of turn, X the enchantments you control. It's still a land.
+    LandBecomesElementalPerEnchantment(u8),
+    /// Eshki, Temur's Roar's cast trigger (the creature spell is the trigger's `extra`).
+    EshkiCast,
+    /// Reveal from the top until a creature card (onto the battlefield tapped and attacking: Raph &
+    /// Mikey) or a land card (tapped: The Regalia); the rest on the bottom in a random order.
+    RevealUntilOntoBattlefield { creature: bool },
+    /// Monstrous Vortex: discover X, X the triggering spell's mana value.
+    DiscoverSpellManaValue,
+    /// Mana Sculpt: counter the spell in `slot`; if you control a Wizard, {C} equal to the mana
+    /// spent to cast it at the beginning of your next main phase.
+    CounterThenSpentIfWizard(u8),
+}
 
 /// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
