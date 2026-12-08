@@ -271,6 +271,52 @@ fn risky_move_asks_its_new_controller_to_choose_one_of_their_creatures() {
 }
 
 #[test]
+fn risky_move_triggers_on_any_gain_of_control_from_another_player() {
+    // Any control setter (here a bare one, as a steal effect would be): the new controller's
+    // "When you gain control of this enchantment from another player" (CR 603.2).
+    let mut g = table();
+    let rm = put(&mut g, 0, "Risky Move");
+    put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 0, "Savannah Lions");
+    act(&mut g, Action::PassPriority); // seen under seat 0
+    g.objects[rm.0 as usize].controller = 1;
+    assert_eq!(risky_asks(&mut g), vec![1], "seat 1 picks one of its creatures");
+    // Back to seat 0 (another player): it triggers again, for seat 0.
+    g.objects[rm.0 as usize].controller = 0;
+    assert_eq!(risky_asks(&mut g), vec![0]);
+    // Its own upkeep hand-off fires it once, not twice (hook and sweep agree).
+    let mut g = table();
+    put(&mut g, 0, "Risky Move");
+    put(&mut g, 1, "Grizzly Bears");
+    g.start_turn(4, 1);
+    assert_eq!(risky_asks(&mut g), vec![1]);
+}
+
+/// Plays until the stack is empty with priority open (a few passes at most), picking the first
+/// creature whenever Risky Move asks; who it asked.
+fn risky_asks(g: &mut Game) -> Vec<usize> {
+    let mut asked = Vec::new();
+    for _ in 0..200 {
+        let a = match (&g.pending, &g.decision) {
+            (Pending::Decide(q), Some(Decision::PickOneOf { cards, .. })) => {
+                asked.push(*q);
+                Action::Pick(cards[0])
+            }
+            (Pending::Priority(_), _)
+                if g.items.is_empty() && g.triggered.is_empty() && !asked.is_empty() =>
+            {
+                return asked;
+            }
+            (Pending::Priority(_), _) => Action::PassPriority,
+            (Pending::DeclareAttackers(_), _) => return asked,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    asked
+}
+
+#[test]
 fn wild_evocation_plays_a_random_card_from_the_upkeep_players_hand() {
     // A land goes onto the battlefield.
     let mut g = table();
@@ -481,6 +527,20 @@ fn karazikar_taps_and_goads_and_taxes_attacks_on_other_opponents() {
         [g.players[0].hand.len(), g.players[1].hand.len()],
         [n[0] + 1, n[1] + 1]
     );
+    // Seat 1 attacks seats 2 and 3 at once: still one trigger. "Whenever an opponent attacks
+    // another one of your opponents" is about the attacking player's one attack declaration
+    // (CR 508.1, 603.2), not each player attacked, so one draw and 1 life each.
+    let mut g = table_n(4, true);
+    put(&mut g, 0, "Karazikar, the Eye Tyrant");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    to_declare(&mut g, 4, 1);
+    act(&mut g, Action::AttackPlayer(bear, 2));
+    act(&mut g, Action::AttackPlayer(lions, 3));
+    act(&mut g, Action::FinishAttacks);
+    assert_eq!(g.triggered.len() + g.items.len(), 1);
+    settle(&mut g, &mut first);
+    assert_eq!([g.players[0].life, g.players[1].life], [39, 39]);
     // Attacking Karazikar's controller isn't "another one of your opponents".
     let mut g = table_n(4, true);
     put(&mut g, 0, "Karazikar, the Eye Tyrant");

@@ -3638,6 +3638,9 @@ pub struct LpPcExt {
     /// Karazikar: "Whenever an opponent attacks another one of your opponents" (more than two
     /// players only). Turns on the same per-game gate; the attack hook triggers it (trigger 1).
     pub opponent_attacks_another: bool,
+    /// Risky Move: "When you gain control of this enchantment from another player" (trigger 1),
+    /// on any control change (`Game::lppc_control_changed`). Turns on the same per-game gate.
+    pub gain_control_trigger: bool,
     /// "Whenever you tap a land for mana while you're the monarch, add an additional one mana of
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)

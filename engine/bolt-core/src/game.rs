@@ -3892,7 +3892,10 @@ impl Game {
         }
         let lppc = &self.defs[def].lp_pc;
         // Per-game gate for Grip of Chaos, Hive Mind and Karazikar's hooks (game/lp_pc.rs).
-        self.lppc.chaos_game |= lppc.grip_of_chaos || lppc.hive_mind || lppc.opponent_attacks_another;
+        self.lppc.chaos_game |= lppc.grip_of_chaos
+            || lppc.hive_mind
+            || lppc.opponent_attacks_another
+            || lppc.gain_control_trigger;
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
             id,
@@ -36640,6 +36643,9 @@ impl Game {
         if self.is_over() {
             self.triggered.clear();
             return true;
+        }
+        if self.lppc.chaos_game {
+            self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
         self.flush_graveyard_leaves();
         let (scan_from, scan_to) = (

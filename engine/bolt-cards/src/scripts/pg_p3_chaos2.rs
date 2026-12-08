@@ -30,7 +30,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let upkeep = When::Upkeep { your_turn_only: false };
                 on(d, upkeep, vec![], vec![lane(LpPcEffect::RiskyMoveUpkeep)]);
-                // Trigger 1, pushed by RiskyMoveUpkeep for the player who gained control.
+                // Trigger 1, on any control change from another player (game/lp_pc.rs).
+                d.lp_pc.gain_control_trigger = true;
                 on(d, When::Never, vec![], vec![lane(LpPcEffect::RiskyMoveFlip)]);
             },
         ),

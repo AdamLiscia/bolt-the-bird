@@ -53,6 +53,9 @@ pub struct LpPcState {
     pub risky_pick: Option<ObjId>,
     /// Collective Voyage's join forces payments are being asked (`Decision::PayAnyAmountForTokens`).
     pub voyage: bool,
+    /// Each "when you gain control of this" permanent's last seen controller (id, zcc,
+    /// controller), for `Game::lppc_control_sweep`.
+    pub controllers: Vec<(ObjId, u32, PlayerId)>,
 }
 
 impl Game {
@@ -291,16 +294,13 @@ impl Game {
             LpPcEffect::GripReselect => self.lppc_grip_reselect(item),
             LpPcEffect::RiskyMoveUpkeep => {
                 let a = self.active;
-                if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller != a {
+                let from = self.obj(src).controller;
+                if self.obj(src).zone == Zone::Battlefield && from != a {
                     let turn = self.turn;
                     let o = self.obj_mut(src);
                     o.controller = a;
                     o.since_turn = turn;
-                    // "When you gain control of this enchantment from another player" (index 1).
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(1),
-                        ..Game::casting(src, a)
-                    });
+                    self.lppc_control_changed(src, from, a);
                 }
             }
             LpPcEffect::RiskyMoveFlip => {
@@ -553,8 +553,11 @@ impl Game {
         }
     }
 
-    /// More than two players, attacks declared: each Karazikar whose controller isn't attacking
-    /// triggers once for each other opponent of theirs being attacked (trigger 1).
+    /// More than two players, attacks declared: each Karazikar whose controller is an opponent of
+    /// the attacking player triggers once (trigger 1) if any other opponent of its controller is
+    /// attacked: "Whenever
+    /// an opponent attacks another one of your opponents" is one event per attacking player per
+    /// combat however many of your other opponents they attack (CR 508.1, 603.2).
     pub(super) fn lppc_attacks_declared(&mut self) {
         let a = self.active;
         let attacked: Vec<PlayerId> = match self.combat.as_ref() {
@@ -581,14 +584,56 @@ impl Game {
             if you == a || !self.opponents(you).any(|q| q == a) {
                 continue;
             }
-            for &q in &attacked {
-                if q != you && self.opponents(you).any(|o| o == q) {
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(1),
-                        about: Some(q),
-                        ..Game::casting(k, you)
-                    });
-                }
+            if attacked
+                .iter()
+                .any(|&q| q != you && self.opponents(you).any(|o| o == q))
+            {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(1),
+                    ..Game::casting(k, you)
+                });
+            }
+        }
+    }
+
+    /// The control-change hook: `id` went from `from`'s control to `to`'s. A "when you gain
+    /// control of this from another player" permanent (Risky Move) triggers for `to` (CR 603.2).
+    ///
+    /// Integration note: every controller setter should call this (round 2 unifies them: lane
+    /// PA's `lppa_set_controller`, lane PD's exchange core). Until then `lppc_control_sweep` finds
+    /// changes made by setters that don't, as triggers are put on the stack; both keep
+    /// `LpPcState::controllers` current, so a change fires once either way.
+    pub(super) fn lppc_control_changed(&mut self, id: ObjId, from: PlayerId, to: PlayerId) {
+        if !self.lppc.chaos_game || !self.def_of(id).lp_pc.gain_control_trigger {
+            return;
+        }
+        let zcc = self.obj(id).zcc;
+        self.lppc.controllers.retain(|e| e.0 != id);
+        self.lppc.controllers.push((id, zcc, to));
+        if from != to && self.obj(id).zone == Zone::Battlefield && !self.lost_abilities(id) {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(1),
+                ..Game::casting(id, to)
+            });
+        }
+    }
+
+    /// Before triggers go on the stack (per-game gate `chaos_game`): a "when you gain control of
+    /// this" permanent whose controller differs from the last one seen changed control.
+    pub(super) fn lppc_control_sweep(&mut self) {
+        let watched: Vec<(ObjId, u32, PlayerId)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pc.gain_control_trigger)
+            .map(|x| (x, self.obj(x).zcc, self.obj(x).controller))
+            .collect();
+        let seen = std::mem::take(&mut self.lppc.controllers);
+        for &(id, zcc, now) in &watched {
+            match seen.iter().find(|e| e.0 == id && e.1 == zcc) {
+                Some(&(_, _, before)) if before != now => self.lppc_control_changed(id, before, now),
+                // First seen (it entered): no change of control.
+                _ => self.lppc.controllers.push((id, zcc, now)),
             }
         }
     }
