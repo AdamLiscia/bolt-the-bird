@@ -385,3 +385,267 @@ fn joiner_adept_gives_your_lands_any_color() {
     assert_eq!(mana_of(&g, p), vec![ANY]);
     assert_eq!(mana_of(&g, theirs), vec![of(&[W])]);
 }
+
+// ---- chunk 2 ----
+
+#[test]
+fn chunk_two_fixed_mana() {
+    let cases: &[(&str, Vec<ManaSource>)] = &[
+        ("Skull Prophet", vec![of(&[B, G])]),
+        ("Snapping Voidcraw", vec![C; 2]),
+        ("Werebear", vec![of(&[G])]),
+        ("Wose Pathfinder", vec![ANY]),
+        ("Zookeeper Mechan", vec![of(&[R])]),
+        ("Draconic Disciple", vec![ANY]),
+        ("Atzocan Seer", vec![ANY]),
+        ("Rift Sower", vec![ANY]),
+        ("Undercellar Myconid", vec![ANY]),
+        ("Drumhunter", vec![C]),
+        ("Bugenhagen, Wise Elder", vec![ANY]),
+        ("Radha, Heir to Keld", vec![of(&[G])]),
+        ("Hardbristle Bandit", vec![ANY]),
+        ("Whisperer of the Wilds", vec![of(&[G])]),
+        ("Raucous Audience", vec![of(&[G])]),
+        ("Leafkin Druid", vec![of(&[G])]),
+        ("Ilysian Caryatid", vec![ANY]),
+    ];
+    for (name, want) in cases {
+        let mut g = bare(2);
+        let d = ready(&mut g, 0, name);
+        assert_eq!(&mana_of(&g, d), want, "{name}");
+    }
+    let mut g = bare(2);
+    let v = put(&mut g, 0, "Snapping Voidcraw");
+    assert_eq!(g.colors_of(v), [false; 5], "devoid");
+}
+
+/// Activates `id`'s ability `n` and returns the mana it added to the pool.
+fn tap_for(g: &mut Game, id: ObjId, n: usize) -> Vec<ManaSource> {
+    let p = g.obj(id).controller;
+    let before = g.players[p].pool.len();
+    act(g, Action::Activate(id, n));
+    settle(g);
+    g.players[p].pool[before..].to_vec()
+}
+
+#[test]
+fn ferocious_and_four_creature_dorks_make_more() {
+    let mut g = bare(2);
+    let w = ready(&mut g, 0, "Whisperer of the Wilds");
+    let r = ready(&mut g, 0, "Raucous Audience");
+    put(&mut g, 0, "Serra Angel"); // power 4
+    assert_eq!(mana_of(&g, w), vec![of(&[G]); 2]);
+    assert_eq!(mana_of(&g, r), vec![of(&[G]); 2]);
+    let mut g = bare(2);
+    let l = ready(&mut g, 0, "Leafkin Druid");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(l, 0)),
+        "three creatures or fewer"
+    );
+    for _ in 0..3 {
+        put(&mut g, 0, "Grizzly Bears");
+    }
+    assert_eq!(tap_for(&mut g, l, 0), vec![of(&[G]); 2]);
+}
+
+#[test]
+fn ilysian_caryatid_two_of_one_color_with_a_big_creature() {
+    let mut g = bare(2);
+    let c = ready(&mut g, 0, "Ilysian Caryatid");
+    assert!(!g.legal_actions().contains(&Action::Activate(c, 3)));
+    put(&mut g, 0, "Serra Angel");
+    assert_eq!(tap_for(&mut g, c, 3), vec![of(&[R]); 2], "ability 3 is red");
+}
+
+#[test]
+fn transdimensional_bovine_two_of_one_color() {
+    let mut g = bare(2);
+    let b = ready(&mut g, 0, "Transdimensional Bovine");
+    assert!(g.keywords(b).has(Keywords::FLYING));
+    assert_eq!(tap_for(&mut g, b, 1), vec![of(&[U]); 2]);
+}
+
+#[test]
+fn counted_dorks() {
+    let mut g = bare(2);
+    let ch = ready(&mut g, 0, "Wirewood Channeler");
+    put(&mut g, 0, "Elvish Archdruid");
+    put(&mut g, 1, "Elvish Archdruid"); // on the battlefield: anyone's
+    assert_eq!(tap_for(&mut g, ch, 2), vec![of(&[B]); 3]);
+    let h = ready(&mut g, 0, "Harabaz Druid");
+    put(&mut g, 0, "Zulaport Cutthroat");
+    put(&mut g, 1, "Zulaport Cutthroat"); // yours only
+    assert_eq!(
+        tap_for(&mut g, h, 4),
+        vec![of(&[G]); 2],
+        "itself and one more Ally"
+    );
+    let m = ready(&mut g, 0, "Mona Lisa, Science Geek");
+    assert_eq!(tap_for(&mut g, m, 0), vec![of(&[W])]);
+    let k = ready(&mut g, 0, "Karametra's Acolyte");
+    // Devotion to green: Channeler, Harabaz, Mona Lisa, Acolyte, Archdruid ({G}{G}).
+    assert_eq!(tap_for(&mut g, k, 0).len(), 1 + 1 + 1 + 1 + 2);
+}
+
+#[test]
+fn apprentice_wizard_turns_blue_into_three_colorless() {
+    let mut g = bare(2);
+    let w = ready(&mut g, 0, "Apprentice Wizard");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(w, 0)),
+        "needs {{U}}"
+    );
+    put(&mut g, 0, "Island");
+    let got = tap_for(&mut g, w, 0);
+    assert_eq!(got.iter().filter(|&&m| m == C).count(), 3);
+}
+
+#[test]
+fn skull_prophet_mills_two_and_werebear_has_threshold() {
+    let mut g = game(2);
+    let sp = ready(&mut g, 0, "Skull Prophet");
+    let gy = g.players[0].graveyard.len();
+    play(&mut g, Action::Activate(sp, 0), &[]);
+    assert_eq!(g.players[0].graveyard.len(), gy + 2);
+    let wb = put(&mut g, 0, "Werebear");
+    assert_eq!(g.power(wb), 1);
+    for _ in 0..7 {
+        g.add_card(0, cid("Plains"), Zone::Graveyard);
+    }
+    assert_eq!((g.power(wb), g.toughness(wb)), (4, 4));
+}
+
+#[test]
+fn voidcraw_draws_with_colorless_mana() {
+    let mut g = game(2);
+    let v = ready(&mut g, 0, "Snapping Voidcraw");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(v, 0)),
+        "{{C}} from Plains etc.? no"
+    );
+    put(&mut g, 0, "Sol Ring");
+    let h = g.players[0].hand.len();
+    play(&mut g, Action::Activate(v, 0), &[]);
+    assert_eq!(g.players[0].hand.len(), h + 1);
+}
+
+#[test]
+fn pump_abilities() {
+    let mut g = game(2);
+    let w = ready(&mut g, 0, "Wose Pathfinder");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(w, 0));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(w))),
+        "another creature"
+    );
+    act(&mut g, Action::Target(obj(bear)));
+    settle(&mut g);
+    assert_eq!(g.power(bear), 5);
+    assert!(g.keywords(bear).has(Keywords::TRAMPLE));
+    let z = put(&mut g, 0, "Zookeeper Mechan");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(z, 0));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(theirs))),
+        "you control"
+    );
+    act(&mut g, Action::Target(obj(bear)));
+    settle(&mut g);
+    assert_eq!(g.power(bear), 9);
+}
+
+#[test]
+fn disciple_makes_a_dragon_and_seer_returns_a_dinosaur() {
+    let mut g = game(2);
+    let d = ready(&mut g, 0, "Draconic Disciple");
+    put(&mut g, 0, "Sol Ring");
+    put(&mut g, 0, "Sol Ring");
+    play(&mut g, Action::Activate(d, 0), &[]);
+    assert_eq!(g.obj(d).zone, Zone::Graveyard);
+    let dragon = g
+        .creatures(0)
+        .find(|&c| g.def_of(c).name == "Dragon")
+        .expect("a Dragon");
+    assert_eq!((g.power(dragon), g.colors_of(dragon)[R]), (5, true));
+    let dino = g.add_card(0, cid("Armasaur Guide"), Zone::Graveyard);
+    let bear = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    let seer = put(&mut g, 0, "Atzocan Seer");
+    act(&mut g, Action::Activate(seer, 0));
+    assert!(!g.legal_actions().contains(&Action::Target(obj(bear))));
+    act(&mut g, Action::Target(obj(dino)));
+    settle(&mut g);
+    assert_eq!(g.obj(dino).zone, Zone::Hand);
+    assert_eq!(g.obj(seer).zone, Zone::Graveyard);
+}
+
+#[test]
+fn rift_sower_suspends_and_myconid_makes_saprolings() {
+    let mut g = game(2);
+    let rs = hand(&mut g, 0, "Rift Sower");
+    play(&mut g, Action::Activate(rs, 0), &[]);
+    assert_eq!((g.obj(rs).zone, g.obj(rs).time_counters), (Zone::Exile, 2));
+    let m = hand(&mut g, 0, "Undercellar Myconid");
+    play(&mut g, Action::Cast(m), &[]);
+    assert_eq!(named(&g, 0, "Saproling"), 1);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[obj(m)]);
+    assert_eq!(named(&g, 0, "Saproling"), 2, "and when it dies");
+}
+
+#[test]
+fn drumhunter_and_bugenhagen_check_power_on_trigger() {
+    let mut g = game(2);
+    put(&mut g, 0, "Drumhunter");
+    put(&mut g, 0, "Bugenhagen, Wise Elder");
+    let lib = |g: &Game| g.players[0].library.len();
+    let h = lib(&g);
+    let mut asked = 0;
+    while g.step != Step::End || !g.items.is_empty() || !g.triggered.is_empty() {
+        step(&mut g);
+    }
+    assert_eq!(lib(&g), h, "no big creature: no trigger");
+    put(&mut g, 0, "Avacyn, Angel of Hope"); // 8/8
+    to_main1(&mut g, 5, 0);
+    assert_eq!(lib(&g), h - 2, "Bugenhagen's upkeep draw and the draw step");
+    while g.active == 0 {
+        if let (Pending::Decide(0), Some(Decision::May)) = (&g.pending, &g.decision) {
+            asked += 1;
+            act(&mut g, Action::Yes);
+        } else {
+            step(&mut g);
+        }
+    }
+    assert_eq!(asked, 1, "Drumhunter: you may draw");
+    assert_eq!(lib(&g), h - 3);
+}
+
+#[test]
+fn radha_may_add_red_on_attack() {
+    let mut g = bare(2);
+    let r = ready(&mut g, 0, "Radha, Heir to Keld");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(r));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::Decide(0)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Yes);
+    assert_eq!(g.players[0].pool, vec![of(&[R]); 2]);
+}
+
+#[test]
+fn hardbristle_bandit_untaps_once_a_turn_when_you_commit_a_crime() {
+    let mut g = game(2);
+    let b = ready(&mut g, 0, "Hardbristle Bandit");
+    g.objects[b.0 as usize].tapped = true;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(1)]);
+    assert!(!g.obj(b).tapped);
+    g.objects[b.0 as usize].tapped = true;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(1)]);
+    assert!(g.obj(b).tapped, "only once each turn");
+}
