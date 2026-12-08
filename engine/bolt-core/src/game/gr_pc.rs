@@ -91,6 +91,47 @@ pub struct GrowPcState {
     pub craft_paid: Vec<(ObjId, i32, Keywords)>,
     /// Crafted permanents: (the permanent, its zcc, the keywords it has).
     pub crafted: Vec<(ObjId, u32, Keywords)>,
+    // ---- round 11 (game/gr_pc11.rs) ----
+    /// Final Fortune's extra turns, by their place in `Game::extra_turns`: (that place, the
+    /// player, the card whose trigger makes them lose, that trigger).
+    pub doomed_extra: Vec<(usize, PlayerId, ObjId, u8)>,
+    /// The doomed extra turn being taken: (its turn number, the player, the card, its trigger).
+    pub doomed_turn: Vec<(u32, PlayerId, ObjId, u8)>,
+    /// A choice in progress for a round 11 card (`Decision::May`, `Decision::PickOneOf`,
+    /// `Decision::ChooseNumber` and the others round 11 reuses): what it's for.
+    pub ask: Option<Ask11>,
+    /// Apple of Eden's exiled cards: (the card, its zcc, the Apple, the player who may play it).
+    pub apple: Vec<(ObjId, u32, ObjId, PlayerId)>,
+    /// Tishana's Tidebinder: (the permanent, its zcc, the Tidebinder, its zcc).
+    pub tidebound: Vec<(ObjId, u32, ObjId, u32)>,
+    /// Flesh Duplicate's copies with vanishing: (the permanent, its zcc).
+    pub vanishing: Vec<(ObjId, u32)>,
+    /// Imposter Mech's Vehicle copies: (the permanent, its zcc, its crew number).
+    pub mechs: Vec<(ObjId, u32, u8)>,
+    /// Commandeer or Firestorm being cast while its cost's cards are picked: (the card, its mode).
+    pub pending_cast: Option<(ObjId, CastMode)>,
+}
+
+/// What a round 11 choice in progress is for (see [`GrowPcState::ask`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask11 {
+    /// Commandeer: the second blue card to exile (`Decision::PickOneOf`), for this spell.
+    SecondBlue(ObjId),
+    /// Firestorm: the cards still to discard for its cost.
+    FirestormDiscard(ObjId, u8),
+    /// Hidden Strings: tap or untap this permanent (`Decision::May`).
+    TapOrUntap(ObjId),
+    /// Necrodominance: how much life to pay (`Decision::ChooseNumber`).
+    NecroLife,
+    /// Praetor's Grasp: the card to exile from this opponent's library (`Decision::PickOneOf`).
+    Grasp(PlayerId),
+    /// Volatile Stormdrake: pay this much energy or sacrifice this creature (`Decision::May`).
+    StormdrakeEnergy(ObjId, u32),
+    /// Inti: discarding for its reflexive trigger (`Decision::DiscardReflexive`).
+    IntiDiscard,
+    /// Mind into Matter: the permanent card to put onto the battlefield tapped
+    /// (`Decision::PermanentFromHandMvAtMost`).
+    MindIntoMatter,
 }
 
 /// Winnowing's choices so far (see `GrowPcEffect::Winnowing`).
@@ -424,6 +465,26 @@ impl Game {
             | GrowPcEffect::ZodiarkSacrificeHalf
             | GrowPcEffect::AltarSacrificeDrawMill
             | GrowPcEffect::CraftReturnTransformed) => self.grpc7_effect(item, legal, e),
+            e @ (GrowPcEffect::DrawFourKeepX
+            | GrowPcEffect::DrawXPutPermanentTapped
+            | GrowPcEffect::ExtraTurnThenLose { .. }
+            | GrowPcEffect::AppleExileHand(_)
+            | GrowPcEffect::AppleOwnerDraws
+            | GrowPcEffect::AppleReturn
+            | GrowPcEffect::GainControlOfSpell(_)
+            | GrowPcEffect::ExchangeSpellAndCreature
+            | GrowPcEffect::CounterToHand(_)
+            | GrowPcEffect::CounterIfManaValueX(_)
+            | GrowPcEffect::TuckSpell(_)
+            | GrowPcEffect::TidebinderCounter(_)
+            | GrowPcEffect::StormdrakeExchange(_)
+            | GrowPcEffect::MayTapOrUntap(_)
+            | GrowPcEffect::PumpPerDiscardDrawOnHit { .. }
+            | GrowPcEffect::MayDiscardReflexive { .. }
+            | GrowPcEffect::ExileTopPlayableUntilNextEndStep
+            | GrowPcEffect::DemonOrDeliriumAny
+            | GrowPcEffect::PraetorsGrasp(_)
+            | GrowPcEffect::PayAnyLifeDraw) => self.grpc11_effect(item, legal, e),
             GrowPcEffect::FightReflexiveOnExcess(n) => {
                 let (Some(a), Some(b)) = (
                     Game::slot_object(item, legal, 0),
@@ -534,6 +595,7 @@ impl Game {
         }
         self.grpc6_entered(id); // Thundermane Dragon's haste (game/gr_pc6.rs)
         self.grpc7_entered(id); // Indoraptor's bloodthirst X (game/gr_pc7.rs)
+        self.grpc11_entered(id); // Spider-Punk's riot (game/gr_pc11.rs)
     }
 
     /// Tinder Wall: "target creature it's blocking" — `x` is blocked by `source` this combat.

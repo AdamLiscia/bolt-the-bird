@@ -7854,6 +7854,56 @@ pub enum GrowPcEffect {
     AltarSacrificeDrawMill,
     /// Craft: return the source from exile transformed (Wretched Bonemass).
     CraftReturnTransformed,
+    // ---- round 11 (game/gr_pc11.rs) ----
+    /// Breakthrough: draw four cards, then choose X cards in your hand and discard the rest.
+    DrawFourKeepX,
+    /// Mind into Matter: draw X cards, then you may put a permanent card with mana value X or less
+    /// from your hand onto the battlefield tapped.
+    DrawXPutPermanentTapped,
+    /// Final Fortune: take an extra turn after this one; at the beginning of that turn's end step,
+    /// the source's `trigger` (you lose the game) triggers.
+    ExtraTurnThenLose { trigger: u8 },
+    /// Apple of Eden: exile the hand of the player in `slot` face down; you may play those cards
+    /// this turn, with mana of any type (its `When::Never` triggers 0 and 1 draw and return them).
+    AppleExileHand(u8),
+    /// Apple of Eden: the owner of the card played (`StackItem::extra`) draws a card.
+    AppleOwnerDraws,
+    /// Apple of Eden: the exiled cards still in exile return to their owners' hands.
+    AppleReturn,
+    /// Commandeer: gain control of the spell in `slot`; you may choose new targets for it.
+    GainControlOfSpell(u8),
+    /// Sudden Substitution: exchange control of the spell in slot 0 and the creature in slot 1; the
+    /// spell's controller may choose new targets for it.
+    ExchangeSpellAndCreature,
+    /// Remand: counter the spell in `slot`; if it's countered this way, it goes to its owner's
+    /// hand instead of the graveyard.
+    CounterToHand(u8),
+    /// Disrupting Shoal: counter the spell in `slot` if its mana value is X.
+    CounterIfManaValueX(u8),
+    /// Subtlety: the owner of the spell in `slot` puts it on the top or bottom of their library.
+    TuckSpell(u8),
+    /// Tishana's Tidebinder: counter the ability in `slot`; its artifact, creature or planeswalker
+    /// source loses all abilities while the Tidebinder remains.
+    TidebinderCounter(u8),
+    /// Volatile Stormdrake: exchange control of it and the creature in `slot`; if you do, get
+    /// {E}{E}{E}{E}, then sacrifice that creature unless you pay energy equal to its mana value.
+    StormdrakeExchange(u8),
+    /// Hidden Strings: you may tap or untap the permanent in `slot`.
+    MayTapOrUntap(u8),
+    /// Captain Howler: the creature in `slot` gets +2/+0 for each card discarded (the trigger's
+    /// amount); the source's `trigger` draws whenever it deals combat damage to a player this turn.
+    PumpPerDiscardDrawOnHit { slot: u8, trigger: u8 },
+    /// Inti: you may discard a card; when you do, the source's `trigger` triggers.
+    MayDiscardReflexive { trigger: u8 },
+    /// Inti: exile the top card of your library; you may play it until your next end step.
+    ExileTopPlayableUntilNextEndStep,
+    /// Demonic Counsel: search for a Demon card, or with delirium any card, to your hand.
+    DemonOrDeliriumAny,
+    /// Praetor's Grasp: search the library of the player in `slot` for a card, exile it face
+    /// down; you may play it for as long as it remains exiled.
+    PraetorsGrasp(u8),
+    /// Necrodominance: you may pay any amount of life; draw that many cards.
+    PayAnyLifeDraw,
 }
 
 /// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.
