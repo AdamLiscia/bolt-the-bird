@@ -17223,7 +17223,7 @@ impl Game {
                         self.mppc_you_attacked(before); // Echoing Assault (game/mp_pc.rs)
                     }
                     self.lppa_attacks_declared(); // Gahiji (game/lp_pa.rs)
-                    // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
+                                                  // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire_opponents_of(self.active, When::PlayerAttacks, None);
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)

@@ -242,6 +242,16 @@ pub struct Filter {
     /// repeats the filter once per possible player (`MAX_SEATS`, or one fewer for opponents) as
     /// the ability's last target slots.
     pub lp_pd_slot: LpPdSlot,
+    /// Lane PA: a 1/1 creature only (The Seedcore), in `Game::target_ok`.
+    pub lppa_one_one: bool,
+    /// Lane PA: only objects "that player" controls, the trigger's `about` player when it has one
+    /// (Soltari Visionary, more than two players), in `Game::slot_ok`.
+    pub lppa_about_controls: bool,
+    /// Lane PA: creatures with power at most the number of creatures the ability's controller
+    /// controls (Beguiler of Wills), in `Game::slot_ok`.
+    pub lppa_power_at_most_your_creatures: bool,
+    /// Lane PA: creatures with power at most the first target's (Spawnbroker), in `Game::slot_ok`.
+    pub lppa_power_at_most_first_target: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -295,16 +305,6 @@ pub enum LpPdCheck {
     Multicolored,
     /// "red or green spell" (Flashfreeze).
     RedOrGreen,
-    /// Lane PA: a 1/1 creature only (The Seedcore), in `Game::target_ok`.
-    pub lppa_one_one: bool,
-    /// Lane PA: only objects "that player" controls, the trigger's `about` player when it has one
-    /// (Soltari Visionary, more than two players), in `Game::slot_ok`.
-    pub lppa_about_controls: bool,
-    /// Lane PA: creatures with power at most the number of creatures the ability's controller
-    /// controls (Beguiler of Wills), in `Game::slot_ok`.
-    pub lppa_power_at_most_your_creatures: bool,
-    /// Lane PA: creatures with power at most the first target's (Spawnbroker), in `Game::slot_ok`.
-    pub lppa_power_at_most_first_target: bool,
 }
 
 impl Filter {
