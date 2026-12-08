@@ -305,3 +305,109 @@ fn planar_incision_returns_it_to_its_owner_with_a_counter_and_cloudshift_blinks(
     assert_eq!(g.obj(mine).zone, Zone::Battlefield);
     assert!(g.obj(mine).zcc > z);
 }
+
+// ---- counters ----
+
+/// Whether `counter` may target `spell`, cast alone by player 0 at `targets` (an empty stack, so
+/// sorcery-speed spells too). Target index 0 of `targets` may be `Object(BEAR)`: player 0's bear.
+fn may_counter(counter: &str, spell: &str, at_bear: bool) -> bool {
+    let mut g = table(2);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let targets: Vec<Target> = match spell {
+        "Lightning Bolt" if at_bear => vec![Target::Object(bear)],
+        "Lightning Bolt" => vec![Target::Player(1)],
+        "Abrupt Decay" => vec![Target::Object(ring)],
+        _ => vec![],
+    };
+    let x = stack(&mut g, spell, &targets);
+    ok(&g, counter, x)
+}
+
+#[test]
+fn counter_restrictions_follow_the_card() {
+    let yes = |c: &str, s: &str| assert!(may_counter(c, s, false), "{c} counters {s}");
+    let no = |c: &str, s: &str| assert!(!may_counter(c, s, false), "{c} can't counter {s}");
+    yes("Dispel", "Lightning Bolt");
+    no("Dispel", "Ponder");
+    no("Guttural Response", "Lightning Bolt"); // blue instants only
+    no("Guttural Response", "Ponder"); // a sorcery
+    yes("Miscast", "Ponder");
+    no("Miscast", "Grizzly Bears");
+    yes("Annul", "Sol Ring");
+    no("Annul", "Grizzly Bears");
+    yes("Neutralizing Blast", "Abrupt Decay");
+    no("Neutralizing Blast", "Lightning Bolt");
+    yes("Flashfreeze", "Lightning Bolt");
+    yes("Flashfreeze", "Grizzly Bears");
+    no("Flashfreeze", "Ponder");
+    yes("Stern Scolding", "Grizzly Bears");
+    no("Stern Scolding", "Llanowar Tribe");
+    no("Stern Scolding", "Sol Ring");
+    yes("Remove Soul", "Giada, Font of Hope");
+    no("Remove Soul", "Abrupt Decay");
+    yes("Spell Snare", "Abrupt Decay");
+    no("Spell Snare", "Lightning Bolt");
+    yes("Minor Misstep", "Lightning Bolt");
+    yes("Minor Misstep", "Sol Ring");
+    no("Minor Misstep", "Grizzly Bears");
+    yes("Tale's End", "Giada, Font of Hope");
+    no("Tale's End", "Grizzly Bears");
+    no("Stifle", "Grizzly Bears"); // spells aren't abilities
+    yes("Cancel", "Grizzly Bears");
+    yes("Disallow", "Sol Ring");
+    // "that targets a permanent you control"
+    for c in ["Turn Aside", "Rebuff the Wicked", "Avoid Fate"] {
+        assert!(may_counter(c, "Lightning Bolt", true), "{c}");
+        assert!(!may_counter(c, "Lightning Bolt", false), "{c}");
+    }
+    no("Avoid Fate", "Abrupt Decay"); // targets the opponent's Sol Ring
+}
+
+#[test]
+fn cancel_counters_and_stifle_counters_a_trigger() {
+    let mut g = table(2);
+    let ponder = stack(&mut g, "Ponder", &[]);
+    let c = hand(&mut g, 0, "Cancel");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(ponder)));
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(ponder).zone, Zone::Graveyard);
+    // Elvish Visionary's enters trigger: Stifle it, no card drawn.
+    let elf = hand(&mut g, 0, "Elvish Visionary");
+    act(&mut g, Action::Cast(elf));
+    for _ in 0..20 {
+        if g.obj(elf).zone == Zone::Battlefield && !g.items.is_empty() {
+            break;
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(ok(&g, "Stifle", elf), "its trigger is on the stack");
+    let n = g.players[0].hand.len();
+    let st = hand(&mut g, 0, "Stifle");
+    act(&mut g, Action::Cast(st));
+    act(&mut g, Action::Target(Target::Object(elf)));
+    settle(&mut g, &mut first);
+    assert_eq!(g.players[0].hand.len(), n, "Stifle left the hand, nothing drawn");
+}
+
+#[test]
+fn spell_stutter_asks_two_plus_one_per_faerie() {
+    let mut g = table(2);
+    put(&mut g, 0, "Cloud of Faeries");
+    put(&mut g, 0, "Bitterbloom Bearer");
+    let ponder = stack(&mut g, "Ponder", &[]);
+    let c = hand(&mut g, 0, "Spell Stutter");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(ponder)));
+    let mut asked = None;
+    settle(&mut g, &mut |g: &Game| {
+        if let Some(Decision::PayOrCountered { cost, .. }) = &g.decision {
+            asked = Some(cost.generic);
+            return Action::No;
+        }
+        first(g)
+    });
+    assert_eq!(asked, Some(4));
+    assert_eq!(g.obj(ponder).zone, Zone::Graveyard);
+}

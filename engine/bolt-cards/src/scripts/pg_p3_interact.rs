@@ -1,4 +1,4 @@
-//! Part 3 (lane PD): simple removal. Card text: assets/CMD_oracle.json.
+//! Part 3 (lane PD): simple removal and simple counterspells. Card text: assets/CMD_oracle.json.
 //! Tests: tests/pg_p3_interact.rs. Every target is the caster's choice (CR 601.2c).
 #![allow(unused_imports)]
 
@@ -41,12 +41,23 @@ fn creature(check: LpPdCheck) -> Filter {
     }
 }
 
+fn spell_check(check: LpPdCheck) -> Filter {
+    Filter {
+        lp_pd_check: check,
+        ..SPELL
+    }
+}
+
 fn destroy(d: &mut CardDef, f: Filter) {
     spell(d, vec![f], vec![Effect::Destroy(0)]);
 }
 
 fn exile(d: &mut CardDef, f: Filter) {
     spell(d, vec![f], vec![Effect::Exile(0)]);
+}
+
+fn counter(d: &mut CardDef, f: Filter) {
+    spell(d, vec![f], vec![Effect::Counter(0)]);
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -254,6 +265,93 @@ pub fn script(name: &str) -> Option<Script> {
             let f = Filter { creatures: true, artifacts: true, ..NOTHING };
             spell(d, vec![f], vec![lane(LpPdEffect::BlinkToOwnerWithCounter(0))])
         }),
+        // ---- counters ----
+        "Cancel" => s(&[
+                "Counter target spell.",
+            ], |d, _| counter(d, SPELL)),
+        "Dispel" => s(&[
+                "Counter target instant spell.",
+            ], |d, _| counter(d, spell_check(LpPdCheck::InstantSpell))),
+        "Miscast" => s(&[
+                "Counter target instant or sorcery spell unless its controller pays {3}.",
+            ], |d, _| {
+            spell(d, vec![Filter { spell_instant_or_sorcery: true, ..SPELL }], vec![Effect::CounterUnlessPays(0, 3, 3)])
+        }),
+        "Disallow" => s(&[
+                "Counter target spell, activated ability, or triggered ability.",
+            ], |d, _| {
+            spell(d, vec![Filter { abilities: true, ..SPELL }], vec![Effect::CounterSpellOrAbility(0)])
+        }),
+        "Stifle" => s(&[
+                "Counter target activated or triggered ability.",
+            ], |d, _| {
+            let f = Filter { abilities: true, spells: false, ..SPELL };
+            spell(d, vec![f], vec![Effect::CounterSpellOrAbility(0)])
+        }),
+        "Tale's End" => s(&[
+                "Counter target activated ability, triggered ability, or legendary spell.",
+            ], |d, _| {
+            let f = Filter { abilities: true, ..spell_check(LpPdCheck::LegendarySpell) };
+            spell(d, vec![f], vec![Effect::CounterSpellOrAbility(0)])
+        }),
+        "Mana Tithe" => s(&[
+                "Counter target spell unless its controller pays {1}.",
+            ], |d, _| spell(d, vec![SPELL], vec![Effect::CounterUnlessPays(0, 1, 1)])),
+        "Force Spike" => s(&[
+                "Counter target spell unless its controller pays {1}.",
+            ], |d, _| spell(d, vec![SPELL], vec![Effect::CounterUnlessPays(0, 1, 1)])),
+        "Quench" => s(&[
+                "Counter target spell unless its controller pays {2}.",
+            ], |d, _| spell(d, vec![SPELL], vec![Effect::CounterUnlessPays(0, 2, 2)])),
+        "Spell Stutter" => s(&[
+                "Counter target spell unless its controller pays {2} plus an additional {1} for each Faerie you control.",
+            ], |d, _| {
+            let e = LpPdEffect::CounterUnlessPaysPlusPerSubtype { slot: 0, n: 2, subtype: "Faerie" };
+            spell(d, vec![SPELL], vec![lane(e)])
+        }),
+        "Guttural Response" => s(&[
+                "Counter target blue instant spell.",
+            ], |d, _| {
+            counter(d, Filter { color: Some(1), ..spell_check(LpPdCheck::InstantSpell) })
+        }),
+        "Remove Soul" => s(&[
+                "Counter target creature spell.",
+            ], |d, _| counter(d, Filter { spell_creature: Some(true), ..SPELL })),
+        "Stern Scolding" => s(&[
+                "Counter target creature spell with power or toughness 2 or less.",
+            ], |d, _| {
+            counter(d, spell_check(LpPdCheck::CreatureSpellPowerOrToughnessAtMost2))
+        }),
+        "Spell Snare" => s(&[
+                "Counter target spell with mana value 2.",
+            ], |d, _| {
+            counter(d, Filter { max_mana_value: Some(2), spell_min_mana_value: Some(2), ..SPELL })
+        }),
+        "Minor Misstep" => s(&[
+                "Counter target spell with mana value 1 or less.",
+            ], |d, _| counter(d, Filter { max_mana_value: Some(1), ..SPELL })),
+        "Rebuff the Wicked" => s(&[
+                "Counter target spell that targets a permanent you control.",
+            ], |d, _| {
+            counter(d, Filter { targets_your_permanent: true, ..SPELL })
+        }),
+        "Turn Aside" => s(&[
+                "Counter target spell that targets a permanent you control.",
+            ], |d, _| counter(d, Filter { targets_your_permanent: true, ..SPELL })),
+        "Avoid Fate" => s(&[
+                "Counter target instant or Aura spell that targets a permanent you control.",
+            ], |d, _| {
+            counter(d, Filter { targets_your_permanent: true, ..spell_check(LpPdCheck::InstantOrAuraSpell) })
+        }),
+        "Annul" => s(&[
+                "Counter target artifact or enchantment spell.",
+            ], |d, _| counter(d, spell_check(LpPdCheck::ArtifactOrEnchantmentSpell))),
+        "Neutralizing Blast" => s(&[
+                "Counter target multicolored spell.",
+            ], |d, _| counter(d, spell_check(LpPdCheck::Multicolored))),
+        "Flashfreeze" => s(&[
+                "Counter target red or green spell.",
+            ], |d, _| counter(d, spell_check(LpPdCheck::RedOrGreen))),
         _ => None,
     }
 }
@@ -307,4 +405,25 @@ pub const PG_P3_INTERACT_SCRIPTED: &[&str] = &[
     "Cloudshift",
     "Flicker of Fate",
     "Planar Incision",
+    "Cancel",
+    "Dispel",
+    "Miscast",
+    "Disallow",
+    "Stifle",
+    "Tale's End",
+    "Mana Tithe",
+    "Force Spike",
+    "Quench",
+    "Spell Stutter",
+    "Guttural Response",
+    "Remove Soul",
+    "Stern Scolding",
+    "Spell Snare",
+    "Minor Misstep",
+    "Rebuff the Wicked",
+    "Turn Aside",
+    "Avoid Fate",
+    "Annul",
+    "Neutralizing Blast",
+    "Flashfreeze",
 ];
