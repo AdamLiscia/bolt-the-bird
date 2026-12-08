@@ -242,14 +242,12 @@ impl Game {
             let chosen = found.clone();
             self.lpg_realms_finish(p, found, chosen);
         } else {
-            self.ask(
-                opponent(p),
-                Decision::LpGRealmsOpponentChooses {
-                    caster: p,
-                    found,
-                    chosen: Vec::new(),
-                },
-            );
+            let d = Decision::LpGRealmsOpponentChooses {
+                caster: p,
+                found,
+                chosen: Vec::new(),
+            };
+            self.opponent_then(p, AfterChoice::Ask(Box::new(d))); // "an opponent" p chooses
         }
     }
 

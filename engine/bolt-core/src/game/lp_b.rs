@@ -32,11 +32,14 @@ impl Game {
         let src = item.source;
         match e {
             LpBEffect::GiftToken(def) => {
-                self.create_token(opponent(p), def);
+                let Some(q) = self.effect_opponent(p, Effect::LaneLpB(e)) else {
+                    return;
+                };
+                self.create_token(q, def);
                 self.fire(p, When::YouGiveGift, None);
             }
             LpBEffect::NoSpellsThisTurn => {
-                self.no_more_spells_turn = [self.turn; 2];
+                self.no_more_spells_turn = [self.turn; MAX_SEATS];
             }
             LpBEffect::PumpAttackers { power, toughness } => {
                 let attackers: Vec<ObjId> = self
@@ -80,7 +83,9 @@ impl Game {
             }
             LpBEffect::AttachedDealsDamageEachOpponent(n) => {
                 if let Some(c) = self.lpb_attached_creature(src) {
-                    self.deal_damage(c, Target::Player(opponent(p)), n);
+                    for q in self.opponents(p) {
+                        self.deal_damage(c, Target::Player(q), n);
+                    }
                 }
             }
             LpBEffect::PumpSubtypeGrant {
@@ -104,7 +109,9 @@ impl Game {
             }
             LpBEffect::DamageEachOpponentFullParty { n, full } => {
                 let amount = if self.lpb_full_party(p) { full } else { n };
-                self.deal_damage(src, Target::Player(opponent(p)), amount);
+                for q in self.opponents(p) {
+                    self.deal_damage(src, Target::Player(q), amount);
+                }
             }
             LpBEffect::CreateTokenIfCastFromHand(def) => {
                 if self.obj(src).from_hand {

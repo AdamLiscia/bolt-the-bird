@@ -35,7 +35,7 @@ impl Game {
         if self.attacking_battle {
             return 0; // attacking a battle isn't attacking a player or planeswalker
         }
-        self.permanents(opponent(p))
+        self.permanents(self.defender_of(p))
             .filter(|&x| self.def_of(x).lp_tax.attack_tax_phyrexian_white > 0)
             .filter(|&x| !self.lost_abilities(x))
             .map(|x| self.def_of(x).lp_tax.attack_tax_phyrexian_white as u32)
@@ -110,7 +110,8 @@ impl Game {
     /// Whether `p` could attack without paying any tax: on a battle, on the player, or on a
     /// planeswalker. A requirement to attack applies only then (CR 508.1d).
     pub(super) fn lptax_attack_free(&self, p: PlayerId, walkers: &[ObjId], battles: &[ObjId]) -> bool {
-        let free = |pw: bool| self.attack_tax(opponent(p), pw) == 0 && self.lptax_attack_pips(p, pw) == 0;
+        let free =
+            |pw: bool| self.attack_tax(self.defender_of(p), pw) == 0 && self.lptax_attack_pips(p, pw) == 0;
         !battles.is_empty() || free(false) || (!walkers.is_empty() && free(true))
     }
 
@@ -156,8 +157,7 @@ impl Game {
     ) -> bool {
         let total = self.lptax_block_total(combat, blocks, extra);
         total == 0
-            || (total <= u8::MAX as u32
-                && self.can_pay(opponent(self.active), &Game::lptax_generic(total), None))
+            || (total <= u8::MAX as u32 && self.can_pay(self.defender(), &Game::lptax_generic(total), None))
     }
 
     /// CR 509.1d: the defending player `p` pays the block tax for the declared blockers.

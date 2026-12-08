@@ -34,6 +34,7 @@ pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
+pub use card::{LpGuCost, LpGuExt};
 pub use card::{LpVActivated, LpVExt};
 pub use card::{Suppression, TriggerDoubler};
 pub use effect::LpAEffect;
@@ -43,6 +44,7 @@ pub use effect::LpClEffect;
 pub use effect::LpDEffect;
 pub use effect::LpFEffect;
 pub use effect::LpGEffect;
+pub use effect::LpGuEffect;
 pub use effect::LpHEffect;
 pub use effect::LpHzEffect;
 pub use effect::LpJEffect;
@@ -69,7 +71,8 @@ pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
     Action, Chosen, Decision, Event, FaceDownSlot, Game, Modifier, ObjId, Outcome, Pending, PlayerId,
-    Resolving, RulesError, StackItem, StackKind, Step, Target, Zone, COMMANDER_DAMAGE_LOSS, COMMANDER_LIFE,
+    PlayerPurpose, Resolving, RulesError, StackItem, StackKind, Step, Target, Zone, COMMANDER_DAMAGE_LOSS,
+    COMMANDER_LIFE,
 };
 pub use mana::{ManaCost, ManaSource};
 

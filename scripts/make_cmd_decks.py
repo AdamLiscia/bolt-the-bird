@@ -33,11 +33,14 @@ SOURCES = [("playgroup_all.json", 31), ("lowgame_all.json", None)]
 # 2026-12-06 (Adam via nerd-leagues-ae, "do everything", with the lp-next engine): the 18 decks today's lanes
 # completed, ten of them past playgroup_all's cap; Cloud Strife (398) added to playgroup_all.json with its commander.
 # Then Adam's Hazel (3546, 2026-12-06, Adam via nerd-leagues-ae; lane HZ).
-EXTRA = {"playgroup_all.json": (91, 49, 470, 160, 18, 378, 12, 84, 130, 608, 225, 99, 305, 65, 100, 102, 96, 398, 3546)}
+# Then Adam's Gears of Urza (5, 2026-12-07, Adam via nerd-leagues-ae; lane GU; Mindslaver/Lattice swapped out).
+EXTRA = {
+    "playgroup_all.json": (91, 49, 470, 160, 18, 378, 12, 84, 130, 608, 225, 99, 305, 65, 100, 102, 96, 398, 3546, 5)
+}
 # Decks written after every source's decks, so the lines already in the file keep their places (a line's place is
 # its deck key in the game logs): decks added once training on the file has started, in the order added.
 AT_END = (49, 470, 160, 18, 378, 12, 84,
-          2293, 1367, 427, 130, 608, 1602, 475, 103, 2346, 225, 99, 305, 65, 100, 102, 96, 101, 398, 3546)  # fmt: skip
+          2293, 1367, 427, 130, 608, 1602, 475, 103, 2346, 225, 99, 305, 65, 100, 102, 96, 101, 398, 3546, 5, 515)  # fmt: skip
 # A line's label where the default ("Owner: commander up to its first comma") isn't the one the exporters key on.
 LABELS = {
     18: "RuricMo: Saskia",

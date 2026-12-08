@@ -1,6 +1,8 @@
 """Self-play PPO for the play network (Phase 4, P3d; docs/play/P3_DESIGN.md).
 
-Reward: +1 for a win, -1 for a loss, 0 otherwise, at the end of the game only. Advantages come from
+Reward: +1 for a win, -1 for a loss, 0 otherwise, at the end of the game only. With 3+ seats it is win-only per
+seat (bolt.play_data.result_z: +1 the winner, -1 every other seat of a won game, 0 a draw or timeout); each seat's
+moves are their own trajectory, and nothing negates a value. Advantages come from
 `gae` (generalised advantage estimation, gamma = 1): with lambda = 1 a move's advantage is the
 result minus the value estimate made when it was played; lower lambda credits each move more with the
 change in the value estimate it caused, which is less noisy in a ~100-move game. The update is the drafter's clipped PPO
@@ -12,10 +14,32 @@ import numpy as np
 import torch
 
 from bolt.play_data import batch, groups
-from bolt.play_encoding import GLOBAL_NAMES, PENDING
+from bolt.play_encoding import GLOBAL_NAMES, MP_DECIDE_LATE, MP_GLOBAL_NAMES, MP_PENDING, PENDING
 from bolt.rl import ppo_loss
 
 PENDING_AT = GLOBAL_NAMES.index(f"pending_{PENDING[0]}")
+MP_PENDING_AT = len(GLOBAL_NAMES) + MP_GLOBAL_NAMES.index(f"pending_{MP_PENDING[0]}")
+MP_LATE_AT = len(GLOBAL_NAMES) + MP_GLOBAL_NAMES.index(f"pending_{MP_DECIDE_LATE[0]}")
+
+
+def pending_kinds(glob) -> list[str]:
+    """Each encoded globals row's pending decision kind: its PENDING one-hot, or with 3+ seats one of MP_PENDING
+    when its flag is set (the engine asks them as "Decide")."""
+    glob = torch.as_tensor(glob)
+    if glob.ndim == 1:
+        glob = glob[None]
+    old = glob[:, PENDING_AT : PENDING_AT + len(PENDING)]
+    out = [PENDING[k] for k in old.argmax(1).tolist()]
+    if glob.shape[1] >= MP_PENDING_AT + len(MP_PENDING):
+        mp = glob[:, MP_PENDING_AT : MP_PENDING_AT + len(MP_PENDING)]
+        for r in torch.nonzero(mp.sum(1) > 0).flatten().tolist():
+            out[r] = MP_PENDING[int(mp[r].argmax())]
+    if glob.shape[1] >= MP_LATE_AT + len(MP_DECIDE_LATE):
+        late = glob[:, MP_LATE_AT : MP_LATE_AT + len(MP_DECIDE_LATE)]
+        for r in torch.nonzero(late.sum(1) > 0).flatten().tolist():
+            out[r] = MP_DECIDE_LATE[int(late[r].argmax())]
+    return out
+
 
 FIXED = (("net", "rules"), ("rules", "net"), ("net", "smart"), ("smart", "net"))
 
@@ -36,6 +60,55 @@ def league(n_games: int, past: list, self_only: bool = False) -> list:
         parts[("net", "opp")] = parts[("opp", "net")] = n_games // 8
     parts[("net", "net")] = n_games - sum(parts.values())
     return list(parts.items())
+
+
+def league_seats(n_games: int, past: list, n: int, self_only: bool = False) -> list:
+    """league() for n-seat games (n >= 3): (seats, games) with one entry per seat. Each mixed matchup puts the
+    network in one seat and the opponent kind in all the others, rotated through every seat: against past
+    checkpoints ("opp", once there are any) a quarter of the games with self_only and an eighth otherwise, plus an
+    eighth each against the rules-based and smart players without self_only; the rest is self-play (every seat
+    "net", all recorded). Reward and value are per seat and win-only, so nothing here is zero-sum."""
+    if n < 3:
+        raise ValueError("league_seats is for 3+ seats; 2 seats use league()")
+    kinds = (["opp"] if past else []) if self_only else ["rules", "smart"] + (["opp"] if past else [])
+    share = 4 if self_only else 8  # games per opponent kind: n_games // share, split over the n rotations
+    parts: dict = {}
+    for kind in kinds:
+        each = n_games // share // n
+        for i in range(n):
+            if each:
+                parts[tuple("net" if k == i else kind for k in range(n))] = each
+    parts[("net",) * n] = n_games - sum(parts.values())
+    return [(s, g) for s, g in parts.items() if g > 0]
+
+
+def parse_seat_mix(text: str) -> dict:
+    """--seat-mix "2:0.4,3:0.2,4:0.4" -> {2: 0.4, 3: 0.2, 4: 0.4} (weights normalised to sum to 1; 2-6 seats)."""
+    out: dict = {}
+    for part in text.split(","):
+        if not part.strip():
+            continue
+        k, _, w = part.partition(":")
+        n, w = int(k), float(w)
+        if not 2 <= n <= 6 or w < 0 or n in out:
+            raise ValueError(f"--seat-mix: bad entry {part!r} (seats 2-6, each once, weight >= 0)")
+        out[n] = w
+    total = sum(out.values())
+    if total <= 0:
+        raise ValueError(f"--seat-mix: no positive weight in {text!r}")
+    return {n: w / total for n, w in sorted(out.items())}
+
+
+def split_games(n_games: int, mix: dict) -> dict:
+    """Games per seat count for one iteration: n_games x each weight, rounded down, the remainder to the largest
+    weights first (ties: fewer seats first). Sums to n_games."""
+    out = {n: int(n_games * w) for n, w in mix.items()}
+    order = sorted(mix, key=lambda n: (-mix[n], n))
+    k = 0
+    while sum(out.values()) < n_games:
+        out[order[k % len(order)]] += 1
+        k += 1
+    return out
 
 
 def gae(arr: dict, lam: float = 0.95, gamma: float = 1.0):
@@ -168,9 +241,9 @@ def ppo_step(net, ref_net, opt, arr, idx, adv, clip=0.2, kl_coef=0.02, value_coe
             stats["entropy"] += w * float(ent.mean())
             stats["entropy_norm"] += w * float(norm.mean())
             stats["log_legal"] += w * float(log_n.mean())
-            kinds = x["globals"][:, PENDING_AT : PENDING_AT + len(PENDING)].argmax(1).tolist()
+            kinds = pending_kinds(x["globals"])
             for r, k in enumerate(kinds):
-                b = by_kind.setdefault(PENDING[k], [0, 0.0, 0.0, 0.0])
+                b = by_kind.setdefault(k, [0, 0.0, 0.0, 0.0])
                 b[0] += 1
                 b[1] += float(ent[r])
                 b[2] += float(norm[r])

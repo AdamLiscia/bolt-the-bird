@@ -5421,6 +5421,7 @@ fn broodcaller_put(amount: i32) -> (Game, [ObjId; 3]) {
         x: 0,
         division: Vec::new(),
         source_zcc: None,
+        about: None,
     });
     for _ in 0..6 {
         if matches!(g.pending, Pending::Decide(_)) || g.triggered.is_empty() && g.items.is_empty() {
@@ -5662,6 +5663,7 @@ fn stand_in(g: &mut Game, effect: bolt_core::effect::Effect) {
         x: 0,
         division: Vec::new(),
         source_zcc: None,
+        about: None,
     });
     for _ in 0..6 {
         if matches!(g.pending, Pending::Decide(_)) || g.triggered.is_empty() && g.items.is_empty() {

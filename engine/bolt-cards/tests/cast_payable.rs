@@ -89,7 +89,7 @@ fn every_castable_spell_can_be_paid() {
             seed,
             (seed % 2) as usize,
         );
-        g.manual_mana = [wild; 2];
+        g.manual_mana = [wild; bolt_core::game::MAX_SEATS];
         let mut tried_here = 0;
         for step in 0..400 {
             if g.result.is_some() || g.objects.len() > 1_500 {

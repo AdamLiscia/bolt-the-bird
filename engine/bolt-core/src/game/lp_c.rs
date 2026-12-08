@@ -28,7 +28,7 @@ use crate::effect::LpCEffect;
 #[derive(Clone, Debug, Default)]
 pub struct LpCState {
     /// Ranger-Captain of Eos: per player, the turn they can't cast noncreature spells (0: none).
-    pub noncreature_lock_turn: [u32; 2],
+    pub noncreature_lock_turn: Seats<u32>,
     /// Notion Thief: the players whose Notion Thief already replaced the draw being made (CR
     /// 614.5: a replacement effect doesn't apply twice to one event).
     pub thief_chain: Vec<PlayerId>,
@@ -65,8 +65,9 @@ impl Game {
                 }
             }
             LpCEffect::OpponentsCantCastNoncreatureThisTurn => {
-                let q = opponent(p);
-                self.lp_c.noncreature_lock_turn[q] = self.turn;
+                for q in self.opponents(p) {
+                    self.lp_c.noncreature_lock_turn[q] = self.turn;
+                }
             }
             LpCEffect::MayIfCastFromGraveyard => {
                 if item.kind == StackKind::Spell && self.obj(item.source).graveyard_origin {
@@ -139,15 +140,17 @@ impl Game {
             self.lp_c.draw_step_first_turn = self.turn;
             return false;
         }
-        let q = opponent(p);
-        if self.lp_c.thief_chain.contains(&q)
-            || self.players[q].lost
-            || !self
-                .permanents(q)
-                .any(|x| self.def_of(x).mana_ext.steals_opponents_extra_draws && !self.lost_abilities(x))
-        {
+        // Several opponents with a Notion Thief: the drawing player would choose which replacement
+        // applies (CR 616.1); the first in turn order does (approximation).
+        let Some(q) = self.opponents(p).find(|&q| {
+            !self.lp_c.thief_chain.contains(&q)
+                && !self.players[q].lost
+                && self
+                    .permanents(q)
+                    .any(|x| self.def_of(x).mana_ext.steals_opponents_extra_draws && !self.lost_abilities(x))
+        }) else {
             return false;
-        }
+        };
         self.lp_c.thief_chain.push(q);
         self.draw_now(q);
         self.lp_c.thief_chain.pop();

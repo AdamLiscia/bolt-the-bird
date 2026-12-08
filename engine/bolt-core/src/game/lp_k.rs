@@ -31,15 +31,18 @@ impl Game {
                     self.ask(p, Decision::SearchOpponentLibraryCreature { opponent: q });
                 }
             }
-            LpKEffect::WildOrFreeVote => self.ask(
-                p,
-                Decision::WildOrFreeVote {
-                    voter: p,
-                    next: Some(opponent(p)),
-                    wild: 0,
-                    free: 0,
-                },
-            ),
+            LpKEffect::WildOrFreeVote => {
+                let next = self.chain_begin(p); // each player votes, you first (CR 701.38a)
+                self.ask(
+                    p,
+                    Decision::WildOrFreeVote {
+                        voter: p,
+                        next,
+                        wild: 0,
+                        free: 0,
+                    },
+                )
+            }
         }
     }
 
@@ -75,7 +78,13 @@ impl Game {
         mut free: u8,
         wild_vote: bool,
     ) {
-        let caster = if next.is_some() { voter } else { opponent(voter) };
+        let caster = if self.n_players() > 2 {
+            self.chain_start
+        } else if next.is_some() {
+            voter
+        } else {
+            self.the_opponent(voter)
+        };
         if wild_vote {
             wild += 1;
         } else {
@@ -86,7 +95,7 @@ impl Game {
                 q,
                 Decision::WildOrFreeVote {
                     voter: q,
-                    next: None,
+                    next: self.chain_after(q),
                     wild,
                     free,
                 },

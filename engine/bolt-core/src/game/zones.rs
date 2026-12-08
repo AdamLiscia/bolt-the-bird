@@ -701,7 +701,7 @@ impl Game {
         }
         if self.scorched_ruins_options(p, c, None).len() < 2 {
             self.move_to(c, Zone::Graveyard);
-            for q in 0..2 {
+            for q in self.seats() {
                 self.fire(q, When::PlayerPlaysLand, None);
             }
             self.give_priority(p);
@@ -744,7 +744,7 @@ impl Game {
         ) {
             self.move_to(card, Zone::Battlefield);
         }
-        for q in 0..2 {
+        for q in self.seats() {
             self.fire(q, When::PlayerPlaysLand, None);
         }
         self.give_priority(p);
@@ -911,7 +911,7 @@ impl Game {
     /// graveyard condition or an opponent of `p` has that many cards in their graveyard.
     pub(super) fn opponent_graveyard_allows_both(&self, p: PlayerId, def: &CardDef) -> bool {
         let n = def.zones.last_mode_needs_opponent_graveyard as usize;
-        n == 0 || self.players[opponent(p)].graveyard.len() >= n
+        n == 0 || self.opponents(p).any(|q| self.players[q].graveyard.len() >= n)
     }
 
     /// The source becomes a copy of the permanent in `slot` for good (CR 707.2). With `keep_own`
@@ -941,8 +941,13 @@ impl Game {
     pub(super) fn fire_with_extra(&mut self, p: PlayerId, when: When, card: ObjId) {
         let before = self.triggered.len();
         self.fire(p, when, None);
+        // More than two players: "that player" is the spell's controller.
+        let about = (self.n_players() > 2).then(|| self.obj(card).controller);
         for t in &mut self.triggered[before..] {
             t.extra = Some(card);
+            if about.is_some() {
+                t.about = about;
+            }
         }
     }
 
@@ -1006,7 +1011,7 @@ impl Game {
     pub(super) fn each_player_draws_per_kind_counter(&mut self, src: ObjId) {
         let n = self.obj(src).kind_counters.max(0);
         let first = self.active;
-        for q in [first, opponent(first)] {
+        for q in std::iter::once(first).chain(self.opponents(first)) {
             for _ in 0..n {
                 self.draw(q);
             }
@@ -1078,14 +1083,7 @@ impl Game {
         if most < 8 {
             return;
         }
-        let opp = opponent(p);
-        let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
-        if !protected && !self.players[opp].lost {
-            self.players[opp].lost = true;
-            self.events.push(Event::Lost { player: opp });
-            self.result = Some(Outcome::Winner(p));
-            self.pending = Pending::GameOver;
-        }
+        self.win_game(p);
     }
 
     /// Final Act: destroy all planeswalkers.
@@ -1104,9 +1102,11 @@ impl Game {
     /// Final Act: each opponent of `p` (the one opponent) loses all counters: poison and energy,
     /// the player counters the engine has.
     pub(super) fn opponent_loses_all_counters(&mut self, p: PlayerId) {
-        let q = &mut self.players[opponent(p)];
-        q.poison = 0;
-        q.energy = 0;
+        for o in self.opponents(p) {
+            let q = &mut self.players[o];
+            q.poison = 0;
+            q.energy = 0;
+        }
     }
 
     /// Rakdos, Patron of Chaos: `q`'s nonland, nontoken permanents that can be sacrificed.
@@ -1127,7 +1127,7 @@ impl Game {
                 },
             );
         } else {
-            for _ in 0..2 {
+            for _ in self.seats() {
                 self.draw(controller);
             }
         }
@@ -1174,7 +1174,7 @@ impl Game {
                 }
             }
             _ => {
-                for _ in 0..2 {
+                for _ in self.seats() {
                     self.draw(controller);
                 }
             }
@@ -1192,7 +1192,7 @@ impl Game {
         if at_planeswalker {
             return;
         }
-        let q = opponent(p);
+        let q = self.defending_player(src);
         let hand = self.players[q].hand.clone();
         let mut n = 0;
         for c in hand {
@@ -1494,10 +1494,7 @@ impl Game {
     /// Wishclaw Talisman: "An opponent gains control of this artifact." (for good, CR 613.1b).
     pub(super) fn give_source_to_opponent(&mut self, src: ObjId, p: PlayerId) {
         if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller == p {
-            let turn = self.turn;
-            let o = self.obj_mut(src);
-            o.controller = opponent(p);
-            o.since_turn = turn; // CR 302.6
+            self.opponent_then(p, AfterChoice::GiveControl(src)); // "an opponent" p chooses
         }
     }
 
@@ -1531,7 +1528,7 @@ impl Game {
             return;
         }
         match (self.monarch, self.monarch_on_combat_damage[p]) {
-            (Some((q, s)), _) if q == opponent(p) => self.monarch = Some((p, s)),
+            (Some((q, s)), _) if self.combat_damaged(p, q) => self.monarch = Some((p, s)),
             (_, Some((turn, s))) if turn == self.turn => self.monarch = Some((p, s)),
             _ => {}
         }
@@ -1831,7 +1828,12 @@ impl Game {
     /// Ixhel: an opponent with three or more poison counters exiles their top card face down; `p`
     /// may play it while it remains exiled, with mana of any color.
     pub(super) fn corrupted_face_down_playable(&mut self, p: PlayerId) {
-        let q = opponent(p);
+        for q in self.opponents(p) {
+            self.corrupted_face_down_one(p, q);
+        }
+    }
+
+    fn corrupted_face_down_one(&mut self, p: PlayerId, q: PlayerId) {
         if self.players[q].poison < 3 {
             return;
         }

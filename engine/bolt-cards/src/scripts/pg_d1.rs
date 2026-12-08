@@ -3075,7 +3075,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // Myriad (CR 702.116) copies for each opponent other than the defending player:
-                // none in a 1v1 game, so it does nothing here.
+                // none in a 1v1 game (multiplayer: game/seats.rs).
+                d.mana_ext.equipped_myriad = true;
                 equip(d, "{4}");
             },
         ),

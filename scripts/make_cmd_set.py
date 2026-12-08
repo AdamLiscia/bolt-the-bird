@@ -37,7 +37,13 @@ def main():
         q = urllib.parse.urlencode({"exact": name, "format": "image", "version": "normal"})
         return f"https://api.scryfall.com/cards/named?{q}"
 
-    (ASSETS / "CMD_card_images.json").write_text(json.dumps({c["name"]: image(c["name"]) for c in out}, indent=1))
+    # Existing entries are kept: since 2026-12-06 they are direct cards.scryfall.io URLs, from one Scryfall bulk file
+    # (oracle_cards, the printing /cards/named returns), which load without the API's rate limit. Only cards new to
+    # the pool get the API form until scripts/cmd_card_images.py is re-run with a fresh oracle_cards bulk file (it
+    # also writes CMD_back_images.json, the double-faced cards' back faces; tests check both are all direct links).
+    path = ASSETS / "CMD_card_images.json"
+    have = json.loads(path.read_text()) if path.exists() else {}
+    path.write_text(json.dumps({c["name"]: have.get(c["name"]) or image(c["name"]) for c in out}, indent=1))
     print(f"CMD: {len(out)} cards from {', '.join(SOURCES)}")
 
 

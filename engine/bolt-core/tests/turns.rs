@@ -39,7 +39,7 @@ fn new_game(seed: u64) -> Game {
 fn opening_hands_and_libraries() {
     // CR 103.4-103.5.
     let g = new_game(1);
-    for p in &g.players {
+    for p in &g.players[..g.n_players()] {
         assert_eq!((p.hand.len(), p.library.len(), p.life), (7, 33, 20));
     }
     assert_eq!(g.pending, Pending::Mulligan(0));

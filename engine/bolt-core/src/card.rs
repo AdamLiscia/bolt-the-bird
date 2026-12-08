@@ -232,6 +232,9 @@ pub enum Reduction {
     /// Lane F: "This spell costs {X} less to cast, where X is the total mana value of historic
     /// permanents you control." (Excalibur, Sword of Eden; artifacts, legendaries and Sagas)
     LpFHistoricManaValue,
+    /// Lane GU: affinity for artifact creatures (CR 702.41a): {1} less for each artifact creature
+    /// you control (Urza, Chief Artificer).
+    LpGuPerArtifactCreatureYouControl,
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -1386,6 +1389,8 @@ pub struct CardDef {
     pub lp_ns: LpNsExt,
     /// Lane HZ's pieces (Thornvault Forager), grouped so adding one touches only [`LpHzExt`].
     pub lp_hz: LpHzExt,
+    /// Lane GU's pieces (Gears of Urza), grouped so adding one touches only [`LpGuExt`].
+    pub lp_gu: LpGuExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -1418,6 +1423,13 @@ pub struct SubsystemExt {
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManaExt {
+    /// Myriad instances (CR 702.116; Scurry of Squirrels: 2). Multiplayer only: no other
+    /// opponent exists in a two-player game.
+    pub myriad: u8,
+    /// "Equipped creature has myriad." (Blade of Selves)
+    pub equipped_myriad: bool,
+    /// "Nonlegendary artifact creatures you control have myriad." (Cybermen Squadron)
+    pub artifact_creatures_myriad: bool,
     /// Its mana ability's only cost is sacrificing it, no {T} (Eldrazi Spawn: "Sacrifice this
     /// creature: Add {C}."), so it works tapped or the turn it enters. Needs `sac_for_mana`.
     pub sac_mana_no_tap: bool,
@@ -2275,6 +2287,7 @@ impl CardDef {
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
+            lp_gu: LpGuExt::default(),
         }
     }
 
@@ -2624,6 +2637,7 @@ impl CardDef {
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
+            lp_gu: LpGuExt::default(),
         }
     }
 
@@ -2973,6 +2987,7 @@ impl CardDef {
             lp_jn: LpJnExt::default(),
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
+            lp_gu: LpGuExt::default(),
         }
     }
 }
@@ -3488,4 +3503,53 @@ pub struct LpDkExt {
     /// "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to
     /// its mana cost reduced by {2}." (Dream Devourer, CR 702.143).
     pub grants_foretell: bool,
+}
+
+/// A card's lane GU pieces (see [`CardDef::lp_gu`]), read in game/lp_gu.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpGuExt {
+    /// "Artifact spells you cast cost {N} less to cast." (Etherium Sculptor, Foundry Inspector: 1),
+    /// read in `Game::mana_ext_discount` through `Game::lpgu_spell_discount_from`.
+    pub artifact_spell_discount: u8,
+    /// "Artifact creature spells you cast have affinity for artifacts." (Mycosynth Golem): {1} less
+    /// for each artifact you control (CR 702.41a; instances are cumulative, CR 702.41b).
+    pub artifact_creature_spells_affinity: bool,
+    /// "Artifact spells you cast have convoke." (Chief Engineer), read in `Game::convoke_sources`
+    /// through `Game::lpgu_artifact_convoke`.
+    pub artifact_spells_convoke: bool,
+    /// "Other artifacts you control have ward {N}." (Bronze Guardian: 2), read in
+    /// `Game::ward_check` through `Game::lpgu_granted_ward`.
+    pub other_artifacts_ward: u8,
+    /// "Untap all artifacts you control during each other player's untap step." (Unwinding
+    /// Clock), applied by `Game::lpgu_untap_artifacts_on_others_untap`.
+    pub untaps_artifacts_on_others_untap: bool,
+    /// "At the beginning of each player's first main phase, if this artifact is untapped, ..."
+    /// (Blinkmoth Urn): its trigger number (written with `When::Never`), put on the stack by
+    /// `Game::lpgu_first_main` as any player's precombat main phase begins.
+    pub each_first_main_trigger: Option<usize>,
+    /// "Each player who has cast a nonartifact spell this turn can't cast additional nonartifact
+    /// spells." (Ethersworn Canonist), checked in `Game::cast_modes` through
+    /// `Game::lpgu_nonartifact_locked`.
+    pub nonartifact_spell_limit: bool,
+    /// "Prevent all combat damage that would be dealt to attacking artifact creatures you
+    /// control." (Losheel, Clockwork Scholar), checked in `Game::deal_damage` through
+    /// `Game::lpgu_prevents_combat_damage_to`.
+    pub prevent_combat_damage_to_attacking_artifact_creatures: bool,
+    /// "{T}: Add {U}. If you played a land this turn, add {B} instead." (River of Tears), with
+    /// `CardDef::mana` the {U}: `Game::single_sources` asks `Game::lpgu_land_mana`.
+    pub black_instead_if_land_played: bool,
+    /// Activated ability numbers with a cost the player names objects for (CR 601.2h, 602.2b),
+    /// read by `Game::lpgu_cost` in `Game::activations`, the `ActivateWith` arm,
+    /// `Game::s16_cost_objects` and `Game::pay_activation`.
+    pub named_cost: Option<(usize, LpGuCost)>,
+}
+
+/// A cost lane GU's cards pay with objects the player names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpGuCost {
+    /// "Sacrifice three artifacts" (Kuldotha Forgemaster): the source may be one of them.
+    SacrificeArtifacts(u8),
+    /// "Return an artifact you control to its owner's hand" (Master Transmuter): the source may be
+    /// it.
+    ReturnArtifact,
 }

@@ -40,6 +40,10 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return simple[kind]
     if kind == "TargetPlayer":
         return "Target yourself" if a == me else "Target opponent"
+    if kind == "ChoosePlayer":  # multiplayer: a seat, 0-based
+        return "Choose yourself" if a == me else f"Choose player {a + 1}"
+    if kind == "AttackPlayer":  # multiplayer combat: (creature, seat 0-based)
+        return f"Attack player {b + 1} with {c}"
     if kind == "TapForMana":
         if b == 6:  # Liliana of the Dark Realms' emblem on a Swamp
             return f"Tap {c} for {{B}}{{B}}{{B}}{{B}}"
@@ -118,8 +122,25 @@ def mode_text(card_name: str, m: int) -> str | None:
     return bullets[m] if 0 <= m < len(bullets) else None
 
 
+def _back_images() -> dict:
+    """assets/{SET}_back_images.json (scripts/cmd_card_images.py): each double-faced card's direct back-face image."""
+    import json
+    from pathlib import Path
+
+    try:
+        return json.loads((Path(__file__).resolve().parents[2] / "assets" / f"{SET}_back_images.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+BACK_IMAGES = _back_images()
+
+
 def back_image(card_name: str) -> str:
-    """Scryfall's image of a double-faced card's back face (the by-name image link with face=back)."""
+    """Scryfall's image of a double-faced card's back face: the direct cards.scryfall.io link from BACK_IMAGES, else
+    the by-name API link with face=back (a rate-limited API call and a redirect per image)."""
+    if card_name in BACK_IMAGES:
+        return BACK_IMAGES[card_name]
     import urllib.parse
 
     q = urllib.parse.urlencode({"exact": card_name, "format": "image", "version": "normal", "face": "back"})
@@ -194,6 +215,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"{verb} {kinds[value]} counter" if 0 <= value < len(kinds) else None
     if d == "LandFromHandElseDraw" and kind == "No":
         return "Don't put a land: draw a card"
+    if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
+        if dec.get("purpose") == "AttackTarget":
+            return f"Attack player {value + 1}"
+        return f"{src}: choose player {value + 1}" if src else f"Choose player {value + 1}"
 
     if d == "RemoveCountersForCast" and kind == "Mode":
         opts = dec.get("options", [])
@@ -413,6 +438,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpOChoosePermanentForDamage": "Deal this turn's damage to you and yours to"}.get(d)
         verb = verb or {"LpClAttachEquipment": "Attach to Yuffie:"}.get(d)
         verb = verb or {"LpNsFeatherCopies": "Copy the spell (pay {2}) targeting"}.get(d)
+        verb = verb or {"LpGuRevealArtifacts": "Reveal (adds {C}{C}):", "LpGuTapMyr": "Tap (Myr Battlesphere):"}.get(d)
+        verb = verb or {"LpGuArtifactFromHand": "Put onto the battlefield:"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -426,6 +453,11 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         ),
         "Tuck": (f"Put {subject} on top of your library", f"Put {subject} on the bottom"),
         "May": (f"{src}: yes", f"{src}: no"),
+        "AcceptTemptingOffer": (f"Accept the tempting offer ({src})", f"Decline the tempting offer ({src})"),
+        "MyriadCopy": (
+            f"{src}: myriad copy attacking player {dec.get('player', 0) + 1}",
+            f"{src}: no copy for player {dec.get('player', 0) + 1}",
+        ),
         "MayPay": (f"Pay {dec.get('cost', '')} ({src})", "Don't pay"),
         "MayPayCopyAttachedElseToken": (
             f"Pay {dec.get('cost', '')}: copy {subject}",
@@ -486,6 +518,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             f"Pay {{{2 * len(dec.get('chosen') or [])}}}: copy the spell for each chosen creature",
             "Don't copy the spell",
         ),
+        "LpGuRevealArtifacts": ("Reveal the chosen cards", "Reveal none"),
+        "LpGuTapMyr": ("Tap the chosen Myr", "Don't tap any Myr"),
         "LpWSacrificeMoreCreatures": ("Done sacrificing: cast it", "Done sacrificing: cast it"),
         "PayUpkeep": (f"Pay the upkeep {dec.get('cost', '')}", f"Don't pay (sacrifice {subject or src})"),
         "LpGPayLifeUpkeep": (
@@ -548,6 +582,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
     d3_no["LpFEquipmentFromHand"] = "Put nothing onto the battlefield"
     d3_no["LpUScionSearch"] = "Find nothing"
     d3_no["LpClAttachEquipment"] = "Don't attach an Equipment"
+    d3_no["LpGuArtifactFromHand"] = "Put nothing onto the battlefield"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:
@@ -592,7 +627,7 @@ def actions(obs: dict, me: int) -> list[dict]:
                 label = f"Change the target of {what} to {'yourself' if a == me else 'your opponent'}"
             else:
                 label = f"Change the target of {what} to {names[0] if names else ''}"
-        if dec and kind in ("Mode", "Pick", "Yes", "No", "Amount"):
+        if dec and kind in ("Mode", "Pick", "Yes", "No", "Amount", "ChoosePlayer"):
             label = _decision_label(dec, kind, a, names[0] if names else "") or label
             if kind in ("Yes", "No") and not objects:
                 oid, subject = _subject(dec)  # the card the yes/no is about (surveil, tuck, ward)

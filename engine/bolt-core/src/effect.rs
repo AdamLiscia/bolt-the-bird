@@ -337,6 +337,9 @@ pub enum Who {
     ControllerOf(u8),
     /// The active player ("that player" in an each-upkeep trigger, Seizan).
     ActivePlayer,
+    /// Multiplayer, core only (never scripted): this one seat. An "each opponent" effect that asks
+    /// each of them something is run once per opponent with it (game/seats.rs).
+    Seat(u8),
 }
 
 /// Where damage goes.
@@ -3898,6 +3901,16 @@ pub enum Effect {
     LaneLpNs(LpNsEffect),
     /// Lane HZ's effects (Adam's Hazel, NL 3546): game/lp_hz.rs.
     LaneLpHz(LpHzEffect),
+    /// Lane GU's effects (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
+    LaneLpGu(LpGuEffect),
+    /// Multiplayer, core only (never scripted): after every opponent answered a tempting offer
+    /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
+    /// (game/seats.rs).
+    TemptExpand,
+    /// Myriad (CR 702.116a), `StackKind::Myriad`: a token copy of the attacking source tapped and
+    /// attacking each opponent other than the defending player (`StackItem::about`), exiled at end
+    /// of combat.
+    MyriadCopies,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -4007,6 +4020,8 @@ pub enum SearchFor {
     ArtifactCreature,
     /// Lane A: a snow permanent card, a legendary card, or a Saga card (Search for Glory).
     LpASnowLegendaryOrSaga,
+    /// Lane GU: a noncreature artifact card (Arcum Dagsson).
+    LpGuNoncreatureArtifact,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4131,6 +4146,8 @@ pub enum Scope {
     LpUOtherYourCreaturesOfChosenType,
     /// Lane V: each creature, anyone's (Coat of Arms).
     LpVEachCreature,
+    /// Lane GU: artifacts you control, of any type (Darksteel Forge, Indomitable Archangel).
+    LpGuYourArtifacts,
 }
 
 /// What a scaled static ability counts.
@@ -4374,6 +4391,8 @@ pub enum Pick {
     SubtypesAny(&'static [&'static str]),
     /// A permanent card (Midnight Tilling; lane S).
     Permanent,
+    /// Lane GU: an artifact card (Muzzio, Visionary Architect).
+    LpGuArtifact,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4415,6 +4434,9 @@ pub enum LookRest {
     MayGraveyard,
     /// The bottom of the library in the order you choose; one card must be taken if any can.
     BottomAnyOrderTakeOne,
+    /// Lane GU: the bottom of the library in the order you choose; taking one is optional (Muzzio,
+    /// Visionary Architect).
+    LpGuBottomAnyOrder,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution
@@ -4614,6 +4636,10 @@ pub enum Condition {
     LpAActiveOpponentControlsMoreLands,
     /// Lane A: you control at least this many lands with the same name (Endless Atlas: three).
     LpALandsWithSameNameAtLeast(u8),
+    /// Lane GU: you control no artifacts (Glimmervoid).
+    LpGuControlNoArtifacts,
+    /// Lane GU: it's your upkeep (Scourglass: "Activate only during your upkeep.").
+    LpGuYourUpkeep,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5540,6 +5566,10 @@ pub enum When {
     /// `Game::fire`; put on the stack by `Game::lpns_miracle_answer` when the owner reveals the
     /// card (in hand) as the first card they drew this turn.
     LpNsMiracle,
+    /// Lane GU: "Whenever one or more artifact creatures you control enter, ... This ability
+    /// triggers only once each turn." (Losheel, Clockwork Scholar), fired by
+    /// `Game::lpgu_artifact_creature_entered`.
+    LpGuArtifactCreaturesYouControlEnterOnceEachTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6489,4 +6519,47 @@ pub enum LpHzEffect {
     /// you control." (Valley Rotcaller: Squirrels, Bats, Lizards, and Rats). Counted as it
     /// resolves (CR 608.2h); a permanent with two of the subtypes counts once.
     OpponentsLoseYouGainPerOtherYourSubtypes(&'static [&'static str]),
+}
+
+/// Lane GU's effects ([`Effect::LaneLpGu`]), resolved in game/lp_gu.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpGuEffect {
+    /// "Creatures your opponents control lose all abilities and have base power and toughness 1/1
+    /// until end of turn." (Vedalken Humiliator), untargeted: every opponent.
+    OpponentsCreaturesLoseAbilitiesBaseEot(i32, i32),
+    /// "Put a +1/+1 counter on each artifact creature you control." (Steel Overseer)
+    CountersOnEachYourArtifactCreature,
+    /// "Destroy all permanents except for artifacts and lands." (Scourglass)
+    DestroyAllExceptArtifactsAndLands,
+    /// "Target permanent becomes an artifact in addition to its other types." for as long as it
+    /// stays (CR 611.2c, layer 4: a `TypeChange` lasting `u32::MAX`; Memnarch).
+    SlotBecomesArtifact(u8),
+    /// "Create a token that's a copy of it" for each artifact creature you control (March of
+    /// Progress overloaded: "each artifact creature you control").
+    TokenCopyOfEachYourArtifactCreature,
+    /// "Target artifact creature's controller sacrifices it. That player may search their library
+    /// for a noncreature artifact card, put it onto the battlefield, then shuffle." (Arcum
+    /// Dagsson): the creature in the slot; the search is `Decision::Search` for that player.
+    ControllerSacrificesSlotMaySearchNoncreatureArtifact(u8),
+    /// "Reveal any number of artifact cards in your hand. Add {C}{C} for each card revealed this
+    /// way." (Metalworker): a mana ability (CR 605.1a); the player picks the cards
+    /// (`Decision::LpGuRevealArtifacts`).
+    RevealArtifactsAddTwoColorlessEach,
+    /// "You may tap X untapped Myr you control. If you do, this creature gets +X/+0 until end of
+    /// turn and deals X damage to the player or planeswalker it's attacking." (Myr Battlesphere):
+    /// the player picks the Myr (`Decision::LpGuTapMyr`).
+    MayTapMyrPumpAndDamageDefender,
+    /// "Look at the top X cards of your library, where X is the greatest mana value among
+    /// artifacts you control. You may put an artifact card from among them onto the battlefield.
+    /// Put the rest on the bottom of your library in any order." (Muzzio, Visionary Architect)
+    LookTopGreatestArtifactMvMayPutArtifact,
+    /// "Artifacts you control gain [keywords] until end of turn." (Emergency Regeneration: hexproof
+    /// and indestructible): the artifacts you control as it resolves (CR 611.2c).
+    GrantYourArtifactsEot(crate::Keywords),
+    /// "That player adds {C} for each artifact they control." (Blinkmoth Urn): the active player,
+    /// whose first main phase it is, counted as it resolves.
+    ActivePlayerAddsColorlessPerArtifact,
+    /// "You may put an artifact card from your hand onto the battlefield." (Master Transmuter):
+    /// `Decision::LpGuArtifactFromHand`.
+    MayPutArtifactFromHand,
 }

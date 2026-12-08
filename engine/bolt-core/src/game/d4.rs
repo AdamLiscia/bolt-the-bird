@@ -498,7 +498,7 @@ impl Game {
             }
             // "Whenever one or more creatures a player controls deal combat damage to the player who
             // has the initiative, that creature's controller takes the initiative."
-            (When::YourCreaturesDealCombatDamageToPlayer, Some((q, source))) if q == opponent(p) => {
+            (When::YourCreaturesDealCombatDamageToPlayer, Some((q, source))) if self.combat_damaged(p, q) => {
                 self.take_initiative(p, source);
             }
             _ => {}
@@ -624,7 +624,7 @@ impl Game {
                 }
             }
             SubsystemEffect::OpponentLosesDifferenceFrom(n) => {
-                let q = opponent(p);
+                let q = self.damaged_player(item); // Lolth's emblem: "that player"
                 let (turn, lost) = self.life_lost_turn[q];
                 let lost = if turn == self.turn { lost } else { 0 };
                 if lost < n {
@@ -702,7 +702,9 @@ impl Game {
                     .map(|x| self.stack_mana_cost(x).mana_value())
                     .sum();
                 if n > 0 {
-                    self.deal_damage(src, Target::Player(opponent(p)), n as i32);
+                    for q in self.opponents(p) {
+                        self.deal_damage(src, Target::Player(q), n as i32);
+                    }
                 }
             }
             SubsystemEffect::RollDiePutTargetBeneathTop { sides, slot } => {
@@ -957,7 +959,7 @@ impl Game {
     /// graveyard, castable now for their mana cost (`Action::Cast`) besides their flashback cost
     /// (`Action::CastFlashback`). Either way the spell is exiled instead of going to a graveyard.
     pub(super) fn any_graveyard_mana_cost_casts(&self, p: PlayerId) -> Vec<ObjId> {
-        (0..2)
+        self.seats()
             .flat_map(|q| self.players[q].graveyard.iter().copied())
             .filter(|&c| self.def_of(c).flashback.is_some() && self.casts_from_any_graveyard(p, c))
             .collect()

@@ -25,7 +25,7 @@ pub struct LpNState {
     /// Nonland cards milled (any player's) since triggers were last put on the stack.
     pub nonland_milled: u32,
     /// Players who milled creature cards since triggers were last put on the stack.
-    pub creatures_milled: [bool; 2],
+    pub creatures_milled: Seats<bool>,
     /// Set while cards move from a library to a graveyard without being milled (Mind Grind's
     /// reveal), so the mill triggers don't see them.
     pub not_milling: bool,
@@ -67,7 +67,7 @@ impl Game {
     pub(super) fn lpn_flush_milled(&mut self) {
         let n = std::mem::take(&mut self.lpn.nonland_milled);
         let creatures = std::mem::take(&mut self.lpn.creatures_milled);
-        if n == 0 && creatures == [false; 2] {
+        if n == 0 && creatures == [false; MAX_SEATS] {
             return;
         }
         let watchers: Vec<ObjId> = self
@@ -107,7 +107,8 @@ impl Game {
     /// their planeswalkers, whose "Whenever a creature attacks you or a planeswalker you control"
     /// abilities trigger (the attacker in `extra`).
     pub(super) fn lpn_creature_attacks(&mut self, c: ObjId) {
-        let q = opponent(self.obj(c).controller);
+        let q = self.defending_player(c);
+        let about = (self.n_players() > 2).then(|| self.obj(c).controller); // "that player"
         let watchers: Vec<ObjId> = self.permanents(q).filter(|&x| !self.lost_abilities(x)).collect();
         for x in watchers {
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
@@ -116,6 +117,7 @@ impl Game {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(k),
                         extra: Some(c),
+                        about,
                         ..Game::casting(x, q)
                     });
                 }
@@ -137,7 +139,9 @@ impl Game {
                 let q = if so.chosen_mode == Some(1) {
                     so.controller
                 } else {
-                    opponent(so.controller)
+                    // MULTIPLAYER APPROXIMATION (Sewer Nemesis): "choose a player" is you or the
+                    // next opponent in turn order, not any opponent.
+                    self.next_seat(so.controller)
                 };
                 self.players[q].graveyard.len()
             }
@@ -183,30 +187,31 @@ impl Game {
                 }
             }
             LpNEffect::OpponentsRevealUntilXLandsToGraveyard => {
-                let q = opponent(p);
-                let x = item.x as usize;
-                let mut revealed = Vec::new();
-                let mut lands = 0;
-                for &c in self.players[q].library.iter().rev() {
-                    if lands >= x {
-                        break;
+                for q in self.opponents(p) {
+                    let x = item.x as usize;
+                    let mut revealed = Vec::new();
+                    let mut lands = 0;
+                    for &c in self.players[q].library.iter().rev() {
+                        if lands >= x {
+                            break;
+                        }
+                        revealed.push(c);
+                        if self.types_of(c).land {
+                            lands += 1;
+                        }
                     }
-                    revealed.push(c);
-                    if self.types_of(c).land {
-                        lands += 1;
+                    self.lpn.not_milling = true;
+                    for c in revealed {
+                        if self.obj(c).zone == Zone::Library {
+                            self.move_to(c, Zone::Graveyard);
+                        }
                     }
+                    self.lpn.not_milling = false;
                 }
-                self.lpn.not_milling = true;
-                for c in revealed {
-                    if self.obj(c).zone == Zone::Library {
-                        self.move_to(c, Zone::Graveyard);
-                    }
-                }
-                self.lpn.not_milling = false;
             }
             LpNEffect::OpponentMillsAmount => {
                 let n = item.amount.max(0) as usize;
-                self.lpn_mill(opponent(p), n);
+                self.lpn_mill(self.that_player(item), n); // Mindcrank: "that player"
             }
             LpNEffect::GetRad {
                 who,

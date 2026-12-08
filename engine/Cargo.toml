@@ -17,3 +17,10 @@ all = { level = "warn", priority = -1 }
 
 [profile.release]
 debug = 1
+
+# Multiplayer fuzz (examples/mp_fuzz.rs): release speed with debug assertions and overflow checks,
+# so a missed two-player site panics.
+[profile.fuzz]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true

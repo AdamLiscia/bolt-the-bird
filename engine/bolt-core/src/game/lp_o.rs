@@ -40,6 +40,9 @@ pub struct LpOState {
     /// Gideon's Sacrifice: (player, permanent, its zcc, turn), as lane E's Saving Grace, but the
     /// permanent may be a planeswalker.
     pub redirect: Vec<(PlayerId, ObjId, u32, u32)>,
+    /// Prisoner's Dilemma, more than two players: each opponent's secret choice so far
+    /// (player, chose silence).
+    pub dilemma: Vec<(PlayerId, bool)>,
     /// Take the Bait: (player, turn): combat damage to them and their planeswalkers is prevented.
     pub prevent_combat: Vec<(PlayerId, u32)>,
     /// Comeuppance: (player, the Comeuppance card, turn).
@@ -49,7 +52,7 @@ pub struct LpOState {
     /// Cloaked permanents: (permanent, zcc): ward {2} while face down.
     pub cloaked: Vec<(ObjId, u32)>,
     /// Lands that entered under each player's control: (turn, count) (Smuggler's Share).
-    pub lands_entered: [(u32, u32); 2],
+    pub lands_entered: Seats<(u32, u32)>,
 }
 
 impl Game {
@@ -72,7 +75,7 @@ impl Game {
                     .collect();
                 for c in all {
                     let zcc = self.obj(c).zcc;
-                    self.goaded.push((c, zcc, until));
+                    self.goaded.push((c, zcc, until, p));
                 }
             }
             LpOEffect::SuspectAndGoadWhileSource(slot) => {
@@ -88,13 +91,14 @@ impl Game {
                 }
             }
             LpOEffect::EachPlayerMayPutTwoCounters { goad } => {
-                self.lpo_ask_counters(p, p, Some(opponent(p)), goad);
+                let next = self.chain_begin(p);
+                self.lpo_ask_counters(p, p, next, goad);
             }
             LpOEffect::GoadSlotCountersEqualPower(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         let (zcc, until) = (self.obj(id).zcc, self.next_turn_of(p));
-                        self.goaded.push((id, zcc, until));
+                        self.goaded.push((id, zcc, until, p));
                         let x = self.power(id).max(0);
                         if x > 0 && self.obj(src).zone == Zone::Battlefield {
                             self.add_counters(src, x);
@@ -174,7 +178,10 @@ impl Game {
                 }
             }
             LpOEffect::PrisonersDilemma => {
-                self.ask(opponent(p), Decision::LpOSilenceOrSnitch { caster: p, card: src });
+                // Each opponent secretly chooses, in turn order (the choices aren't shown).
+                self.lpo.dilemma.clear();
+                let first = self.chain_begin(p).unwrap_or(p);
+                self.ask(first, Decision::LpOSilenceOrSnitch { caster: p, card: src });
             }
             LpOEffect::PreventCombatDamageUntapGoadAttackers => {
                 let turn = self.turn;
@@ -184,7 +191,7 @@ impl Game {
                 for a in attackers {
                     self.untap_by_effect(a);
                     let zcc = self.obj(a).zcc;
-                    self.goaded.push((a, zcc, until));
+                    self.goaded.push((a, zcc, until, p));
                 }
             }
             LpOEffect::Comeuppance => {
@@ -208,13 +215,17 @@ impl Game {
                 }
             }
             LpOEffect::SmugglersShare { def } => {
-                let q = opponent(p);
-                if self.draws_this_turn[q] >= 2 {
-                    self.draw(p);
+                // For each opponent who drew two or more / had two or more lands enter.
+                for q in self.opponents(p) {
+                    if self.draws_this_turn[q] >= 2 {
+                        self.draw(p);
+                    }
                 }
-                let (t, n) = self.lpo.lands_entered[q];
-                if t == self.turn && n >= 2 {
-                    self.create_token(p, def);
+                for q in self.opponents(p) {
+                    let (t, n) = self.lpo.lands_entered[q];
+                    if t == self.turn && n >= 2 {
+                        self.create_token(p, def);
+                    }
                 }
             }
             LpOEffect::GrantYourAttackersEot(keywords) => {
@@ -294,7 +305,7 @@ impl Game {
     /// planeswalkers) because of a lane O restriction.
     pub(super) fn lpo_cant_attack(&self, id: ObjId) -> bool {
         let p = self.obj(id).controller;
-        let defender = opponent(p);
+        let defender = self.defender_of(p);
         if self.lpo_duty_player(id) == Some(defender) {
             return true;
         }
@@ -348,7 +359,7 @@ impl Game {
             self.counters_placed(p, 1);
             self.counter_put_on(id);
             let zcc = self.obj(id).zcc;
-            self.goaded.push((id, zcc, until));
+            self.goaded.push((id, zcc, until, p));
         }
     }
 
@@ -366,7 +377,8 @@ impl Game {
                 },
             );
         } else if let Some(n) = next {
-            self.lpo_ask_counters(src, n, None, goad);
+            let after = self.chain_after(n);
+            self.lpo_ask_counters(src, n, after, goad);
         }
     }
 
@@ -409,7 +421,7 @@ impl Game {
                     self.add_counters(c, 2);
                     if goad {
                         let (zcc, until) = (self.obj(c).zcc, self.next_turn_of(controller));
-                        self.goaded.push((c, zcc, until));
+                        self.goaded.push((c, zcc, until, controller));
                     } else if voter != controller {
                         // Orzhov Advokist: that player's creatures can't attack you until your
                         // next turn (yours never could).
@@ -418,7 +430,8 @@ impl Game {
                     }
                 }
                 if let Some(n) = next {
-                    self.lpo_ask_counters(controller, n, None, goad);
+                    let after = self.chain_after(n);
+                    self.lpo_ask_counters(controller, n, after, goad);
                 }
             }
             (Decision::LpOChoosePermanentForDamage, Action::Pick(c)) => {
@@ -427,9 +440,34 @@ impl Game {
                 self.lpo.redirect.push((p, c, zcc, turn));
             }
             (Decision::LpOSilenceOrSnitch { caster, card }, a) => {
-                // Two players: silence is 4 damage, snitch 8.
-                let n = if a == Action::Yes { 4 } else { 8 };
-                self.deal_damage(card, Target::Player(opponent(caster)), n);
+                if self.n_players() == 2 {
+                    // Two players: silence is 4 damage, snitch 8.
+                    let n = if a == Action::Yes { 4 } else { 8 };
+                    self.deal_damage(card, Target::Player(p), n);
+                    return;
+                }
+                self.lpo.dilemma.push((p, a == Action::Yes));
+                if let Some(n) = self.chain_after(p) {
+                    self.ask(n, Decision::LpOSilenceOrSnitch { caster, card });
+                    return;
+                }
+                // All silence: 4 to each; all snitch: 8 to each; else 12 to each who chose silence.
+                let all = std::mem::take(&mut self.lpo.dilemma);
+                let silent = all.iter().filter(|e| e.1).count();
+                for (q, s) in all.iter().copied() {
+                    let n = if silent == all.len() {
+                        4
+                    } else if silent == 0 {
+                        8
+                    } else if s {
+                        12
+                    } else {
+                        0
+                    };
+                    if n > 0 && !self.has_left(q) {
+                        self.deal_damage(card, Target::Player(q), n);
+                    }
+                }
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
@@ -464,12 +502,21 @@ impl Game {
 
     /// Curse of Opulence: attackers were declared against the active player's opponent.
     pub(super) fn lpo_attacks_declared(&mut self) {
-        let defender = opponent(self.active);
+        // multi_combat: every player attacked (as in 1v1, attacking their planeswalkers counts).
+        let defenders: Vec<PlayerId> = match self.combat.as_ref() {
+            Some(c) if self.multi_combat_now() => c.attacked.iter().map(|e| e.1).collect(),
+            _ => vec![self.defender()],
+        };
         let curses: Vec<ObjId> = self
             .battlefield
             .iter()
             .copied()
-            .filter(|&x| self.obj(x).enchanted_player == Some(defender) && !self.lost_abilities(x))
+            .filter(|&x| {
+                self.obj(x)
+                    .enchanted_player
+                    .is_some_and(|q| defenders.contains(&q))
+                    && !self.lost_abilities(x)
+            })
             .collect();
         for x in curses {
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
@@ -557,7 +604,7 @@ impl Game {
             return 1;
         };
         let n = self
-            .permanents(opponent(p))
+            .opponents_permanents(p)
             .filter(|&x| self.def_of(x).lp_o.doubles_any_damage_to_opponents && !self.lost_abilities(x))
             .count();
         1 << n.min(10)
@@ -609,7 +656,7 @@ impl Game {
     pub(super) fn lpo_skip_extra_turns(&mut self) {
         while let Some(&q) = self.extra_turns.last() {
             let skip = self
-                .permanents(opponent(q))
+                .opponents_permanents(q)
                 .any(|x| self.def_of(x).lp_o.opponents_skip_extra_turns && !self.lost_abilities(x));
             if !skip {
                 break;
@@ -647,6 +694,7 @@ impl Game {
 
     /// Anya, Merciless Angel: an opponent of `p` has less than half their starting life.
     pub(super) fn lpo_opponent_below_half(&self, p: PlayerId) -> bool {
-        self.players[opponent(p)].life * 2 < self.starting_life
+        self.opponents(p)
+            .any(|q| self.players[q].life * 2 < self.starting_life)
     }
 }
