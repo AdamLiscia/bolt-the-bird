@@ -4162,8 +4162,8 @@ impl Game {
             t.artifact |= p.copy_artifact; // "except it's an artifact in addition"
             t.legendary |= p.copy_keeps_name; // "it's legendary in addition"
         }
-        if o.not_legendary {
-            t.legendary = false;
+        if o.not_legendary || self.lppb_not_legendary(id) {
+            t.legendary = false; // Shuri's copies (game/lp_pb.rs)
         }
         t.artifact |= o.also_artifact; // Feldon of the Third Path's copies
         if o.bestowed {
@@ -7022,6 +7022,7 @@ impl Game {
         (self.turn > 0 && self.no_more_spells_turn[p] == self.turn)
             || self.s13_cast_only_as_sorcery(p) // Teferi, Time Raveler
             || self.lpj_cant_cast_in_combat(p) // Marisi, Breaker of the Coil (game/lp_j.rs)
+            || self.lppb_one_spell_locked(p) // Rule of Law, Archon of Emeria (game/lp_pb.rs)
             || self.active != p
                 && self
                     .permanents(self.active)
@@ -11060,7 +11061,7 @@ impl Game {
             | Action::CastHarmonize(c, _)
             | Action::CastOmen(c) => {
                 !self.cast_zone_blocked(p, self.obj(c).zone)
-                    && !self.lppb_spell_locked(p, c) // Rule of Law, Deafening Silence (game/lp_pb.rs)
+                    && !self.lppb_offer_locked(p, a) // Rule of Law, Deafening Silence (game/lp_pb.rs)
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.creature_walker_spell_locked(c)
             }
@@ -17026,7 +17027,16 @@ impl Game {
                 self.choosing.as_mut().expect("dividing").item.division.push(n);
                 self.finish_choosing();
             }
-            (Pending::Decide(p), a) => self.decide(p, a),
+            (Pending::Decide(p), a) => {
+                // Aven Mindcensor: a search re-asked while answering itself keeps its top four.
+                let searching =
+                    self.lppb.lock_seen && self.decision.as_ref().is_some_and(Game::is_library_search);
+                self.lppb.censor_continuing = searching;
+                self.decide(p, a);
+                if searching {
+                    self.lppb.censor_continuing = false;
+                }
+            }
             (Pending::DeclareAttackers(_), Action::Attack(c)) => {
                 // CR 508.1g: pay the attack tax (Sphere of Safety, Ghostly Prison) as it's declared.
                 let tax = self.attack_tax_cost(self.active, self.attacking_planeswalker);
@@ -18702,6 +18712,7 @@ impl Game {
                 d.castable_while_searching
                     && d.spell.as_ref().is_none_or(|s| s.targets.is_empty())
                     && !self.legendary_sorcery_blocked(p, c)
+                    && !self.lppb_spell_locked(p, c) // Deafening Silence (game/lp_pb.rs)
                     && self.mode_affordable(p, c, CastMode::default())
             })
             .collect()
@@ -18844,6 +18855,10 @@ impl Game {
                     v.push(action);
                 }
             }
+        }
+        // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
+        if self.lppb.lock_seen {
+            v.retain(|a| !self.lppb_offer_locked(p, a));
         }
         v
     }
@@ -20118,6 +20133,9 @@ impl Game {
         }
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
+        }
+        if self.lppb.lock_seen && Game::is_library_search(&d) {
+            self.lppb_search_asked(p); // Aven Mindcensor's top four (game/lp_pb.rs)
         }
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
@@ -25088,7 +25106,8 @@ impl Game {
                 .spell
                 .as_ref()
                 .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
-            (ready && targets && !self.cant_cast_now(a)).then_some(c)
+            let locked = self.lppb_spell_locked(a, c); // Deafening Silence (game/lp_pb.rs)
+            (ready && targets && !self.cant_cast_now(a) && !locked).then_some(c)
         })?;
         Some(Decision::ParadigmCast { card, asked })
     }

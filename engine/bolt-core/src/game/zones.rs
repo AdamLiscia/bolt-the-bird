@@ -450,6 +450,7 @@ impl Game {
             && b.cost.x == 0
             && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
+            && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)) // Deafening Silence
             && self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
     }
 

@@ -95,6 +95,12 @@ pub struct LpPbState {
     pub spent: Vec<(ObjId, ObjId)>,
     /// Chocobo Camp: (player, turn, +1/+1 counters) for their next Bird creature spell this turn.
     pub next_bird: Vec<(PlayerId, u32, i32)>,
+    /// Aven Mindcensor: the searching player and the top four cards of their library as the search
+    /// began (CR 701.19: the search is one action, so the set is fixed for all of its picks).
+    pub censor_top: Option<(PlayerId, Vec<ObjId>)>,
+    /// Set while a library-search decision is being answered, so a re-ask of the same search keeps
+    /// `censor_top`.
+    pub censor_continuing: bool,
 }
 
 /// A round of numbers chosen one player at a time (APNAP), each unseen by the others until all
@@ -2085,23 +2091,70 @@ impl Game {
     }
 
     /// Rule of Law / Archon of Emeria: a second spell this turn; Deafening Silence: a second
-    /// noncreature spell this turn.
+    /// noncreature spell this turn. CR 101.2: the "can't" applies to every cast, free casts
+    /// included (cascade, discover, "without paying its mana cost"): the main offer, free-cast
+    /// windows (`free_cast_actions`) and the side windows (paradigm, Panglacial Wurm, disturb,
+    /// modal backs) all check it, and `cant_cast_now` carries Rule of Law's half.
     #[inline]
     pub(super) fn lppb_spell_locked(&self, p: PlayerId, c: ObjId) -> bool {
+        self.lppb.lock_seen && self.lppb_spell_locked_as(p, self.def_of(c).types.creature)
+    }
+
+    /// `lppb_spell_locked` for a cast offer: a back face cast (`CastModal(c, 1)`) is that face's
+    /// spell (CR 712.11b).
+    #[inline]
+    pub(super) fn lppb_offer_locked(&self, p: PlayerId, a: &Action) -> bool {
         if !self.lppb.lock_seen {
             return false;
         }
-        if self.spells_cast[p] >= 1 && self.lppb_locks(|x| x.one_spell_each_turn).next().is_some() {
+        let (Action::Cast(c)
+        | Action::CastKicked(c)
+        | Action::CastWith(c, _)
+        | Action::CastFlashback(c)
+        | Action::CastModal(c, _)
+        | Action::CastAlternative(c)
+        | Action::CastX(c, _)
+        | Action::CastFromGraveyard(c)
+        | Action::CastFromGraveyardAs(c, _)
+        | Action::CastHarmonize(c, _)
+        | Action::CastOmen(c)) = *a
+        else {
+            return false;
+        };
+        let back = matches!(*a, Action::CastModal(_, 1)) && self.casts_back_face(c);
+        let creature = match (back, self.def_of(c).back.as_ref()) {
+            (true, Some(b)) => b.types.creature,
+            _ => self.def_of(c).types.creature,
+        };
+        self.lppb_spell_locked_as(p, creature)
+    }
+
+    /// `lppb_spell_locked` for a spell whose types are known (a back face being cast).
+    #[cold]
+    pub(super) fn lppb_spell_locked_as(&self, p: PlayerId, creature: bool) -> bool {
+        if !self.lppb.lock_seen {
+            return false;
+        }
+        if self.lppb_one_spell_locked(p) {
             return true;
         }
         let (turn, n) = self.lppb.noncreature_cast[p];
-        !self.def_of(c).types.creature
+        !creature
             && turn == self.turn
             && n >= 1
             && self
                 .lppb_locks(|x| x.one_noncreature_spell_each_turn)
                 .next()
                 .is_some()
+    }
+
+    /// Rule of Law / Archon of Emeria: `p` has cast a spell this turn, so can't cast another
+    /// (read by `cant_cast_now`, which every way of casting checks).
+    #[inline]
+    pub(super) fn lppb_one_spell_locked(&self, p: PlayerId) -> bool {
+        self.lppb.lock_seen
+            && self.spells_cast[p] >= 1
+            && self.lppb_locks(|x| x.one_spell_each_turn).next().is_some()
     }
 
     /// Archon of Emeria: a nonbasic land entering under an opponent's control enters tapped.
@@ -2262,7 +2315,7 @@ impl Game {
         let _ = self.lppb_push_triggers(p, When::LpPbAnotherNontokenArtifactEnters, Some(id), Some(id));
     }
 
-    /// Shuri's copy: not legendary this turn (the legend rule skips it).
+    /// Shuri's copy: not legendary this turn (`types_of` and the legend rule read it).
     #[inline]
     pub(super) fn lppb_not_legendary(&self, id: ObjId) -> bool {
         !self.lppb.nonlegendary.is_empty() && {
@@ -2272,20 +2325,39 @@ impl Game {
     }
 
     /// Aven Mindcensor: `p`, an opponent of a Mindcensor's controller, searching a library picks
-    /// only among its top four cards (the library being searched is `p`'s own: every engine
-    /// search is). Picks of cards outside the library are untouched.
+    /// only among the top four cards of it as the search began (`censor_top`; the library being
+    /// searched is `p`'s own: every engine search is). Picks of cards outside the library are
+    /// untouched.
     pub(super) fn lppb_mindcensor(&self, p: PlayerId, v: &mut Vec<Action>) {
-        if !self
-            .lppb_locks(|x| x.opponents_search_top_four)
-            .any(|(_, q)| q != p)
-        {
+        if !self.lppb_censored(p) {
             return;
         }
-        let lib = &self.players[p].library;
-        let top: Vec<ObjId> = lib.iter().rev().take(4).copied().collect();
+        let top: Vec<ObjId> = match &self.lppb.censor_top {
+            Some((q, top)) if *q == p => top.clone(),
+            _ => self.players[p].library.iter().rev().take(4).copied().collect(),
+        };
         v.retain(|a| match *a {
             Action::Pick(c) => self.obj(c).zone != Zone::Library || top.contains(&c),
             _ => true,
+        });
+    }
+
+    /// An opponent of `p` controls an Aven Mindcensor.
+    fn lppb_censored(&self, p: PlayerId) -> bool {
+        self.lppb_locks(|x| x.opponents_search_top_four)
+            .any(|(_, q)| q != p)
+    }
+
+    /// Aven Mindcensor: a library search starts for `p` (`ask`): note its top four, unless this
+    /// is the same search asking for its next pick.
+    #[cold]
+    pub(super) fn lppb_search_asked(&mut self, p: PlayerId) {
+        if self.lppb.censor_continuing && self.lppb.censor_top.as_ref().is_some_and(|(q, _)| *q == p) {
+            return;
+        }
+        self.lppb.censor_top = self.lppb_censored(p).then(|| {
+            let top = self.players[p].library.iter().rev().take(4).copied().collect();
+            (p, top)
         });
     }
 

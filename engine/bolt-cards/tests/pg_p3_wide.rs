@@ -250,6 +250,67 @@ fn deafening_silence_one_noncreature_spell_each_turn() {
     }
 }
 
+/// Puts a new `name` card on top of seat `p`'s library.
+fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(p, cid(name), Zone::Library);
+    let lib = &mut g.players[p].library;
+    lib.retain(|&x| x != c);
+    lib.push(c);
+    c
+}
+
+/// Seat 0 casts `ench` with Wildsear out (its cascade, CR 702.85a); whether the cascade's free-cast
+/// window offered `top`. The window is passed.
+fn cascade_offers(g: &mut Game, ench: ObjId, top: ObjId) -> bool {
+    act(g, Action::Cast(ench));
+    let mut offered = false;
+    for _ in 0..500 {
+        match g.pending {
+            Pending::FreeCast(_) => {
+                offered |= g
+                    .legal_actions()
+                    .iter()
+                    .any(|a| matches!(a, Action::Cast(c) if *c == top));
+                act(g, Action::PassPriority);
+            }
+            Pending::Decide(_) | Pending::ChooseTarget(_) => {
+                let a = g.legal_actions()[0];
+                act(g, a);
+            }
+            _ if g.items.is_empty() && g.triggered.is_empty() => return offered,
+            _ => step(g),
+        }
+    }
+    panic!("the cascade never settled");
+}
+
+#[test]
+fn rule_of_law_and_deafening_silence_stop_free_casts_too() {
+    for seats in [2, 4] {
+        // (lock, the cascaded card, offered?)
+        for (lock, top, offered) in [
+            (None, "Llanowar Elves", true),
+            (Some("Rule of Law"), "Llanowar Elves", false),
+            (Some("Archon of Emeria"), "Llanowar Elves", false),
+            (Some("Deafening Silence"), "Lightning Bolt", false),
+            (Some("Deafening Silence"), "Llanowar Elves", true),
+        ] {
+            let mut g = game(seats);
+            ready(&mut g, 0, "Wildsear, Scouring Maw");
+            if let Some(lock) = lock {
+                put(&mut g, 1, lock);
+            }
+            let card = on_top(&mut g, 0, top);
+            let ench = hand(&mut g, 0, "Rest in Peace");
+            assert_eq!(
+                cascade_offers(&mut g, ench, card),
+                offered,
+                "{lock:?} vs a cascaded {top}, {seats} seats"
+            );
+        }
+    }
+}
+
 #[test]
 fn archon_of_emeria_taps_opponents_nonbasics() {
     for seats in [2, 4] {
@@ -569,6 +630,8 @@ fn shuri_discounts_artifacts_and_copies_without_the_legend_rule() {
             "not legendary: no legend rule"
         );
         assert_eq!(g.obj(mind).zone, Zone::Battlefield);
+        assert!(!g.types_of(mind).legendary, "not legendary for every check");
+        assert!(g.types_of(stone).legendary, "the original still is");
         let _ = shuri;
     }
 }
@@ -603,6 +666,45 @@ fn aven_mindcensor_limits_opponents_searches_to_the_top_four() {
                 assert!(picks > 4 && deep_ok, "own Mindcensor: the whole library");
             }
         }
+    }
+}
+
+#[test]
+fn aven_mindcensor_fixes_the_top_four_for_the_whole_search() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 1, "Aven Mindcensor");
+        let fifth = on_top(&mut g, 0, "Forest");
+        for _ in 0..3 {
+            on_top(&mut g, 0, "Plains");
+        }
+        let first = on_top(&mut g, 0, "Forest");
+        let claim = hand(&mut g, 0, "Skyshroud Claim");
+        act(&mut g, Action::Cast(claim));
+        let mut asks = Vec::new();
+        settle_with(&mut g, |g, _| {
+            if matches!(g.decision, Some(Decision::Search { .. })) {
+                let legal = g.legal_actions();
+                asks.push((
+                    legal.contains(&Action::Pick(first)),
+                    legal.contains(&Action::Pick(fifth)),
+                ));
+                Some(if legal.contains(&Action::Pick(first)) {
+                    Action::Pick(first)
+                } else {
+                    Action::No
+                })
+            } else {
+                None
+            }
+        });
+        assert_eq!(asks.first(), Some(&(true, false)), "{seats} seats: the top four");
+        assert!(
+            asks.iter().all(|&(_, fifth_ok)| !fifth_ok),
+            "{seats} seats: the fifth card stays out after a pick: {asks:?}"
+        );
+        assert_eq!(g.obj(first).zone, Zone::Battlefield);
+        assert_eq!(asks.len(), 2, "a second pick was asked");
     }
 }
 
