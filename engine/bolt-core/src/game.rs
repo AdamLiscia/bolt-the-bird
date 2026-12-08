@@ -10831,6 +10831,14 @@ impl Game {
                     && def.modes.is_empty()
                     && timing
                     && self.mode_affordable(p, c, CastMode::default())
+                    // CR 601.2c: a spell with a required target needs a legal one. Checked with
+                    // more than two players only: the two-player listing keeps its pre-existing gap
+                    // (an untargetable spell is offered, then rolled back) so 1v1 stays identical.
+                    && (self.n_players() == 2
+                        || def
+                            .spell
+                            .as_ref()
+                            .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a)))
                 {
                     v.push(Action::CastFromGraveyardAs(c, YAWGMOTH_CAST));
                 }
@@ -38691,7 +38699,8 @@ impl Game {
         }
         loop {
             self.work();
-            if self.battlefield.len() > MAX_PERMANENTS {
+            // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
+            if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");
             }
             if self.end_reason.is_some() {

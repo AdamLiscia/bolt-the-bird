@@ -999,6 +999,8 @@ impl Game {
                 e.set_item("left", g.has_left(p))?;
                 let k = g.placements[p];
                 e.set_item("placement", if k > 0 { Some(k) } else { None })?;
+                // Poison counters (CR 104.3d), every seat. Absent in two-player games.
+                e.set_item("poison", g.players[p].poison)?;
             }
             players.append(e)?;
         }
@@ -1015,6 +1017,11 @@ impl Game {
         d.set_item("starting_life", g.starting_life)?;
         // The monarch (CR 724): a seat, or None.
         d.set_item("monarch", g.monarch.map(|(p, _)| p))?;
+        // More than two seats: who has the initiative (CR 725), a seat or None. Absent in two-player
+        // games.
+        if g.n_players() > 2 {
+            d.set_item("initiative", g.initiative.map(|(p, _)| p))?;
+        }
         let field = PyList::empty(py);
         for &c in &g.battlefield {
             let o = g.obj(c);

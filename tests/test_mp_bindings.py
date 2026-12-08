@@ -50,7 +50,9 @@ def test_two_seats_are_exactly_the_commander_game():
 
 def test_a_two_player_observation_has_no_seat_keys():
     g = seats(2)
-    assert all("left" not in p and "placement" not in p for p in g.observation(0)["players"])
+    o = g.observation(0)
+    assert all("left" not in p and "placement" not in p and "poison" not in p for p in o["players"])
+    assert "initiative" not in o
 
 
 def test_four_seats_observation_lists_every_player():
@@ -59,7 +61,8 @@ def test_four_seats_observation_lists_every_player():
     for p in range(4):
         o = g.observation(p)
         assert len(o["players"]) == 4
-        assert all(x["left"] is False and x["placement"] is None for x in o["players"])
+        assert all(x["left"] is False and x["placement"] is None and x["poison"] == 0 for x in o["players"])
+        assert o["initiative"] is None
         assert [x["hand"] is not None for x in o["players"]] == [q == p for q in range(4)]
         assert g.poison(p) == 0
     assert g.placements() == [None] * 4
