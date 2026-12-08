@@ -985,6 +985,22 @@ impl Game {
                                 }
                             }
                         }
+                        // Pool-grow r13: what a `G13Pick` is for, Kindred Dominance's types, Pair
+                        // o' Dice Lost's total and Plague of Vermin's life paid so far (all public).
+                        if let (bolt_core::game::LpPbWhy::G13Pick, Some(k)) = (why, g.lppb.g13.pick.as_ref())
+                        {
+                            use bolt_core::game::grow13::G13PickKind;
+                            e.set_item("g13", format!("{:?}", k.kind))?;
+                            match k.kind {
+                                G13PickKind::ChooseType => e.set_item("options", k.options.clone())?,
+                                G13PickKind::GraveyardToHand if k.budget > 0 => e.set_item("x", k.budget)?,
+                                G13PickKind::PayLife => e.set_item(
+                                    "paid",
+                                    k.paid[..(g.n_players as usize).min(k.paid.len())].to_vec(),
+                                )?,
+                                _ => {}
+                            }
+                        }
                     }
                     _ => {}
                 }

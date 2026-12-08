@@ -132,3 +132,30 @@ def test_net_answers_show_and_tell_pick():
     who = reach(g, want)
     assert decision(g.observation(who)).get("g5") == "ShowAndTell"
     assert net_step(g, who)[0] in ("Pick", "No")
+
+
+R13 = "Plague of Vermin" in IDX and "Kindred Dominance" in IDX
+
+
+@pytest.mark.skipif(not R13, reason="this engine predates pool-grow round 13")
+def test_net_answers_plague_of_vermin_life_payment():
+    # Round 13's `LpPbAsk` / `G13Pick`: each player in turn chooses how much life to pay.
+    deck = [IDX["Swamp"]] * 60 + [IDX["Plague of Vermin"]] * 39
+    g = commander(deck, deck, "Ragavan, Nimble Pilferer")
+    want = lambda o, w: decision(o).get("why") == "G13Pick"  # noqa: E731
+    who = reach(g, want)
+    d = decision(g.observation(who))
+    assert d.get("g13") == "PayLife" and len(d.get("paid", [])) == 2
+    assert {a[0] for a in g.legal_actions()} == {"Mode"}
+    assert net_step(g, who)[0] == "Mode"
+
+
+@pytest.mark.skipif(not R13, reason="this engine predates pool-grow round 13")
+def test_net_answers_kindred_dominance_type():
+    deck = [IDX["Swamp"]] * 50 + [IDX["Kindred Dominance"]] * 25 + [IDX["Grizzly Bears"]] * 24
+    g = commander(deck, deck, "Ragavan, Nimble Pilferer")
+    want = lambda o, w: decision(o).get("why") == "G13Pick"  # noqa: E731
+    who = reach(g, want)
+    d = decision(g.observation(who))
+    assert d.get("g13") == "ChooseType" and "" in d.get("options", [])
+    assert net_step(g, who)[0] == "Mode"

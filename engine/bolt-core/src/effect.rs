@@ -4141,6 +4141,8 @@ pub enum RestrictedManaUse {
     DragonSpellOrAbility,
     /// Creature spells with mana value 4 or greater or with {X} in their mana costs (Helga).
     CreatureMvFourOrX,
+    /// Pool-grow r13: {B} for creature spells (Mudflat Village).
+    G13BlackCreatureSpell,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -7905,6 +7907,87 @@ pub enum LpPbEffect {
     G5(G5Effect),
     /// pool-grow round 9 (game/grow9.rs).
     G9(G9Effect),
+    /// pool-grow round 13 (game/grow13.rs).
+    G13(G13Effect),
+}
+
+/// pool-grow round 13's effects (game/grow13.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G13Effect {
+    /// Ashcoat: other creatures of this subtype you control get +X/+X until end of turn, X the
+    /// number of them you control (this one included).
+    PumpOthersPerSubtype(&'static str),
+    /// Ashcoat: return up to `n` creature cards of this subtype from your graveyard to your hand.
+    ReturnSubtypeCreaturesUpTo(&'static str, u8),
+    /// Big Apple, 3 a.m.: a token (`def`) for each opponent you have.
+    TokensPerOpponent(usize),
+    /// Blast Zone: X charge counters (`kind_counters`) on the source.
+    KindCountersSelfX,
+    /// Blast Zone: destroy each nonland permanent with mana value equal to the source's charge
+    /// counters (as it last existed).
+    DestroyMvEqualCounters,
+    /// Bloodbond March: each player returns all cards named as the trigger's spell (`extra`) from
+    /// their graveyard to the battlefield.
+    ReturnSpellNameFromGraveyards,
+    /// Doran: the creature (`extra`) gets +X/+X until end of turn, X the difference between its
+    /// power and toughness.
+    PumpDifference,
+    /// Doubling Chant: for each creature you control, a creature card with the same name from your
+    /// library onto the battlefield, the player's picks; then shuffle.
+    DoublingChant,
+    /// Echoing Return: the card in this slot and every other card with its name from your graveyard
+    /// to your hand.
+    ReturnSameNameToHand(u8),
+    /// Rat King, Verminister: the card in this slot and every other card with its name from your
+    /// graveyard to the battlefield tapped.
+    ReturnSameNameTapped(u8),
+    /// Edge of Autumn: a basic land onto the battlefield tapped if you control this many lands or
+    /// fewer.
+    SearchBasicTappedIfLandsAtMost(u8),
+    /// Empower Jace `n` (Reality Fracture): `n` loyalty counters on a Jace token you control, or
+    /// first a Jace token (`def`) if you control none.
+    EmpowerJace { n: u8, def: usize },
+    /// Fix What's Broken: each artifact and creature card with mana value X from your graveyard to
+    /// the battlefield.
+    ReanimateArtifactsCreaturesMvX,
+    /// Recruit: draw a card, then discard a card; a nonland card discarded makes this token.
+    Recruit(usize),
+    /// Hall of Echoes: the "legend rule" doesn't apply to your permanents this turn.
+    NoLegendRuleThisTurn,
+    /// Jaws of Defeat: the player in slot `player` loses life equal to the difference between the
+    /// power and toughness of the creature in slot `creature`.
+    LoseLifeDifference { creature: u8, player: u8 },
+    /// Karumonix: look at the top five, reveal any number of Rat cards into your hand, the rest on
+    /// the bottom in a random order.
+    KarumonixLook,
+    /// Kindred Dominance: choose a creature type; destroy all creatures that aren't of that type.
+    KindredDominance,
+    /// Minn: put a permanent card with mana value at most the dead Illusion's power (`amount`)
+    /// from your hand onto the battlefield.
+    PermanentFromHandMvAtMostAmount,
+    /// Pair o' Dice Lost: roll two d6, return cards with total mana value X or less from your
+    /// graveyard to your hand; exile the spell.
+    PairODice,
+    /// Persistent Marshstalker: return the source from your graveyard tapped and attacking.
+    ReturnSelfAttacking,
+    /// Plague of Vermin: the life auction, then Rat tokens (`def`).
+    PlagueOfVermin(usize),
+    /// Remembrance: search for a card named as the creature that died (`extra`), into your hand.
+    SearchSameNameAsExtra,
+    /// Spelunking: you may put a land card from your hand onto the battlefield; a Cave gains 4.
+    SpelunkingLand,
+    /// The Theorist's −6: X +1/+1 counters on each creature you control, X your hand size.
+    CountersPerCardInHand,
+    /// Emrakul, the Exigent Doom: the land in this slot gains "{T}: Add {C}{C}" until the source card
+    /// (exiled as the cost) is cast from exile, which its owner may do.
+    EmrakulGrant(u8),
+    /// Talon Gates of Madara: put the source from your hand onto the battlefield.
+    PutSelfFromHand,
+    /// Rat King, Verminister's disappear: if a permanent left the battlefield under your control
+    /// this turn, a token (`def`) and a +1/+1 counter on the source.
+    Disappear(usize),
+    /// Mudflat Village: {B}, spendable only on creature spells (game/restricted_mana.rs).
+    AddBlackForCreatures,
 }
 
 /// pool-grow round 9's effects (game/grow9.rs).

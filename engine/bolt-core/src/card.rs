@@ -4216,6 +4216,53 @@ pub struct LpPbExt {
     pub g9_power5_uncounterable: bool,
     /// Topiary Stomper (pool-grow r9): it can't attack or block unless you control this many lands.
     pub g9_fight_min_lands: u8,
+    /// Pool-grow r13: a `When::Never` trigger (index `.1`) that game/grow13.rs puts on the stack
+    /// when `.0` happens.
+    pub g13_hook: Option<(G13Hook, usize)>,
+    /// Karumonix, the Rat King (pool-grow r13): "Other Rats you control have toxic 1."
+    pub g13_other_rats_toxic: bool,
+    /// Doran, Besieged by Time (pool-grow r13): "Each creature spell you cast with toughness greater
+    /// than its power costs {1} less to cast."
+    pub g13_doran_discount: bool,
+    /// Mirror Box (pool-grow r13): "Each legendary creature you control gets +1/+1. Each nontoken
+    /// creature you control gets +1/+1 for each other creature you control with the same name."
+    pub g13_mirror_box: bool,
+    /// Porcelain Gallery (pool-grow r13, a Room's right door): "Creatures you control have base power
+    /// and toughness each equal to the number of creatures you control."
+    pub g13_gallery: bool,
+    /// Realmwalker (pool-grow r13): creature spells of the chosen type from the top of your library.
+    pub g13_top_chosen_type: bool,
+    /// Rat King, Pale Piper (pool-grow r13): its `When::CreatureYouControlLeavesBattlefield`
+    /// triggers ignore tokens other than itself ("Rat King or another nontoken creature").
+    pub g13_leaves_nontoken_only: bool,
+    /// Echoing Deeps (pool-grow r13): with `enters_as_land_copy_tapped`, it copies a land card in a
+    /// graveyard instead of a land on the battlefield.
+    pub g13_copy_graveyard_land: bool,
+    /// Excavation (pool-grow r13): "Any player may activate this ability." (all its abilities)
+    pub g13_any_player_activates: bool,
+    /// Talon Gates of Madara (pool-grow r13): its activated ability with this index is activated from
+    /// your hand ("{4}: Put this card from your hand onto the battlefield.").
+    pub g13_from_hand: Option<usize>,
+    /// Rat King, Verminister (pool-grow r13): its disappear trigger checks whether a permanent left
+    /// the battlefield under your control this turn.
+    pub g13_disappear: bool,
+    /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
+    /// learns that creature's power as it last existed (the trigger's amount).
+    pub g13_minn: bool,
+}
+
+/// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G13Hook {
+    /// Bloodbond March: a player casts a creature spell (the spell as `extra`).
+    PlayerCastsCreature,
+    /// Dollmaker's Shop: one or more non-Toy creatures you control attack a player (once for each
+    /// player attacked).
+    NonToyAttackPlayer,
+    /// Doran, Besieged by Time: a creature you control attacks or blocks (the creature as `extra`).
+    CreatureYouControlAttacksOrBlocks,
+    /// Persistent Marshstalker (from your graveyard): you attack with one or more Rats.
+    RatsAttackFromGraveyard,
 }
 
 /// What a [`LpPbExt::g9_hook`] trigger waits for (game/grow9.rs).

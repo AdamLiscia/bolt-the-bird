@@ -61,7 +61,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [false, true, false, false, false];
             t
         },
-        token("Rat", "Rat", 1, 1, Keywords::NONE),
+        black(token("Rat", "Rat", 1, 1, Keywords::NONE)), // "1/1 black Rat" (every maker)
         black(token("Zombie", "Zombie", 2, 2, Keywords::NONE)), // "2/2 black Zombie" (every maker)
         token("Ninja", "Ninja", 2, 1, Keywords::NONE),
         token("Cat", "Cat", 2, 2, Keywords::NONE),
@@ -1737,6 +1737,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     "plaguebearer_of_nurgle",
     "spirit_2_2_blue_vigilance_draws",
     "knight_2_2_white",
+    // Round 13 (lane PF): The Theorist, Minn, Dollmaker's Shop, Fatehold Charm.
+    "illusion_1_1_blue",      // The Theorist, Jace Beleren: "a 1/1 blue Illusion creature token"
+    "illusion_minn", // Minn, Wily Illusionist: a 1/1 blue Illusion, +1/+0 for each other Illusion you control
+    "toy_1_1_white", // Dollmaker's Shop: "a 1/1 white Toy artifact creature token"
+    "jace_empower",  // Empower Jace (Fatehold Charm): the blue Jace planeswalker token
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -1971,6 +1976,40 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [true, false, false, false, false],
         )),
+        "illusion_1_1_blue" => {
+            let mut t = token("Illusion", "Illusion", 1, 1, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
+            Some(t)
+        }
+        "illusion_minn" => {
+            // '... with "This token gets +1/+0 for each other Illusion you control."': a 0/1 that
+            // gets +1/+0 for each Illusion you control, itself included.
+            let mut t = token("Illusion", "Illusion", 0, 1, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
+            static_on(&mut t, Scope::This, false, Keywords::NONE);
+            let st = t.statics.last_mut().expect("just added");
+            st.power = 1;
+            st.scale = Some(Scale::PerYouControlSubtype("Illusion"));
+            Some(t)
+        }
+        "toy_1_1_white" => {
+            let mut t = token("Toy", "Toy", 1, 1, Keywords::NONE);
+            t.types.artifact = true;
+            t.colors = [true, false, false, false, false];
+            Some(t)
+        }
+        "jace_empower" => {
+            // Empower Jace's token: "a blue Jace planeswalker token with 0 loyalty and
+            // '−1: Surveil 1.' and '−3: Draw a card.'" (Reality Fracture). Not legendary.
+            let mut t = token("Jace", "Jace", 0, 0, Keywords::NONE);
+            t.types.creature = false;
+            t.types.planeswalker = true;
+            t.colors = [false, true, false, false, false];
+            t.loyalty = Some(0);
+            loyalty(&mut t, -1, Ability::new(vec![], vec![Effect::Surveil { n: 1 }]));
+            loyalty(&mut t, -3, Ability::new(vec![], vec![draw(1)]));
+            Some(t)
+        }
         _ => None,
     }
 }
@@ -2488,6 +2527,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_grow_r1_pb::script(name))
         .or_else(|| pg_grow_r5_pb::script(name))
         .or_else(|| pg_grow_r9_pb::script(name))
+        .or_else(|| pg_grow_r13_pb::script(name))
         .or_else(|| pg_p3_final::script(name))
         .or_else(|| pg_p3_ctl_pa::script(name))
         .or_else(|| pg_grow_r1_pa::script(name))
@@ -2700,6 +2740,8 @@ mod pg_grow_r5_pb;
 pub use pg_grow_r5_pb::PG_GROW_R5_PB_SCRIPTED;
 mod pg_grow_r9_pb;
 pub use pg_grow_r9_pb::PG_GROW_R9_PB_SCRIPTED;
+mod pg_grow_r13_pb;
+pub use pg_grow_r13_pb::PG_GROW_R13_PB_SCRIPTED;
 mod pg_p3_final;
 pub use pg_p3_final::PG_P3_FINAL_SCRIPTED;
 mod pg_p3_ctl_pa;
@@ -6499,6 +6541,7 @@ mod one_script_per_card {
             ("pg_grow_r8_pd", PG_GROW_R8_PD_SCRIPTED),
             ("pg_grow_r11_pc", PG_GROW_R11_PC_SCRIPTED),
             ("pg_grow_r12_pd", PG_GROW_R12_PD_SCRIPTED),
+            ("pg_grow_r13_pb", PG_GROW_R13_PB_SCRIPTED),
         ]
     }
 

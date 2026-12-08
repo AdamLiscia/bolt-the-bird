@@ -140,6 +140,8 @@ pub mod lp_pb;
 pub mod restricted_mana;
 // pool-grow round 9 (pb): game/grow9.rs.
 pub mod grow9;
+// pool-grow round 13 (pf): game/grow13.rs.
+pub mod grow13;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2533,6 +2535,9 @@ pub enum LpPbWhy {
     /// Court of Ambition: `Pick` a card to discard (then the second, with the monarch), or `No`
     /// to lose the life.
     GrPdCourtDiscard,
+    /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
+    /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
+    G13Pick,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -4688,6 +4693,9 @@ impl Game {
 
     /// Whether `p` controls a permanent that turns the legend rule off for them.
     fn legend_rule_off(&self, p: PlayerId) -> bool {
+        if !self.lppb.g13.no_legend.is_empty() && self.g13_no_legend(p) {
+            return true; // Hall of Echoes (game/grow13.rs)
+        }
         self.permanents(p).any(|x| {
             self.def_of(x).no_legend_rule
                 || self
@@ -6256,6 +6264,11 @@ impl Game {
                 return pt; // March of the World Ooze (game/gr_pc.rs)
             }
         }
+        if self.lppb.g13.gallery_seen {
+            if let Some(pt) = self.g13_gallery_pt(id) {
+                return pt; // Porcelain Gallery (game/grow13.rs)
+            }
+        }
         if let Some((_, p, t, _, _)) = self.eot_creature(id) {
             return (p, t);
         }
@@ -6331,7 +6344,12 @@ impl Game {
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
             + self.next_turn_pt(id).0 as i64
-            + self.g5_strife(id).0 as i64; // Archangel of Strife (game/grow5.rs)
+            + self.g5_strife(id).0 as i64 // Archangel of Strife (game/grow5.rs)
+            + if self.lppb.g13.mirror_seen {
+                self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
+            } else {
+                0
+            };
         total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
@@ -6358,6 +6376,11 @@ impl Game {
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
             + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
+            + if self.lppb.g13.mirror_seen {
+                self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
+            } else {
+                0
+            }
             + if self.lppd.toughness_counters.is_empty() {
                 0
             } else {
@@ -8875,6 +8898,9 @@ impl Game {
                 if !self.lppa.watch.is_empty() {
                     self.lppa_drop_counterless_leaves(before, id); // Leader's Talent (game/lp_pa.rs)
                 }
+                if self.lppb.g13.leave_seen {
+                    self.g13_leave_filter(before, id); // Rat King, Pale Piper (game/grow13.rs)
+                }
                 // The Ozolith: "those counters", the +1/+1 counters it had as it left.
                 let plus = self.obj(id).last_counters.0;
                 for t in &mut self.triggered[before..] {
@@ -9202,6 +9228,10 @@ impl Game {
                                 kind: StackKind::Trigger(n),
                                 ..Game::casting(any, last_controller)
                             });
+                            if self.lppb.g13.minn_seen {
+                                let at = self.triggered.len() - 1;
+                                self.g13_minn_died(at, id); // Minn (game/grow13.rs)
+                            }
                         }
                     }
                 }
@@ -9910,6 +9940,10 @@ impl Game {
         if from == Zone::Battlefield {
             if self.lppb.leave_seen {
                 self.lppb.left_battlefield_turn = self.turn; // Sarevok, Deathbringer (pool-grow)
+            }
+            if self.lppb.g13.disappear_seen {
+                let q = self.obj(id).controller;
+                self.g13_left(q); // Rat King, Verminister (game/grow13.rs)
             }
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
             let left_zcc = self.obj(id).zcc - 1;
@@ -11392,8 +11426,9 @@ impl Game {
             // Squee, the Immortal: its owner may cast it from exile (game/zones.rs).
             let own_permission = o.owner == p
                 && (self.def_of(c).zones.cast_from_graveyard_or_exile
-                    || self.def_of(c).zones.cast_from_exile); // Eternal Scourge (lane W)
-                                                              // Valgavoth: a land, or a spell whose mana value you can pay in life.
+                    || self.def_of(c).zones.cast_from_exile // Eternal Scourge (lane W)
+                    || (!self.lppb.g13.emrakul.is_empty() && self.g13_exile_castable(p, c))); // Emrakul (game/grow13.rs)
+                                                                                              // Valgavoth: a land, or a spell whose mana value you can pay in life.
             let valgavoth = self.valgavoth_exiled(p, c)
                 && (self.def_of(c).types.land
                     || self.players[p].life >= self.def_of(c).cost.mana_value() as i32);
@@ -11454,6 +11489,8 @@ impl Game {
                         // Augur of Autumn's coven (game/grow9.rs)
                         || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
                         || (s.gr_pc.top_creatures_power_four_haste && d.types.creature && d.power >= 4)
+                        // Realmwalker (game/grow13.rs)
+                        || (s.lp_pb.g13_top_chosen_type && self.g13_top_ok(p, c))
                         || (s.zones.top_spells_artifact_or_colorless
                             && (d.types.artifact || !d.colors.iter().any(|&k| k)))
                         || (s.zones.top_spells_flash_or_flying
@@ -13195,6 +13232,9 @@ impl Game {
             if creature && !self.cast_creature_noncreature[p][0] {
                 n += e.first_creature_spell_discount as usize; // Shadow in the Warp
             }
+            if creature && self.def_of(x).lp_pb.g13_doran_discount && def.toughness > def.power {
+                n += 1; // Doran, Besieged by Time (game/grow13.rs)
+            }
             if t.enchantment && mode.mode != Some(OMEN_MODE) {
                 n += e.enchantment_spell_discount as usize;
             }
@@ -14676,6 +14716,8 @@ impl Game {
                 | Effect::AddManaAnyColorsX
                 // Restricted mana is still mana (CR 605.1a, 106.6): game/restricted_mana.rs.
                 | Effect::AddRestrictedMana { .. }
+                // Pool-grow r13: Mudflat Village (game/grow13.rs).
+                | Effect::LaneLpPb(crate::effect::LpPbEffect::G13(crate::effect::G13Effect::AddBlackForCreatures))
                 // Pool-grow r5: Helga, Skittish Seer (game/grow5.rs).
                 | Effect::LaneLpPb(crate::effect::LpPbEffect::G5(
                     crate::effect::G5Effect::AddSourcePowerRestricted(..)
@@ -14747,7 +14789,21 @@ impl Game {
             .copied()
             .filter(|&c| self.obj(c).owner == p)
             .collect();
-        for id in self.permanents(p).chain(graveyard).chain(hand).chain(command) {
+        // Excavation: "Any player may activate this ability." (game/grow13.rs)
+        let anyones: Vec<ObjId> = if self.lppb.g13.any_seen {
+            self.opponents_permanents(p)
+                .filter(|&x| self.def_of(x).lp_pb.g13_any_player_activates)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        for id in self
+            .permanents(p)
+            .chain(graveyard)
+            .chain(hand)
+            .chain(command)
+            .chain(anyones)
+        {
             let in_graveyard = self.obj(id).zone == Zone::Graveyard;
             let in_hand = self.obj(id).zone == Zone::Hand;
             let in_command = self.obj(id).zone == Zone::Command;
@@ -14791,12 +14847,14 @@ impl Game {
                 {
                     continue;
                 }
+                let g13_hand = self.lppb.g13.hand_seen && self.def_of(id).lp_pb.g13_from_hand == Some(n);
                 if (a.from_hand_discard
                     || a.plot
                     || a.foretell
                     || a.forecast
                     || a.from_hand_exile
-                    || a.lpcl_ninjutsu)
+                    || a.lpcl_ninjutsu
+                    || g13_hand)
                     != in_hand
                     || (!in_hand && a.from_graveyard != in_graveyard)
                     || a.from_command_zone != in_command
@@ -15369,7 +15427,8 @@ impl Game {
             }
         }
         v.extend(self.room_unlock_actions(p));
-        // A face-down creature card may be turned face up for its mana cost (CR 701.40b).
+        v.extend(self.g13_land_actions(p)); // Emrakul's granted "{T}: Add {C}{C}" (game/grow13.rs)
+                                            // A face-down creature card may be turned face up for its mana cost (CR 701.40b).
         for id in self.permanents(p).collect::<Vec<_>>() {
             let o = self.obj(id);
             if o.face_down
@@ -18188,6 +18247,9 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::Activate(id, grow13::G13_LAND_CC)) if self.g13_land_cc(id) => {
+                self.g13_tap_cc(p, id); // Emrakul, the Exigent Doom's grant (game/grow13.rs)
+            }
             (Pending::Priority(p), Action::Activate(id, n))
                 if n >= ROOM_UNLOCK && self.def_of(id).zones.room =>
             {
@@ -18372,6 +18434,9 @@ impl Game {
                     if self.lppb.g9.attack_seen {
                         self.g9_attacks_declared(); // Alibou (game/grow9.rs)
                     }
+                    if self.lppb.g13.attack_seen {
+                        self.g13_attacks_declared(); // Dollmaker's Shop, Doran, Marshstalker (game/grow13.rs)
+                    }
                     if self.lppd.seen2 & lp_pd::SEEN2_TRUCE != 0 {
                         self.lppd_truce_attacks(); // Tenuous Truce (game/lp_pd.rs)
                     }
@@ -18515,6 +18580,9 @@ impl Game {
                     if !seen.contains(&b) {
                         seen.push(b);
                         self.fire_source(b, When::Blocks);
+                        if self.lppb.g13.block_seen {
+                            self.g13_blocks(b); // Doran, Besieged by Time (game/grow13.rs)
+                        }
                         // "Whenever a creature an opponent controls blocks" (delayed this turn too).
                         let blocking = self.obj(b).controller;
                         self.fire_opponents_of(blocking, When::OpponentCreatureBlocks, None);
@@ -22059,6 +22127,14 @@ impl Game {
                     .into_iter()
                     .map(Action::Pick)
                     .collect();
+                v.push(Action::No);
+                v
+            }
+            Decision::EnterAsCopy { card }
+                if self.lppb.g13.copy_seen && self.def_of(*card).lp_pb.g13_copy_graveyard_land =>
+            {
+                // Echoing Deeps: a land card in a graveyard (game/grow13.rs).
+                let mut v: Vec<Action> = self.g13_graveyard_lands().into_iter().map(Action::Pick).collect();
                 v.push(Action::No);
                 v
             }
@@ -39092,7 +39168,13 @@ impl Game {
                 .find(|&x| self.obj(x).land_copy_pending);
             if let Some(c) = vesuva {
                 self.obj_mut(c).land_copy_pending = false;
-                if self.battlefield.iter().any(|&x| x != c && self.copy_option(c, x)) {
+                let deeps = self.lppb.g13.copy_seen && self.def_of(c).lp_pb.g13_copy_graveyard_land;
+                if deeps && !self.g13_graveyard_lands().is_empty() {
+                    let owner = self.obj(c).controller;
+                    self.ask(owner, Decision::EnterAsCopy { card: c }); // Echoing Deeps (game/grow13.rs)
+                    return;
+                }
+                if !deeps && self.battlefield.iter().any(|&x| x != c && self.copy_option(c, x)) {
                     let owner = self.obj(c).controller;
                     self.ask(owner, Decision::EnterAsCopy { card: c });
                     return;
