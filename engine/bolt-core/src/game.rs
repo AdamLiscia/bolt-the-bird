@@ -5156,7 +5156,7 @@ impl Game {
 
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
-        let k = self.keywords_lost_to_effects(id, self.keywords_inner(id));
+        let k = self.keywords_lost_to_effects(id, self.lppd_keywords(id, self.keywords_inner(id)));
         // Lane O: a suspected creature has menace (CR 701.60c; game/lp_o.rs).
         let k = if self.lpo_suspected(id) {
             k.with(Keywords::MENACE)
@@ -38375,6 +38375,9 @@ impl Game {
                 }
             }
             if let Target::Player(p) = target {
+                if amount > 0 && self.in_combat_damage && self.lppd_sokratic(source, p, amount) {
+                    return self.lpns_damage_prevented(target, amount); // Sokrates (game/lp_pd.rs)
+                }
                 if self.damage_to_player_prevented_turn[p] == Some(self.turn) {
                     // Riot Control, Selfless Squire
                     return self.lpns_damage_prevented(target, amount);

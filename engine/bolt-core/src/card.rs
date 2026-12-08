@@ -3609,4 +3609,6 @@ pub struct LpPdExt {
     pub attack_nearest_only: bool,
     /// The Second Doctor: "Players have no maximum hand size."
     pub players_no_max_hand_size: bool,
+    /// Sokrates, Athenian Teacher: "[This] has hexproof as long as it's untapped."
+    pub hexproof_while_untapped: bool,
 }

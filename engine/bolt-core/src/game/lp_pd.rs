@@ -49,6 +49,8 @@ pub struct LpPdState {
     pub cant_attack: Vec<(PlayerId, PlayerId, u32)>,
     /// The Second Doctor's question in progress: the player asked and their draws this turn before.
     pub doctor_asked: Option<(PlayerId, u32)>,
+    /// Creatures with Sokrates's granted replacement: object, zone-change count, the turn.
+    pub sokratic: Vec<(ObjId, u32, u32)>,
 }
 
 /// `LpPdState::seen`: a Soulless Jailer.
@@ -57,6 +59,8 @@ pub(super) const SEEN_JAILER: u8 = 1;
 pub(super) const SEEN_PRAMIKON: u8 = 2;
 /// `LpPdState::seen`: "Players have no maximum hand size." (The Second Doctor)
 pub(super) const SEEN_NO_MAX_HAND: u8 = 4;
+/// `LpPdState::seen`: "has hexproof as long as it's untapped" (Sokrates).
+pub(super) const SEEN_HEXPROOF_UNTAPPED: u8 = 8;
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,6 +326,13 @@ impl Game {
                         self.lppd.doctor_asked = Some((q, self.draws_this_turn[q]));
                         self.ask(q, Decision::MayDrawCard { source: src });
                     }
+                }
+            }
+            LpPdEffect::SokraticDialogue(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let (zcc, turn) = (self.obj(x).zcc, self.turn);
+                    self.lppd.sokratic.retain(|e| e.2 == turn);
+                    self.lppd.sokratic.push((x, zcc, turn));
                 }
             }
             LpPdEffect::DamageSlotControllerPerYourSubtype { slot, subtype } => {
@@ -900,6 +911,9 @@ impl Game {
             if f.lp_pd.players_no_max_hand_size {
                 seen |= SEEN_NO_MAX_HAND;
             }
+            if f.lp_pd.hexproof_while_untapped {
+                seen |= SEEN_HEXPROOF_UNTAPPED;
+            }
         }
         self.lppd.seen |= seen;
     }
@@ -1035,5 +1049,43 @@ impl Game {
         self.opponents(a)
             .filter(|&q| !self.lppd_attack_barred(a, q))
             .count()
+    }
+
+    // ---- Sokrates, Athenian Teacher ----
+
+    /// `k` plus hexproof while `id` (Sokrates) is untapped (layer 6). A bit test otherwise.
+    pub(super) fn lppd_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        if self.lppd.seen & SEEN_HEXPROOF_UNTAPPED == 0 {
+            return k;
+        }
+        let o = self.obj(id);
+        if o.zone == Zone::Battlefield
+            && !o.tapped
+            && self.def_of(id).lp_pd.hexproof_while_untapped
+            && !self.lost_abilities(id)
+        {
+            return k.with(Keywords::HEXPROOF);
+        }
+        k
+    }
+
+    /// Combat damage from `source` to player `p` (CR 615: a replacement): with Sokrates's granted
+    /// ability it's prevented, and the source's controller and `p` each draw half, rounded down.
+    pub(super) fn lppd_sokratic(&mut self, source: ObjId, p: PlayerId, amount: i32) -> bool {
+        if self.lppd.sokratic.is_empty() {
+            return false;
+        }
+        let (zcc, turn) = (self.obj(source).zcc, self.turn);
+        if !self.lppd.sokratic.contains(&(source, zcc, turn)) {
+            return false;
+        }
+        let n = (amount / 2) as usize;
+        let me = self.obj(source).controller;
+        for q in [me, p] {
+            for _ in 0..n {
+                self.draw(q);
+            }
+        }
+        true
     }
 }

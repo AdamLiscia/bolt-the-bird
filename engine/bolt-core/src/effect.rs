@@ -6754,6 +6754,10 @@ pub enum LpPdEffect {
     /// step k-1's player, then asks the k-th player in turn order from you
     /// (`Decision::MayDrawCard`).
     DoctorMayDraw(u8),
+    /// Sokrates, Athenian Teacher: until end of turn, the creature in this slot gains "If this
+    /// creature would deal combat damage to a player, prevent that damage. This creature's
+    /// controller and that player each draw half that many cards, rounded down."
+    SokraticDialogue(u8),
     /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
     /// the permanents with `subtype` you control (Equipment).
     DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },
