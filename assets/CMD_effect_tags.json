@@ -20707,10 +20707,8 @@
 },
 {
 "name": "Dark Sphere",
-"source": "text",
-"tags": [
-"damage"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Deathbloom Gardener",
@@ -22257,7 +22255,7 @@
 },
 {
 "name": "Scuttlemutt",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22633,10 +22631,8 @@
 },
 {
 "name": "Toxicrene",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Tranquil Landscape",
@@ -22778,7 +22774,7 @@
 },
 {
 "name": "Verdant Mastery",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
