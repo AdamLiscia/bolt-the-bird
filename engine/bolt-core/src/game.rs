@@ -7070,6 +7070,9 @@ impl Game {
         if !self.types_of(id).creature || self.obj(id).zone != Zone::Battlefield {
             return;
         }
+        if self.lppb.events_seen {
+            self.lppb_counters_put(id); // The Great Goblin (game/lp_pb.rs)
+        }
         let p = self.obj(id).controller;
         let turn = self.turn;
         if self.obj(id).counters_put_turn != turn {
@@ -8616,6 +8619,9 @@ impl Game {
                 }
             }
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
+            if self.lppb.events_seen {
+                self.lppb_another_died(last_controller, id); // The Great Goblin (game/lp_pb.rs)
+            }
             let before = self.triggered.len();
             self.fire_opponents_of(last_controller, When::OpponentCreatureDies, None);
             self.fill_triggering(before, id); // "return it" (Grave Betrayal, lane R)
@@ -8821,6 +8827,9 @@ impl Game {
                 self.fire(c, When::NonartifactPermanentYouControlEnters, None);
             }
             self.fill_triggering(before, id);
+            if self.lppb.events_seen && self.types_of(id).artifact {
+                self.lppb_artifact_entered(c, id); // Ultron (game/lp_pb.rs)
+            }
             self.lps_equipment_entered(c, id); // Sigarda's Aid (game/lp_s.rs)
             self.lpf_equipment_entered(c, id); // Firion (game/lp_f.rs)
             self.lpa_commander_event(id); // Tome of Legends (game/lp_a.rs)
@@ -13501,6 +13510,9 @@ impl Game {
         self.fire(p, When::YouActivateNonManaAbility, None);
         for t in &mut self.triggered[before..] {
             t.extra = Some(id);
+        }
+        if self.lppb.events_seen {
+            self.lppb_creature_ability(p, id); // Elrond (game/lp_pb.rs)
         }
         // Illusionist's Bracers: only the equipped creature's abilities.
         let mut i = before;
@@ -20192,6 +20204,9 @@ impl Game {
 
     fn decision_actions(&self, p: PlayerId) -> Vec<Action> {
         let mut v = self.decision_answers(p);
+        if self.lppb.lock_seen && self.decision.as_ref().is_some_and(Game::is_library_search) {
+            self.lppb_mindcensor(p, &mut v); // Aven Mindcensor (game/lp_pb.rs)
+        }
         // Panglacial Wurm: "While you're searching your library, you may cast this card from your
         // library."
         if self.decision.as_ref().is_some_and(Game::is_library_search) {
@@ -36226,6 +36241,7 @@ impl Game {
             }
             Some(Condition::LpPbControlRedPermanent) => self.lppb_controls_red(controller), // lane PB
             Some(Condition::LpPbActivePlayerHandEmpty) => self.players[self.active].hand.is_empty(), // lane PB
+            Some(Condition::LpPbHarnessed) => self.lppb_harnessed(source), // lane PB
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J
@@ -39208,7 +39224,10 @@ impl Game {
     fn legend_rule_losers(&self) -> Vec<ObjId> {
         let mut out = Vec::new();
         for (i, &a) in self.battlefield.iter().enumerate() {
-            if !self.types_of(a).legendary || self.legend_rule_off(self.obj(a).controller) {
+            if !self.types_of(a).legendary
+                || self.legend_rule_off(self.obj(a).controller)
+                || self.lppb_not_legendary(a)
+            {
                 continue;
             }
             let name = self.name_of(a);
@@ -39216,6 +39235,7 @@ impl Game {
                 self.obj(b).controller == self.obj(a).controller
                     && self.name_of(b) == name
                     && self.types_of(b).legendary
+                    && !self.lppb_not_legendary(b)
             });
             if newer {
                 out.push(a);

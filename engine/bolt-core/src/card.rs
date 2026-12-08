@@ -3667,6 +3667,21 @@ pub struct LpPbExt {
     /// Grafdigger's Cage: "Creature cards in graveyards and libraries can't enter the battlefield.
     /// Players can't cast spells from graveyards or libraries."
     pub graveyard_library_cage: bool,
+    /// Elrond, Moon-Reader: "Whenever you activate an ability of a creature, ... This ability
+    /// triggers only once each turn." (its `When::LpPbCreatureAbilityActivated` trigger)
+    pub on_creature_ability: bool,
+    /// The Great Goblin: "Whenever you put one or more counters on a [subtype] you control" (its
+    /// `When::LpPbCountersOnSubtype` trigger).
+    pub counters_on_subtypes: Option<&'static [&'static str]>,
+    /// The Great Goblin: "Whenever another [subtype] you control dies" (its
+    /// `When::LpPbAnotherSubtypeDies` trigger).
+    pub another_dies_subtypes: Option<&'static [&'static str]>,
+    /// Ultron: "Whenever another nontoken artifact you control enters" (its
+    /// `When::LpPbAnotherNontokenArtifactEnters` trigger; the artifact as `extra`).
+    pub on_nontoken_artifact: bool,
+    /// Aven Mindcensor: "If an opponent would search a library, that player searches the top four
+    /// cards of that library instead." (CR 701.19, 614.1a)
+    pub opponents_search_top_four: bool,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

@@ -78,6 +78,14 @@ pub struct LpPbState {
     /// A Rest in Peace / Leyline / Rule of Law / Deafening Silence / Archon of Emeria card was ever
     /// in this game (gates `lppb_exiled_instead`, `lppb_spell_locked`, `lppb_enters_tapped`).
     pub lock_seen: bool,
+    /// An Elrond / The Great Goblin / Ultron card was ever in this game (gates their event hooks).
+    pub events_seen: bool,
+    /// Elrond's "only once each turn": (Elrond, the turn it last triggered).
+    pub elrond_used: Vec<(ObjId, u32)>,
+    /// Harnessed permanents (The Soul Stone): (permanent, its zcc).
+    pub harnessed: Vec<(ObjId, u32)>,
+    /// Shuri: "except it isn't legendary" until end of turn: (permanent, zcc, turn).
+    pub nonlegendary: Vec<(ObjId, u32, u32)>,
     /// Noncreature spells each player has cast: (turn, count) (Deafening Silence).
     pub noncreature_cast: [(u32, u32); crate::game::MAX_SEATS],
     /// "When you spend this mana" sources' mana paid for a spell: (source, spell), until the spell
@@ -517,6 +525,68 @@ impl Game {
                 );
             }
             LpPbEffect::ShuffleYourLibrary => self.shuffle_library(p),
+            LpPbEffect::Harness => {
+                if self.obj(src).zone == Zone::Battlefield && !self.lppb_harnessed(src) {
+                    let zcc = self.obj(src).zcc;
+                    self.lppb.harnessed.push((src, zcc));
+                }
+            }
+            LpPbEffect::TokenCopyOfExtraRobot => {
+                if let Some(a) = item.extra.filter(|&a| self.obj(a).zone == Zone::Battlefield) {
+                    for _ in 0..self.token_doubling(p) {
+                        if let Some(t) = self.token_copy_of(p, a) {
+                            if !self.types_of(t).creature {
+                                self.add_type_change(
+                                    t,
+                                    TypeChange {
+                                        turn: u32::MAX,
+                                        creature: true,
+                                        base_pt: Some((2, 2)),
+                                        subtypes: &["Robot", "Villain"],
+                                        ..TypeChange::default()
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            LpPbEffect::SlotBecomesCopyEot {
+                to,
+                of,
+                artifact,
+                nonlegendary,
+            } => {
+                let (t, o) = (
+                    Game::slot_object(item, legal, to),
+                    Game::slot_object(item, legal, of),
+                );
+                if let (Some(t), Some(o)) = (t, o) {
+                    if t != o
+                        && self.obj(t).zone == Zone::Battlefield
+                        && self.obj(o).zone == Zone::Battlefield
+                    {
+                        let (zcc, before, def) = (self.obj(t).zcc, self.obj(t).def, self.obj(o).def);
+                        self.copy_until_eot.push((t, zcc, before));
+                        self.become_copy(t, def);
+                        if artifact {
+                            let turn = self.turn;
+                            self.add_type_change(
+                                t,
+                                TypeChange {
+                                    turn,
+                                    artifact: true,
+                                    ..TypeChange::default()
+                                },
+                            );
+                        }
+                        if nonlegendary {
+                            let turn = self.turn;
+                            self.lppb.nonlegendary.push((t, zcc, turn));
+                        }
+                    }
+                }
+            }
             LpPbEffect::ExileTopPlayableUntilYourNextTurn { creature_subtype } => {
                 if let Some(&c) = self.players[p].library.last() {
                     self.move_to(c, Zone::Exile);
@@ -1512,7 +1582,12 @@ impl Game {
             || x.one_spell_each_turn
             || x.one_noncreature_spell_each_turn
             || x.opponents_nonbasics_enter_tapped
-            || x.graveyard_library_cage;
+            || x.graveyard_library_cage
+            || x.opponents_search_top_four;
+        let events = x.on_creature_ability
+            || x.counters_on_subtypes.is_some()
+            || x.another_dies_subtypes.is_some()
+            || x.on_nontoken_artifact;
         let cast_mv = d
             .triggers
             .iter()
@@ -1529,6 +1604,7 @@ impl Game {
         st.widen_seen |= widen;
         st.sneak_seen |= sneak;
         st.lock_seen |= lock;
+        st.events_seen |= events;
         if d.triggers.iter().any(|t| {
             matches!(
                 t.when,
@@ -1868,6 +1944,9 @@ impl Game {
     /// Chocobo Camp: tapped for mana.
     #[inline]
     pub(super) fn lppb_tapped_for_mana(&mut self, p: PlayerId, id: ObjId) {
+        if self.lppb.events_seen && self.types_of(id).creature {
+            self.lppb_creature_ability(p, id); // Elrond: a creature's mana ability too
+        }
         if self.def_of(id).lp_pb.next_bird_counter && !self.lost_abilities(id) {
             let turn = self.turn;
             self.lppb.next_bird.retain(|e| e.1 == turn);
@@ -2030,5 +2109,167 @@ impl Game {
         matches!(self.obj(id).zone, Zone::Graveyard | Zone::Library)
             && self.def_of(id).types.creature
             && self.lppb_cage_on()
+    }
+
+    /// The Soul Stone: `id` is harnessed (and still the same object).
+    pub(super) fn lppb_harnessed(&self, id: ObjId) -> bool {
+        let zcc = self.obj(id).zcc;
+        self.lppb.harnessed.contains(&(id, zcc))
+    }
+
+    /// Pushes trigger `n` of each of `p`'s permanents whose lane-PB flag `want` holds.
+    fn lppb_push_triggers(
+        &mut self,
+        p: PlayerId,
+        when: When,
+        extra: Option<ObjId>,
+        skip: Option<ObjId>,
+    ) -> usize {
+        let srcs: Vec<(ObjId, usize)> = self
+            .permanents(p)
+            .filter(|&x| Some(x) != skip && !self.lost_abilities(x))
+            .filter_map(|x| {
+                self.def_of(x)
+                    .triggers
+                    .iter()
+                    .position(|t| t.when == when)
+                    .map(|n| (x, n))
+            })
+            .collect();
+        let k = srcs.len();
+        for (x, n) in srcs {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra,
+                ..Game::casting(x, p)
+            });
+        }
+        k
+    }
+
+    /// Elrond: `p` activated an ability of `id` (a creature): once each turn per Elrond.
+    pub(super) fn lppb_creature_ability(&mut self, p: PlayerId, id: ObjId) {
+        if !self.types_of(id).creature || self.obj(id).controller != p {
+            return;
+        }
+        let turn = self.turn;
+        let elronds: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| self.def_of(x).lp_pb.on_creature_ability && !self.lost_abilities(x))
+            .filter(|&x| !self.lppb.elrond_used.contains(&(x, turn)))
+            .collect();
+        for x in elronds {
+            self.lppb.elrond_used.retain(|e| e.1 == turn);
+            self.lppb.elrond_used.push((x, turn));
+            if let Some(n) = self
+                .def_of(x)
+                .triggers
+                .iter()
+                .position(|t| t.when == When::LpPbCreatureAbilityActivated)
+            {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// The Great Goblin: counters were put on `id`; who put them is the resolving spell or
+    /// ability's controller, else `id`'s controller (as `counters_placed`).
+    pub(super) fn lppb_counters_put(&mut self, id: ObjId) {
+        let owner = self.obj(id).controller;
+        let p = self.resolving.as_ref().map_or(owner, |r| r.item.controller);
+        if p != owner {
+            return;
+        }
+        let watchers: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| {
+                self.def_of(x)
+                    .lp_pb
+                    .counters_on_subtypes
+                    .is_some_and(|subs| subs.iter().any(|s| self.has_subtype(id, s)))
+                    && !self.lost_abilities(x)
+            })
+            .collect();
+        for x in watchers {
+            if let Some(n) = self
+                .def_of(x)
+                .triggers
+                .iter()
+                .position(|t| t.when == When::LpPbCountersOnSubtype)
+            {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// The Great Goblin: another creature `p` controlled died.
+    pub(super) fn lppb_another_died(&mut self, p: PlayerId, id: ObjId) {
+        let watchers: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| {
+                x != id
+                    && self
+                        .def_of(x)
+                        .lp_pb
+                        .another_dies_subtypes
+                        .is_some_and(|subs| subs.iter().any(|s| self.has_subtype(id, s)))
+                    && !self.lost_abilities(x)
+            })
+            .collect();
+        for x in watchers {
+            if let Some(n) = self
+                .def_of(x)
+                .triggers
+                .iter()
+                .position(|t| t.when == When::LpPbAnotherSubtypeDies)
+            {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(id),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// Ultron: another nontoken artifact `id` entered under `p`'s control.
+    pub(super) fn lppb_artifact_entered(&mut self, p: PlayerId, id: ObjId) {
+        if self.is_token(id) {
+            return;
+        }
+        let _ = self.lppb_push_triggers(p, When::LpPbAnotherNontokenArtifactEnters, Some(id), Some(id));
+    }
+
+    /// Shuri's copy: not legendary this turn (the legend rule skips it).
+    #[inline]
+    pub(super) fn lppb_not_legendary(&self, id: ObjId) -> bool {
+        !self.lppb.nonlegendary.is_empty() && {
+            let (zcc, turn) = (self.obj(id).zcc, self.turn);
+            self.lppb.nonlegendary.contains(&(id, zcc, turn))
+        }
+    }
+
+    /// Aven Mindcensor: `p`, an opponent of a Mindcensor's controller, searching a library picks
+    /// only among its top four cards (the library being searched is `p`'s own: every engine
+    /// search is). Picks of cards outside the library are untouched.
+    pub(super) fn lppb_mindcensor(&self, p: PlayerId, v: &mut Vec<Action>) {
+        if !self
+            .lppb_locks(|x| x.opponents_search_top_four)
+            .any(|(_, q)| q != p)
+        {
+            return;
+        }
+        let lib = &self.players[p].library;
+        let top: Vec<ObjId> = lib.iter().rev().take(4).copied().collect();
+        v.retain(|a| match *a {
+            Action::Pick(c) => self.obj(c).zone != Zone::Library || top.contains(&c),
+            _ => true,
+        });
     }
 }

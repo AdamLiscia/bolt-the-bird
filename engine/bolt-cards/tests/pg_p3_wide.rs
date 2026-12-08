@@ -396,3 +396,212 @@ fn scouring_swarm_makes_insects_then_copies() {
         }
     }
 }
+
+#[test]
+fn elrond_draws_once_each_turn_for_creature_abilities() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        ready(&mut g, 0, "Elrond, Moon-Reader");
+        let mother = ready(&mut g, 0, "Mother of Runes");
+        let h = hands(&g)[0];
+        play(&mut g, Action::Activate(mother, 0), &[Target::Object(mother)]);
+        assert_eq!(hands(&g)[0], h + 1, "{seats} seats");
+        tap_lands(&mut g, 0, &[]);
+        ready(&mut g, 0, "Llanowar Elves");
+        let elf = hand(&mut g, 0, "Llanowar Elves");
+        play(&mut g, Action::Cast(elf), &[]);
+        assert_eq!(
+            hands(&g)[0],
+            h + 1,
+            "once each turn: the Elves added and cast, no second draw"
+        );
+    }
+}
+
+#[test]
+fn elrond_mana_ability_of_a_creature_counts() {
+    let mut g = game(4);
+    ready(&mut g, 0, "Elrond, Moon-Reader");
+    tap_lands(&mut g, 0, &[]);
+    ready(&mut g, 0, "Llanowar Elves");
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    let h = hands(&g)[0];
+    play(&mut g, Action::Cast(elf), &[]);
+    assert_eq!(hands(&g)[0], h, "cast one, drew one");
+}
+
+#[test]
+fn elrond_flickers_until_the_next_end_step() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let elrond = ready(&mut g, 0, "Elrond, Moon-Reader");
+        let boots = put(&mut g, 0, "Swiftfoot Boots");
+        let a = first_where(&g, |a| matches!(a, Action::Activate(e, _) if *e == elrond));
+        play(&mut g, a, &[Target::Object(boots)]);
+        assert_eq!(g.obj(boots).zone, Zone::Exile, "{seats} seats");
+        through_end(&mut g);
+        assert_eq!(g.obj(boots).zone, Zone::Battlefield);
+    }
+}
+
+fn through_end(g: &mut Game) {
+    while g.step != Step::Cleanup {
+        step(g);
+    }
+}
+
+#[test]
+fn the_soul_stone_harnessed_reanimates_each_upkeep() {
+    for seats in [2, 4] {
+        for harness in [false, true] {
+            let mut g = game(seats);
+            let stone = ready(&mut g, 0, "The Soul Stone");
+            let fodder = ready(&mut g, 0, "Llanowar Elves");
+            let dead = g.add_card(0, cid("Goblin Bushwhacker"), Zone::Graveyard);
+            if harness {
+                let a = first_where(
+                    &g,
+                    |a| matches!(a, Action::ActivateWith(s, 0, f) if *s == stone && *f == fodder),
+                );
+                play(&mut g, a, &[]);
+                assert_eq!(g.obj(fodder).zone, Zone::Exile);
+            }
+            to_main1(&mut g, 5, 0);
+            let back = g.obj(dead).zone == Zone::Battlefield;
+            assert_eq!(back, harness, "{seats} seats, harnessed {harness}");
+        }
+    }
+}
+
+#[test]
+fn the_great_goblin_counters_and_deaths() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        ready(&mut g, 0, "The Great Goblin");
+        let whacker = ready(&mut g, 0, "Goblin Bushwhacker");
+        let veil = hand(&mut g, 0, "Snakeskin Veil");
+        play(&mut g, Action::Cast(veil), &[Target::Object(whacker)]);
+        let l = life(&g);
+        assert_eq!(
+            l.iter().skip(1).filter(|&&x| x == 38).count(),
+            1,
+            "{seats} seats: {l:?}"
+        );
+        let top = g.add_card(0, cid("Lightning Bolt"), Zone::Library);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        play(&mut g, Action::Cast(bolt), &[Target::Object(whacker)]);
+        assert_eq!(g.obj(top).zone, Zone::Exile);
+        assert!(g
+            .legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Cast(c) if *c == top)));
+    }
+}
+
+#[test]
+fn ultron_copies_a_nontoken_artifact_as_a_robot() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        ready(&mut g, 0, "Ultron, Artificial Malevolence");
+        let stone = hand(&mut g, 0, "Mind Stone");
+        act(&mut g, Action::Cast(stone));
+        settle_with(&mut g, |g, _| {
+            g.legal_actions().contains(&Action::Yes).then_some(Action::Yes)
+        });
+        let copy: Vec<ObjId> = g
+            .permanents(0)
+            .filter(|&x| g.def_of(x).name == "Mind Stone" && x != stone)
+            .collect();
+        assert_eq!(copy.len(), 1, "{seats} seats");
+        assert!(g.types_of(copy[0]).creature && g.types_of(copy[0]).artifact);
+        assert_eq!((g.power(copy[0]), g.toughness(copy[0])), (2, 2));
+        assert!(g.has_subtype(copy[0], "Robot"));
+    }
+}
+
+#[test]
+fn saheeli_makes_servos_and_copies_until_end_of_turn() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let saheeli = hand(&mut g, 0, "Saheeli, Sublime Artificer");
+        play(&mut g, Action::Cast(saheeli), &[]);
+        let stone = hand(&mut g, 0, "Mind Stone");
+        play(&mut g, Action::Cast(stone), &[]);
+        let servo = g
+            .permanents(0)
+            .find(|&x| g.def_of(x).name == "Servo")
+            .expect("a Servo");
+        let boots = put(&mut g, 0, "Swiftfoot Boots");
+        let a = first_where(
+            &g,
+            |a| matches!(a, Action::Loyalty(s, _) | Action::Activate(s, _) if *s == saheeli),
+        );
+        play(&mut g, a, &[Target::Object(stone), Target::Object(boots)]);
+        assert_eq!(g.def_of(stone).name, "Swiftfoot Boots", "{seats} seats");
+        let _ = servo;
+        through_end(&mut g);
+        step(&mut g);
+        assert_eq!(g.def_of(stone).name, "Mind Stone");
+    }
+}
+
+#[test]
+fn shuri_discounts_artifacts_and_copies_without_the_legend_rule() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let shuri = ready(&mut g, 0, "Shuri, Wakandan Inventor");
+        tap_lands(&mut g, 0, &["Plains"]);
+        let boots = hand(&mut g, 0, "Swiftfoot Boots");
+        assert!(can(&g, Action::Cast(boots)), "{{2}} less {{1}}");
+        let mut g = game(seats);
+        let shuri2 = ready(&mut g, 0, "Shuri, Wakandan Inventor");
+        let stone = put(&mut g, 0, "The Soul Stone");
+        let mind = put(&mut g, 0, "Mind Stone");
+        play(
+            &mut g,
+            Action::Activate(shuri2, 0),
+            &[Target::Object(mind), Target::Object(stone)],
+        );
+        assert_eq!(g.def_of(mind).name, "The Soul Stone");
+        assert_eq!(
+            g.obj(stone).zone,
+            Zone::Battlefield,
+            "not legendary: no legend rule"
+        );
+        assert_eq!(g.obj(mind).zone, Zone::Battlefield);
+        let _ = shuri;
+    }
+}
+
+#[test]
+fn aven_mindcensor_limits_opponents_searches_to_the_top_four() {
+    for seats in [2, 4] {
+        for (owner, limited) in [(1usize, true), (0, false)] {
+            let mut g = game(seats);
+            put(&mut g, owner, "Aven Mindcensor");
+            let deep = g.players[0].library[0]; // the bottom card
+            let tutor = hand(&mut g, 0, "Diabolic Tutor");
+            act(&mut g, Action::Cast(tutor));
+            let mut offered = None;
+            settle_with(&mut g, |g, _| {
+                if matches!(g.decision, Some(Decision::Search { .. })) {
+                    let picks = g
+                        .legal_actions()
+                        .iter()
+                        .filter(|a| matches!(a, Action::Pick(_)))
+                        .count();
+                    offered = Some((picks, g.legal_actions().contains(&Action::Pick(deep))));
+                    Some(Action::No)
+                } else {
+                    None
+                }
+            });
+            let (picks, deep_ok) = offered.expect("a search");
+            if limited {
+                assert!(picks <= 4 && !deep_ok, "{seats} seats: {picks}");
+            } else {
+                assert!(picks > 4 && deep_ok, "own Mindcensor: the whole library");
+            }
+        }
+    }
+}

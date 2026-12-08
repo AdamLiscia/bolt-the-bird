@@ -4689,6 +4689,8 @@ pub enum Condition {
     LpPbControlRedPermanent,
     /// Lane PB: the active player has no cards in hand (Ghirapur Orrery's intervening "if").
     LpPbActivePlayerHandEmpty,
+    /// Lane PB: the source is harnessed (The Soul Stone's ∞ ability).
+    LpPbHarnessed,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5661,6 +5663,14 @@ pub enum When {
     /// Lane PB: never fires by itself; a trigger another creature is granted
     /// (`Effect::GrantAttackTrigger`: Fire Nation Palace's firebending).
     LpPbGrantedOnly,
+    /// Lane PB: see `LpPbExt::on_creature_ability` (Elrond, Moon-Reader).
+    LpPbCreatureAbilityActivated,
+    /// Lane PB: see `LpPbExt::counters_on_subtypes` (The Great Goblin).
+    LpPbCountersOnSubtype,
+    /// Lane PB: see `LpPbExt::another_dies_subtypes` (The Great Goblin).
+    LpPbAnotherSubtypeDies,
+    /// Lane PB: see `LpPbExt::on_nontoken_artifact` (Ultron).
+    LpPbAnotherNontokenArtifactEnters,
     /// "When you spend this mana to cast ..." (lane PB): the source's mana paid for a qualifying
     /// spell (the spell as `extra`).
     LpPbManaSpent,
@@ -6878,6 +6888,19 @@ pub enum LpPbEffect {
     /// Scouring Swarm: a tapped token copy of the source if seven or more land cards are in your
     /// graveyard, else a tapped `insect` token.
     SwarmToken { insect: usize },
+    /// The Soul Stone: harness the source (its ∞ abilities work from now on).
+    Harness,
+    /// Ultron: a token copy of the artifact in `extra`; if the token isn't a creature, it becomes a
+    /// 2/2 Robot Villain creature in addition to its other types.
+    TokenCopyOfExtraRobot,
+    /// "Target [slot `to`] becomes a copy of [slot `of`] until end of turn", with "it's an artifact
+    /// in addition" or "it isn't legendary" (Saheeli, Sublime Artificer; Shuri).
+    SlotBecomesCopyEot {
+        to: u8,
+        of: u8,
+        artifact: bool,
+        nonlegendary: bool,
+    },
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

@@ -114,6 +114,94 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouSacrificeLand, vec![], vec![lane(LpPbEffect::SwarmToken { insect: t.insect })]);
             },
         ),
+        "Elrond, Moon-Reader" => s(
+            &[
+                "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.",
+                "{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+            ],
+            |d, _| {
+                d.lp_pb.on_creature_ability = true;
+                on(d, When::LpPbCreatureAbilityActivated, vec![], vec![draw(1)]);
+                let other = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    nonland_permanents: true,
+                    other: true,
+                    controller: Controller::You,
+                    ..Filter::ANY
+                };
+                let n = activated(d, "{5}{U}{U}", false, vec![other, other], vec![Effect::Flicker(0), Effect::Flicker(1)]);
+                d.activated[n].ability.min_targets = Some(0);
+            },
+        ),
+        "The Soul Stone" => s(
+            &[
+                "{T}: Add {B}.",
+                "{6}{B}, {T}, Exile a creature you control: Harness The Soul Stone.",
+                "∞ — At the beginning of your upkeep, return target creature card from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Black]));
+                let n = activated(d, "{6}{B}", true, vec![], vec![lane(LpPbEffect::Harness)]);
+                d.activated[n].exile_creature_you_control = true;
+                let mut ability = Ability::new(vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
+                ability.condition = Some(Condition::LpPbHarnessed);
+                d.triggers.push(Trigger { when: When::Upkeep { your_turn_only: true }, ability });
+            },
+        ),
+        "The Great Goblin" => s(
+            &[
+                "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.",
+                "Whenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.",
+            ],
+            |d, _| {
+                const KINDS: &[&str] = &["Goblin", "Orc", "Army"];
+                d.lp_pb.counters_on_subtypes = Some(KINDS);
+                d.lp_pb.another_dies_subtypes = Some(KINDS);
+                on(d, When::LpPbCountersOnSubtype, vec![Filter::PLAYER.controlled_by(Controller::Opponent)], vec![damage(2, Recipient::Target(0))]);
+                let exile = lane(LpPbEffect::ExileTopPlayableUntilYourNextTurn { creature_subtype: None });
+                on(d, When::LpPbAnotherSubtypeDies, vec![], vec![exile]);
+            },
+        ),
+        "Ultron, Artificial Malevolence" => s(
+            &["Whenever another nontoken artifact you control enters, you may pay {2}. If you do, create a token that's a copy of it. If the token isn't a creature, it becomes a 2/2 Robot Villain creature in addition to its other types."],
+            |d, _| {
+                d.lp_pb.on_nontoken_artifact = true;
+                let pay = Effect::MayPay(ManaCost::parse("{2}").expect("cost"));
+                on(d, When::LpPbAnotherNontokenArtifactEnters, vec![], vec![pay, lane(LpPbEffect::TokenCopyOfExtraRobot)]);
+            },
+        ),
+        "Saheeli, Sublime Artificer" => s(
+            &[
+                "Whenever you cast a noncreature spell, create a 1/1 colorless Servo artifact creature token.",
+                "−2: Target artifact you control becomes a copy of another target artifact or creature you control until end of turn, except it's an artifact in addition to its other types.",
+            ],
+            |d, t| {
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::CreateToken { who: Who::You, def: t.servo, n: 1 }]);
+                let art = Filter { players: false, creatures: false, planeswalkers: false, artifacts: true, controller: Controller::You, ..Filter::ANY };
+                let art_or_creature = Filter { players: false, planeswalkers: false, artifacts: true, controller: Controller::You, ..Filter::ANY };
+                let copy = lane(LpPbEffect::SlotBecomesCopyEot { to: 0, of: 1, artifact: true, nonlegendary: false });
+                loyalty(d, -2, Ability::new(vec![art, art_or_creature], vec![copy]));
+            },
+        ),
+        "Shuri, Wakandan Inventor" => s(
+            &[
+                "Artifact spells you cast cost {1} less to cast.",
+                "{1}, {T}: Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn't legendary. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.lp_gu.artifact_spell_discount = 1;
+                let art = Filter { players: false, creatures: false, planeswalkers: false, artifacts: true, controller: Controller::You, ..Filter::ANY };
+                let copy = lane(LpPbEffect::SlotBecomesCopyEot { to: 0, of: 1, artifact: false, nonlegendary: true });
+                let n = activated(d, "{1}", true, vec![art, art], vec![copy]);
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Aven Mindcensor" => s(
+            &["If an opponent would search a library, that player searches the top four cards of that library instead."],
+            |d, _| d.lp_pb.opponents_search_top_four = true,
+        ),
         _ => None,
     }
 }
