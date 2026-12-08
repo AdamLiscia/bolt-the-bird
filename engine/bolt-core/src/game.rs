@@ -116,6 +116,7 @@ pub mod lp_gu;
 // Lane PC (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
 pub mod lp_pc;
 mod lp_pc_l;
+pub mod prepare;
 // Lane PA: Mindslaver and Emrakul, the Promised End on lane PC's turn control: game/pa_ctl.rs.
 mod pa_ctl;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
@@ -2390,6 +2391,18 @@ pub enum Decision {
         player: PlayerId,
         why: LpPbWhy,
     },
+    /// Winter Moon (pool-grow, game/lp_pb.rs): in the active player's untap step, `Pick` the one
+    /// of `lands` (their tapped nonbasic lands that would untap) to untap (CR 502.3). Asked only
+    /// with two or more; the upkeep begins once it's answered.
+    GrowUntapOneNonbasic { lands: Vec<ObjId> },
+    /// Ruthless Technomancer (pool-grow)'s cost: `Pick` an artifact to sacrifice (`chosen` so far,
+    /// `x` in all) for `source`'s ability `n`, or `No` to cancel (as `SacrificeCreaturesForCost`).
+    GrowSacrificeArtifactsForCost {
+        source: ObjId,
+        n: usize,
+        x: u8,
+        chosen: Vec<ObjId>,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -2424,6 +2437,15 @@ pub enum LpPbWhy {
     /// Order of Succession (3+ players): `Yes` for left (the next seat in turn order), `No` for
     /// right (game/lp_pc_l.rs).
     LeftOrRight,
+    /// Scavenger's Talent: `Pick` another nonland permanent you control to sacrifice (three in all,
+    /// `LpPbState::talent`), or `No` not to sacrifice any.
+    GrowTalentSacrifice,
+    /// Scavenger's Talent: `Pick` the creature card in your graveyard to return (finality counter).
+    GrowTalentReturn,
+    /// Season of Gathering: `Pick` the creature you control to get the +1/+1 counter.
+    GrowCounterOnto,
+    /// Season of Gathering: `Yes` destroys all artifacts, `No` all enchantments.
+    GrowArtifactOrEnchantment,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3330,6 +3352,8 @@ pub struct Game {
     pub lppc: lp_pc::LpPcState,
     /// Pool-grow round 2 (lane PC): game/gr_pc.rs.
     pub grpc: gr_pc::GrowPcState,
+    /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
+    pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
 }
@@ -3811,6 +3835,7 @@ impl Game {
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
             grpc: gr_pc::GrowPcState::default(),
+            prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
         }
     }
@@ -4010,6 +4035,7 @@ impl Game {
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
+        self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6934,7 +6960,24 @@ impl Game {
             .filter(|&c| !self.lost_abilities(c))
             .map(|c| self.def_of(c).opponents_max_hand_minus as usize)
             .sum();
-        (base + plus).saturating_sub(minus)
+        let n = (base + plus).saturating_sub(minus);
+        // Winter, Misanthropic Guide (pool-grow): an opponent's delirium sets it.
+        match self.grow_winter_hand(p) {
+            Some(m) => m,
+            None => n,
+        }
+    }
+
+    /// Winter, Misanthropic Guide: the maximum hand size an opponent's Winter with delirium sets
+    /// for `p` (seven minus the card types in that opponent's graveyard), the smallest if several.
+    fn grow_winter_hand(&self, p: PlayerId) -> Option<usize> {
+        self.opponents_permanents(p)
+            .filter(|&c| self.def_of(c).lp_pb.opponents_hand_seven_minus_types && !self.lost_abilities(c))
+            .filter_map(|c| {
+                let k = self.graveyard_card_types(self.obj(c).controller);
+                (k >= 4).then(|| MAX_HAND.saturating_sub(k))
+            })
+            .min()
     }
 
     /// Whether `p` controls a creature with a counter on it.
@@ -7676,6 +7719,9 @@ impl Game {
                     ..Game::casting(src, who)
                 });
             }
+        }
+        if self.lppb.wedding_seen {
+            self.grow_wedding(p, 2, n); // Wedding Ring (game/lp_pb.rs)
         }
         for t in &mut self.triggered[before..] {
             t.amount = n; // "that much life" (Sanguine Bond)
@@ -8868,7 +8914,11 @@ impl Game {
                     }
                 }
             }
+            let before = self.triggered.len();
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
+            if self.lppb.talent_seen {
+                self.grow_dies_once_each_turn(before); // Scavenger's Talent (game/lp_pb.rs)
+            }
             if self.lppb.events_seen {
                 self.lppb_another_died(last_controller, id); // The Great Goblin (game/lp_pb.rs)
             }
@@ -9205,6 +9255,9 @@ impl Game {
             self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
             if self.grpc.on {
                 self.grpc_entered(id); // Slumbering Trudge (game/gr_pc.rs)
+            }
+            if self.prepare.on {
+                self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
             }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
@@ -9590,6 +9643,9 @@ impl Game {
             self.nontoken_subtype_entered(id); // Lathliss (game/d3.rs)
         }
         if from == Zone::Battlefield {
+            if self.lppb.leave_seen {
+                self.lppb.left_battlefield_turn = self.turn; // Sarevok, Deathbringer (pool-grow)
+            }
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
             let left_zcc = self.obj(id).zcc - 1;
             self.lppa_left_battlefield(id, left_zcc); // Kaya's Ghostform, Not Dead After All (game/lp_pa.rs)
@@ -9799,6 +9855,9 @@ impl Game {
                 let before = self.triggered.len();
                 self.fire_opponents_of(p, When::OpponentDraws, None);
                 self.lppd_filter_draw_triggers(p, before); // Tataru Taru (game/lp_pd.rs)
+                if self.lppb.wedding_seen {
+                    self.grow_wedding(p, 1, 0); // Wedding Ring (game/lp_pb.rs)
+                }
                 if !self.in_draw_step_draw {
                     self.fire_opponents_of(p, When::OpponentDrawsExceptFirstInDrawStep, None);
                 }
@@ -10791,6 +10850,9 @@ impl Game {
                 return false;
             }
         }
+        if f.grow_power_at_most_x && self.grow_power_of(x) > item.x as i32 {
+            return false;
+        }
         if f.mana_value_at_most_x && self.def_of(x).cost.mana_value() > item.x as u32 {
             return false;
         }
@@ -11104,7 +11166,8 @@ impl Game {
             } else {
                 Zone::Hand
             };
-            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone) {
+            // A prepare card's spell half is cast only as a copy while it's prepared (game/prepare.rs).
+            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone && !def.prepare.card) {
                 let omen_mode = CastMode {
                     mode: Some(OMEN_MODE),
                     ..CastMode::default()
@@ -11388,6 +11451,9 @@ impl Game {
                     v.push(Action::CastFromGraveyard(c));
                 }
             }
+        }
+        if self.prepare.on {
+            self.prepare_actions(p, sorcery_timing, &mut v); // prepared permanents (game/prepare.rs)
         }
         self.lppb_sneak_actions(p, &mut v); // Sneak (game/lp_pb.rs)
                                             // Drannith Magistrate: no casting from anywhere but the hand.
@@ -14354,6 +14420,7 @@ impl Game {
                     )
                     || (!a.sacrifice_mv_x
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
+                        && !a.grow_sacrifice_x_artifacts // Ruthless Technomancer: checked per X below
                         && (a.mana.x == 0 || a.tap_x_untapped_tokens || a.ability.targets_exactly_x)
                         && !self.trigger_can_target(
                             &StackItem {
@@ -14403,6 +14470,29 @@ impl Game {
                         .count()
                         < a.sacrifice_nonland_n as usize
                 {
+                    continue;
+                }
+                if a.grow_sacrifice_x_artifacts {
+                    // Ruthless Technomancer: X from 1 to the artifacts you could sacrifice, each X
+                    // only with a legal target for it (a creature card with power X or less).
+                    let have = self
+                        .permanents(p)
+                        .filter(|&x| self.types_of(x).artifact && !self.cant_be_sacrificed(x))
+                        .count()
+                        .min(30) as u8;
+                    let least = self.grow_least_graveyard_creature_power(p);
+                    for x in 1..=have {
+                        if least.is_some_and(|m| m <= x as i32)
+                            && self.can_pay_for(p, &a.mana, uses_self.then_some(id), PayFor::Ability(id))
+                        {
+                            v.push(Action::ActivateX {
+                                id,
+                                n,
+                                victim: None,
+                                x,
+                            });
+                        }
+                    }
                     continue;
                 }
                 if let Some(sub) = a.sacrifice_x_of_subtype {
@@ -17405,6 +17495,20 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
+                if self.activated_of(id, n).grow_sacrifice_x_artifacts =>
+            {
+                // Ruthless Technomancer: the artifacts are chosen first, as Westvale Abbey's.
+                self.ask(
+                    p,
+                    Decision::GrowSacrificeArtifactsForCost {
+                        source: id,
+                        n,
+                        x,
+                        chosen: Vec::new(),
+                    },
+                );
+            }
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
             }
@@ -17460,14 +17564,22 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
-            (Pending::Priority(p), Action::CastOmen(c)) => self.cast_maybe_x(
-                p,
-                c,
-                CastMode {
-                    mode: Some(OMEN_MODE),
-                    ..CastMode::default()
-                },
-            ),
+            (Pending::Priority(p), Action::CastOmen(c)) => {
+                // A prepared permanent: a copy of its spell (game/prepare.rs).
+                let c = if self.prepare.on {
+                    self.prepare_cast_copy(p, c)
+                } else {
+                    c
+                };
+                self.cast_maybe_x(
+                    p,
+                    c,
+                    CastMode {
+                        mode: Some(OMEN_MODE),
+                        ..CastMode::default()
+                    },
+                )
+            }
             (Pending::Priority(p), Action::CastFlashback(c)) => self.cast(
                 p,
                 c,
@@ -20147,6 +20259,9 @@ impl Game {
                     let zcc = self.obj(source).zcc;
                     self.paradigms.push((p, source, zcc));
                 }
+            } else if omen && self.obj(source).card_copy && self.obj(source).zone == Zone::Stack {
+                // A copy of a prepare spell (game/prepare.rs): it ceases to exist (CR 707.10f).
+                self.move_to(source, Zone::Graveyard);
             } else if aftermath && self.obj(source).zone == Zone::Stack {
                 self.move_to(source, Zone::Exile); // Aftermath: "Then exile it."
             } else if omen && self.def_of(source).adventure && self.obj(source).zone == Zone::Stack {
@@ -20906,6 +21021,7 @@ impl Game {
                     SearchFor::LpPaSubtypeCreature(sub) => {
                         d.types.creature && d.subtypes.iter().any(|s| s == sub)
                     }
+                    SearchFor::GrowLegendary => d.types.legendary,
                 }
             })
             .collect()
@@ -22507,6 +22623,18 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
+            Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
+            Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
+                let mut v: Vec<Action> = self
+                    .permanents(p)
+                    .filter(|&c| {
+                        self.types_of(c).artifact && !self.cant_be_sacrificed(c) && !chosen.contains(&c)
+                    })
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::ChooseOpponent { purpose } => self
                 .opponents(p)
                 // Pramikon, The Second Doctor: not a player who can't be attacked (game/lp_pd.rs).
@@ -22565,6 +22693,42 @@ impl Game {
         if let (Decision::LpEcPipsAsLife { card, phyrexian, .. }, Action::Amount(k)) = (&d, a) {
             let (card, phyrexian) = (*card, *phyrexian);
             return self.lpec_pips_answered(card, phyrexian, k);
+        }
+        if let Decision::GrowSacrificeArtifactsForCost {
+            source,
+            n,
+            x,
+            mut chosen,
+        } = d
+        {
+            match a {
+                Action::Pick(c) => {
+                    chosen.push(c);
+                    if chosen.len() < x as usize {
+                        let d = Decision::GrowSacrificeArtifactsForCost { source, n, x, chosen };
+                        self.ask(p, d);
+                    } else {
+                        for c in chosen {
+                            if self.obj(c).zone == Zone::Battlefield {
+                                self.move_to(c, Zone::Graveyard);
+                                self.sacrificed(c, p);
+                            }
+                        }
+                        self.activate_x(p, source, n, None, x);
+                    }
+                }
+                _ => self.give_priority(p), // cancelled: nothing was sacrificed
+            }
+            return;
+        }
+        if let (Decision::GrowUntapOneNonbasic { .. }, Action::Pick(land)) = (&d, a) {
+            // Winter Moon: not part of anything resolving; the turn goes on to the upkeep.
+            if self.obj(land).zone == Zone::Battlefield && self.obj(land).tapped {
+                self.obj_mut(land).tapped = false;
+                self.became_untapped(land);
+            }
+            self.enter(Step::Upkeep);
+            return;
         }
         if let Decision::LpTaxPhyrexianPip {
             attacker,
@@ -23351,6 +23515,7 @@ impl Game {
             }
             (Decision::SacrificeAnother { .. }, Action::Pick(c)) => {
                 self.lppa.forced_sacrifice = false; // Victimize (game/lp_pa.rs)
+                self.lppb.sacrificed_power = self.power(c); // last known (Ziatora, pool-grow)
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
@@ -37285,6 +37450,7 @@ impl Game {
             Some(Condition::LpPbControlRedPermanent) => self.lppb_controls_red(controller), // lane PB
             Some(Condition::LpPbActivePlayerHandEmpty) => self.players[self.active].hand.is_empty(), // lane PB
             Some(Condition::LpPbHarnessed) => self.lppb_harnessed(source), // lane PB
+            Some(Condition::GrowNoPermanentLeftThisTurn) => self.lppb.left_battlefield_turn != self.turn, // pool-grow
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J
@@ -38368,6 +38534,9 @@ impl Game {
                     self.lpgu_untap_artifacts_on_others_untap(o); // Unwinding Clock (game/lp_gu.rs)
                 }
                 // CR 502.3: untap everything the active player controls. No priority (CR 502.4).
+                // Winter Moon (pool-grow): its tapped nonbasic lands wait for the one choice.
+                let moon = self.lppb.moon_seen && self.grow_moon_on();
+                let mut moon_lands: Vec<ObjId> = Vec::new();
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if std::mem::take(&mut self.obj_mut(id).skip_untap) {
                         // "It doesn't untap during its controller's next untap step."
@@ -38377,6 +38546,13 @@ impl Game {
                         && !self.enchanted_doesnt_untap(id)
                         && !self.lpc_nonbasic_land_stays_tapped(id)
                     {
+                        if moon && self.obj(id).tapped && {
+                            let t = self.types_of(id);
+                            t.land && !t.basic
+                        } {
+                            moon_lands.push(id);
+                            continue;
+                        }
                         let was_tapped = self.obj(id).tapped;
                         self.obj_mut(id).tapped = false;
                         if was_tapped {
@@ -38397,6 +38573,15 @@ impl Game {
                     }
                 }
                 self.players[a].lands_played = 0;
+                if moon_lands.len() > 1 {
+                    // Winter Moon: the player picks the one to untap (CR 502.3); then the upkeep.
+                    self.ask(a, Decision::GrowUntapOneNonbasic { lands: moon_lands });
+                    return;
+                }
+                if let Some(&land) = moon_lands.first() {
+                    self.obj_mut(land).tapped = false;
+                    self.became_untapped(land);
+                }
                 self.enter(Step::Upkeep);
             }
             Step::Draw => {
@@ -39227,6 +39412,9 @@ impl Game {
         }
         self.lpq_plus_counter_hits(&hit_player); // Bred for the Hunt (game/lp_q.rs)
         self.lppa_combat_hits(&hit_player); // Kutzil (game/lp_pa.rs)
+        if self.lppb.tifa_seen {
+            self.grow_power7_hits(&hit_player); // Tifa, Martial Artist (game/lp_pb.rs)
+        }
         let mut hitters: Vec<PlayerId> = hit_player.iter().map(|&(a, _)| self.obj(a).controller).collect();
         hitters.sort_unstable();
         hitters.dedup();
@@ -39300,6 +39488,9 @@ impl Game {
             let before = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayerIt, None);
             self.fill_triggering(before, a); // "that creature"
+            if self.prepare.on {
+                self.prepare_combat_hit(a); // "becomes prepared" on combat damage (game/prepare.rs)
+            }
             for t in &mut self.triggered[before..] {
                 t.amount = amount; // "that many" (Necropolis Regent)
             }

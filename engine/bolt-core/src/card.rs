@@ -401,6 +401,10 @@ pub struct Activated {
     /// how many you control; the engine picks which (tokens first, then the lowest mana value,
     /// the source last).
     pub sacrifice_x_of_subtype: Option<&'static str>,
+    /// pool-grow: "Sacrifice X artifacts" in the cost, X at least 1 (Ruthless Technomancer):
+    /// `Action::ActivateX`, then the player picks the artifacts
+    /// (`Decision::GrowSacrificeArtifactsForCost`) before the ability is activated.
+    pub grow_sacrifice_x_artifacts: bool,
     /// "Forage" in the cost (Camellia): exile three cards from your graveyard or sacrifice a Food.
     /// The engine picks: a Food if you have one, else three graveyard cards (as for delve).
     pub forage: bool,
@@ -637,6 +641,9 @@ pub struct CardDef {
     /// The Omen half (Tarkir: Dragonstorm): cast instead as this instant or sorcery; it then shuffles
     /// into its owner's library.
     pub omen: Option<Omen>,
+    /// A prepare card (Secrets of Strixhaven): `omen` holds its spell half, which is cast only as a
+    /// copy while this permanent is prepared, never from hand (game/prepare.rs).
+    pub prepare: Prepare,
     /// "You may cast sorcery spells and Dragon spells as though they had flash." (Whirlwing Stormbrood)
     pub flash_sorceries_and_dragons: bool,
     /// Doubling Season: tokens you'd create and counters you'd put on your permanents are doubled
@@ -2021,6 +2028,16 @@ pub struct Omen {
     pub spell: Ability,
 }
 
+/// Prepare (Secrets of Strixhaven): "While it's prepared, you may cast a copy of its spell. Doing
+/// so unprepares it." The spell half is the card's `omen`. Shared core piece (game/prepare.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Prepare {
+    /// The card has a prepare spell (its `omen`).
+    pub card: bool,
+    /// "This creature enters prepared." (Studious First-Year)
+    pub enters_prepared: bool,
+}
+
 /// How a card uses behold (see [`CardDef::behold`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Behold {
@@ -2111,6 +2128,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -2469,6 +2490,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -2827,6 +2852,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -4071,6 +4100,23 @@ pub struct LpPbExt {
     pub mayhem: Option<ManaCost>,
     /// Grenzo, Havoc Raiser: see `When::LpPbYourCreatureHitsPlayer`.
     pub on_creature_hits_player: bool,
+    /// Winter, Misanthropic Guide (pool-grow): with delirium, "each opponent's maximum hand size
+    /// is equal to seven minus the number of those card types" (CR 402.2).
+    pub opponents_hand_seven_minus_types: bool,
+    /// Winter Moon (pool-grow): "Players can't untap more than one nonbasic land during their
+    /// untap steps." (`Decision::GrowUntapOneNonbasic`)
+    pub untap_one_nonbasic_land: bool,
+    /// Scavenger's Talent (pool-grow): its "Whenever one or more creatures you control die" trigger
+    /// (`When::CreatureYouControlDies`) triggers only once each turn (`Object::once_each_turn`).
+    pub dies_once_each_turn: bool,
+    /// Tifa, Martial Artist (pool-grow): "Whenever one or more creatures you control with power 7
+    /// or greater deal combat damage to a player": this trigger (a `When::Never` one), once per
+    /// player dealt damage (CR 603.2c).
+    pub power7_hits_trigger: Option<usize>,
+    /// Wedding Ring (pool-grow): its two mirror triggers (`When::Never`, numbers 1 and 2): an
+    /// opponent who controls an artifact named Wedding Ring draws a card, or gains life (the
+    /// amount), during their turn.
+    pub wedding_ring: bool,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

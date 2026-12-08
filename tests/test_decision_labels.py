@@ -255,6 +255,9 @@ def test_the_ring_tempting_you_names_the_ring_bearer():
 def test_a_split_or_omen_second_half_is_cast_by_its_name():
     assert sv._label("CastOmen", ["Fire // Ice"], (), 0, (0, 0, 0)) == "Cast Ice"
     assert sv._label("CastOmen", ["Sol Ring"], (), 0, (0, 0, 0)) == "Cast Sol Ring's Omen"
+    # A prepared permanent's spell (prepare, game/prepare.rs): the action names the permanent.
+    studious = "Studious First-Year // Rampant Growth"
+    assert sv._label("CastOmen", [studious], (), 0, (0, 0, 0)) == "Cast Rampant Growth"
     tergrid = "Tergrid, God of Fright // Tergrid's Lantern"
     assert sv._label("CastModal", [tergrid], (1,), 0, (0, 1, 0)) == "Cast Tergrid's Lantern"
 
@@ -1016,3 +1019,28 @@ def test_lane_pb_search_library_too():
     dec = {"kind": "LpPbAsk", "why": "SearchLibraryToo", "player": 0}  # Sanctum of All
     assert label(dec, "Yes", 0) == "Search your library and graveyard (then shuffle)"
     assert label(dec, "No", 0) == "Search only your graveyard"
+
+
+def test_ruthless_technomancer_picks_each_artifact_to_sacrifice():
+    dec = {"kind": "GrowSacrificeArtifactsForCost", "left": 2}
+    assert sv._decision_label(dec, "Pick", 0, "Mind Stone") == "Sacrifice (for the cost): Mind Stone"
+    assert label(dec, "No", 0) == "Don't activate it"
+
+
+def test_winter_moon_picks_the_one_nonbasic_land_to_untap():
+    dec = {"kind": "GrowUntapOneNonbasic"}
+    assert sv._decision_label(dec, "Pick", 0, "Command Tower") == "Untap (the one nonbasic land): Command Tower"
+
+
+def test_season_of_gathering_and_scavengers_talent_choices():
+    ask = {"kind": "LpPbAsk", "player": 0}
+    season = {**ask, "why": "GrowArtifactOrEnchantment"}
+    assert label(season, "Yes", 0) == "Destroy all artifacts"
+    assert label(season, "No", 0) == "Destroy all enchantments"
+    onto = {**ask, "why": "GrowCounterOnto"}
+    assert sv._decision_label(onto, "Pick", 0, "Grizzly Bears") == "Put a +1/+1 counter on Grizzly Bears"
+    sac = {**ask, "why": "GrowTalentSacrifice"}
+    assert sv._decision_label(sac, "Pick", 0, "Mind Stone") == "Sacrifice (Scavenger's Talent): Mind Stone"
+    assert label(sac, "No", 0) == "Don't sacrifice (return nothing)"
+    back = {**ask, "why": "GrowTalentReturn"}
+    assert sv._decision_label(back, "Pick", 0, "Grizzly Bears") == "Return (with a finality counter): Grizzly Bears"

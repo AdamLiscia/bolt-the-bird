@@ -377,6 +377,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"RemoveCountersFromOthers": "Remove a counter from"}.get(d)
         verb = verb or {"ImprintNonartifactNonland": "Exile (imprint):", "DiscardLandOrGraveyard": "Discard (it stays):"}.get(d)  # fmt: skip
         verb = verb or {"SacrificeCreaturesForCost": "Sacrifice (for the cost):"}.get(d)
+        verb = verb or {"GrowSacrificeArtifactsForCost": "Sacrifice (for the cost):"}.get(d)  # pool-grow
+        verb = verb or {"GrowUntapOneNonbasic": "Untap (the one nonbasic land):"}.get(d)  # Winter Moon
         verb = verb or {"TapNamedForCost": "Tap (for the cost):"}.get(d)
         verb = verb or {"PayWithObjects": "Choose (for the cost):"}.get(d)
         verb = verb or {"SacrificeLandToCopy": "Sacrifice (and copy the spell):"}.get(d)
@@ -459,6 +461,9 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "CipherOnto": "Encode the card on",
                 "TapToDraw": "Tap (draw a card):",
                 "KeeneGate": "Put onto the battlefield:",
+                "GrowTalentSacrifice": "Sacrifice (Scavenger's Talent):",
+                "GrowTalentReturn": "Return (with a finality counter):",
+                "GrowCounterOnto": "Put a +1/+1 counter on",
             }.get(dec.get("why"), "Sacrifice")
 
         if d == "LoseUnless":
@@ -517,6 +522,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "RemoveCountersFromOthers": ("Remove a counter", "Don't activate it"),
         "ImprintNonartifactNonland": ("Exile a card", "Don't exile a card"),
         "SacrificeCreaturesForCost": ("Sacrifice it", "Don't activate it"),
+        "GrowSacrificeArtifactsForCost": ("Sacrifice it", "Don't activate it"),  # Ruthless Technomancer
         "TapNamedForCost": ("Tap it", "Don't activate it"),
         "PayWithObjects": ("Choose it", "Don't pay it"),
         "UpkeepAddManaOrSacrifice": (
@@ -630,6 +636,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return "Vote Redhorn Pass" if yes else "Vote Mines of Moria"
         if why == "LeftOrRight":  # Order of Succession (lane PC)
             return "Left (next seat)" if yes else "Right"
+        if why == "GrowArtifactOrEnchantment":  # Season of Gathering (pool-grow)
+            return "Destroy all artifacts" if yes else "Destroy all enchantments"
+        if why == "GrowTalentSacrifice" and not yes:  # Scavenger's Talent (pool-grow)
+            return "Don't sacrifice (return nothing)"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

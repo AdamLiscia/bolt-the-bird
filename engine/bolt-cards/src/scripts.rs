@@ -2273,6 +2273,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_wide_pa::script(name))
         .or_else(|| pg_p3_mana::script(name))
         .or_else(|| pg_p3_wide::script(name))
+        .or_else(|| pg_grow_r1_pb::script(name))
         .or_else(|| pg_p3_final::script(name))
         .or_else(|| pg_p3_ctl_pa::script(name))
         .or_else(|| pg_grow_r2_pc::script(name))
@@ -2472,6 +2473,8 @@ mod pg_p3_mana;
 pub use pg_p3_mana::PG_P3_MANA_SCRIPTED;
 mod pg_p3_wide;
 pub use pg_p3_wide::PG_P3_WIDE_SCRIPTED;
+mod pg_grow_r1_pb;
+pub use pg_grow_r1_pb::PG_GROW_R1_PB_SCRIPTED;
 mod pg_p3_final;
 pub use pg_p3_final::PG_P3_FINAL_SCRIPTED;
 mod pg_p3_ctl_pa;
@@ -6242,6 +6245,9 @@ mod one_script_per_card {
             ("pg_p3_final", PG_P3_FINAL_SCRIPTED),
             ("pg_p3_ctl_pa", PG_P3_CTL_PA_SCRIPTED),
             ("pg_grow_r2_pc", PG_GROW_R2_PC_SCRIPTED),
+            ("pg_grow_r1_pb", PG_GROW_R1_PB_SCRIPTED),
+            ("pg_grow_r1_pa", PG_GROW_R1_PA_SCRIPTED),
+            ("pg_grow_r4_pa", PG_GROW_R4_PA_SCRIPTED),
         ]
     }
 
