@@ -2079,6 +2079,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_ycomb::script(name))
         .or_else(|| pg_p3_marisi::script(name))
         .or_else(|| pg_p3_reconfig::script(name))
+        .or_else(|| pg_p3_wide_pa::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2222,6 +2223,8 @@ mod pg_p3_wizards;
 pub use pg_p3_wizards::PG_P3_WIZARDS_SCRIPTED;
 mod pg_p3_ycomb;
 pub use pg_p3_ycomb::PG_P3_YCOMB_SCRIPTED;
+mod pg_p3_wide_pa;
+pub use pg_p3_wide_pa::PG_P3_WIDE_PA_SCRIPTED;
 mod pg_p3_marisi;
 pub use pg_p3_marisi::PG_P3_MARISI_SCRIPTED;
 mod pg_p3_reconfig;
@@ -5961,6 +5964,7 @@ mod one_script_per_card {
             ("pg_p3_ycomb", PG_P3_YCOMB_SCRIPTED),
             ("pg_p3_marisi", PG_P3_MARISI_SCRIPTED),
             ("pg_p3_reconfig", PG_P3_RECONFIG_SCRIPTED),
+            ("pg_p3_wide_pa", PG_P3_WIDE_PA_SCRIPTED),
         ]
     }
 
