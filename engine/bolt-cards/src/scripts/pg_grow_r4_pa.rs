@@ -221,7 +221,7 @@ pub fn script(name: &str) -> Option<Script> {
                     chosen_to: LookTo::Battlefield,
                     rest_to: LookRest::BottomRandom,
                 };
-                on(d, When::Enters, vec![], vec![look.clone()]);
+                on(d, When::Enters, vec![], vec![look]);
                 on(d, When::Attacks, vec![], vec![look]);
             },
         ),
