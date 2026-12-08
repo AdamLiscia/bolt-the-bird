@@ -1379,6 +1379,9 @@ pub struct CardDef {
     pub lp_v: LpVExt,
     /// Lane MILL's pieces (mill replacements), grouped so adding one touches only [`LpMillExt`].
     pub lp_mill: LpMillExt,
+    /// Lane PB's multiplayer pieces (phase 2), grouped so adding one touches only [`MpPbExt`];
+    /// read in game/mp_pb.rs, and only in games of more than two players.
+    pub mp_pb: MpPbExt,
     /// Lane TAX's attack and block taxes (Norn's Annex, Archangel of Tithes), grouped so adding
     /// one touches only [`LpTaxExt`]; read in game/lp_tax.rs.
     pub lp_tax: LpTaxExt,
@@ -1403,6 +1406,9 @@ pub struct CardDef {
     pub mp_pa: MpPaExt,
     /// Lane PA's playgroup pieces, grouped so adding one touches only [`LpPaExt`].
     pub lp_pa: LpPaExt,
+    /// Lane PB's pieces (The Lich King, Wheel of Snakes), grouped so adding one touches only
+    /// [`LpPbExt`]; read in game/lp_pb.rs.
+    pub lp_pb: LpPbExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2293,6 +2299,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            mp_pb: MpPbExt::default(),
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
@@ -2303,6 +2310,7 @@ impl CardDef {
             lp_pd: LpPdExt::default(),
             mp_pa: MpPaExt::default(),
             lp_pa: LpPaExt::default(),
+            lp_pb: LpPbExt::default(),
         }
     }
 
@@ -2646,6 +2654,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            mp_pb: MpPbExt::default(),
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
@@ -2656,6 +2665,7 @@ impl CardDef {
             lp_pd: LpPdExt::default(),
             mp_pa: MpPaExt::default(),
             lp_pa: LpPaExt::default(),
+            lp_pb: LpPbExt::default(),
         }
     }
 
@@ -2999,6 +3009,7 @@ impl CardDef {
             lp_q: LpQExt::default(),
             lp_v: LpVExt::default(),
             lp_mill: LpMillExt::default(),
+            mp_pb: MpPbExt::default(),
             lp_tax: LpTaxExt::default(),
             lp_dk: LpDkExt::default(),
             lp_cl: LpClExt::default(),
@@ -3009,6 +3020,7 @@ impl CardDef {
             lp_pd: LpPdExt::default(),
             mp_pa: MpPaExt::default(),
             lp_pa: LpPaExt::default(),
+            lp_pb: LpPbExt::default(),
         }
     }
 }
@@ -3509,6 +3521,16 @@ pub struct LpMillExt {
     pub opponents_mill_doubled: bool,
 }
 
+/// A card's lane PB multiplayer pieces (see [`CardDef::mp_pb`]), read in game/mp_pb.rs. Each is
+/// read only in games of more than two players, so two-player games play exactly as before.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MpPbExt {
+    /// "Whenever an opponent [draws, casts, discards] ... that player" / "deals combat damage to a
+    /// player, that player ...": this card's triggered abilities' "each opponent" means the player
+    /// the trigger is about (`StackItem::about`, or the attacker's defending player).
+    pub that_player: bool,
+}
+
 /// A card's lane DK pieces (see [`CardDef::lp_dk`]), read in game/lp_dk.rs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LpDkExt {
@@ -3665,4 +3687,55 @@ pub struct LpPdExt {
     /// "[Color] creature spells you cast cost {1} less to cast." (Kefnet's, Hazoret's and Rhonas's
     /// Monuments): the color's WUBRG index.
     pub creature_spell_discount_color: Option<u8>,
+}
+
+/// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpPbExt {
+    /// Solphim, Mayhem Dominus: noncombat damage a source you control would deal to an opponent or
+    /// a permanent an opponent controls is doubled (CR 614.1a).
+    pub doubles_noncombat_damage_to_opponents: bool,
+    /// Nightscape Familiar: "Blue spells and red spells you cast cost {N} less to cast."
+    pub blue_red_spell_discount: u8,
+    /// Sosuke, Son of Seshiro: "Whenever a Warrior you control deals combat damage to a creature,
+    /// destroy that creature at end of combat." The index of its delayed trigger (`When::Never`).
+    pub warrior_hits_destroy_trigger: Option<usize>,
+    /// Folio of Fancies: "Players have no maximum hand size."
+    pub players_no_max_hand_size: bool,
+    /// Wheel and Deal: "any number of target opponents" is one "target" (CR 115.3): each player
+    /// at most once among the spell's player slots.
+    pub distinct_player_targets: bool,
+    /// "Spend this mana only to ..." on its mana ability (CR 106.6): what its mana can pay for
+    /// (Hargilde, Smokebraider, Ixalli's Lorekeeper and other part-3 mana dorks).
+    pub mana_only_for: Option<LpPbManaUse>,
+    /// A mana ability it grants (CR 613.1f): which permanents have it (Citanul Hierophants, the
+    /// Slivers, Great Divide Guide).
+    pub grants_mana: Option<LpPbGrant>,
+}
+
+/// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the
+/// engine's other grants, a permanent with a mana ability of its own keeps just its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbGrant {
+    /// "Creatures you control have '{T}: Add {G}.'" (Citanul Hierophants)
+    YourCreaturesGreen,
+    /// "[Subtype] creatures you control have '{T}: Add one mana of any color.'" (Manaweft Sliver)
+    YourSubtypeAnyColor(&'static str),
+    /// "All [subtype]s have '{T}: Add one mana of any color.'", anyone's (Gemhide Sliver)
+    EverySubtypeAnyColor(&'static str),
+    /// "Each land and [subtype] you control has '{T}: Add one mana of any color.'" (Great Divide
+    /// Guide: Ally)
+    YourLandsAndSubtypeAnyColor(&'static str),
+}
+
+/// What a lane-PB restricted mana source's mana can be spent on ([`LpPbExt::mana_only_for`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbManaUse {
+    /// "to cast artifact spells or activate abilities of artifacts" (Hargilde, Oaken Siren).
+    ArtifactSpellsOrAbilities,
+    /// "to cast [subtype] spells or activate abilities of [subtype]s" (Smokebraider,
+    /// Flamebraider: Elemental; Ixalli's Lorekeeper: Dinosaur).
+    SubtypeSpellsOrAbilities(&'static str),
+    /// "to cast an Elemental spell or a Chandra planeswalker spell" (Chandra's Embercat).
+    ElementalOrChandraPlaneswalkerSpell,
 }

@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::MpPbEffect;
 use bolt_core::SubsystemEffect;
 
 /// "target permanent": any permanent, lands included.
@@ -286,6 +287,10 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 // 1v1: only your creatures deal combat damage to your opponent, so "its controller" is you.
                 may(d, When::YourCreatureDealsCombatDamageToPlayer, vec![], vec![draw(1)]);
+                // More than two players: another player's creature hitting one of your opponents;
+                // its controller may draw (game/mp_pb.rs).
+                let theirs = Effect::MpPb(MpPbEffect::ExtraControllerMayDraw);
+                on(d, When::MpPbOtherCreatureHitsYourOpponent, vec![], vec![theirs]);
             },
         ),
         "Opt" => s(&["Scry 1.", "Draw a card."], |d, _| spell(d, vec![], vec![Effect::Scry { n: 1 }, draw(1)])),
@@ -357,11 +362,17 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Fate Unraveler" => s(
             &["Whenever an opponent draws a card, this creature deals 1 damage to that player."],
-            |d, _| on(d, When::OpponentDraws, vec![], vec![damage(1, Recipient::EachOpponent)]),
+            |d, _| {
+                on(d, When::OpponentDraws, vec![], vec![damage(1, Recipient::EachOpponent)]);
+                d.mp_pb.that_player = true; // "that player": the opponent who drew
+            },
         ),
         "Underworld Dreams" => s(
             &["Whenever an opponent draws a card, this enchantment deals 1 damage to that player."],
-            |d, _| on(d, When::OpponentDraws, vec![], vec![damage(1, Recipient::EachOpponent)]),
+            |d, _| {
+                on(d, When::OpponentDraws, vec![], vec![damage(1, Recipient::EachOpponent)]);
+                d.mp_pb.that_player = true; // "that player": the opponent who drew
+            },
         ),
         "Font of Mythos" => s(
             &["At the beginning of each player's draw step, that player draws two additional cards."],
@@ -377,7 +388,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Liliana's Caress" => s(&["Whenever an opponent discards a card, that player loses 2 life."], |d, _| {
             // Slot 0 is the discarded card (not a target); "that player" is the one opponent.
             let that = Filter { triggering: true, ..graveyard_cards(false, Controller::Any) };
-            on(d, When::OpponentDiscards, vec![that], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }])
+            on(d, When::OpponentDiscards, vec![that], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }]);
+            d.mp_pb.that_player = true; // more than two players: the opponent who discarded
         }),
         "Master of the Feast" => s(&["At the beginning of your upkeep, each opponent draws a card."], |d, _| {
             on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Draw { who: Who::EachOpponent, n: 1 }])
@@ -415,6 +427,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 on(d, When::OpponentDraws, vec![], vec![damage(1, Recipient::EachOpponent)]);
+                d.mp_pb.that_player = true; // "that player": the opponent who drew
                 loyalty(
                     d,
                     -2,
@@ -721,6 +734,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.statics.last_mut().expect("just added").protection = [false, false, true, false, true];
                 let discard = Effect::Discard { who: Who::EachOpponent, n: 1 };
                 on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![discard, Effect::UntapLandsYouControl]);
+                d.mp_pb.that_player = true; // more than two players: the player it hit
                 equip(d, "{2}");
             },
         ),
@@ -749,6 +763,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let lose = Effect::LoseLifePerArtifactTheyControl(Who::EachOpponent);
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![lose]);
+                d.mp_pb.that_player = true; // more than two players: the player it hit
             },
         ),
         "Return of the Wildspeaker" => s(
@@ -1120,6 +1135,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 on(d, When::OpponentCastsNoncreature, vec![], vec![damage(1, Recipient::EachOpponent)]);
+                d.mp_pb.that_player = true; // "that player": the opponent who cast it
                 let n = activated(d, "{1}", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::DestroyDamageController { slot: 0, n: 2 }]);
                 d.activated[n].sacrifice_self = true;
             },
@@ -2807,7 +2823,10 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(Ability::new(vec![YOUR_CREATURE], vec![]));
                 let k = Keywords::FLYING.with(Keywords::FIRST_STRIKE).with(Keywords::TRAMPLE).with(Keywords::HASTE);
                 d.statics.push(Static { scope: Scope::Attached, base_pt: Some((9, 9)), keywords: k, ..neutral_static() });
-                // "Each other opponent": a two-player game has none, so the trigger does nothing.
+                // "Each other opponent": a two-player game has none, so it triggers only with more
+                // than two players (game/mp_pb.rs).
+                let rest = Effect::MpPb(MpPbEffect::ExtraDamagesEachOtherOpponent);
+                on(d, When::MpPbEnchantedHitsOpponent, vec![], vec![rest]);
             },
         ),
         "Vile Mutilator" => s(
@@ -2952,7 +2971,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.enter_modes = true;
                 conditional(d, When::BeginCombatYourTurn, Condition::ChosenMode(0), vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 2 }]);
                 let theirs_turn = Condition::Both(Box::new(Condition::ChosenMode(1)), Box::new(Condition::NotYourTurn));
-                let theirs = Filter::CREATURE.controlled_by(Controller::Opponent);
+                // "That player": more than two players, the active player's creatures only.
+                let theirs = Filter { mppb_active_player: true, ..Filter::CREATURE.controlled_by(Controller::Opponent) };
                 conditional(d, When::BeginCombatEachTurn, theirs_turn, vec![theirs], vec![Effect::Tap(0)]);
             },
         ),

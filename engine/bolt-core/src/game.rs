@@ -124,6 +124,11 @@ pub mod mp_pd;
 pub mod mp_pa;
 // Lane PA (Grande's Maralen, NL 553; DonSpider's Lasagna Fritters, NL 343): game/lp_pa.rs.
 pub mod lp_pa;
+// Lane PB, multiplayer phase 2: its cards' pieces for more than two players (game/mp_pb.rs).
+pub mod mp_pb;
+// Lane PB (DonSpider's The Lich King, NL 138; Spr3adsh33t's Wheel of Snakes, NL 82):
+// game/lp_pb.rs.
+pub mod lp_pb;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2329,6 +2334,14 @@ pub enum Decision {
         to: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Vial Smasher (lane PB, game/lp_pb.rs): `source` deals `amount` damage to the randomly
+    /// chosen opponent `player` or a planeswalker they control: `Pick` the planeswalker, `No` for
+    /// the player.
+    LpPbPlayerOrPlaneswalker {
+        source: ObjId,
+        player: PlayerId,
+        amount: i32,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3197,6 +3210,10 @@ pub struct Game {
     pub lpa: lp_a::LpAState,
     /// Lane O (RuricMo's goad deck): suspect, lasting goad, damage pieces: game/lp_o.rs.
     pub lpo: lp_o::LpOState,
+    /// Lane PB's multiplayer state (game/mp_pb.rs).
+    pub mppb: mp_pb::MpPbState,
+    /// Lane PB's state (game/lp_pb.rs).
+    pub lppb: lp_pb::LpPbState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
     /// player (O-Kagachi): game/lp_u.rs.
     pub lpu: lp_u::LpUState,
@@ -3689,6 +3706,8 @@ impl Game {
             lpx: lp_x::LpXState::default(),
             lpa: lp_a::LpAState::default(),
             lpo: lp_o::LpOState::default(),
+            mppb: mp_pb::MpPbState::default(),
+            lppb: lp_pb::LpPbState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
             lppd,
@@ -4985,6 +5004,14 @@ impl Game {
                             Some(StaticCondition::LpJControlCommander) => {
                                 self.lpj_controls_commander(so.controller)
                             }
+                            // Drover of the Mighty, Deathcap Cultivator (lane PB, game/lp_pb.rs)
+                            // Printed subtypes: reading the layered ones here would recurse (CR 613.8).
+                            Some(StaticCondition::LpPbControlSubtype(sub)) => self
+                                .permanents(so.controller)
+                                .any(|x| self.has_base_subtype(x, sub)),
+                            Some(StaticCondition::LpPbDelirium) => {
+                                self.graveyard_card_types(so.controller) >= 4
+                            }
                             Some(StaticCondition::OpponentPoisonAtLeast(n)) => self
                                 .opponents(so.controller)
                                 .any(|q| self.players[q].poison >= n as i32),
@@ -5163,6 +5190,10 @@ impl Game {
                             Some(Scale::LpDkSpiritsOrEnchantmentsYouControl) => {
                                 Some(self.lpdk_spirits_or_enchantments(src))
                             }
+                            // Anya, Merciless Angel (lane PB, game/mp_pb.rs)
+                            Some(sc @ Scale::MpPbOpponentsBelowHalfStartingLife) => {
+                                Some(self.mppb_scale(sc, src))
+                            }
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -5200,7 +5231,7 @@ impl Game {
         {
             return k.without(Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE));
         }
-        k
+        self.lppb_keywords_lost(id, k) // Hour of Devastation (game/lp_pb.rs)
     }
 
     /// Colors `id` has protection from.
@@ -9354,7 +9385,9 @@ impl Game {
                     ..Game::casting(id, controller)
                 });
             }
-            if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death {
+            // Lane PB: "When this enters" abilities that exist only with more than two players.
+            let mp_enters = when == When::MpPbEnters && enters && self.n_players() > 2;
+            if (when == When::Dies && dies) || (when == When::Enters && enters) || own_death || mp_enters {
                 self.triggered.push(StackItem {
                     source: id,
                     controller,
@@ -9634,8 +9667,10 @@ impl Game {
                     // CR 115.3: one player can't fill two slots of a single "divided" target word.
                     Target::Player(p) => {
                         let pro = self.protects_from_chosen_type(p, c.item.source); // Serra's Emissary
-                        !pro && (self.divide_total(&c.item) == 0
-                            || !c.item.targets.contains(&Chosen::Player(p)))
+                        let taken = self.lppb_player_taken(&c.item, p); // Wheel and Deal (game/lp_pb.rs)
+                        !pro && !taken
+                            && (self.divide_total(&c.item) == 0
+                                || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
                 // Each target of a divided amount gets at least 1, so no more targets than the total.
@@ -10432,6 +10467,9 @@ impl Game {
         }
         if !self.lpo_target_ok(f, item.controller, x) {
             return false; // Labyrinth of Skophos, Otherworldly Escort (game/lp_o.rs)
+        }
+        if !self.mppb_slot_ok(f, item, x) {
+            return false; // Citadel Siege, Stalking Leonin with more than two players (game/mp_pb.rs)
         }
         if f.power_less_than_source && !self.s15_power_less_than_source(x, item.source) {
             return false; // mentor
@@ -12008,8 +12046,9 @@ impl Game {
                     .sum::<u8>()
             } else {
                 0
-            };
-        // Emerald Medallion: "Green spells you cast cost {1} less to cast."
+            }
+            + self.lppb_spell_discount(p, def); // Nightscape Familiar (game/lp_pb.rs)
+                                                // Emerald Medallion: "Green spells you cast cost {1} less to cast."
         let second = second
             + if def.colors[4] {
                 self.permanents(p)
@@ -12760,6 +12799,7 @@ impl Game {
                 || d.any_color_for_chosen_type
                 || d.mana_ext.any_color_for_subtype_creature.is_some()
                 || d.mana_only_for_creatures
+                || d.lp_pb.mana_only_for.is_some()
                 || d.lp_r.mana_only_monocolored_chosen_color
                 || d.any_color_for_dragon_or_omen
                 || d.any_color_for_legendary
@@ -12968,6 +13008,7 @@ impl Game {
             .filter(|s| Some(s.0) != exclude)
             .filter(|s| self.lpr_mana_may_pay(s.0, spell)) // Throne of Eldraine (game/lp_r.rs)
             .filter(|s| self.lpf_mana_may_pay(s.0, spell)) // Codsworth (game/lp_f.rs)
+            .filter(|s| self.lppb_mana_may_pay(s.0, spell)) // part-3 mana dorks (game/lp_pb.rs)
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
                     || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
@@ -13593,6 +13634,11 @@ impl Game {
                 | Effect::AddRedOrGreenPerCreature
                 | Effect::AddManaDevotion(_)
                 | Effect::AddManaPerCount { .. }
+                // Lane PB: Axebane Guardian, Kydele.
+                | Effect::LaneLpPb(
+                    crate::effect::LpPbEffect::AddAnyColorsPerCount(_)
+                        | crate::effect::LpPbEffect::AddColorlessPerCount(_)
+                )
                 | Effect::AddManaSourcePower(_)
                 | Effect::AddManaPerHandSize { .. }
                 // d1: Lion's Eye Diamond, Three Tree City (a color asked as it resolves), Castle
@@ -15105,7 +15151,8 @@ impl Game {
         // Chromatic Lantern, checked once for all of `p`'s lands.
         let lantern = self
             .permanents(p)
-            .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x));
+            .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
+            || self.lppb_lands_any_color(p); // Great Divide Guide (game/lp_pb.rs)
         self.permanents(p)
             .filter(|&id| {
                 (self.can_tap(id)
@@ -15323,6 +15370,11 @@ impl Game {
                         .any(|x| self.def_of(x).creatures_tap_any_color && !self.lost_abilities(x))
                 {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Enduring Vitality
+                }
+                if d.mana.is_none() {
+                    if let Some(m) = self.lppb_granted_mana(p, id) {
+                        return Some((id, m)); // Citanul Hierophants, the Slivers (game/lp_pb.rs)
+                    }
                 }
                 if d.mana.is_none() && self.lpb_token_taps_any_color(p, id) {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Springleaf Parade
@@ -16895,7 +16947,9 @@ impl Game {
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire_opponents_of(self.active, When::PlayerAttacks, None);
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
-                                                 // Hermes: "Whenever you attack with one or more Birds".
+                    self.mppb_attacks_declared(); // Frontier Warmonger, 3+ players (game/mp_pb.rs)
+                    self.lppb_attacks_declared(); // Roar of Resistance (game/lp_pb.rs)
+                                                  // Hermes: "Whenever you attack with one or more Birds".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
                     for id in self.permanents(self.active).collect::<Vec<_>>() {
                         if self.lost_abilities(id) {
@@ -18296,7 +18350,8 @@ impl Game {
         self.fire(p, When::YouCast, None);
         self.firing_spell = None;
         self.lpv_spell_cast(p, card); // lane V: Door of Destinies, eminence, Bloodlord
-                                      // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
+        self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
+                                                 // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
         let mut i = before;
         while i < self.triggered.len() {
@@ -21618,6 +21673,7 @@ impl Game {
             d @ (Decision::LpGuRevealArtifacts { .. }
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
+            d @ Decision::LpPbPlayerOrPlaneswalker { .. } => self.lppb_legal(d),
             Decision::ChooseOpponent { .. } => self.opponents(p).map(Action::ChoosePlayer).collect(),
             Decision::ChoosePlayer { .. } => self.apnap().map(Action::ChoosePlayer).collect(),
         }
@@ -24541,6 +24597,7 @@ impl Game {
                 | Decision::LpGuArtifactFromHand),
                 a,
             ) => self.lpgu_decide(p, d, a),
+            (d @ Decision::LpPbPlayerOrPlaneswalker { .. }, a) => self.lppb_decide(p, d, a),
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -24722,8 +24779,9 @@ impl Game {
         if self
             .permanents(p)
             .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
+            || self.lppb_lands_any_color(p)
         {
-            add(&mut m, all); // Chromatic Lantern
+            add(&mut m, all); // Chromatic Lantern, Great Divide Guide
         }
         let d = self.def_of(l);
         if let Some(x) = d.mana {
@@ -25612,6 +25670,7 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.split_each_opponent(item.controller, e) {
             return; // queued once per opponent (game/seats.rs)
         }
@@ -25635,6 +25694,7 @@ impl Game {
                         .into_iter()
                         .map(Target::Player)
                         .collect(),
+                    Recipient::Seat(q) => vec![Target::Player(q as PlayerId)],
                     Recipient::You => vec![Target::Player(item.controller)],
                     Recipient::EachPlayer => std::iter::once(item.controller)
                         .chain(self.opponents(item.controller))
@@ -32286,6 +32346,8 @@ impl Game {
             }
             Effect::TemptExpand => self.tempt_expand(),
             Effect::MyriadCopies => self.myriad_copies(item),
+            Effect::MpPb(e) => self.mppb_effect(item, legal, e),
+            Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -32611,6 +32673,7 @@ impl Game {
                         .filter(|&&x| self.def_of(x).types.creature && self.def_of(x).colors[k as usize])
                         .count(),
                     crate::effect::ManaCount::PlusCountersOnSource => self.obj(src).counters.max(0) as usize,
+                    lane_pb => self.lppb_mana_count(lane_pb, p), // game/lp_pb.rs
                 };
                 self.players[p]
                     .pool
@@ -35466,7 +35529,13 @@ impl Game {
             Effect::StopUnlessOpponentHasMostLife => {
                 let p = item.controller;
                 // Dethrone (CR 702.105a): the defending player has the most life or is tied.
-                let d = self.defender_of(p);
+                // multi_combat: the player this attacker attacks (lane PB).
+                let attacking = self.combat.as_ref().is_some_and(|c| c.attackers.contains(&src));
+                let d = if self.multi_combat_now() && attacking {
+                    self.defending_player(src)
+                } else {
+                    self.defender_of(p)
+                };
                 let most = self.seats().map(|q| self.players[q].life).max().unwrap_or(0);
                 let tied_most = if self.n_players() == 2 {
                     self.players[d].life >= self.players[p].life
@@ -36154,6 +36223,7 @@ impl Game {
             Some(Condition::LpPaElfCardAndSourceMinusCounter) => {
                 self.lppa_elf_and_minus_counter(source, controller)
             } // game/lp_pa.rs
+            Some(Condition::LpPbControlRedPermanent) => self.lppb_controls_red(controller), // lane PB
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J
@@ -37311,12 +37381,14 @@ impl Game {
                 for c in gone {
                     self.move_to(c, Zone::Exile);
                 }
+                self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
                 self.combat = None;
                 self.give_priority(a);
             }
             Step::Cleanup => {
                 if self.players[a].hand.len() > self.max_hand(a)
                     && !self.permanents(a).any(|c| self.def_of(c).no_max_hand_size)
+                    && !self.lppb_players_no_max_hand_size() // Folio of Fancies (game/lp_pb.rs)
                     && !self
                         .emblems
                         .iter()
@@ -37345,6 +37417,7 @@ impl Game {
                     }
                 }
                 self.fire(a, When::BeginCombatYourTurn, None);
+                self.mppb_begin_combat(a); // Hot Pursuit, 3+ players (game/mp_pb.rs)
                 self.fire(a, When::BeginCombatEachTurn, None);
                 self.fire_opponents_of(a, When::BeginCombatEachTurn, None);
                 for c in self.players[a].graveyard.clone() {
@@ -37993,6 +38066,8 @@ impl Game {
         self.equipped_hit_creatures(events_before);
         // The Aetherspark (game/lp_cl.rs).
         self.lpcl_combat_damage(events_before);
+        // Sosuke, Son of Seshiro (game/lp_pb.rs).
+        self.lppb_combat_damage(events_before);
         // "Whenever a creature you control deals combat damage during your turn": once per creature
         // per step, with the total it dealt (CR 510.3a).
         let active = self.active;
@@ -38175,6 +38250,7 @@ impl Game {
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)
+        self.mppb_combat_hits(&hit_player); // Edric, Nelly, Super State, 3+ players (game/mp_pb.rs)
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
@@ -38395,6 +38471,7 @@ impl Game {
             * 3i32.pow(fiery.min(10))
             * self.opponent_damage_doubling(source, target)
             * self.lpo_duo_doubling(target) // Fiendish Duo (game/lp_o.rs)
+            * self.lppb_doubling(source, target) // Solphim (game/lp_pb.rs)
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {

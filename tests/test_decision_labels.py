@@ -915,6 +915,12 @@ def test_master_transmuter_lane_gu():
     assert sv._decision_label(put, "No", 0, None) == "Put nothing onto the battlefield"
 
 
+def test_vial_smasher_lane_pb():
+    dec = {"kind": "LpPbPlayerOrPlaneswalker", "source": [3, 1], "player": 2, "amount": 4}
+    assert sv._decision_label(dec, "Pick", 0, "Ajani Goldmane") == "Deal the damage to Ajani Goldmane"
+    assert sv._decision_label(dec, "No", 0, None) == "Deal the damage to the player"
+
+
 def test_multiplayer_choose_opponent_names_the_seat():
     # Combat-lite: the active player picks the one opponent to attack (seats are 0-based).
     assert label({"kind": "ChooseOpponent", "purpose": "AttackTarget"}, "ChoosePlayer", 2) == "Attack player 3"

@@ -210,6 +210,14 @@ pub struct Filter {
     /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
     /// `Game::lpo_target_ok`.
     pub lpo_dealt_damage_to_you_this_turn: bool,
+    /// Lane PB, more than two players: only permanents the active player controls ("target
+    /// creature that player controls" in an each-opponent's-turn trigger: Citadel Siege), in
+    /// `Game::slot_ok`. Two players: ignored.
+    pub mppb_active_player: bool,
+    /// Lane PB, more than two players: only creatures attacking the ability's controller
+    /// themselves, not another player or a planeswalker (Stalking Leonin), in `Game::slot_ok`.
+    /// Two players: ignored.
+    pub mppb_attacking_you: bool,
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
@@ -352,6 +360,8 @@ impl Filter {
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
         lpo_dealt_damage_to_you_this_turn: false,
+        mppb_active_player: false,
+        mppb_attacking_you: false,
         lpu_toughness_at_most_x: false,
         mp_that_player: false,
         lp_pd_pair: 0,
@@ -428,6 +438,8 @@ pub enum Recipient {
     /// "That player" of a triggered ability, as `Who::OpponentThatPlayer` (lane PD, game/mp_pd.rs). Two
     /// players: exactly `Recipient::EachOpponent`.
     OpponentThatPlayer,
+    /// Multiplayer, core only (never scripted): this one seat ("that player", game/mp_pb.rs).
+    Seat(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3991,6 +4003,11 @@ pub enum Effect {
     /// Lane PA's playgroup cards (Grande's Maralen, NL 553; DonSpider's Lasagna Fritters, NL 343):
     /// game/lp_pa.rs.
     LaneLpPa(LpPaEffect),
+    /// Lane PB's multiplayer effects (phase 2): game/mp_pb.rs.
+    MpPb(MpPbEffect),
+    /// Lane PB's playgroup effects (DonSpider's The Lich King, Spr3adsh33t's Wheel of Snakes):
+    /// game/lp_pb.rs.
+    LaneLpPb(LpPbEffect),
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -4147,6 +4164,12 @@ pub enum ManaCount {
     CreatureCardsOfColorInYourGraveyard(u8),
     /// The +1/+1 counters on the source (Gyre Sage).
     PlusCountersOnSource,
+    /// Creature cards in your graveyard (Deathbloom Ritualist; lane PB).
+    LpPbCreatureCardsInYourGraveyard,
+    /// Creatures you control with defender (Overgrown Battlement, Axebane Guardian; lane PB).
+    LpPbYourCreaturesWithDefender,
+    /// Cards you've drawn this turn (Kydele; lane PB).
+    LpPbCardsDrawnThisTurn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4472,6 +4495,9 @@ pub enum Scale {
     /// Lane DK: permanents you control that are Spirits and/or enchantments, this one included
     /// (Katilda, Dawnhart Martyr and Katilda's Rising Dawn; `Game::lpdk_spirits_or_enchantments`).
     LpDkSpiritsOrEnchantmentsYouControl,
+    /// Lane PB: opponents whose life total is less than half their starting life total (Anya,
+    /// Merciless Angel), `Game::mppb_scale`.
+    MpPbOpponentsBelowHalfStartingLife,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -4551,6 +4577,11 @@ pub enum StaticCondition {
     /// Lane PA: the creature the source is attached to is blocking or blocked by a creature with
     /// one of these creature types (Sting, the Glinting Dagger: a Goblin or Orc).
     LpPaAttachedBlockingOrBlockedBySubtype(&'static [&'static str]),
+    /// "as long as you control a [subtype]" (Drover of the Mighty: Dinosaur; lane PB).
+    LpPbControlSubtype(&'static str),
+    /// Delirium: four or more card types among cards in your graveyard (Deathcap Cultivator;
+    /// lane PB).
+    LpPbDelirium,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -4893,6 +4924,8 @@ pub enum Condition {
     LpPaElfCardAndSourceMinusCounter,
     /// Lane PA: the source has a time counter on it (impending's end step trigger).
     LpPaSourceHasTimeCounter,
+    /// Lane PB: you control a red permanent (Kederekt Parasite's intervening "if", CR 603.4).
+    LpPbControlRedPermanent,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5832,6 +5865,34 @@ pub enum When {
     /// attacks are `When::YouAttack`), fired by `Game::mppd_attacks_declared`. Never fired in a
     /// two-player game.
     MpPdOtherPlayerAttacksYourOpponents,
+    /// Lane PB, more than two players only (game/mp_pb.rs): a creature another player controls
+    /// dealt combat damage to one of your opponents (Edric), once for each such creature, the
+    /// creature in `extra`.
+    MpPbOtherCreatureHitsYourOpponent,
+    /// Lane PB, more than two players only: one or more creatures another player controls dealt
+    /// combat damage to one or more of your opponents (Nelly Borca), once a combat damage step,
+    /// `about` that player.
+    MpPbOtherPlayerHitsYourOpponent,
+    /// Lane PB, more than two players only: creatures another player controls attack one of your
+    /// opponents or their planeswalkers (Frontier Warmonger), once per declaration.
+    MpPbOtherPlayerAttacksYourOpponent,
+    /// Lane PB, more than two players only: the creature this Aura enchants dealt combat damage to
+    /// an opponent (Super State): `about` that opponent, `extra` the creature, `amount` the damage.
+    MpPbEnchantedHitsOpponent,
+    /// Lane PB, more than two players only: the beginning of combat on your turn (Hot Pursuit).
+    MpPbBeginCombatYourTurn,
+    /// Lane PB, more than two players only: this permanent entered (Stalking Leonin's secret
+    /// choice: with one opponent there is nothing to choose).
+    MpPbEnters,
+    /// Lane PB: "Whenever you cast your first spell each turn" (Vial Smasher; the spell as
+    /// `extra`, its mana value as `amount`).
+    LpPbYouCastFirstSpellEachTurn,
+    /// Lane PB: "Whenever one or more creatures attack" (Roar of Resistance), any player's attack.
+    LpPbCreaturesAttack,
+    /// "Whenever you cast a spell with mana value N or greater" (Spider Manifestation; lane PB).
+    LpPbYouCastMvAtLeast(u32),
+    /// "Whenever you cast a kicked spell" (Lullmage's Familiar; lane PB).
+    LpPbYouCastKicked,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6943,4 +7004,125 @@ pub enum LpPdEffect {
     /// Tataru Taru: "create a tapped Treasure token" (the intervening "if it isn't that player's
     /// turn" and "only once each turn" are checked as it triggers).
     CreateTapped { def: usize },
+}
+
+/// Lane PB's multiplayer effects ([`Effect::MpPb`]), resolved in game/mp_pb.rs. Each is reached
+/// only in games of more than two players.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPbEffect {
+    /// Edric, Spymaster of Trest: the controller of the creature in `extra` may draw a card.
+    ExtraControllerMayDraw,
+    /// Nelly Borca: you and the player `about` (whose creatures dealt the damage) each draw a card.
+    YouAndThatPlayerDraw,
+    /// Frontier Warmonger: the attacking creatures that attack one of your opponents or a
+    /// planeswalker they control gain menace until end of turn.
+    MenaceAttackersAtYourOpponents,
+    /// Super State: the creature in `extra` deals `amount` damage to each opponent other than
+    /// `about`.
+    ExtraDamagesEachOtherOpponent,
+    /// Hot Pursuit: "if two or more players have lost the game, gain control of all goaded and/or
+    /// suspected creatures until end of turn. Untap them. They gain haste until end of turn."
+    HotPursuitSteal,
+    /// Stalking Leonin: secretly choose an opponent (remembered for this object).
+    ChooseOpponentForSource,
+    /// Stalking Leonin: "Exile target creature that's attacking you if it's controlled by the
+    /// chosen player." Two players: exiles the target (the chosen player is the only opponent).
+    ExileSlotIfChosenPlayers(u8),
+    /// Extort (CR 702.101a): each opponent loses 1 life and you gain life equal to the total life
+    /// lost this way; replaces the two-player drain that follows it. Two players: does nothing.
+    ExtortDrain,
+    /// Mob Verdict (secret council, CR 701.38 [CR?]): each player votes for another player, then
+    /// 2 damage to each opponent and each creature they control per vote they got, and a card per
+    /// vote you got.
+    MobVerdict,
+}
+
+/// Lane PB's playgroup effects ([`Effect::LaneLpPb`]), resolved in game/lp_pb.rs: DonSpider's The
+/// Lich King (NL 138) and Spr3adsh33t's Wheel of Snakes (NL 82). Every "each player" and "each
+/// opponent" runs over the players still in the game, in turn order from the controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbEffect {
+    /// "Each player discards their hand, then draws cards equal to the greatest number of cards a
+    /// player discarded this way." (Windfall, Jace's Archivist; CR 701.9)
+    DiscardHandsDrawGreatest,
+    /// "Each player discards all the cards in their hand, then draws that many cards."
+    /// (Incendiary Command)
+    DiscardHandsDrawThatMany,
+    /// "Each player shuffles the cards from their hand into their library, then draws that many
+    /// cards." (Molten Psyche)
+    ShuffleHandsDrawThatMany,
+    /// Molten Psyche's metalcraft: if you control three or more artifacts as it resolves, damage
+    /// to each opponent equal to the number of cards that player has drawn this turn.
+    MetalcraftDamagePerCardsDrawn,
+    /// "Each player shuffles their hand and graveyard into their library, then draws seven cards."
+    /// (Day's Undoing, Echo of Eons, Memory)
+    ShuffleHandsAndGraveyardsDrawSeven,
+    /// Day's Undoing: "If it's your turn, end the turn." (CR 723)
+    EndTheTurnIfYours,
+    /// Hour of Devastation: all creatures lose indestructible until end of turn (those on the
+    /// battlefield as it resolves, CR 611.2c), then 5 damage to each creature and each
+    /// non-Bolas planeswalker.
+    HourOfDevastation,
+    /// Iron Maiden: damage to the active player equal to the cards in their hand minus 4.
+    DamageActivePlayerHandMinusFour,
+    /// Phyrexian Tyranny: the player who drew (the controller with `you`, else "that player")
+    /// loses 2 life unless they pay {2} (`Decision::PayToStop`).
+    LoseTwoUnlessPayTwo { you: bool },
+    /// Kederekt Parasite: "you may": `Decision::May`, and the rest only if `Yes`.
+    YouMay,
+    /// Waste Not: by the discarded card (slot 0): a creature card, a 2/2 black Zombie (`zombie`);
+    /// a land card, {B}{B}; otherwise, draw a card.
+    WasteNot { zombie: usize },
+    /// Forced Fruition: "that player draws seven cards."
+    ThatPlayerDrawsSeven,
+    /// Fevered Visions: the active player draws a card; if they're your opponent with four or
+    /// more cards in hand, 2 damage to them.
+    FeveredVisions,
+    /// Throne of the God-Pharaoh: each opponent loses life equal to the number of tapped
+    /// creatures you control.
+    EachOpponentLosesPerTappedCreature,
+    /// Folio of Fancies: each opponent mills cards equal to the number of cards in their hand.
+    EachOpponentMillsHandSize,
+    /// Vial Smasher: an opponent chosen at random (CR 705-style random choice, not a player's) is
+    /// dealt damage equal to the mana value of the spell in slot 0, or a planeswalker they control
+    /// (`Decision::Pick`, `No` for the player).
+    VialSmasher,
+    /// Reality Shift: exile the creature in slot 0; its controller manifests the top card of
+    /// their library (CR 701.40a).
+    ExileThenControllerManifests(u8),
+    /// Nicol Bolas, Planeswalker's −9: 7 damage to the player or planeswalker in slot 0; that
+    /// player (the planeswalker's controller) discards seven cards, then sacrifices seven
+    /// permanents of their choice.
+    BolasUltimate(u8),
+    /// Xyris: you and the player dealt the combat damage each draw that many cards.
+    YouAndDamagedPlayerDrawAmount,
+    /// Wheel and Deal: the player in slot `n` discards their hand, then draws seven cards.
+    SlotPlayerWheels(u8),
+    /// Commit: the spell or nonland permanent in `slot` goes into its owner's library second from
+    /// the top (a spell leaves the stack).
+    SecondFromTop(u8),
+    /// Biomass Mutation: creatures you control (as it resolves) have base power and toughness
+    /// X/X until end of turn (layer 7b, CR 613.4b).
+    YourCreaturesBaseXEot,
+    /// Roar of Resistance: creatures attacking your opponents and/or planeswalkers they control
+    /// get +2/+0 until end of turn.
+    AttackersAtYourOpponentsGetTwo,
+    /// Axebane Guardian: add `count` mana in any combination of colors (a mana ability, CR 605).
+    AddAnyColorsPerCount(ManaCount),
+    /// Kydele: add {C} for each `count` (a mana ability, CR 605).
+    AddColorlessPerCount(ManaCount),
+    /// Glimmerpost: you gain 1 life for each permanent with this subtype on the battlefield.
+    GainLifePerSubtypeOnBattlefield(&'static str),
+    /// Persist: return the creature card in `slot` from your graveyard to the battlefield with a
+    /// -1/-1 counter on it (CR 122.1).
+    ReanimateWithMinusCounter(u8),
+    /// Return the creature card in `slot` from your graveyard to the battlefield; if it has
+    /// `subtype`, put `counters` +1/+1 counters on it (Defy Death: Angel, 2) and create `tokens`
+    /// (def, n) (Return Upon the Tide: Elf, two Elf Warriors).
+    ReanimateIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+        counters: i32,
+        tokens: Option<(usize, u8)>,
+    },
 }
