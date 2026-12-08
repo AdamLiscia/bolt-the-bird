@@ -1058,3 +1058,21 @@ def test_pool_grow_round_five_picks():
     assert label(spouts, "No", 0) == f"Put {CARDS[0]} on the bottom"
     bidding = {**ask, "g5": "ChooseType", "options": ["Bear", "Dragon"]}
     assert label(bidding, "Mode", 1) == "Choose Dragon (Patriarch's Bidding)"
+
+
+def test_pool_grow_round_thirteen_picks():
+    ask = {"kind": "LpPbAsk", "player": 0, "why": "G13Pick"}
+    pick = lambda d, n: sv._decision_label(d, "Pick", 0, n)  # noqa: E731
+    assert pick({**ask, "g13": "GraveyardToHand", "x": 7}, "Opt") == "Return to your hand: Opt"
+    assert pick({**ask, "g13": "LibraryToBattlefield"}, "Grizzly Bears") == "Put onto the battlefield: Grizzly Bears"
+    assert pick({**ask, "g13": "RecruitDiscard"}, "Opt") == "Discard (recruit): Opt"
+    assert pick(ask, "Opt") == "Choose: Opt"
+    assert label({**ask, "g13": "LibraryToHand"}, "No", 0) == "Done choosing"
+    assert label({**ask, "g13": "RecruitDiscard"}, "No", 0) == "Don't discard (no token)"
+    assert label({**ask, "g13": "SpelunkingLand"}, "No", 0) == "Put no land onto the battlefield"
+    kindred = {**ask, "g13": "ChooseType", "options": ["Bear", "Rat", ""]}
+    assert label(kindred, "Mode", 1) == "Choose Rat (Kindred Dominance)"
+    assert label(kindred, "Mode", 2) == "Choose a type no creature has (Kindred Dominance)"
+    plague = {**ask, "g13": "PayLife", "paid": [0, 0]}
+    assert label(plague, "Mode", 3) == "Pay 3 life (Plague of Vermin)"
+    assert label(plague, "Mode", 0) == "Pay no life (Plague of Vermin)"

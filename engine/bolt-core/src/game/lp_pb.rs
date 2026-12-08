@@ -118,6 +118,8 @@ pub struct LpPbState {
     pub g5: super::grow5::G5State,
     /// pool-grow round 9 (game/grow9.rs).
     pub g9: super::grow9::G9State,
+    /// pool-grow round 13 (game/grow13.rs).
+    pub g13: super::grow13::G13State,
     /// Scavenger's Talent: the permanents chosen so far to sacrifice.
     pub talent: Vec<ObjId>,
     /// The power of the creature last sacrificed to `Decision::SacrificeAnother`, as it last
@@ -724,6 +726,7 @@ impl Game {
             }
             LpPbEffect::G5(g) => self.g5_effect(item, legal, g),
             LpPbEffect::G9(g) => self.g9_effect(item, legal, g), // game/grow9.rs
+            LpPbEffect::G13(g) => self.g13_effect(item, legal, g), // game/grow13.rs
             LpPbEffect::GrowReflexiveSacrificedPower(n) => {
                 let amount = self.lppb.sacrificed_power.max(0);
                 self.triggered.push(StackItem {
@@ -1181,6 +1184,7 @@ impl Game {
                     }
                 }
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
+                LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1287,6 +1291,7 @@ impl Game {
                 | LpPbWhy::GrowArtifactOrEnchantment => vec![Action::Yes, Action::No],
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
+                LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -1490,6 +1495,9 @@ impl Game {
         }
         if self.lppb.g9.cast_seen {
             self.g9_spell_cast(p, card); // Magebane, Ruric Thar, Nullstone (game/grow9.rs)
+        }
+        if self.lppb.g13.cast_seen {
+            self.g13_spell_cast(p, card); // Bloodbond March (game/grow13.rs)
         }
         if !self.lppb.assist_credit.is_empty() {
             self.lppb.assist_credit.retain(|e| e.0 != card); // the cost is paid
@@ -1938,7 +1946,8 @@ impl Game {
             st.g5.guildpact_seen |= x.g5_nonland_all_colors;
             st.g5.miracle_seen |= x.g5_miracle_grant.is_some();
             st.g5.alt_seen |= x.g5_warp_grant || x.g5_alt_wubrg;
-            // pool-grow r9 (game/grow9.rs)
+            super::grow13::g13_note(&mut st.g13, f); // pool-grow r13 (game/grow13.rs)
+                                                     // pool-grow r9 (game/grow9.rs)
             st.g9.kw_seen |= x.g9_opp_lose != crate::Keywords::NONE
                 || f.loyalty_abilities.iter().any(|(_, a)| {
                     a.effects

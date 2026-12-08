@@ -251,6 +251,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if d == "LpPbAsk" and dec.get("why") == "G5Pick":  # Patriarch's Bidding (pool-grow r5)
             opts = dec.get("options", [])
             return f"Choose {opts[value]} (Patriarch's Bidding)" if 0 <= value < len(opts) else None
+        if d == "LpPbAsk" and dec.get("why") == "G13Pick":  # pool-grow r13
+            if dec.get("g13") == "PayLife":  # Plague of Vermin
+                return f"Pay {value} life (Plague of Vermin)" if value else "Pay no life (Plague of Vermin)"
+            opts = dec.get("options", [])
+            if not 0 <= value < len(opts):
+                return None
+            t = f"Choose {opts[value]}" if opts[value] else "Choose a type no creature has"
+            return t + " (Kindred Dominance)"
         if d == "LpJnTokensInstead" and 0 <= value < 3:  # Jinnie Fay, Jetmir's Second (lane JN)
             n = dec.get("n", 0)
             s = "" if n == 1 else "s"
@@ -476,6 +484,16 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                     "IntuitionGive": "Give to them (the rest go to the graveyard):",
                     "InquisitorExile": "Exile (you may play it for {1} more):",
                 }.get(dec.get("g5"), "Choose:"),
+                "G13Pick": {  # pool-grow round 13: what the pick is for (`g13`)
+                    "GraveyardToHand": "Return to your hand:",
+                    "LibraryToHandRestBottom": "Reveal and put into your hand:",
+                    "LibraryToHand": "Put into your hand:",
+                    "LibraryToBattlefield": "Put onto the battlefield:",
+                    "HandToBattlefield": "Put onto the battlefield:",
+                    "SpelunkingLand": "Put onto the battlefield:",
+                    "RecruitDiscard": "Discard (recruit):",
+                    "JaceToken": "Put the loyalty counters on",
+                }.get(dec.get("g13"), "Choose:"),
             }.get(dec.get("why"), "Sacrifice")
 
         if d == "LoseUnless":
@@ -660,6 +678,11 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 return "Choose war (+3/+0)" if yes else "Choose peace (+0/+3)"
             if not yes:
                 return "Done choosing"
+        if why == "G13Pick" and not yes:  # pool-grow round 13
+            return {
+                "RecruitDiscard": "Don't discard (no token)",
+                "SpelunkingLand": "Put no land onto the battlefield",
+            }.get(dec.get("g13"), "Done choosing")
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:
