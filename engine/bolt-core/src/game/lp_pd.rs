@@ -80,6 +80,8 @@ pub struct LpPdState {
     pub kataki_left: Vec<ObjId>,
     /// -0/-1 counters (Shield Sphere): object, zone-change count, how many.
     pub toughness_counters: Vec<(ObjId, u32, i32)>,
+    /// Cards a `SearchTo::LpPdHold` search found, still in the library (Verdant Mastery).
+    pub held: Vec<ObjId>,
 }
 
 /// One search: the searching player, the turn, and what's resolving (source, stack depth).
@@ -102,6 +104,11 @@ pub(super) const SEEN2_SPIRIT_ONLY: u32 = 32;
 pub(super) const SEEN2_TEYSA: u32 = 64;
 /// `LpPdState::seen2`: Catalyst Stone.
 pub(super) const SEEN2_CATALYST: u32 = 128;
+/// `LpPdState::seen2`: Toxicrene.
+pub(super) const SEEN2_TOXICRENE: u32 = 256;
+/// `Game::damage_shields`' trigger number for Dark Sphere's shield: it prevents half the damage,
+/// rounded down, and triggers nothing.
+pub(super) const HALF_DAMAGE_SHIELD: usize = usize::MAX;
 
 /// `LpPdState::seen`: a Soulless Jailer.
 pub(super) const SEEN_JAILER: u8 = 1;
@@ -728,6 +735,34 @@ impl Game {
                     }
                 }
             }
+            LpPdEffect::PreventHalfNextFromChosenSource => {
+                let d = Decision::ChooseDamageSource {
+                    card: src,
+                    trigger: HALF_DAMAGE_SHIELD,
+                };
+                self.ask(p, d);
+            }
+            LpPdEffect::ColorsOfChoiceEot(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let d = Decision::LpPdColorsOfChoice {
+                            target: id,
+                            chosen: [false; 5],
+                            next: 0,
+                        };
+                        self.ask(p, d);
+                    }
+                }
+            }
+            LpPdEffect::VerdantPlace => {
+                let cards: Vec<ObjId> = std::mem::take(&mut self.lppd.held)
+                    .into_iter()
+                    .filter(|&c| self.obj(c).zone == Zone::Library)
+                    .collect();
+                // "if the {3}{G} cost was paid": the alternative cost (CR 118.9).
+                let stage = if item.alt { 0 } else { 2 };
+                self.lppd_verdant_next(p, cards, None, stage, 2);
+            }
             LpPdEffect::YouAndEnchantedPlayerDraw => {
                 self.draw(p);
                 if let Some(q) = self.obj(src).enchanted_player.filter(|&q| !self.has_left(q)) {
@@ -1045,6 +1080,165 @@ impl Game {
                 self.obj(x).attached_to.is_some_and(|a| a.0 == id)
                     && (self.has_subtype(x, "Equipment") || self.has_subtype(x, "Aura"))
             })
+    }
+
+    /// The answers to lane PD's round-6 decisions (`Decision::LpPdColorsOfChoice`,
+    /// `Decision::LpPdVerdantPlace`).
+    pub(super) fn lppd_r6_actions(&self, p: PlayerId, d: &Decision) -> Vec<Action> {
+        match d {
+            Decision::LpPdColorsOfChoice { chosen, next, .. } => {
+                if *next == 4 && !chosen.iter().any(|&c| c) {
+                    vec![Action::Yes] // at least one color
+                } else {
+                    vec![Action::Yes, Action::No]
+                }
+            }
+            Decision::LpPdVerdantPlace { cards, stage: 1, .. } => {
+                let _ = cards;
+                self.opponents(p).map(Action::ChoosePlayer).collect()
+            }
+            Decision::LpPdVerdantPlace { cards, .. } => cards.iter().copied().map(Action::Pick).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) fn lppd_colors_answer(
+        &mut self,
+        p: PlayerId,
+        target: ObjId,
+        mut chosen: [bool; 5],
+        next: u8,
+        a: Action,
+    ) {
+        if a == Action::Yes {
+            chosen[next as usize] = true;
+        }
+        if next < 4 {
+            let d = Decision::LpPdColorsOfChoice {
+                target,
+                chosen,
+                next: next + 1,
+            };
+            return self.ask(p, d);
+        }
+        if self.obj(target).zone == Zone::Battlefield {
+            // Layer 5 (CR 613.1e), until end of turn.
+            let change = TypeChange {
+                zcc: self.obj(target).zcc,
+                turn: self.turn,
+                colors: Some(chosen),
+                ..TypeChange::default()
+            };
+            self.add_type_change(target, change);
+        }
+    }
+
+    /// Verdant Mastery: ask the next placing, or place what has no choice left.
+    fn lppd_verdant_next(
+        &mut self,
+        p: PlayerId,
+        mut cards: Vec<ObjId>,
+        card: Option<ObjId>,
+        stage: u8,
+        mine_left: u8,
+    ) {
+        cards.retain(|&c| self.obj(c).zone == Zone::Library);
+        let opponents: Vec<PlayerId> = self.opponents(p).collect();
+        match stage {
+            0 if cards.is_empty() || opponents.is_empty() => {
+                self.lppd_verdant_next(p, cards, None, 2, mine_left)
+            }
+            0 if cards.len() == 1 => {
+                let c = cards.remove(0);
+                self.lppd_verdant_next(p, cards, Some(c), 1, mine_left);
+            }
+            1 => match (card, opponents.as_slice()) {
+                (Some(c), [q]) => {
+                    self.lppd_verdant_put(c, *q);
+                    self.lppd_verdant_next(p, cards, None, 2, mine_left);
+                }
+                (Some(_), _) => {
+                    let d = Decision::LpPdVerdantPlace {
+                        cards,
+                        card,
+                        stage: 1,
+                        mine_left,
+                    };
+                    self.ask(p, d);
+                }
+                (None, _) => self.lppd_verdant_next(p, cards, None, 2, mine_left),
+            },
+            2 if cards.len() <= mine_left as usize => {
+                for c in cards {
+                    self.lppd_verdant_put(c, p); // no choice left: all of them
+                }
+            }
+            2 if mine_left == 0 => {
+                for c in cards {
+                    self.move_to(c, Zone::Hand); // "the rest into your hand"
+                }
+            }
+            _ => {
+                let d = Decision::LpPdVerdantPlace {
+                    cards,
+                    card: None,
+                    stage,
+                    mine_left,
+                };
+                self.ask(p, d);
+            }
+        }
+    }
+
+    fn lppd_verdant_put(&mut self, c: ObjId, q: PlayerId) {
+        self.move_to_under(c, q);
+        if self.obj(c).zone == Zone::Battlefield {
+            self.obj_mut(c).tapped = true;
+        }
+    }
+
+    pub(super) fn lppd_verdant_answer(
+        &mut self,
+        p: PlayerId,
+        mut cards: Vec<ObjId>,
+        card: Option<ObjId>,
+        stage: u8,
+        mine_left: u8,
+        a: Action,
+    ) {
+        match (stage, a) {
+            (0, Action::Pick(c)) => {
+                cards.retain(|&x| x != c);
+                self.lppd_verdant_next(p, cards, Some(c), 1, mine_left);
+            }
+            (1, Action::ChoosePlayer(q)) => {
+                if let Some(c) = card {
+                    if self.obj(c).zone == Zone::Library {
+                        self.lppd_verdant_put(c, q);
+                    }
+                }
+                self.lppd_verdant_next(p, cards, None, 2, mine_left);
+            }
+            (_, Action::Pick(c)) => {
+                cards.retain(|&x| x != c);
+                if self.obj(c).zone == Zone::Library {
+                    self.lppd_verdant_put(c, p);
+                }
+                self.lppd_verdant_next(p, cards, None, 2, mine_left.saturating_sub(1));
+            }
+            _ => {}
+        }
+    }
+
+    /// Toxicrene: `id` is a land on the battlefield (its printed card) while a Toxicrene with its
+    /// abilities is on the battlefield. Toxicrene isn't a land, so asking about it never recurses.
+    pub(super) fn lppd_toxic_land(&self, id: ObjId) -> bool {
+        self.obj(id).zone == Zone::Battlefield
+            && self.def_of(id).types.land
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| x != id && self.def_of(x).lp_pd.toxicrene && self.ability_loss(x).is_none())
     }
 
     /// Graveyard Shift: how many different mana values are among cards in `p`'s graveyard.
@@ -1661,6 +1855,7 @@ impl Game {
                 (e.spirit_only_combat, SEEN2_SPIRIT_ONLY),
                 (e.teysa, SEEN2_TEYSA),
                 (e.catalyst_stone, SEEN2_CATALYST),
+                (e.toxicrene, SEEN2_TOXICRENE),
             ] {
                 if on {
                     seen2 |= bit;

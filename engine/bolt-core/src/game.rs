@@ -271,6 +271,9 @@ pub struct Object {
     /// The turn this object came under its controller's control on the battlefield. A creature can
     /// attack only if this is before the current turn, or it has haste (CR 302.6).
     pub since_turn: u32,
+    /// The turn it last entered the battlefield (not a control change): Alena, Kessig Trapper's
+    /// "entered this turn".
+    pub entered_turn: u32,
     /// Zone changes so far. A card that changes zones is a new object (CR 400.7), so a target
     /// remembers this number and stops matching once it changes.
     pub zcc: u32,
@@ -2388,6 +2391,24 @@ pub enum Decision {
         player: PlayerId,
         why: LpPbWhy,
     },
+    /// Scuttlemutt (lane PD, game/lp_pd.rs): "Target creature becomes the color or colors of your
+    /// choice until end of turn": `Yes` or `No` for color `next` (WUBRG, 0-4), one at a time; at
+    /// least one (with none chosen, the last is `Yes` only).
+    LpPdColorsOfChoice {
+        target: ObjId,
+        chosen: [bool; 5],
+        next: u8,
+    },
+    /// Verdant Mastery (lane PD, game/lp_pd.rs), its revealed basic lands `cards`: `stage` 0, `Pick`
+    /// the one to put onto the battlefield tapped under an opponent's control (the alternative cost
+    /// was paid); 1, `ChoosePlayer` that opponent for `card`; 2, `Pick` one to put onto the
+    /// battlefield tapped under your control (`mine_left` more), the rest then go to your hand.
+    LpPdVerdantPlace {
+        cards: Vec<ObjId>,
+        card: Option<ObjId>,
+        stage: u8,
+        mine_left: u8,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -4034,6 +4055,7 @@ impl Game {
             damage: 0,
             deathtouched: false,
             since_turn: 0,
+            entered_turn: 0,
             zcc: 0,
             counters: 0,
             kicked: false,
@@ -4723,6 +4745,7 @@ impl Game {
         self.obj(id).zone == Zone::Battlefield
             && (self.ability_loss(id).is_some()
                 || self.blood_mooned(id)
+                || self.toxic_land(id)
                 || self.type_changes(id).any(|c| c.lose_abilities)
                 || self.lpc_dressed_down(id))
     }
@@ -4737,6 +4760,11 @@ impl Game {
 
     /// Blood Moon: a nonbasic land on the battlefield while a Blood Moon is (CR 613.1d): it's a
     /// Mountain and has only "{T}: Add {R}" (CR 305.7).
+    /// Toxicrene: a land on the battlefield while a Toxicrene with its abilities is (game/lp_pd.rs).
+    fn toxic_land(&self, id: ObjId) -> bool {
+        self.lppd.seen2 & lp_pd::SEEN2_TOXICRENE != 0 && self.lppd_toxic_land(id)
+    }
+
     fn blood_mooned(&self, id: ObjId) -> bool {
         let o = self.obj(id);
         if o.zone != Zone::Battlefield {
@@ -8371,6 +8399,8 @@ impl Game {
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
         if to == Zone::Battlefield {
+            let turn = self.turn;
+            self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
         }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
@@ -13292,7 +13322,7 @@ impl Game {
     }
 
     fn tap_for_mana(&mut self, p: PlayerId, id: ObjId, c: u8) {
-        if self.lacks_chapter_mana(id) && !self.blood_mooned(id) {
+        if self.lacks_chapter_mana(id) && !self.blood_mooned(id) && !self.toxic_land(id) {
             // Urza's Saga before chapter I: not a mana ability yet, so nothing taps.
             self.pending = Pending::Priority(p);
             return;
@@ -15506,7 +15536,7 @@ impl Game {
                 // Alena, Kessig Trapper (game/lp_pd.rs)
                 let turn = self.turn;
                 self.creatures(p)
-                    .filter(|&x| self.obj(x).since_turn == turn)
+                    .filter(|&x| self.obj(x).entered_turn == turn)
                     .map(|x| self.power(x).max(0) as usize)
                     .max()
                     .unwrap_or(0)
@@ -15688,9 +15718,13 @@ impl Game {
                     && !self.activation_stopped(id)
                     && !self.abolished(p, id)
                     // Urza's Saga: no "{T}: Add {C}" before chapter I (Blood Moon's {R} still is).
-                    && (!self.lacks_chapter_mana(id) || self.blood_mooned(id))
+                    && (!self.lacks_chapter_mana(id) || self.blood_mooned(id) || self.toxic_land(id))
             })
             .filter_map(|id| {
+                if self.toxic_land(id) {
+                    // Toxicrene: "{T}: Add one mana of any color" and nothing else (game/lp_pd.rs).
+                    return Some((id, ManaSource::of(&crate::Color::ALL)));
+                }
                 if self.blood_mooned(id) {
                     // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies).
                     let mut m = ManaSource::of(&[crate::Color::Red]);
@@ -20735,6 +20769,7 @@ impl Game {
             .library
             .iter()
             .copied()
+            .filter(|c| self.lppd.held.is_empty() || !self.lppd.held.contains(c)) // Verdant Mastery
             .filter(|&c| {
                 let d = self.def_of(c);
                 match what {
@@ -21484,6 +21519,9 @@ impl Game {
             }
             Decision::MayDrawGainOne { .. } => vec![Action::Yes, Action::No],
             Decision::MyriadCopy { .. } => vec![Action::Yes, Action::No],
+            d @ (Decision::LpPdColorsOfChoice { .. } | Decision::LpPdVerdantPlace { .. }) => {
+                self.lppd_r6_actions(p, d) // game/lp_pd.rs
+            }
             d @ Decision::ExchangeCreaturesPick { .. } => self.lppd_exchange_pick_actions(d), // game/lp_pd.rs
             Decision::LpPaReselectAttack { attacker } => self.lppa_reselect_actions(*attacker),
             Decision::SylvanDraw => vec![Action::Yes, Action::No],
@@ -24061,6 +24099,7 @@ impl Game {
                     SearchTo::ExileFaceDownPlayable => self.exile_face_down_playable(p, c),
                     SearchTo::LpPaThirdFromTop => {} // placed after the shuffle
                     SearchTo::LpPaHold => self.lppa.found = Some(c), // Dina's Guidance (game/lp_pa.rs)
+                    SearchTo::LpPdHold => self.lppd.held.push(c), // Verdant Mastery (game/lp_pd.rs)
                 }
                 // Reach the Horizon: the rest have a different name from the first found.
                 let what = if let SearchFor::LpPdBasicOrTownNot(None) = what {
@@ -24689,6 +24728,18 @@ impl Game {
                 a,
             ) => self.lppd_exchange_pick(p, first, b, picked_a, picked_b, second, a), // game/lp_pd.rs
             (Decision::LpPaReselectAttack { attacker }, a) => self.lppa_reselect(attacker, a),
+            (Decision::LpPdColorsOfChoice { target, chosen, next }, a) => {
+                self.lppd_colors_answer(p, target, chosen, next, a)
+            } // game/lp_pd.rs
+            (
+                Decision::LpPdVerdantPlace {
+                    cards,
+                    card,
+                    stage,
+                    mine_left,
+                },
+                a,
+            ) => self.lppd_verdant_answer(p, cards, card, stage, mine_left, a), // game/lp_pd.rs
             (Decision::MyriadCopy { source, to, mut rest }, a) => {
                 if a == Action::Yes {
                     self.myriad_copy(p, source, to);
@@ -25674,6 +25725,9 @@ impl Game {
         }
         if self.urborged(l) {
             add(&mut m, ManaSource::of(&[crate::Color::Black]));
+        }
+        if self.toxic_land(l) {
+            return ManaSource::of(&crate::Color::ALL); // Toxicrene (game/lp_pd.rs)
         }
         if self.blood_mooned(l) {
             add(&mut m, ManaSource::of(&[crate::Color::Red]));
@@ -39708,6 +39762,7 @@ impl Game {
         if self.t8_damage_becomes_mill(target, amount, unpreventable) {
             return self.lpns_damage_prevented(target, amount); // Angel of Suffering
         }
+        let mut amount = amount;
         if let Target::Player(p) = target {
             let turn = self.turn;
             if let Some(pos) = self
@@ -39717,15 +39772,25 @@ impl Game {
             {
                 // Prevented (CR 615); "When damage is prevented this way, ..." (CR 603.12).
                 let (_, _, card, n, _) = self.damage_shields.remove(pos);
-                if amount > 0 {
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        amount,
-                        extra: Some(source),
-                        ..Game::casting(card, p)
-                    });
+                if n == lp_pd::HALF_DAMAGE_SHIELD {
+                    // Dark Sphere (game/lp_pd.rs): half of it, rounded down (CR 615.7); the rest
+                    // is dealt.
+                    let half = amount.max(0) / 2;
+                    if half > 0 {
+                        self.lpns_damage_prevented(target, half);
+                    }
+                    amount -= half;
+                } else {
+                    if amount > 0 {
+                        self.triggered.push(StackItem {
+                            kind: StackKind::Trigger(n),
+                            amount,
+                            extra: Some(source),
+                            ..Game::casting(card, p)
+                        });
+                    }
+                    return self.lpns_damage_prevented(target, amount);
                 }
-                return self.lpns_damage_prevented(target, amount);
             }
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {

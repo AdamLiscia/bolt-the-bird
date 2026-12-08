@@ -984,6 +984,22 @@ impl Game {
                         e.set_item("why", format!("{why:?}"))?;
                         e.set_item("player", *player)?;
                     }
+                    // Scuttlemutt (lane PD): the creature, and the color (WUBRG index) asked now.
+                    D::LpPdColorsOfChoice { target, next, .. } => {
+                        e.set_item("card", one(*target))?;
+                        e.set_item("x", *next)?;
+                    }
+                    // Verdant Mastery (lane PD): the revealed lands left to place (public), the
+                    // stage (0 an opponent's card, 1 which opponent, 2 yours) and the card given.
+                    D::LpPdVerdantPlace {
+                        cards, card, stage, ..
+                    } => {
+                        e.set_item("cards", objs(cards))?;
+                        e.set_item("stage", *stage)?;
+                        if let Some(c) = card {
+                            e.set_item("card", one(*c))?;
+                        }
+                    }
                     _ => {}
                 }
                 d.set_item("decision", e)?;

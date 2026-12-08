@@ -4559,6 +4559,9 @@ pub enum SearchTo {
     /// Lane PA (Dina's Guidance): reveal it and leave it in the library until the next effect
     /// puts it where its controller chooses (`LpPaEffect::FoundToHandOrGraveyard`).
     LpPaHold,
+    /// Lane PD: the card stays in the library, held in `LpPdState::held` for the effect after the
+    /// search (Verdant Mastery); held cards aren't offered again.
+    LpPdHold,
 }
 
 /// What a static ability affects.
@@ -7383,6 +7386,17 @@ pub enum LpPdEffect {
     /// blue Fractal creature that's still a land, with a +1/+1 counter for each land that entered
     /// under your control this turn (itself included).
     FoundLandBecomesFractal,
+    /// "The next time a source of your choice would deal damage to you this turn, prevent half that
+    /// damage, rounded down." (Dark Sphere): `Decision::ChooseDamageSource` with the
+    /// `HALF_DAMAGE_SHIELD` trigger number (CR 615.7).
+    PreventHalfNextFromChosenSource,
+    /// "Target creature [slot] becomes the color or colors of your choice until end of turn."
+    /// (Scuttlemutt), as `Decision::LpPdColorsOfChoice`, one color at a time (CR 105.3).
+    ColorsOfChoiceEot(u8),
+    /// Verdant Mastery's placing, after its search held the cards (`SearchTo::LpPdHold`): one to an
+    /// opponent if the alternative cost was paid, two onto your battlefield tapped, the rest to
+    /// your hand, each chosen by you (`Decision::LpPdVerdantPlace`).
+    VerdantPlace,
 }
 
 /// Lane PB's multiplayer effects ([`Effect::MpPb`]), resolved in game/mp_pb.rs. Each is reached

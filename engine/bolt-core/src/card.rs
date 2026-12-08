@@ -3927,6 +3927,9 @@ pub struct LpPdExt {
     /// Catalyst Stone: "Flashback costs you pay cost {2} less. Flashback costs your opponents pay
     /// cost {2} more." (`SEEN2_CATALYST`)
     pub catalyst_stone: bool,
+    /// Toxicrene's Hypertoxic Miasma: "All lands have \"{T}: Add one mana of any color\" and lose all
+    /// other abilities." (layer 6, CR 613.1f; `SEEN2_TOXICRENE`)
+    pub toxicrene: bool,
 }
 
 /// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.
