@@ -146,6 +146,9 @@ impl Game {
     ) -> Vec<ObjId> {
         match cost {
             ObjectsCost::Activate(n) => {
+                if let Some(v) = self.lppa_cost_objects(p, source, n, chosen) {
+                    return v; // Baba Lysaga (game/lp_pa.rs)
+                }
                 if let Some(v) = self.lphz_cost_objects(p, source, n, chosen) {
                     return v; // Thornvault Forager's forage (game/lp_hz.rs)
                 }
@@ -238,6 +241,14 @@ impl Game {
         need: u8,
         a: Action,
     ) {
+        if a == Action::Yes && self.lppa_up_to_cost(source, cost) {
+            // Baba Lysaga: "up to three", paid with the ones picked (game/lp_pa.rs).
+            if let ObjectsCost::Activate(n) = cost {
+                self.s16.cost_extra = chosen[1..].to_vec();
+                self.activate(p, source, n, Some(chosen[0]));
+            }
+            return;
+        }
         let Action::Pick(x) = a else {
             self.lp_ec.alt_chosen = None; // lane EC: an alternative cost's picks are dropped too
             self.give_priority(p); // not paid: nothing happened

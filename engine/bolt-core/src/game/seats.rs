@@ -305,6 +305,7 @@ impl Game {
         for x in back {
             if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
                 self.battlefield.push(x);
+                self.lppa_watch_enter(x); // lane PA (game/lp_pa.rs)
             }
         }
         let owned: Vec<ObjId> = (0..self.objects.len())
@@ -891,6 +892,7 @@ impl Game {
                 v.push(self.obj(s).controller);
             }
         }
+        v.extend(self.lppa_goaders(id)); // Baeloth Barrityl (game/lp_pa.rs)
         v
     }
 
@@ -1032,7 +1034,7 @@ impl Game {
             }
             self.defender_probe.set(Some(q));
             if self.block_actions(q) != [Action::FinishBlocks] {
-                self.pending = Pending::DeclareBlockers(q);
+                self.pending = Pending::DeclareBlockers(self.lppa_block_declarer(q));
                 return true;
             }
         }

@@ -530,6 +530,16 @@ pub struct Activated {
     /// hand once blockers are declared, as `Action::ActivateWith` naming the attacker returned
     /// (the player's choice); see game/lp_cl.rs.
     pub lpcl_ninjutsu: bool,
+    /// Lane PA: "Put this creature on the bottom of its owner's library" in the cost (Timestream
+    /// Navigator).
+    pub lppa_bottom_self: bool,
+    /// Lane PA: "Sacrifice up to N permanents" in the cost (Baba Lysaga: 3): `Action::Activate`
+    /// sacrifices none, `Action::ActivateWith` names the first, `Decision::PayWithObjects` picks
+    /// more (`Yes` when done). The resolving item's `amount` is the number of card types among them.
+    pub lppa_sacrifice_up_to: u8,
+    /// Lane PA: `sacrifice_n_creatures` counts other creatures only ("Sacrifice three other
+    /// creatures": Elesh Norn).
+    pub lppa_sacrifice_others: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1943,6 +1953,8 @@ pub enum EntryDoubler {
     LandOrSubtype(&'static str),
     /// An artifact or a creature, anyone's (Panharmonicon).
     ArtifactOrCreature,
+    /// Lane PA: a permanent with this subtype you control (Naban: Wizard).
+    LpPaSubtypeYouControl(&'static str),
 }
 
 /// An Omen spell half: its name, cost, whether it's an instant, and what it does.
@@ -3589,6 +3601,78 @@ pub struct LpPaExt {
     /// cost; cast that way it enters with this many time counters and isn't a creature while it
     /// has one.
     pub impending: u8,
+    /// "This creature enters with X +1/+1 counters on it, where X is the number of instant and
+    /// sorcery cards in all graveyards." (Academy Elite)
+    pub enters_counters_per_graveyard_spells: bool,
+    /// Flame of Anor: modes from this index on (the combinations of two) need a permanent of this
+    /// subtype you control as you cast it.
+    pub modes_from_need_subtype: Option<(usize, &'static str)>,
+    /// Reflections of Littjara: its `When::Never` trigger for "whenever you cast a spell of the
+    /// chosen type" (the spell in `extra`).
+    pub copy_chosen_type_spell_trigger: Option<usize>,
+    /// Inalla's eminence: its `When::Never` trigger for "whenever another nontoken Wizard you
+    /// control enters" (from the command zone or the battlefield), that Wizard its target.
+    pub eminence_wizard_enters_trigger: Option<usize>,
+    /// With `ghostform_trigger`: only when the enchanted creature dies (Necrogen Communion), not
+    /// when it's exiled.
+    pub ghostform_dies_only: bool,
+    /// "Equipped/Enchanted creature has toxic N." (Prosthetic Injector: 1, Necrogen Communion: 2),
+    /// added in `Game::toxic_of`.
+    pub attached_toxic: u8,
+    /// Brimaz: its `When::Never` trigger (index) for "whenever you cast a [subtype] creature
+    /// spell" (the spell in `extra`).
+    pub cast_subtype_creature_trigger: Option<(usize, &'static str)>,
+    /// Norn's Inquisitor: its `When::Never` trigger (index) for "whenever a permanent you control
+    /// transforms into a Phyrexian" (that permanent its target).
+    pub transforms_into_phyrexian_trigger: Option<usize>,
+    /// Mirrex: "{T}: Add one mana of any color. Activate only if this land entered this turn." (its
+    /// plain mana is in `mana`).
+    pub any_color_if_entered_this_turn: bool,
+    /// "Creatures your opponents control with power less than [this]'s power are goaded."
+    /// (Baeloth Barrityl), in `Game::is_goaded` and `Game::goaders`.
+    pub goads_lesser_power_opponents: bool,
+    /// Baeloth: its `When::Never` trigger (index) for "whenever a goaded attacking or blocking
+    /// creature dies".
+    pub goaded_combat_dies_trigger: Option<usize>,
+    /// "Goaded creatures your opponents control can't block." (Bothersome Quasit), in
+    /// `Game::can_block`.
+    pub goaded_opponents_cant_block: bool,
+    /// Gahiji: its `When::Never` trigger (index) for "whenever a creature attacks one of your
+    /// opponents or a planeswalker an opponent controls" (that creature its target).
+    pub creature_attacks_your_opponent_trigger: Option<usize>,
+    /// "As long as [this] is tapped, no more than one creature can attack you each combat." (Mirri,
+    /// Weatherlight Duelist), in `Game::attack_candidates`.
+    pub one_attacker_at_you_while_tapped: bool,
+    /// Kutzil: its `When::Never` trigger (index) for "whenever one or more creatures you control
+    /// each with power greater than its base power deals combat damage to a player".
+    pub pumped_creatures_hit_trigger: Option<usize>,
+    /// "Creatures you control are artifacts in addition to their other types. The same is true for
+    /// creature spells you control and creature cards you own that aren't on the battlefield."
+    /// (Biotransference), in `Game::types_of`.
+    pub creatures_are_artifacts: bool,
+    /// Reconfigure (CR 702.151): while this Equipment is attached to a creature it isn't a creature
+    /// (CR 702.151b, even if it later loses reconfigure), in `Game::types_of`.
+    pub reconfigure: bool,
+    /// Odric, Master Tactician: its `When::Never` trigger (index) for "Whenever Odric and at least
+    /// three other creatures attack", pushed as attackers are declared.
+    pub chooses_blocks_trigger: Option<usize>,
+    /// Marchesa, the Black Rose: its `When::Never` trigger (index) for dethrone on each attacking
+    /// creature you control (its own and "other creatures you control have dethrone", CR 702.105).
+    pub grants_dethrone_trigger: Option<usize>,
+    /// Marchesa: its `When::Never` trigger (index) for "whenever a creature you control with a
+    /// +1/+1 counter on it dies" (the card in slot 0).
+    pub counter_creature_dies_trigger: Option<usize>,
+    /// Phyrexian Censor: "Each player can't cast more than one non-Phyrexian spell each turn."
+    pub nonphyrexian_spell_limit: bool,
+    /// Phyrexian Censor: "Non-Phyrexian creatures enter tapped."
+    pub nonphyrexian_creatures_enter_tapped: bool,
+    /// Elesh Norn: its `When::Never` trigger (index) for "whenever a source an opponent controls
+    /// deals damage to you or a permanent you control" (`about`: that source's controller).
+    pub opp_source_damage_trigger: Option<usize>,
+    /// Two "any number of target" words in one triggered ability (Filigree Vector): (that trigger's
+    /// index, the slots of the first word). `No` while choosing the first word moves on to the
+    /// second (its unused slots are filled with placeholders that are never legal).
+    pub target_word_break: Option<(usize, u8)>,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

@@ -32,7 +32,7 @@ impl Game {
             .filter(|&&(x, z, t, _)| x == id && z == o.zcc && t == self.turn)
             .map(|e| e.3 as i32)
             .sum();
-        printed + granted
+        printed + granted + self.lppa_attached_toxic(id)
     }
 
     /// "It can't be blocked by creatures of that color this turn" (Skrelv, Defector Mite).

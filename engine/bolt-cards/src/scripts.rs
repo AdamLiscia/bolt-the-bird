@@ -940,7 +940,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
-        // Lane PA's tokens, 186-191, one contiguous block (no identical earlier token exists:
+        // Lane PA's tokens: 186-191 and 195-196 (no identical earlier token exists:
         // checked against every Elf, Worm, Insect and Bird above).
         {
             // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
@@ -1010,6 +1010,19 @@ pub fn token_defs() -> Vec<CardDef> {
             // 194, lane PB: Ominous Seas' "8/8 blue Kraken creature token".
             let mut t = token("Kraken", "Kraken", 8, 8, Keywords::NONE);
             t.colors = [false, true, false, false, false];
+            t
+        },
+        {
+            // 195, lane PA: Docent of Perfection's "1/1 blue Human Wizard creature token".
+            let mut t = token("Human Wizard", "Human Wizard", 1, 1, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
+            t
+        },
+        {
+            // 196, lane PA: Biotransference's "2/2 black Necron Warrior artifact creature token".
+            let mut t = token("Necron Warrior", "Necron Warrior", 2, 2, Keywords::NONE);
+            t.colors = [false, false, true, false, false];
+            t.types.artifact = true;
             t
         },
     ]
@@ -1412,6 +1425,10 @@ pub struct Tokens {
     pub snake_green: usize,
     /// 194, lane PB: Ominous Seas' 8/8 blue Kraken.
     pub kraken_8: usize,
+    /// 195, lane PA: Docent of Perfection's 1/1 blue Human Wizard.
+    pub human_wizard_blue: usize,
+    /// 196, lane PA: Biotransference's 2/2 black Necron Warrior artifact.
+    pub necron_warrior: usize,
 }
 
 impl Tokens {
@@ -1612,6 +1629,8 @@ impl Tokens {
             insect_ur_flying_haste: base + 192,
             snake_green: base + 193,
             kraken_8: base + 194,
+            human_wizard_blue: base + 195,
+            necron_warrior: base + 196,
         }
     }
 }
@@ -2098,6 +2117,10 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_reanimate::script(name))
         .or_else(|| pg_p3_staples::script(name))
         .or_else(|| pg_p3_exhaust::script(name))
+        .or_else(|| pg_p3_wizards::script(name))
+        .or_else(|| pg_p3_ycomb::script(name))
+        .or_else(|| pg_p3_marisi::script(name))
+        .or_else(|| pg_p3_reconfig::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2261,6 +2284,14 @@ mod pg_p3_staples;
 pub use pg_p3_staples::PG_P3_STAPLES_SCRIPTED;
 mod pg_p3_exhaust;
 pub use pg_p3_exhaust::PG_P3_EXHAUST_SCRIPTED;
+mod pg_p3_wizards;
+pub use pg_p3_wizards::PG_P3_WIZARDS_SCRIPTED;
+mod pg_p3_ycomb;
+pub use pg_p3_ycomb::PG_P3_YCOMB_SCRIPTED;
+mod pg_p3_marisi;
+pub use pg_p3_marisi::PG_P3_MARISI_SCRIPTED;
+mod pg_p3_reconfig;
+pub use pg_p3_reconfig::PG_P3_RECONFIG_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6002,6 +6033,10 @@ mod one_script_per_card {
             ("pg_p3_reanimate", PG_P3_REANIMATE_SCRIPTED),
             ("pg_p3_staples", PG_P3_STAPLES_SCRIPTED),
             ("pg_p3_exhaust", PG_P3_EXHAUST_SCRIPTED),
+            ("pg_p3_wizards", PG_P3_WIZARDS_SCRIPTED),
+            ("pg_p3_ycomb", PG_P3_YCOMB_SCRIPTED),
+            ("pg_p3_marisi", PG_P3_MARISI_SCRIPTED),
+            ("pg_p3_reconfig", PG_P3_RECONFIG_SCRIPTED),
         ]
     }
 

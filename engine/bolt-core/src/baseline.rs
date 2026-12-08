@@ -363,6 +363,14 @@ fn block(g: &Game, p: PlayerId, legal: &[Action]) -> Action {
     let Some(combat) = g.combat.as_ref() else {
         return Action::FinishBlocks;
     };
+    if g.block_side(p) != p {
+        // Odric: the attacker declares the defender's blocks: none, when that's legal.
+        return if legal.contains(&Action::FinishBlocks) {
+            Action::FinishBlocks
+        } else {
+            legal[0]
+        };
+    }
     let blocks: Vec<(ObjId, ObjId)> = legal
         .iter()
         .filter_map(|a| match a {

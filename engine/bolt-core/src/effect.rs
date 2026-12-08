@@ -290,6 +290,16 @@ pub enum LpPdCheck {
     Multicolored,
     /// "red or green spell" (Flashfreeze).
     RedOrGreen,
+    /// Lane PA: a 1/1 creature only (The Seedcore), in `Game::target_ok`.
+    pub lppa_one_one: bool,
+    /// Lane PA: only objects "that player" controls, the trigger's `about` player when it has one
+    /// (Soltari Visionary, more than two players), in `Game::slot_ok`.
+    pub lppa_about_controls: bool,
+    /// Lane PA: creatures with power at most the number of creatures the ability's controller
+    /// controls (Beguiler of Wills), in `Game::slot_ok`.
+    pub lppa_power_at_most_your_creatures: bool,
+    /// Lane PA: creatures with power at most the first target's (Spawnbroker), in `Game::slot_ok`.
+    pub lppa_power_at_most_first_target: bool,
 }
 
 impl Filter {
@@ -387,6 +397,10 @@ impl Filter {
         lp_pd_pair: 0,
         lp_pd_check: LpPdCheck::None,
         lp_pd_slot: LpPdSlot::None,
+        lppa_one_one: false,
+        lppa_about_controls: false,
+        lppa_power_at_most_your_creatures: false,
+        lppa_power_at_most_first_target: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4132,6 +4146,101 @@ pub enum LpPaEffect {
     /// Secret Salvage: exile the card in `slot` from your graveyard, then search for any number of
     /// cards with its name, to your hand.
     ExileSlotSearchSameName(u8),
+    /// Damage to the player in `slot` equal to the number of nonbasic lands they control
+    /// (Anathemancer).
+    DamageSlotPerNonbasicLands(u8),
+    /// Return the creature card in `slot` from your graveyard to the battlefield; it gains haste,
+    /// and you sacrifice it at the beginning of the next end step (Apprentice Necromancer).
+    ReanimateHasteSacrificeAtEnd(u8),
+    /// Damage to `slot` equal to the greatest number of creatures you control that have a creature
+    /// type in common (Basalt Ravager).
+    DamageSlotGreatestSharedType(u8),
+    /// Each player loses a third of their life, rounded up (Dire Fleet Ravager).
+    EachPlayerLosesThirdRoundedUp,
+    /// Damage to `slot` equal to the number of `sub`s you control (Firefist Adept).
+    DamageSlotPerSubtypeYouControl { slot: u8, sub: &'static str },
+    /// Stop here unless you control `n` or more `sub`s (Docent of Perfection).
+    StopUnlessControlSubtype { sub: &'static str, n: u8 },
+    /// A token copy of the creature in `slot`; it gains haste and is exiled at the beginning of
+    /// the next end step (Inalla).
+    CopyTokenHasteExileAtEnd(u8),
+    /// "The player whose turn it is may end the turn." (Obeka): `Decision::May` to the active
+    /// player.
+    ActivePlayerMayEndTurn,
+    /// Tap all creatures the player in `slot` controls (Tempest Caller).
+    TapAllCreaturesOfSlotPlayer(u8),
+    /// Put the card exiled with the source's hideaway into its owner's hand (Watcher for
+    /// Tomorrow).
+    HideawayToHand,
+    /// Gain control of the creature in `slot` for as long as the source remains on the battlefield
+    /// (Sower of Temptation; not "as long as you control it").
+    GainControlWhileSourceOnBattlefield(u8),
+    /// Incubate `n` (CR 701.53): create the Incubator token `def` with `n` +1/+1 counters.
+    IncubateN { def: usize, n: i32 },
+    /// Incubate X, X the number of creature cards in your graveyard (Blight Titan).
+    IncubateCreatureCardsInGraveyard(usize),
+    /// Incubate X, X the source's power, as it last existed if it left (Bloated Processor).
+    IncubateSourcePower(usize),
+    /// Incubate `n` X times, X the source's X (Progenitor Exarch).
+    IncubateNXTimes { def: usize, n: i32 },
+    /// Transform the permanent in `slot` (an Incubator token: Progenitor Exarch, Attentive
+    /// Skywarden).
+    TransformSlot(u8),
+    /// Create a `def` token for each opponent you have (Darksteel Splicer).
+    CreateTokenPerOpponent(usize),
+    /// You gain X life, X the spell's X (White Sun's Twilight).
+    GainLifeX,
+    /// Exile all creatures, then incubate X, X the number exiled this way (Sunfall).
+    ExileAllCreaturesIncubate(usize),
+    /// Goad each creature the player in `slot` controls, until your next turn (Geode Rager).
+    GoadAllOfSlotPlayer(u8),
+    /// "Each opponent can't block with more than one creature this combat." (Mirri, Weatherlight
+    /// Duelist)
+    OpponentsBlockWithOneThisCombat,
+    /// Stop resolving unless the item's `amount` is at least `n` (Baba Lysaga: three card types
+    /// among the sacrificed permanents).
+    StopUnlessAmountAtLeast(i32),
+    /// Reconfigure's "Attach to target creature you control" (CR 702.151a): attaches the source
+    /// to the creature in `slot`, like `Effect::Attach`, but isn't an equip ability (CR 702.6).
+    ReconfigureAttach(u8),
+    /// Reconfigure's "unattach from a creature" (CR 702.151a): the source becomes unattached.
+    ReconfigureUnattach,
+    /// "Goad each creature that player controls" of a combat damage trigger (`Who::DefendingPlayer`:
+    /// Komainu Battle Armor), until your next turn.
+    GoadAllOfDamagedPlayer,
+    /// "You choose which creatures block this combat and how those creatures block" (Odric,
+    /// Master Tactician): its controller declares every defending player's blockers this combat.
+    YouChooseBlocksThisCombat,
+    /// "Gain control of" the creature in the slot (Beguiler of Wills), for as long as the game
+    /// lasts (CR 613.1b).
+    GainControl(u8),
+    /// "Exchange control of" the two slots' permanents (CR 701.12b: neither changes unless both are
+    /// still legal targets): Spawnbroker.
+    ExchangeControl(u8, u8),
+    /// Black Sun's Twilight: "If X is 5 or more, return a creature card with mana value X or less
+    /// from your graveyard to the battlefield tapped" (`Decision::PickOneOf`, the card chosen on
+    /// resolution).
+    ReturnCreatureMvAtMostXTappedIfXAtLeast(u8),
+    /// "Return that card to the battlefield under your control at the beginning of the next end
+    /// step" (Marchesa, the Black Rose): the card in the slot.
+    ReturnAtNextEndStepUnderYou(u8),
+    /// Portal Mage: "you may reselect which player or permanent target attacking creature is
+    /// attacking" (`Decision::LpPaReselectAttack`).
+    ReselectAttack(u8),
+    /// Battle cry (CR 702.91a): each other attacking creature gets +1/+0 until end of turn.
+    BattleCry,
+    /// Ria Ivor: "the next time [the creature in `slot`] would deal combat damage to one or more
+    /// players this combat, prevent that damage. If damage is prevented this way, create that many"
+    /// `mite` tokens.
+    PreventNextCombatDamageToPlayersForTokens { slot: u8, mite: usize },
+    /// A charge counter (the object's own kind, `Object::kind_counters`) on the permanent in `slot`
+    /// (Filigree Vector).
+    ChargeCounter(u8),
+    /// "Transform all Incubator tokens you control" (The Argent Etchings).
+    TransformYourIncubators,
+    /// "Destroy all other permanents except for artifacts, lands, and Phyrexians" (The Argent
+    /// Etchings).
+    DestroyOthersExceptArtifactsLandsPhyrexians,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4695,6 +4804,8 @@ pub enum Pick {
     Permanent,
     /// Lane GU: an artifact card (Muzzio, Visionary Architect).
     LpGuArtifact,
+    /// Lane PA: an Aura, creature, or planeswalker card (Ajani, Mentor of Heroes).
+    LpPaAuraCreatureOrPlaneswalker,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4949,6 +5060,14 @@ pub enum Condition {
     LpPaSourceHasTimeCounter,
     /// Lane PB: you control a red permanent (Kederekt Parasite's intervening "if", CR 603.4).
     LpPbControlRedPermanent,
+    /// Lane PA: a creature with this subtype died under your control this turn (Brimaz, Blight of
+    /// Oreskos: Phyrexian), as it last existed.
+    LpPaSubtypeDiedUnderYouThisTurn(&'static str),
+    /// Lane PA: the source is attached to a creature (reconfigure's unattach, CR 702.151a).
+    LpPaSourceAttachedToCreature,
+    /// Lane PA: it's the declare attackers step (Portal Mage: "enters during the declare attackers
+    /// step").
+    LpPaDuringDeclareAttackers,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

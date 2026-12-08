@@ -476,6 +476,15 @@ impl Game {
         (p >= 0).then_some(p)
     }
 
+    /// While "DeclareBlockers" is pending: the defending seat whose creatures block. It's the seat
+    /// to act, except under Odric, Master Tactician, whose controller declares for them.
+    fn blocking_seat(&self) -> Option<i64> {
+        match self.g.pending {
+            Pending::DeclareBlockers(p) => Some(self.g.block_side(p) as i64),
+            _ => None,
+        }
+    }
+
     /// The kind of choice pending, e.g. "Priority" or "DeclareBlockers".
     fn pending(&self) -> &'static str {
         pending(&self.g.pending).0
@@ -759,6 +768,8 @@ impl Game {
                     }
                     // Myriad: the player this copy would attack (seat, 0-based).
                     D::MyriadCopy { to, .. } => e.set_item("player", *to)?,
+                    // Portal Mage (lane PA): the attacker whose attack may be reselected.
+                    D::LpPaReselectAttack { attacker } => e.set_item("card", one(*attacker))?,
                     D::ChooseCreatureType { card, options } => {
                         e.set_item("card", one(*card))?;
                         e.set_item("options", options.clone())?;

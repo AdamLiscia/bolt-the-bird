@@ -215,6 +215,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"{verb} {kinds[value]} counter" if 0 <= value < len(kinds) else None
     if d == "LandFromHandElseDraw" and kind == "No":
         return "Don't put a land: draw a card"
+    if d == "LpPaReselectAttack" and kind == "ChoosePlayer":  # Portal Mage (lane PA), seats 0-based
+        return f"{card}: attack player {value + 1} instead" if card else f"Attack player {value + 1} instead"
     if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
         if dec.get("purpose") == "AttackTarget":
             return f"Attack player {value + 1}"
@@ -442,6 +444,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpGuRevealArtifacts": "Reveal (adds {C}{C}):", "LpGuTapMyr": "Tap (Myr Battlesphere):"}.get(d)
         verb = verb or {"LpGuArtifactFromHand": "Put onto the battlefield:"}.get(d)
         verb = verb or {"LpPbPlayerOrPlaneswalker": "Deal the damage to"}.get(d)  # Vial Smasher
+        verb = verb or {"LpPaReselectAttack": "Attack instead:"}.get(d)
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
@@ -460,6 +463,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             f"{src}: myriad copy attacking player {dec.get('player', 0) + 1}",
             f"{src}: no copy for player {dec.get('player', 0) + 1}",
         ),
+        "LpPaReselectAttack": ("", f"{subject}: keep attacking as it is" if subject else "Keep the attack as it is"),
         "MayPay": (f"Pay {dec.get('cost', '')} ({src})", "Don't pay"),
         "MayPayCopyAttachedElseToken": (
             f"Pay {dec.get('cost', '')}: copy {subject}",

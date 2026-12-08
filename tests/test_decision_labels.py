@@ -952,3 +952,11 @@ def test_cultural_exchange_picks_then_stops():
     dec = {"kind": "ExchangeCreaturesPick"}
     assert sv._decision_label(dec, "Pick", 0, "Grizzly Bears") == "Exchange control of: Grizzly Bears"
     assert label(dec, "No", 0) == "Done choosing (match as many of theirs)"
+
+
+def test_portal_mage_reselect_names_the_new_attack():
+    # Decision::LpPaReselectAttack (lane PA): the attacker is "card"; ChoosePlayer(seat), Pick(planeswalker), No.
+    dec = {"kind": "LpPaReselectAttack", "source": [9, 2], "card": [7, 1]}
+    assert label(dec, "ChoosePlayer", 2) == "Thriving Heath: attack player 3 instead"
+    assert sv._decision_label(dec, "Pick", 0, "Thran Portal") == "Attack instead: Thran Portal"
+    assert label(dec, "No", 0) == "Thriving Heath: keep attacking as it is"
