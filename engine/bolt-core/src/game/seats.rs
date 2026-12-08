@@ -99,6 +99,14 @@ impl Game {
         out
     }
 
+    /// Whether the active player has left the game during their turn: the turn continues to its
+    /// completion without an active player (CR 800.4j), so their turn-based actions (draw,
+    /// declare attackers, discard to hand size) don't happen. Never true in a two-player game.
+    #[inline]
+    pub fn no_active_player(&self) -> bool {
+        self.has_left(self.active)
+    }
+
     /// The players still in the game.
     pub fn live_players(&self) -> usize {
         if self.n_players == 2 {
@@ -204,8 +212,9 @@ impl Game {
         match self.pending {
             Pending::Mulligan(_) | Pending::Bottom(..) => self.after_keep(q),
             Pending::DeclareAttackers(_) => {
-                self.combat = None;
-                self.give_priority(q); // goes to the next player; the turn ends once all pass
+                // CR 800.4j: no attackers; the turn goes on (CR 508.8: on to end of combat).
+                self.combat = Some(Combat::default());
+                self.give_priority(q);
             }
             Pending::DeclareBlockers(_) => {
                 if self.multi_combat_now() && self.multi_next_blockers() {
@@ -341,6 +350,18 @@ impl Game {
                 c.attackers.clear();
                 c.blocks.clear();
                 c.at_planeswalker.clear();
+            }
+        }
+        if gone(self.active) {
+            // CR 800.4j: the turn goes on with no attacking player. Their attackers left with them;
+            // any still here changed control and are removed from combat (CR 506.4).
+            if let Some(c) = self.combat.as_mut() {
+                c.attackers.clear();
+                c.blocks.clear();
+                c.at_planeswalker.clear();
+                c.attacked.clear();
+                c.unblocked_damage.clear();
+                c.blockers_left.clear();
             }
         }
         let heir = if gone(self.active) {

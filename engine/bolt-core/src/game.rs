@@ -37991,12 +37991,8 @@ impl Game {
     // ---------------------------------------------------------------- turn structure
 
     fn end_step(&mut self) {
-        // The active player left (CR 800.4a): with no active player, the rest of the turn is
-        // skipped (approximation of the turn continuing without one) once the stack is empty.
-        if self.has_left(self.active) {
-            self.begin_next_turn();
-            return;
-        }
+        // The active player left (CR 800.4j): the turn goes on to its end without an active
+        // player; `enter` skips their turn-based actions (game/seats.rs `no_active_player`).
         let next = match self.step {
             Step::PreGame => Step::Untap,
             Step::Untap => Step::Upkeep,
@@ -38308,7 +38304,7 @@ impl Game {
             }
             Step::Draw => {
                 // CR 103.8a: the player who goes first skips their first draw.
-                if self.turn > 1 && self.draws_with_dredge(vec![(a, 1)], true) {
+                if self.turn > 1 && !self.no_active_player() && self.draws_with_dredge(vec![(a, 1)], true) {
                     return; // dredge? (the draw step goes on after the answer)
                 }
                 self.fire(a, When::EachDrawStep, None);
@@ -38317,6 +38313,10 @@ impl Game {
             }
             Step::DeclareAttackers => {
                 self.combat = Some(Combat::default());
+                if self.no_active_player() {
+                    self.give_priority(a); // CR 800.4j: nobody declares attackers
+                    return;
+                }
                 if self.multi_combat_now() {
                     // Each attacker chooses its defending player (`Action::AttackPlayer`).
                     self.attack_target = self.next_seat(a);
@@ -38402,7 +38402,8 @@ impl Game {
                 self.give_priority(a);
             }
             Step::Cleanup => {
-                if self.players[a].hand.len() > self.max_hand(a)
+                if !self.no_active_player()
+                    && self.players[a].hand.len() > self.max_hand(a)
                     && !self.permanents(a).any(|c| self.def_of(c).no_max_hand_size)
                     && !self.lppb_players_no_max_hand_size() // Folio of Fancies (game/lp_pb.rs)
                     && !self.lppd_no_max_hand() // The Second Doctor (game/lp_pd.rs)
