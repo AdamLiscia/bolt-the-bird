@@ -111,6 +111,27 @@ pub fn script(name: &str) -> Option<Script> {
             a.min_targets = Some(1); // "up to one target creature token"
             d.spell = Some(a);
         }),
+        // ---- simple draw ----
+        "Ancient Craving" => s(&[
+                "You draw three cards and you lose 3 life.",
+            ], |d, _| {
+            spell(d, vec![], vec![draw(3), Effect::LoseLife { who: Who::You, n: 3 }])
+        }),
+        "Concentrate" => s(&[
+                "Draw three cards.",
+            ], |d, _| spell(d, vec![], vec![draw(3)])),
+        "Brilliant Plan" => s(&[
+                "Draw three cards.",
+            ], |d, _| spell(d, vec![], vec![draw(3)])),
+        "Reach Through Mists" => s(&[
+                "Draw a card.",
+            ], |d, _| spell(d, vec![], vec![draw(1)])),
+        "Quick Study" => s(&[
+                "Draw two cards.",
+            ], |d, _| spell(d, vec![], vec![draw(2)])),
+        "Divination" => s(&[
+                "Draw two cards.",
+            ], |d, _| spell(d, vec![], vec![draw(2)])),
         _ => None,
     }
 }
@@ -132,4 +153,10 @@ pub const PG_P3_STAPLES_SCRIPTED: &[&str] = &[
     "Last Kiss",
     "Judgment Bolt",
     "Conduct Electricity",
+    "Ancient Craving",
+    "Concentrate",
+    "Brilliant Plan",
+    "Reach Through Mists",
+    "Quick Study",
+    "Divination",
 ];

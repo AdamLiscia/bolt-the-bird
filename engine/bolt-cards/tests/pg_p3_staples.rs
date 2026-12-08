@@ -308,3 +308,31 @@ fn conduct_electricity_needs_a_token_for_its_second_target() {
     settle(&mut g, &mut first);
     assert_eq!(g.obj(tribe).zone, Zone::Graveyard);
 }
+
+// ---- simple draw ----
+
+#[test]
+fn draw_spells_draw_and_ancient_craving_costs_three_life() {
+    let mut g = table(2);
+    for (card, n) in [
+        ("Concentrate", 3),
+        ("Brilliant Plan", 3),
+        ("Reach Through Mists", 1),
+        ("Quick Study", 2),
+        ("Divination", 2),
+    ] {
+        for l in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[l.0 as usize].tapped = false;
+        }
+        let before = g.players[0].hand.len();
+        play(&mut g, card, &[]);
+        assert_eq!(g.players[0].hand.len(), before + n, "{card}");
+    }
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[l.0 as usize].tapped = false;
+    }
+    let (before, life) = (g.players[0].hand.len(), g.players[0].life);
+    play(&mut g, "Ancient Craving", &[]);
+    assert_eq!(g.players[0].hand.len(), before + 3);
+    assert_eq!(g.players[0].life, life - 3);
+}
