@@ -251,6 +251,9 @@ pub enum Reduction {
     /// Lane GU: affinity for artifact creatures (CR 702.41a): {1} less for each artifact creature
     /// you control (Urza, Chief Artificer).
     LpGuPerArtifactCreatureYouControl,
+    /// Lane PA: "{1} less to cast for each card type among cards in your graveyard." (Emrakul, the
+    /// Promised End)
+    PaPerCardTypeInYourGraveyard,
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -1823,6 +1826,8 @@ pub struct ManaExt {
     /// "Protection from spells and from permanents that were cast this turn" (Emrakul, the World
     /// Anew), in `Game::protected_from`.
     pub protection_from_spells_and_cast_this_turn: bool,
+    /// "Protection from instants" (Emrakul, the Promised End; lane PA, game/pa_ctl.rs).
+    pub pa_protection_from_instants: bool,
     /// Bestow (CR 702.103): cast with `Action::CastAlternative` for `CardDef::alt_cost` (with no
     /// creature requirement), targeting with `CardDef::overload_spell`'s creature filter. The spell
     /// and the permanent are then an Aura enchantment, not a creature (`Object::bestowed`), until

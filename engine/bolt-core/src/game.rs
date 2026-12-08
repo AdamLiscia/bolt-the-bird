@@ -116,6 +116,8 @@ pub mod lp_gu;
 // Lane PC (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
 pub mod lp_pc;
 mod lp_pc_l;
+// Lane PA: Mindslaver and Emrakul, the Promised End on lane PC's turn control: game/pa_ctl.rs.
+mod pa_ctl;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
 // Lane PD (multiplayer phase 2): "that player", per-player attacks and choices for lane PD's cards
@@ -5417,6 +5419,13 @@ impl Game {
             && !self.lost_abilities(id)
         {
             return true;
+        }
+        if self.def_of(id).mana_ext.pa_protection_from_instants
+            && self.obj(id).zone == Zone::Battlefield
+            && !self.lost_abilities(id)
+            && self.types_of(source).instant
+        {
+            return true; // Emrakul, the Promised End (game/pa_ctl.rs)
         }
         if let Some(sub) = self.def_of(id).protection_from_planeswalkers_and {
             if self.obj(id).zone == Zone::Battlefield
@@ -12333,6 +12342,7 @@ impl Game {
             Some(Reduction::LpFHistoricManaValue) => self.lpf_historic_mana_value(p).min(255) as u8,
             // Urza, Chief Artificer (lane GU, game/lp_gu.rs)
             Some(Reduction::LpGuPerArtifactCreatureYouControl) => self.lpgu_artifact_creatures(p),
+            Some(Reduction::PaPerCardTypeInYourGraveyard) => self.graveyard_card_types(p) as u8, // Emrakul
             None => 0,
         };
         let discount: u8 = if def.types.instant || def.types.sorcery {
@@ -38008,6 +38018,9 @@ impl Game {
         }
         if self.lppc.chaos_game {
             self.lpl_turn_control_began(active); // Cruel Entertainment (game/lp_pc_l.rs)
+            if !self.lppc.pa_extra_after_control.is_empty() {
+                self.pa_extra_turn_after_control(active); // Emrakul (game/pa_ctl.rs)
+            }
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)

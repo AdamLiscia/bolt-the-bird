@@ -258,6 +258,8 @@ impl Game {
                 if self.lppc.chaos_game {
                     self.lppc_players_left(&who); // Share the Spoils (game/lp_pc.rs)
                     self.lpl_turn_control_left(&who); // Cruel Entertainment (game/lp_pc_l.rs)
+                    self.lppc.pa_extra_after_control.retain(|q| !who.contains(q));
+                    // Emrakul (game/pa_ctl.rs)
                 }
             }
         }

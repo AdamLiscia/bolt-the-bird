@@ -7735,6 +7735,10 @@ pub enum LpPcEffect {
     ThievesAuction,
     /// Thieves' Auction's next pick.
     ThievesAuctionNext,
+    /// Lane PA (game/pa_ctl.rs): you control the player in slot 0 during that player's next turn
+    /// (CR 722: Mindslaver); with `extra_turn`, after that turn that player takes an extra turn
+    /// (Emrakul, the Promised End).
+    PaControlTargetNextTurn { extra_turn: bool },
     /// Eon Frolicker: the target opponent (slot 0) takes an extra turn after this one; until your
     /// next turn, you and planeswalkers you control have protection from that player.
     ExtraTurnForOpponentProtectionFrom,
