@@ -30,6 +30,24 @@ pub struct GrowPdState {
     pub web: bool,
     /// Mnemonic Betrayal: the exiled cards (and their zcc) that go back at the next end step.
     pub betrayed: Vec<(ObjId, u32)>,
+    /// Serra Paragon: the turn each player last used its permission.
+    pub paragon_turn: [u32; MAX_SEATS],
+    /// Serra Paragon: the cards played or cast with its permission, watched for the granted
+    /// trigger.
+    pub paragon: Vec<ParagonMark>,
+}
+
+/// A card played or cast with Serra Paragon's permission (see [`GrowPdState::paragon`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ParagonMark {
+    pub card: ObjId,
+    /// Its zcc when the permission was used (in the graveyard, or on the stack).
+    pub marked: u32,
+    /// Its zcc on the battlefield, once it's there.
+    pub on_battlefield: Option<u32>,
+    /// The Serra Paragon and its granted trigger's number.
+    pub source: ObjId,
+    pub trigger: u8,
 }
 
 /// A round 3 choice in progress (see [`GrowPdState::ask`]).
@@ -50,8 +68,10 @@ pub struct GrPdAsk {
     pub picks: Vec<(PlayerId, u8)>,
     /// Tivit: the controller may still vote an additional time.
     pub extra_vote: bool,
-    /// Elspeth's −3: the cards looked at.
+    /// Elspeth's −3: the cards looked at. Transmute Artifact: the card found.
     pub cards: Vec<ObjId>,
+    /// Transmute Artifact: the sacrificed artifact's mana value.
+    pub mv: u32,
 }
 
 impl Game {
@@ -443,6 +463,21 @@ impl Game {
                 self.grpd_next_vote();
             }
             GrowPdEffect::ExileOpponentsGraveyardsCastThisTurn => self.grpd_betray(p),
+            GrowPdEffect::ParagonExileGainTwo => {
+                // "exile it and you gain 2 life" (the card is still the one that died: CR 400.7).
+                if let Some(c) = item.extra {
+                    if self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc as i32 == item.amount {
+                        self.move_to(c, Zone::Exile);
+                    }
+                }
+                self.gain_life(p, 2);
+            }
+            GrowPdEffect::TransmuteArtifact => {
+                if self.permanents(p).any(|x| self.types_of(x).artifact) {
+                    self.grpd.ask = Some(start([0, 0]));
+                    self.grpd_ask(p, LpPbWhy::GrPdTransmuteSacrifice);
+                }
+            }
         }
     }
 
@@ -530,6 +565,9 @@ impl Game {
                 | LpPbWhy::GrPdEvidence
                 | LpPbWhy::GrPdVoteAgain
                 | LpPbWhy::GrPdElspethPick
+                | LpPbWhy::GrPdTransmuteSacrifice
+                | LpPbWhy::GrPdTransmuteSearch
+                | LpPbWhy::GrPdTransmutePay
         )
     }
 
@@ -564,6 +602,35 @@ impl Game {
                 .map(Action::Pick)
                 .chain(std::iter::once(Action::No))
                 .collect(),
+            LpPbWhy::GrPdTransmuteSacrifice => self
+                .permanents(player)
+                .filter(|&x| self.types_of(x).artifact)
+                .map(Action::Pick)
+                .collect(),
+            LpPbWhy::GrPdTransmuteSearch => self.players[player]
+                .library
+                .iter()
+                .copied()
+                .filter(|&c| self.def_of(c).types.artifact)
+                .map(Action::Pick)
+                .chain(std::iter::once(Action::No))
+                .collect(),
+            LpPbWhy::GrPdTransmutePay => {
+                let diff = self.grpd.ask.as_ref().map_or(0, |a| {
+                    let found = a.cards.first().map_or(0, |&c| self.def_of(c).cost.mana_value());
+                    found.saturating_sub(a.mv)
+                });
+                let cost = ManaCost {
+                    generic: diff.min(255) as u8,
+                    ..ManaCost::default()
+                };
+                let mut v = Vec::new();
+                if self.can_pay(player, &cost, None) {
+                    v.push(Action::Yes);
+                }
+                v.push(Action::No);
+                v
+            }
             LpPbWhy::GrPdVoteAgain | LpPbWhy::GrPdMayDraw | LpPbWhy::GrPdMoney | LpPbWhy::GrPdFriends => {
                 vec![Action::Yes, Action::No]
             }
@@ -648,6 +715,49 @@ impl Game {
                     g.left.remove(0);
                 }
                 self.grpd_next_vote();
+            }
+            LpPbWhy::GrPdTransmuteSacrifice => {
+                let Action::Pick(x) = a else { return };
+                let mv = self.def_of(x).cost.mana_value();
+                self.sacrifice_chosen(player, &[x]);
+                if let Some(g) = self.grpd.ask.as_mut() {
+                    g.mv = mv;
+                }
+                self.grpd_ask(player, LpPbWhy::GrPdTransmuteSearch);
+            }
+            LpPbWhy::GrPdTransmuteSearch => {
+                let Action::Pick(c) = a else {
+                    self.grpd.ask = None;
+                    self.finish_search(player, SearchTo::Hand, None);
+                    return;
+                };
+                let mv = self.grpd.ask.as_ref().map_or(0, |g| g.mv);
+                if self.def_of(c).cost.mana_value() <= mv {
+                    self.grpd.ask = None;
+                    self.move_to(c, Zone::Battlefield);
+                    self.finish_search(player, SearchTo::Hand, None);
+                } else {
+                    if let Some(g) = self.grpd.ask.as_mut() {
+                        g.cards = vec![c];
+                    }
+                    self.grpd_ask(player, LpPbWhy::GrPdTransmutePay);
+                }
+            }
+            LpPbWhy::GrPdTransmutePay => {
+                let Some(g) = self.grpd.ask.take() else { return };
+                let Some(&c) = g.cards.first() else { return };
+                let diff = self.def_of(c).cost.mana_value().saturating_sub(g.mv);
+                let cost = ManaCost {
+                    generic: diff.min(255) as u8,
+                    ..ManaCost::default()
+                };
+                if a == Action::Yes && self.can_pay(player, &cost, None) {
+                    self.pay_mana(player, &cost, None);
+                    self.move_to(c, Zone::Battlefield);
+                } else {
+                    self.move_to(c, Zone::Graveyard);
+                }
+                self.finish_search(player, SearchTo::Hand, None);
             }
             LpPbWhy::GrPdElspethPick => {
                 let Some(g) = self.grpd.ask.take() else { return };
@@ -800,5 +910,168 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
             }
         }
+    }
+}
+
+impl Game {
+    /// Opal Palace: the one mana its paid ability makes for `p`: any color in their commander's
+    /// color identity (both partners'), or none without a commander (CR 903.4f).
+    pub(super) fn grpd_palace_output(&self, p: PlayerId) -> ManaSource {
+        let mut colors = [false; 5];
+        for c in [self.commanders[p], self.partners[p]].into_iter().flatten() {
+            for (k, &has) in self.def_of(c).color_identity.iter().enumerate() {
+                colors[k] |= has;
+            }
+        }
+        ManaSource {
+            colors,
+            colorless: false,
+        }
+    }
+
+    /// Opal Palace's mana was spent (`used` paid sources) on `spell`: if that's casting a
+    /// commander, it enters with a +1/+1 counter for each time it's been cast from the command
+    /// zone this game.
+    pub(super) fn grpd_palace_spent(&mut self, used: &[ObjId], spell: PayFor) {
+        let PayFor::Spell(c) = spell else { return };
+        if !used.iter().any(|&f| self.def_of(f).gr_pd.commander_identity_mana)
+            || !self.is_commander(c)
+            || self.obj(c).zone != Zone::Stack
+            || !self.def_of(c).types.creature
+        {
+            return;
+        }
+        let n = self.obj(c).command_zone_casts as i32;
+        let zcc = self.obj(c).zcc + 1;
+        if n > 0
+            && !self
+                .spell_enters_with_counters
+                .iter()
+                .any(|e| e.0 == c && e.1 == zcc)
+        {
+            self.spell_enters_with_counters.push((c, zcc, n));
+        }
+    }
+
+    /// Serra Paragon: one `p` controls whose permission is unused this turn (their own turn).
+    fn grpd_paragon_for(&self, p: PlayerId) -> Option<(ObjId, u8)> {
+        if p != self.active || self.grpd.paragon_turn[p] == self.turn {
+            return None;
+        }
+        self.grpd_with(|e| e.graveyard_play_once.is_some())
+            .find(|&x| self.obj(x).controller == p)
+            .and_then(|x| self.def_of(x).gr_pd.graveyard_play_once.map(|k| (x, k)))
+    }
+
+    /// Serra Paragon's plays: each land in `p`'s graveyard (with a land play left) and each permanent
+    /// spell with mana value 3 or less there they could cast now.
+    pub(super) fn grpd_paragon_actions(&self, p: PlayerId, v: &mut Vec<Action>) {
+        if self.grpd_paragon_for(p).is_none() {
+            return;
+        }
+        let sorcery_timing =
+            p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
+        let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        for &c in &self.players[p].graveyard {
+            let d = self.def_of(c);
+            if d.types.land {
+                if sorcery_timing && self.land_play_left(p) && !v.contains(&Action::PlayLand(c)) {
+                    v.push(Action::PlayLand(c));
+                }
+                continue;
+            }
+            let timing = sorcery_timing || flash_all || d.keywords.has(Keywords::FLASH);
+            if !d.types.is_permanent() || d.cost.mana_value() > 3 || !timing {
+                continue;
+            }
+            if let Some(ability) = &d.spell {
+                if !self.trigger_can_target(&Game::casting(c, p), ability) {
+                    continue; // an Aura needs something to enchant
+                }
+            }
+            if self.mode_affordable(p, c, CastMode::default()) {
+                v.push(Action::CastFromGraveyardAs(c, PARAGON_CAST));
+            }
+        }
+    }
+
+    /// Serra Paragon's permission is being used for `c`: mark it for the granted trigger.
+    pub(super) fn grpd_paragon_use(&mut self, p: PlayerId, c: ObjId) {
+        let Some((source, trigger)) = self.grpd_paragon_for(p) else {
+            return;
+        };
+        self.grpd.paragon_turn[p] = self.turn;
+        self.grpd.paragon.push(ParagonMark {
+            card: c,
+            marked: self.obj(c).zcc,
+            on_battlefield: None,
+            source,
+            trigger,
+        });
+    }
+
+    /// A land played from `p`'s graveyard: whether it's Serra Paragon's permission (no Glacierwood
+    /// Siege or Muldrotha permission covers it), which is then used.
+    pub(super) fn grpd_paragon_land(&mut self, p: PlayerId, c: ObjId) -> bool {
+        let muldrotha = p == self.active
+            && !self.graveyard_types_used[p][3]
+            && self.permanents(p).any(|x| self.def_of(x).graveyard_permanents);
+        if self.obj(c).zone != Zone::Graveyard
+            || self.siege_graveyard_lands(p)
+            || muldrotha
+            || self.grpd_paragon_for(p).is_none()
+        {
+            return false;
+        }
+        self.grpd_paragon_use(p, c);
+        true
+    }
+
+    /// The Serra Paragon marks: note a marked card's zcc once it's on the battlefield; when it's
+    /// put into a graveyard from there, its granted trigger fires (a leaves-the-battlefield trigger,
+    /// CR 603.10a). Runs with state-based actions.
+    pub(super) fn grpd_paragon_watch(&mut self) {
+        let mut keep = Vec::new();
+        for mut m in std::mem::take(&mut self.grpd.paragon) {
+            let o = self.obj(m.card);
+            match m.on_battlefield {
+                None if o.zone == Zone::Battlefield => {
+                    m.on_battlefield = Some(o.zcc);
+                    keep.push(m);
+                }
+                // Still being cast (or paid for) from the graveyard.
+                None if o.zone == Zone::Stack || (o.zone == Zone::Graveyard && o.zcc == m.marked) => {
+                    keep.push(m)
+                }
+                None => {}
+                Some(z) if o.zone == Zone::Battlefield && o.zcc == z => keep.push(m),
+                Some(_) => {} // it left (its trigger fired in `grpd_paragon_died` if it died)
+            }
+        }
+        self.grpd.paragon = keep;
+    }
+
+    /// `id` was just put into a graveyard from the battlefield: if Serra Paragon's permission put it
+    /// there, its granted trigger fires for its last controller (CR 603.10a).
+    pub(super) fn grpd_paragon_died(&mut self, id: ObjId, controller: PlayerId) {
+        let zcc = self.obj(id).zcc;
+        let Some(i) = self.grpd.paragon.iter().position(|m| {
+            m.card == id
+                && match m.on_battlefield {
+                    Some(z) => z + 1 == zcc,
+                    // Entered and died before state-based actions noted it: a land's or a spell's
+                    // battlefield zcc is one or two past the graveyard's.
+                    None => zcc == m.marked + 2 || zcc == m.marked + 3,
+                }
+        }) else {
+            return;
+        };
+        let m = self.grpd.paragon.remove(i);
+        self.triggered.push(StackItem {
+            kind: StackKind::Trigger(m.trigger as usize),
+            extra: Some(id),
+            amount: zcc as i32,
+            ..Game::casting(m.source, controller)
+        });
     }
 }

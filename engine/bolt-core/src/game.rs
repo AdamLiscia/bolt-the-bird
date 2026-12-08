@@ -2447,6 +2447,13 @@ pub enum LpPbWhy {
     /// Elspeth Resplendent's −3: `Pick` a permanent card with mana value 3 or less from among the
     /// looked-at cards to put onto the battlefield with a shield counter, or `No`.
     GrPdElspethPick,
+    /// Transmute Artifact: `Pick` an artifact you control to sacrifice.
+    GrPdTransmuteSacrifice,
+    /// Transmute Artifact: `Pick` an artifact card in your library, or `No` (find nothing).
+    GrPdTransmuteSearch,
+    /// Transmute Artifact: `Yes` to pay {X}, the mana value difference, and put the card onto the
+    /// battlefield; `No` puts it into the graveyard.
+    GrPdTransmutePay,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3375,6 +3382,10 @@ pub const DISSIDENT_CAST: u8 = 7;
 /// `Action::CastFromGraveyardAs`'s second number for a card cast transformed from its owner's
 /// graveyard for its disturb cost (CR 702.146a; game/lp_dk.rs).
 pub const DISTURB_CAST: u8 = 8;
+
+/// `Action::CastFromGraveyardAs`'s second number for a permanent spell with mana value 3 or less
+/// cast from your graveyard with Serra Paragon's once-each-turn permission (game/gr_pd.rs).
+pub const PARAGON_CAST: u8 = 10;
 
 impl Game {
     /// Starts a game: shuffles both decks, draws opening hands, and asks `first` about a mulligan.
@@ -8516,6 +8527,9 @@ impl Game {
             self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
         }
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
+        if dies && !self.grpd.paragon.is_empty() {
+            self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
+        }
         let madness = to == Zone::Exile && self.madness_exiling == Some(id);
         if madness {
             self.madness_exiling = None;
@@ -11387,6 +11401,9 @@ impl Game {
         if self.grpd.web {
             self.grpd_web_actions(p, &mut v); // web-slinging (game/gr_pd.rs)
         }
+        if self.grpd.on {
+            self.grpd_paragon_actions(p, &mut v); // Serra Paragon (game/gr_pd.rs)
+        }
         // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
             Action::Cast(c)
@@ -13005,6 +13022,9 @@ impl Game {
                 for &f in &used {
                     self.become_tapped(f);
                 }
+                if self.grpd.on {
+                    self.grpd_palace_spent(&used, spell); // Opal Palace (game/gr_pd.rs)
+                }
                 for i in paid {
                     self.paid_now.push(all[i].1);
                     if Game::only_colorless(&all[i].1) {
@@ -13821,8 +13841,12 @@ impl Game {
                     .map(|&(id, m)| (Some(id), m)),
             );
             for &f in &used {
-                let (input, outputs) = self.def_of(f).paid_mana.expect("a two-mana source");
+                let (input, mut outputs) = self.def_of(f).paid_mana.expect("a two-mana source");
                 bill = add_costs(&bill, &input);
+                if self.grpd.on && self.def_of(f).gr_pd.commander_identity_mana {
+                    // Opal Palace: one mana of its controller's commander's identity (game/gr_pd.rs).
+                    outputs = [self.grpd_palace_output(p), ManaSource::default()];
+                }
                 // An empty second output: a paid ability that makes one mana (The Mycosynth Gardens).
                 let makes = |m: &&ManaSource| m.colorless || m.colors.iter().any(|&c| c);
                 all.extend(outputs.iter().filter(makes).map(|&m| (None, m)));
@@ -17119,7 +17143,9 @@ impl Game {
             (Pending::Priority(p), Action::PlayLand(c)) => {
                 // Evercoat Ursine's window: the land play is the one card it allows.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
-                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
+                // Serra Paragon (game/gr_pd.rs): its permission, when nothing else covers the land.
+                let paragon = self.grpd.on && self.grpd_paragon_land(p, c);
+                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) && !paragon {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
                 if self.def_of(c).modal_back && !self.def_of(c).types.land {
@@ -17207,6 +17233,10 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, DISTURB_CAST)) => {
                 self.lpdk_cast_disturbed(p, c); // disturb (CR 702.146a; game/lp_dk.rs)
+            }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, PARAGON_CAST)) => {
+                self.grpd_paragon_use(p, c); // Serra Paragon (game/gr_pd.rs)
+                self.cast(p, c, CastMode::default());
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
@@ -25794,9 +25824,13 @@ impl Game {
             add(&mut m, ManaSource::of(&[crate::Color::Black])); // River of Tears (CR 106.7)
         }
         if let Some((_, outs)) = d.paid_mana {
-            // Karoos ({T}: Add {R}{G}) and the {1}: two-color lands (Shadowblood Ridge).
-            for x in outs {
-                add(&mut m, x);
+            if self.grpd.on && d.gr_pd.commander_identity_mana {
+                add(&mut m, self.grpd_palace_output(self.obj(l).controller)); // Opal Palace
+            } else {
+                // Karoos ({T}: Add {R}{G}) and the {1}: two-color lands (Shadowblood Ridge).
+                for x in outs {
+                    add(&mut m, x);
+                }
             }
         }
         if let Some(colors) = d.filter_mana {
@@ -40134,6 +40168,9 @@ impl Game {
         self.lppd_betrayer_watch(); // Khârn the Betrayer (game/lp_pd.rs)
         if self.grpd.on {
             self.grpd_unattach_watch(); // Grafted Exoskeleton (game/gr_pd.rs)
+            if !self.grpd.paragon.is_empty() {
+                self.grpd_paragon_watch(); // Serra Paragon (game/gr_pd.rs)
+            }
         }
         // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {

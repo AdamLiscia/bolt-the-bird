@@ -4155,6 +4155,16 @@ pub struct GrowPdExt {
     /// "Each legendary spell you cast that's one or more colors has web-slinging {G}{W}{U}."
     /// (Amazing Spider-Man, CR 702.188a)
     pub legendary_web_slinging: bool,
+    /// "{1}, {T}: Add one mana of any color in your commander's color identity. If you spend this
+    /// mana to cast your commander, it enters with a number of additional +1/+1 counters on it equal
+    /// to the number of times it's been cast from the command zone this game." (Opal Palace: its
+    /// `paid_mana` outputs are narrowed to the identity, CR 903.4)
+    pub commander_identity_mana: bool,
+    /// "Once during each of your turns, you may play a land from your graveyard or cast a permanent
+    /// spell with mana value 3 or less from your graveyard. If you do, it gains 'When this permanent
+    /// is put into a graveyard from the battlefield, exile it and you gain 2 life.'" (Serra
+    /// Paragon): the granted trigger's index on the card.
+    pub graveyard_play_once: Option<u8>,
 }
 
 /// A card's pool-grow round 2 pieces (lane PC; see [`CardDef::gr_pc`]), read in game/gr_pc.rs. Any

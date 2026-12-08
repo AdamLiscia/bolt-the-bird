@@ -7666,6 +7666,13 @@ pub enum GrowPdEffect {
     /// cards this turn, and mana of any type can be spent to cast them. At the beginning of the next
     /// end step, if any of those cards remain exiled, return them to their owners' graveyards."
     ExileOpponentsGraveyardsCastThisTurn,
+    /// Serra Paragon's granted trigger: exile the card (`StackItem::extra`, still the card that went
+    /// to the graveyard: zcc `amount`) and its controller gains 2 life.
+    ParagonExileGainTwo,
+    /// Transmute Artifact: sacrifice an artifact; if you do, search for an artifact card, put onto
+    /// the battlefield if its mana value is at most the sacrificed one's, else you may pay {X} (the
+    /// difference) to put it there, or it goes to the graveyard; then shuffle.
+    TransmuteArtifact,
 }
 
 /// Pool-grow round 2's effects ([`Effect::GrowPc`], lane PC), resolved in game/gr_pc.rs.
