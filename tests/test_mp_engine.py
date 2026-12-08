@@ -196,3 +196,19 @@ def test_a_multi_combat_job_offers_attack_player_moves(monkeypatch):
                 seen[mc] += sum(a[0] == "AttackPlayer" for a in o["legal_actions"])
                 g.step(g.baseline())
     assert seen[True] > 0 and seen[False] == 0
+
+
+@needs_multi_combat
+@pytest.mark.skipif(not CKPT.exists(), reason=f"no farm checkpoint at {CKPT}")
+def test_a_zero_shot_reference_seat_plays_multi_combat_games(monkeypatch):
+    pytest.importorskip("bolt.mp_zero_shot")
+    monkeypatch.setattr(pr, "PLAY_FORMAT", "commander")
+    monkeypatch.setattr(pr, "PLAY_SET", "CMD")
+    monkeypatch.setenv("BOLT_PLAY_SET", "CMD")
+    net = load_checkpoint(CKPT, set_name="CMD").eval()
+    decks = read(DECKS)
+    jobs = [(*(decks[(9 * s + 2 * k) % len(decks)] for k in range(4)), 700 + s, s % 4) for s in range(2)]
+    out = pr.run_games(net, jobs, seats=("zero", "net", "zero", "zero"), sample=False, record=(), zero_net=net,
+                       multi_combat=True)  # fmt: skip
+    assert [r["result"] for r in out["results"] if r["result"] in ("error", "timeout")] == []
+    assert out["steps"] == []

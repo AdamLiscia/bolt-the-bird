@@ -352,7 +352,7 @@ def _forward(net, encs, chunk=256):
 
 def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 2), record=None,
               max_turns=None, game_offset=0, max_moves=None, label_with=None, opp_net=None, progress=0,
-              skip=(), game_s=None, search=None, search_train=None, multi_combat=False):  # fmt: skip
+              skip=(), game_s=None, search=None, search_train=None, multi_combat=False, zero_net=None):  # fmt: skip
     """jobs: (deck_a, deck_b, seed, first), a Commander deck being (commanders, cards), or with 3-6 seats
     (deck, ..., seed, first) and one seat per deck (every job the same count). Returns
     {"results": [{"result", "turn"[, "placements"]}], "steps": [...]}. smart=(rollouts, candidates[, ms]): the smart seat's
@@ -371,6 +371,10 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     default SearchConfig(): about a second a decision), seeded per move like the smart seat. It is never recorded unless named in
     `record`. Each game's result carries "search_ms": the milliseconds of each searched decision; search time
     is allowed on top of game_s, like smart moves'.
+
+    Seat "zero" (scripts/eval_h2h_n.py's zero-shot reference): `zero_net`, a 1v1 network, plays through
+    bolt.mp_zero_shot.choose (every live opponent merged into one; which-opponent choices to the rules player), one
+    position at a time. Never recorded.
 
     multi_combat (train_ppo_play --multi-combat): 3+ seat games use the engine's per-attacker combat (phase 1c).
     2-player jobs ignore it.
@@ -556,6 +560,10 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
                         break
                     if seat == "rules":
                         i = g.baseline()
+                    elif seat == "zero":
+                        from bolt import mp_zero_shot
+
+                        i = mp_zero_shot.choose(zero_net, g.observation(who), who, g.baseline)
                     elif seat == "search":
                         t_s = time.time()
                         seed_ = (job_seed(jobs[gi]) * 1_000_003 + moves[gi]) % 2**64
@@ -738,8 +746,9 @@ def _worker(args):
     kw.setdefault("progress", 16)
     compact = kw.pop("compact", False)
     net = _load(net_state)
-    if "opp_net" in kw:
-        kw["opp_net"] = _load(kw["opp_net"])
+    for k in ("opp_net", "zero_net"):
+        if k in kw:
+            kw[k] = _load(kw[k])
     out = run_games(net, jobs, **kw)
     if compact:  # arrays, not Python dicts: ~30x smaller to send back and to hold
         from bolt.play_data import to_arrays
@@ -811,8 +820,9 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
     hang_s = HANG_S * seat_scale(n_seats) if hang_s is None else hang_s
     hang_log = hang_log or HANG_LOG
     net_state = _state(net) if net_source is None else None
-    if kw.get("opp_net") is not None:
-        kw["opp_net"] = _state(kw["opp_net"])
+    for k in ("opp_net", "zero_net"):
+        if kw.get(k) is not None:
+            kw[k] = _state(kw[k])
     chunk = chunk or max(1, -(-len(jobs) // workers))
     parts = {k: jobs[k : k + chunk] for k in range(0, len(jobs), chunk)}
     ctx = mp.get_context("spawn")
