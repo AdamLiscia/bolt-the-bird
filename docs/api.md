@@ -356,6 +356,23 @@ engine events it caused:
 | `Damage` | `id`, `name` (source), `amount`, and `target_player` or `target`/`target_name` |
 | `LifeGained`, `LifeLost` | `player`, `amount` |
 | `Lost` | `player` (lost the game) |
+| `SecretChoiceRevealed` | a secret choice, revealed (below): `id`, `name` (the card asking), `player` (who chose), and what they chose: `choice` (a word: `"silence"`/`"snitch"`), `chosen_player` (a seat), `number`, or `target`/`target_name` (a creature) |
+
+**Secret choices** (every table size; lane MD, 2026-12-08). Prisoner's Dilemma, Mob Verdict, Círdan the
+Shipwright, Wheel of Misfortune, Malik, Grim Manipulator and Stalking Leonin have players choose secretly
+(CR 701.38c): nobody sees a choice until the last one is made, then all are revealed together.
+
+- While one is open, every seat's state has `view.vote`:
+  `{"card": "Mob Verdict", "kind": "secret", "voted": [0, 1], "waiting": [2, 3]}`: who has chosen and who is
+  still to, in asking order, never what. Show "waiting for votes" from it. The voter to act gets the
+  usual `pending` and legal moves. `view.vote` is absent otherwise (and in every view without a secret choice
+  open, so 1v1 responses are unchanged).
+- In the log, another seat's secret move reads `"Votes secretly"` (Mob Verdict, Círdan) or
+  `"Chooses secretly"` (the others), with empty `objects`/`cards` and no `player`/`number`. Your own move keeps
+  its label. These entries stay masked after the reveal: the choices are in the reveal entries.
+- After the last choice the log has one `SecretChoiceRevealed` per voter, in voting order, before the card's
+  results (its damage, draws, discards or sacrifices). Stalking Leonin's choice is revealed when its exile
+  ability resolves (it may never be).
 
 The opening hands aren't logged (only the mulligan decisions), and a runaway game's engine events stop
 being recorded after 200,000.
@@ -613,7 +630,7 @@ table answer while it thinks.
 | Field | Meaning |
 |---|---|
 | `seats` | the number of seats |
-| `mp_note` | the table's preview note (today `"Multiplayer preview: secret votes (Prisoner's Dilemma, Mob Verdict) are open votes for now."`): show it on the table |
+| `mp_note` | the table's preview note (today `"Multiplayer preview."`): show it on the table |
 | `view.players` | N entries, by seat. Each seat sees only its own `hand`; the others are `null` with `hand_size` as usual. Spectating (`?seat=N&spectate=true`) takes any seat `0..N-1` |
 | `view.players[n].left` | `true` once that player has left the game (lost, or conceded) |
 | `view.players[n].placement` | `null` while still in; the place once out (with 4 seats the first out is 4th; the winner is 1st) |

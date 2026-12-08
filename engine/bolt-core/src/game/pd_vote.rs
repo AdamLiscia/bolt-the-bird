@@ -48,6 +48,9 @@ impl Game {
         };
         if v.left.is_empty() {
             self.lppb.pd_result = self.lppb.pd_vote.take().expect("vote");
+            if why == LpPbWhy::SecretVotePlayer {
+                self.mpmd_reveal(); // every secret vote at once (game/mp_md.rs)
+            }
             return;
         }
         let q = v.left.remove(0);
@@ -76,7 +79,9 @@ impl Game {
                 self.pdv_ask_next(LpPbWhy::VoteRedhornOrMoria);
             }
             LpPbEffect::PdSecretCouncilVote => {
-                self.lppb.pd_vote = Some(start(self));
+                let v = start(self);
+                self.mpmd_open(item.source, v.left.clone()); // hidden until revealed (game/mp_md.rs)
+                self.lppb.pd_vote = Some(v);
                 self.pdv_ask_next(LpPbWhy::SecretVotePlayer);
             }
             LpPbEffect::PdRedhornSearch => {
@@ -139,14 +144,17 @@ impl Game {
     }
 
     /// `voter` answered `why` for `source`'s vote.
-    pub(super) fn pdv_voted(&mut self, _source: ObjId, _voter: PlayerId, why: LpPbWhy, a: Action) {
+    pub(super) fn pdv_voted(&mut self, _source: ObjId, voter: PlayerId, why: LpPbWhy, a: Action) {
         let Some(v) = self.lppb.pd_vote.as_mut() else {
             return;
         };
         match (why, a) {
             (LpPbWhy::VoteRedhornOrMoria, Action::Yes) => v.yes += 1,
             (LpPbWhy::VoteRedhornOrMoria, _) => v.no += 1,
-            (LpPbWhy::SecretVotePlayer, Action::ChoosePlayer(q)) if q < MAX_SEATS => v.received[q] += 1,
+            (LpPbWhy::SecretVotePlayer, Action::ChoosePlayer(q)) if q < MAX_SEATS => {
+                v.received[q] += 1;
+                self.mpmd_voted(voter, SecretChoice::Player(q));
+            }
             _ => {}
         }
         self.pdv_ask_next(why);

@@ -159,6 +159,9 @@ pub mod gr_pc11;
 pub mod gr_pd12;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
+// Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
+pub mod mp_md;
+pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
 use crate::effect::Dungeon;
@@ -905,6 +908,13 @@ pub enum Event {
     },
     Lost {
         player: PlayerId,
+    },
+    /// A secret choice revealed (CR 701.38c; game/mp_md.rs): `player`'s choice for `source`'s
+    /// vote. All of one vote's choices are logged together, after the last one is made.
+    SecretChoiceRevealed {
+        source: ObjId,
+        player: PlayerId,
+        choice: mp_md::SecretChoice,
     },
 }
 
@@ -3486,6 +3496,8 @@ pub struct Game {
     pub mppd: mp_pd::MpPdState,
     /// Multiplayer lane MA's state (game/mp_ma.rs).
     pub mpma: mp_ma::MpMaState,
+    /// Lane MD: the secret choice being made (game/mp_md.rs).
+    pub mpmd: mp_md::MpMdState,
     /// Lane PD's state for The Goat (game/lp_pd.rs).
     pub lppd: lp_pd::LpPdState,
     /// Lane Q (Counter Proliferation): Predator Ooze's damaged creatures: game/lp_q.rs.
@@ -4008,6 +4020,7 @@ impl Game {
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
             mpma: mp_ma::MpMaState::default(),
+            mpmd: mp_md::MpMdState::default(),
             lppd: lp_pd::LpPdState::default(),
             lpq: lp_q::LpQState::default(),
             lpv: lp_v::LpVState::default(),
@@ -26479,16 +26492,23 @@ impl Game {
                 },
                 Action::Pick(c),
             ) => match theirs {
-                None => self.ask(
-                    caster,
-                    Decision::SecretlyChooseCreature {
-                        victim,
+                None => {
+                    self.mpmd_voted(p, SecretChoice::Object(c));
+                    self.ask(
                         caster,
-                        theirs: Some(c),
-                    },
-                ),
+                        Decision::SecretlyChooseCreature {
+                            victim,
+                            caster,
+                            theirs: Some(c),
+                        },
+                    )
+                }
                 // Revealed: the victim sacrifices both (one, if the same creature).
-                Some(t) => self.sacrifice_chosen(victim, &[t, c]),
+                Some(t) => {
+                    self.mpmd_voted(p, SecretChoice::Object(c));
+                    self.mpmd_reveal();
+                    self.sacrifice_chosen(victim, &[t, c]);
+                }
             },
             (Decision::SacrificePile { a, b, owner }, answer) => {
                 let pile = if answer == Action::Yes { a } else { b };
@@ -35966,14 +35986,18 @@ impl Game {
                         match self.creatures(q).collect::<Vec<_>>().as_slice() {
                             [] => {}
                             &[only] => self.sacrifice_chosen(q, &[only]),
-                            _ => self.ask(
-                                q,
-                                Decision::SecretlyChooseCreature {
-                                    victim: q,
-                                    caster: item.controller,
-                                    theirs: None,
-                                },
-                            ),
+                            _ => {
+                                // Secret until both have chosen (game/mp_md.rs).
+                                self.mpmd_open(item.source, vec![q, item.controller]);
+                                self.ask(
+                                    q,
+                                    Decision::SecretlyChooseCreature {
+                                        victim: q,
+                                        caster: item.controller,
+                                        theirs: None,
+                                    },
+                                )
+                            }
                         }
                     }
                 }

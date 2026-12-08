@@ -958,6 +958,7 @@ impl Game {
             }
             LpPbEffect::SecretNumbersWheel => {
                 let left: Vec<PlayerId> = self.apnap().collect();
+                self.mpmd_open(src, left.clone()); // hidden until revealed together (game/mp_md.rs)
                 self.lppb.numbers = Some(LpPbNumbers {
                     card: src,
                     up_to: None,
@@ -1917,6 +1918,9 @@ impl Game {
             return;
         }
         let r = self.lppb.numbers.take().expect("numbers");
+        if r.up_to.is_none() && self.mpmd_is_open(r.card) {
+            self.mpmd_reveal(); // Wheel of Misfortune: "reveal those numbers simultaneously"
+        }
         match r.up_to {
             Some(_) => {
                 for (q, n) in r.chosen {
@@ -1972,6 +1976,9 @@ impl Game {
         match self.lppb.numbers.as_mut() {
             Some(r) if r.card == card => {
                 r.chosen.push((p, n));
+                if r.up_to.is_none() {
+                    self.mpmd_voted(p, SecretChoice::Number(n));
+                }
                 self.lppb_number_next();
                 true
             }

@@ -631,3 +631,87 @@ def test_a_real_multi_combat_table_of_a_person_and_three_bolts_plays_to_the_end(
     log = c.get(f"/v1/game/{gid}/log?seat=0", headers=KEY).json()
     seats = {e["seat"] for e in log["events"] if e["kind"] == "Action"}
     assert {1, 2, 3} <= seats, "the bots' actions are logged with their seats"
+
+
+# ---- secret choices (lane MD): hidden from the other seats until revealed together ------------------
+
+
+def _cmd_names():
+    try:
+        return be.card_names("CMD")
+    except TypeError:
+        return None
+
+
+@needs_seats
+@pytest.mark.skipif(_cmd_names() is None, reason="this engine has no card sets")
+@pytest.mark.parametrize(("card", "n", "words"), [("Prisoner's Dilemma", 4, ("choose silence", "choose snitch")),
+                                                  ("Mob Verdict", 3, ("choose player", "choose yourself"))])  # fmt: skip
+def test_a_secret_vote_stays_secret_until_revealed(kit, decks, monkeypatch, card, n, words):
+    """A real CMD engine table of `n` people whose decks are `card`: while the vote is open every seat's view has
+    `view.vote` (who voted, who waits, never what); another seat's vote is "Votes/Chooses secretly" in /log and
+    nowhere in /frames; after the last vote the log has one SecretChoiceRevealed per voter, with the choice."""
+    import json
+
+    import bolt.service_view as sv
+
+    names = _cmd_names()
+    ix = names.index
+    made = []
+
+    def real(_decks, _cmds, seed, first, **kw):
+        deck = [ix("Mountain")] * 30 + [ix("Plains")] * 30 + [ix(card)] * 39
+        g = be.Game.commander_seats([deck] * len(_decks), [[ix("Kaalia of the Vast")]] * len(_decks), seed,
+                                    first=first, set="CMD")  # fmt: skip
+        made.append(g)
+        return g
+
+    monkeypatch.setattr(service, "seats_game", real)
+    monkeypatch.setattr(service, "SET", "CMD")  # the log's card names
+    monkeypatch.setattr(sv, "_NAMES", names)
+    c = TestClient(create_app(kit, key=KEY["X-Bolt-Key"], max_games=3))
+    r = c.post("/v1/game", headers=KEY, json=body(decks, n, human_seats=list(range(n)), pilots=None))
+    assert r.status_code == 200, r.text
+    gid, g = r.json()["game_id"], made[0]
+
+    def get(path):
+        return c.get(f"/v1/game/{gid}{path}", headers=KEY).json()
+
+    def other_entries(log, q):
+        return [e for e in log["events"] if e["kind"] == "Action" and e["seat"] != q]
+
+    checked, revealed = False, None
+    for _ in range(20_000):
+        v = g.observation(0).get("vote")
+        if v and v["voted"] and len(v["waiting"]) == 1:  # the last voter is to vote: every earlier vote is cast
+            waiting, voted = v["waiting"], v["voted"]
+            for q in range(n):
+                s = get(f"?seat={q}")
+                assert s["view"]["vote"] == {"card": card, "kind": "secret", "voted": voted, "waiting": waiting}
+                log = get(f"/log?seat={q}")
+                assert not [e for e in log["events"] if e["kind"] == "SecretChoiceRevealed"]
+                secret = [e for e in other_entries(log, q) if e["label"] in ("Votes secretly", "Chooses secretly")]
+                assert len(secret) == len([p for p in voted if p != q]), "each other voter's vote, masked"
+                assert all("player" not in e and e["objects"] == [] for e in secret)
+                text = json.dumps(other_entries(log, q)).lower()
+                assert not any(w in text for w in words), f"seat {q} sees no earlier vote in /log"
+                frames = json.dumps(get(f"/frames?seat={q}&since=0")).lower()
+                assert not any(w in frames for w in words) and "secretchoicerevealed" not in frames
+                if q in voted:  # your own vote stays yours
+                    own = [e for e in log["events"] if e["kind"] == "Action" and e["seat"] == q]
+                    assert own[-1]["label"] not in ("Votes secretly", "Chooses secretly")
+            checked = True
+        if checked and not v:
+            revealed = voted + waiting
+            break
+        who = g.to_act()
+        s = get(f"?seat={who}")
+        assert not s["over"], "the game ended before a vote"
+        s = act(c, gid, s, g.baseline())
+    assert checked and revealed, "a vote was cast and revealed"
+    for q in range(n):
+        log = get(f"/log?seat={q}")
+        shown = [e for e in log["events"] if e["kind"] == "SecretChoiceRevealed"]
+        assert [e["player"] for e in shown][-len(revealed) :] == revealed, "every vote, in voting order"
+        assert all(e["name"] == card and ("choice" in e or "chosen_player" in e) for e in shown)
+        assert "vote" not in get(f"?seat={q}")["view"]

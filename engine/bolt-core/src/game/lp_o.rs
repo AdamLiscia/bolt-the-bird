@@ -180,6 +180,8 @@ impl Game {
             LpOEffect::PrisonersDilemma => {
                 // Each opponent secretly chooses, in turn order (the choices aren't shown).
                 self.lpo.dilemma.clear();
+                let voters: Vec<PlayerId> = self.opponents(p).collect();
+                self.mpmd_open(src, voters); // hidden until revealed together (game/mp_md.rs)
                 let first = self.chain_begin(p).unwrap_or(p);
                 self.ask(first, Decision::LpOSilenceOrSnitch { caster: p, card: src });
             }
@@ -440,7 +442,10 @@ impl Game {
                 self.lpo.redirect.push((p, c, zcc, turn));
             }
             (Decision::LpOSilenceOrSnitch { caster, card }, a) => {
+                let word = if a == Action::Yes { "silence" } else { "snitch" };
+                self.mpmd_voted(p, SecretChoice::Word(word));
                 if self.n_players() == 2 {
+                    self.mpmd_reveal();
                     // Two players: silence is 4 damage, snitch 8.
                     let n = if a == Action::Yes { 4 } else { 8 };
                     self.deal_damage(card, Target::Player(p), n);
@@ -452,6 +457,7 @@ impl Game {
                     return;
                 }
                 // All silence: 4 to each; all snitch: 8 to each; else 12 to each who chose silence.
+                self.mpmd_reveal();
                 let all = std::mem::take(&mut self.lpo.dilemma);
                 let silent = all.iter().filter(|e| e.1).count();
                 for (q, s) in all.iter().copied() {

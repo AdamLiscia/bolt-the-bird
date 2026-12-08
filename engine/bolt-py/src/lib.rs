@@ -732,6 +732,25 @@ impl Game {
                     d.set_item("kind", "Lost")?;
                     d.set_item("player", *player as i64)?;
                 }
+                // Lane MD: one voter's secret choice, revealed with the rest (`id`/`card`: the
+                // source). The choice is one of `choice` (a word), `chosen_player` (a seat),
+                // `number`, or `target`/`target_card` (an object).
+                SecretChoiceRevealed {
+                    source,
+                    player,
+                    choice,
+                } => {
+                    use bolt_core::SecretChoice as C;
+                    d.set_item("kind", "SecretChoiceRevealed")?;
+                    obj(&d, "id", *source)?;
+                    d.set_item("player", *player as i64)?;
+                    match choice {
+                        C::Word(w) => d.set_item("choice", *w)?,
+                        C::Player(q) => d.set_item("chosen_player", *q as i64)?,
+                        C::Number(n) => d.set_item("number", *n as i64)?,
+                        C::Object(o) => obj(&d, "target", *o)?,
+                    }
+                }
             }
             out.push(d);
         }
@@ -782,6 +801,18 @@ impl Game {
                 d.set_item("choosing", e)?;
             }
             _ => d.set_item("choosing", py.None())?,
+        }
+        // A secret choice in progress (lane MD, game/mp_md.rs): the spell or ability asking, who
+        // has chosen and who is still to choose, never what. Every seat sees the same; the network
+        // doesn't read it. The key is absent otherwise, so every other observation (and the 1v1
+        // gate's hash of it) is unchanged.
+        if let Some(v) = &g.mpmd.vote {
+            let e = PyDict::new(py);
+            e.set_item("source", card(v.source))?;
+            e.set_item("kind", "secret")?;
+            e.set_item("voted", v.voted())?;
+            e.set_item("waiting", v.waiting())?;
+            d.set_item("vote", e)?;
         }
         // What a "Decide" is about, for a UI: its kind (May, Surveil, Tuck, ChooseColor, MayPay, ...),
         // the spell or ability asking (`source`), and the cards, amounts or costs it involves. Cards

@@ -158,13 +158,27 @@ impl Game {
             }
             MpPbEffect::ChooseOpponentForSource => {
                 let Some(q) = self.effect_opponent(p, Effect::MpPb(e)) else {
-                    return; // asked; runs again with the answer
+                    // Asked; runs again with the answer. Secret until it's revealed (game/mp_md.rs).
+                    if self.decision.is_some() {
+                        self.mpmd_open(src, vec![p]);
+                    }
+                    return;
                 };
+                if self.mpmd_is_open(src) {
+                    self.mpmd_close();
+                }
                 let zcc = self.obj(src).zcc;
                 self.mppb.chosen.retain(|x| x.0 != src);
                 self.mppb.chosen.push((src, zcc, q));
             }
             MpPbEffect::ExileSlotIfChosenPlayers(slot) => {
+                // "Reveal the player you chose": revealed as the ability resolves (game/mp_md.rs).
+                if self.n_players() > 2 {
+                    let zcc = self.obj(src).zcc;
+                    if let Some(&(_, _, q)) = self.mppb.chosen.iter().find(|x| x.0 == src && x.1 == zcc) {
+                        self.mpmd_reveal_one(src, p, SecretChoice::Player(q));
+                    }
+                }
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     if self.mppb_leonin_chose(src, x) {
                         self.run_effect(item, legal, Effect::Exile(slot));
@@ -200,22 +214,23 @@ impl Game {
 
     /// Mob Verdict, more than two players (secret council): each player, you first and then in
     /// turn order, votes for another player (`Decision::ChooseOpponent`: every other player is
-    /// their opponent). The votes are asked one at a time; the engine doesn't show them to the
-    /// later voters' choice code, but they are not hidden from the observation (the multiplayer
-    /// approximation shared with Prisoner's Dilemma). Then for each vote an opponent got, 2 damage
+    /// their opponent). The votes are asked one at a time and kept secret until the last one, then
+    /// revealed together (game/mp_md.rs). Then for each vote an opponent got, 2 damage
     /// to them and each creature they control; for each vote you got, a card. Two players: does
     /// nothing (the script's two-player effects follow).
     fn mppb_mob_verdict(&mut self, p: PlayerId, src: ObjId) {
         if self.n_players() <= 2 {
             return;
         }
+        let order: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
         if let Some(q) = self.chosen_player.take() {
-            let order: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
             if let Some(&voter) = order.get(self.mppb.votes.len()) {
                 self.mppb.votes.push((voter, q));
+                self.mpmd_voted(voter, SecretChoice::Player(q));
             }
+        } else if self.mppb.votes.is_empty() && !self.mpmd_is_open(src) {
+            self.mpmd_open(src, order.clone()); // hidden until revealed together (game/mp_md.rs)
         }
-        let order: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
         if let Some(&voter) = order.get(self.mppb.votes.len()) {
             if let Some(r) = self.resolving.as_mut() {
                 r.remaining.push_front(Effect::MpPb(MpPbEffect::MobVerdict));
@@ -224,6 +239,7 @@ impl Game {
             self.ask(voter, Decision::ChooseOpponent { purpose });
             return;
         }
+        self.mpmd_reveal();
         let votes = std::mem::take(&mut self.mppb.votes);
         // The two-player effects after this one are replaced.
         if let Some(r) = self.resolving.as_mut() {

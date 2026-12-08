@@ -207,4 +207,9 @@ def seat_event(e: dict, seat: int) -> dict:
     if e["kind"] == "Action" and e.get("seat") != seat and e.get("move") in HIDDEN_MOVES:
         out["label"] = HIDDEN_MOVES[e["move"]]
         out["objects"], out["cards"] = [], []
+    if e.get("_secret") and seat not in (e.get("seat"), e.get("by")):  # a secret choice (service_view.secret_masked)
+        out["label"] = e["_secret"]
+        out["objects"], out["cards"] = [], []
+        for k in ("player", "number", "mode_text", "color"):
+            out.pop(k, None)
     return out

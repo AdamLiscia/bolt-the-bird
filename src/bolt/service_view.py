@@ -17,7 +17,7 @@ LAND_TYPES = ("Plains", "Island", "Swamp", "Mountain", "Forest")  # the Mode ind
 SACRIFICE_FOR_MANA = {"Treasure"}  # tokens whose mana ability sacrifices them
 # Every 3+ seat game's view carries this (docs/api.md, Multiplayer): cards whose "opponent" wording the engine
 # still reads as the one opponent of a 2-player game until phase 2 fixes them.
-MP_NOTE = "Multiplayer preview: secret votes (Prisoner's Dilemma, Mob Verdict) are open votes for now."
+MP_NOTE = "Multiplayer preview."
 ATTACK_PURPOSES = ("AttackTarget", "Attack", "attack")  # ChooseOpponent's purpose when it picks whom to attack
 
 
@@ -939,6 +939,38 @@ def chooser_of(game) -> int | None:
     return game.chooser() if hasattr(game, "chooser") else game.to_act()
 
 
+# Secret choices (lane MD, engine game/mp_md.rs): the secret council cards vote; the rest choose.
+SECRET_COUNCIL = {"Mob Verdict", "Círdan the Shipwright"}
+
+
+def secret_label(obs: dict, who: int) -> str | None:
+    """The log label the other seats get for `who`'s move, when it is a secret choice (the observation's
+    `vote` is open and `who` is still to choose), else None."""
+    v = obs.get("vote")
+    if not v or who not in v["waiting"] or obs["pending"][0] != "Decide":
+        return None
+    return "Votes secretly" if name(v["source"][1]) in SECRET_COUNCIL else "Chooses secretly"
+
+
+def secret_masked(out: dict, e: dict, seat: int) -> dict:
+    """A log entry `out` (made from `e`) as `seat` sees it: another seat's secret choice shows only that they
+    chose (`_secret`'s label); what they chose comes in the SecretChoiceRevealed entries after the last one."""
+    if e.get("_secret") and seat not in (e.get("seat"), e.get("by")):
+        out["label"] = e["_secret"]
+        out["objects"], out["cards"] = [], []
+        for k in ("player", "number", "mode_text", "color"):
+            out.pop(k, None)
+    return out
+
+
+def _vote_view(obs: dict) -> dict | None:
+    """`view.vote` while a secret choice is open: the card, who has chosen and who is still to (never what)."""
+    v = obs.get("vote")
+    if not v:
+        return None
+    return {"card": name(v["source"][1]), "kind": v["kind"], "voted": list(v["voted"]), "waiting": list(v["waiting"])}
+
+
 def _controlling(game, seat: int, n: int) -> int | None:
     """The seat whose turn `seat` controls right now (CR 722), or None."""
     if not hasattr(game, "controlled_by"):
@@ -1023,6 +1055,9 @@ def state(game, seat: int, version: int, game_id: str, spectate: bool = False) -
         },
         "legal_actions": [] if seat != chooser or over else actions(dec_obs, owner, viewer=seat),
     }  # fmt: skip
+    vote = _vote_view(obs)
+    if vote is not None:
+        out["view"]["vote"] = vote
     if controlled is not None:
         out["view"]["controlling"] = {"seat": controlled, "until": "end of turn", "acting": acting}
     if searching:

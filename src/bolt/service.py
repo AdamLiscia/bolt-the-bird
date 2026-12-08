@@ -28,7 +28,7 @@ from pydantic import BaseModel
 from bolt import mp_zero_shot
 from bolt.practice import PracticeDraft
 from bolt.replay import Replays
-from bolt.service_view import BACKS, SET, actions, back_image, chooser_of, state
+from bolt.service_view import BACKS, SET, actions, back_image, chooser_of, secret_label, secret_masked, state
 
 SETS = [SET]  # one set per process: BOLT_SET (default FDN); the Tarkir service runs on 8767 with TDM
 MAX_TURNS, MAX_MOVES = 200, 20_000
@@ -718,7 +718,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             if kind == "TurnBegan":
                 rec["turn"] = e["turn"]
             out = {"n": len(rec["events"]), "turn": rec.get("turn", turn), "kind": kind}
-            for k in ("player", "amount", "from", "to", "owner", "target_player"):
+            # SecretChoiceRevealed (lane MD): `choice` (a word), `chosen_player` or `number`; an object goes as target.
+            for k in ("player", "amount", "from", "to", "owner", "target_player", "choice", "chosen_player", "number"):
                 if k in e:
                     out[k] = e[k]
             hide = []
@@ -742,7 +743,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         if e["kind"] == "Action" and e["seat"] != seat and e["move"] in hidden_moves:
             out["label"] = hidden_moves[e["move"]]
             out["objects"], out["cards"] = [], []  # which card stays hidden
-        return out
+        return secret_masked(out, e, seat)
 
     def snapshot(rec, gid: str, frames: list | None, seat: int):
         """Add `seat`'s current view to `frames` if anything visible to it changed."""
@@ -767,6 +768,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         by = chooser_of(g)
         obs = g.observation(who)
         a = actions(obs, who)[i]
+        secret = secret_label(obs, who)  # a secret choice (lane MD): hidden from the other seats until revealed
         g.step(i)
         rec["moves"] += 1
         rec["version"] += 1
@@ -776,6 +778,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             entry["by"] = by  # chosen by the player controlling `who`'s turn (CR 722.2)
         if "player" in a:
             entry["player"] = a["player"]
+        if secret:
+            entry["_secret"] = secret
         rec["events"].append(entry)
         engine_events(rec, obs["turn"])
         remember(rec, gid)
