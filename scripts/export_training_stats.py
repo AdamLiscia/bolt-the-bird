@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Training-stats exporter for the cmd_play_1 farm -> Nerd Leagues admin "Bolt Training" page.
+"""Training-stats exporter for a desktop training run -> Nerd Leagues admin "Bolt Training" page.
 
 Read-only on the farm: it reads ~/bolt-the-bird/logs/farm_<run>.log, results/games_<run>*.jsonl[.gz] and
 handoff/cmd/playable_decks.txt, and never touches the trainer. Run as a sidecar (--watch) at low priority.
@@ -9,19 +9,56 @@ handoff/cmd/playable_decks.txt, and never touches the trainer. Run as a sidecar 
   export_training_stats.py --watch                             # after every new iteration line: build + POST
 
 Config: ~/.config/bolt/stats.json  {"url": "...", "run": "cmd_play_1", "send": false}
+  There is no default url: with none in the config, nothing is sent (and --once says so).
 Token:  ~/.config/bolt/stats_token (mode 600), sent as X-Stats-Token. Never printed or logged.
 NL deck ids: ~/.config/bolt/nl_decks.json {"<commander name>": {"deck_id": N, "owner": "..."}} when available
 (built from playgroup_all.json / lowgame_all.json); until then deck_id is null and owner comes from the deck file.
+
+Every machine-specific path is an env var or an argument (the argument wins), defaulting to the desktop's:
+  --farm-root  FARM_ROOT                ~/bolt-the-bird
+  --run        STATS_RUN                (stats.json "run", else cmd_play_1)
+  --config     BOLT_STATS_CONFIG        ~/.config/bolt/stats.json
+  --token-file BOLT_STATS_TOKEN_FILE    ~/.config/bolt/stats_token
+  --nl-decks   BOLT_NL_DECKS            ~/.config/bolt/nl_decks.json
+  --epochs     DECK_EPOCHS              ~/farm-ops/deck_epochs.json
+  --ladder     BOLT_LADDER              ~/farm-ops/ladder.json ("best" = Bolt's best iteration; optional,
+                                        "none" skips it and best_iter comes from the eval lines)
+  --log        BOLT_STATS_LOG           ~/farm-ops/export_training_stats.log
 """
-import argparse, collections, datetime as dt, glob, gzip, json, os, re, subprocess, sys, time, urllib.request
+
+import argparse
+import collections
+import contextlib
+import datetime as dt
+import glob
+import gzip
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
 
 HOME = os.path.expanduser("~")
 REPO = os.environ.get("FARM_ROOT") or os.path.join(HOME, "bolt-the-bird")  # pilot: the run's tree
-CFG = os.path.join(HOME, ".config/bolt/stats.json")
-TOKEN = os.path.join(HOME, ".config/bolt/stats_token")
-NLMAP = os.path.join(HOME, ".config/bolt/nl_decks.json")
-LOG = os.path.join(HOME, "farm-ops/export_training_stats.log")
+CFG = os.environ.get("BOLT_STATS_CONFIG") or os.path.join(HOME, ".config/bolt/stats.json")
+TOKEN = os.environ.get("BOLT_STATS_TOKEN_FILE") or os.path.join(HOME, ".config/bolt/stats_token")
+NLMAP = os.environ.get("BOLT_NL_DECKS") or os.path.join(HOME, ".config/bolt/nl_decks.json")
+LOG = os.environ.get("BOLT_STATS_LOG") or os.path.join(HOME, "farm-ops/export_training_stats.log")
+LADDER = os.environ.get("BOLT_LADDER") or os.path.join(HOME, "farm-ops/ladder.json")
+RUN = os.environ.get("STATS_RUN")  # pilot: post this run instead of the config's (--run sets it too)
 MAX_BYTES = 2_000_000
+
+
+def _json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def _text(path):
+    with open(path) as f:
+        return f.read()
 
 
 def log(msg):
@@ -30,16 +67,16 @@ def log(msg):
 
 
 def cfg():
-    c = {"url": "https://liked-free-wallaby.ngrok-free.app/admin/bolt/api/training/ingest", "run": "cmd_play_1", "send": False}
+    c = {"url": None, "run": "cmd_play_1", "send": False}  # no default url: never post to a stale tunnel
     if os.path.exists(CFG):
-        c.update(json.load(open(CFG)))
-    if os.environ.get("STATS_RUN"):  # pilot: post this run instead
-        c["run"] = os.environ["STATS_RUN"]
+        c.update(_json(CFG))
+    if RUN:
+        c["run"] = RUN
     return c
 
 
 def oracle():
-    return json.load(open(os.path.join(REPO, "assets/CMD_oracle.json")))
+    return _json(os.path.join(REPO, "assets/CMD_oracle.json"))
 
 
 def colors_of(cards):
@@ -50,7 +87,9 @@ def colors_of(cards):
     return "".join(x for x in "WUBRG" if x in s) or "C"
 
 
-EPOCHS = os.environ.get("DECK_EPOCHS") or os.path.join(HOME, "farm-ops/deck_epochs.json")  # [{"from_iter": N, "rev": farm commit}], appended by restart_sd.sh
+EPOCHS = os.environ.get("DECK_EPOCHS") or os.path.join(
+    HOME, "farm-ops/deck_epochs.json"
+)  # [{"from_iter": N, "rev": farm commit}], appended by restart_sd.sh
 
 
 def parse_decks(text, orc):
@@ -62,18 +101,24 @@ def parse_decks(text, orc):
         body, _, comment = line.partition("#")
         cmds = [orc[int(x)] for x in body.split("|")[0].split(",")]
         comment = comment.strip()
-        out.append({"cmd": " + ".join(c["name"] for c in cmds), "comment": comment,
-                    "owner": comment.split(":")[0].strip() if ":" in comment else "",
-                    "label": comment.split(":", 1)[1].strip() if ":" in comment else comment,
-                    "colors": colors_of(cmds), "names": [c["name"] for c in cmds],
-                    "ids": frozenset(int(x) for x in re.findall(r"\d+", body))})
+        out.append(
+            {
+                "cmd": " + ".join(c["name"] for c in cmds),
+                "comment": comment,
+                "owner": comment.split(":")[0].strip() if ":" in comment else "",
+                "label": comment.split(":", 1)[1].strip() if ":" in comment else comment,
+                "colors": colors_of(cmds),
+                "names": [c["name"] for c in cmds],
+                "ids": frozenset(int(x) for x in re.findall(r"\d+", body)),
+            }
+        )
     return out
 
 
 def deck_file(orc):
     """identity -> deck meta for the current deck file. The identity is the commander name, or, for a commander
     with more than one deck in the file, "<commander> [<label from '# Owner: Label'>]"."""
-    entries = parse_decks(open(os.path.join(REPO, "handoff/cmd/playable_decks.txt")).read(), orc)
+    entries = parse_decks(_text(os.path.join(REPO, "handoff/cmd/playable_decks.txt")), orc)
     n = collections.Counter(e["cmd"] for e in entries)
     out = {}
     for e in entries:
@@ -91,7 +136,7 @@ def deck_resolver(decks, orc):
         base.setdefault(e["cmd"], {"names": e["names"]})
     dup = {c for c in base if sum(e["cmd"] == c for e in decks.values()) > 1}
     try:
-        epochs = sorted(json.load(open(EPOCHS)), key=lambda x: x["from_iter"])
+        epochs = sorted(_json(EPOCHS), key=lambda x: x["from_iter"])
     except (OSError, ValueError):
         epochs = []
     cache = {}
@@ -106,8 +151,12 @@ def deck_resolver(decks, orc):
         if rev is None:
             return None
         if rev not in cache:
-            txt = subprocess.run(["git", "-C", REPO, "show", f"{rev}:handoff/cmd/playable_decks.txt"],
-                                 capture_output=True, text=True, timeout=20).stdout
+            txt = subprocess.run(
+                ["git", "-C", REPO, "show", f"{rev}:handoff/cmd/playable_decks.txt"],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            ).stdout
             cache[rev] = parse_decks(txt, orc) if txt else None
         return cache[rev]
 
@@ -128,20 +177,25 @@ def deck_resolver(decks, orc):
             then = same[0] if len(same) == 1 else None
         if then is None:
             return f"{cmd} [unresolved]"
-        jac = lambda a, b: len(a & b) / max(1, len(a | b))
+
+        def jac(a, b):
+            return len(a & b) / max(1, len(a | b))
+
         return max(cands, key=lambda e: jac(then["ids"], e["ids"]))["ident"]
+
     return resolve
 
 
 def iter_lines(run):
     its, evs = [], []
-    for l in open(os.path.join(REPO, f"logs/farm_{run}.log")):
-        if l.startswith('{"iter"'):
-            try: its.append(json.loads(l))
-            except ValueError: pass
-        elif l.startswith('{"eval"'):
-            try: evs.append(json.loads(l))
-            except ValueError: pass
+    with open(os.path.join(REPO, f"logs/farm_{run}.log")) as f:
+        for line in f:
+            if line.startswith('{"iter"'):
+                with contextlib.suppress(ValueError):
+                    its.append(json.loads(line))
+            elif line.startswith('{"eval"'):
+                with contextlib.suppress(ValueError):
+                    evs.append(json.loads(line))
     return its, evs
 
 
@@ -152,7 +206,8 @@ def iter_times(its, now):
     prev = None
     for r in reversed(its):
         t = r.get("time")
-        if not t: continue
+        if not t:
+            continue
         tt = dt.datetime.strptime(t, "%H:%M:%S").time()
         if prev is not None and tt > prev:
             day -= dt.timedelta(days=1)
@@ -162,19 +217,25 @@ def iter_times(its, now):
 
 
 def games(run):
-    files = sorted(glob.glob(os.path.join(REPO, f"results/games_{run}.*.jsonl.gz"))) + [os.path.join(REPO, f"results/games_{run}.jsonl")]
+    files = sorted(glob.glob(os.path.join(REPO, f"results/games_{run}.*.jsonl.gz"))) + [
+        os.path.join(REPO, f"results/games_{run}.jsonl")
+    ]
     for f in files:
-        if not os.path.exists(f): continue
+        if not os.path.exists(f):
+            continue
         op = gzip.open if f.endswith(".gz") else open
         with op(f, "rt") as fh:
             for line in fh:
-                try: yield json.loads(line)
-                except ValueError: continue
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
 
 
 def full_name(cmd_str, decks):
     """The game log's commander string -> the deck file key (handles 'A // B' faces and partners)."""
-    if cmd_str in decks: return cmd_str
+    if cmd_str in decks:
+        return cmd_str
     for k, v in decks.items():
         if any(cmd_str.startswith(n) or n.startswith(cmd_str.split(" // ")[0]) for n in v["names"]):
             return k
@@ -183,16 +244,20 @@ def full_name(cmd_str, decks):
 
 def engine_hash():
     try:
-        return subprocess.run(["git", "-C", REPO, "merge-base", "HEAD", "origin/tarkir"], capture_output=True, text=True, timeout=10).stdout.strip()[:7]
+        return subprocess.run(
+            ["git", "-C", REPO, "merge-base", "HEAD", "origin/tarkir"], capture_output=True, text=True, timeout=10
+        ).stdout.strip()[:7]
     except Exception:
         return ""
 
 
 def status_and_workers(its, now_ts, run="cmd_play_1"):
     status, workers = "stopped", None
-    p = subprocess.run(["pgrep", "-f", f"train_ppo_play.py --name {run}"], capture_output=True, text=True).stdout.split()
+    p = subprocess.run(
+        ["pgrep", "-f", f"train_ppo_play.py --name {run}"], capture_output=True, text=True
+    ).stdout.split()
     if p:
-        st = open(f"/proc/{p[-1]}/stat").read().split()[2]
+        st = _text(f"/proc/{p[-1]}/stat").split()[2]
         status = "paused" if st == "T" else "running"
     f = subprocess.run(["pgrep", "-af", "scripts/farm.py"], capture_output=True, text=True).stdout
     m = re.search(r"--job-threads (\d+)", f)
@@ -205,7 +270,7 @@ def build(run):
     orc = oracle()
     decks = deck_file(orc)
     resolve = deck_resolver(decks, orc)
-    nl = json.load(open(NLMAP)) if os.path.exists(NLMAP) else {}
+    nl = _json(NLMAP) if os.path.exists(NLMAP) else {}
     its, evs = iter_lines(run)
     times = iter_times(its, now)
     cut24 = now - dt.timedelta(hours=24)
@@ -214,17 +279,29 @@ def build(run):
     recent = [r for r in its[-5:] if r.get("play_s") is not None]
     iter_s = round(sum(r["play_s"] + r.get("update_s", 0) for r in recent) / len(recent)) if recent else None
     best = max((e.get("best_iter") or 0 for e in evs), default=None)
-    try:  # "Bolt's best" = the checkpoint ladder's winner (Adam 2026-12-06), not the trainer's eval-based best_iter
-        best = int(json.load(open(os.path.join(HOME, "farm-ops/ladder.json")))["best"])
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+    # "Bolt's best" = the checkpoint ladder's winner (Adam 2026-12-06), not the trainer's eval-based best_iter.
+    # Optional: a run with no ladder (BOLT_LADDER=none, or no file) keeps the eval lines' best_iter.
+    if LADDER and LADDER.lower() != "none":
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+            best = int(_json(LADDER)["best"])
     tot = collections.Counter()
-    D = collections.defaultdict(lambda: {"games": 0, "wins": 0, "games_24h": 0, "wins_24h": 0, "turns": 0, "errors": 0, "caps": 0,
-                                         "opp": collections.defaultdict(lambda: [0, 0]),
-                                         "wpts": 0.0,  # win points (draw = 0.5), for lift
-                                         "cards": collections.defaultdict(lambda: [0, 0, 0, 0.0])})  # card id -> [drawn, cast, dead, win pts when cast]
+    D = collections.defaultdict(
+        lambda: {
+            "games": 0,
+            "wins": 0,
+            "games_24h": 0,
+            "wins_24h": 0,
+            "turns": 0,
+            "errors": 0,
+            "caps": 0,
+            "opp": collections.defaultdict(lambda: [0, 0]),
+            "wpts": 0.0,  # win points (draw = 0.5), for lift
+            "cards": collections.defaultdict(lambda: [0, 0, 0, 0.0]),
+        }
+    )  # card id -> [drawn, cast, dead, win pts when cast]
     for r in games(run):
-        if r.get("phase") not in ("opp", "self"): continue
+        if r.get("phase") not in ("opp", "self"):
+            continue
         er = r.get("end_reason")
         tot["games"] += 1
         tot["errors"] += er == "error" or bool(r.get("error"))
@@ -235,14 +312,22 @@ def build(run):
         when = times.get(r.get("iter"))
         sides = (r["deck_a"], r["deck_b"])
         for i, d in enumerate(sides):
-            if r["seats"][i] != "net": continue
+            if r["seats"][i] != "net":
+                continue
             k = resolve(d, r.get("iter"))
             o = resolve(sides[1 - i], r.get("iter"))
-            s = D[k]; win = r.get("result") == f"p{i}"
-            s["games"] += 1; s["wins"] += win; s["turns"] += r.get("turn", 0)
-            s["errors"] += er == "error"; s["caps"] += er in ("turn_cap", "move_cap", "loop_cap", "board_too_large")
-            if when and when >= cut24: s["games_24h"] += 1; s["wins_24h"] += win
-            s["opp"][o][0] += 1; s["opp"][o][1] += win
+            s = D[k]
+            win = r.get("result") == f"p{i}"
+            s["games"] += 1
+            s["wins"] += win
+            s["turns"] += r.get("turn", 0)
+            s["errors"] += er == "error"
+            s["caps"] += er in ("turn_cap", "move_cap", "loop_cap", "board_too_large")
+            if when and when >= cut24:
+                s["games_24h"] += 1
+                s["wins_24h"] += win
+            s["opp"][o][0] += 1
+            s["opp"][o][1] += win
             # per-card (same definitions as game_report --cards: cast = cast or played; dead = drawn, never cast;
             # lift = win rate when cast - when not cast, a draw counting 0.5). cards_drawn exists from next10 on.
             pts = 1.0 if win else (0.5 if r.get("result") not in ("p0", "p1") else 0.0)
@@ -255,12 +340,18 @@ def build(run):
             # spells) and tokens (e.g. Treasure, id 3808), which aren't deck cards.
             own = decks[k]["ids"] if k in decks else None
             if own:
-                cast &= own; drawn &= own
+                cast &= own
+                drawn &= own
             for c in cast | drawn:
                 e = s["cards"][c]
-                if c in drawn: e[0] += 1
-                if c in cast: e[1] += 1; e[3] += pts
-                if c in drawn and c not in cast: e[2] += 1
+                if c in drawn:
+                    e[0] += 1
+                if c in cast:
+                    e[1] += 1
+                    e[3] += pts
+                if c in drawn and c not in cast:
+                    e[2] += 1
+
     # nl_decks.json: {commander: deck_id} (flat) or {commander: {"deck_id", "owner"}}. Match the exact name, else
     # by faces/partners (a DFC's front face, or each of "A + B"); log anything unmatched for the orchestrator.
     def nl_entry(k):
@@ -272,52 +363,105 @@ def build(run):
         if v is None and k.endswith("]"):
             return {}
         if v is None:
-            front = lambda s: " + ".join(p.split(" // ")[0] for p in s.split(" + "))
+
+            def front(s):
+                return " + ".join(p.split(" // ")[0] for p in s.split(" + "))
+
             for name, x in nl.items():
                 if front(name) == front(k):
-                    v = x; break
-        if isinstance(v, int): return {"deck_id": v}
+                    v = x
+                    break
+        if isinstance(v, int):
+            return {"deck_id": v}
         return v or {}
+
     unmatched = sorted(k for k in D if not nl_entry(k).get("deck_id")) if nl else []
-    if unmatched: log(f"no NL deck_id for: {unmatched}")
-    def did(k): return nl_entry(k).get("deck_id")
+    if unmatched:
+        log(f"no NL deck_id for: {unmatched}")
+
+    def did(k):
+        return nl_entry(k).get("deck_id")
+
     def cards_of(s):
         rows = []
         G, W = s["games"], s["wpts"]
         for c, (drawn, cast, dead, wcast) in s["cards"].items():
             nc = G - cast
             lift = round(wcast / cast - (W - wcast) / nc, 3) if cast and nc else None
-            rows.append({"name": orc[c]["name"] if 0 <= c < len(orc) else str(c), "drawn": drawn, "cast": cast, "dead": dead, "lift": lift})
+            rows.append(
+                {
+                    "name": orc[c]["name"] if 0 <= c < len(orc) else str(c),
+                    "drawn": drawn,
+                    "cast": cast,
+                    "dead": dead,
+                    "lift": lift,
+                }
+            )
         rows.sort(key=lambda x: (-x["drawn"], -x["cast"], x["name"]))
         return rows[:120]
+
     out_decks = []
     excl = set(int(x) for x in cfg().get("exclude_deck_ids", []))
-    keep = lambda k: k in decks and did(k) not in excl
+
+    def keep(k):
+        return k in decks and did(k) not in excl
+
     for k, s in sorted(D.items(), key=lambda kv: -kv[1]["games"]):
         if not keep(k):  # only current decks, minus exclude_deck_ids (re-read from stats.json each build)
             continue
         s["opp"] = {o: v for o, v in s["opp"].items() if keep(o)}
         meta = decks.get(k, {})
-        out_decks.append({"deck_id": did(k), "owner": nl_entry(k).get("owner") or meta.get("owner", ""),
-                          "commander": k, "colors": meta.get("colors", ""), "games": s["games"], "wins": s["wins"],
-                          "games_24h": s["games_24h"], "wins_24h": s["wins_24h"],
-                          "avg_turns": round(s["turns"] / s["games"], 1) if s["games"] else 0, "errors": s["errors"], "caps": s["caps"],
-                          "opponents": [{"deck_id": did(o), "commander": o, "games": g, "wins": w} for o, (g, w) in sorted(s["opp"].items(), key=lambda x: -x[1][0])],
-                          "cards": cards_of(s)})
-    body = {"run": run, "iteration": last.get("iter"), "at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "engine": engine_hash(), "status": status, "workers": workers, "iter_s": iter_s, "best_iter": best,
-            "evals": [{"iter": e["eval"], "vs_rules": e.get("rules"), "vs_smart": e.get("smart")} for e in evs],
-            "totals": dict(tot), "decks": out_decks}
+        out_decks.append(
+            {
+                "deck_id": did(k),
+                "owner": nl_entry(k).get("owner") or meta.get("owner", ""),
+                "commander": k,
+                "colors": meta.get("colors", ""),
+                "games": s["games"],
+                "wins": s["wins"],
+                "games_24h": s["games_24h"],
+                "wins_24h": s["wins_24h"],
+                "avg_turns": round(s["turns"] / s["games"], 1) if s["games"] else 0,
+                "errors": s["errors"],
+                "caps": s["caps"],
+                "opponents": [
+                    {"deck_id": did(o), "commander": o, "games": g, "wins": w}
+                    for o, (g, w) in sorted(s["opp"].items(), key=lambda x: -x[1][0])
+                ],
+                "cards": cards_of(s),
+            }
+        )
+    body = {
+        "run": run,
+        "iteration": last.get("iter"),
+        "at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),  # noqa: UP017 (system python may be 3.10)
+        "engine": engine_hash(),
+        "status": status,
+        "workers": workers,
+        "iter_s": iter_s,
+        "best_iter": best,
+        "evals": [{"iter": e["eval"], "vs_rules": e.get("rules"), "vs_smart": e.get("smart")} for e in evs],
+        "totals": dict(tot),
+        "decks": out_decks,
+    }
     return body
 
 
 def post(url, body):
+    """POST with retries; None when it never got through. Refuses (None, logged) without a url."""
+    if not url:
+        log("no url in the stats config: nothing sent")
+        return None
     data = json.dumps(body, separators=(",", ":")).encode()
     if len(data) > MAX_BYTES:
         raise ValueError(f"body {len(data)} bytes > {MAX_BYTES}")
-    tok = open(TOKEN).read().strip()
-    req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json", "X-Stats-Token": tok,
-                                                                          "User-Agent": "bolt-farm-stats/1"})
+    tok = _text(TOKEN).strip()
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method="POST",
+        headers={"Content-Type": "application/json", "X-Stats-Token": tok, "User-Agent": "bolt-farm-stats/1"},
+    )
     for i, wait in enumerate((0, 5, 20, 60)):
         time.sleep(wait)
         try:
@@ -328,33 +472,67 @@ def post(url, body):
     return None
 
 
-def main():
+PATH_ARGS = {  # --flag: the module global it overrides (each also has an env var, see the docstring)
+    "farm_root": "REPO",
+    "run": "RUN",
+    "config": "CFG",
+    "token_file": "TOKEN",
+    "nl_decks": "NLMAP",
+    "epochs": "EPOCHS",
+    "ladder": "LADDER",
+    "log": "LOG",
+}
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--out")
-    ap.add_argument("--once", action="store_true"); ap.add_argument("--watch", action="store_true")
-    a = ap.parse_args()
+    ap.add_argument(
+        "--dry-run", action="store_true", help="build once and send nothing (without --out: print the JSON)"
+    )
+    ap.add_argument("--out")
+    ap.add_argument("--once", action="store_true")
+    ap.add_argument("--watch", action="store_true")
+    for k in PATH_ARGS:
+        ap.add_argument("--" + k.replace("_", "-"))
+    a = ap.parse_args(argv)
+    for k, g in PATH_ARGS.items():
+        if getattr(a, k) is not None:
+            globals()[g] = os.path.expanduser(getattr(a, k))
     c = cfg()
-    try: os.nice(19)
-    except OSError: pass
+    with contextlib.suppress(OSError):
+        os.nice(19)
     if a.dry_run or a.once:
         body = build(c["run"])
         data = json.dumps(body, separators=(",", ":"))
+        summary = f"iteration {body['iteration']} decks {len(body['decks'])} bytes {len(data)}"
         if a.out:
-            open(a.out, "w").write(data)
-        print(f"iteration {body['iteration']} decks {len(body['decks'])} bytes {len(data)}")
+            with open(a.out, "w") as f:
+                f.write(data)
+            print(summary)
+        elif a.dry_run:
+            print(data)
+            print(summary, file=sys.stderr)
+        else:
+            print(summary)
         if a.once and not a.dry_run:
-            print("POST status", post(c["url"], body) if c.get("send") else "skipped (send=false in config)")
+            if not c.get("url"):
+                print("POST skipped: no url in", CFG)
+            else:
+                print("POST status", post(c["url"], body) if c.get("send") else "skipped (send=false in config)")
         return
     if a.watch:
-        path = os.path.join(REPO, f"logs/farm_{c['run']}.log"); seen = None
+        path = os.path.join(REPO, f"logs/farm_{c['run']}.log")
+        seen = None
         while True:
             try:
-                n = sum(1 for l in open(path) if l.startswith('{"iter"'))
+                with open(path) as f:
+                    n = sum(1 for line in f if line.startswith('{"iter"'))
                 if n != seen:
                     seen = n
                     c = cfg()
                     if c.get("send"):
-                        body = build(c["run"]); st = post(c["url"], body)
+                        body = build(c["run"])
+                        st = post(c["url"], body)
                         log(f"iteration {body['iteration']}: POST {st}")
             except Exception as e:
                 log(f"export failed (training unaffected): {type(e).__name__}: {str(e)[:200]}")

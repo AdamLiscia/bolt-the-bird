@@ -1,0 +1,11 @@
+{"iter": 1, "games": 6, "time": "10:01:00", "play_s": 101, "update_s": 40}
+{"iter": 2, "games": 6, "time": "10:02:00", "play_s": 102, "update_s": 40}
+{"iter": 3, "games": 6, "time": "10:03:00", "play_s": 103, "update_s": 40}
+{"iter": 4, "games": 6, "time": "10:04:00", "play_s": 104, "update_s": 40}
+{"eval": 4, "rules": 0.55, "smart": 0.35, "best_iter": 4}
+{"iter": 5, "games": 6, "time": "10:05:00", "play_s": 105, "update_s": 40}
+{"iter": 6, "games": 6, "time": "10:06:00", "play_s": 106, "update_s": 40}
+{"iter": 7, "games": 6, "time": "10:07:00", "play_s": 107, "update_s": 40}
+{"iter": 8, "games": 6, "time": "10:08:00", "play_s": 108, "update_s": 40}
+{"eval": 8, "rules": 0.6, "smart": 0.4, "best_iter": 8}
+not json
