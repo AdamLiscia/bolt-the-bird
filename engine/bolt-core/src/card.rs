@@ -4569,6 +4569,62 @@ pub struct GrowPcExt {
     /// Valakut, the Molten Pinnacle: "Whenever a Mountain you control enters, if you control at
     /// least five other Mountains" (`When::GrPcMountainYouControlEnters`).
     pub mountain_enters_five_others: bool,
+    // ---- round 11 (game/gr_pc11.rs) ----
+    /// Turns on the round 11 hooks for a card whose pieces are all effects.
+    pub round11: bool,
+    /// Bender's Waterskin: "Untap this artifact during each other player's untap step."
+    pub untaps_self_on_others_untap: bool,
+    /// Tarnished Citadel: its colored mana deals this much damage to you (a pain land's 1 if 0).
+    pub pain_damage: u8,
+    /// Defense Grid: "Each spell costs {3} more to cast except during its controller's turn."
+    pub defense_grid: bool,
+    /// Commandeer: "You may exile N blue cards from your hand rather than pay this spell's mana
+    /// cost." (the first named as it's cast, the rest picked right after).
+    pub pitch_blue: u8,
+    /// Disrupting Shoal: its pitched blue card must have mana value X, and X is that value.
+    pub pitch_mv_is_x: bool,
+    /// Copy Artifact: copies only an artifact, and it's an enchantment in addition.
+    pub copy_artifact_also_enchantment: bool,
+    /// Copy Enchantment: copies only an enchantment.
+    pub copy_enchantment_only: bool,
+    /// Flesh Duplicate: the copy has vanishing N if the copied creature doesn't.
+    pub copy_vanishing: u8,
+    /// Imposter Mech: copies a creature an opponent controls, as a Vehicle artifact with crew N
+    /// that loses its other card types.
+    pub copy_as_vehicle_crew: u8,
+    /// Firestorm: "As an additional cost to cast this spell, discard X cards." (X chosen as it's
+    /// cast; the cards picked right after).
+    pub x_is_discard_count: bool,
+    /// Paradise Mantle: equipped creature has "{T}: Add one mana of any color."
+    pub equipped_taps_any_color: bool,
+    /// Glint-Horn Buccaneer: its ability with this index can be activated only while it's attacking.
+    pub activate_only_attacking: Option<u8>,
+    /// Spider-Punk: riot (CR 702.136).
+    pub riot: bool,
+    /// Spider-Punk: "Other Spiders you control have riot."
+    pub other_spiders_riot: bool,
+    /// Spider-Punk: "Spells and abilities can't be countered."
+    pub nothing_countered: bool,
+    /// Volatile Stormdrake: "hexproof from activated and triggered abilities" (CR 702.11d).
+    pub hexproof_from_abilities: bool,
+    /// Flash Photography: "You may cast this spell as though it had flash if it targets a permanent
+    /// you control."
+    pub flash_if_targets_yours: bool,
+    /// Rielle, the Everwise: +1/+0 for each instant and sorcery card in your graveyard.
+    pub power_per_instant_sorcery: bool,
+    /// Rielle: "Whenever you discard one or more cards for the first time each turn" (its
+    /// `When::Never` trigger with this index, batched as `When::YouDiscardOneOrMore` is).
+    pub first_discard_each_turn: Option<u8>,
+    /// Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile
+    /// it instead."
+    pub own_graveyard_exiled: bool,
+    /// Necrodominance: "Your maximum hand size is N."
+    pub max_hand_size: u8,
+    /// Redirect Lightning: "As an additional cost to cast this spell, pay N life or pay {M}." as
+    /// (N, M): `Action::Cast` pays the mana, `Action::CastAlternative` the life.
+    pub life_or_generic: Option<(u8, u8)>,
+    /// Subtlety: its target is a creature spell or a planeswalker spell.
+    pub target_creature_or_planeswalker_spell: bool,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

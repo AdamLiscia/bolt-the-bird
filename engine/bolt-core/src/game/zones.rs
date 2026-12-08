@@ -260,7 +260,7 @@ impl Game {
 
     /// The turn whose end step is `p`'s next one: this turn's, unless it has begun already or it
     /// isn't `p`'s turn.
-    fn next_end_step_turn(&self, p: PlayerId) -> u32 {
+    pub(super) fn next_end_step_turn(&self, p: PlayerId) -> u32 {
         if self.active == p && !matches!(self.step, Step::End | Step::Cleanup) {
             self.turn
         } else {

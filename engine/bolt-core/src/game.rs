@@ -150,6 +150,8 @@ pub mod gr_pc;
 pub mod gr_pc6;
 pub mod gr_pc7;
 pub mod gr_pd;
+// Pool-grow round 11 (lane PC, scripted by PE): the 52 cards of grow_rounds.json[10].
+pub mod gr_pc11;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -4375,10 +4377,20 @@ impl Game {
         }
         if let Some(p) = self.copy_printed(id) {
             t.artifact |= p.copy_artifact; // "except it's an artifact in addition"
+            t.enchantment |= p.gr_pc.copy_artifact_also_enchantment; // Copy Artifact
             t.legendary |= p.copy_keeps_name; // "it's legendary in addition"
         }
         if o.not_legendary || self.lppb_not_legendary(id) {
             t.legendary = false; // Shuri's copies (game/lp_pb.rs)
+        }
+        if self.grpc.on && self.grpc11_mech(id).is_some() {
+            // Imposter Mech's copy: a Vehicle artifact, no other card types (a creature crewed).
+            t = Types {
+                artifact: true,
+                legendary: t.legendary,
+                snow: t.snow,
+                ..Types::default()
+            };
         }
         t.artifact |= o.also_artifact; // Feldon of the Third Path's copies
         if o.attached_to.is_some() && t.creature && self.lppa_reconfigured(id) {
@@ -4835,7 +4847,8 @@ impl Game {
             && (self.ability_loss(id).is_some()
                 || self.blood_mooned(id)
                 || self.type_changes(id).any(|c| c.lose_abilities)
-                || self.lpc_dressed_down(id))
+                || self.lpc_dressed_down(id)
+                || (self.grpc.on && self.grpc11_tidebound(id))) // Tishana's Tidebinder
     }
 
     /// Whether it lost its abilities only to a resolved effect (Abigale), not to an Aura or Blood
@@ -6281,6 +6294,7 @@ impl Game {
             + self.opponents_graveyard_bonus(id) as i64
             + self.lpv_power_bonus(id) as i64 // Nighthawk Scavenger (lane V)
             + if self.grpd.on { self.grpd_power_bonus(id) as i64 } else { 0 } // Rising of the Day (game/gr_pd.rs)
+            + if self.grpc.on { self.grpc11_power_bonus(id) as i64 } else { 0 } // Rielle
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
@@ -6814,6 +6828,7 @@ impl Game {
             || self.statically_uncounterable(id)
             || self.uncounterable_this_turn(id)
             || (self.grpc.on && self.obj(id).zone == Zone::Stack && self.grpc_uncounterable(id))
+            || (self.grpc.on && self.grpc11_nothing_countered()) // Spider-Punk
     }
 
     /// Veil of Summer: "Spells you control can't be countered this turn."
@@ -7110,6 +7125,11 @@ impl Game {
             .filter(|&c| !self.lost_abilities(c))
             .map(|c| self.def_of(c).opponents_max_hand_minus as usize)
             .sum();
+        // Necrodominance: "Your maximum hand size is five." (game/gr_pc11.rs)
+        let base = match self.grpc.on.then(|| self.grpc11_max_hand(p)).flatten() {
+            Some(n) => n,
+            None => base,
+        };
         let n = (base + plus).saturating_sub(minus);
         // Winter, Misanthropic Guide (pool-grow): an opponent's delirium sets it.
         match self.grow_winter_hand(p) {
@@ -8231,6 +8251,9 @@ impl Game {
         if to == Zone::Graveyard && self.lppb.lock_seen && self.lppb_exiled_instead(id, owner) {
             to = Zone::Exile;
         }
+        if to == Zone::Graveyard && self.grpc.on && self.grpc11_exiled_instead(owner) {
+            to = Zone::Exile; // Necrodominance (game/gr_pc11.rs)
+        }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
         let gisa = if from_battlefield_creature_dies(self, id, to) {
             let c = self.obj(id).controller;
@@ -8766,6 +8789,9 @@ impl Game {
             self.fire(owner, When::YouDiscard, None);
             self.fill_triggering(before, id);
             self.fire_batched(owner, |w| w == When::YouDiscardOneOrMore);
+            if self.grpc.on {
+                self.grpc11_discarded(owner); // Rielle (game/gr_pc11.rs)
+            }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             let owner = self.obj(id).owner;
@@ -11024,6 +11050,9 @@ impl Game {
         if self.grpc.on && !self.grpc7_slot_ok(item, x) {
             return false; // Moseo, Tinybones (game/gr_pc7.rs)
         }
+        if self.grpc.on && !self.grpc11_slot_ok(item, x) {
+            return false; // Volatile Stormdrake, Flash Photography (game/gr_pc11.rs)
+        }
         if self.hexproof_from_colors_blocks(x, item) {
             return false; // Veil of Summer
         }
@@ -11460,6 +11489,7 @@ impl Game {
                 || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
                 || self.colorless_or_artifact_flash(p, c)
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
+                || (self.grpc.on && self.grpc11_flash(p, c)) // Flash Photography
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
                 || (self.grpc.on && self.grpc_flash(c)) // Vernal Equinox (game/gr_pc.rs)
                 || (!self.lppa.watch.is_empty() && self.lppa_flash(p, c)) // Renari (game/lp_pa.rs)
@@ -11958,6 +11988,11 @@ impl Game {
         {
             return Vec::new();
         }
+        if self.grpc.on {
+            if let Some(v) = self.grpc11_cast_modes(p, c, from_graveyard) {
+                return v; // Firestorm's X (game/gr_pc11.rs)
+            }
+        }
         if def.mana_ext.pay_x_life && !from_graveyard {
             // "Pay X life": X is chosen as it's cast, up to your life total (CR 119.4).
             let max = self.players[p].life.clamp(0, 30) as u8;
@@ -12002,7 +12037,7 @@ impl Game {
                 // Reshape: only an X some artifact to sacrifice leaves affordable (game/lp_pa.rs).
                 return self.lppa_x_sacrifice_modes(p, c, min, max);
             }
-            return (min..=max)
+            let mut v: Vec<(Action, CastMode)> = (min..=max)
                 .map(|x| {
                     (
                         Action::CastX(c, x),
@@ -12013,6 +12048,10 @@ impl Game {
                     )
                 })
                 .collect();
+            if self.grpc.on {
+                v.extend(self.grpc11_pitch_modes(p, c)); // Disrupting Shoal (game/gr_pc11.rs)
+            }
+            return v;
         }
         if self.lppb_mayhem_ok(p, c) {
             // Mayhem (CR 702.187a): its mayhem cost, an alternative cost.
@@ -12391,6 +12430,9 @@ impl Game {
                         ));
                     }
                 }
+                if self.grpc.on {
+                    v.extend(self.grpc11_pitch_modes(p, c)); // Commandeer (game/gr_pc11.rs)
+                }
                 // Force of Will: pay life and exile a card of that color from your hand instead.
                 if let Some((color, life)) = def.mana_ext.pitch_with_life {
                     if self.players[p].life >= life {
@@ -12517,6 +12559,7 @@ impl Game {
             && !mode.flashback;
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
+            || def.gr_pc.pitch_blue > 0
             || def.mana_ext.alt_sacrifice_nontoken_color.is_some())
             && mode.extra.is_some()
             && !mode.flashback;
@@ -12940,6 +12983,8 @@ impl Game {
         if self.grpc.on {
             // Locket of Yesterdays, Semblance Anvil (game/gr_pc7.rs).
             cost.generic = cost.generic.saturating_sub(self.grpc7_discount(p, c));
+            cost.generic = cost.generic.saturating_add(self.grpc11_tax(p)); // Defense Grid
+            cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
         }
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
@@ -13534,7 +13579,8 @@ impl Game {
                     self.gain_life(q, 1); // Grove of the Burnwillows: each opponent
                 }
             } else {
-                self.deal_damage(land, Target::Player(p), 1);
+                let n = if self.grpc.on { self.grpc11_pain(land) } else { 1 }; // Tarnished Citadel
+                self.deal_damage(land, Target::Player(p), n);
             }
         }
         for i in paid {
@@ -14715,6 +14761,7 @@ impl Game {
                     || (a.forecast && !(p == self.active && self.step == Step::Upkeep))
                     || (a.life_per_commander_color && self.players[p].life < self.commander_color_count(p))
                     || !sorcery_ok
+                    || (self.grpc.on && self.grpc11_activation_blocked(id, n)) // Glint-Horn
                     || self.s13_activation_blocked(p, a) // Incubation Druid: a type no land makes
                     || (a.only_during_combat
                         && !matches!(
@@ -16445,6 +16492,9 @@ impl Game {
                 {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Enduring Vitality
                 }
+                if d.mana.is_none() && self.grpc.on && self.types_of(id).creature && self.grpc11_mantled(id) {
+                    return Some((id, ManaSource::of(&crate::Color::ALL))); // Paradise Mantle
+                }
                 if d.mana.is_none() {
                     if let Some(m) = self.lppb_granted_mana(p, id) {
                         return Some((id, m)); // Citanul Hierophants, the Slivers (game/lp_pb.rs)
@@ -17610,6 +17660,9 @@ impl Game {
                 self.lpr_play_lake(p, c, from_window);
             }
             (Pending::Priority(p), Action::PlayLand(c)) => {
+                if self.grpc.on && self.obj(c).zone == Zone::Exile {
+                    self.grpc11_played(p, c); // Apple of Eden (game/gr_pc11.rs)
+                }
                 // Evercoat Ursine's window: the land play is the one card it allows.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
                 // Serra Paragon (game/gr_pd.rs): its permission, when nothing else covers the land.
@@ -18730,6 +18783,13 @@ impl Game {
         if d.zones.enters_as_land_copy_tapped {
             return t.land;
         }
+        if self.grpc.on && d.gr_pc.copy_enchantment_only {
+            return t.enchantment && !self.def_of(x).aura; // Copy Enchantment (as Mirrormade)
+        }
+        if self.grpc.on && d.gr_pc.copy_as_vehicle_crew > 0 {
+            // Imposter Mech: a creature an opponent controls.
+            return t.creature && self.obj(x).controller != self.obj(clone).controller;
+        }
         // Mirrormade: an artifact or an enchantment (not an Aura, which would need something to enchant).
         if d.zones.copy_artifact_or_enchantment {
             return (t.artifact || t.enchantment) && !self.def_of(x).aura;
@@ -18818,6 +18878,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.grpc.on && self.grpc11_offer(p, card, mode) {
+            return; // Commandeer, Firestorm (game/gr_pc11.rs)
+        }
         if self.lpc_offer_exile_blue(p, card, mode) {
             return; // March of Swirling Mist (game/lp_c.rs)
         }
@@ -19025,6 +19088,9 @@ impl Game {
     }
 
     fn cast_now(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.grpc.on && self.obj(card).zone == Zone::Exile {
+            self.grpc11_played(p, card); // Apple of Eden (game/gr_pc11.rs)
+        }
         if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 && self.lppd_prelate_forbids(card, mode.x) {
             // Sanctum Prelate (game/lp_pd.rs): every way to cast is checked before this; a cast
             // that reaches here anyway doesn't happen (CR 601.2).
@@ -19274,6 +19340,10 @@ impl Game {
                 self.move_to(r, Zone::Hand);
             }
             self.lp_ec.alt_chosen = None; // used up (game/lp_ec.rs)
+        } else if let (true, true, Some((life, _))) =
+            (item.alt, self.grpc.on, self.def_of(card).gr_pc.life_or_generic)
+        {
+            self.pay_life(p, life as i32); // Redirect Lightning's additional cost (game/gr_pc11.rs)
         } else if item.alt
             && self.lppb.g5.alt_cast != Some(card) // Tannuk, Leyline of Mutation (game/grow5.rs)
             && !(self.lppb.g5.miracle_seen // Lorehold's granted miracle (game/grow5.rs)
@@ -19400,6 +19470,8 @@ impl Game {
                 self.become_tapped(x); // harmonize taps the creature; it isn't sacrificed
             } else if self.def_of(card).pitch_not_your_turn.is_some() && !item.flashback {
                 self.move_to(x, Zone::Exile); // Force of Vigor: the pitched card is exiled
+            } else if self.grpc.on && self.grpc11_pitch_exiles(card) && !item.flashback {
+                self.move_to(x, Zone::Exile); // Commandeer (game/gr_pc11.rs)
             } else if let (Some((_, life)), false) =
                 (self.def_of(card).mana_ext.pitch_with_life, item.flashback)
             {
@@ -20567,6 +20639,9 @@ impl Game {
 
     /// Counters the topmost spell or ability on the stack from `source` (CR 701.5).
     fn counter_from(&mut self, source: ObjId) {
+        if self.grpc.on && self.grpc11_nothing_countered() {
+            return; // Spider-Punk (game/gr_pc11.rs)
+        }
         if let Some(pos) = self.items.iter().rposition(|i| i.source == source) {
             if self.items[pos].kind == StackKind::Spell && self.uncounterable(source) {
                 return; // "This spell can't be countered."
@@ -21605,6 +21680,7 @@ impl Game {
         let mut v = match self.decision.as_ref().filter(|_| self.grpc.on) {
             Some(d) => self
                 .grpc7_decision_actions(p, d)
+                .or_else(|| self.grpc11_decision_actions(p, d)) // round 11 (game/gr_pc11.rs)
                 .unwrap_or_else(|| self.decision_answers(p)), // round 7 (game/gr_pc7.rs)
             None => self.decision_answers(p),
         };
@@ -23400,6 +23476,9 @@ impl Game {
                 let eot = self.defs[printed].copy_until_eot_haste;
                 self.become_copy(card, def);
                 self.obj_mut(card).copy_exceptions = true;
+                if self.grpc.on {
+                    self.grpc11_copied(card, printed); // Flesh Duplicate, Imposter Mech
+                }
                 // Exceptions from the clone's own card: extra creature types and keywords, and
                 // Phantasmal Image's sacrifice trigger.
                 let own = self.defs[printed].zones.clone();
@@ -23466,6 +23545,9 @@ impl Game {
                 self.give_priority(self.active);
             }
             return;
+        }
+        if self.grpc.on && self.grpc11_cast_decided(p, &d, a) {
+            return; // Commandeer's second blue card, Firestorm's discards (game/gr_pc11.rs)
         }
         if let Decision::ExileBlueCardsForCost { card, mode, chosen } = &d {
             let (card, mode, chosen) = (*card, *mode, chosen.clone());
@@ -23892,7 +23974,7 @@ impl Game {
             self.continue_resolving();
             return;
         }
-        if self.grpc.on && self.grpc7_decide(p, &d, a) {
+        if self.grpc.on && (self.grpc7_decide(p, &d, a) || self.grpc11_decide(p, &d, a)) {
             // Round 7's choices (game/gr_pc7.rs).
             if self.decision.is_none() {
                 self.continue_resolving();
@@ -39099,6 +39181,7 @@ impl Game {
             self.grpd_skip_extra_turns(); // Gerrard's Hourglass Pendant (game/gr_pd.rs)
         }
         self.in_extra_turn = !self.extra_turns.is_empty();
+        let extra_from = self.extra_turns.len();
         self.active = match self.extra_turns.pop() {
             Some(q) => {
                 let normal = self.next_seat(self.active);
@@ -39111,6 +39194,9 @@ impl Game {
                 .unwrap_or_else(|| self.next_seat(self.active)),
         };
         let active = self.active;
+        if self.grpc.on {
+            self.grpc11_turn_began(extra_from, self.in_extra_turn); // Final Fortune (game/gr_pc11.rs)
+        }
         if self.n_players() > 2 {
             self.attack_target = self.next_seat(active); // combat-lite: until chosen at attacks
         }
@@ -39228,6 +39314,9 @@ impl Game {
                                 self.obj_mut(id).tapped = false;
                             }
                         }
+                    }
+                    if self.grpc.on {
+                        self.grpc11_untap_others(); // Bender's Waterskin (game/gr_pc11.rs)
                     }
                     // Seedborn Muse: "Untap all permanents you control during each other player's untap step."
                     if self
@@ -39462,8 +39551,11 @@ impl Game {
             }
             Step::End => {
                 self.monarch_end_step(); // the monarch draws (CR 724.2), game/zones.rs
-                                         // Ilharg: "Return that creature to your hand at the beginning of the next end step."
-                                         // Warp: exiled at the beginning of the next end step; its owner may cast it from exile.
+                if self.grpc.on {
+                    self.grpc11_end_step(); // Final Fortune, Apple of Eden (game/gr_pc11.rs)
+                }
+                // Ilharg: "Return that creature to your hand at the beginning of the next end step."
+                // Warp: exiled at the beginning of the next end step; its owner may cast it from exile.
                 let warped: Vec<ObjId> = self
                     .battlefield
                     .iter()
@@ -39606,6 +39698,9 @@ impl Game {
                 self.give_priority(a);
             }
             Step::Upkeep => {
+                if self.grpc.on {
+                    self.grpc11_upkeep(a); // Flesh Duplicate's vanishing (game/gr_pc11.rs)
+                }
                 self.lpf_upkeep(); // Firion's token copies (game/lp_f.rs)
                 self.lpa_upkeep(a); // Arden Angel (game/lp_a.rs)
                                     // Nahiri's Resolve: "Return those cards ... at the beginning of your next upkeep."
