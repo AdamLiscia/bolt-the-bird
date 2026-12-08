@@ -3893,6 +3893,7 @@ impl Game {
         }
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
+            self.lppd_note_entering(def); // lane PD (game/lp_pd.rs)
         }
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
@@ -7688,6 +7689,7 @@ impl Game {
         }
         if to == Zone::Battlefield {
             self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
+            self.lppd_note_entering(self.obj(id).def); // lane PD (game/lp_pd.rs)
         }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
             if self.obj(id).zone == Zone::Exile {
@@ -7700,6 +7702,10 @@ impl Game {
         // `move_to_under`'s controller, consumed here so a nested move (an Aura's creature being
         // sacrificed) never sees it.
         let enter_under = self.enter_under.take().filter(|_| to == Zone::Battlefield);
+        // Soulless Jailer: a permanent card in a graveyard can't enter (game/lp_pd.rs).
+        if to == Zone::Battlefield && self.lppd_jailed(id) {
+            return;
+        }
         // A phased-out permanent is treated as though it doesn't exist (CR 702.26b): nothing moves
         // it (Reveillark's evoke sacrifice after Teferi, Master of Time phased it out). Anything else
         // not where it says it is would be an engine bug: logged, and left alone.
@@ -10984,6 +10990,7 @@ impl Game {
                 !self.cast_zone_blocked(p, self.obj(c).zone)
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.creature_walker_spell_locked(c)
+                    && !self.lppd_jailer_blocks_cast(c) // Soulless Jailer (game/lp_pd.rs)
             }
             _ => true,
         });
@@ -17402,6 +17409,7 @@ impl Game {
         self.resync_static_source(id); // the copied statics (CR 707.2)
         if self.obj(id).zone == Zone::Battlefield {
             self.lpdk_note_entering(of); // a copy of Dream Devourer (lane DK)
+            self.lppd_note_entering(of); // lane PD (game/lp_pd.rs)
         }
     }
 
@@ -18642,6 +18650,8 @@ impl Game {
                 || self.cast_zone_blocked(p, self.obj(c).zone)
                 || self.legendary_sorcery_blocked(p, c)
                 || self.creature_walker_spell_locked(c)
+                || self.lppd_jailer_blocks_cast(c)
+            // Soulless Jailer (game/lp_pd.rs)
             {
                 continue;
             }

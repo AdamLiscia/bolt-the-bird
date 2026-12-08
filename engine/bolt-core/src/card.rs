@@ -3600,4 +3600,7 @@ pub struct LpPdExt {
     /// "[Color] creature spells you cast cost {1} less to cast." (Kefnet's, Hazoret's and Rhonas's
     /// Monuments): the color's WUBRG index.
     pub creature_spell_discount_color: Option<u8>,
+    /// Soulless Jailer: "Permanent cards in graveyards can't enter the battlefield." and "Players
+    /// can't cast noncreature spells from graveyards or exile." (`Game::lppd_jailed`)
+    pub jailer: bool,
 }

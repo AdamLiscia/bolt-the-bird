@@ -41,7 +41,13 @@ pub struct LpPdState {
     pub godhead: bool,
     /// Exhaust abilities activated (CR 702.177): object, zone-change count, ability number.
     pub exhausted: Vec<(ObjId, u32, usize)>,
+    /// Statics this game has seen on the battlefield (`SEEN_*` bits): until one has, its checks
+    /// cost nothing.
+    pub seen: u8,
 }
+
+/// `LpPdState::seen`: a Soulless Jailer.
+pub(super) const SEEN_JAILER: u8 = 1;
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -848,5 +854,47 @@ impl Game {
         let zcc = self.obj(id).zcc;
         self.lppd.exhausted.retain(|&(x, z, _)| x != id || z == zcc);
         self.lppd.exhausted.push((id, zcc, n));
+    }
+
+    // ---- statics noted as they enter (`LpPdState::seen`) ----
+
+    /// A card with definition `def` is entering the battlefield (either face).
+    pub(super) fn lppd_note_entering(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let faces = std::iter::once(d).chain(d.back.as_deref());
+        let mut seen = 0;
+        for f in faces {
+            if f.lp_pd.jailer {
+                seen |= SEEN_JAILER;
+            }
+        }
+        self.lppd.seen |= seen;
+    }
+
+    // ---- Soulless Jailer ----
+
+    fn lppd_jailer_out(&self) -> bool {
+        self.lppd.seen & SEEN_JAILER != 0
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_pd.jailer && !self.lost_abilities(x) && !self.phased_out_now(x))
+    }
+
+    /// "Permanent cards in graveyards can't enter the battlefield": `id`, about to move from a
+    /// graveyard to the battlefield, stays where it is (CR 614.17a: nothing happens instead).
+    pub(super) fn lppd_jailed(&self, id: ObjId) -> bool {
+        self.lppd.seen & SEEN_JAILER != 0
+            && self.obj(id).zone == Zone::Graveyard
+            && self.def_of(id).types.is_permanent()
+            && self.lppd_jailer_out()
+    }
+
+    /// "Players can't cast noncreature spells from graveyards or exile."
+    pub(super) fn lppd_jailer_blocks_cast(&self, c: ObjId) -> bool {
+        self.lppd.seen & SEEN_JAILER != 0
+            && matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile)
+            && !self.def_of(c).types.creature
+            && self.lppd_jailer_out()
     }
 }
