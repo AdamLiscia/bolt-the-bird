@@ -41,6 +41,18 @@ pub struct LpPbState {
     pub fury: Option<(Vec<PlayerId>, Vec<PlayerId>)>,
     /// Sycorax Commander: the opponents still to face the villainous choice.
     pub villains: Vec<PlayerId>,
+    /// A card with Crawlspace's attack cap was ever in this game (gates the per-attack scan).
+    pub crawl_seen: bool,
+    /// A card with Keranos's first-draw reveal was ever in this game (gates the per-draw scan).
+    pub reveal_seen: bool,
+    /// O(1) gates for the other per-event scans: Solphim, "players can't gain life", Folio of
+    /// Fancies, Gond Gate, `LpPbYouCastMvAtLeast` triggers, Sosuke's Warrior hits.
+    pub doubling_seen: bool,
+    pub no_gain_seen: bool,
+    pub no_max_hand_seen: bool,
+    pub gond_seen: bool,
+    pub cast_mv_seen: bool,
+    pub warrior_hits_seen: bool,
 }
 
 /// A round of numbers chosen one player at a time (APNAP), each unseen by the others until all
@@ -684,9 +696,11 @@ impl Game {
 
     /// Folio of Fancies: "Players have no maximum hand size."
     pub(super) fn lppb_players_no_max_hand_size(&self) -> bool {
-        self.battlefield
-            .iter()
-            .any(|&x| self.def_of(x).lp_pb.players_no_max_hand_size && !self.lost_abilities(x))
+        self.lppb.no_max_hand_seen
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_pb.players_no_max_hand_size && !self.lost_abilities(x))
     }
 
     /// Kederekt Parasite: "if you control a red permanent".
@@ -696,8 +710,9 @@ impl Game {
 
     /// Solphim: 2 per Solphim the source's controller controls, for noncombat damage to an
     /// opponent or a permanent an opponent controls.
+    #[inline]
     pub(super) fn lppb_doubling(&self, source: ObjId, target: Target) -> i32 {
-        if self.in_combat_damage {
+        if !self.lppb.doubling_seen || self.in_combat_damage {
             return 1;
         }
         let c = self.obj(source).controller;
@@ -745,6 +760,9 @@ impl Game {
     /// Sosuke: each creature a Warrior dealt combat damage to in this step, for each Sosuke its
     /// controller controls.
     pub(super) fn lppb_combat_damage(&mut self, events_before: usize) {
+        if !self.lppb.warrior_hits_seen {
+            return;
+        }
         let mut hits: Vec<(ObjId, usize, ObjId, u32)> = Vec::new();
         for e in &self.events[events_before..] {
             let Event::Damage {
@@ -792,6 +810,7 @@ impl Game {
     pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32) {
         let mut big: Vec<u32> = self
             .permanents(p)
+            .filter(|_| self.lppb.cast_mv_seen)
             .filter_map(|x| {
                 self.def_of(x).triggers.iter().find_map(|t| match t.when {
                     When::LpPbYouCastMvAtLeast(n) => Some(n),
@@ -942,10 +961,13 @@ impl Game {
     }
 
     /// Havoc Festival: "Players can't gain life."
+    #[inline]
     pub(super) fn lppb_players_cant_gain_life(&self) -> bool {
-        self.battlefield
-            .iter()
-            .any(|&x| self.def_of(x).lp_pb.players_cant_gain_life && !self.lost_abilities(x))
+        self.lppb.no_gain_seen
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_pb.players_cant_gain_life && !self.lost_abilities(x))
     }
 
     /// Permanents `p` controls with subtype `sub`, saturated for a cost reduction.
@@ -975,7 +997,8 @@ impl Game {
 
     /// Gond Gate: "Gates you control enter untapped."
     pub(super) fn lppb_gates_enter_untapped(&self, id: ObjId, p: PlayerId) -> bool {
-        self.has_subtype(id, "Gate")
+        self.lppb.gond_seen
+            && self.has_subtype(id, "Gate")
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).lp_pb.gates_enter_untapped && !self.lost_abilities(x))
@@ -983,7 +1006,12 @@ impl Game {
 
     /// Crawlspace: two creatures are already attacking `q` (the player, not their planeswalkers
     /// or battles) while `q` controls one (CR 508.1c).
+    #[inline]
     pub(super) fn lppb_attack_you_full(&self, q: PlayerId) -> bool {
+        self.lppb.crawl_seen && self.lppb_attack_you_full_scan(q)
+    }
+
+    fn lppb_attack_you_full_scan(&self, q: PlayerId) -> bool {
         if !self
             .permanents(q)
             .any(|x| self.def_of(x).lp_pb.at_most_two_attack_you && !self.lost_abilities(x))
@@ -1001,7 +1029,14 @@ impl Game {
     }
 
     /// Keranos: `p` drew `card`, their first draw of their own turn: it's revealed (CR 701.20).
+    #[inline]
     pub(super) fn lppb_first_draw(&mut self, p: PlayerId, card: ObjId) {
+        if self.lppb.reveal_seen {
+            self.lppb_first_draw_scan(p, card);
+        }
+    }
+
+    fn lppb_first_draw_scan(&mut self, p: PlayerId, card: ObjId) {
         let when = if self.types_of(card).land {
             When::LpPbFirstDrawRevealedLand
         } else {
@@ -1153,6 +1188,41 @@ impl Game {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Sets the O(1) gates for lane PB's per-event scans when a card with them joins the game.
+    #[inline]
+    pub(super) fn lppb_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let x = &d.lp_pb;
+        let flags = (
+            x.at_most_two_attack_you,
+            x.doubles_noncombat_damage_to_opponents,
+            x.players_cant_gain_life,
+            x.players_no_max_hand_size,
+            x.gates_enter_untapped,
+            x.warrior_hits_destroy_trigger.is_some(),
+        );
+        let cast_mv = d
+            .triggers
+            .iter()
+            .any(|t| matches!(t.when, When::LpPbYouCastMvAtLeast(_)));
+        let st = &mut self.lppb;
+        st.crawl_seen |= flags.0;
+        st.doubling_seen |= flags.1;
+        st.no_gain_seen |= flags.2;
+        st.no_max_hand_seen |= flags.3;
+        st.gond_seen |= flags.4;
+        st.warrior_hits_seen |= flags.5;
+        st.cast_mv_seen |= cast_mv;
+        if d.triggers.iter().any(|t| {
+            matches!(
+                t.when,
+                When::LpPbFirstDrawRevealedLand | When::LpPbFirstDrawRevealedNonland
+            )
+        }) {
+            self.lppb.reveal_seen = true;
         }
     }
 }

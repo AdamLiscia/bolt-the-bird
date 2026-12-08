@@ -3919,6 +3919,7 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
         }
+        self.lppb_note_def(def); // Crawlspace, Keranos: O(1) gates (game/lp_pb.rs)
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
             id,
@@ -17445,6 +17446,7 @@ impl Game {
     }
 
     fn become_copy(&mut self, id: ObjId, of: usize) {
+        self.lppb_note_def(of);
         let o = self.obj_mut(id);
         if o.printed_def.is_none() {
             o.printed_def = Some(o.def);
