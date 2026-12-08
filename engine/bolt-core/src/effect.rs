@@ -4264,6 +4264,61 @@ pub enum LpPaEffect {
     /// "Destroy all other permanents except for artifacts, lands, and Phyrexians" (The Argent
     /// Etchings).
     DestroyOthersExceptArtifactsLandsPhyrexians,
+    /// "Return up to `n` creature cards with total mana value `mv` or less from your graveyard to
+    /// the battlefield" (Lively Dirge): chosen on resolution one at a time with
+    /// `Decision::ReanimateTotalManaValue` (your graveyard only, `No` to stop), then they enter
+    /// together.
+    ReturnUpToCreaturesTotalMv { n: u8, mv: u32 },
+    /// "You may choose a token you control. If you do, each other token you control becomes a copy
+    /// of that token." (Brudiclad, Telchor Engineer; CR 707.2): `Decision::May`, then
+    /// `Decision::PickOneOf` names the token. Asked only with two or more tokens.
+    OtherTokensMayBecomeCopyOfChosen,
+    /// The source becomes a copy of the permanent in `slot` until end of turn, except it keeps its
+    /// own name and is legendary (`CardDef::copy_keeps_name`; Sarkhan, Soul Aflame).
+    BecomeCopyOfSlotUntilEotKeepName(u8),
+    /// "You may exchange control of this creature and that spell [`StackItem::extra`]. If you do,
+    /// you may choose new targets for the spell." (Perplexing Chimera; the may is the trigger's
+    /// `optional`; new targets with `Decision::ChooseNewTarget`, CR 115.7)
+    ExchangeControlWithSpell,
+    /// Ripples of Potential, before its `Effect::Proliferate`: start noting the permanents its
+    /// controller controls that get counters this way.
+    NoteProliferated,
+    /// Ripples of Potential, after it: "choose any number of permanents you control that had a
+    /// counter put on them this way. Those permanents phase out." (CR 702.26; picked with
+    /// `Decision::Proliferate`, `Yes` when done)
+    PhaseOutChosenProliferated,
+    /// Earthbend N (the land in `slot`, a land you control): it becomes a 0/0 creature with haste
+    /// that's still a land, gets N +1/+1 counters, and "When it dies or is exiled, return it to the
+    /// battlefield tapped" (the source card's `LpPaExt::earthbend_return_trigger`).
+    Earthbend { slot: u8, n: u8 },
+    /// Return the card in `extra` from a graveyard or exile to the battlefield tapped under its
+    /// owner's control (earthbend's return).
+    ReturnExtraTapped,
+    /// Gift of Immortality's trigger: return the dead card in `extra` (zone-change count in
+    /// `amount`, as `ReturnExtraUnderYourControl`) under its owner's control; then return the
+    /// source Aura card to the battlefield attached to it at the beginning of the next end step.
+    ReturnExtraThenAuraAtEndStep,
+    /// "Return target creature card [slot 0] ... to the battlefield, then return up to two target
+    /// Aura and/or Equipment cards [the other slots] ... attached to that creature" (Unfinished
+    /// Business; an Aura that can't enchant it stays, CR 303.4g).
+    ReturnWithAttachments,
+    /// Beseech the Mirror, after its `SearchTo::LpPaHold` search: exile the found card; if the
+    /// spell was bargained (`extra`) and its mana value is at most `mv`, you may cast it without
+    /// paying its mana cost; it goes to your hand if it isn't cast that way.
+    ExileFoundMayCastIfBargained { mv: u32 },
+    /// "You may sacrifice another creature or planeswalker." (Tevesh Szat's +1): asked with
+    /// `Decision::MaySacrificeArtifactOrCreature` (its options switched by
+    /// `LpPaState::sac_creature_or_walker`); `No` skips the rest of the ability.
+    MaySacrificeAnotherCreatureOrPlaneswalker,
+    /// "... then draw another card if the sacrificed permanent was a commander."
+    DrawIfSacrificedCommander,
+    /// "Gain control of all commanders. Put all commanders from the command zone onto the
+    /// battlefield under your control." (Tevesh Szat's -10)
+    GainAllCommanders,
+    /// Gathering Stone: "look at the top card of your library. If it's a card of the chosen type,
+    /// you may reveal it and put it into your hand. If you don't put the card into your hand, you
+    /// may put it into your graveyard." (`Decision::May`, twice at most)
+    LookTopChosenTypeToHandElseGraveyard,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

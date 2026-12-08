@@ -176,6 +176,17 @@ pub enum ExtraCost {
     /// control or a [subtype] card in your hand (behold); it is exiled as the cost is
     /// paid and remembered for "return the exiled card".
     LpPaBeholdAndExile(&'static str),
+    /// Lane PA: "As an additional cost to cast this spell, sacrifice an artifact." on an {X} spell
+    /// (Reshape): `Action::CastX` names X, then the artifact is picked with
+    /// `Decision::PayWithObjects` (`ObjectsCost::LpPaSacrificeForX`) before it's cast.
+    LpPaSacrificeArtifactX,
+    /// Lane PA: "Kicker—Sacrifice a creature." (Primal Growth): `Action::Cast` unkicked, or
+    /// `Action::CastWith` naming the creature, which casts it kicked (CR 702.33a).
+    LpPaKickerSacrificeCreature,
+    /// Lane PA: bargain (CR 702.166): "You may sacrifice an artifact, enchantment, or token as you
+    /// cast this spell." `Action::Cast` doesn't, `Action::CastWith` names the permanent (the
+    /// spell's `extra`: bargained).
+    LpPaBargain,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -551,6 +562,12 @@ pub struct Activated {
     /// Lane PA: `sacrifice_n_creatures` counts other creatures only ("Sacrifice three other
     /// creatures": Elesh Norn).
     pub lppa_sacrifice_others: bool,
+    /// Lane PA: "Sacrifice all lands you control" in the cost (Tomb of Urami), after the mana (so
+    /// they may tap for it first).
+    pub lppa_sacrifice_all_lands: bool,
+    /// Lane PA: "This ability costs {1} more to activate for each card in your hand." (Loreseeker's
+    /// Stone)
+    pub lppa_more_per_card_in_hand: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -3692,6 +3709,18 @@ pub struct LpPaExt {
     /// index, the slots of the first word). `No` while choosing the first word moves on to the
     /// second (its unused slots are filled with placeholders that are never legal).
     pub target_word_break: Option<(usize, u8)>,
+    /// "{T}: Add ... [this] deals `mana_tap_damage` damage to you if you don't control a
+    /// [subtype]." (Tomb of Urami: Ogre)
+    pub tap_damage_unless_subtype: Option<&'static str>,
+    /// "During your turn, spells your opponents cast cost {N} more to cast and abilities your
+    /// opponents activate cost {N} more to activate unless they're mana abilities." (Tithe Taker: 1)
+    pub opp_tax_your_turn: u8,
+    /// Earthbend's granted "When it dies or is exiled, return it to the battlefield tapped": this
+    /// card's `When::Never` trigger, put on the stack with the card in `extra` (Ba Sing Se).
+    pub earthbend_return_trigger: Option<usize>,
+    /// Melira, Sylvok Outcast: "You can't get poison counters. Creatures you control can't have
+    /// -1/-1 counters put on them. Creatures your opponents control lose infect."
+    pub melira: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

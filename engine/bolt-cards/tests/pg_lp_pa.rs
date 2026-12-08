@@ -1245,3 +1245,323 @@ fn biotransference_makes_your_creatures_artifacts_everywhere() {
         assert!(!g.types_of(lions).artifact && !g.types_of(in_hand).artifact);
     }
 }
+
+// ---- Sacrifice as a cost (phase 2) ----
+
+#[test]
+fn tomb_of_urami_hurts_without_an_ogre() {
+    for ogre in [false, true] {
+        let mut g = game2();
+        let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+        for x in lands {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        let tomb = put(&mut g, 0, "Tomb of Urami");
+        if ogre {
+            put(&mut g, 0, "Ogre Slumlord");
+        }
+        let ring = hand(&mut g, 0, "Sol Ring");
+        act(&mut g, Action::Cast(ring));
+        settle(&mut g);
+        assert!(g.obj(tomb).tapped);
+        assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+        assert_eq!(g.players[0].life, if ogre { 40 } else { 39 }, "ogre {ogre}");
+    }
+}
+
+#[test]
+fn tomb_of_urami_sacrifices_all_your_lands_for_urami() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let tomb = put(&mut g, 0, "Tomb of Urami");
+        let artifact = put(&mut g, 0, "Sol Ring");
+        let before: Vec<usize> = (0..n)
+            .map(|p| g.permanents(p).filter(|&x| g.types_of(x).land).count())
+            .collect();
+        assert!(g.legal_actions().contains(&Action::Activate(tomb, 0)));
+        act(&mut g, Action::Activate(tomb, 0));
+        assert!(
+            g.permanents(0).all(|x| !g.types_of(x).land),
+            "every land of yours is gone"
+        );
+        assert_eq!(g.obj(tomb).zone, Zone::Graveyard);
+        assert_eq!(g.obj(artifact).zone, Zone::Battlefield);
+        for p in 1..n {
+            let lands = g.permanents(p).filter(|&x| g.types_of(x).land).count();
+            assert_eq!(lands, before[p], "player {p} keeps their lands");
+        }
+        settle(&mut g);
+        let urami: Vec<ObjId> = g.permanents(0).filter(|&x| g.def_of(x).name == "Urami").collect();
+        assert_eq!(urami.len(), 1);
+        let u = urami[0];
+        assert!(g.is_token(u) && g.types_of(u).legendary && g.types_of(u).creature);
+        assert_eq!((g.power(u), g.toughness(u)), (5, 5));
+        assert!(g.keywords(u).has(Keywords::FLYING));
+        assert!(g.has_subtype(u, "Demon") && g.has_subtype(u, "Spirit"));
+        assert_eq!(
+            g.players[0].life, 40,
+            "the ability's mana came from the other lands"
+        );
+    }
+}
+
+// ---- Copy / become a copy (phase 2) ----
+
+fn token_defs() -> bolt_cards::scripts::Tokens {
+    bolt_cards::scripts::Tokens::starting_at(set("CMD").unwrap().card_count())
+}
+
+fn put_token(g: &mut Game, p: usize, def: usize) -> ObjId {
+    let id = g.add_card(p, def, Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+/// Passes to the first decision Brudiclad's beginning-of-combat trigger asks (or to declare
+/// attackers when it asks none).
+fn to_brudiclad_choice(g: &mut Game) {
+    advance(g, |g| {
+        matches!(g.decision, Some(Decision::May)) || matches!(g.pending, Pending::DeclareAttackers(_))
+    });
+}
+
+#[test]
+fn brudiclad_makes_a_hasty_myr_then_other_tokens_copy_the_chosen_one() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let t = token_defs();
+        let brudiclad = put(&mut g, 0, "Brudiclad, Telchor Engineer");
+        let food = put_token(&mut g, 0, t.food);
+        let insect = put_token(&mut g, 0, t.insect_artifact_flying);
+        let theirs = put_token(&mut g, 1, t.food);
+        to_brudiclad_choice(&mut g);
+        assert_eq!(g.pending, Pending::Decide(0));
+        let myr: Vec<ObjId> = g
+            .permanents(0)
+            .filter(|&x| g.def_of(x).name == "Phyrexian Myr")
+            .collect();
+        assert_eq!(myr.len(), 1);
+        let myr = myr[0];
+        assert!(
+            g.keywords(myr).has(Keywords::HASTE),
+            "creature tokens you control have haste"
+        );
+        act(&mut g, Action::Yes);
+        let o: Vec<ObjId> = g
+            .legal_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::Pick(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        assert!(o.contains(&food) && o.contains(&insect) && o.contains(&myr));
+        assert!(!o.contains(&brudiclad) && !o.contains(&theirs));
+        act(&mut g, Action::Pick(insect));
+        for x in [food, myr] {
+            assert_eq!(g.def_of(x).name, "Insect");
+            assert!(g.types_of(x).artifact && g.types_of(x).creature);
+            assert_eq!((g.power(x), g.toughness(x)), (1, 1));
+            assert!(g.keywords(x).has(Keywords::FLYING) && g.keywords(x).has(Keywords::HASTE));
+            assert!(g.is_token(x));
+        }
+        assert_eq!(g.def_of(insect).name, "Insect");
+        assert_eq!(g.def_of(theirs).name, "Food", "only your tokens");
+        assert_eq!(g.def_of(brudiclad).name, "Brudiclad, Telchor Engineer");
+        // For good: still copies next turn.
+        advance(&mut g, |g| g.turn == 4);
+        assert_eq!(g.def_of(food).name, "Insect");
+    }
+}
+
+#[test]
+fn brudiclad_may_choose_no_token_and_asks_nothing_with_only_the_myr() {
+    let mut g = game2();
+    let t = token_defs();
+    put(&mut g, 0, "Brudiclad, Telchor Engineer");
+    to_brudiclad_choice(&mut g);
+    assert!(g.decision.is_none(), "only the new Myr: no choice");
+    let mut g = game2();
+    put(&mut g, 0, "Brudiclad, Telchor Engineer");
+    let food = put_token(&mut g, 0, t.food);
+    to_brudiclad_choice(&mut g);
+    act(&mut g, Action::No);
+    assert_eq!(g.def_of(food).name, "Food");
+    assert!(g.decision.is_none());
+}
+
+#[test]
+fn sarkhan_becomes_a_copy_of_an_entering_dragon_until_end_of_turn_keeping_his_name() {
+    let mut g = game2();
+    let sarkhan = put(&mut g, 0, "Sarkhan, Soul Aflame");
+    let dragon = hand(&mut g, 0, "Shivan Dragon");
+    let before = g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count();
+    act(&mut g, Action::Cast(dragon));
+    let after = g
+        .permanents(0)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count();
+    assert_eq!(before - after, 5, "{{4}}{{R}}{{R}} costs {{1}} less");
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(dragon).zone, Zone::Battlefield);
+    assert_eq!(g.name_of(sarkhan), "Sarkhan, Soul Aflame");
+    assert!(g.types_of(sarkhan).legendary);
+    assert!(g.has_subtype(sarkhan, "Dragon"));
+    assert_eq!((g.power(sarkhan), g.toughness(sarkhan)), (5, 5));
+    assert!(g.keywords(sarkhan).has(Keywords::FLYING));
+    // The legend rule doesn't apply: different names.
+    assert_eq!(g.obj(sarkhan).zone, Zone::Battlefield);
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!(g.def_of(sarkhan).name, "Sarkhan, Soul Aflame");
+    assert_eq!((g.power(sarkhan), g.toughness(sarkhan)), (2, 4));
+}
+
+#[test]
+fn sarkhan_may_decline() {
+    let mut g = game2();
+    let sarkhan = put(&mut g, 0, "Sarkhan, Soul Aflame");
+    let dragon = hand(&mut g, 0, "Shivan Dragon");
+    act(&mut g, Action::Cast(dragon));
+    run(&mut g, no_or_first);
+    assert_eq!(g.obj(dragon).zone, Zone::Battlefield);
+    assert_eq!((g.power(sarkhan), g.toughness(sarkhan)), (2, 4));
+}
+
+/// Passes until player `q` holds priority with nothing on the stack in `p`'s main phase.
+fn to_priority_of(g: &mut Game, q: usize) {
+    advance(g, |g| g.pending == Pending::Priority(q) && g.items.is_empty());
+}
+
+#[test]
+fn perplexing_chimera_trades_itself_for_an_opponents_spell_and_retargets_it() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let caster = n - 1;
+        let chimera = put(&mut g, 0, "Perplexing Chimera");
+        let bolt = hand(&mut g, caster, "Lightning Bolt");
+        to_priority_of(&mut g, caster);
+        act(&mut g, Action::Cast(bolt));
+        if g.pending == Pending::ChooseTarget(caster) {
+            act(&mut g, Action::Target(Target::Player(0)));
+        }
+        // The trigger: Chimera's controller may exchange.
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::May)));
+        assert_eq!(g.pending, Pending::Decide(0));
+        act(&mut g, Action::Yes);
+        assert_eq!(g.obj(chimera).controller, caster);
+        assert_eq!(g.obj(bolt).controller, 0);
+        assert!(
+            matches!(g.decision, Some(Decision::ChooseNewTarget { .. })),
+            "{:?}",
+            g.decision
+        );
+        assert_eq!(g.pending, Pending::Decide(0));
+        act(&mut g, Action::Target(Target::Player(caster)));
+        let lives = life(&g);
+        run(&mut g, no_or_first);
+        assert_eq!(life(&g)[caster], lives[caster] - 3);
+        assert_eq!(life(&g)[0], lives[0]);
+        assert_eq!(g.obj(bolt).owner, caster);
+    }
+}
+
+#[test]
+fn perplexing_chimera_may_decline_and_ignores_its_controllers_spells() {
+    let mut g = game2();
+    let chimera = put(&mut g, 0, "Perplexing Chimera");
+    let mine = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(mine));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert!(g.triggered.is_empty() && !matches!(g.decision, Some(Decision::May)));
+    settle(&mut g);
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    to_priority_of(&mut g, 1);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::May)));
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(g.obj(chimera).controller, 0);
+    assert_eq!(g.players[0].life, 37);
+}
+
+// ---- Phasing (phase 2) ----
+
+#[test]
+fn ripples_of_potential_phases_out_chosen_permanents_you_control_that_got_counters() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let kept = put(&mut g, 0, "Savannah Lions");
+        let plain = put(&mut g, 0, "Llanowar Elves"); // no counter: never offered
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        for x in [mine, kept, theirs] {
+            g.objects[x.0 as usize].counters = 1;
+        }
+        if n == 4 {
+            g.players[3].poison = 2;
+        }
+        let c = hand(&mut g, 0, "Ripples of Potential");
+        act(&mut g, Action::Cast(c));
+        advance(&mut g, |g| {
+            matches!(g.decision, Some(Decision::Proliferate { .. }))
+        });
+        for x in [mine, kept, theirs] {
+            act(&mut g, Action::Pick(x));
+        }
+        if n == 4 {
+            act(&mut g, Action::Mode(3)); // seat 3, not seat 1
+        }
+        act(&mut g, Action::Yes);
+        for x in [mine, kept, theirs] {
+            assert_eq!(g.obj(x).counters, 2);
+        }
+        if n == 4 {
+            assert_eq!((g.players[3].poison, g.players[1].poison), (3, 0));
+        }
+        // The phase-out choice: your permanents that got a counter this way.
+        assert!(
+            matches!(g.decision, Some(Decision::Proliferate { .. })),
+            "{:?}",
+            g.decision
+        );
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Pick(mine)) && l.contains(&Action::Pick(kept)));
+        assert!(!l.contains(&Action::Pick(theirs)) && !l.contains(&Action::Pick(plain)));
+        assert!(!l.iter().any(|a| matches!(a, Action::Mode(_))));
+        act(&mut g, Action::Pick(mine));
+        act(&mut g, Action::Yes);
+        settle(&mut g);
+        assert!(g.phased_out_now(mine));
+        assert!(!g.phased_out_now(kept) && !g.phased_out_now(theirs));
+        assert!(g.lppa.proliferated.is_none() && !g.lppa.phase_out_choosing);
+        // It phases back in on its controller's next untap step, counters and all.
+        advance(&mut g, |g| g.turn == 4);
+        assert!(g.phased_out_now(mine), "still out on the next player's turn");
+        advance(&mut g, |g| g.active == 0 && g.step == Step::Main1);
+        assert!(!g.phased_out_now(mine));
+        assert_eq!(g.obj(mine).counters, 2);
+    }
+}
+
+#[test]
+fn ripples_of_potential_asks_nothing_more_without_counters_put_on_yours() {
+    let mut g = game2();
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[theirs.0 as usize].counters = 1;
+    let c = hand(&mut g, 0, "Ripples of Potential");
+    act(&mut g, Action::Cast(c));
+    advance(&mut g, |g| {
+        matches!(g.decision, Some(Decision::Proliferate { .. }))
+    });
+    act(&mut g, Action::Pick(theirs));
+    act(&mut g, Action::Yes);
+    assert!(g.decision.is_none());
+    settle(&mut g);
+    assert_eq!(g.obj(theirs).counters, 2);
+    assert!(!g.phased_out_now(theirs));
+    assert!(g.lppa.proliferated.is_none());
+}

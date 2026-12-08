@@ -940,7 +940,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
-        // Lane PA's tokens: 186-191 and 195-196 (no identical earlier token exists:
+        // Lane PA's tokens: 186-191, 195-196 and 199-200 (no identical earlier token exists:
         // checked against every Elf, Worm, Insect and Bird above).
         {
             // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
@@ -1036,6 +1036,21 @@ pub fn token_defs() -> Vec<CardDef> {
             // 198, lane PC: Hunted Bonebrute's "1/1 white Dog creature tokens".
             let mut t = token("Dog", "Dog", 1, 1, Keywords::NONE);
             t.colors = [true, false, false, false, false];
+            t
+        },
+        {
+            // 199, lane PA: Tomb of Urami's "Urami, a legendary 5/5 black Demon Spirit creature
+            // token with flying".
+            let mut t = black(token("Urami", "Demon Spirit", 5, 5, Keywords::FLYING));
+            t.types.legendary = true;
+            t
+        },
+        {
+            // 200, lane PA: Brudiclad, Telchor Engineer's "2/1 blue Phyrexian Myr artifact creature
+            // token".
+            let mut t = token("Phyrexian Myr", "Phyrexian Myr", 2, 1, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
+            t.types.artifact = true;
             t
         },
     ]
@@ -1446,6 +1461,10 @@ pub struct Tokens {
     pub shrine_enchantment: usize,
     /// 198, lane PC: Hunted Bonebrute's 1/1 white Dog.
     pub dog_white: usize,
+    /// 199, lane PA: Tomb of Urami's Urami, a legendary 5/5 black Demon Spirit with flying.
+    pub urami: usize,
+    /// 200, lane PA: Brudiclad's 2/1 blue Phyrexian Myr artifact.
+    pub phyrexian_myr: usize,
 }
 
 impl Tokens {
@@ -1650,6 +1669,8 @@ impl Tokens {
             necron_warrior: base + 196,
             shrine_enchantment: base + 197,
             dog_white: base + 198,
+            urami: base + 199,
+            phyrexian_myr: base + 200,
         }
     }
 }
@@ -2146,6 +2167,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_pc::script(name))
         .or_else(|| pg_p3_misc::script(name))
         .or_else(|| pg_p3_chaos2::script(name))
+        .or_else(|| pg_p3_wide_pa::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2313,6 +2335,8 @@ mod pg_p3_wizards;
 pub use pg_p3_wizards::PG_P3_WIZARDS_SCRIPTED;
 mod pg_p3_ycomb;
 pub use pg_p3_ycomb::PG_P3_YCOMB_SCRIPTED;
+mod pg_p3_wide_pa;
+pub use pg_p3_wide_pa::PG_P3_WIDE_PA_SCRIPTED;
 mod pg_p3_marisi;
 pub use pg_p3_marisi::PG_P3_MARISI_SCRIPTED;
 mod pg_p3_reconfig;
@@ -6083,6 +6107,7 @@ mod one_script_per_card {
             ("pg_lp_pc", PG_LP_PC_SCRIPTED),
             ("pg_p3_misc", PG_P3_MISC_SCRIPTED),
             ("pg_p3_chaos2", PG_P3_CHAOS2_SCRIPTED),
+            ("pg_p3_wide_pa", PG_P3_WIDE_PA_SCRIPTED),
         ]
     }
 

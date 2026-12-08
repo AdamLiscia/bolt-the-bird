@@ -6221,6 +6221,9 @@ impl Game {
         if n <= 0 || !self.types_of(id).creature {
             return n.max(0);
         }
+        if !self.lppa.watch.is_empty() && self.lppa_no_minus_counters(id) {
+            return 0; // Melira (game/lp_pa.rs)
+        }
         let viziers = self
             .permanents(self.obj(id).controller)
             .filter(|&x| self.def_of(x).your_minus_counters_minus_one && !self.lost_abilities(x))
@@ -7209,6 +7212,9 @@ impl Game {
         if n <= 0 {
             return;
         }
+        if !self.lppa.watch.is_empty() && self.lppa_poison_immune(p) {
+            return; // Melira (game/lp_pa.rs)
+        }
         self.players[p].poison += n;
         self.events.push(Event::PoisonGained {
             player: p,
@@ -8043,6 +8049,10 @@ impl Game {
         self.zone_list(owner, to).push(id);
         if from == Zone::Battlefield {
             self.lppa_watch_leave(id); // lane PA (game/lp_pa.rs)
+            if !self.lppa.earthbent.is_empty() {
+                let zcc = self.obj(id).zcc;
+                self.lppa_earthbent_leaves(id, zcc, to); // earthbend (game/lp_pa.rs)
+            }
         }
         if to == Zone::Battlefield {
             self.lppa_watch_enter(id);
@@ -11435,6 +11445,10 @@ impl Game {
             let max =
                 (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue).min(30) as u8;
             let min = def.zones.lpn_x_cant_be_zero as u8; // "X can't be 0." (Mind Grind, lane N)
+            if matches!(def.extra_cost, Some(ExtraCost::LpPaSacrificeArtifactX)) {
+                // Reshape: only an X some artifact to sacrifice leaves affordable (game/lp_pa.rs).
+                return self.lppa_x_sacrifice_modes(p, c, min, max);
+            }
             return (min..=max)
                 .map(|x| {
                     (
@@ -11561,6 +11575,29 @@ impl Game {
                 .collect(),
             Some(ExtraCost::TapUntappedSubtype(sub)) => self.lpjn_tap_subtype_options(p, c, sub),
             Some(ExtraCost::LpPaBeholdAndExile(sub)) => self.lppa_behold_options(p, c, sub), // game/lp_pa.rs
+            // Bargain (Beseech the Mirror): not bargained, or bargained by naming the permanent.
+            Some(ExtraCost::LpPaBargain) => std::iter::once((Action::Cast(c), CastMode::default()))
+                .chain(
+                    self.permanents(p)
+                        .filter(|&x| {
+                            let t = self.types_of(x);
+                            (t.artifact || t.enchantment || self.is_token(x)) && !self.cant_be_sacrificed(x)
+                        })
+                        .map(|x| (Action::CastWith(c, x), CastMode::with(x))),
+                )
+                .collect(),
+            // Primal Growth: unkicked, or kicked by naming the creature to sacrifice.
+            Some(ExtraCost::LpPaKickerSacrificeCreature) => {
+                std::iter::once((Action::Cast(c), CastMode::default()))
+                    .chain(creatures().map(|(a, m)| (a, CastMode { kicked: true, ..m })))
+                    .collect()
+            }
+            // Reshape cast without its {X} branch (from a graveyard): the artifact named, X 0.
+            Some(ExtraCost::LpPaSacrificeArtifactX) => self
+                .permanents(p)
+                .filter(|&x| self.types_of(x).artifact && !self.cant_be_sacrificed(x))
+                .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
+                .collect(),
             Some(ExtraCost::SacrificeCreatureOrEnchantment) => self
                 .permanents(p)
                 .filter(|&x| {
@@ -12330,6 +12367,10 @@ impl Game {
                 .sum();
             cost.generic = cost.generic.saturating_add(tax.min(255) as u8);
         }
+        if !self.lppa.watch.is_empty() {
+            cost.generic = cost.generic.saturating_add(self.lppa_opponent_tax(p));
+            // Tithe Taker
+        }
         // Assist (game/lp_pb.rs): what the helping player already paid.
         if !self.lppb.assist_credit.is_empty() {
             cost.generic = cost.generic.saturating_sub(self.lppb_assist_credit(c));
@@ -12867,8 +12908,8 @@ impl Game {
             self.note_treasure_mana(id, spell);
             self.note_path_mana(id, spell);
             let tomb = self.def_of(id).mana_tap_damage;
-            if tomb > 0 && !self.obj(id).tapped {
-                self.deal_damage(id, Target::Player(p), tomb as i32); // Ancient Tomb
+            if tomb > 0 && !self.obj(id).tapped && !self.lppa_tap_damage_spared(id) {
+                self.deal_damage(id, Target::Player(p), tomb as i32); // Ancient Tomb, Tomb of Urami
             }
             let henge = self.def_of(id).mana_tap_life;
             if henge > 0 && !self.obj(id).tapped {
@@ -13144,7 +13185,7 @@ impl Game {
             }
         }
         let tomb = self.def_of(id).mana_tap_damage;
-        if tomb > 0 && !self.obj(id).tapped {
+        if tomb > 0 && !self.obj(id).tapped && !self.lppa_tap_damage_spared(id) {
             self.deal_damage(id, Target::Player(p), tomb as i32); // Ancient Tomb
         }
         let henge = self.def_of(id).mana_tap_life;
@@ -14802,6 +14843,9 @@ impl Game {
         self.lpgu_pay_cost(p, id, n, victim); // Kuldotha Forgemaster, Master Transmuter (game/lp_gu.rs)
         if a.lppa_sacrifice_up_to > 0 {
             self.lppa_pay_sacrifices(p, victim); // Baba Lysaga (game/lp_pa.rs)
+        }
+        if a.lppa_sacrifice_all_lands {
+            self.lppa_sacrifice_all_lands(p); // Tomb of Urami (game/lp_pa.rs)
         }
         if a.life_per_commander_color {
             let n = self.commander_color_count(p);
@@ -17004,6 +17048,11 @@ impl Game {
                 if self.def_of(c).mana_ext.blight_chooses_last_mode {
                     mode.mode = Some((self.def_of(c).modes.len() - 1) as u8); // Pyrrhic Strike: both
                 }
+                // Primal Growth: "Kicker—Sacrifice a creature."
+                mode.kicked |= matches!(
+                    self.def_of(c).extra_cost,
+                    Some(ExtraCost::LpPaKickerSacrificeCreature)
+                );
                 self.cast(p, c, mode)
             }
             (Pending::Priority(p), Action::Loyalty(id, n)) => self.activate_loyalty(p, id, n),
@@ -17041,6 +17090,20 @@ impl Game {
                 self.kick_counts.retain(|e| e.0 != c);
                 let max = self.max_kicks(p, c, mode);
                 self.ask(p, Decision::ChooseKickCount { card: c, mode, max });
+            }
+            (Pending::Priority(p), Action::CastX(c, x))
+                if matches!(self.def_of(c).extra_cost, Some(ExtraCost::LpPaSacrificeArtifactX)) =>
+            {
+                // Reshape: the artifact to sacrifice is picked next (game/lp_pa.rs).
+                self.ask(
+                    p,
+                    Decision::PayWithObjects {
+                        source: c,
+                        cost: s16::ObjectsCost::LpPaSacrificeForX(x),
+                        chosen: Vec::new(),
+                        need: 1,
+                    },
+                );
             }
             (Pending::Priority(p), Action::CastX(c, x)) => self.cast(
                 p,
@@ -21352,6 +21415,16 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::MaySacrificeArtifactOrCreature { source } if self.lppa.sac_creature_or_walker => {
+                // Tevesh Szat (game/lp_pa.rs): another creature or planeswalker.
+                let mut v: Vec<Action> = self
+                    .lppa_creature_or_walker_options(p, *source)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::MaySacrificeArtifactOrCreature { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -21905,6 +21978,16 @@ impl Game {
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
+            Decision::Proliferate { picked, .. } if self.lppa.phase_out_choosing => {
+                // Ripples of Potential: which of them phase out (game/lp_pa.rs).
+                let mut v: Vec<Action> = self
+                    .lppa_phase_out_options(picked)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::Yes);
+                v
+            }
             Decision::Proliferate { picked, players, .. } => {
                 let mut v: Vec<Action> = self
                     .battlefield
@@ -22597,6 +22680,20 @@ impl Game {
             self.give_priority(then);
             return;
         }
+        if let (Decision::May, true) = (&d, self.lppa.top_look.is_some()) {
+            self.lppa_top_look_answer(p, a); // Gathering Stone (game/lp_pa.rs)
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
+        if let (Decision::May, true) = (&d, self.lppa.copy_tokens_ask) {
+            self.lppa_copy_tokens_may(p, a); // Brudiclad (game/lp_pa.rs)
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
         if let (Decision::May, true) = (&d, self.lppa.may_end_turn) {
             // Obeka: the player whose turn it is may end the turn (game/lp_pa.rs).
             self.lppa.may_end_turn = false;
@@ -22845,6 +22942,9 @@ impl Game {
             ) => {
                 chosen.push(c);
                 self.split_found_next(p, owner, cards, chosen, left.saturating_sub(1), to_hand);
+            }
+            (Decision::MaySacrificeArtifactOrCreature { .. }, a) if self.lppa.sac_creature_or_walker => {
+                self.lppa_sacrifice_creature_or_walker(p, a); // Tevesh Szat (game/lp_pa.rs)
             }
             (Decision::MaySacrificeLand { .. }, Action::Pick(c))
             | (Decision::MaySacrificeArtifactOrCreature { .. }, Action::Pick(c)) => {
@@ -23784,6 +23884,9 @@ impl Game {
                 self.push_item(copy);
             }
             (Decision::ChainCopy { .. }, Action::No) => {}
+            (Decision::PickOneOf { .. }, Action::Pick(c)) if self.lppa.copy_tokens_pick => {
+                self.lppa_tokens_become_copy(p, c); // Brudiclad (game/lp_pa.rs)
+            }
             (Decision::PickOneOf { to_hand, .. }, Action::Pick(c)) => {
                 self.move_to(c, if to_hand { Zone::Hand } else { Zone::Battlefield });
                 if std::mem::take(&mut self.lppa.pick_one_tapped) && self.obj(c).zone == Zone::Battlefield {
@@ -24642,6 +24745,9 @@ impl Game {
                 }
                 self.torment_next(p, left, life);
             }
+            (Decision::ReanimateTotalManaValue { left }, a) if self.lppa.dirge.is_some() => {
+                self.lppa_dirge_answer(left, a); // Lively Dirge (game/lp_pa.rs)
+            }
             (Decision::ReanimateTotalManaValue { left }, a) => {
                 if let Action::Pick(c) = a {
                     let mv = self.def_of(c).cost.mana_value();
@@ -24846,6 +24952,9 @@ impl Game {
                     self.counter_put_on(target);
                 }
             }
+            (Decision::Proliferate { picked, .. }, _) if self.lppa.phase_out_choosing => {
+                self.lppa_phase_out_picked(picked); // Ripples of Potential (game/lp_pa.rs)
+            }
             (
                 Decision::Proliferate {
                     picked,
@@ -24857,6 +24966,9 @@ impl Game {
                 for x in picked {
                     if self.obj(x).zone == Zone::Battlefield {
                         self.proliferate_one(p, x);
+                        if self.lppa.proliferated.is_some() {
+                            self.lppa_note_proliferated(x); // Ripples of Potential (game/lp_pa.rs)
+                        }
                     }
                 }
                 let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
@@ -25965,6 +26077,9 @@ impl Game {
 
     /// Creature cards in any graveyard with mana value at most `left` (Ancient Brass Dragon).
     fn reanimate_total_options(&self, left: u32) -> Vec<ObjId> {
+        if self.lppa.dirge.is_some() {
+            return self.lppa_dirge_options(left); // Lively Dirge (game/lp_pa.rs)
+        }
         self.seats()
             .flat_map(|q| self.players[q].graveyard.iter().copied())
             .filter(|&c| self.def_of(c).types.creature && self.def_of(c).cost.mana_value() <= left)
@@ -37142,6 +37257,9 @@ impl Game {
 
     /// Whether `id` has infect (Triumph of the Hordes grants it until end of turn).
     fn has_infect(&self, id: ObjId) -> bool {
+        if !self.lppa.watch.is_empty() && self.lppa_infect_stripped(id) {
+            return false; // Melira (game/lp_pa.rs)
+        }
         let (zcc, turn) = (self.obj(id).zcc, self.turn);
         (self.def_of(id).infect && !self.lost_abilities(id))
             || self.lpq_enchanted_infect(id) // Corrupted Conscience (game/lp_q.rs)
@@ -38050,8 +38168,8 @@ impl Game {
                 self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
                 self.lph_end_step_counters(); // Protean Hydra (game/lp_h.rs)
                 self.lpr_end_step_returns(); // Grave Betrayal (game/lp_r.rs)
-                if !self.lppa.end_returns.is_empty() {
-                    self.lppa_end_step_returns(); // Marchesa (game/lp_pa.rs)
+                if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
+                    self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);

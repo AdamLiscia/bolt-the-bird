@@ -825,3 +825,240 @@ fn aangs_journey_kicked_finds_a_shrine_too() {
     assert_eq!(h, 2);
     assert_eq!(g.obj(shrine).zone, Zone::Hand);
 }
+
+// ---- Spree and sacrifice costs (lane PA, phase 2) ----
+
+/// Passes priority, or gives the first answer to anything else.
+fn step(g: &mut Game) {
+    let a = if matches!(g.pending, Pending::Priority(_)) {
+        Action::PassPriority
+    } else {
+        first(g)
+    };
+    act(g, a);
+}
+
+fn untapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count()
+}
+
+#[test]
+fn lively_dirge_offers_each_combination_of_modes_with_their_added_costs() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Lively Dirge");
+    let l = g.legal_actions();
+    for m in 0..3 {
+        assert!(l.contains(&Action::CastModal(c, m)), "mode {m}");
+    }
+    assert!(!l.contains(&Action::CastModal(c, 3)) && !l.contains(&Action::Cast(c)));
+    // Both + modes: {1}{B} plus {1} plus {2}.
+    let before = untapped_lands(&g, 0);
+    act(&mut g, Action::CastModal(c, 2));
+    settle_to_stack(&mut g);
+    assert_eq!(before - untapped_lands(&g, 0), 5);
+}
+
+/// Answers targets and payment until the spell is on the stack.
+fn settle_to_stack(g: &mut Game) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = first(g);
+        act(g, a);
+    }
+}
+
+#[test]
+fn lively_dirge_returns_up_to_two_creature_cards_with_total_mana_value_4_together() {
+    let mut g = game2();
+    let elves = graveyard(&mut g, 0, "Wood Elves"); // 3
+    let lions = graveyard(&mut g, 0, "Savannah Lions"); // 1
+    let memnite = graveyard(&mut g, 0, "Memnite"); // 0
+    let bears = graveyard(&mut g, 0, "Grizzly Bears"); // 2
+    let angel = graveyard(&mut g, 0, "Serra Angel"); // 5
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let theirs = graveyard(&mut g, 1, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Lively Dirge");
+    act(&mut g, Action::CastModal(c, 1));
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::ReanimateTotalManaValue { .. })) {
+        guard += 1;
+        assert!(guard < 50, "no choice: {:?}", g.pending);
+        step(&mut g);
+    }
+    assert_eq!(g.pending, Pending::Decide(0));
+    let o = offered(&g);
+    assert!(o.contains(&elves) && o.contains(&lions) && o.contains(&memnite) && o.contains(&bears));
+    assert!(
+        !o.contains(&angel) && !o.contains(&ring) && !o.contains(&theirs),
+        "{o:?}"
+    );
+    act(&mut g, Action::Pick(elves));
+    // Nothing has entered yet; 1 mana value is left.
+    assert_eq!(g.obj(elves).zone, Zone::Graveyard);
+    let o = offered(&g);
+    assert!(o.contains(&lions) && o.contains(&memnite) && !o.contains(&bears) && !o.contains(&elves));
+    act(&mut g, Action::Pick(lions));
+    // Two chosen: no third card (Memnite still fits the total), and both enter together.
+    assert!(!matches!(
+        g.decision,
+        Some(Decision::ReanimateTotalManaValue { .. })
+    ));
+    for x in [elves, lions] {
+        assert_eq!(g.obj(x).zone, Zone::Battlefield);
+        assert_eq!(g.obj(x).controller, 0);
+    }
+    assert_eq!(g.obj(memnite).zone, Zone::Graveyard);
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn lively_dirge_may_return_fewer_and_searches_first_with_both_modes() {
+    let mut g = game2();
+    let bears = top(&mut g, 0, "Grizzly Bears");
+    let lions = graveyard(&mut g, 0, "Savannah Lions");
+    let c = hand(&mut g, 0, "Lively Dirge");
+    act(&mut g, Action::CastModal(c, 2));
+    let found = {
+        let mut guard = 0;
+        while !matches!(g.decision, Some(Decision::Search { .. })) {
+            guard += 1;
+            assert!(guard < 50, "no search: {:?}", g.pending);
+            step(&mut g);
+        }
+        offered(&g)
+    };
+    assert!(found.contains(&bears));
+    act(&mut g, Action::Pick(bears));
+    // The card searched into the graveyard can come back.
+    assert!(
+        matches!(g.decision, Some(Decision::ReanimateTotalManaValue { left: 4 })),
+        "{:?}",
+        g.decision
+    );
+    assert!(offered(&g).contains(&bears));
+    act(&mut g, Action::Pick(bears));
+    assert!(g.legal_actions().contains(&Action::No), "up to two");
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+    // Ancient Brass Dragon's choice is untouched afterwards: any graveyard again.
+    assert!(g.lppa.dirge.is_none());
+}
+
+#[test]
+fn lively_dirge_reads_only_your_graveyard_at_four_seats() {
+    let mut g = game4();
+    let mine = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs: Vec<ObjId> = (1..4).map(|p| graveyard(&mut g, p, "Savannah Lions")).collect();
+    let c = hand(&mut g, 0, "Lively Dirge");
+    act(&mut g, Action::CastModal(c, 1));
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::ReanimateTotalManaValue { .. })) {
+        guard += 1;
+        assert!(guard < 50, "no choice: {:?}", g.pending);
+        step(&mut g);
+    }
+    assert_eq!(offered(&g), vec![mine]);
+    act(&mut g, Action::Pick(mine));
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    for t in theirs {
+        assert_eq!(g.obj(t).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn reshape_needs_an_artifact_and_the_player_picks_it_after_x() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Reshape");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::CastX(x, _) if *x == c)),
+        "no artifact: no cast"
+    );
+    let stone = put(&mut g, 0, "Mind Stone");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Coat of Arms");
+    let cheap = top(&mut g, 0, "Steel Overseer"); // 2
+    let big = top(&mut g, 0, "Gilded Lotus"); // 5
+    assert!(g.legal_actions().contains(&Action::CastX(c, 2)));
+    act(&mut g, Action::CastX(c, 2));
+    assert!(
+        matches!(g.decision, Some(Decision::PayWithObjects { .. })),
+        "{:?}",
+        g.decision
+    );
+    let o = offered(&g);
+    assert!(
+        o.contains(&stone) && o.contains(&ring) && !o.contains(&theirs),
+        "{o:?}"
+    );
+    assert!(g.legal_actions().contains(&Action::No));
+    act(&mut g, Action::Pick(stone));
+    assert_eq!(g.obj(stone).zone, Zone::Graveyard, "sacrificed as it's cast");
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::Search { .. })) {
+        guard += 1;
+        assert!(guard < 50, "no search: {:?}", g.pending);
+        step(&mut g);
+    }
+    let found = offered(&g);
+    assert!(found.contains(&cheap) && !found.contains(&big), "X 2");
+    run_picking(&mut g, &[cheap]);
+    assert_eq!(g.obj(cheap).zone, Zone::Battlefield);
+}
+
+#[test]
+fn reshape_declined_at_the_sacrifice_isnt_cast() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Reshape");
+    let stone = put(&mut g, 0, "Mind Stone");
+    act(&mut g, Action::CastX(c, 1));
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(c).zone, Zone::Hand);
+    assert_eq!(g.obj(stone).zone, Zone::Battlefield);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert!(g.items.is_empty());
+}
+
+#[test]
+fn primal_growth_kicked_by_sacrificing_a_creature_finds_two_basics() {
+    for kicked in [false, true] {
+        let mut g = game2();
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let forests: Vec<ObjId> = (0..3).map(|_| top(&mut g, 0, "Forest")).collect();
+        let c = hand(&mut g, 0, "Primal Growth");
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Cast(c)) && l.contains(&Action::CastWith(c, elves)));
+        let found = cast_to_search(
+            &mut g,
+            if kicked {
+                Action::CastWith(c, elves)
+            } else {
+                Action::Cast(c)
+            },
+        );
+        assert_eq!(
+            g.obj(elves).zone,
+            if kicked {
+                Zone::Graveyard
+            } else {
+                Zone::Battlefield
+            }
+        );
+        assert!(forests.iter().all(|f| found.contains(f)));
+        run_picking(&mut g, &forests);
+        let entered = forests
+            .iter()
+            .filter(|&&f| g.obj(f).zone == Zone::Battlefield)
+            .count();
+        assert_eq!(entered, if kicked { 2 } else { 1 }, "kicked {kicked}");
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    }
+}

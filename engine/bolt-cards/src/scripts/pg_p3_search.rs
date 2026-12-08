@@ -394,6 +394,49 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![basics_tapped(2), search(SearchFor::BasicLand, SearchTo::Hand)]);
             },
         ),
+        // ---- Spree and sacrifice-cost tutors (lane PA, phase 2) ----
+        "Lively Dirge" => s(
+            &[
+                "Spree",
+                "+ {1} — Search your library for a card, put it into your graveyard, then shuffle.",
+                "+ {2} — Return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                // Spree (CR 702.172): one mode for each combination of the + modes, in printed
+                // order, each with its total additional cost.
+                let entomb = search(SearchFor::Any, SearchTo::Graveyard);
+                let back = lane(LpPaEffect::ReturnUpToCreaturesTotalMv { n: 2, mv: 4 });
+                let cost = |c: &str| ManaCost::parse(c).expect("cost");
+                d.modes = vec![
+                    Ability::new(vec![], vec![entomb]),
+                    Ability::new(vec![], vec![back]),
+                    Ability::new(vec![], vec![entomb, back]),
+                ];
+                d.mode_costs = ["{1}", "{2}", "{3}"].map(cost).to_vec();
+            },
+        ),
+        "Reshape" => s(
+            &[
+                "As an additional cost to cast this spell, sacrifice an artifact.",
+                "Search your library for an artifact card with mana value X or less, put it onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::LpPaSacrificeArtifactX);
+                spell(d, vec![], vec![search(SearchFor::LpPaArtifactMvAtMostX, SearchTo::Battlefield { tapped: false })]);
+            },
+        ),
+        "Primal Growth" => s(
+            &[
+                "Kicker—Sacrifice a creature.",
+                "Search your library for a basic land card, put that card onto the battlefield, then shuffle. If this spell was kicked, instead search your library for up to two basic land cards, put them onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::LpPaKickerSacrificeCreature);
+                let what = SearchFor::BasicLand;
+                let to = SearchTo::Battlefield { tapped: false };
+                spell(d, vec![], vec![Effect::Search { what, to, n: 1, kicked_n: Some(2) }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -410,11 +453,8 @@ fn basics_tapped(n: u8) -> Effect {
 
 /// Every card this module scripts (checked by `tests/pg_p3_search.rs`).
 pub const PG_P3_SEARCH_SCRIPTED: &[&str] = &[
-    // Tutors (parked: Lively Dirge, a two-card total-mana-value return from your graveyard;
-    // Beseech the Mirror, bargain; Splinter's Technique, sneak; Bring to Light, converge;
-    // Coveted Prize, the party cost reduction and the free cast from hand; Reshape, an X spell
-    // with a sacrifice as an additional cost: X spells are cast with `CastX`, which has no
-    // sacrifice choice yet)
+    // Tutors (parked: Splinter's Technique, sneak; Bring to Light, converge;
+    // Coveted Prize, the party cost reduction and the free cast from hand)
     "Altar of Bone",
     "Cruel Tutor",
     "Dark Petition",
@@ -434,7 +474,7 @@ pub const PG_P3_SEARCH_SCRIPTED: &[&str] = &[
     // Ramp sorceries (parked: Emergent Sequence, the found land becomes a Fractal creature with a
     // counter per land that entered this turn; Land Grant, an alternative cost of revealing a hand
     // with no lands; New Generation's Technique, sneak; Path of the Animist, Will of the
-    // Planeswalkers, a planechase vote; Primal Growth, kicker that sacrifices a creature; Reach the
+    // Planeswalkers, a planechase vote; Reach the
     // Horizon, basics and/or Towns with different names; Thunderherd Migration, reveal a Dinosaur or
     // pay {1}; Verdant Mastery, one land goes to an opponent the caster chooses)
     "Aang's Journey",
@@ -473,4 +513,8 @@ pub const PG_P3_SEARCH_SCRIPTED: &[&str] = &[
     "Vastwood Surge",
     "Verdant Confluence",
     "Viewpoint Synchronization",
+    // Spree and sacrifice costs (lane PA, phase 2)
+    "Lively Dirge",
+    "Reshape",
+    "Primal Growth",
 ];

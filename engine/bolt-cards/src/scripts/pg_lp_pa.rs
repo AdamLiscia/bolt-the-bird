@@ -430,6 +430,62 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastArtifact, vec![], vec![Effect::LoseLife { who: Who::You, n: 1 }, necron]);
             },
         ),
+        "Tomb of Urami" => s(
+            &[
+                "{T}: Add {B}. Tomb of Urami deals 1 damage to you if you don't control an Ogre.",
+                "{2}{B}{B}, {T}, Sacrifice all lands you control: Create Urami, a legendary 5/5 black Demon Spirit creature token with flying.",
+            ],
+            |d, t| {
+                d.mana = Some(ManaSource::of(&[Color::Black]));
+                d.mana_tap_damage = 1;
+                d.lp_pa.tap_damage_unless_subtype = Some("Ogre");
+                let urami = Effect::CreateToken { who: Who::You, def: t.urami, n: 1 };
+                let n = activated(d, "{2}{B}{B}", true, vec![], vec![urami]);
+                d.activated[n].lppa_sacrifice_all_lands = true;
+            },
+        ),
+        // ---- Copy / become a copy (CR 707.2) ----
+        "Brudiclad, Telchor Engineer" => s(
+            &[
+                "Creature tokens you control have haste.",
+                "At the beginning of combat on your turn, create a 2/1 blue Phyrexian Myr artifact creature token. Then you may choose a token you control. If you do, each other token you control becomes a copy of that token.",
+            ],
+            |d, t| {
+                static_on(d, Scope::YourCreatureTokens, false, Keywords::HASTE);
+                let myr = Effect::CreateToken { who: Who::You, def: t.phyrexian_myr, n: 1 };
+                on(d, When::BeginCombatYourTurn, vec![], vec![myr, lane(LpPaEffect::OtherTokensMayBecomeCopyOfChosen)]);
+            },
+        ),
+        "Sarkhan, Soul Aflame" => s(
+            &[
+                "Dragon spells you cast cost {1} less to cast.",
+                "Whenever a Dragon you control enters, you may have Sarkhan become a copy of it until end of turn, except its name is Sarkhan, Soul Aflame and it's legendary in addition to its other types.",
+            ],
+            |d, _| {
+                d.mana_ext.subtype_spell_discount = Some(("Dragon", 1));
+                d.copy_keeps_name = true;
+                let it = Filter { triggering: true, ..Filter::ANY };
+                let ability = Ability::new(vec![it], vec![lane(LpPaEffect::BecomeCopyOfSlotUntilEotKeepName(0))]).optional();
+                d.triggers.push(Trigger { when: When::SubtypeYouControlEnters("Dragon"), ability });
+            },
+        ),
+        "Perplexing Chimera" => s(
+            &["Whenever an opponent casts a spell, you may exchange control of this creature and that spell. If you do, you may choose new targets for the spell."],
+            |d, _| {
+                let ability = Ability::new(vec![], vec![lane(LpPaEffect::ExchangeControlWithSpell)]).optional();
+                d.triggers.push(Trigger { when: When::OpponentCasts, ability });
+            },
+        ),
+        // ---- Phasing (CR 702.26) ----
+        "Ripples of Potential" => s(
+            &["Proliferate, then choose any number of permanents you control that had a counter put on them this way. Those permanents phase out."],
+            |d, _| {
+                // Phased-out statics: lane PC's bugs-2p fix (not merged yet) makes a phased-out
+                // permanent's statics stop applying; this card relies on the engine's phasing.
+                let effects = vec![lane(LpPaEffect::NoteProliferated), Effect::Proliferate, lane(LpPaEffect::PhaseOutChosenProliferated)];
+                spell(d, vec![], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -480,4 +536,9 @@ pub const PG_LP_PA_SCRIPTED: &[&str] = &[
     "Yedora, Grave Gardener",
     "Baba Lysaga, Night Witch",
     "Biotransference",
+    "Tomb of Urami",
+    "Brudiclad, Telchor Engineer",
+    "Sarkhan, Soul Aflame",
+    "Perplexing Chimera",
+    "Ripples of Potential",
 ];
