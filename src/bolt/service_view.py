@@ -694,6 +694,13 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             "GrPdKarnExiled": (None, "Put nothing into your hand"),  # Karn, the Great Creator
             "GrPdVivienSacrifice": (None, "Don't sacrifice (no search)"),  # Vivien on the Hunt
             "GrPdVivienMilled": (None, "Done (leave the rest in the graveyard)"),
+            # pool-grow round 12 (lane PD)
+            "GrPdBarrowMill": ("Mill that many cards", "Don't mill"),  # Barrowgoyf
+            "GrPdBarrowTake": (None, "Take no creature card"),
+            "GrPdKillingWave": ("Pay the life (keep this creature)", "Sacrifice this creature"),
+            "GrPdMasteryCopy": ("Copy the countered spell", "Don't copy it"),  # Psychic Rebuttal
+            "GrPdThoughtLash": ("Pay the upkeep (exile the top cards)", "Don't pay (sacrifice it, exile your library)"),  # fmt: skip
+            "GrPdCourtDiscard": (None, "Don't discard (lose the life)"),  # Court of Ambition
         }
         if why in grpd and grpd[why][0 if yes else 1]:
             return grpd[why][0 if yes else 1]

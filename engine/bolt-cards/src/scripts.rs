@@ -1731,6 +1731,12 @@ pub const GROWN_TOKENS: &[&str] = &[
     "otter_ur_prowess",
     "ally_1_1_white",
     "shark_x_flying",
+    // Round 12 (lane PD): Dreadhorde Invasion, Great Unclean One, Teferi, Temporal Pilgrim, The
+    // Council of Four.
+    "zombie_army",
+    "plaguebearer_of_nurgle",
+    "spirit_2_2_blue_vigilance_draws",
+    "knight_2_2_white",
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -1923,6 +1929,47 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             4,
             Keywords::NONE,
             [false, false, false, false, true],
+        )),
+        // Amass Zombies (Dreadhorde Invasion): "a 0/0 black Zombie Army creature token".
+        "zombie_army" => Some(token(
+            "Zombie Army",
+            "Zombie Army",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Great Unclean One: "a 1/3 black Demon creature token named Plaguebearer of Nurgle".
+        "plaguebearer_of_nurgle" => Some(token(
+            "Plaguebearer of Nurgle",
+            "Demon",
+            1,
+            3,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Teferi, Temporal Pilgrim's −2: a 2/2 blue Spirit with vigilance and "Whenever you draw a
+        // card, put a +1/+1 counter on this token."
+        "spirit_2_2_blue_vigilance_draws" => {
+            let mut d = token(
+                "Spirit",
+                "Spirit",
+                2,
+                2,
+                Keywords::VIGILANCE,
+                [false, true, false, false, false],
+            );
+            on(&mut d, When::YouDraw, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            Some(d)
+        }
+        // The Council of Four: "a 2/2 white Knight creature token".
+        "knight_2_2_white" => Some(token(
+            "Knight",
+            "Knight",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
         )),
         _ => None,
     }
@@ -2452,6 +2499,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_grow_r7_pc::script(name))
         .or_else(|| pg_grow_r8_pd::script(name))
         .or_else(|| pg_grow_r11_pc::script(name))
+        .or_else(|| pg_grow_r12_pd::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2679,6 +2727,8 @@ pub use pg_grow_r8_pd::PG_GROW_R8_PD_SCRIPTED;
 // Pool-grow round 11, lane PC (game/gr_pc11.rs).
 mod pg_grow_r11_pc;
 pub use pg_grow_r11_pc::PG_GROW_R11_PC_SCRIPTED;
+mod pg_grow_r12_pd;
+pub use pg_grow_r12_pd::PG_GROW_R12_PD_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6448,6 +6498,7 @@ mod one_script_per_card {
             ("pg_grow_r7_pc", PG_GROW_R7_PC_SCRIPTED),
             ("pg_grow_r8_pd", PG_GROW_R8_PD_SCRIPTED),
             ("pg_grow_r11_pc", PG_GROW_R11_PC_SCRIPTED),
+            ("pg_grow_r12_pd", PG_GROW_R12_PD_SCRIPTED),
         ]
     }
 

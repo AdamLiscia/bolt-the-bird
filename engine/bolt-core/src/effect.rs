@@ -116,6 +116,14 @@ pub struct Filter {
     pub spell_artifact_creature_or_planeswalker: bool,
     /// Spells or abilities that target you or a creature you control (Siren Stormtamer).
     pub targets_you_or_your_creature: bool,
+    /// Pool-grow round 12 (lane PD): spells that target you (Psychic Rebuttal).
+    pub grpd_targets_you: bool,
+    /// Pool-grow round 12 (lane PD): a creature card with power at most the source's (Body
+    /// Launderer; its last-known power off the battlefield).
+    pub grpd_power_at_most_source_power: bool,
+    /// Pool-grow round 12 (lane PD): a card with mana value at most your energy (Chthonian
+    /// Nightmare's X).
+    pub grpd_mana_value_at_most_energy: bool,
     /// Spells with a single target only (Imp's Mischief).
     pub single_target: bool,
     /// Only while it's your main phase (Return to Dust's second target: "If you cast this spell
@@ -402,6 +410,9 @@ impl Filter {
         spell_min_mana_value: None,
         spell_artifact_creature_or_planeswalker: false,
         targets_you_or_your_creature: false,
+        grpd_targets_you: false,
+        grpd_power_at_most_source_power: false,
+        grpd_mana_value_at_most_energy: false,
         single_target: false,
         only_in_your_main_phase: false,
         attacking: false,
@@ -5405,6 +5416,11 @@ pub enum Condition {
     LpPaAPlayerHandAtMost(u8),
     /// pool-grow round 10 (Thran Quarry): you control no creatures.
     LpPaControlNoCreatures,
+    /// Pool-grow round 12 (lane PD): a player has one or fewer cards in hand (Temple of the Dead).
+    GrPdAPlayerHandAtMostOne,
+    /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
+    /// (Oversold Cemetery).
+    GrPdCreatureCardsInYourGraveyardAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -8106,6 +8122,102 @@ pub enum GrowPdEffect {
     /// Innocent Blood: "Each player sacrifices a creature of their choice." Each player chooses in
     /// turn order (CR 101.4), then all the chosen creatures are sacrificed together (CR 701.21a).
     EachPlayerSacrificesCreatureTogether,
+    // ---- round 12 (game/gr_pd12.rs) ----
+    /// Aclazotz: "each opponent discards a card. For each opponent who can't, you draw a card."
+    OpponentsDiscardDrawPerCant,
+    /// Aclazotz: a `def` token if the discarded card in `slot` is a land card.
+    TokenIfSlotLand { slot: u8, def: usize },
+    /// Alandra: the source and the creatures you control of this subtype get +X/+X until end of
+    /// turn, X the cards in your hand.
+    PumpSelfAndSubtypeHandSize(&'static str),
+    /// Recruit: draw a card, then discard a card; if a nonland card was discarded, a `def` token
+    /// (Bard's Company, The Queen of Dale).
+    Recruit { def: usize },
+    /// Barrowgoyf: you may mill the trigger's `amount`; then you may put a creature card milled
+    /// this way into your hand.
+    MayMillAmountTakeCreature,
+    /// Black Sun's Zenith: X −1/−1 counters on each creature.
+    MinusCountersEachCreatureX,
+    /// Blood Tribute: the player in `slot` loses half their life, rounded up; kicked, you gain the
+    /// life lost.
+    LosesHalfGainIfKicked(u8),
+    /// Bubbling Muck: until end of turn, a Swamp tapped for mana adds an additional {B}.
+    SwampsAddExtraBlackThisTurn,
+    /// Chthonian Nightmare: pay energy equal to the creature card in `slot`'s mana value, return the
+    /// source to its owner's hand, and return that card to the battlefield.
+    ReanimatePayingEnergy(u8),
+    /// Counterbalance: reveal your top card; counter the triggering spell (`extra`) if its mana
+    /// value is the same.
+    CounterbalanceReveal,
+    /// Court of Ambition: each opponent loses 3 life unless they discard a card; if you're the
+    /// monarch, 6 unless two.
+    CourtOfAmbition,
+    /// Dreadhorde Invasion: the attacking creature in `slot` gains lifelink until end of turn if
+    /// it's a token with power 6 or greater.
+    LifelinkIfTokenPowerSix(u8),
+    /// Faramir: choose an opponent; at their next end step, the source's trigger `trigger` fires.
+    FaramirChoose { trigger: u8 },
+    /// Faramir's delayed trigger: draw a card if `about` didn't attack you that turn, else three
+    /// `def` tokens.
+    FaramirResolve { def: usize },
+    /// Fascination: each player mills X cards.
+    EachPlayerMillsX,
+    /// Flash of Insight: look at the top X cards, one into your hand, the rest on the bottom.
+    LookXTakeOne,
+    /// Ghastly Conscription: the creature cards in the graveyard of the player in `slot` are
+    /// exiled face down, shuffled, then manifested (CR 701.40).
+    ManifestCreatureCardsFrom(u8),
+    /// Great Unclean One: each opponent loses 2 life, then a `def` token per opponent with less
+    /// life than you.
+    GreatUncleanOne { def: usize },
+    /// Invoke Despair: the opponent in `slot` sacrifices a creature, an enchantment and a
+    /// planeswalker in turn; for each they can't, they lose 2 life and you draw a card.
+    InvokeDespair(u8),
+    /// Jace, Wielder of Mysteries' −8: you win if your library has no cards in it.
+    WinIfLibraryEmpty,
+    /// Jace, the Perfected Mind's −2: the player in `slot` mills three; draw three if a graveyard
+    /// has twenty or more cards, else one.
+    JaceMillThenDraw(u8),
+    /// Jace, the Perfected Mind's −X: the player in `slot` mills three times X.
+    MillThreeTimesX(u8),
+    /// Killing Wave: for each creature, its controller sacrifices it unless they pay X life.
+    KillingWave,
+    /// Leveler, Paradigm Shift: exile all cards from your library.
+    ExileYourLibrary,
+    /// Mirko Vosk: the damaged player reveals until they reveal this many land cards; all into
+    /// their graveyard.
+    ThatPlayerRevealsUntilLands(u8),
+    /// Psychic Rebuttal: counter the spell in `slot`; with spell mastery, you may copy it.
+    CounterMasteryMayCopy(u8),
+    /// Psychic Spiral: shuffle your graveyard into your library; the player in `slot` mills that
+    /// many.
+    ShuffleGraveyardTargetMillsThatMany(u8),
+    /// Sea Gate Restoration: draw your hand size plus one; no maximum hand size for the rest of the
+    /// game.
+    DrawHandPlusOneNoMaxHandSize,
+    /// Thought Lash: exile your top card; prevent the next 1 damage to you this turn.
+    PreventNextOneToYou,
+    /// Thought Lash's cumulative upkeep (exile the top card per age counter) and its "doesn't
+    /// pay" trigger.
+    ThoughtLashUpkeep,
+    /// Teferi, Temporal Pilgrim's −12: the opponent in `slot` returns a permanent they control to
+    /// its owner's hand, then shuffles each nonland permanent they control into its owner's
+    /// library.
+    TeferiUltimate(u8),
+    /// Unstoppable Slasher: the damaged player loses half their life, rounded up.
+    ThatPlayerLosesHalfLife,
+    /// Unstoppable Slasher: if it had no counters, it returns tapped with two stun counters.
+    ReturnTappedStunnedIfNoCounters,
+    /// Urborg: the creature in `slot` loses first strike until end of turn.
+    LosesFirstStrikeEot(u8),
+    /// Zenos yae Galvus: choose a creature an opponent controls; other creatures get −2/−2 until
+    /// end of turn; when the chosen one leaves, the source's trigger `trigger` fires.
+    ZenosChoose { trigger: u8 },
+    /// Zenos's leaves trigger: transform it; as it becomes Shinryu, choose an opponent.
+    ZenosTransform,
+    /// Infernal Darkness: "Cumulative upkeep—Pay {B} and 1 life." (an age counter, then
+    /// `Decision::PayUpkeep` for {B} per age counter; the life is paid with it).
+    CumulativeUpkeepBlackAndLife,
 }
 
 /// Pool-grow round 2's effects ([`Effect::GrowPc`], lane PC), resolved in game/gr_pc.rs.

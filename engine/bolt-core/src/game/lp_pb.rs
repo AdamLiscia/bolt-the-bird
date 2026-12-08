@@ -1090,7 +1090,19 @@ impl Game {
                 | LpPbWhy::GrPdKarnExiled
                 | LpPbWhy::GrPdVivienSacrifice
                 | LpPbWhy::GrPdVivienMilled
-                | LpPbWhy::GrPdEachSacrifice => {} // answered above
+                | LpPbWhy::GrPdEachSacrifice
+                | LpPbWhy::GrPdRecruitDiscard
+                | LpPbWhy::GrPdBarrowMill
+                | LpPbWhy::GrPdBarrowTake
+                | LpPbWhy::GrPdFaramirOpponent
+                | LpPbWhy::GrPdInvokeDespair
+                | LpPbWhy::GrPdKillingWave
+                | LpPbWhy::GrPdMasteryCopy
+                | LpPbWhy::GrPdTeferiReturn
+                | LpPbWhy::GrPdThoughtLash
+                | LpPbWhy::GrPdZenosPick
+                | LpPbWhy::GrPdShinryuOpponent
+                | LpPbWhy::GrPdCourtDiscard => {} // answered above
                 LpPbWhy::FriendOrFoe => {
                     if a == Action::No {
                         if let Some((_, foes)) = self.lppb.fury.as_mut() {
@@ -1317,7 +1329,19 @@ impl Game {
                 | LpPbWhy::GrPdKarnExiled
                 | LpPbWhy::GrPdVivienSacrifice
                 | LpPbWhy::GrPdVivienMilled
-                | LpPbWhy::GrPdEachSacrifice => Vec::new(), // above
+                | LpPbWhy::GrPdEachSacrifice
+                | LpPbWhy::GrPdRecruitDiscard
+                | LpPbWhy::GrPdBarrowMill
+                | LpPbWhy::GrPdBarrowTake
+                | LpPbWhy::GrPdFaramirOpponent
+                | LpPbWhy::GrPdInvokeDespair
+                | LpPbWhy::GrPdKillingWave
+                | LpPbWhy::GrPdMasteryCopy
+                | LpPbWhy::GrPdTeferiReturn
+                | LpPbWhy::GrPdThoughtLash
+                | LpPbWhy::GrPdZenosPick
+                | LpPbWhy::GrPdShinryuOpponent
+                | LpPbWhy::GrPdCourtDiscard => Vec::new(), // above
                 LpPbWhy::SacrificeOrDamage => self
                     .creatures(*player)
                     .map(Action::Pick)

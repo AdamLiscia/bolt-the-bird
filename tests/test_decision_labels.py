@@ -1113,3 +1113,15 @@ def test_pool_grow_cast_ids_differ():
     k = sv.RIVAZ_CAST  # Rivaz of the Claw
     rivaz = sv._label("CastFromGraveyardAs", ["Shivan Dragon"], (k,), 0, (0, k, -1))
     assert rivaz == "Cast Shivan Dragon from your graveyard (Rivaz of the Claw)"
+
+
+def test_pool_grow_pd_round_twelve():
+    wave = {"kind": "LpPbAsk", "why": "GrPdKillingWave", "player": 0}  # Killing Wave
+    assert label(wave, "Yes", 0) == "Pay the life (keep this creature)"
+    assert label(wave, "No", 0) == "Sacrifice this creature"
+    lash = {"kind": "LpPbAsk", "why": "GrPdThoughtLash", "player": 0}  # Thought Lash
+    assert label(lash, "No", 0) == "Don't pay (sacrifice it, exile your library)"
+    court = {"kind": "LpPbAsk", "why": "GrPdCourtDiscard", "player": 1}  # Court of Ambition
+    assert label(court, "No", 1) == "Don't discard (lose the life)"
+    goyf = {"kind": "LpPbAsk", "why": "GrPdBarrowMill", "player": 0}  # Barrowgoyf
+    assert label(goyf, "Yes", 0) == "Mill that many cards"
