@@ -12,6 +12,7 @@ pub mod mana;
 pub mod rng;
 pub mod rollout;
 
+pub use card::G5Hook;
 pub use card::LpAExt;
 pub use card::LpBExt;
 pub use card::LpClExt;

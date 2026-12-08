@@ -541,3 +541,440 @@ fn klauths_will_breathe_flame_and_both_with_a_commander() {
         "both modes need a commander on the battlefield"
     );
 }
+
+fn has(g: &Game, x: ObjId, k: Keywords) -> bool {
+    g.keywords(x).has(k)
+}
+
+#[test]
+fn sivitri_taxes_attacks_on_its_controller_in_life() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let s = put(&mut g, 1, "Sivitri, Dragon Master");
+        g.objects[s.0 as usize].loyalty = 4;
+        to_main1(&mut g, 4, 1);
+        play(&mut g, Action::Loyalty(s, 0), &[]);
+        through_end(&mut g);
+        to_main1(&mut g, 5, 0);
+        let bears = ready(&mut g, 0, "Grizzly Bears");
+        let before = g.players[0].life;
+        attack(&mut g, bears, 1, |_| None);
+        assert_eq!(
+            g.players[0].life,
+            before - 2,
+            "{seats} seats: 2 life for the attacker"
+        );
+        if seats == 4 {
+            let mut g2 = g.clone();
+            to_main1(&mut g2, 9, 0);
+            let before = g2.players[0].life;
+            attack(&mut g2, bears, 2, |_| None);
+            assert_eq!(g2.players[0].life, before, "no tax on attacks at another player");
+        }
+    }
+}
+
+#[test]
+fn smaug_makes_treasures_from_noncombat_damage() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let smaug = put(&mut g, 0, "Smaug the Impenetrable");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        play(&mut g, Action::Cast(bolt), &[Target::Object(smaug)]);
+        assert_eq!(named(&g, 0, "Treasure"), 3, "{seats} seats");
+    }
+}
+
+#[test]
+fn steely_resolve_gives_the_chosen_type_shroud_on_both_sides() {
+    let mut g = game(2);
+    let r = put(&mut g, 0, "Steely Resolve");
+    g.objects[r.0 as usize].chosen_type = Some("Bear".into());
+    let (mine, theirs) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+    let dragon = put(&mut g, 1, "Shivan Dragon");
+    assert!(has(&g, mine, Keywords::SHROUD) && has(&g, theirs, Keywords::SHROUD));
+    assert!(!has(&g, dragon, Keywords::SHROUD));
+}
+
+#[test]
+fn kyodai_keeps_another_permanent_indestructible_while_you_control_it() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let stone = put(&mut g, 0, "Mind Stone");
+        let k = hand(&mut g, 0, "Kyodai, Soul of Kamigawa");
+        act(&mut g, Action::Cast(k));
+        settle_with(&mut g, |g, _| {
+            g.legal_actions()
+                .contains(&Action::Target(Target::Object(stone)))
+                .then_some(Action::Target(Target::Object(stone)))
+        });
+        assert!(has(&g, stone, Keywords::INDESTRUCTIBLE), "{seats} seats");
+        assert!(!has(&g, k, Keywords::INDESTRUCTIBLE), "another permanent");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        play(&mut g, Action::Cast(bolt), &[Target::Object(k)]);
+        assert_eq!(g.obj(k).zone, Zone::Graveyard);
+        assert!(!has(&g, stone, Keywords::INDESTRUCTIBLE), "gone with Kyodai");
+    }
+}
+
+#[test]
+fn imoti_gives_big_spells_cascade() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Imoti, Celebrant of Bounty");
+        let bears = on_top(&mut g, 0, "Grizzly Bears");
+        let small = hand(&mut g, 0, "Colossal Dreadmaw");
+        play(&mut g, Action::Cast(small), &[]);
+        assert_eq!(g.obj(bears).zone, Zone::Library, "mana value 6 or greater only");
+        let shivan = hand(&mut g, 0, "Shivan Dragon");
+        act(&mut g, Action::Cast(shivan));
+        for _ in 0..50 {
+            if g.legal_actions().contains(&Action::Cast(bears)) {
+                act(&mut g, Action::Cast(bears));
+                break;
+            }
+            step(&mut g);
+        }
+        settle(&mut g);
+        assert_eq!(
+            g.obj(bears).zone,
+            Zone::Battlefield,
+            "{seats} seats: cascaded into"
+        );
+    }
+}
+
+#[test]
+fn kolaghan_punishes_a_repeat_creature() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, seats - 1, "Dragonlord Kolaghan");
+        let mine = put(&mut g, 0, "Dragonlord Kolaghan");
+        let other = put(&mut g, 0, "Grizzly Bears");
+        assert!(
+            has(&g, other, Keywords::HASTE) && has(&g, mine, Keywords::HASTE),
+            "its own is printed"
+        );
+        g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let before = g.players[0].life;
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        play(&mut g, Action::Cast(bears), &[]);
+        assert_eq!(
+            g.players[0].life,
+            before - 10,
+            "{seats} seats: once, from the opponent's"
+        );
+        let shivan = hand(&mut g, 0, "Shivan Dragon");
+        play(&mut g, Action::Cast(shivan), &[]);
+        assert_eq!(
+            g.players[0].life,
+            before - 10,
+            "no Shivan Dragon in the graveyard"
+        );
+    }
+}
+
+#[test]
+fn horizon_of_progress_costs_life_and_puts_lands() {
+    let mut g = game(2);
+    let h = put(&mut g, 0, "Horizon of Progress");
+    let before = g.players[0].life;
+    play(&mut g, Action::Activate(h, 4), &[]);
+    assert_eq!(g.players[0].life, before - 1);
+    let mut g = game(2);
+    let h = put(&mut g, 0, "Horizon of Progress");
+    let wastes = hand(&mut g, 0, "Wastes");
+    act(&mut g, Action::Activate(h, 6));
+    settle_with(&mut g, |g, _| {
+        g.legal_actions()
+            .contains(&Action::Pick(wastes))
+            .then_some(Action::Pick(wastes))
+    });
+    assert_eq!(g.obj(wastes).zone, Zone::Battlefield);
+    assert!(g.obj(wastes).tapped);
+}
+
+#[test]
+fn majestic_genesis_reveals_the_commanders_mana_value() {
+    for seats in [2, 4] {
+        let mut g = game(seats); // Bello: mana value 3, in the command zone
+        let deep = on_top(&mut g, 0, "Shivan Dragon");
+        let bolt = on_top(&mut g, 0, "Lightning Bolt");
+        let stone = on_top(&mut g, 0, "Mind Stone");
+        let bears = on_top(&mut g, 0, "Grizzly Bears");
+        let m = hand(&mut g, 0, "Majestic Genesis");
+        act(&mut g, Action::Cast(m));
+        settle_with(&mut g, |g, _| {
+            let legal = g.legal_actions();
+            assert!(!legal.contains(&Action::Pick(deep)), "only the top three");
+            assert!(!legal.contains(&Action::Pick(bolt)), "permanent cards only");
+            [bears, stone]
+                .into_iter()
+                .map(Action::Pick)
+                .find(|a| legal.contains(a))
+        });
+        assert_eq!(
+            (g.obj(bears).zone, g.obj(stone).zone),
+            (Zone::Battlefield, Zone::Battlefield),
+            "{seats} seats"
+        );
+        assert_eq!(g.players[0].library[0], bolt, "the rest on the bottom");
+        assert_eq!(g.obj(deep).zone, Zone::Library);
+    }
+}
+
+#[test]
+fn angelic_skirmisher_grants_the_chosen_keyword_each_combat() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Angelic Skirmisher");
+        let bears = ready(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        while !matches!(g.pending, Pending::Decide(_)) {
+            step(&mut g);
+        }
+        assert_eq!(g.step, Step::BeginCombat);
+        assert_eq!(
+            g.legal_actions(),
+            vec![Action::Mode(0), Action::Mode(1), Action::Mode(2)]
+        );
+        act(&mut g, Action::Mode(2));
+        settle(&mut g);
+        assert!(has(&g, bears, Keywords::LIFELINK), "{seats} seats");
+        assert!(!has(&g, bears, Keywords::FIRST_STRIKE) && !has(&g, theirs, Keywords::LIFELINK));
+    }
+}
+
+#[test]
+fn battle_angels_compare_the_damaged_player_with_everyone() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let angels = ready(&mut g, 0, "Battle Angels of Tyr");
+        for _ in 0..10 {
+            hand(&mut g, 1, "Plains");
+        }
+        put(&mut g, 1, "Wastes");
+        g.players[1].life = 80;
+        let (h, life) = (g.players[0].hand.len(), g.players[0].life);
+        attack(&mut g, angels, 1, |_| None);
+        assert_eq!(g.players[0].hand.len(), h + 1, "{seats} seats: most cards");
+        assert_eq!(named(&g, 0, "Treasure"), 1, "most lands");
+        assert_eq!(g.players[0].life, life + 3, "most life, even after the damage");
+    }
+    let mut g = game(2);
+    let angels = ready(&mut g, 0, "Battle Angels of Tyr");
+    let (h, life) = (g.players[0].hand.len(), g.players[0].life);
+    attack(&mut g, angels, 1, |_| None);
+    assert_eq!(
+        (
+            g.players[0].hand.len(),
+            named(&g, 0, "Treasure"),
+            g.players[0].life
+        ),
+        (h, 0, life),
+        "ties: nothing"
+    );
+}
+
+#[test]
+fn dragon_arch_puts_a_multicolored_creature() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let arch = put(&mut g, 0, "Dragon Arch");
+        let niv = hand(&mut g, 0, "Niv-Mizzet, Parun");
+        let shivan = hand(&mut g, 0, "Shivan Dragon");
+        act(&mut g, Action::Activate(arch, 0));
+        settle_with(&mut g, |g, _| {
+            (why(g) == "G5Pick").then(|| {
+                assert!(!g.legal_actions().contains(&Action::Pick(shivan)), "monocolored");
+                Action::Pick(niv)
+            })
+        });
+        assert_eq!(g.obj(niv).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.obj(shivan).zone, Zone::Hand);
+    }
+}
+
+#[test]
+fn gandalf_chooses_each_mode_once() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let gandalf = put(&mut g, 0, "Gandalf the Grey");
+        let cast = |g: &mut Game| -> Vec<Action> {
+            let bears = put(g, 0, "Grizzly Bears");
+            let bolt = hand(g, 0, "Lightning Bolt");
+            act(g, Action::Cast(bolt));
+            act(g, Action::Target(Target::Object(bears)));
+            let mut offered = Vec::new();
+            settle_with(g, |g, _| {
+                let legal = g.legal_actions();
+                if legal.iter().any(|a| matches!(a, Action::Mode(_))) && offered.is_empty() {
+                    offered = legal.clone();
+                    return Some(if legal.contains(&Action::Mode(1)) {
+                        Action::Mode(1)
+                    } else {
+                        Action::Mode(3)
+                    });
+                }
+                None
+            });
+            offered
+        };
+        let was: Vec<i32> = life(&g);
+        assert_eq!(cast(&mut g).len(), 4);
+        assert!(
+            life(&g).iter().zip(&was).skip(1).all(|(a, b)| *a == b - 3),
+            "{seats} seats: 3 to each opponent"
+        );
+        let second = cast(&mut g);
+        assert!(!second.contains(&Action::Mode(1)) && second.contains(&Action::Mode(3)));
+        assert_eq!(g.obj(gandalf).zone, Zone::Library, "on top");
+        assert_eq!(*g.players[0].library.last().unwrap(), gandalf);
+    }
+}
+
+#[test]
+fn aetherspouts_lets_owners_choose_top_or_bottom() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let a = ready(&mut g, 0, "Grizzly Bears");
+        let b = ready(&mut g, 0, "Shivan Dragon");
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            step(&mut g);
+        }
+        let multi = g.multi_combat;
+        for x in [a, b] {
+            act(
+                &mut g,
+                if multi {
+                    Action::AttackPlayer(x, 1)
+                } else {
+                    Action::Attack(x)
+                },
+            );
+        }
+        act(&mut g, Action::FinishAttacks);
+        priority_to(&mut g, 0);
+        let spouts = hand(&mut g, 0, "Aetherspouts");
+        act(&mut g, Action::Cast(spouts));
+        let mut n = 0;
+        settle_with(&mut g, |g, _| {
+            (why(g) == "G5Pick").then(|| {
+                n += 1;
+                if n == 1 {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            })
+        });
+        assert_eq!(n, 2, "{seats} seats: one question each");
+        let lib = &g.players[0].library;
+        assert_eq!((*lib.last().unwrap(), lib[0]), (a, b));
+    }
+}
+
+#[test]
+fn show_and_tell_lets_each_player_put_one() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let hoof = hand(&mut g, 0, "Craterhoof Behemoth");
+        let stone = hand(&mut g, 1, "Mind Stone");
+        let bolt = hand(&mut g, 1, "Lightning Bolt");
+        let st = hand(&mut g, 0, "Show and Tell");
+        act(&mut g, Action::Cast(st));
+        let asked = settle_with(&mut g, |g, p| {
+            (why(g) == "G5Pick").then(|| {
+                let legal = g.legal_actions();
+                assert!(!legal.contains(&Action::Pick(bolt)));
+                match p {
+                    0 => Action::Pick(hoof),
+                    1 => Action::Pick(stone),
+                    _ => Action::No,
+                }
+            })
+        });
+        assert_eq!(
+            (g.obj(hoof).zone, g.obj(stone).zone),
+            (Zone::Battlefield, Zone::Battlefield)
+        );
+        assert_eq!(g.obj(stone).controller, 1);
+        let mut order = asked.clone();
+        order.dedup();
+        assert_eq!(order, (0..seats).collect::<Vec<_>>(), "{seats} seats: APNAP");
+    }
+}
+
+#[test]
+fn intuition_lets_the_opponent_choose() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let cards =
+            ["Shivan Dragon", "Mind Stone", "Grizzly Bears"].map(|n| g.add_card(0, cid(n), Zone::Library));
+        let i = hand(&mut g, 0, "Intuition");
+        let them = seats - 1;
+        act(&mut g, Action::Cast(i));
+        act(&mut g, Action::Target(player(them)));
+        let asked = settle_with(&mut g, |g, p| {
+            (why(g) == "G5Pick").then(|| {
+                let legal = g.legal_actions();
+                if p == 0 {
+                    *cards
+                        .iter()
+                        .map(|&c| Action::Pick(c))
+                        .find(|a| legal.contains(a))
+                        .as_ref()
+                        .unwrap()
+                } else {
+                    assert_eq!(legal.len(), 3, "one of the three, no passing");
+                    Action::Pick(cards[1])
+                }
+            })
+        });
+        assert!(
+            asked.contains(&them),
+            "{seats} seats: the target opponent chooses"
+        );
+        assert_eq!(g.obj(cards[1]).zone, Zone::Hand);
+        assert_eq!(
+            (g.obj(cards[0]).zone, g.obj(cards[2]).zone),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+    }
+}
+
+#[test]
+fn sylvia_gives_your_dragons_double_strike() {
+    let mut g = game(2);
+    put(&mut g, 0, "Sylvia Brightspear");
+    let (mine, theirs) = (put(&mut g, 0, "Shivan Dragon"), put(&mut g, 1, "Shivan Dragon"));
+    assert!(has(&g, mine, Keywords::DOUBLE_STRIKE) && !has(&g, theirs, Keywords::DOUBLE_STRIKE));
+}
+
+#[test]
+fn zurgo_and_ojutai_digs_and_may_return_a_dragon() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let fresh = put(&mut g, 0, "Zurgo and Ojutai");
+        g.objects[fresh.0 as usize].since_turn = g.turn;
+        assert!(has(&g, fresh, Keywords::HEXPROOF), "entered this turn");
+        let zo = ready(&mut g, 0, "Zurgo and Ojutai");
+        assert!(!has(&g, zo, Keywords::HEXPROOF));
+        let shivan = ready(&mut g, 0, "Shivan Dragon");
+        let top = on_top(&mut g, 0, "Mind Stone");
+        let mut bounced = false;
+        attack(&mut g, shivan, 1, |g| {
+            let legal = g.legal_actions();
+            if legal.contains(&Action::Pick(top)) {
+                return Some(Action::Pick(top));
+            }
+            if why(g) == "G5Pick" && legal.contains(&Action::Pick(shivan)) {
+                bounced = true;
+                return Some(Action::Pick(shivan));
+            }
+            None
+        });
+        assert!(bounced, "{seats} seats");
+        assert_eq!((g.obj(top).zone, g.obj(shivan).zone), (Zone::Hand, Zone::Hand));
+    }
+}

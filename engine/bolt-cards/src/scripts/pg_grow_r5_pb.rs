@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{G5Effect, LpPbEffect};
+use bolt_core::{G5Effect, G5Hook, LpPbEffect, S13Effect};
 
 fn g5(e: G5Effect) -> Effect {
     Effect::LaneLpPb(LpPbEffect::G5(e))
@@ -248,30 +248,215 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPbYouCastMvAtLeast(5), vec![], vec![draw(1)]);
             },
         ),
+        "Aetherspouts" => s(
+            &["For each attacking creature, its owner puts it on their choice of the top or bottom of their library."],
+            |d, _| spell(d, vec![], vec![g5(G5Effect::AttackersTopOrBottom)]),
+        ),
+        "Angelic Skirmisher" => s(
+            &["At the beginning of each combat, choose first strike, vigilance, or lifelink. Creatures you control gain that ability until end of turn."],
+            |d, _| {
+                let modes = [Keywords::FIRST_STRIKE, Keywords::VIGILANCE, Keywords::LIFELINK]
+                    .map(|keywords| Ability::new(vec![], vec![Effect::GrantAll { who: Who::You, keywords }]))
+                    .to_vec();
+                on_modal(d, When::BeginCombatEachTurn, None, modes);
+            },
+        ),
+        "Battle Angels of Tyr" => s(
+            &[
+                "Flying, myriad",
+                "Whenever this creature deals combat damage to a player, draw a card if that player has more cards in hand than each other player. Then you create a Treasure token if that player controls more lands than each other player. Then you gain 3 life if that player has more life than each other player.",
+            ],
+            |d, t| {
+                // Myriad (CR 702.116): copies attack each other opponent (none with two players).
+                d.mana_ext.myriad = 1;
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![g5(G5Effect::BattleAngels(t.treasure))]);
+            },
+        ),
+        "Dragon Arch" => s(&["{2}, {T}: You may put a multicolored creature card from your hand onto the battlefield."], |d, _| {
+            activated(d, "{2}", true, vec![], vec![g5(G5Effect::MayPutMulticoloredCreatureFromHand)]);
+        }),
+        "Dragonlord Kolaghan" => s(
+            &[
+                "Other creatures you control have haste.",
+                "Whenever an opponent casts a creature or planeswalker spell with the same name as a card in their graveyard, that player loses 10 life.",
+            ],
+            |d, _| {
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::HASTE);
+                // Trigger 0, put on the stack by `Game::g5_spell_cast` (game/grow5.rs).
+                on(d, When::Never, vec![], vec![g5(G5Effect::AboutPlayerLosesLife(10))]);
+                d.lp_pb.g5_hook = Some((G5Hook::OpponentCastsGraveyardName, 0));
+            },
+        ),
+        "Gandalf the Grey" => s(
+            &[
+                "Whenever you cast an instant or sorcery spell, choose one that hasn't been chosen \u{2014}",
+                "\u{2022} You may tap or untap target permanent.",
+                "\u{2022} Gandalf deals 3 damage to each opponent.",
+                "\u{2022} Copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+                "\u{2022} Put Gandalf on top of its owner's library.",
+            ],
+            |d, _| {
+                // As Henrika: each mode once for this object; back on the battlefield, it's a new one.
+                let yours = Filter {
+                    controller: Controller::You,
+                    spell_instant_or_sorcery: true,
+                    ..SPELL
+                };
+                let modes = vec![
+                    Ability::new(vec![PERMANENT], vec![Effect::TapOrUntap(0)]),
+                    Ability::new(vec![], vec![damage(3, Recipient::EachOpponent)]),
+                    Ability::new(vec![yours], vec![Effect::CopyTargetSpellYouControl { slot: 0, permanent: false }]),
+                    Ability::new(vec![], vec![g5(G5Effect::SourceOnTopOfLibrary)]),
+                ];
+                on_modal(d, When::YouCastInstantOrSorcery, None, modes);
+                d.modes_once_ever = true;
+            },
+        ),
+        "Horizon of Progress" => s(
+            &[
+                "{T}, Pay 1 life: Add one mana of any type that a land you control could produce.",
+                "{3}, {T}: You may put a land card from your hand onto the battlefield tapped.",
+                "{1}, {T}, Sacrifice this land: Draw a card.",
+            ],
+            |d, _| {
+                // One ability per type (WUBRG, then {C}), each offered while a land could make it
+                // (as Incubation Druid, CR 106.7).
+                for t in 0..6 {
+                    let n = activated(d, "", true, vec![], vec![Effect::LaneS13(S13Effect::AddLandType(t))]);
+                    d.activated[n].life = 1;
+                }
+                activated(d, "{3}", true, vec![], vec![Effect::MayPutLandFromHandTapped]);
+                let n = activated(d, "{1}", true, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Imoti, Celebrant of Bounty" => s(&["Cascade", "Spells you cast with mana value 6 or greater have cascade."], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+            // Trigger 1, put on the stack by `Game::g5_spell_cast` with the spell as `extra`
+            // (CR 702.85a: the spell's own cascade trigger).
+            on(d, When::Never, vec![], vec![Effect::Cascade]);
+            d.lp_pb.g5_hook = Some((G5Hook::YourSpellMvSixCascade, 1));
+        }),
+        "Intuition" => s(
+            &["Search your library for three cards and reveal them. Target opponent chooses one. Put that card into your hand and the rest into your graveyard. Then shuffle."],
+            |d, _| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                spell(d, vec![opponent], vec![g5(G5Effect::Intuition(0))]);
+            },
+        ),
+        "Kyodai, Soul of Kamigawa" => s(
+            &[
+                "When Kyodai enters, another target permanent gains indestructible for as long as you control Kyodai.",
+                "{W}{U}{B}{R}{G}: Kyodai gets +5/+5 until end of turn.",
+            ],
+            |d, _| {
+                let another = Filter { other: true, ..PERMANENT };
+                on(d, When::Enters, vec![another], vec![g5(G5Effect::IndestructibleWhileYouControlSource(0))]);
+                activated(d, "{W}{U}{B}{R}{G}", false, vec![], vec![Effect::PumpSelf { power: 5, toughness: 5 }]);
+            },
+        ),
+        "Majestic Genesis" => s(
+            &["Reveal the top X cards of your library, where X is the greatest mana value of a commander you own on the battlefield or in the command zone. You may put any number of permanent cards from among them onto the battlefield. Put the rest on the bottom of your library in a random order."],
+            |d, _| spell(d, vec![], vec![g5(G5Effect::MajesticGenesis)]),
+        ),
+        "Show and Tell" => s(
+            &["Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."],
+            |d, _| spell(d, vec![], vec![g5(G5Effect::ShowAndTell)]),
+        ),
+        "Sivitri, Dragon Master" => s(
+            &[
+                "+1: Until your next turn, creatures can't attack you or planeswalkers you control unless their controller pays 2 life for each of those creatures.",
+                "\u{2212}3: Search your library for a Dragon card, reveal it, put it into your hand, then shuffle.",
+                "\u{2212}7: Destroy all non-Dragon creatures.",
+                "Sivitri, Dragon Master can be your commander.",
+            ],
+            |d, _| {
+                // "Can be your commander" (CR 903.3d) is deck construction: nothing in play.
+                loyalty(d, 1, Ability::new(vec![], vec![g5(G5Effect::LifeAttackTaxUntilYourNextTurn)]));
+                loyalty(d, -3, Ability::new(vec![], vec![search(SearchFor::Subtype("Dragon"), SearchTo::Hand)]));
+                loyalty(d, -7, Ability::new(vec![], vec![Effect::DestroyAllCreaturesExceptSubtype("Dragon")]));
+            },
+        ),
+        "Smaug the Impenetrable" => s(&["Whenever Smaug is dealt noncombat damage, create that many Treasure tokens."], |d, t| {
+            // Trigger 0, put on the stack by `Game::g5_damaged` with the damage as its amount.
+            on(d, When::Never, vec![], vec![Effect::CreateTokensAmount { def: t.treasure }]);
+            d.lp_pb.g5_hook = Some((G5Hook::NoncombatDamaged, 0));
+        }),
+        "Steely Resolve" => s(
+            &["As this enchantment enters, choose a creature type.", "Creatures of the chosen type have shroud."],
+            |d, _| {
+                d.choose_creature_type = true;
+                static_on(d, Scope::G5CreaturesOfChosenType, false, Keywords::SHROUD);
+            },
+        ),
+        "Sylvia Brightspear" => s(
+            &["Partner with Khorvath Brightflame", "Dragons your team controls have double strike."],
+            |d, _| {
+                // Partner with: "When this creature enters, target player may put Khorvath into
+                // their hand from their library" (you, in a two-player game).
+                may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Khorvath Brightflame"]), SearchTo::Hand)]);
+                // Your team is you (no team formats); Sylvia isn't a Dragon.
+                static_on(d, Scope::OtherYourSubtype("Dragon"), false, Keywords::DOUBLE_STRIKE);
+            },
+        ),
+        "Zurgo and Ojutai" => s(
+            &[
+                "Zurgo and Ojutai has hexproof as long as it entered this turn.",
+                "Whenever one or more Dragons you control deal combat damage to a player or battle, look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. You may return one of those Dragons to its owner's hand.",
+            ],
+            |d, _| {
+                d.lp_pb.g5_hexproof_entered_turn = true; // game/grow5.rs
+                let look = Effect::LookAtTop {
+                    n: 3,
+                    pick: Pick::Any,
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::BottomAnyOrderTakeOne,
+                };
+                let when = When::YourSubtypeDealCombatDamageToPlayer("Dragon");
+                on(d, when, vec![], vec![look, g5(G5Effect::MayBounceDragonThatHit)]);
+            },
+        ),
         _ => None,
     }
 }
 
 /// The cards scripted here.
 pub const PG_GROW_R5_PB_SCRIPTED: &[&str] = &[
+    "Aetherspouts",
     "Alrund's Epiphany",
+    "Angelic Skirmisher",
+    "Battle Angels of Tyr",
     "Capture of Jingzhou",
     "City of Traitors",
+    "Dragon Arch",
+    "Dragonlord Kolaghan",
     "Emergence Zone",
     "Erode",
+    "Gandalf the Grey",
+    "Horizon of Progress",
+    "Imoti, Celebrant of Bounty",
+    "Intuition",
     "Kiora, Behemoth Beckoner",
     "Klauth's Will",
+    "Kyodai, Soul of Kamigawa",
     "Lay Down Arms",
+    "Majestic Genesis",
     "Merchant Scroll",
     "Nexus of Fate",
     "Orim's Chant",
     "Primevals' Glorious Rebirth",
     "Resculpt",
-    "Sarkhan, Dragonsoul",
     "Sarkhan Unbroken",
+    "Sarkhan, Dragonsoul",
     "Serenity",
+    "Show and Tell",
+    "Sivitri, Dragon Master",
+    "Smaug the Impenetrable",
+    "Steely Resolve",
     "Stubborn Denial",
+    "Sylvia Brightspear",
     "Temporal Trespass",
     "Timeless Lotus",
     "Up the Beanstalk",
+    "Zurgo and Ojutai",
 ];

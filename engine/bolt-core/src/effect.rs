@@ -4678,6 +4678,9 @@ pub enum Scope {
     LpGuYourArtifacts,
     /// Lane PD: planeswalkers you control (Shalai, Voice of Plenty).
     LpPdYourPlaneswalkers,
+    /// Pool-grow r5: every creature of the source's chosen creature type, anyone's (Steely
+    /// Resolve).
+    G5CreaturesOfChosenType,
 }
 
 /// What a scaled static ability counts.
@@ -7700,6 +7703,37 @@ pub enum G5Effect {
     /// Primevals' Glorious Rebirth: return all legendary permanent cards from your graveyard to the
     /// battlefield.
     ReturnLegendaryPermanents,
+    /// Sivitri's +1: until your next turn, creatures can't attack you or planeswalkers you control
+    /// unless their controller pays 2 life for each of those creatures (CR 508.1g-h).
+    LifeAttackTaxUntilYourNextTurn,
+    /// Kyodai: the permanent in `slot` gains indestructible for as long as you control the source.
+    IndestructibleWhileYouControlSource(u8),
+    /// Dragonlord Kolaghan: the trigger's `about` player loses this much life.
+    AboutPlayerLosesLife(u8),
+    /// Majestic Genesis: reveal the top X cards (X: the greatest mana value of a commander you own
+    /// on the battlefield or in the command zone), put any number of permanent cards from among
+    /// them onto the battlefield, the rest on the bottom in a random order.
+    MajesticGenesis,
+    /// Battle Angels of Tyr: about the player it dealt combat damage to: draw a card if they have
+    /// more cards in hand than each other player, then a Treasure if more lands, then 3 life if
+    /// more life. The Treasure is token def `.0`.
+    BattleAngels(usize),
+    /// Dragon Arch: you may put a multicolored creature card from your hand onto the battlefield.
+    MayPutMulticoloredCreatureFromHand,
+    /// Zurgo and Ojutai: you may return one of the Dragons you control that dealt combat damage to
+    /// a player this turn to its owner's hand.
+    MayBounceDragonThatHit,
+    /// Gandalf the Grey: put the source on top of its owner's library.
+    SourceOnTopOfLibrary,
+    /// Aetherspouts: for each attacking creature, its owner puts it on their choice of the top or
+    /// bottom of their library.
+    AttackersTopOrBottom,
+    /// Show and Tell: each player may put an artifact, creature, enchantment, or land card from
+    /// their hand onto the battlefield (all at once, after everyone chose).
+    ShowAndTell,
+    /// Intuition: search for three cards; the opponent in `slot` chooses one for your hand, the
+    /// rest go to your graveyard; then shuffle.
+    Intuition(u8),
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

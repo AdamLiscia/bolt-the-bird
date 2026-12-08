@@ -310,6 +310,9 @@ impl Game {
             t.amount = amount;
             t.extra = t.extra.or(Some(source));
         }
+        if self.lppb.g5.damage_seen {
+            self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
+        }
     }
 
     /// Throne of Eldraine's mana (`LpRExt::mana_only_monocolored_chosen_color`): only for a

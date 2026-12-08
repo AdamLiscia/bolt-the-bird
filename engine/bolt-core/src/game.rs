@@ -5077,6 +5077,14 @@ impl Game {
                             // Darksteel Forge, Indomitable Archangel (lane GU)
                             Scope::LpGuYourArtifacts => mine && self.types_of(id).artifact,
                             Scope::LpPdYourPlaneswalkers => mine && self.types_of(id).planeswalker,
+                            // Steely Resolve (pool-grow r5): printed subtypes, as `YourCreaturesOfChosenType`.
+                            Scope::G5CreaturesOfChosenType => {
+                                creature
+                                    && so
+                                        .chosen_type
+                                        .as_deref()
+                                        .is_some_and(|t| self.has_base_subtype(id, t))
+                            }
                         };
                         let condition_ok = match s.condition {
                             None => true,
@@ -5365,7 +5373,14 @@ impl Game {
 
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
-        let k = self.keywords_lost_to_effects(id, self.lppd_keywords(id, self.keywords_inner(id)));
+        let k = self.keywords_inner(id);
+        // Kyodai, Zurgo and Ojutai (pool-grow r5, game/grow5.rs).
+        let k = if self.lppb.g5.kw_seen {
+            self.g5_keywords(id, k)
+        } else {
+            k
+        };
+        let k = self.keywords_lost_to_effects(id, self.lppd_keywords(id, k));
         // Lane O: a suspected creature has menace (CR 701.60c; game/lp_o.rs).
         let k = if self.lpo_suspected(id) {
             k.with(Keywords::MENACE)
@@ -16274,6 +16289,9 @@ impl Game {
     }
 
     fn attack_tax_payable(&self, p: PlayerId, at_planeswalker: bool) -> bool {
+        if !self.g5_life_tax_payable(p) {
+            return false; // Sivitri's 2 life per attacker (game/grow5.rs)
+        }
         let cost = self.attack_tax_cost(p, at_planeswalker);
         let pips = self.lptax_attack_pips(p, at_planeswalker);
         if pips > 0 {
@@ -17622,6 +17640,10 @@ impl Game {
                 // CR 508.1g: pay the attack tax (Sphere of Safety, Ghostly Prison) as it's declared.
                 let tax = self.attack_tax_cost(self.active, self.attacking_planeswalker);
                 let pips = self.lptax_attack_pips(self.active, self.attacking_planeswalker);
+                let life = self.g5_life_tax(); // Sivitri (game/grow5.rs)
+                if life > 0 {
+                    self.lose_life(self.active, life);
+                }
                 if pips > 0 {
                     // Norn's Annex: {W} or 2 life for each {W/P}, the player's choice (game/lp_tax.rs).
                     self.lptax_next_pip(c, tax.generic, pips, pips, 0);
@@ -40126,6 +40148,9 @@ impl Game {
                     for t in &mut self.triggered[before..] {
                         t.amount = amount;
                         t.extra = t.extra.or(Some(source)); // borrowed from d2: the damage source (Rona)
+                    }
+                    if self.lppb.g5.damage_seen {
+                        self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
                     }
                 }
             }

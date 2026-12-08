@@ -4032,6 +4032,26 @@ pub struct LpPbExt {
     /// City of Traitors (pool-grow r5): "When you play another land, sacrifice this land." This
     /// trigger (a `When::Never` one), put on the stack by `Game::g5_land_played`.
     pub g5_on_other_land_played: Option<usize>,
+    /// Pool-grow r5: a `When::Never` trigger (index `.1`) that game/grow5.rs puts on the stack
+    /// when `.0` happens.
+    pub g5_hook: Option<(G5Hook, usize)>,
+    /// Zurgo and Ojutai (pool-grow r5): hexproof as long as it entered this turn.
+    pub g5_hexproof_entered_turn: bool,
+}
+
+/// What a [`LpPbExt::g5_hook`] trigger waits for (game/grow5.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G5Hook {
+    /// Smaug the Impenetrable: it is dealt noncombat damage (the amount as the trigger's).
+    NoncombatDamaged,
+    /// Imoti: its controller casts a spell with mana value 6 or greater (cascade, the spell as
+    /// `extra`).
+    YourSpellMvSixCascade,
+    /// Dragonlord Kolaghan: an opponent casts a creature or planeswalker spell with the same name
+    /// as a card in their graveyard (that player as `about`).
+    OpponentCastsGraveyardName,
+    /// Helga: its controller casts a creature spell with mana value 4 or greater.
+    YouCastCreatureMvFour,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

@@ -1482,6 +1482,9 @@ impl Game {
         if !self.lppb.next_bird.is_empty() {
             self.lppb_next_bird(p, card);
         }
+        if self.lppb.g5.cast_seen {
+            self.g5_spell_cast(p, card, mv); // Imoti, Kolaghan, Helga (game/grow5.rs)
+        }
         if !self.lppb.assist_credit.is_empty() {
             self.lppb.assist_credit.retain(|e| e.0 != card); // the cost is paid
         }
@@ -1925,6 +1928,12 @@ impl Game {
             st.tifa_seen |= x.power7_hits_trigger.is_some();
             st.wedding_seen |= x.wedding_ring;
             st.g5.traitors_seen |= x.g5_on_other_land_played.is_some();
+            st.g5.kw_seen |= x.g5_hexproof_entered_turn;
+            match x.g5_hook {
+                Some((crate::card::G5Hook::NoncombatDamaged, _)) => st.g5.damage_seen = true,
+                Some(_) => st.g5.cast_seen = true,
+                None => {}
+            }
             for t in &f.triggers {
                 st.leave_seen |= matches!(t.ability.condition, Some(Condition::GrowNoPermanentLeftThisTurn));
                 st.cast_mv_seen |= matches!(t.when, When::LpPbYouCastMvAtLeast(_));
