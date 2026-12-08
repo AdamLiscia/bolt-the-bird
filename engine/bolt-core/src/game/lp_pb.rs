@@ -103,6 +103,11 @@ pub struct LpPbState {
     pub mayhem: Vec<(ObjId, u32, u32)>,
     /// Aminatou's −6 asked `LpPbWhy::LeftOrRight` (Order of Succession asks it too).
     pub rotating: bool,
+    /// The last turn a permanent left the battlefield (Sarevok, Deathbringer; pool-grow).
+    pub left_battlefield_turn: u32,
+    /// The power of the creature last sacrificed to `Decision::SacrificeAnother`, as it last
+    /// existed on the battlefield (Ziatora; pool-grow).
+    pub sacrificed_power: i32,
     /// Noncreature spells each player has cast: (turn, count) (Deafening Silence).
     pub noncreature_cast: [(u32, u32); crate::game::MAX_SEATS],
     /// "When you spend this mana" sources' mana paid for a spell: (source, spell), until the spell
@@ -560,6 +565,45 @@ impl Game {
                         o.any_color_mana = true;
                     }
                 }
+            }
+            LpPbEffect::GrowLoseHalfLife(who) => {
+                for q in self.players_for(item, legal, who) {
+                    let life = self.players[q].life;
+                    if life > 0 {
+                        self.lose_life(q, (life + 1) / 2); // rounded up
+                    }
+                }
+            }
+            LpPbEffect::GrowDestroyAllTappedCreatures => {
+                let tapped: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.types_of(x).creature && self.obj(x).tapped)
+                    .collect();
+                for x in tapped {
+                    self.destroy(x);
+                }
+            }
+            LpPbEffect::GrowRevealTopLandTappedElseDraw => {
+                if let Some(&top) = self.players[p].library.last() {
+                    if self.def_of(top).types.land {
+                        self.move_to(top, Zone::Battlefield);
+                        if self.obj(top).zone == Zone::Battlefield {
+                            self.obj_mut(top).tapped = true;
+                        }
+                    } else {
+                        self.draws_with_dredge(vec![(p, 1)], false);
+                    }
+                }
+            }
+            LpPbEffect::GrowReflexiveSacrificedPower(n) => {
+                let amount = self.lppb.sacrificed_power.max(0);
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n as usize),
+                    amount,
+                    ..Game::casting(src, p)
+                });
             }
             LpPbEffect::AminatouRotate => {
                 if self.n_players() > 2 {

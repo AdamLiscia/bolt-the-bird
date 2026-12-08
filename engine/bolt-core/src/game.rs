@@ -6907,7 +6907,24 @@ impl Game {
             .filter(|&c| !self.lost_abilities(c))
             .map(|c| self.def_of(c).opponents_max_hand_minus as usize)
             .sum();
-        (base + plus).saturating_sub(minus)
+        let n = (base + plus).saturating_sub(minus);
+        // Winter, Misanthropic Guide (pool-grow): an opponent's delirium sets it.
+        match self.grow_winter_hand(p) {
+            Some(m) => m,
+            None => n,
+        }
+    }
+
+    /// Winter, Misanthropic Guide: the maximum hand size an opponent's Winter with delirium sets
+    /// for `p` (seven minus the card types in that opponent's graveyard), the smallest if several.
+    fn grow_winter_hand(&self, p: PlayerId) -> Option<usize> {
+        self.opponents_permanents(p)
+            .filter(|&c| self.def_of(c).lp_pb.opponents_hand_seven_minus_types && !self.lost_abilities(c))
+            .filter_map(|c| {
+                let k = self.graveyard_card_types(self.obj(c).controller);
+                (k >= 4).then(|| MAX_HAND.saturating_sub(k))
+            })
+            .min()
     }
 
     /// Whether `p` controls a creature with a counter on it.
@@ -9537,7 +9554,8 @@ impl Game {
             self.nontoken_subtype_entered(id); // Lathliss (game/d3.rs)
         }
         if from == Zone::Battlefield {
-            // CR 610.3: cards exiled "until this leaves the battlefield" come back.
+            self.lppb.left_battlefield_turn = self.turn; // Sarevok, Deathbringer (pool-grow)
+                                                         // CR 610.3: cards exiled "until this leaves the battlefield" come back.
             let left_zcc = self.obj(id).zcc - 1;
             self.lppa_left_battlefield(id, left_zcc); // Kaya's Ghostform, Not Dead After All (game/lp_pa.rs)
             let back: Vec<ObjId> = self
@@ -20765,6 +20783,7 @@ impl Game {
                         false // resolved first
                     }
                     SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
+                    SearchFor::GrowLegendary => d.types.legendary,
                 }
             })
             .collect()
@@ -23182,6 +23201,7 @@ impl Game {
                 self.pay_mana(p, &cost, None)
             }
             (Decision::SacrificeAnother { .. }, Action::Pick(c)) => {
+                self.lppb.sacrificed_power = self.power(c); // last known (Ziatora, pool-grow)
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
@@ -37110,6 +37130,7 @@ impl Game {
             Some(Condition::LpPbControlRedPermanent) => self.lppb_controls_red(controller), // lane PB
             Some(Condition::LpPbActivePlayerHandEmpty) => self.players[self.active].hand.is_empty(), // lane PB
             Some(Condition::LpPbHarnessed) => self.lppb_harnessed(source), // lane PB
+            Some(Condition::GrowNoPermanentLeftThisTurn) => self.lppb.left_battlefield_turn != self.turn, // pool-grow
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J

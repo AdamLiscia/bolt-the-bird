@@ -4511,6 +4511,8 @@ pub enum SearchFor {
     LpPaSameNameAs(crate::ObjId),
     /// Lane PD: a legendary creature card (War of the Last Alliance).
     LpPdLegendaryCreature,
+    /// pool-grow r1: a legendary card (Thalia's Lancers).
+    GrowLegendary,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5179,6 +5181,8 @@ pub enum Condition {
     /// Lane PD: it's the enchanted player's turn (Tenuous Truce: "At the beginning of enchanted
     /// opponent's end step").
     LpPdEnchantedPlayersTurn,
+    /// pool-grow r1: no permanents left the battlefield this turn (Sarevok, Deathbringer).
+    GrowNoPermanentLeftThisTurn,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -7606,6 +7610,16 @@ pub enum LpPbEffect {
     /// nonland permanents other than Aminatou controlled by the next player in the chosen
     /// direction." Asks `LpPbWhy::LeftOrRight` at 3+ seats (Yes = left); two seats go left.
     AminatouRotate,
+    /// pool-grow r1 (Quietus Spike): `who` loses half their life, rounded up (CR 107.1a).
+    GrowLoseHalfLife(Who),
+    /// pool-grow r1 (Sunblast Angel): "destroy all tapped creatures."
+    GrowDestroyAllTappedCreatures,
+    /// pool-grow r1 (Thrasios): "reveal the top card of your library. If it's a land card, put it
+    /// onto the battlefield tapped. Otherwise, draw a card." (CR 701.20, 121.1)
+    GrowRevealTopLandTappedElseDraw,
+    /// pool-grow r1 (Ziatora): after `MaySacrificeAnother`, the reflexive trigger `n` ("when you
+    /// do", CR 603.12) with the sacrificed creature's last-known power as its amount.
+    GrowReflexiveSacrificedPower(u8),
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

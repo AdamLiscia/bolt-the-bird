@@ -3990,6 +3990,9 @@ pub struct LpPbExt {
     pub mayhem: Option<ManaCost>,
     /// Grenzo, Havoc Raiser: see `When::LpPbYourCreatureHitsPlayer`.
     pub on_creature_hits_player: bool,
+    /// Winter, Misanthropic Guide (pool-grow): with delirium, "each opponent's maximum hand size
+    /// is equal to seven minus the number of those card types" (CR 402.2).
+    pub opponents_hand_seven_minus_types: bool,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).
