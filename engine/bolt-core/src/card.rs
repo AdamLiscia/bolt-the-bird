@@ -3682,6 +3682,12 @@ pub struct LpPbExt {
     /// Aven Mindcensor: "If an opponent would search a library, that player searches the top four
     /// cards of that library instead." (CR 701.19, 614.1a)
     pub opponents_search_top_four: bool,
+    /// As a copy it keeps only its own name ("except his name is ...": Chameleon, Master of
+    /// Disguise; CR 707.9b).
+    pub copy_keeps_name_only: bool,
+    /// Mayhem (CR 702.187): "You may cast this card from your graveyard for [cost] if you
+    /// discarded it this turn. Timing rules still apply."
+    pub mayhem: Option<ManaCost>,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

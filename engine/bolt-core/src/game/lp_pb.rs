@@ -86,6 +86,8 @@ pub struct LpPbState {
     pub harnessed: Vec<(ObjId, u32)>,
     /// Shuri: "except it isn't legendary" until end of turn: (permanent, zcc, turn).
     pub nonlegendary: Vec<(ObjId, u32, u32)>,
+    /// Cards with mayhem discarded: (card, its zcc in the graveyard, the turn).
+    pub mayhem: Vec<(ObjId, u32, u32)>,
     /// Noncreature spells each player has cast: (turn, count) (Deafening Silence).
     pub noncreature_cast: [(u32, u32); crate::game::MAX_SEATS],
     /// "When you spend this mana" sources' mana paid for a spell: (source, spell), until the spell
@@ -2271,5 +2273,14 @@ impl Game {
             Action::Pick(c) => self.obj(c).zone != Zone::Library || top.contains(&c),
             _ => true,
         });
+    }
+
+    /// Mayhem: `c`, in `p`'s graveyard, was discarded this turn (CR 702.187a).
+    #[inline]
+    pub(super) fn lppb_mayhem_ok(&self, p: PlayerId, c: ObjId) -> bool {
+        !self.lppb.mayhem.is_empty() && {
+            let o = self.obj(c);
+            o.zone == Zone::Graveyard && o.owner == p && self.lppb.mayhem.contains(&(c, o.zcc, self.turn))
+        }
     }
 }

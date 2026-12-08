@@ -605,3 +605,44 @@ fn aven_mindcensor_limits_opponents_searches_to_the_top_four() {
         }
     }
 }
+
+#[test]
+fn chameleon_copies_your_creature_keeping_his_name() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let whacker = ready(&mut g, 0, "Goblin Bushwhacker");
+        ready(&mut g, 1, "Llanowar Elves");
+        let cham = hand(&mut g, 0, "Chameleon, Master of Disguise");
+        act(&mut g, Action::Cast(cham));
+        let mut offered = Vec::new();
+        settle_with(&mut g, |g, _| {
+            offered = g.legal_actions();
+            g.legal_actions()
+                .contains(&Action::Pick(whacker))
+                .then_some(Action::Pick(whacker))
+        });
+        assert_eq!(g.name_of(cham), "Chameleon, Master of Disguise", "{seats} seats");
+        assert!(
+            g.has_subtype(cham, "Goblin"),
+            "a copy of the Bushwhacker: {offered:?}"
+        );
+    }
+}
+
+#[test]
+fn chameleon_mayhem_casts_from_the_graveyard_the_turn_it_was_discarded() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let cham = hand(&mut g, 0, "Chameleon, Master of Disguise");
+        let thrill = hand(&mut g, 0, "Thrill of Possibility");
+        play(&mut g, Action::CastWith(thrill, cham), &[]);
+        assert_eq!(g.obj(cham).zone, Zone::Graveyard);
+        assert!(
+            can(&g, Action::CastAlternative(cham)),
+            "{seats} seats: {:?}",
+            g.legal_actions()
+        );
+        let other = g.add_card(0, cid("Chameleon, Master of Disguise"), Zone::Graveyard);
+        assert!(!can(&g, Action::CastAlternative(other)), "not discarded");
+    }
+}

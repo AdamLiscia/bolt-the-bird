@@ -4413,7 +4413,7 @@ impl Game {
     /// Its name now: its card's, or a copy's that keeps its own name (Sakashima the Impostor).
     pub fn name_of(&self, id: ObjId) -> &str {
         match self.copy_printed(id) {
-            Some(p) if p.copy_keeps_name => &p.name,
+            Some(p) if p.copy_keeps_name || p.lp_pb.copy_keeps_name_only => &p.name,
             _ => &self.def_of(id).name,
         }
     }
@@ -8281,6 +8281,10 @@ impl Game {
             let (t, n) = self.discarded_turn[owner];
             self.discarded_turn[owner] = (self.turn, if t == self.turn { n + 1 } else { 1 });
             self.t8_discarded(id); // The Ancient One: "a card discarded this way"
+            if self.def_of(id).lp_pb.mayhem.is_some() {
+                let turn = self.turn;
+                self.lppb.mayhem.push((id, now, turn)); // mayhem (game/lp_pb.rs)
+            }
             let before = self.triggered.len();
             self.fire_opponents_of(owner, When::OpponentDiscards, None);
             for t in &mut self.triggered[before..] {
@@ -10671,8 +10675,10 @@ impl Game {
         // Cards an effect lets you cast from your graveyard this turn (Zul Ashur).
         let conduit_ok = self.spells_cast[p] == 0;
         let from_graveyard = self.players[p].graveyard.iter().copied().filter(move |&c| {
-            self.graveyard_cast_permitted(p, c, conduit_ok) || self.def_of(c).mana_ext.warp_from_graveyard
-            // Timeline Culler: its warp only
+            self.graveyard_cast_permitted(p, c, conduit_ok)
+                || self.def_of(c).mana_ext.warp_from_graveyard
+                || self.lppb_mayhem_ok(p, c) // mayhem (game/lp_pb.rs)
+                                             // Timeline Culler: its warp only
         });
         // Aftermath halves, cast from your graveyard (CR 702.127a).
         let aftermath = self.players[p]
@@ -11283,6 +11289,16 @@ impl Game {
                 })
                 .collect();
         }
+        if self.lppb_mayhem_ok(p, c) {
+            // Mayhem (CR 702.187a): its mayhem cost, an alternative cost.
+            return vec![(
+                Action::CastAlternative(c),
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            )];
+        }
         if let (true, Some((_, n, _)), None) = (from_graveyard, def.mana_ext.escape, def.flashback) {
             // Escape: its cost plus exiling `n` other cards from your graveyard.
             let others = self.players[p].graveyard.iter().filter(|&&x| x != c).count();
@@ -11738,6 +11754,7 @@ impl Game {
             match def.alt_cost {
                 Some((c, _)) => c,
                 None if def.lp_pb.sneak.is_some() => def.lp_pb.sneak.expect("sneak"), // game/lp_pb.rs
+                None if def.lp_pb.mayhem.is_some() => def.lp_pb.mayhem.expect("mayhem"), // game/lp_pb.rs
                 None if def.mana_ext.alt_cost_ext.is_some() => {
                     def.mana_ext.alt_cost_ext.expect("alt cost").mana
                 }

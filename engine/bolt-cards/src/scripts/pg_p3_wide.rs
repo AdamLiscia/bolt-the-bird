@@ -202,6 +202,18 @@ pub fn script(name: &str) -> Option<Script> {
             &["If an opponent would search a library, that player searches the top four cards of that library instead."],
             |d, _| d.lp_pb.opponents_search_top_four = true,
         ),
+        "Chameleon, Master of Disguise" => s(
+            &[
+                "You may have Chameleon enter as a copy of a creature you control, except his name is Chameleon, Master of Disguise.",
+                "Mayhem {2}{U}",
+            ],
+            |d, _| {
+                d.enter_as_copy = true;
+                d.copy_only_yours = true;
+                d.lp_pb.copy_keeps_name_only = true;
+                d.lp_pb.mayhem = ManaCost::parse("{2}{U}");
+            },
+        ),
         _ => None,
     }
 }
