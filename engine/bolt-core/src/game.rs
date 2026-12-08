@@ -36728,7 +36728,7 @@ impl Game {
                 }
                 self.push_item(item);
             } else if self.trigger_can_target(&item, &ability) {
-                let who = item.controller;
+                let who = self.lppd_target_chooser(&item); // Confusion in the Ranks (game/lp_pd.rs)
                 self.choosing = Some(Choosing {
                     item,
                     then,

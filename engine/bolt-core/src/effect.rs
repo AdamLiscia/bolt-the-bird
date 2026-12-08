@@ -219,7 +219,9 @@ pub struct Filter {
     pub mp_that_player: bool,
     /// Lane PD: a target that must pair with another target of the same ability (game/lp_pd.rs,
     /// `Game::lppd_pair_ok`). Low bits, the relation: 1 shares a permanent type (CR 110.4), 2 shares
-    /// artifact or creature with an artifact or creature, 3 controlled by a different player. 0x10
+    /// artifact or creature with an artifact or creature, 3 controlled by a different player, 4 mana
+    /// value at most the first's (Puca's Mischief), 5 shares a card type and is controlled by
+    /// another player (Confusion in the Ranks). 0x10
     /// set: the first of the pair (it needs a partner among the second slot's candidates); clear:
     /// the second (checked against the first chosen target). 0: no pairing.
     pub lp_pd_pair: u8,
@@ -282,6 +284,8 @@ pub enum LpPdCheck {
     Multicolored,
     /// "red or green spell" (Flashfreeze).
     RedOrGreen,
+    /// "permanent you neither own nor control" (Conjured Currency).
+    NeitherOwnNorControl,
 }
 
 impl Filter {
@@ -6768,6 +6772,8 @@ pub enum LpPdEffect {
     AmassX { subtype: &'static str, def: usize },
     /// Archway of Innovation: "The next spell you cast this turn has improvise."
     NextSpellImprovise,
+    /// "exchange control of this [permanent] and target permanent [slot]" (Conjured Currency).
+    ExchangeSourceWith(u8),
     /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
     /// the permanents with `subtype` you control (Equipment).
     DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },
