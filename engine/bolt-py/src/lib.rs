@@ -839,6 +839,11 @@ impl Game {
                         e.set_item("cost", cost_text(cost))?;
                         e.set_item("card", one(*source))?;
                     }
+                    // The Unagi's ward—waterbend: the artifacts and creatures tapped to help pay it.
+                    D::PayWithObjects {
+                        cost: bolt_core::game::s16::ObjectsCost::GrPcWaterbend,
+                        ..
+                    } => e.set_item("waterbend", true)?,
                     D::PayWard { cost, against } | D::PayOrCountered { cost, against } => {
                         e.set_item("cost", cost_text(cost))?;
                         e.set_item("card", one(*against))?;

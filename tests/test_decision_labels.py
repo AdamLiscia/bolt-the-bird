@@ -617,6 +617,14 @@ def test_a_cost_paid_with_several_objects_names_each_pick():
     assert label(dec, "No", 0) == "Don't pay it"
 
 
+def test_waterbend_names_each_tap_and_the_mana_rest():
+    # The Unagi of Kyoshi Island's ward—waterbend {4} (pool-grow round 2, lane PC).
+    dec = {"kind": "PayWithObjects", "waterbend": True}
+    assert sv._decision_label(dec, "Pick", 0, "Memnite") == "Tap (waterbend, pays {1}): Memnite"
+    assert label(dec, "Yes", 0) == "Pay the rest with mana"
+    assert label(dec, "No", 0) == "Don't pay (it's countered)"
+
+
 def test_invasion_of_arcavios_searches_the_library_or_graveyard(monkeypatch):
     dec = {"kind": "SearchLibraryOrGraveyardInstantOrSorcery"}
     assert sv._decision_label(dec, "Pick", 0, "Opt") == "Put into your hand: Opt"

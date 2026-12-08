@@ -1707,22 +1707,58 @@ pub const MAX_GROWN_TOKENS: usize = 64;
 /// card number there; scripts name it with `Tokens::grown`.
 pub const GROWN_TOKENS: &[&str] = &[
     "ape_3_3_green", // Pongify: "a 3/3 green Ape creature token"
+    // Round 2 (lane PC): Additive Evolution, Slash, Reptile Rampager, Sandwurm Convergence.
+    "fractal",
+    "mutant",
+    "wurm_5_no_trample",
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
 pub fn grown_token_def(key: &str) -> Option<CardDef> {
-    let token = |name: &str, sub: &str, p, t, k| {
+    let token = |name: &str, sub: &str, p, t, k, colors: [bool; 5]| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
         d.subtypes = sub.split(' ').map(String::from).collect();
+        d.colors = colors;
         d
     };
+    // Colors WUBRG.
     match key {
-        "ape_3_3_green" => {
-            let mut t = token("Ape", "Ape", 3, 3, Keywords::NONE);
-            t.colors = [false, false, false, false, true];
-            Some(t)
-        }
+        "ape_3_3_green" => Some(token(
+            "Ape",
+            "Ape",
+            3,
+            3,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Additive Evolution's 0/0 green and blue Fractal (it enters with three +1/+1 counters).
+        "fractal" => Some(token(
+            "Fractal",
+            "Fractal",
+            0,
+            0,
+            Keywords::NONE,
+            [false, true, false, false, true],
+        )),
+        // Slash, Reptile Rampager's 2/2 red Mutant.
+        "mutant" => Some(token(
+            "Mutant",
+            "Mutant",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Sandwurm Convergence's 5/5 green Wurm, without trample (`Tokens::wurm_5` has it).
+        "wurm_5_no_trample" => Some(token(
+            "Wurm",
+            "Wurm",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
         _ => None,
     }
 }
@@ -2241,6 +2277,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_final::script(name))
         .or_else(|| pg_p3_ctl_pa::script(name))
         .or_else(|| pg_grow_r1_pa::script(name))
+        .or_else(|| pg_grow_r2_pc::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2443,6 +2480,9 @@ mod pg_p3_ctl_pa;
 pub use pg_p3_ctl_pa::PG_P3_CTL_PA_SCRIPTED;
 mod pg_grow_r1_pa;
 pub use pg_grow_r1_pa::PG_GROW_R1_PA_SCRIPTED;
+// Pool-grow round 2, lane PC (game/gr_pc.rs).
+mod pg_grow_r2_pc;
+pub use pg_grow_r2_pc::PG_GROW_R2_PC_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6201,6 +6241,7 @@ mod one_script_per_card {
             ("pg_p3_final", PG_P3_FINAL_SCRIPTED),
             ("pg_p3_ctl_pa", PG_P3_CTL_PA_SCRIPTED),
             ("pg_grow_r1_pb", PG_GROW_R1_PB_SCRIPTED),
+            ("pg_grow_r2_pc", PG_GROW_R2_PC_SCRIPTED),
         ]
     }
 

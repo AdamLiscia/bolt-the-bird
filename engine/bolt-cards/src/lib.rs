@@ -736,6 +736,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         lp_pb: Default::default(),
         mp_pc: Default::default(),
         lp_pc: Default::default(),
+        gr_pc: Default::default(),
     };
     def.color_identity = color_identity(o);
     // The Kindred card type (CR 308), which `Types` doesn't keep (Rendmaw counts it; lane PA).
@@ -1232,6 +1233,7 @@ mod tests {
             scripts::PG_P3_WIDE_PA_SCRIPTED,
             scripts::PG_P3_FINAL_SCRIPTED,
             scripts::PG_P3_CTL_PA_SCRIPTED,
+            scripts::PG_GROW_R2_PC_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
