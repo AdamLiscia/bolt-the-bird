@@ -107,3 +107,28 @@ def test_net_answers_season_of_gathering_artifact_or_enchantment():
     who = reach(g, want)
     assert [a[0] for a in g.legal_actions()] == ["Yes", "No"]
     assert net_step(g, who)[0] in ("Yes", "No")
+
+
+R5 = "Archangel of Strife" in IDX and "Show and Tell" in IDX
+
+
+@pytest.mark.skipif(not R5, reason="this engine predates pool-grow round 5")
+def test_net_answers_archangel_of_strife_war_or_peace():
+    # Round 5's `LpPbAsk` / `G5Pick`: each player chooses war or peace as it enters.
+    deck = [IDX["Plains"]] * 60 + [IDX["Archangel of Strife"]] * 39
+    g = commander(deck, deck, "Ragavan, Nimble Pilferer")
+    want = lambda o, w: decision(o).get("why") == "G5Pick"  # noqa: E731
+    who = reach(g, want)
+    assert decision(g.observation(who)).get("g5") == "WarOrPeace"
+    assert [a[0] for a in g.legal_actions()] == ["Yes", "No"]
+    assert net_step(g, who)[0] in ("Yes", "No")
+
+
+@pytest.mark.skipif(not R5, reason="this engine predates pool-grow round 5")
+def test_net_answers_show_and_tell_pick():
+    deck = [IDX["Island"]] * 50 + [IDX["Show and Tell"]] * 25 + [IDX["Grizzly Bears"]] * 24
+    g = commander(deck, deck, "Ragavan, Nimble Pilferer")
+    want = lambda o, w: decision(o).get("why") == "G5Pick"  # noqa: E731
+    who = reach(g, want)
+    assert decision(g.observation(who)).get("g5") == "ShowAndTell"
+    assert net_step(g, who)[0] in ("Pick", "No")

@@ -352,7 +352,7 @@ fn stubborn_denial_taxes_unless_ferocious() {
         });
         assert_eq!(asked, !ferocious, "ferocious: no chance to pay");
         assert_eq!(g.obj(div).zone, Zone::Graveyard);
-        assert_eq!(g.players[0].hand.len() > 0, true);
+        assert!(!g.players[0].hand.is_empty());
     }
 }
 
@@ -1033,7 +1033,7 @@ fn archangel_of_strife_war_and_peace() {
         let angel = hand(&mut g, 0, "Archangel of Strife");
         act(&mut g, Action::Cast(angel));
         let asked = settle_with(&mut g, |g, p| {
-            (why(g) == "G5Pick").then(|| if p % 2 == 0 { Action::Yes } else { Action::No })
+            (why(g) == "G5Pick").then_some(if p % 2 == 0 { Action::Yes } else { Action::No })
         });
         assert_eq!(
             asked,
