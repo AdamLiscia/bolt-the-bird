@@ -225,6 +225,26 @@ pub struct Filter {
     pub lp_pd_pair: u8,
     /// Lane PD: one more target restriction (`Game::lppd_target_ok`, game/lp_pd.rs).
     pub lp_pd_check: LpPdCheck,
+    /// Lane PD: a per-player target slot (game/lp_pd.rs, "Per-player target slots"). The script
+    /// repeats the filter once per possible player (`MAX_SEATS`, or one fewer for opponents) as
+    /// the ability's last target slots.
+    pub lp_pd_slot: LpPdSlot,
+}
+
+/// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
+/// player controls" (or "from that player's graveyard"), and "any number of target opponents /
+/// players". The filter's `controller` names whose (opponents, or any player); every chosen target
+/// belongs to a different player (its controller; a card's owner; a player itself). A player
+/// chooses each target in turn (CR 601.2c) and may stop with `Action::No` once the slots allow it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LpPdSlot {
+    #[default]
+    None,
+    /// "up to one target ... for each" / "any number of target ...": every slot optional.
+    EachUpTo,
+    /// "for each [player], target ...": choosing can't stop while another player still has a
+    /// legal target (one target for each player who has one).
+    Each,
 }
 
 /// Lane PD target restrictions (`Filter::lp_pd_check`). Spell checks apply only to spells on the
@@ -356,6 +376,7 @@ impl Filter {
         mp_that_player: false,
         lp_pd_pair: 0,
         lp_pd_check: LpPdCheck::None,
+        lp_pd_slot: LpPdSlot::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -6725,6 +6746,9 @@ pub enum LpPdEffect {
     /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
     /// step" (not tapped by this).
     SkipNextUntap(u8),
+    /// Communal Brewing: put a kind counter on the source, then each target player draws a card
+    /// and the source gets another kind counter for each card drawn this way.
+    KindCounterSelfThenEachTargetDraws,
     /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
     /// the permanents with `subtype` you control (Equipment).
     DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },

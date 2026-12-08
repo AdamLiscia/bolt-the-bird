@@ -9613,6 +9613,10 @@ impl Game {
                             || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
+                // Lane PD: per-player slots, one target per player (game/lp_pd.rs).
+                if filter.lp_pd_slot != crate::effect::LpPdSlot::None {
+                    options.retain(|&t| self.lppd_slot_open(&c.item, &filter, t));
+                }
                 // Each target of a divided amount gets at least 1, so no more targets than the total.
                 if ability.divide_lands && c.item.targets.len() >= self.divide_total(&c.item) as usize {
                     options.clear();
@@ -9631,6 +9635,7 @@ impl Game {
                     options.clear();
                 }
                 let can_stop = c.item.targets.len() >= ability.min_targets.unwrap_or(usize::MAX)
+                    && !self.lppd_must_continue(&c.item, !options.is_empty())
                     && (!ability.targets_exactly_x || c.item.targets.len() == c.item.x as usize)
                     && kick_targets.is_none_or(|n| c.item.targets.len() == n);
                 // Dragonfire Blade's equip: only targets whose discount makes it affordable.
@@ -18705,6 +18710,8 @@ impl Game {
         let c = self.choosing.as_ref().expect("choosing targets");
         let exact = self.ability_of(&c.item).targets_exactly_x && c.item.targets.len() >= c.item.x as usize;
         let done = c.item.targets.len() >= self.ability_of(&c.item).targets.len() || exact;
+        // Lane PD: per-player slots end once no player is left with a legal target (game/lp_pd.rs).
+        let done = self.lppd_target_chosen() || done;
         if done {
             self.finish_choosing();
         }
@@ -18799,6 +18806,7 @@ impl Game {
             }
             Chosen::Object(id, zcc) => {
                 self.obj(id).zcc == zcc
+                    && self.lppd_slot_still_ok(item, slot, id) // lane PD (game/lp_pd.rs)
                     && self.slot_ok(item, f, Target::Object(id))
                     && self.target_ok(f, item.controller, Target::Object(id))
             }
@@ -23711,6 +23719,7 @@ impl Game {
                         Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                     };
                     self.items[item].targets[slot as usize] = chosen;
+                    self.lppd_target_changed(item, slot as usize); // lane PD (game/lp_pd.rs)
                 }
                 self.ask_new_target(p, item, slot as usize + 1);
             }

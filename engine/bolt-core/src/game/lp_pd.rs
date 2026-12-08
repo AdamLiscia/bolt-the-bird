@@ -272,6 +272,23 @@ impl Game {
                     self.lose_game_now(p);
                 }
             }
+            LpPdEffect::KindCounterSelfThenEachTargetDraws => {
+                let mut n = 1;
+                for (i, &c) in item.targets.iter().enumerate() {
+                    if let (Chosen::Player(q), true) = (c, legal[i]) {
+                        let before = self.players[q].hand.len();
+                        self.t9.no_defer += 1; // counts the card drawn right away
+                        self.draw(q);
+                        self.t9.no_defer -= 1;
+                        n += self.players[q].hand.len().saturating_sub(before) as i32;
+                    }
+                }
+                if self.obj(src).zone == Zone::Battlefield {
+                    let n = n * self.doubling(self.obj(src).controller);
+                    self.obj_mut(src).kind_counters += n;
+                    self.counters_placed(item.controller, n);
+                }
+            }
             LpPdEffect::DamageSlotControllerPerYourSubtype { slot, subtype } => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     let q = self.obj(x).controller;
@@ -690,6 +707,129 @@ impl Game {
                 let c = self.colors_of(x);
                 c[3] || c[4]
             }
+        }
+    }
+
+    // ---- per-player target slots (`Filter::lp_pd_slot`, CR 115.1, 601.2c, 608.2b) ----
+
+    /// The player a slot target belongs to: a player itself, a permanent's or spell's controller,
+    /// any other card's owner (a card in a graveyard: "from that player's graveyard").
+    fn lppd_slot_player_of(&self, t: Target) -> PlayerId {
+        match t {
+            Target::Player(q) => q,
+            Target::Object(x) => {
+                let o = self.obj(x);
+                match o.zone {
+                    Zone::Battlefield | Zone::Stack => o.controller,
+                    _ => o.owner,
+                }
+            }
+        }
+    }
+
+    /// Whether `item`'s ability has per-player slots.
+    fn lppd_has_slots(&self, item: &StackItem) -> bool {
+        self.ability_of(item)
+            .targets
+            .iter()
+            .any(|f| f.lp_pd_slot != crate::effect::LpPdSlot::None)
+    }
+
+    /// While choosing: whether `t` may fill the next slot of `item` (filter `f`): a player no
+    /// earlier slot target belongs to (CR 115.3 for one word's targets; one per player).
+    pub(super) fn lppd_slot_open(&self, item: &StackItem, f: &Filter, t: Target) -> bool {
+        if f.lp_pd_slot == crate::effect::LpPdSlot::None {
+            return true;
+        }
+        let q = self.lppd_slot_player_of(t);
+        let filters = &self.ability_of(item).targets;
+        !item.targets.iter().enumerate().any(|(i, &c)| {
+            let slot = filters
+                .get(i)
+                .is_some_and(|g| g.lp_pd_slot != crate::effect::LpPdSlot::None);
+            let t = match c {
+                Chosen::Player(p) => Target::Player(p),
+                Chosen::Object(x, _) => Target::Object(x),
+            };
+            slot && self.lppd_slot_player_of(t) == q
+        })
+    }
+
+    /// The legal choices for the next slot of `item`, if it's a per-player slot: `None` otherwise.
+    fn lppd_next_slot_options(&self, item: &StackItem) -> Option<usize> {
+        let ability = self.ability_of(item);
+        let &f = ability.targets.get(item.targets.len())?;
+        if f.lp_pd_slot == crate::effect::LpPdSlot::None {
+            return None;
+        }
+        let n = self
+            .candidates(&f, item.controller)
+            .into_iter()
+            .filter(|&t| match t {
+                Target::Object(x) => {
+                    self.slot_ok(item, &f, t) && !item.targets.contains(&Chosen::Object(x, self.obj(x).zcc))
+                }
+                Target::Player(q) => !item.targets.contains(&Chosen::Player(q)),
+            })
+            .filter(|&t| self.lppd_slot_open(item, &f, t))
+            .count();
+        Some(n)
+    }
+
+    /// "for each [player], target ...": choosing can't stop while the next slot still has a legal
+    /// choice (`LpPdSlot::Each`).
+    pub(super) fn lppd_must_continue(&self, item: &StackItem, options_left: bool) -> bool {
+        let f = self.ability_of(item).targets.get(item.targets.len());
+        options_left && f.is_some_and(|f| f.lp_pd_slot == crate::effect::LpPdSlot::Each)
+    }
+
+    /// After a target is chosen: in a game of more than two players, remember whose it is
+    /// (`StackItem::division`, unused by these never-divided abilities; 255 for other slots), so
+    /// a target that changes hands to another player is illegal on resolution (CR 608.2b). Then
+    /// whether choosing is over because the next per-player slot has no legal choice left.
+    pub(super) fn lppd_target_chosen(&mut self) -> bool {
+        let Some(c) = self.choosing.as_ref() else {
+            return false;
+        };
+        if !self.lppd_has_slots(&c.item) {
+            return false;
+        }
+        if self.n_players() > 2 {
+            let i = c.item.targets.len() - 1;
+            let filters = &self.ability_of(&c.item).targets;
+            let slot = filters
+                .get(i)
+                .is_some_and(|g| g.lp_pd_slot != crate::effect::LpPdSlot::None);
+            let who = match (slot, c.item.targets[i]) {
+                (true, Chosen::Object(x, _)) => self.lppd_slot_player_of(Target::Object(x)) as u8,
+                _ => 255,
+            };
+            self.choosing.as_mut().expect("choosing").item.division.push(who);
+        }
+        let c = self.choosing.as_ref().expect("choosing");
+        self.lppd_next_slot_options(&c.item) == Some(0)
+    }
+
+    /// A target changed (CR 115.7): remember its new player.
+    pub(super) fn lppd_target_changed(&mut self, n: usize, slot: usize) {
+        let it = &self.items[n];
+        if !self.lppd_has_slots(it) || it.division.len() <= slot || it.division[slot] == 255 {
+            return;
+        }
+        if let Chosen::Object(x, _) = it.targets[slot] {
+            let q = self.lppd_slot_player_of(Target::Object(x)) as u8;
+            self.items[n].division[slot] = q;
+        }
+    }
+
+    /// CR 608.2b: a per-player slot's object is still legal only while it belongs to the player it
+    /// was chosen for ("that player controls").
+    pub(super) fn lppd_slot_still_ok(&self, item: &StackItem, slot: usize, x: ObjId) -> bool {
+        match item.division.get(slot) {
+            Some(&q) if q != 255 && self.lppd_has_slots(item) => {
+                self.lppd_slot_player_of(Target::Object(x)) == q as PlayerId
+            }
+            _ => true,
         }
     }
 }

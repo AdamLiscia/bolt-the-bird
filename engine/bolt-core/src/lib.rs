@@ -55,6 +55,7 @@ pub use effect::LpOEffect;
 pub use effect::LpPEffect;
 pub use effect::LpPdCheck;
 pub use effect::LpPdEffect;
+pub use effect::LpPdSlot;
 pub use effect::LpQEffect;
 pub use effect::LpREffect;
 pub use effect::LpTEffect;
