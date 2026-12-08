@@ -150,6 +150,98 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPbEncodedCreatureHit, vec![], vec![pb(LpPbEffect::CastCipherCopy)]);
             },
         ),
+        // ---- batch B ----
+        "Coiling Rebirth" => s(
+            &[
+                "Gift a card",
+                "Return target creature card from your graveyard to the battlefield. Then if the gift was promised and that creature isn't legendary, create a token that's a copy of that creature, except it's 1/1.",
+            ],
+            |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::GiftOpponent; // multiplayer: game/mp_pc.rs
+                // Gift: an optional free additional cost, cast with `Action::CastKicked` (CR 702.174).
+                d.kicker = ManaCost::parse("{0}");
+                spell(d, vec![YOUR_CREATURE_CARD], vec![Effect::Reanimate(0)]);
+                d.kicked_spell = Some(Ability::new(
+                    vec![YOUR_CREATURE_CARD],
+                    vec![
+                        Effect::Draw { who: Who::EachOpponent, n: 1 },
+                        lane(LpPdEffect::ReanimateThenOneOneCopyIfNonlegendary(0)),
+                    ],
+                ));
+            },
+        ),
+        "Graveyard Shift" => s(
+            &[
+                "This spell has flash as long as there are five or more mana values among cards in your graveyard.",
+                "Return target creature card from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                d.lp_pd.flash_if_graveyard_mana_values = 5;
+                spell(d, vec![YOUR_CREATURE_CARD], vec![Effect::Reanimate(0)]);
+            },
+        ),
+        "Thwart the Grave" => s(
+            &[
+                "This spell costs {1} less to cast for each creature in your party.",
+                "Return target creature card and up to one target Cleric, Rogue, Warrior, or Wizard creature card from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                d.reduction = Some(Reduction::LpPdPerPartyMember);
+                let party = Filter { subtypes_any: &["Cleric", "Rogue", "Warrior", "Wizard"], ..YOUR_CREATURE_CARD };
+                spell(d, vec![YOUR_CREATURE_CARD, party], vec![Effect::Reanimate(0), Effect::Reanimate(1)]);
+                d.spell.as_mut().expect("just set").min_targets = Some(1); // "up to one" (CR 115.1)
+            },
+        ),
+        "Coveted Prize" => s(
+            &[
+                "This spell costs {1} less to cast for each creature in your party.",
+                "Search your library for a card, put it into your hand, then shuffle. If you have a full party, you may cast a spell with mana value 4 or less from your hand without paying its mana cost.",
+            ],
+            |d, _| {
+                d.reduction = Some(Reduction::LpPdPerPartyMember);
+                spell(d, vec![], vec![search(SearchFor::Any, SearchTo::Hand), lane(LpPdEffect::MayCastFromHandFreeIfFullParty(4))]);
+            },
+        ),
+        "Land Grant" => s(
+            &[
+                "If you have no land cards in hand, you may reveal your hand rather than pay this spell's mana cost.",
+                "Search your library for a Forest card, reveal that card, put it into your hand, then shuffle.",
+            ],
+            |d, _| {
+                // Revealing hides nothing here: every hand is already the engine's.
+                d.mana_ext.alt_cost_ext =
+                    Some(bolt_core::card::AltCostExt { no_land_cards_in_hand: true, ..Default::default() });
+                let forest = SearchFor::LandTypes { types: [false, false, false, false, true], basic: false };
+                spell(d, vec![], vec![search(forest, SearchTo::Hand)]);
+            },
+        ),
+        "Reach the Horizon" => s(
+            &["Search your library for up to two basic land cards and/or Town cards with different names, put them onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let what = SearchFor::LpPdBasicOrTownNot(None);
+                let two = Effect::Search { what, to: SearchTo::Battlefield { tapped: true }, n: 2, kicked_n: None };
+                spell(d, vec![], vec![two]);
+            },
+        ),
+        "Magewright's Stone" => s(
+            &["{1}, {T}: Untap target creature that has an activated ability with {T} in its cost."],
+            |d, _| {
+                let it = Filter { lp_pd_check: bolt_core::LpPdCheck::HasTapActivatedAbility, ..CREATURE };
+                activated(d, "{1}", true, vec![it], vec![Effect::UntapTarget(0)]);
+            },
+        ),
+        "Cauldron Dance" => s(
+            &[
+                "Cast this spell only during combat.",
+                "Return target creature card from your graveyard to the battlefield. That creature gains haste. Return it to your hand at the beginning of the next end step.",
+                "You may put a creature card from your hand onto the battlefield. That creature gains haste. Its controller sacrifices it at the beginning of the next end step.",
+            ],
+            |d, _| {
+                d.lp_pd.cast_only_during_combat = true;
+                let back = lane(LpPdEffect::ReanimateHasteReturnAtEnd(0));
+                spell(d, vec![YOUR_CREATURE_CARD], vec![back, Effect::SneakAttack]);
+            },
+        ),
         _ => None,
     }
 }
@@ -165,4 +257,12 @@ pub const PG_P4_INPOOL_SCRIPTED: &[&str] = &[
     "Heroic Return",
     "Prison Break",
     "Writ of Return",
+    "Coiling Rebirth",
+    "Graveyard Shift",
+    "Thwart the Grave",
+    "Coveted Prize",
+    "Land Grant",
+    "Reach the Horizon",
+    "Magewright's Stone",
+    "Cauldron Dance",
 ];

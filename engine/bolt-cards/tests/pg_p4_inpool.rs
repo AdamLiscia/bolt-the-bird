@@ -437,3 +437,313 @@ fn prison_break_and_writ_of_return() {
         assert!(g.obj(elves).tapped, "tapped");
     }
 }
+
+const BATCH_B: [&str; 8] = [
+    "Coiling Rebirth",
+    "Graveyard Shift",
+    "Thwart the Grave",
+    "Coveted Prize",
+    "Land Grant",
+    "Reach the Horizon",
+    "Magewright's Stone",
+    "Cauldron Dance",
+];
+
+#[test]
+fn batch_b_is_supported() {
+    let helpers = [
+        "Merfolk Looter",
+        "Elvish Warrior",
+        "Thought Courier",
+        "Yotian Medic",
+        "Divination",
+    ];
+    let missing: Vec<&str> = BATCH_B
+        .iter()
+        .chain(helpers.iter())
+        .copied()
+        .filter(|n| !set("CMD").unwrap().supported[cid(n)])
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+fn hand_size_of_others(g: &Game, seats: usize) -> usize {
+    (1..seats).map(|q| g.players[q].hand.len()).sum()
+}
+
+/// Empties `p`'s hand onto the bottom of their library.
+fn empty_hand(g: &mut Game, p: usize) {
+    for c in g.players[p].hand.clone() {
+        g.move_card(c, Zone::Library);
+    }
+}
+
+#[test]
+fn coiling_rebirth_gift_makes_a_one_one_copy_of_a_nonlegendary() {
+    for seats in [2, 4] {
+        // No gift: only the creature.
+        let mut g = table(seats);
+        let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let cr = hand(&mut g, 0, "Coiling Rebirth");
+        cast(&mut g, cr, &[Target::Object(bears)]);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 0);
+        // Gift promised: an opponent draws, and a 1/1 copy.
+        let mut g = table(seats);
+        let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let cr = hand(&mut g, 0, "Coiling Rebirth");
+        let others = hand_size_of_others(&g, seats);
+        act(&mut g, Action::CastKicked(cr));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        settle(&mut g, &mut first);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+        assert_eq!(
+            hand_size_of_others(&g, seats),
+            others + 1,
+            "{seats} seats: one opponent drew"
+        );
+        let copy = g
+            .permanents(0)
+            .find(|&x| g.is_token(x) && g.def_of(x).name == "Grizzly Bears")
+            .expect("a copy");
+        assert_eq!((g.power(copy), g.toughness(copy)), (1, 1));
+        // A legendary creature: no copy.
+        let mut g = table(seats);
+        let thalia = g.add_card(0, cid("Thalia, Guardian of Thraben"), Zone::Graveyard);
+        let cr = hand(&mut g, 0, "Coiling Rebirth");
+        act(&mut g, Action::CastKicked(cr));
+        act(&mut g, Action::Target(Target::Object(thalia)));
+        settle(&mut g, &mut first);
+        assert_eq!(g.obj(thalia).zone, Zone::Battlefield);
+        assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 0, "legendary");
+    }
+}
+
+#[test]
+fn graveyard_shift_has_flash_with_five_mana_values() {
+    for seats in [2, 4] {
+        for five in [false, true] {
+            let mut g = table(seats);
+            let mut names = vec!["Plains", "Llanowar Elves", "Grizzly Bears", "Divination"];
+            if five {
+                names.push("Shivan Dragon"); // mana values 0, 1, 2, 3 and 6
+            }
+            for n in names {
+                g.add_card(0, cid(n), Zone::Graveyard);
+            }
+            let gs = hand(&mut g, 0, "Graveyard Shift");
+            advance(&mut g, |g| {
+                g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+            });
+            let legal = g.legal_actions();
+            assert_eq!(
+                legal.contains(&Action::Cast(gs)),
+                five,
+                "{seats} seats, five: {five}"
+            );
+            if five {
+                let dragon = g.players[0]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .find(|&x| g.def_of(x).name == "Shivan Dragon")
+                    .unwrap();
+                cast(&mut g, gs, &[Target::Object(dragon)]);
+                assert_eq!(g.obj(dragon).zone, Zone::Battlefield);
+            }
+        }
+    }
+}
+
+#[test]
+fn thwart_the_grave_returns_a_party_member_too_and_costs_less() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        put(&mut g, 0, "Merfolk Looter"); // Rogue
+        put(&mut g, 0, "Elvish Warrior"); // Warrior
+        let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let courier = g.add_card(0, cid("Thought Courier"), Zone::Graveyard); // Wizard
+        let tg = hand(&mut g, 0, "Thwart the Grave");
+        let before = tapped_lands(&g, 0);
+        act(&mut g, Action::Cast(tg));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        let legal = g.legal_actions();
+        assert!(
+            legal.contains(&Action::Target(Target::Object(courier))),
+            "{legal:?}"
+        );
+        let bears2 = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        assert!(
+            !g.legal_actions()
+                .contains(&Action::Target(Target::Object(bears2))),
+            "not party"
+        );
+        act(&mut g, Action::Target(Target::Object(courier)));
+        settle(&mut g, &mut first);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.obj(courier).zone, Zone::Battlefield);
+        assert_eq!(tapped_lands(&g, 0) - before, 4, "a party of two: {{2}} less");
+        // Up to one: a single target is enough.
+        let mut g = table(seats);
+        let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let tg = hand(&mut g, 0, "Thwart the Grave");
+        cast(&mut g, tg, &[Target::Object(bears)]);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn coveted_prize_tutors_and_casts_free_with_a_full_party() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        for n in [
+            "Yotian Medic",
+            "Merfolk Looter",
+            "Elvish Warrior",
+            "Thought Courier",
+        ] {
+            put(&mut g, 0, n);
+        }
+        let div = hand(&mut g, 0, "Divination");
+        let cp = hand(&mut g, 0, "Coveted Prize");
+        let before = tapped_lands(&g, 0);
+        act(&mut g, Action::Cast(cp));
+        settle(&mut g, &mut first);
+        // The free-cast window (CR 608.2g), as the spell finishes resolving.
+        assert_eq!(g.pending, Pending::FreeCast(0), "{seats} seats");
+        act(&mut g, Action::Cast(div));
+        settle(&mut g, &mut first);
+        assert_eq!(
+            tapped_lands(&g, 0) - before,
+            1,
+            "{seats} seats: {{4}}{{B}} less four"
+        );
+        assert_eq!(g.obj(div).zone, Zone::Graveyard, "Divination cast free");
+        // No full party: no free cast.
+        let mut g = table(seats);
+        let div = hand(&mut g, 0, "Divination");
+        let cp = hand(&mut g, 0, "Coveted Prize");
+        act(&mut g, Action::Cast(cp));
+        settle(&mut g, &mut first);
+        assert_ne!(g.pending, Pending::FreeCast(0), "no full party");
+        assert_eq!(g.obj(div).zone, Zone::Hand);
+    }
+}
+
+#[test]
+fn land_grant_is_free_without_lands_in_hand() {
+    for seats in [2, 4] {
+        for lands in [false, true] {
+            let mut g = table(seats);
+            empty_hand(&mut g, 0);
+            if lands {
+                hand(&mut g, 0, "Plains");
+            }
+            let forest = g.add_card(0, cid("Forest"), Zone::Library);
+            let lg = hand(&mut g, 0, "Land Grant");
+            let before = tapped_lands(&g, 0);
+            let legal = g.legal_actions();
+            assert_eq!(
+                legal.contains(&Action::CastAlternative(lg)),
+                !lands,
+                "{seats} seats, lands: {lands}"
+            );
+            act(
+                &mut g,
+                if lands {
+                    Action::Cast(lg)
+                } else {
+                    Action::CastAlternative(lg)
+                },
+            );
+            settle(&mut g, &mut first);
+            assert_eq!(g.obj(forest).zone, Zone::Hand);
+            assert_eq!(tapped_lands(&g, 0) - before, if lands { 2 } else { 0 });
+        }
+    }
+}
+
+#[test]
+fn reach_the_horizon_finds_two_different_names() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let forest = g.add_card(0, cid("Forest"), Zone::Library);
+        let rh = hand(&mut g, 0, "Reach the Horizon");
+        act(&mut g, Action::Cast(rh));
+        let mut picks = 0;
+        settle(&mut g, &mut |g: &Game| {
+            let legal = g.legal_actions();
+            if matches!(g.decision, Some(Decision::Search { .. })) {
+                picks += 1;
+                if picks == 2 {
+                    let plains = legal
+                        .iter()
+                        .any(|a| matches!(a, Action::Pick(c) if g.def_of(*c).name == "Plains"));
+                    assert!(!plains, "a second Plains has the same name");
+                    return Action::Pick(forest);
+                }
+                return *legal
+                    .iter()
+                    .find(|a| matches!(a, Action::Pick(c) if g.def_of(*c).name == "Plains"))
+                    .unwrap();
+            }
+            legal[0]
+        });
+        assert_eq!(picks, 2, "{seats} seats");
+        assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+        assert!(g.obj(forest).tapped);
+    }
+}
+
+#[test]
+fn magewrights_stone_untaps_a_tapper() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let stone = put(&mut g, 0, "Magewright's Stone");
+        let looter = put(&mut g, 0, "Merfolk Looter");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        g.objects[looter.0 as usize].tapped = true;
+        act(&mut g, Action::Activate(stone, 0));
+        let legal = g.legal_actions();
+        assert!(
+            !legal.contains(&Action::Target(Target::Object(bears))),
+            "{seats} seats: no {{T}} ability"
+        );
+        act(&mut g, Action::Target(Target::Object(looter)));
+        settle(&mut g, &mut first);
+        assert!(!g.obj(looter).tapped);
+    }
+}
+
+#[test]
+fn cauldron_dance_only_in_combat_and_both_halves_leave_at_end() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let dragon = hand(&mut g, 0, "Shivan Dragon");
+        let cd = hand(&mut g, 0, "Cauldron Dance");
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(cd)),
+            "{seats} seats: main phase"
+        );
+        advance(&mut g, |g| {
+            g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+        });
+        act(&mut g, Action::Cast(cd));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        settle(&mut g, &mut |g: &Game| {
+            let legal = g.legal_actions();
+            if legal.contains(&Action::Pick(dragon)) {
+                Action::Pick(dragon)
+            } else {
+                legal[0]
+            }
+        });
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+        assert_eq!(g.obj(dragon).zone, Zone::Battlefield);
+        assert!(g.keywords(bears).has(Keywords::HASTE) && g.keywords(dragon).has(Keywords::HASTE));
+        advance(&mut g, |g| g.active != 0);
+        assert_eq!(g.obj(bears).zone, Zone::Hand, "returned at the end step");
+        assert_eq!(g.obj(dragon).zone, Zone::Graveyard, "sacrificed at the end step");
+    }
+}
