@@ -465,6 +465,32 @@ def test_zero_shot_bolt_seats_play_a_table(client, decks, monkeypatch):
     client.delete(f"/v1/game/{out['game_id']}", headers=KEY)
 
 
+def test_multi_combat_is_asked_of_the_engine_for_three_or_more_seats(client, decks, monkeypatch):
+    monkeypatch.setattr(service, "engine_multi_combat", lambda: True)
+    out = new(client, decks, 4, multi_combat=True)
+    assert out["multi_combat"] is True and client.made[-1] == {"multi_combat": True}
+    client.delete(f"/v1/game/{out['game_id']}", headers=KEY)
+    out = new(client, decks, 3)
+    assert "multi_combat" not in out and client.made[-1] == {}, "off by default: combat-lite"
+    client.delete(f"/v1/game/{out['game_id']}", headers=KEY)
+    r = client.post("/v1/game", headers=KEY, json={**body(decks, 2), "human_seat": 0, "multi_combat": True})
+    assert r.status_code == 422 and r.json()["error"].startswith("multi_combat is for 3 or more seats")
+    monkeypatch.setattr(service, "engine_multi_combat", lambda: False)
+    r = client.post("/v1/game", headers=KEY, json=body(decks, 3, multi_combat=True))
+    assert r.status_code == 422 and r.json()["error"].startswith("this engine has no multi_combat")
+    assert "multi_combat" not in client.get("/v1/health", headers=KEY).json()["features"]
+    monkeypatch.setattr(service, "engine_multi_combat", lambda: True)
+    assert "multi_combat" in client.get("/v1/health", headers=KEY).json()["features"]
+
+
+def test_attack_player_moves_name_the_player():
+    obs = {"players": [{}] * 4, "decision": None, "legal_actions": [("AttackPlayer", 12, 2, -1)],
+           "legal_cards": [(5, -1, -1)]}  # fmt: skip
+    (a,) = actions(obs, 0)
+    assert a["kind"] == "AttackPlayer" and a["player"] == 2 and a["objects"] == [12]
+    assert a["label"].startswith("Attack player 3 with ")
+
+
 def test_idle_and_length_budgets_scale_with_seats():
     assert scaled(service.IDLE_SECONDS, 2) == service.IDLE_SECONDS
     assert scaled(service.MAX_TURNS, 2) == service.MAX_TURNS and scaled(service.MAX_MOVES, 2) == service.MAX_MOVES
@@ -562,3 +588,38 @@ def test_a_real_two_seat_commander_seats_game_is_the_1v1_game():
         a.step(i)
         b.step(i)
     assert a.observation(0) == b.observation(0)
+
+
+@pytest.mark.skipif(not service.engine_multi_combat(), reason="the engine has no multi_combat yet")
+def test_a_real_multi_combat_table_of_a_person_and_three_bolts_plays_to_the_end(kit, decks):
+    """4 seats, per-attacker combat: seat 0 a person (a simple script), seats 1-3 the zero-shot Bolt (the kit's
+    play network). It plays until the game is over or the person is out; the view names who each attacker
+    attacks, and the log's actions carry their seat."""
+    assert mz.net_for(kit) is not None
+    c = TestClient(create_app(kit, key=KEY["X-Bolt-Key"], max_games=3))
+    r = c.post("/v1/game", headers=KEY, json=body(decks, 4, pilots=[None, "bolt", "bolt", "bolt"], multi_combat=True))
+    assert r.status_code == 200, r.text
+    gid, s = r.json()["game_id"], r.json()["state"]
+    assert r.json()["multi_combat"] is True and r.json()["pilots"] == ["human", "bolt", "bolt", "bolt"]
+    attacked, attack_moves = [], []
+    for _ in range(3000):
+        if s["over"]:
+            break
+        cb = s["view"]["combat"]
+        if cb and cb.get("attacked"):
+            attacked.append(cb)
+        assert s["to_act"] == 0 and s["legal_actions"]
+        acts = s["legal_actions"]
+        attack_moves += [a for a in acts if a["kind"] == "AttackPlayer"]
+        pick = next((a for a in acts if a["kind"] in ("Keep", "PlayLand", "AttackPlayer", "Cast")), acts[0])
+        s = act(c, gid, s, pick["index"])
+    assert s["over"], "the table played to its end (a winner, or the person out)"
+    res = s["result"]
+    assert len(res["placements"]) == 4 and res["outcome"] in ("win", "eliminated", "draw", "timeout")
+    assert attacked, "someone attacked"
+    for cb in attacked:
+        assert set(cb["attackers"]) >= {x for x, _p in cb["attacked"]} and all(0 <= p < 4 for _x, p in cb["attacked"])
+    assert all(a["player"] in (1, 2, 3) for a in attack_moves)
+    log = c.get(f"/v1/game/{gid}/log?seat=0", headers=KEY).json()
+    seats = {e["seat"] for e in log["events"] if e["kind"] == "Action"}
+    assert {1, 2, 3} <= seats, "the bots' actions are logged with their seats"

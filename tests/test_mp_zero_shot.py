@@ -138,6 +138,60 @@ def test_a_seat_other_than_two_maps_to_zero():
     assert m["commanders"] == [(0, 0), (100, 1), (200, 1), (300, 1)]
 
 
+def multi_combat_obs() -> dict:
+    """Seat 2 declaring attackers under multi_combat: creature 210 at seat 0 or 1, creature 211 at seat 1 only."""
+    obs = four_player_obs(me=2)
+    obs["step"], obs["pending"], obs["choosing"] = "DeclareAttackers", ("DeclareAttackers", 2), None
+    obs["active"] = 2
+    obs["combat"] = {"attackers": [211], "blocks": [], "defender": 1, "attacked": [(211, 1)]}
+    obs["legal_actions"] = [("AttackPlayer", 210, 0, -1), ("AttackPlayer", 210, 1, -1), ("AttackPlayer", 211, 0, -1),
+                            ("FinishAttacks", -1, -1, -1)]  # fmt: skip
+    obs["legal_cards"] = [(62, -1, -1), (62, -1, -1), (63, -1, -1), (-1, -1, -1)]
+    return obs
+
+
+def test_attack_player_moves_merge_into_the_1v1_attack():
+    obs = multi_combat_obs()
+    m, _ = mz.merged_observation(obs, 2)
+    assert m["legal_actions"][:3] == [("Attack", 210, -1, -1), ("Attack", 210, -1, -1), ("Attack", 211, -1, -1)]
+    assert m["combat"]["attacked"] == [(211, 1)] and m["combat"]["defender"] == 1
+    enc = mz.encode_merged(obs, 2)
+    from bolt.play_encoding import KINDS
+
+    assert enc["act_kind"][:3] == [KINDS.index("Attack")] * 3 and enc["act_num"][0] == [0.0, 0.0]
+    assert mz.same_encoding(enc, 0) == [0, 1] and mz.same_encoding(enc, 2) == [2]
+
+
+def test_the_pilot_picks_each_attackers_target_with_the_rules_player():
+    from bolt.play_encoding import KINDS
+
+    obs = multi_combat_obs()
+    atk = {KINDS.index("Attack"): 5}
+    # the network attacks with 210 (first of its tied moves): the rules player says at seat 1
+    g = Game(obs, 1)
+    assert mz.bolt_pilot(g, 2, 0, net=Net(atk)) == 1 and g.baseline_calls == 1
+    # the rules player would finish attacking: the lowest-life opponent (seat 1, 12 life against 25)
+    g = Game(obs, 3)
+    assert mz.bolt_pilot(g, 2, 0, net=Net(atk)) == 1
+    obs["players"][1]["left"] = True  # seat 1 gone: seat 0 is the only live one named
+    assert mz.bolt_pilot(Game(obs, 3), 2, 0, net=Net(atk)) == 0
+    # the network finishes: no rules player
+    g = Game(multi_combat_obs(), 0)
+    assert mz.bolt_pilot(g, 2, 0, net=Net({KINDS.index("FinishAttacks"): 5})) == 3 and g.baseline_calls == 0
+
+
+def test_myriad_copy_goes_to_the_network():
+    from bolt.play_encoding import KINDS
+
+    obs = four_player_obs(me=2)
+    obs["pending"] = ("Decide", 2)
+    obs["decision"] = {"kind": "MyriadCopy", "source": [210, 62], "player": 0}
+    obs["legal_actions"] = [("Yes", -1, -1, -1), ("No", -1, -1, -1)]
+    obs["legal_cards"] = [(-1, -1, -1), (-1, -1, -1)]
+    net, g = Net({KINDS.index("No"): 2}), Game(obs, 0)
+    assert mz.bolt_pilot(g, 2, 0, net=net) == 1 and net.calls == 1 and g.baseline_calls == 0
+
+
 # ---- the pilot -------------------------------------------------------------------------------------
 
 
@@ -186,9 +240,9 @@ def test_the_pilot_plays_the_network_and_breaks_merged_ties_with_the_rules_playe
     # the network wants to target a player; the opponents' two moves encode the same: the rules player's pick
     g = Game(obs, 2)
     assert mz.bolt_pilot(g, 2, 0, net=Net({tp: 5})) == 2 and g.baseline_calls == 1
-    # the rules player's pick isn't in the tied group: the network's (first of the group)
+    # the rules player's pick isn't in the tied group: the opponent with the lowest life (seat 1, 12 life)
     g = Game(obs, 4)
-    assert mz.bolt_pilot(g, 2, 0, net=Net({tp: 5})) == 1
+    assert mz.bolt_pilot(g, 2, 0, net=Net({tp: 5})) == 2
     # an unambiguous move: the network alone
     g = Game(obs, 0)
     assert mz.bolt_pilot(g, 2, 0, net=Net({KINDS.index("Target"): 5})) == 4 and g.baseline_calls == 0
@@ -225,8 +279,9 @@ def _cmd_engine():
     return be
 
 
-def test_two_player_games_choose_what_the_network_seat_would():
+def test_two_player_games_choose_what_the_network_seat_would(monkeypatch):
     be = _cmd_engine()
+    monkeypatch.setenv("BOLT_PLAY_SET", "CMD")
     from bolt.cmd_decks import read
     from bolt.play_net import PlayNet
     from bolt.play_runner import _forward

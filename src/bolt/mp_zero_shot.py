@@ -23,15 +23,20 @@ The merge rules (seat `me` becomes seat 0, every live opponent becomes seat 1):
 - opp lands_played, pool, pool_colors: zeros (`encode` never reads the opponent's).
 - Players who have left (`left`) count for nothing: their life, hand, library, graveyard and command zone are
   dropped (CR 800.4a removes their objects anyway). Their `left`/`placement` keys go: the result is 2-player shaped.
-- `active`, `pending`'s player, `monarch`, `combat.defender`, `TargetPlayer`'s player: me -> 0, else 1.
+- `active`, `pending`'s player, `monarch`, `combat.defender`, `combat.attacked`'s players, `TargetPlayer`'s
+  player: me -> 0, else 1.
+- multi_combat (per-attacker combat): `AttackPlayer(creature, player)` becomes the 1v1 `Attack(creature)`,
+  whichever opponent it attacks, so the network decides whether the creature attacks, not whom (below).
+  `MyriadCopy` is an ordinary Yes/No decision and goes to the network.
 - With 2 players the observation is returned as it is, with `me` unchanged, so 1v1 encodes byte-identically.
 
 The pilot (`bolt_pilot`), for whoever is to act:
 - one legal move: that move (as the 1v1 network seat, `play_runner.run_games` with sample=False);
 - a ChooseOpponent decision (attack target, "target opponent") or any `ChoosePlayer` move: `game.baseline()`;
 - otherwise the network's argmax over the merged encoding. With 3+ players, when that move is one of several legal
-  moves that encode identically (they differ only in which opponent they name, e.g. `TargetPlayer` at two
-  opponents), the rules player's move is taken if it is in that group, else the network's.
+  moves that encode identically (they differ only in which opponent they name: `TargetPlayer` at two opponents,
+  one creature's `AttackPlayer` at each opponent), the rules player's move is taken if it is in that group, else
+  the group's move naming the live opponent with the lowest life (the merged view's opp_life).
 With 2 players it is exactly the 1v1 network seat: encode(observation, me, set_name()), argmax.
 """
 
@@ -45,9 +50,9 @@ from bolt.play_encoding import collate, encode
 
 
 def set_name() -> str:
-    """The card set the encoding's printed-facts table is read for: BOLT_PLAY_SET (scripts, as the farm), else
-    the service's BOLT_SET, else CMD (multiplayer is Commander; the CMD pool is the farm's)."""
-    return (os.environ.get("BOLT_PLAY_SET") or os.environ.get("BOLT_SET") or "CMD").upper()
+    """The card set the encoding's printed-facts table is read for: BOLT_PLAY_SET (scripts and the farm), else the
+    service's BOLT_SET, else FDN (the default of both play_encoding.encode and the service)."""
+    return (os.environ.get("BOLT_PLAY_SET") or os.environ.get("BOLT_SET") or "FDN").upper()
 
 
 # The policy the zero-shot pilot loads when the kit carries none (the CMD service's kit has no player).
@@ -115,11 +120,30 @@ def merged_observation(obs: dict, me: int) -> tuple[dict, int]:
     out["commanders"] = [(i, seat(o)) for i, o in obs.get("commanders") or []]
     if isinstance(obs.get("monarch"), int):
         out["monarch"] = seat(obs["monarch"])
-    if obs.get("combat") and "defender" in obs["combat"]:
-        out["combat"] = {**obs["combat"], "defender": seat(obs["combat"]["defender"])}
-    out["legal_actions"] = [(k, seat(a), b, c) if k == "TargetPlayer" else (k, a, b, c)
-                            for k, a, b, c in obs["legal_actions"]]  # fmt: skip
+    cb = obs.get("combat")
+    if cb and "defender" in cb:
+        out["combat"] = {**cb, "defender": seat(cb["defender"])}
+        if "attacked" in cb:
+            out["combat"]["attacked"] = [(x, seat(p)) for x, p in cb["attacked"]]
+    out["legal_actions"] = [_merged_move(m, seat) for m in obs["legal_actions"]]
     return out, 0
+
+
+def _merged_move(move: tuple, seat) -> tuple:
+    """One legal move as the 1v1 network knows it: TargetPlayer's player mapped; multi_combat's
+    AttackPlayer(creature, player) becomes the 1v1 Attack(creature), whichever opponent it attacks."""
+    k, a, b, c = move
+    if k == "TargetPlayer":
+        return (k, seat(a), b, c)
+    if k == "AttackPlayer":
+        return ("Attack", a, -1, c)
+    return move
+
+
+def named_player(move: tuple) -> int | None:
+    """The player a move names (TargetPlayer's, AttackPlayer's), or None."""
+    k, a, b, _c = move
+    return a if k == "TargetPlayer" else b if k == "AttackPlayer" else None
 
 
 def encode_merged(obs: dict, me: int) -> dict:
@@ -189,7 +213,21 @@ def choose(net, obs: dict, me: int, baseline=None, model_lock=None) -> int:
             b = int(baseline())
             if b in group:
                 return b
+            return lowest_life_choice(obs, group)
     return i
+
+
+def lowest_life_choice(obs: dict, group: list[int]) -> int:
+    """Among moves that differ only in the player they name: the one naming the live opponent with the lowest
+    life (the merged view's opp_life); the first of the group when none names an opponent."""
+    players = obs["players"]
+
+    def key(j):
+        p = named_player(obs["legal_actions"][j])
+        alive = p is not None and 0 <= p < len(players) and not players[p].get("left")
+        return (0, players[p]["life"], p) if alive else (1, 0, j)
+
+    return min(group, key=key)
 
 
 class _nolock:

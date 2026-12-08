@@ -63,6 +63,12 @@ def seats_game(decks: list[list[int]], commanders: list[list[int]], seed: int, f
     return be.Game.commander_seats(decks, commanders, seed, first=first, set=SET, **kw)
 
 
+def engine_multi_combat() -> bool:
+    """Whether the installed engine has per-attacker combat for 3+ seats (`commander_seats(multi_combat=)`)."""
+    f = getattr(be.Game, "commander_seats", None)
+    return f is not None and "multi_combat" in (getattr(f, "__text_signature__", None) or f.__doc__ or "")
+
+
 def rules_pilot(g, seat: int, seed: int, **_) -> int:
     """The rules player's move for whichever seat is to act."""
     return g.baseline()
@@ -330,6 +336,7 @@ class GameBody(BaseModel):
     seats: int = 2  # 2-6; 3+ is a Commander table (docs/api.md, Multiplayer)
     decks: list[SeatDeck] | None = None  # one per seat, instead of deck_a/deck_b and commander_a/commander_b
     pilots: list[str | None] | None = None  # 3+ seats: per seat, null for a person, else "rules" (the default)
+    multi_combat: bool = False  # 3+ seats: each attacker picks the player it attacks (else combat-lite)
 
 
 class ValidateBody(BaseModel):
@@ -505,6 +512,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             features.append("decision_details")
         if hasattr(be.Game, "commander_seats"):
             features.append("seats")
+        if engine_multi_combat():
+            features.append("multi_combat")
         return {"ok": True, "api": "v1", "sets": SETS, "models": kit.models, "features": features,
                 "engine": f"bolt-engine {pkg_version('bolt-engine')}", "games_live": len(games),
                 "games_active": active_games(), "games_limit": max_games}  # fmt: skip
@@ -931,6 +940,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             raise ApiError(422, f"seats must be 2-{MAX_SEATS}")
         if body.seats > 2:
             return new_seats_game(body)
+        if body.multi_combat:
+            raise ApiError(422, "multi_combat is for 3 or more seats (a 1v1 has one defending player)")
         if body.decks is not None:  # a 1v1 given as `decks`: the same as deck_a/deck_b
             if len(body.decks) != 2:
                 raise ApiError(422, "decks: one per seat (2)")
@@ -940,6 +951,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                                            "deck_name_b": b_.name, "decks": None})  # fmt: skip
         if body.deck_a is None or body.deck_b is None:
             raise ApiError(422, "deck_a and deck_b are required (or decks, one per seat)")
+        if body.multi_combat and not engine_multi_combat():
+            raise ApiError(422, "this engine has no multi_combat yet (commander_seats(multi_combat=))")
         humans = body.human_seats if body.human_seats is not None else [body.human_seat]
         if not humans or not set(humans) <= {0, 1} or len(set(humans)) != len(humans):
             raise ApiError(422, "human_seats must be [0], [1] or [0, 1] (or human_seat 0 or 1)")
@@ -1013,6 +1026,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             raise ApiError(422, "a game of 3 or more seats is Commander: format must be 'commander'")
         if body.decks is None or len(body.decks) != n:
             raise ApiError(422, f"decks: one per seat ({n})")
+        if body.multi_combat and not engine_multi_combat():
+            raise ApiError(422, "this engine has no multi_combat yet (commander_seats(multi_combat=))")
         humans = body.human_seats if body.human_seats is not None else [body.human_seat]
         if not humans or not set(humans) <= set(range(n)) or len(set(humans)) != len(humans):
             raise ApiError(422, f"human_seats must be one or more different seats 0-{n - 1}")
@@ -1059,6 +1074,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             kw["starting_life"] = body.starting_life
         if any(auto):
             kw["auto_command_zone"] = tuple(auto)
+        if body.multi_combat:
+            kw["multi_combat"] = True
         game = seats_game([ids for _, ids in sides], [c for c, _ in sides], seed, first, **kw)
         game.auto_pass = False
         game.smart_pay = True
@@ -1082,6 +1099,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             archive_if_over(rec, gid)
             out = {"game_id": gid, "human_seats": sorted(humans), "seats": n, "pilots": pilots,
                    "state": view(rec, gid)}  # fmt: skip
+            if body.multi_combat:
+                out["multi_combat"] = True
             if frames is not None:
                 out["frames"] = trim(frames)
             return out

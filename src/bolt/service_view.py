@@ -646,7 +646,7 @@ def actions(obs: dict, me: int) -> list[dict]:
                 label = f"Change the target of {what} to {'yourself' if a == me else other}"
             else:
                 label = f"Change the target of {what} to {names[0] if names else ''}"
-        if dec and kind in ("Mode", "Pick", "Yes", "No", "Amount", "ChoosePlayer"):
+        if dec and kind in ("Mode", "Pick", "Yes", "No", "Amount"):  # ChoosePlayer: _choose_player_label (knows `me`)
             label = _decision_label(dec, kind, a, names[0] if names else "") or label
             if kind in ("Yes", "No") and not objects:
                 oid, subject = _subject(dec)  # the card the yes/no is about (surveil, tuck, ward)
@@ -672,6 +672,8 @@ def actions(obs: dict, me: int) -> list[dict]:
             act["mode_text"] = mode
         if kind in ("TargetPlayer", "ChoosePlayer"):
             act["player"] = a
+        elif kind == "AttackPlayer":  # multi_combat: (creature, the seat it attacks)
+            act["player"] = b
         elif kind == "TapForMana":
             act["color"] = "WUBRGC"[b] if 0 <= b <= 5 else "B" if b == 6 else "C"
         elif kind in ("Mode", "Amount"):

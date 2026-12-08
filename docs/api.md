@@ -594,6 +594,7 @@ Request: `POST /v1/game` with `"format": "commander"`, `seats` and `decks`, one 
 | `human_seats` | any one or more different seats `0..seats-1` (default `[human_seat]`). For 3+ seats this replaces the 1v1 "[0], [1] or [0, 1]" rule; a 1v1 keeps that rule |
 | `pilots` | optional, one per seat: `null` (or `"human"`) for a person, else who plays the seat. Default `"rules"` (the rules player) for every non-human seat. `"bolt"`: Bolt's 1v1 network played zero-shot, seeing all live opponents as one (lowest opponent life, total hand; the rules player picks which opponent to attack or target; `src/bolt/mp_zero_shot.py`). It needs a play network: the service's own, or the checkpoint at `BOLT_MP_NET`. Without one it is refused with 422 `{"error": "pilots: seat N: 'bolt' isn't available for 3+ seats yet", "available": ["rules"]}`. `pilot` is ignored for 3+ seats |
 | `first` | the seat that starts, `0..seats-1`; otherwise `seed % seats` |
+| `multi_combat` | optional, default `false`: per-attacker combat (each attacking creature picks the player it attacks with an `AttackPlayer` move; each defending player blocks in turn). `false` is combat-lite (`ChooseOpponent` below). Needs the engine's support: `GET /v1/health` `features` has `"multi_combat"`; otherwise 422 `"this engine has no multi_combat yet ..."`. With `seats: 2` it is 422 `"multi_combat is for 3 or more seats ..."`. The response echoes `"multi_combat": true` when set |
 | `starting_life`, `auto_command_zone`, `manual_mana_seats`, `strict`, `frames` | as for 1v1; `auto_command_zone` has one boolean per seat (left out: all `false`) |
 
 `deck_a`/`deck_b` are now optional in the body (they were required): a 1v1 without them and without
@@ -650,6 +651,21 @@ The page should show the player's name for `player` rather than the number. With
 `TargetPlayer` move at another player is labelled `"Target player N"` (seat + 1) instead of
 `"Target opponent"`, and "change the target" moves name the player the same way; `player` is the seat as
 before.
+
+**multi_combat** (`"multi_combat": true` tables):
+
+- Declaring attackers, each move is `kind: "AttackPlayer"` with `objects: [creature]` and `player` (the seat it
+  attacks), labelled `"Attack player 3 with <creature>"`; `FinishAttacks` ends the declaration. Planeswalkers
+  and battles are attacked as in 1v1 (`AttackPlaneswalker`).
+- `view.combat` gains `defender` (the seat now blocking: defending players block one at a time) and `attacked`:
+  `[[attacker id, seat], ...]`, whom each attacker attacks: draw one arrow per creature. Both keys are only in
+  3+ seat views; a 1v1 `combat` is unchanged.
+- A new yes/no decision `MyriadCopy` (`pending.choice`): for each other opponent, whether myriad makes a token
+  copy attacking them; `"<card>: myriad copy attacking player 3"` / `"<card>: no copy for player 3"`.
+- The `"bolt"` pilot decides which creatures attack with its network and, for each one, whom it attacks with the
+  rules player's choice (the lowest-life opponent when the rules player wouldn't attack with it).
+- Log `Action` entries carry `seat` (who acted) as for every table, and `player` for a move naming a player
+  (`AttackPlayer`, `ChoosePlayer`, `TargetPlayer`).
 
 **Budgets.** A table's idle archive time and its turn and move limits scale with the seats:
 `max(1v1's, 1v1's × seats / 2)` (6 h idle, 200 turns, 20,000 moves for 1v1; 12 h, 400 and 40,000 for 4 seats).

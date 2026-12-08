@@ -167,7 +167,7 @@ def make_jobs(n_decks: int, games: int, seats: int, pilots: list[str], seed: int
 _W: dict = {}
 
 
-def _init(deck_path: str, checkpoint: str | None, need_net: bool, limits: tuple):
+def _init(deck_path: str, checkpoint: str | None, need_net: bool, limits: tuple, game_kw: dict | None = None):
     import torch
 
     from bolt.cmd_decks import read
@@ -180,7 +180,7 @@ def _init(deck_path: str, checkpoint: str | None, need_net: bool, limits: tuple)
 
     names = be.card_names("CMD")
     w = TAGS.index("wipe")
-    _W.update(be=be, decks=read(deck_path), limits=limits,
+    _W.update(be=be, decks=read(deck_path), limits=limits, game_kw=dict(game_kw or {}),
               wipes={c for c, r in enumerate(tag_rows("CMD", names)) if r[w]})  # fmt: skip
     pick = {"rules": lambda g, seat, m: g.baseline()}
     if need_net:
@@ -201,7 +201,7 @@ def run_job(job: dict) -> dict:
     base = {k: job[k] for k in ("game", "decks", "pilots", "seed", "first")}
     try:
         g = be.Game.commander_seats([d[1] for d in ds], [d[0] for d in ds], job["seed"], first=job["first"],
-                                    set="CMD")  # fmt: skip
+                                    set="CMD", **_W["game_kw"])  # fmt: skip
     except BaseException as e:
         if isinstance(e, (KeyboardInterrupt, SystemExit)):
             raise
@@ -360,6 +360,7 @@ def main(argv=None) -> dict:
     ap.add_argument("--decks", default=str(ROOT / "handoff" / "cmd" / "playable_decks.txt"))
     ap.add_argument("--checkpoint", default=str(CHECKPOINT))
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--multi-combat", action="store_true", help="per-attacker combat (else combat-lite)")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--max-turns", type=int, default=None, help="default 40 per seat")
     ap.add_argument("--max-moves", type=int, default=None, help="default 1,500 per seat")
@@ -397,7 +398,7 @@ def main(argv=None) -> dict:
     t0 = time.time()
     records: list[dict] = []
     try:
-        init = (a.decks, a.checkpoint, need_net, limits)
+        init = (a.decks, a.checkpoint, need_net, limits, {"multi_combat": True} if a.multi_combat else {})
         if a.workers <= 1:
             _init(*init)
             it = map(run_job, jobs)
@@ -423,7 +424,7 @@ def main(argv=None) -> dict:
         "config": {"games": a.games, "seats": a.seats, "pilots": pilots, "rotate": a.rotate, "decks": a.decks,
                    "checkpoint": a.checkpoint if need_net else None, "seed": a.seed, "workers": a.workers,
                    "max_turns": limits[0], "max_moves": limits[1], "game_s": limits[2],
-                   "engine": getattr(be, "__file__", None)},
+                   "multi_combat": a.multi_combat, "engine": getattr(be, "__file__", None)},
         "wall_seconds": round(time.time() - t0, 1),
         **aggregate(records, decks, names, deck_names(a.decks), a.seats, a.min_games),
         "game_records": [{k: v for k, v in r.items() if k != "cast"} for r in records],
