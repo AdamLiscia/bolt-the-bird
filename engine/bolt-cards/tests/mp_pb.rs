@@ -1,6 +1,6 @@
 //! Multiplayer phase 2, lane PB: each of the lane's cards whose text mentions opponents or players,
 //! in a 4-seat Commander game on the CMD pool: who is hit, who chooses, who is asked.
-#![allow(dead_code)]
+#![allow(dead_code, clippy::needless_range_loop)]
 
 mod common;
 
@@ -533,6 +533,7 @@ fn player(q: usize) -> Target {
 }
 
 /// Every opponent of seat 0 lost `n` since `before`.
+#[track_caller]
 fn each_opponent_lost(g: &Game, before: [i32; 4], n: i32) {
     for q in 1..4 {
         assert_eq!(g.players[q].life, before[q] - n, "seat {q}");
@@ -1764,4 +1765,885 @@ fn adrix_and_nev_ward_taxes_any_opponent() {
     act(&mut g, Action::Target(obj(an)));
     settle(&mut g, &[(2, Action::No)]);
     assert_eq!(g.obj(an).zone, Zone::Battlefield, "seat 2 didn't pay the ward");
+}
+
+// ---- "an opponent", "your opponents", "you don't control": any opponent counts ----
+
+/// Lets seat `q` cast `a` (an instant, with `targets`) during seat 0's main phase, then resolves.
+fn respond(g: &mut Game, q: usize, a: Action, targets: &[Target], answers: &[(usize, Action)]) {
+    priority_to(g, q);
+    play(g, a, targets, answers);
+}
+
+#[test]
+fn papalymo_sacrifice_asks_only_opponents_who_lost_life() {
+    let mut g = game4();
+    let pap = put(&mut g, 0, "Papalymo Totolymo");
+    for q in 1..4 {
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Llanowar Elves");
+    }
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(2)], &[]); // Papalymo: each opponent loses 1 too
+    g.life_lost_turn[3] = (0, 0); // as if seat 3 hadn't
+    act(&mut g, Action::Activate(pap, 0));
+    let _ = settle_auto(&mut g);
+    assert_eq!(named(&g, 1, "Grizzly Bears"), 0);
+    assert_eq!(named(&g, 2, "Grizzly Bears"), 0);
+    assert_eq!(named(&g, 3, "Grizzly Bears"), 1, "seat 3 lost no life");
+}
+
+#[test]
+fn jin_gitaxias_counters_any_opponents_first_artifact_spell() {
+    let mut g = game4();
+    put(&mut g, 0, "Jin-Gitaxias, Progress Tyrant");
+    to_main1(&mut g, 4, 2);
+    let ring = hand(&mut g, 2, "Sol Ring");
+    play(&mut g, Action::Cast(ring), &[], &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard, "seat 2's Sol Ring countered");
+    let ring2 = hand(&mut g, 2, "Sol Ring");
+    play(&mut g, Action::Cast(ring2), &[], &[]);
+    assert_eq!(g.obj(ring2).zone, Zone::Battlefield, "only once each turn");
+}
+
+#[test]
+fn drannith_and_ranger_captain_stop_every_opponent() {
+    let mut g = game4();
+    put(&mut g, 0, "Drannith Magistrate");
+    let pd = g.add_card(3, cid("Prisoner's Dilemma"), Zone::Graveyard);
+    let rc = put(&mut g, 0, "Ranger-Captain of Eos");
+    let bolts: Vec<ObjId> = (1..4).map(|q| hand(&mut g, q, "Lightning Bolt")).collect();
+    play(&mut g, Action::Activate(rc, 0), &[], &[]);
+    for (i, q) in (1..4).enumerate() {
+        priority_to(&mut g, q);
+        let legal = g.legal_actions();
+        assert!(
+            !legal.contains(&Action::Cast(bolts[i])),
+            "seat {q}: no noncreature spells"
+        );
+        assert!(!legal.contains(&Action::CastFlashback(pd)));
+    }
+}
+
+#[test]
+fn veil_of_summer_draws_if_any_opponent_cast_blue_or_black() {
+    let mut g = game4();
+    let br = hand(&mut g, 3, "Brainstorm");
+    priority_to(&mut g, 3);
+    act(&mut g, Action::Cast(br));
+    let _ = settle_auto(&mut g);
+    priority_to(&mut g, 0);
+    let veil = hand(&mut g, 0, "Veil of Summer");
+    let h = g.players[0].hand.len();
+    play(&mut g, Action::Cast(veil), &[], &[]);
+    assert_eq!(g.players[0].hand.len(), h, "cast Veil (-1), drew (+1)");
+}
+
+#[test]
+fn whirlwind_denial_taxes_every_opponents_spell() {
+    let mut g = game4();
+    let b2 = hand(&mut g, 2, "Lightning Bolt");
+    let b3 = hand(&mut g, 3, "Lightning Bolt");
+    priority_to(&mut g, 2);
+    act(&mut g, Action::Cast(b2));
+    act(&mut g, Action::Target(player(0)));
+    while g.pending != Pending::Priority(3) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(b3));
+    act(&mut g, Action::Target(player(0)));
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    let wd = hand(&mut g, 0, "Whirlwind Denial");
+    let before = g.players[0].life;
+    act(&mut g, Action::Cast(wd));
+    let mut asked = Vec::new();
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        match g.pending {
+            Pending::Decide(p) => {
+                asked.push(p);
+                act(&mut g, Action::No);
+            }
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    asked.sort();
+    assert_eq!(asked, vec![2, 3]);
+    assert_eq!(g.players[0].life, before, "both Bolts countered");
+}
+
+#[test]
+fn hexproof_from_any_opponent_and_shadowspear_strips_all() {
+    let mut g = game4();
+    put(&mut g, 3, "Privileged Position");
+    let b3 = put(&mut g, 3, "Grizzly Bears");
+    let kg = put(&mut g, 2, "Karakyk Guardian");
+    let shanna = put(&mut g, 1, "Shanna, Sisay's Legacy");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let legal: Vec<Action> = {
+        act(&mut g, Action::Cast(bolt));
+        g.legal_actions()
+    };
+    assert!(!legal.contains(&Action::Target(obj(b3))), "Privileged Position");
+    assert!(!legal.contains(&Action::Target(obj(kg))), "Karakyk Guardian");
+    assert!(
+        legal.contains(&Action::Target(obj(shanna))),
+        "Shanna stops abilities, not spells"
+    );
+    act(&mut g, Action::Target(player(1)));
+    settle(&mut g, &[]);
+    let spear = put(&mut g, 0, "Shadowspear");
+    play(&mut g, Action::Activate(spear, 0), &[], &[]);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[obj(b3)], &[]);
+    assert_eq!(g.obj(b3).zone, Zone::Graveyard);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[obj(kg)], &[]);
+    assert_eq!(
+        g.obj(kg).zone,
+        Zone::Battlefield,
+        "5 toughness: targetable, survives"
+    );
+}
+
+#[test]
+fn shanna_cant_be_targeted_by_any_opponents_abilities() {
+    let mut g = game4();
+    let shanna = put(&mut g, 0, "Shanna, Sisay's Legacy");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 2, "Shocking Sharpshooter");
+    to_main1(&mut g, 4, 2);
+    let e = hand(&mut g, 2, "Llanowar Elves");
+    act(&mut g, Action::Cast(e));
+    let mut offered = Vec::new();
+    while !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::ChooseTarget(_)) {
+        if let Pending::ChooseTarget(_) = g.pending {
+            offered = g.legal_actions();
+            act(&mut g, Action::Target(player(1)));
+        } else {
+            act(&mut g, Action::PassPriority);
+        }
+    }
+    assert!(!offered.is_empty());
+    assert!(!offered.contains(&Action::Target(obj(shanna))));
+}
+
+#[test]
+fn comeuppance_reflects_damage_from_every_opponent() {
+    let mut g = game4();
+    let cu = hand(&mut g, 0, "Comeuppance");
+    play(&mut g, Action::Cast(cu), &[], &[]);
+    let before = life(&g);
+    let bolt = hand(&mut g, 3, "Lightning Bolt");
+    respond(&mut g, 3, Action::Cast(bolt), &[player(0)], &[]);
+    assert_eq!(g.players[0].life, before[0]);
+    assert_eq!(
+        g.players[3].life,
+        before[3] - 3,
+        "to the noncreature source's controller"
+    );
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    respond(&mut g, 2, Action::Cast(bolt), &[player(0)], &[]);
+    assert_eq!(g.players[2].life, before[2] - 3);
+}
+
+#[test]
+fn winds_of_abandon_overloaded_each_opponent_searches() {
+    let mut g = game4();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    for q in 1..4 {
+        put(&mut g, q, "Grizzly Bears");
+    }
+    let wa = hand(&mut g, 0, "Winds of Abandon");
+    act(&mut g, Action::CastKicked(wa));
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![1, 2, 3]);
+    for q in 1..4 {
+        assert_eq!(g.creatures(q).count(), 0);
+    }
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+}
+
+#[test]
+fn opposition_agent_exiles_what_any_opponent_finds() {
+    let mut g = game4();
+    put(&mut g, 0, "Opposition Agent");
+    let wilds = put(&mut g, 3, "Evolving Wilds");
+    let lands = g.permanents(3).count();
+    priority_to(&mut g, 3);
+    act(&mut g, Action::Activate(wilds, 0));
+    let _ = settle_auto(&mut g);
+    assert_eq!(
+        g.permanents(3).count(),
+        lands - 1,
+        "the Wilds went, nothing came in"
+    );
+    assert_eq!(
+        g.exile.iter().filter(|&&x| g.obj(x).owner == 3).count(),
+        1,
+        "exiled for seat 0"
+    );
+}
+
+#[test]
+fn benefactors_draught_draws_for_blocks_by_any_opponent() {
+    let mut g = game4();
+    let a = ready(&mut g, 0, "Grizzly Bears");
+    let b = ready(&mut g, 0, "Grizzly Bears");
+    let blk2 = put(&mut g, 2, "Grizzly Bears");
+    let blk3 = put(&mut g, 3, "Grizzly Bears");
+    let bd = hand(&mut g, 0, "Benefactor's Draught");
+    play(&mut g, Action::Cast(bd), &[], &[]);
+    let h = g.players[0].hand.len();
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::AttackPlayer(a, 2));
+    act(&mut g, Action::AttackPlayer(b, 3));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        match g.pending {
+            Pending::DeclareBlockers(2) => {
+                act(
+                    &mut g,
+                    Action::Block {
+                        blocker: blk2,
+                        attacker: a,
+                    },
+                );
+                act(&mut g, Action::FinishBlocks);
+            }
+            Pending::DeclareBlockers(3) => {
+                act(
+                    &mut g,
+                    Action::Block {
+                        blocker: blk3,
+                        attacker: b,
+                    },
+                );
+                act(&mut g, Action::FinishBlocks);
+            }
+            _ => drive(&mut g, &mut [].iter()),
+        }
+    }
+    assert_eq!(g.players[0].hand.len(), h + 2);
+}
+
+#[test]
+fn burning_rune_demon_an_opponent_you_choose_picks() {
+    let mut g = game4();
+    g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let brd = hand(&mut g, 0, "Burning-Rune Demon");
+    act(&mut g, Action::Cast(brd));
+    let mut asked = Vec::new();
+    while !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        match (&g.pending, &g.decision) {
+            (Pending::Decide(p), Some(bolt_core::Decision::ChooseOpponent { .. })) => {
+                asked.push(*p);
+                act(&mut g, opp(3));
+            }
+            (Pending::Decide(p), _) => {
+                asked.push(*p);
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert!(asked.contains(&3), "{asked:?}");
+    assert!(!asked.contains(&1) && !asked.contains(&2), "{asked:?}");
+}
+
+#[test]
+fn defense_of_the_heart_and_gift_of_estates_look_at_every_opponent() {
+    let mut g = game4();
+    put(&mut g, 0, "Defense of the Heart");
+    for _ in 0..3 {
+        put(&mut g, 3, "Grizzly Bears");
+    }
+    g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    g.start_turn(5, 0);
+    let mut fired = false;
+    while g.step != Step::Main1 || !g.items.is_empty() || !g.triggered.is_empty() {
+        match g.pending {
+            Pending::Decide(_) => {
+                fired = true;
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => drive(&mut g, &mut [].iter()),
+        }
+    }
+    assert!(
+        fired || named(&g, 0, "Defense of the Heart") == 0,
+        "seat 3 has three creatures"
+    );
+    assert_eq!(named(&g, 0, "Defense of the Heart"), 0);
+    put(&mut g, 2, "Command Tower");
+    for _ in 0..3 {
+        g.add_card(0, cid("Plains"), Zone::Library);
+    }
+    let goe = hand(&mut g, 0, "Gift of Estates");
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::Cast(goe));
+    let _ = settle_auto(&mut g);
+    assert!(g.players[0].hand.len() > h - 1, "seat 2 has more lands: searched");
+}
+
+#[test]
+fn target_creature_an_opponent_controls_means_any_opponent() {
+    // Elspeth -3, Archdruid's Charm, Masked Vandal, Cavalier of Night, Gurmag Rakshasa,
+    // Knockout Maneuver, Ram Through, Magmatic Hellkite, Patron of the Vein, Faith Unbroken,
+    // Ossification: each offers the creatures (or permanents) of every opponent.
+    let mut g = game4();
+    let mine = ready(&mut g, 0, "Karakyk Guardian"); // trample
+    let t3 = put(&mut g, 3, "Serra Angel");
+    let t2 = put(&mut g, 2, "Grizzly Bears");
+    let ring = put(&mut g, 3, "Sol Ring");
+    let tower = put(&mut g, 3, "Command Tower");
+    let km = hand(&mut g, 0, "Knockout Maneuver");
+    act(&mut g, Action::Cast(km));
+    act(&mut g, Action::Target(obj(mine)));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(obj(t3))) && legal.contains(&Action::Target(obj(t2))));
+    act(&mut g, Action::Target(obj(t3)));
+    settle(&mut g, &[]);
+    assert_eq!(g.obj(t3).zone, Zone::Graveyard);
+    let rt = hand(&mut g, 0, "Ram Through");
+    let before = g.players[2].life;
+    play(&mut g, Action::Cast(rt), &[obj(mine), obj(t2)], &[]);
+    assert_eq!(
+        g.players[2].life,
+        before - (g.power(mine) - 2),
+        "excess to that creature's controller"
+    );
+    let hk = hand(&mut g, 0, "Magmatic Hellkite");
+    g.add_card(3, cid("Forest"), Zone::Library);
+    act(&mut g, Action::Cast(hk));
+    let mut asked = Vec::new();
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_))
+    {
+        match g.pending {
+            Pending::ChooseTarget(_) => {
+                act(&mut g, Action::Target(obj(tower)));
+            }
+            Pending::Decide(p) => {
+                asked.push(p);
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert_eq!(g.obj(tower).zone, Zone::Graveyard);
+    assert!(
+        asked.iter().all(|&p| p == 3),
+        "its controller searches: {asked:?}"
+    );
+    let ac = hand(&mut g, 0, "Archdruid's Charm");
+    play(&mut g, Action::CastModal(ac, 2), &[obj(ring)], &[]);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    // The rest offer any opponent's creature.
+    let x = put(&mut g, 3, "Serra Angel");
+    let gr = hand(&mut g, 0, "Gurmag Rakshasa");
+    act(&mut g, Action::Cast(gr));
+    let mut seen = false;
+    while !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::ChooseTarget(_)) {
+        if let Pending::ChooseTarget(_) = g.pending {
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(obj(x))) {
+                seen = true;
+                act(&mut g, Action::Target(obj(x)));
+            } else {
+                act(&mut g, l[0]);
+            }
+        } else {
+            act(&mut g, Action::PassPriority);
+        }
+    }
+    assert!(seen);
+    assert_eq!(g.power(x), 2);
+}
+
+#[test]
+fn faith_unbroken_ossification_patron_and_cavalier_reach_any_opponent() {
+    for (card, host) in [
+        ("Faith Unbroken", Some("Grizzly Bears")),
+        ("Ossification", Some("Plains")),
+        ("Patron of the Vein", None),
+        ("Cavalier of Night", None),
+    ] {
+        let mut g = game4();
+        let h = host.map(|n| put(&mut g, 0, n));
+        put(&mut g, 0, "Llanowar Elves");
+        let victim = put(&mut g, 3, "Serra Angel");
+        let c = hand(&mut g, 0, card);
+        act(&mut g, Action::Cast(c));
+        let mut hit = false;
+        while !g.items.is_empty()
+            || !g.triggered.is_empty()
+            || matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_))
+        {
+            match g.pending {
+                Pending::ChooseTarget(_) => {
+                    let l = g.legal_actions();
+                    if l.contains(&Action::Target(obj(victim))) {
+                        hit = true;
+                        act(&mut g, Action::Target(obj(victim)));
+                    } else if let Some(hh) = h.filter(|&hh| l.contains(&Action::Target(obj(hh)))) {
+                        act(&mut g, Action::Target(obj(hh)));
+                    } else {
+                        act(&mut g, l[0]);
+                    }
+                }
+                Pending::Decide(_) => {
+                    let l = g.legal_actions();
+                    let a = *l
+                        .iter()
+                        .find(|a| matches!(a, Action::Yes | Action::Pick(_)))
+                        .unwrap_or(&l[0]);
+                    act(&mut g, a);
+                }
+                _ => {
+                    act(&mut g, Action::PassPriority);
+                }
+            }
+        }
+        assert!(hit, "{card}: seat 3's creature offered");
+        assert_ne!(g.obj(victim).zone, Zone::Battlefield, "{card}");
+    }
+}
+
+#[test]
+fn bowmasters_pings_for_every_opponents_extra_draw() {
+    let mut g = game4();
+    put(&mut g, 0, "Orcish Bowmasters");
+    let bell = put(&mut g, 0, "Temple Bell");
+    let before = life(&g);
+    act(&mut g, Action::Activate(bell, 0));
+    let mut n = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_))
+    {
+        match g.pending {
+            Pending::ChooseTarget(_) => {
+                n += 1;
+                act(&mut g, Action::Target(player(2)));
+            }
+            Pending::Decide(_) => {
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert_eq!(n, 3, "one per opponent's draw");
+    assert_eq!(g.players[2].life, before[2] - 3);
+}
+
+#[test]
+fn vile_mutilator_each_opponent_sacrifices_in_turn() {
+    let mut g = game4();
+    let fodder = put(&mut g, 0, "Grizzly Bears");
+    for q in 1..4 {
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Privileged Position");
+        put(&mut g, q, "Blind Obedience");
+    }
+    let vm = hand(&mut g, 0, "Vile Mutilator");
+    act(&mut g, Action::CastWith(vm, fodder));
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![1, 2, 3, 1, 2, 3], "enchantments, then creatures");
+    for q in 1..4 {
+        assert_eq!(g.creatures(q).count(), 1);
+        assert_eq!(
+            named(&g, q, "Privileged Position") + named(&g, q, "Blind Obedience"),
+            1
+        );
+    }
+}
+
+#[test]
+fn hearthhull_klothys_and_thunder_of_unity_drain_each_opponent() {
+    let mut g = game4();
+    put(&mut g, 0, "Hearthhull, the Worldseed");
+    let wilds = put(&mut g, 0, "Evolving Wilds");
+    let before = life(&g);
+    act(&mut g, Action::Activate(wilds, 0));
+    let _ = settle_auto(&mut g);
+    each_opponent_lost(&g, before, 2);
+
+    let mut g = game4();
+    put(&mut g, 0, "Klothys, God of Destiny");
+    let card = g.add_card(2, cid("Lightning Bolt"), Zone::Graveyard);
+    let before = life(&g);
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 || !g.items.is_empty() || !g.triggered.is_empty() {
+        match g.pending {
+            Pending::ChooseTarget(_) => {
+                act(&mut g, Action::Target(obj(card)));
+            }
+            Pending::Decide(_) => {
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => drive(&mut g, &mut [].iter()),
+        }
+    }
+    while !matches!(g.pending, Pending::ChooseTarget(_))
+        && g.step == Step::Main1
+        && g.obj(card).zone == Zone::Graveyard
+    {
+        act(&mut g, Action::PassPriority);
+    }
+    if let Pending::ChooseTarget(_) = g.pending {
+        act(&mut g, Action::Target(obj(card)));
+    }
+    let _ = settle_auto(&mut g);
+    each_opponent_lost(&g, before, 2);
+
+    let mut g = game4();
+    let tu = hand(&mut g, 0, "Thunder of Unity");
+    play(&mut g, Action::Cast(tu), &[], &[]);
+    to_main1(&mut g, 5, 0); // chapter II
+    let before = life(&g);
+    let e = hand(&mut g, 0, "Llanowar Elves");
+    play(&mut g, Action::Cast(e), &[], &[]);
+    each_opponent_lost(&g, before, 1);
+    assert_eq!(g.players[0].life, before[0] + 1);
+}
+
+#[test]
+fn wan_shi_tong_grows_when_any_opponent_searches() {
+    let mut g = game4();
+    let wst = put(&mut g, 0, "Wan Shi Tong, Librarian");
+    let wilds = put(&mut g, 3, "Evolving Wilds");
+    g.add_card(3, cid("Forest"), Zone::Library);
+    let (p, h) = (g.power(wst), g.players[0].hand.len());
+    priority_to(&mut g, 3);
+    act(&mut g, Action::Activate(wilds, 0));
+    let _ = settle_auto(&mut g);
+    assert_eq!(g.power(wst), p + 1);
+    assert_eq!(g.players[0].hand.len(), h + 1);
+}
+
+// ---- goad: the goaded creature attacks someone other than its goader ----
+
+/// Seat `q`'s turn `turn`, to its declaration of attackers; the legal actions there.
+fn attacks_of(g: &mut Game, turn: u32, q: usize) -> Vec<Action> {
+    to_main1(g, turn, q);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::PassPriority);
+    }
+    g.legal_actions()
+}
+
+/// `c` (goaded by seat 0) must attack, and not seat 0.
+#[track_caller]
+fn goaded_by_seat0(legal: &[Action], c: ObjId, owner: usize) {
+    assert!(!legal.contains(&Action::AttackPlayer(c, 0)), "not the goader");
+    let others: Vec<usize> = (1..4).filter(|&q| q != owner).collect();
+    assert!(others
+        .iter()
+        .any(|&q| legal.contains(&Action::AttackPlayer(c, q))));
+    assert!(!legal.contains(&Action::FinishAttacks), "it must attack");
+}
+
+#[test]
+fn goad_cards_goad_for_their_controller_at_a_four_seat_table() {
+    // Disrupt Decorum: every opponent's creatures.
+    let mut g = game4();
+    let cs: Vec<ObjId> = (1..4).map(|q| ready(&mut g, q, "Grizzly Bears")).collect();
+    let dd = hand(&mut g, 0, "Disrupt Decorum");
+    play(&mut g, Action::Cast(dd), &[], &[]);
+    assert!(cs.iter().all(|&c| g.is_goaded(c)));
+    let legal = attacks_of(&mut g, 4, 2);
+    goaded_by_seat0(&legal, cs[1], 2);
+
+    // Spectacular Showdown (target), Ransom Note, Vengeful Ancestor: one creature of seat 3's.
+    for card in ["Spectacular Showdown", "Ransom Note", "Vengeful Ancestor"] {
+        let mut g = game4();
+        let c = ready(&mut g, 3, "Grizzly Bears");
+        match card {
+            "Ransom Note" => {
+                let rn = put(&mut g, 0, card);
+                act(&mut g, Action::Activate(rn, 1));
+                act(&mut g, Action::Target(obj(c)));
+                let _ = settle_auto(&mut g);
+            }
+            "Vengeful Ancestor" => {
+                let va = hand(&mut g, 0, card);
+                play(&mut g, Action::Cast(va), &[], &[(0, Action::Target(obj(c)))]);
+            }
+            _ => {
+                let s = hand(&mut g, 0, card);
+                play(&mut g, Action::Cast(s), &[obj(c)], &[]);
+            }
+        }
+        assert!(g.is_goaded(c), "{card}");
+        let legal = attacks_of(&mut g, 4, 3);
+        goaded_by_seat0(&legal, c, 3);
+    }
+}
+
+#[test]
+fn spectacular_showdown_overloaded_goads_every_creature() {
+    let mut g = game4();
+    let cs: Vec<ObjId> = (1..4).map(|q| ready(&mut g, q, "Grizzly Bears")).collect();
+    let ss = hand(&mut g, 0, "Spectacular Showdown");
+    play(&mut g, Action::CastKicked(ss), &[], &[]);
+    assert!(cs.iter().all(|&c| g.is_goaded(c)));
+}
+
+#[test]
+fn attached_goad_cards_goad_for_the_attachments_controller() {
+    for card in ["Bloodthirsty Blade", "Redemption Arc", "Shiny Impetus"] {
+        let mut g = game4();
+        let c = ready(&mut g, 2, "Grizzly Bears");
+        if card == "Bloodthirsty Blade" {
+            let b = put(&mut g, 0, card);
+            play(&mut g, Action::Activate(b, 0), &[obj(c)], &[]);
+        } else {
+            let a = hand(&mut g, 0, card);
+            play(&mut g, Action::Cast(a), &[obj(c)], &[]);
+        }
+        assert!(g.is_goaded(c), "{card}");
+        let legal = attacks_of(&mut g, 4, 2);
+        goaded_by_seat0(&legal, c, 2);
+        if card == "Shiny Impetus" {
+            act(&mut g, Action::AttackPlayer(c, 3));
+            act(&mut g, Action::FinishAttacks);
+            let _ = settle_auto(&mut g);
+            assert_eq!(
+                named(&g, 0, "Treasure"),
+                1,
+                "the Aura's controller gets the Treasure"
+            );
+        }
+    }
+}
+
+#[test]
+fn immortal_obligation_returns_from_any_opponents_graveyard() {
+    let mut g = game4();
+    let c = g.add_card(3, cid("Grizzly Bears"), Zone::Graveyard);
+    let io = hand(&mut g, 0, "Immortal Obligation");
+    play(&mut g, Action::Cast(io), &[obj(c)], &[]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!(g.obj(c).controller, 3);
+    g.objects[c.0 as usize].since_turn = 0;
+    let legal = attacks_of(&mut g, 4, 3);
+    goaded_by_seat0(&legal, c, 3);
+}
+
+#[test]
+fn take_the_bait_goads_the_attackers_and_they_attack_someone_else_next() {
+    let mut g = game4();
+    let a = ready(&mut g, 2, "Grizzly Bears");
+    let tb = hand(&mut g, 0, "Take the Bait");
+    to_main1(&mut g, 4, 2);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::AttackPlayer(a, 0));
+    act(&mut g, Action::FinishAttacks);
+    let before = g.players[0].life;
+    priority_to(&mut g, 0);
+    play(&mut g, Action::Cast(tb), &[], &[]);
+    assert!(g.is_goaded(a));
+    let mut second = None;
+    while g.step != Step::Main2 {
+        if let Pending::DeclareAttackers(_) = g.pending {
+            second = Some(g.legal_actions());
+            act(&mut g, Action::AttackPlayer(a, 1));
+            act(&mut g, Action::FinishAttacks);
+        } else {
+            drive(&mut g, &mut [].iter());
+        }
+    }
+    assert_eq!(g.players[0].life, before, "prevented");
+    let legal = second.expect("an additional combat");
+    assert!(!legal.contains(&Action::AttackPlayer(a, 0)));
+}
+
+// ---- the rest of the lane ----
+
+#[test]
+fn throne_of_the_high_city_monarch_passes_to_any_opponent_who_hits_you() {
+    let mut g = game4();
+    let t = put(&mut g, 0, "Throne of the High City");
+    play(&mut g, Action::Activate(t, 0), &[], &[]);
+    assert_eq!(g.monarch.map(|m| m.0), Some(0));
+    let c = ready(&mut g, 3, "Grizzly Bears");
+    to_main1(&mut g, 4, 3);
+    attack(&mut g, &[(c, 0)], &[]);
+    assert_eq!(g.monarch.map(|m| m.0), Some(3));
+}
+
+#[test]
+fn smugglers_share_counts_each_opponent() {
+    let mut g = game4();
+    put(&mut g, 0, "Smuggler's Share");
+    let bell = put(&mut g, 0, "Temple Bell");
+    let m = put(&mut g, 0, "Mikokoro, Center of the Sea");
+    play(&mut g, Action::Activate(bell, 0), &[], &[]); // everyone draws one
+    play(&mut g, Action::Activate(m, 0), &[], &[]); // and a second
+    let h = g.players[0].hand.len();
+    while g.step != Step::End {
+        drive(&mut g, &mut [].iter());
+    }
+    let _ = settle_auto(&mut g);
+    assert_eq!(g.players[0].hand.len(), h + 3, "three opponents drew two");
+}
+
+#[test]
+fn prisoners_dilemma_each_opponent_chooses() {
+    let mut g = game4();
+    let pd = hand(&mut g, 0, "Prisoner's Dilemma");
+    act(&mut g, Action::Cast(pd));
+    let before = life(&g);
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![1, 2, 3]);
+    for q in 1..4 {
+        assert!(g.players[q].life < before[q], "seat {q} took damage");
+    }
+}
+
+#[test]
+fn vampire_lane_cards_look_at_every_opponent() {
+    let mut g = game4();
+    // Blood Baron: one opponent (seat 3) at 10 or less.
+    let bb = put(&mut g, 0, "Blood Baron of Vizkopa");
+    assert_eq!(g.power(bb), 4);
+    g.players[3].life = 10;
+    assert_eq!(g.power(bb), 10);
+    // Nighthawk Scavenger: card types across every opponent's graveyard.
+    let nh = put(&mut g, 0, "Nighthawk Scavenger");
+    g.add_card(1, cid("Lightning Bolt"), Zone::Graveyard);
+    g.add_card(2, cid("Grizzly Bears"), Zone::Graveyard);
+    g.add_card(3, cid("Sol Ring"), Zone::Graveyard);
+    g.add_card(0, cid("Plains"), Zone::Graveyard);
+    assert_eq!(g.power(nh), 4);
+    // Bloodlord of Vaasgoth: bloodthirst after damage to any opponent.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    play(&mut g, Action::Cast(bolt), &[player(3)], &[]);
+    let bl = hand(&mut g, 0, "Bloodlord of Vaasgoth");
+    play(&mut g, Action::Cast(bl), &[], &[]);
+    assert_eq!(g.power(bl), 6);
+    // Patron of the Vein: a creature of any opponent dies.
+    put(&mut g, 0, "Patron of the Vein");
+    let v = put(&mut g, 2, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let p = g.power(bl);
+    play(&mut g, Action::Cast(bolt), &[obj(v)], &[]);
+    assert_eq!(g.obj(v).zone, Zone::Exile);
+    assert_eq!(g.power(bl), p + 1);
+}
+
+#[test]
+fn shattered_angel_sees_any_opponents_land() {
+    let mut g = game4();
+    put(&mut g, 0, "Shattered Angel");
+    to_main1(&mut g, 4, 2);
+    let l = hand(&mut g, 2, "Forest");
+    let before = g.players[0].life;
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g, &[(0, Action::Yes)]);
+    assert_eq!(g.players[0].life, before + 3);
+}
+
+#[test]
+fn book_of_exalted_deeds_you_cant_lose_at_a_four_seat_table() {
+    let mut g = game4();
+    let book = put(&mut g, 0, "The Book of Exalted Deeds");
+    let angel = put(&mut g, 0, "Serra Angel");
+    play(&mut g, Action::Activate(book, 0), &[obj(angel)], &[]);
+    g.players[0].life = 0;
+    act(&mut g, Action::PassPriority);
+    let _ = settle_auto(&mut g);
+    assert!(!g.has_left(0), "seat 0 can't lose");
+    g.players[1].life = 0;
+    act(&mut g, Action::PassPriority);
+    let _ = settle_auto(&mut g);
+    assert!(g.has_left(1), "the others still can");
+}
+
+#[test]
+fn angelic_field_marshal_lieutenant_with_your_commander() {
+    let mut g = game4();
+    let afm = put(&mut g, 0, "Angelic Field Marshal");
+    assert_eq!(g.power(afm), 3);
+    let cmd = g.commanders[0].expect("Bello");
+    play(&mut g, Action::Cast(cmd), &[], &[]);
+    assert_eq!(g.power(afm), 5);
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    assert!(!g.keywords(theirs).has(bolt_core::Keywords::VIGILANCE));
+}
+
+#[test]
+fn dismantling_wave_cycled_destroys_every_players_artifacts() {
+    let mut g = game4();
+    let rings: Vec<ObjId> = (0..4).map(|q| put(&mut g, q, "Sol Ring")).collect();
+    let dw = hand(&mut g, 0, "Dismantling Wave");
+    let n = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Activate(x, _) if *x == dw))
+        .expect("cycling");
+    play(&mut g, n, &[], &[]);
+    assert!(rings.iter().all(|&r| g.obj(r).zone == Zone::Graveyard));
+}
+
+#[test]
+fn elspeth_and_masked_vandal_target_any_opponents_permanent() {
+    let mut g = game4();
+    let angel = put(&mut g, 3, "Serra Angel");
+    let el = hand(&mut g, 0, "Elspeth, Storm Slayer");
+    play(&mut g, Action::Cast(el), &[], &[]);
+    g.objects[el.0 as usize].loyalty = 5;
+    play(&mut g, Action::Loyalty(el, 2), &[obj(angel)], &[]);
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    let ring = put(&mut g, 2, "Sol Ring");
+    g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    let mv = hand(&mut g, 0, "Masked Vandal");
+    act(&mut g, Action::Cast(mv));
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_))
+    {
+        match g.pending {
+            Pending::ChooseTarget(_) => {
+                act(&mut g, Action::Target(obj(ring)));
+            }
+            Pending::Decide(_) => {
+                let l = g.legal_actions();
+                let a = *l
+                    .iter()
+                    .find(|a| matches!(a, Action::Yes | Action::Pick(_)))
+                    .unwrap_or(&l[0]);
+                act(&mut g, a);
+            }
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
 }
