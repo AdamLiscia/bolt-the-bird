@@ -117,6 +117,7 @@ pub mod lp_gu;
 pub mod seats;
 // Lane PD (multiplayer phase 2): "that player", per-player attacks and choices for lane PD's cards
 // (game/mp_pd.rs).
+pub mod lp_pd;
 pub mod mp_pd;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -3196,6 +3197,8 @@ pub struct Game {
     pub lpu: lp_u::LpUState,
     /// Lane PD's multiplayer state (game/mp_pd.rs).
     pub mppd: mp_pd::MpPdState,
+    /// Lane PD's state for The Goat (game/lp_pd.rs).
+    pub lppd: lp_pd::LpPdState,
     /// Lane Q (Counter Proliferation): Predator Ooze's damaged creatures: game/lp_q.rs.
     pub lpq: lp_q::LpQState,
     /// Lane V (Edgar Markov's Vampires): bloodthirst granted to spells: game/lp_v.rs.
@@ -3343,6 +3346,10 @@ impl Game {
     /// A game with no cards, for building test positions with [`Game::add_card`] and
     /// [`Game::start_turn`].
     pub fn empty(defs: Arc<Vec<CardDef>>, seed: u64, first: PlayerId) -> Game {
+        let lppd = lp_pd::LpPdState {
+            godhead: defs.iter().any(|d| d.lp_pd.other_creatures_base_one_one),
+            ..Default::default()
+        };
         Game {
             defs,
             objects: Vec::new(),
@@ -3674,6 +3681,7 @@ impl Game {
             lpo: lp_o::LpOState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
+            lppd,
             lpq: lp_q::LpQState::default(),
             lpv: lp_v::LpVState::default(),
             lphs: lp_hs::LpHsState::default(),
@@ -5814,6 +5822,9 @@ impl Game {
     }
 
     fn base_pt_set(&self, id: ObjId) -> (i32, i32) {
+        if self.lppd.godhead && self.lppd_base_one_one(id) {
+            return (1, 1); // Godhead of Awe (game/lp_pd.rs)
+        }
         let o = self.obj(id);
         let d = self.def_of(id);
         if let Some(pt) = self.type_changes(id).filter_map(|c| c.base_pt).last() {
@@ -6914,6 +6925,9 @@ impl Game {
 
     /// Permanents that can't be sacrificed at all right now, whoever asks (Zurgo, Thunder's Decree's Warrior tokens).
     fn unsacrificeable(&self, id: ObjId) -> bool {
+        if self.lppd_unsacrificeable(id) {
+            return true; // Hithlain Rope (game/lp_pd.rs)
+        }
         let p = self.obj(id).controller;
         self.step == Step::End
             && self.active == p
@@ -8090,6 +8104,9 @@ impl Game {
     }
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
+        if to == Zone::Battlefield {
+            self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+        }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
@@ -9428,7 +9445,9 @@ impl Game {
                 self.draws_this_turn[p] += 1;
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 self.fire(p, When::YouDraw, None);
+                let before = self.triggered.len();
                 self.fire_opponents_of(p, When::OpponentDraws, None);
+                self.lppd_filter_draw_triggers(p, before); // Tataru Taru (game/lp_pd.rs)
                 if !self.in_draw_step_draw {
                     self.fire_opponents_of(p, When::OpponentDrawsExceptFirstInDrawStep, None);
                 }
@@ -10282,6 +10301,9 @@ impl Game {
             }
         }
         let Target::Object(x) = t else { return true };
+        if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
+            return false; // paired targets (game/lp_pd.rs)
+        }
         if self.protected_from(x, item.source) {
             return false; // CR 702.16c
         }
@@ -10645,6 +10667,9 @@ impl Game {
             if cant_cast {
                 continue; // Voice of Victory
             }
+            if def.types.creature && self.lppd_cant_cast_creatures(p) {
+                continue; // Grid Monitor (game/lp_pd.rs)
+            }
             // CR 307.1, 302.1, 304.1, 702.8a: only instants and flash ignore sorcery timing.
             let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
             // An Omen half from hand, with its own type's timing and targets; an aftermath half
@@ -10696,8 +10721,9 @@ impl Game {
                 || (flash_sd && (def.types.sorcery || def.subtypes.iter().any(|s| s == "Dragon")))
                 || (def.types.sorcery && self.s13_sorcery_flash(p)) // Teferi's +1
                 || self.colorless_or_artifact_flash(p, c)
-                || self.lps_flash(p, c); // Sigarda's Aid, Timely Ward (game/lp_s.rs)
-                                         // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
+                || (!def.types.creature && self.lppd_noncreature_flash(p)); // Valley Floodcaller
+                                                                            // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -15577,6 +15603,9 @@ impl Game {
         if self.lph_blocker_limit_reached(blocker, attacker) {
             return false; // Hungering Hydra (game/lp_h.rs)
         }
+        if self.lppd_cant_block(blocker) {
+            return false; // Taunt from the Rampart (game/lp_pd.rs)
+        }
         if self.lpo_cant_block(blocker, attacker) {
             return false; // suspected; Immortal Obligation's duty counter (game/lp_o.rs)
         }
@@ -18485,7 +18514,7 @@ impl Game {
                 .iter()
                 .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
                 .count() as u8;
-        self.players[p].lands_played < drops
+        self.players[p].lands_played < drops && !self.lppd_cant_play_lands(p) // Aggressive Mining
     }
 
     /// How many other cards Underworld Breach's escape exiles for `p` (0: no Breach).
@@ -25409,7 +25438,7 @@ impl Game {
     /// Korvold: the permanents `p` could sacrifice other than `keep`.
     fn sacrifice_another_options(&self, p: PlayerId, keep: ObjId) -> Vec<ObjId> {
         self.permanents(p)
-            .filter(|&x| x != keep && !self.cant_be_sacrificed(x))
+            .filter(|&x| x != keep && !self.cant_be_sacrificed(x) && self.lppd_sacrifice_another_ok(keep, x))
             .collect()
     }
 
@@ -33584,6 +33613,7 @@ impl Game {
             Effect::LaneLpHz(e) => self.lphz_effect(item, e),
             Effect::LaneLpGu(e) => self.lpgu_effect(item, legal, e),
             Effect::LaneMpPd(e) => self.mppd_effect(item, legal, e), // game/mp_pd.rs
+            Effect::LaneLpPd(e) => self.lppd_effect(item, legal, e), // game/lp_pd.rs
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -38260,6 +38290,9 @@ impl Game {
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
+            }
+            if self.lppd_nine_lives(q) {
+                return self.lpns_damage_prevented(target, amount); // Nine Lives (game/lp_pd.rs)
             }
             let turn = self.turn;
             let shield = self

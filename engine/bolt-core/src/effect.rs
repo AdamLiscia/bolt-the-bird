@@ -217,6 +217,12 @@ pub struct Filter {
     /// trigger's player, as `Who::OpponentThatPlayer`), in `Game::slot_ok`. Two players: no extra check
     /// (the filter's `Controller::Opponent` is that player).
     pub mp_that_player: bool,
+    /// Lane PD: a target that must pair with another target of the same ability (game/lp_pd.rs,
+    /// `Game::lppd_pair_ok`). Low bits, the relation: 1 shares a permanent type (CR 110.4), 2 shares
+    /// artifact or creature with an artifact or creature, 3 controlled by a different player. 0x10
+    /// set: the first of the pair (it needs a partner among the second slot's candidates); clear:
+    /// the second (checked against the first chosen target). 0: no pairing.
+    pub lp_pd_pair: u8,
 }
 
 impl Filter {
@@ -309,6 +315,7 @@ impl Filter {
         lpo_dealt_damage_to_you_this_turn: false,
         lpu_toughness_at_most_x: false,
         mp_that_player: false,
+        lp_pd_pair: 0,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -3928,6 +3935,8 @@ pub enum Effect {
     /// Lane PD's multiplayer effects (phase 2): game/mp_pd.rs. Each runs its card's original
     /// two-player effect unchanged when two players are in the game.
     LaneMpPd(MpPdEffect),
+    /// Lane PD's playgroup deck (DonSpider's The Goat), resolved in game/lp_pd.rs.
+    LaneLpPd(LpPdEffect),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -6611,4 +6620,74 @@ pub enum MpPdEffect {
     /// Sewer Nemesis: "Whenever the chosen player casts a spell, that player mills a card." (an
     /// opponent chose with mode 0). Two players: `Effect::Mill { who: Who::EachOpponent, n: 1 }`.
     ChosenOpponentCasterMills,
+}
+
+/// Lane PD's effects for DonSpider's The Goat ([`Effect::LaneLpPd`]), resolved in game/lp_pd.rs.
+/// Control changes are `Game::lppd_give_control` (CR 108.4, 302.6, 506.4) and
+/// `Game::lppd_exchange_control` (CR 701.12b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPdEffect {
+    /// "Target player gains control of target permanent you control." (Donate, Bazaar Trader,
+    /// Harmless Offering, Zedruu; Wrong Turn's creature need not be yours).
+    GiveControl { player: u8, perm: u8 },
+    /// "Target opponent gains control of another target permanent you control. If they do, you
+    /// draw a card." (Stiltzkin, Moogle Merchant)
+    GiveControlThenDraw { player: u8, perm: u8, n: u8 },
+    /// "The player to your right gains control of this artifact." (Bucknard's Everfull Purse,
+    /// Hithlain Rope): the previous player in turn order (CR 101.4: turns pass to the left).
+    SourceToPlayerOnRight,
+    /// "Target opponent gains control of this artifact and puts a charge counter on it." (Jinxed
+    /// Choker)
+    SourceToTargetWithCounter(u8),
+    /// Pumpkin Bombs: "put a fuse counter on this artifact. It deals damage equal to the number of
+    /// fuse counters on it to target opponent. They gain control of this artifact."
+    FuseCounterDamageThenGive(u8),
+    /// Yes Man: "Target opponent gains control of Yes Man. When they do, you draw two cards and put
+    /// a quest counter on Yes Man."
+    GiveSourceDrawTwoQuest(u8),
+    /// "Exchange control of" the two targets (Vedalken Plotter, Legerdemain, Role Reversal,
+    /// Shifting Grift).
+    Exchange { a: u8, b: u8 },
+    /// Modify Memory: the exchange, then "If you control neither creature, draw three cards."
+    ExchangeDrawIfNeither { a: u8, b: u8, n: u8 },
+    /// Reins of Power: "Untap all creatures you control and all creatures target opponent controls.
+    /// You and that opponent each gain control of all creatures the other controls until end of
+    /// turn. Those creatures gain haste until end of turn."
+    SwapCreaturesUntilEot(u8),
+    /// Rust Elemental: "sacrifice another artifact. If you can't, tap this creature and you lose 4
+    /// life." (`Decision::SacrificeAnotherPermanent`, limited to artifacts by `LpPdExt`)
+    SacrificeAnotherArtifactElseTapLose(i32),
+    /// Zedruu: "you gain X life and draw X cards, where X is the number of permanents you own that
+    /// your opponents control."
+    GainAndDrawPerOwnedOpponentsControl,
+    /// Taunt from the Rampart: "Goad all creatures your opponents control. Until your next turn,
+    /// those creatures can't block."
+    GoadOpponentsCreaturesCantBlock,
+    /// Jinxed Choker: "this artifact deals damage to you equal to the number of charge counters on
+    /// it."
+    DamageYouPerCounter,
+    /// Jinxed Choker: "remove one from it" (a charge counter; nothing if there's none).
+    RemoveCounter,
+    /// Pendant of Prosperity: "This artifact's owner draws a card, then that player may put a land
+    /// card from their hand onto the battlefield."
+    OwnerDrawsMayPutLand,
+    /// Yes Man's leaves-the-battlefield trigger: "its owner creates a tapped 1/1 white Soldier
+    /// creature token for each quest counter on it".
+    OwnerTappedTokensPerQuest { def: usize },
+    /// Contested War Zone: "that creature's controller gains control of this land" (the creature in
+    /// this slot).
+    SourceToControllerOf(u8),
+    /// Nine Lives: "When this enchantment leaves the battlefield, you lose the game." (its controller
+    /// as it left, unless they can't lose)
+    YouLoseTheGame,
+    /// Contested War Zone: "Attacking creatures get +N/+0 until end of turn." (anyone's)
+    PumpAllAttackers(i32),
+    /// "Target opponent may [do the rest]" (Tataru Taru's draw): `Decision::May` for the player in
+    /// this slot; no skips the rest of the ability.
+    TargetMay(u8),
+    /// Valley Floodcaller: "[subtypes] you control get +1/+1 until end of turn. Untap them."
+    PumpUntapYourSubtypes(&'static [&'static str]),
+    /// Tataru Taru: "create a tapped Treasure token" (the intervening "if it isn't that player's
+    /// turn" and "only once each turn" are checked as it triggers).
+    CreateTapped { def: usize },
 }

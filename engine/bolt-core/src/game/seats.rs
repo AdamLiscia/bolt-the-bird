@@ -743,6 +743,7 @@ pub enum AfterChoice {
     Protector(ObjId, u32),
     /// Lane PD's choices (game/mp_pd.rs).
     MpPd(super::mp_pd::MpPdChoice),
+    LpPd(super::lp_pd::LpPdChoice),
 }
 
 impl Game {
@@ -798,6 +799,7 @@ impl Game {
                 self.protectors.push((b, zcc, q));
             }
             AfterChoice::MpPd(c) => self.mppd_after_choice(q, c),
+            AfterChoice::LpPd(c) => self.lppd_after_choice(q, c),
         }
     }
 }
