@@ -614,7 +614,8 @@ impl Game {
             }
             LpPaEffect::GainControl(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    self.lppa_set_controller(id, p);
+                    // One controller setter for every lane (game/lp_pd.rs, CR 108.4, 302.6, 506.4).
+                    self.lppd_give_control(id, p);
                 }
             }
             LpPaEffect::ExchangeControl(a, b) => {
@@ -623,11 +624,8 @@ impl Game {
                     Game::slot_object(item, legal, a),
                     Game::slot_object(item, legal, b),
                 ) {
-                    let (cx, cy) = (self.obj(x).controller, self.obj(y).controller);
-                    if cx != cy {
-                        self.lppa_set_controller(x, cy);
-                        self.lppa_set_controller(y, cx);
-                    }
+                    // One exchange for every lane (game/lp_pd.rs, CR 701.12b).
+                    self.lppd_exchange_control(x, y);
                 }
             }
             LpPaEffect::ReturnCreatureMvAtMostXTappedIfXAtLeast(n) => {
@@ -1805,16 +1803,6 @@ impl Game {
 }
 
 impl Game {
-    /// `id` comes under `p`'s control (CR 302.6: summoning sick for them).
-    fn lppa_set_controller(&mut self, id: ObjId, p: PlayerId) {
-        if self.obj(id).controller != p {
-            let turn = self.turn;
-            let o = self.obj_mut(id);
-            o.controller = p;
-            o.since_turn = turn;
-        }
-    }
-
     /// `Filter::lppa_power_at_most_your_creatures` / `lppa_power_at_most_first_target`.
     pub(super) fn lppa_power_cap_ok(&self, f: &Filter, item: &StackItem, x: ObjId) -> bool {
         if f.lppa_power_at_most_your_creatures

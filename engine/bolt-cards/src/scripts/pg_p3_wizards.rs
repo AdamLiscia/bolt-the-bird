@@ -123,10 +123,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(b, When::YouCastInstantOrSorcery, vec![], vec![wizard]);
             },
         ),
-        "Dualcaster Mage" => s(
-            &["When this creature enters, copy target instant or sorcery spell. You may choose new targets for the copy."],
-            |d, _| on(d, When::Enters, vec![INSTANT_OR_SORCERY_SPELL], vec![Effect::CopyTargetSpell(0)]),
-        ),
         "Ertai Resurrected" => s(
             &[
                 "When Ertai Resurrected enters, choose up to one \u{2014}",
@@ -377,7 +373,6 @@ pub const PG_P3_WIZARDS_SCRIPTED: &[&str] = &[
     "Bloodline Necromancer",
     "Dire Fleet Ravager",
     "Docent of Perfection // Final Iteration",
-    "Dualcaster Mage",
     "Ertai Resurrected",
     "Firefist Adept",
     "Flame of Anor",
