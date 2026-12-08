@@ -715,6 +715,8 @@ def _pending(kind: str, who: int, dec: dict | None, choosing: dict | None = None
             out[k] = dec[k]
     if kind == "ChooseOpponent" and "purpose" in dec:  # 3+ seats: "AttackTarget", or what the opponent is for
         out["purpose"] = dec["purpose"]
+    if dec.get("kind") == "MyriadCopy" and isinstance(dec.get("player"), int):  # the seat the copy would attack
+        out["target_player"] = dec["player"]
     return out
 
 

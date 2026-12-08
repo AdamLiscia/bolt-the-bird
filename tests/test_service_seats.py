@@ -483,6 +483,14 @@ def test_multi_combat_is_asked_of_the_engine_for_three_or_more_seats(client, dec
     assert "multi_combat" in client.get("/v1/health", headers=KEY).json()["features"]
 
 
+def test_myriad_copy_names_the_player_the_copy_would_attack():
+    from bolt.service_view import _pending
+
+    p = _pending("Decide", 1, {"kind": "MyriadCopy", "source": (7, 1), "player": 3})
+    assert p["choice"] == "MyriadCopy" and p["target_player"] == 3 and p["player"] == 1
+    assert "target_player" not in _pending("Decide", 1, {"kind": "May", "source": (7, 1)})
+
+
 def test_attack_player_moves_name_the_player():
     obs = {"players": [{}] * 4, "decision": None, "legal_actions": [("AttackPlayer", 12, 2, -1)],
            "legal_cards": [(5, -1, -1)]}  # fmt: skip

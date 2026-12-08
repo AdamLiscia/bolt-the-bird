@@ -662,6 +662,7 @@ before.
   3+ seat views; a 1v1 `combat` is unchanged.
 - A new yes/no decision `MyriadCopy` (`pending.choice`): for each other opponent, whether myriad makes a token
   copy attacking them; `"<card>: myriad copy attacking player 3"` / `"<card>: no copy for player 3"`.
+  `pending.target_player` is that opponent's seat.
 - The `"bolt"` pilot decides which creatures attack with its network and, for each one, whom it attacks with the
   rules player's choice (the lowest-life opponent when the rules player wouldn't attack with it).
 - Log `Action` entries carry `seat` (who acted) as for every table, and `player` for a move naming a player
