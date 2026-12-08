@@ -29,17 +29,6 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlotToOwner(0), draw(1)]),
         ),
-        "Cloudshift" => s(
-            &["Exile target creature you control, then return that card to the battlefield under your control."],
-            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlot(0)]),
-        ),
-        "Flicker of Fate" => s(
-            &["Exile target creature or enchantment, then return it to the battlefield under its owner's control."],
-            |d, _| {
-                let f = Filter { players: false, creatures: true, enchantments: true, ..Filter::ANY };
-                spell(d, vec![f], vec![Effect::BlinkSlotToOwner(0)]);
-            },
-        ),
         "Personify" => s(
             &[
                 "Exile target creature you control, then return that card to the battlefield under its owner's control. Create a 1/1 colorless Shapeshifter creature token with changeling.",
@@ -120,21 +109,6 @@ pub fn script(name: &str) -> Option<Script> {
             &["At the beginning of each combat, any opponent may sacrifice a creature of their choice. If a player does, tap this creature and put a +1/+1 counter on it."],
             |d, _| on(d, When::BeginCombatEachTurn, vec![], vec![lane(LpPcEffect::AnyOpponentMaySacrifice(0))]),
         ),
-        "Haliya, Guided by Light" => s(
-            &[
-                "Whenever Haliya or another creature or artifact you control enters, you gain 1 life.",
-                "At the beginning of your end step, draw a card if you've gained 3 or more life this turn.",
-                "Warp {W}",
-            ],
-            |d, _| {
-                let gain = || Effect::GainLife { who: Who::You, n: 1 };
-                on(d, When::Enters, vec![], vec![gain()]);
-                on(d, When::AnotherCreatureOrArtifactYouControlEnters, vec![], vec![gain()]);
-                let gained = Condition::LpALifeGainedThisTurnAtLeast(3);
-                conditional(d, When::EndStep { your_turn_only: true }, gained, vec![], vec![draw(1)]);
-                d.warp = ManaCost::parse("{W}");
-            },
-        ),
         "Hunted Bonebrute" => s(
             &[
                 "When this creature enters, target opponent creates two 1/1 white Dog creature tokens.",
@@ -207,8 +181,6 @@ pub fn script(name: &str) -> Option<Script> {
 
 pub const PG_LP_PC_SCRIPTED: &[&str] = &[
     "Acrobatic Maneuver",
-    "Cloudshift",
-    "Flicker of Fate",
     "Personify",
     "Scrollshift",
     "Ghostway",
@@ -218,7 +190,6 @@ pub const PG_LP_PC_SCRIPTED: &[&str] = &[
     "Egon, God of Death // Throne of Death",
     "Claim Jumper",
     "Desecration Demon",
-    "Haliya, Guided by Light",
     "Hunted Bonebrute",
     "Lupine Prototype",
     "Relic Golem",
