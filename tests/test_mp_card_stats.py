@@ -155,6 +155,7 @@ def test_aggregate_scores_cards_and_wipes_against_one_in_n():
     assert out["wipes"][0]["caster_won"] is True and out["wipes"][0]["game"] == 0
     assert out["by_pilot"]["bolt"] == {"seat_games": 2, "wins": 2, "win_share": 1.0}
     assert out["by_seat"][0]["wins"] == 1 and out["length"]["turns_mean"] == 25
+    assert [p["wins"] for p in out["by_position"]] == [1, 1, 0, 0], "no 'first': seat order is turn order"
     assert out["by_deck"][0]["win_share"] == 0.5
 
 

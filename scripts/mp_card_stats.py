@@ -228,6 +228,7 @@ def aggregate(records: list[dict], decks: list, names: list[str], deck_names: li
     by_deck = collections.defaultdict(lambda: [0, 0])
     by_pilot = collections.defaultdict(lambda: [0, 0])
     by_seat = [[0, 0] for _ in range(seats)]
+    by_position = [[0, 0] for _ in range(seats)]  # turn order: 0 = the player who went first
     for r in ok:
         for s, d in enumerate(r["decks"]):
             won = int(r["winner"] == s)
@@ -244,6 +245,9 @@ def aggregate(records: list[dict], decks: list, names: list[str], deck_names: li
             by_pilot[r["pilots"][s]][1] += won
             by_seat[s][0] += 1
             by_seat[s][1] += won
+            pos = (s - r.get("first", 0)) % seats
+            by_position[pos][0] += 1
+            by_position[pos][1] += won
 
     def share(g, w):
         return round(w / g, 4) if g else None
@@ -295,6 +299,8 @@ def aggregate(records: list[dict], decks: list, names: list[str], deck_names: li
                    "seconds_total": round(sum(r["seconds"] for r in records), 1)},
         "by_pilot": {p: {"seat_games": g, "wins": w, "win_share": share(g, w)} for p, (g, w) in sorted(by_pilot.items())},
         "by_seat": [{"seat": s, "seat_games": g, "wins": w, "win_share": share(g, w)} for s, (g, w) in enumerate(by_seat)],
+        "by_position": [{"position": k, "games": g, "wins": w, "win_share": share(g, w)}
+                        for k, (g, w) in enumerate(by_position)],
         "by_deck": sorted(({"deck": d, "name": deck_names[d] if d < len(deck_names) else str(d), "games": g,
                             "wins": w, "win_share": share(g, w), "delta": round(w / g - base, 4) if g else None}
                            for d, (g, w) in by_deck.items()), key=lambda x: -(x["win_share"] or 0)),
