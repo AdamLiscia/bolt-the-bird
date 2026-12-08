@@ -529,6 +529,29 @@ pub fn script(name: &str) -> Option<Script> {
             &["Each player chooses a creature type. Each player returns all creature cards of a type chosen this way from their graveyard to the battlefield."],
             |d, _| spell(d, vec![], vec![g5(G5Effect::PatriarchsBidding)]),
         ),
+        "Leyline of Mutation" => s(
+            &[
+                "If this card is in your opening hand, you may begin the game with it on the battlefield.",
+                "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast.",
+            ],
+            |d, _| {
+                d.leyline = true;
+                // An alternative cost (CR 118.9) for spells cast from your hand that have none of
+                // their own: `Game::g5_grant_cost` (game/grow5.rs).
+                d.lp_pb.g5_alt_wubrg = true;
+            },
+        ),
+        "Lightstall Inquisitor" => s(
+            &["When this creature enters, each opponent exiles a card from their hand and may play that card for as long as it remains exiled. Each spell cast this way costs {1} more to cast. Each land played this way enters tapped."],
+            |d, _| on(d, When::Enters, vec![], vec![g5(G5Effect::InquisitorExile)]),
+        ),
+        "Tannuk, Steadfast Second" => s(
+            &["Other creatures you control have haste.", "Artifact cards and red creature cards in your hand have warp {2}{R}."],
+            |d, _| {
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::HASTE);
+                d.lp_pb.g5_warp_grant = true; // warp (CR 702.185): `Game::g5_grant_cost`
+            },
+        ),
         _ => None,
     }
 }
@@ -559,7 +582,9 @@ pub const PG_GROW_R5_PB_SCRIPTED: &[&str] = &[
     "Klauth's Will",
     "Kyodai, Soul of Kamigawa",
     "Lay Down Arms",
+    "Leyline of Mutation",
     "Leyline of the Guildpact",
+    "Lightstall Inquisitor",
     "Lorehold, the Historian",
     "Majestic Genesis",
     "Merchant Scroll",
@@ -577,6 +602,7 @@ pub const PG_GROW_R5_PB_SCRIPTED: &[&str] = &[
     "Steely Resolve",
     "Stubborn Denial",
     "Sylvia Brightspear",
+    "Tannuk, Steadfast Second",
     "Temporal Trespass",
     "Timeless Lotus",
     "Up the Beanstalk",

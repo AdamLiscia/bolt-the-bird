@@ -1189,3 +1189,88 @@ fn lorehold_grants_miracle_and_rummages_on_their_upkeep() {
     }
     assert!(rummaged, "asked on the opponent's upkeep");
 }
+
+#[test]
+fn tannuk_grants_warp_to_artifacts_and_red_creatures() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Tannuk, Steadfast Second");
+        let shivan = hand(&mut g, 0, "Shivan Dragon");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        assert!(
+            can(&g, Action::CastAlternative(shivan)),
+            "{seats} seats: red creature"
+        );
+        assert!(!can(&g, Action::CastAlternative(bears)), "green");
+        tap_lands(&mut g, 0, &["Mountain", "Mountain", "Mountain"]);
+        play(&mut g, Action::CastAlternative(shivan), &[]);
+        assert_eq!(g.obj(shivan).zone, Zone::Battlefield, "for {{2}}{{R}}");
+        assert!(g.keywords(shivan).has(Keywords::HASTE));
+        through_end(&mut g);
+        assert_eq!(g.obj(shivan).zone, Zone::Exile, "warped: exiled at the end step");
+        assert!(g.obj(shivan).playable.is_some_and(|e| e.0 == 0));
+    }
+}
+
+#[test]
+fn leyline_of_mutation_wubrg_for_any_spell() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Leyline of Mutation");
+        let hoof = hand(&mut g, 0, "Craterhoof Behemoth");
+        tap_lands(&mut g, 0, &["Plains", "Island", "Swamp", "Mountain", "Forest"]);
+        assert!(!can(&g, Action::Cast(hoof)));
+        assert!(can(&g, Action::CastAlternative(hoof)), "{seats} seats");
+        let life = g.players[0].life;
+        play(&mut g, Action::CastAlternative(hoof), &[]);
+        assert_eq!(g.obj(hoof).zone, Zone::Battlefield);
+        assert_eq!(g.players[0].life, life, "no life paid");
+        assert_eq!(untapped_lands(&g, 0), 0);
+    }
+}
+
+#[test]
+fn lightstall_inquisitor_exiles_a_card_each_opponent_may_play() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let bears = hand(&mut g, 1, "Grizzly Bears");
+        let wastes = hand(&mut g, seats - 1, "Wastes");
+        let inq = hand(&mut g, 0, "Lightstall Inquisitor");
+        act(&mut g, Action::Cast(inq));
+        let asked = settle_with(&mut g, |g, p| {
+            (why(g) == "G5Pick").then(|| {
+                assert!(!g.legal_actions().contains(&Action::No), "must exile one");
+                match p {
+                    1 => Action::Pick(bears),
+                    q if q == seats - 1 => Action::Pick(wastes),
+                    _ => g.legal_actions()[0],
+                }
+            })
+        });
+        assert!(!asked.contains(&0), "{seats} seats: opponents only");
+        assert_eq!(g.obj(bears).zone, Zone::Exile);
+        let want = if seats == 4 { Zone::Exile } else { Zone::Hand };
+        assert_eq!(g.obj(wastes).zone, want, "one card each");
+        through_end(&mut g);
+        to_main1(&mut g, 4, 1);
+        tap_lands(&mut g, 1, &["Forest", "Forest"]);
+        assert!(!can(&g, Action::Cast(bears)), "{{1}} more: three needed");
+        let x = g
+            .permanents(1)
+            .find(|&x| g.types_of(x).land && g.obj(x).tapped)
+            .unwrap();
+        g.objects[x.0 as usize].tapped = false;
+        assert!(
+            can(&g, Action::Cast(bears)),
+            "playable from exile for {{1}}{{G}} and {{1}}"
+        );
+        if seats == 4 {
+            through_end(&mut g);
+            to_main1(&mut g, 7, 3);
+            act(&mut g, Action::PlayLand(wastes));
+            settle(&mut g);
+            assert_eq!(g.obj(wastes).zone, Zone::Battlefield);
+            assert!(g.obj(wastes).tapped, "enters tapped");
+        }
+    }
+}

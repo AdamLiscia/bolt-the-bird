@@ -39,6 +39,14 @@ pub struct G5State {
     pub guildpact_seen: bool,
     /// A Lorehold was ever in this game (gates the miracle hooks).
     pub miracle_seen: bool,
+    /// Tannuk or Leyline of Mutation was ever in this game (gates the alternative-cost hooks).
+    pub alt_seen: bool,
+    /// The card last cast with `Action::CastAlternative` for a granted cost.
+    pub alt_cast: Option<ObjId>,
+    /// Cards cast for Tannuk's warp, still to resolve.
+    pub warp_casts: Vec<ObjId>,
+    /// Cards exiled with Lightstall Inquisitor, playable by their owners.
+    pub inquisitor: Vec<ObjId>,
 }
 
 /// A run of `Pick`s from `cards` (each at most once), up to `max`, with `No` to stop when
@@ -88,6 +96,8 @@ pub enum G5PickKind {
     WarOrPeace,
     /// Patriarch's Bidding: each player in turn names a creature type (`Mode(i)` of `options`).
     ChooseType,
+    /// Lightstall Inquisitor: each opponent in turn picks a card from their hand to exile.
+    InquisitorExile,
 }
 
 impl Game {
@@ -359,6 +369,24 @@ impl Game {
                     self.deal_damage(src, Target::Object(c), n as i32);
                 }
             }
+            G5Effect::InquisitorExile => {
+                self.lppb.g5.pick = Some(G5Pick {
+                    kind: G5PickKind::InquisitorExile,
+                    src,
+                    controller: p,
+                    player: p,
+                    cards: Vec::new(),
+                    chosen: Vec::new(),
+                    max: 1,
+                    may_stop: false,
+                    next: self.apnap().into_iter().filter(|&q| q != p).collect(),
+                    bottom: Vec::new(),
+                    other: p,
+                    options: Vec::new(),
+                    types: Vec::new(),
+                });
+                self.g5_show_advance();
+            }
             G5Effect::MiracleCastWindowExtra => {
                 let Some(c) = item.extra else {
                     return;
@@ -480,7 +508,17 @@ impl Game {
             let Some(q) = next else {
                 return self.g5_pick_done();
             };
-            let cards = self.g5_show_cards(q);
+            let inquisitor = self
+                .lppb
+                .g5
+                .pick
+                .as_ref()
+                .is_some_and(|k| k.kind == G5PickKind::InquisitorExile);
+            let cards = if inquisitor {
+                self.players[q].hand.clone()
+            } else {
+                self.g5_show_cards(q)
+            };
             if cards.is_empty() {
                 continue;
             }
@@ -548,6 +586,17 @@ impl Game {
                 self.g5_pick_next();
             }
             G5PickKind::WarOrPeace => {}
+            G5PickKind::InquisitorExile => {
+                for c in k.chosen {
+                    if self.obj(c).zone == Zone::Hand {
+                        self.move_to(c, Zone::Exile);
+                        let owner = self.obj(c).owner;
+                        self.obj_mut(c).playable = Some((owner, u32::MAX)); // as long as it stays exiled
+                        self.lppb.g5.inquisitor.retain(|&x| x != c);
+                        self.lppb.g5.inquisitor.push(c);
+                    }
+                }
+            }
             G5PickKind::ChooseType => {
                 // Everyone's cards return at once (CR 603.6a).
                 let mut all = Vec::new();
@@ -643,7 +692,7 @@ impl Game {
                 }
                 self.g5_round_advance();
             }
-            (G5PickKind::ShowAndTell, a) => {
+            (G5PickKind::ShowAndTell | G5PickKind::InquisitorExile, a) => {
                 if let (Action::Pick(c), Some(k)) = (a, self.lppb.g5.pick.as_mut()) {
                     k.chosen.push(c);
                 }
@@ -661,6 +710,11 @@ impl Game {
 
     /// City of Traitors: `p` played the land `c`; each other City of Traitors of theirs triggers.
     pub(super) fn g5_land_played(&mut self, p: PlayerId, c: ObjId) {
+        if self.lppb.g5.inquisitor.contains(&c) {
+            // Lightstall Inquisitor: "Each land played this way enters tapped."
+            self.lppb.g5.inquisitor.retain(|&x| x != c);
+            self.obj_mut(c).tapped = true;
+        }
         let cities: Vec<(ObjId, usize)> = self
             .permanents(p)
             .filter(|&x| x != c && !self.lost_abilities(x))
@@ -944,5 +998,66 @@ impl Game {
             }
         }
         self.g5_ask(q);
+    }
+
+    /// Tannuk's warp {2}{R} (with `true`) or Leyline of Mutation's {W}{U}{B}{R}{G} for the card `c`
+    /// cast from `p`'s hand, if a permanent of theirs grants one (Tannuk's first: it's cheaper).
+    pub(super) fn g5_grant_cost(&self, p: PlayerId, c: ObjId) -> Option<(ManaCost, bool)> {
+        let (mut warp, mut wubrg) = (false, false);
+        for x in self.permanents(p) {
+            if self.lost_abilities(x) {
+                continue;
+            }
+            let e = &self.def_of(x).lp_pb;
+            warp |= e.g5_warp_grant;
+            wubrg |= e.g5_alt_wubrg;
+        }
+        let d = self.def_of(c);
+        // "Artifact cards and red creature cards in your hand have warp {2}{R}" (CR 702.185a).
+        if warp && d.warp.is_none() && (d.types.artifact || (d.types.creature && d.colors[3])) {
+            return ManaCost::parse("{2}{R}").map(|m| (m, true));
+        }
+        if wubrg {
+            return ManaCost::parse("{W}{U}{B}{R}{G}").map(|m| (m, false));
+        }
+        None
+    }
+
+    /// The granted alternative cost of casting `c` (`CastMode::alt`): from the hand when it has no
+    /// alternative cost of its own; on the stack when it was cast that way (`G5State::alt_cast`).
+    pub(super) fn g5_alt_cost_for(&self, p: PlayerId, c: ObjId) -> Option<ManaCost> {
+        match self.obj(c).zone {
+            Zone::Hand => {
+                let own = self
+                    .cast_modes_base(p, c, false)
+                    .iter()
+                    .any(|(a, _)| matches!(a, Action::CastAlternative(_)));
+                if own {
+                    None
+                } else {
+                    self.g5_grant_cost(p, c).map(|k| k.0)
+                }
+            }
+            Zone::Stack if self.lppb.g5.alt_cast == Some(c) => self.g5_grant_cost(p, c).map(|k| k.0),
+            _ => None,
+        }
+    }
+
+    /// `p` chose `Action::CastAlternative(c)`: remembers whether it's for a granted cost, and a
+    /// granted warp (exiled at the next end step, `Object::warped`).
+    pub(super) fn g5_note_alt_cast(&mut self, p: PlayerId, c: ObjId) {
+        let granted = self.g5_alt_cost_for(p, c).is_some();
+        self.lppb.g5.alt_cast = granted.then_some(c);
+        if granted && self.g5_grant_cost(p, c).is_some_and(|k| k.1) {
+            self.lppb.g5.warp_casts.retain(|&x| x != c);
+            self.lppb.g5.warp_casts.push(c);
+        }
+    }
+
+    /// Lightstall Inquisitor: `c` played from exile costs {1} more (land: see `g5_land_played`).
+    pub(super) fn g5_inquisitor_tax(&self, c: ObjId) -> u8 {
+        let o = self.obj(c);
+        let from_exile = o.zone == Zone::Exile || (o.zone == Zone::Stack && o.from_exile);
+        u8::from(from_exile && self.lppb.g5.inquisitor.contains(&c))
     }
 }

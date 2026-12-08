@@ -4042,6 +4042,11 @@ pub struct LpPbExt {
     /// Lorehold (pool-grow r5): "Each instant and sorcery card in your hand has miracle {2}." The
     /// index of its `When::Never` trigger that opens a revealed card's cast window.
     pub g5_miracle_grant: Option<usize>,
+    /// Tannuk (pool-grow r5): "Artifact cards and red creature cards in your hand have warp {2}{R}."
+    pub g5_warp_grant: bool,
+    /// Leyline of Mutation (pool-grow r5): "You may pay {W}{U}{B}{R}{G} rather than pay the mana
+    /// cost for spells you cast."
+    pub g5_alt_wubrg: bool,
 }
 
 /// What a [`LpPbExt::g5_hook`] trigger waits for (game/grow5.rs).

@@ -7754,6 +7754,9 @@ pub enum G5Effect {
     MiracleCastWindowExtra,
     /// Desolation of Smaug: `.0` damage from the source to each creature without subtype `.1`.
     DamageEachCreatureExceptSubtype(u8, &'static str),
+    /// Lightstall Inquisitor: each opponent exiles a card from their hand; they may play it for as
+    /// long as it remains exiled, a spell for {1} more, a land entering tapped.
+    InquisitorExile,
 }
 
 /// What a pool-grow r5 restricted mana may pay for (`G5Effect::AddRestrictedAnyColors`).

@@ -11585,6 +11585,31 @@ impl Game {
     }
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
+        let mut v = self.cast_modes_base(p, c, from_graveyard);
+        // Tannuk's warp, Leyline of Mutation's {W}{U}{B}{R}{G} (game/grow5.rs): an alternative
+        // cost for a card in hand without one of its own (CR 118.9).
+        if self.lppb.g5.alt_seen
+            && self.obj(c).zone == Zone::Hand
+            && !v.iter().any(|(a, _)| matches!(a, Action::CastAlternative(_)))
+            && self.g5_grant_cost(p, c).is_some()
+        {
+            v.push((
+                Action::CastAlternative(c),
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            ));
+        }
+        v
+    }
+
+    pub(super) fn cast_modes_base(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        from_graveyard: bool,
+    ) -> Vec<(Action, CastMode)> {
         let def = self.def_of(c);
         // Miracle (game/lp_ns.rs): in its trigger's cast window, only for its miracle cost.
         if self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand {
@@ -12187,6 +12212,8 @@ impl Game {
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
         let mut cost = if free || pitched || energized {
             ManaCost::default()
+        } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
+            self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
         } else if mode.alt
             && self.lppb.g5.miracle_seen
             && self.lpns.miracle_casts.contains(&c)
@@ -12292,6 +12319,10 @@ impl Game {
             0
         };
         cost.generic = cost.generic.saturating_add(tax);
+        if !self.lppb.g5.inquisitor.is_empty() {
+            cost.generic = cost.generic.saturating_add(self.g5_inquisitor_tax(c));
+            // Lightstall Inquisitor
+        }
         if let (
             Some(
                 ExtraCost::SacrificeCreatureOrPay(m)
@@ -17171,7 +17202,7 @@ impl Game {
                 for q in self.seats() {
                     self.fire(q, When::PlayerPlaysLand, None); // Horn of Greed
                 }
-                if self.lppb.g5.traitors_seen {
+                if self.lppb.g5.traitors_seen || !self.lppb.g5.inquisitor.is_empty() {
                     self.g5_land_played(p, c); // City of Traitors (game/grow5.rs)
                 }
                 if from_window {
@@ -17475,14 +17506,19 @@ impl Game {
                 };
                 self.ask(p, Decision::ChooseCastX { card: c, mode, max });
             }
-            (Pending::Priority(p), Action::CastAlternative(c)) => self.cast(
-                p,
-                c,
-                CastMode {
-                    alt: true,
-                    ..CastMode::default()
-                },
-            ),
+            (Pending::Priority(p), Action::CastAlternative(c)) => {
+                if self.lppb.g5.alt_seen {
+                    self.g5_note_alt_cast(p, c); // Tannuk, Leyline of Mutation (game/grow5.rs)
+                }
+                self.cast(
+                    p,
+                    c,
+                    CastMode {
+                        alt: true,
+                        ..CastMode::default()
+                    },
+                )
+            }
             (Pending::Priority(p), Action::CastModal(c, 1)) if self.casts_back_face(c) => {
                 self.obj_mut(c).transformed = true; // cast as its back face (CR 712.11b)
                 self.cast(p, c, CastMode::default())
@@ -18737,6 +18773,7 @@ impl Game {
             }
             self.lp_ec.alt_chosen = None; // used up (game/lp_ec.rs)
         } else if item.alt
+            && self.lppb.g5.alt_cast != Some(card) // Tannuk, Leyline of Mutation (game/grow5.rs)
             && !(self.lppb.g5.miracle_seen // Lorehold's granted miracle (game/grow5.rs)
                 && self.def_of(card).lp_ns.miracle.is_none()
                 && self.lpns.miracle_casts.contains(&card))
@@ -20230,6 +20267,10 @@ impl Game {
                 }
                 if r.item.alt && self.defs[self.obj(source).def].warp.is_some() {
                     self.obj_mut(source).warped = true;
+                }
+                if r.item.alt && self.lppb.g5.warp_casts.contains(&source) {
+                    self.lppb.g5.warp_casts.retain(|&x| x != source);
+                    self.obj_mut(source).warped = true; // Tannuk's granted warp (game/grow5.rs)
                 }
                 // Bestow (CR 702.103b): it enters attached to its target.
                 if self.obj(source).bestowed {

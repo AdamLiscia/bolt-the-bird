@@ -1931,6 +1931,7 @@ impl Game {
             st.g5.kw_seen |= x.g5_hexproof_entered_turn;
             st.g5.guildpact_seen |= x.g5_nonland_all_colors;
             st.g5.miracle_seen |= x.g5_miracle_grant.is_some();
+            st.g5.alt_seen |= x.g5_warp_grant || x.g5_alt_wubrg;
             match x.g5_hook {
                 Some((crate::card::G5Hook::NoncombatDamaged, _)) => st.g5.damage_seen = true,
                 Some(_) => st.g5.cast_seen = true,
