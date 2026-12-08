@@ -1059,6 +1059,7 @@ mod tests {
             .chain(scripts::PG_LP_HZ_SCRIPTED)
             .chain(scripts::PG_LP_GU_SCRIPTED)
             .chain(scripts::PG_LP_PD_SCRIPTED)
+            .chain(scripts::PG_PD_VOTE_SCRIPTED)
             .chain(scripts::PG_P3_LANDS_SCRIPTED)
             .chain(scripts::PG_P3_ROCKS_SCRIPTED)
             .chain(scripts::PG_P3_INTERACT_SCRIPTED)
