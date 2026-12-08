@@ -14234,6 +14234,8 @@ impl Game {
                 | Effect::AddColorless { .. }
                 | Effect::AddManaEither { .. }
                 | Effect::AddManaAnyColorsX
+                // Restricted mana is still mana (CR 605.1a, 106.6): game/restricted_mana.rs.
+                | Effect::AddRestrictedMana { .. }
                 | Effect::AddAnyColorsGreatestPower
                 | Effect::AddRedOrGreenPerCreature
                 | Effect::AddManaDevotion(_)
