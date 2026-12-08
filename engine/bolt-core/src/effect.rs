@@ -6719,4 +6719,7 @@ pub enum LpPcEffect {
     ThievesAuction,
     /// Thieves' Auction's next pick.
     ThievesAuctionNext,
+    /// Eon Frolicker: the target opponent (slot 0) takes an extra turn after this one; until your
+    /// next turn, you and planeswalkers you control have protection from that player.
+    ExtraTurnForOpponentProtectionFrom,
 }

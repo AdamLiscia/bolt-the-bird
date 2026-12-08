@@ -198,6 +198,16 @@ pub fn script(name: &str) -> Option<Script> {
             &["Exile all nontoken permanents. Starting with you, each player chooses one of the exiled cards and puts it onto the battlefield tapped under their control. Repeat this process until all cards exiled this way have been chosen."],
             |d, _| spell(d, vec![], vec![lane(LpPcEffect::ThievesAuction)]),
         ),
+        "Eon Frolicker" => s(
+            &["When this creature enters, if you cast it, target opponent takes an extra turn after this one. Until your next turn, you and planeswalkers you control gain protection from that player."],
+            |d, _| {
+                // Protection checks: game/lp_pc_l.rs, behind the per-game gate.
+                d.lp_pc.chaos = ChaosHook::PlayerProtection;
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let e = lane(LpPcEffect::ExtraTurnForOpponentProtectionFrom);
+                conditional(d, When::Enters, Condition::CastIt, vec![opp], vec![e]);
+            },
+        ),
         _ => None,
     }
 }
@@ -223,4 +233,5 @@ pub const PG_P3_CHAOS2_SCRIPTED: &[&str] = &[
     "Collision of Realms",
     "Order of Succession",
     "Thieves' Auction",
+    "Eon Frolicker",
 ];

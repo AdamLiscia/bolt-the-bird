@@ -392,4 +392,23 @@ impl Game {
             self.continue_resolving();
         }
     }
+
+    /// Eon Frolicker: whether player `q` has protection from player `from` now (CR 702.16b: they
+    /// can't be targeted, dealt damage, or enchanted by anything `from` controls).
+    pub(super) fn lpl_player_protected(&self, q: PlayerId, from: PlayerId) -> bool {
+        let turn = self.turn;
+        self.lppc
+            .protected_from
+            .iter()
+            .any(|&(p, f, until)| p == q && f == from && turn < until)
+    }
+
+    /// Eon Frolicker: whether `id` is a planeswalker whose controller has protection from the
+    /// player controlling `source`.
+    pub(super) fn lpl_planeswalker_protected(&self, id: ObjId, source: ObjId) -> bool {
+        !self.lppc.protected_from.is_empty()
+            && self.obj(id).zone == Zone::Battlefield
+            && self.types_of(id).planeswalker
+            && self.lpl_player_protected(self.obj(id).controller, self.obj(source).controller)
+    }
 }

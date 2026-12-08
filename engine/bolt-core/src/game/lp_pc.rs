@@ -73,6 +73,8 @@ pub struct LpPcState {
     pub succession: Option<super::lp_pc_l::Succession>,
     /// Thieves' Auction mid-resolution: the exiled cards not chosen yet, and who picks next.
     pub auction: Option<(Vec<ObjId>, PlayerId)>,
+    /// Eon Frolicker: (protected player, from whom, through the turn before this turn number).
+    pub protected_from: Vec<(PlayerId, PlayerId, u32)>,
 }
 
 impl Game {
@@ -388,6 +390,17 @@ impl Game {
             LpPcEffect::OrderOfSuccessionNext => self.lpl_succession_next(),
             LpPcEffect::ThievesAuction => self.lpl_auction(p),
             LpPcEffect::ThievesAuctionNext => self.lpl_auction_next(),
+            LpPcEffect::ExtraTurnForOpponentProtectionFrom => {
+                if let Some(q) = self
+                    .players_for(item, legal, Who::TargetPlayer(0))
+                    .into_iter()
+                    .next()
+                {
+                    self.extra_turns.push(q); // after this one (CR 500.7)
+                    let until = self.next_turn_of(p);
+                    self.lppc.protected_from.push((p, q, until));
+                }
+            }
             LpPcEffect::ReverseTurnOrder => self.lppc.reversed = !self.lppc.reversed,
             LpPcEffect::PossibilityStormExile => {
                 let (Some(spell), Some(q)) = (item.extra, item.about) else {

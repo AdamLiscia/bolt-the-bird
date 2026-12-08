@@ -922,3 +922,35 @@ fn thieves_auction_deals_out_every_nontoken_permanent_in_turn_order() {
     assert!(g.obj(angel).tapped && g.obj(bears).tapped);
     assert!(g.battlefield.iter().all(|&x| g.obj(x).tapped));
 }
+
+#[test]
+fn eon_frolicker_gives_an_extra_turn_and_protection_from_that_player() {
+    let mut g = table();
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    let c = hand(&mut g, 0, "Eon Frolicker");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g, &mut at_them);
+    assert_eq!(g.extra_turns, vec![1]);
+    // Seat 1's extra turn, then its normal one: seat 0 can't be targeted by seat 1's Bolt.
+    let turn = g.turn;
+    advance(&mut g, |g| g.active == 1 && g.step == Step::Main1);
+    assert_eq!(g.turn, turn + 1);
+    act(&mut g, Action::Cast(bolt));
+    assert!(!g.legal_actions().contains(&Action::Target(Target::Player(0))));
+    assert!(g.legal_actions().contains(&Action::Target(Target::Player(1))));
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g, &mut first);
+    advance(&mut g, |g| g.turn == turn + 2 && g.step == Step::Main1);
+    assert_eq!(g.active, 1, "then seat 1's normal turn");
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(Target::Player(0))),
+        "still until your next turn"
+    );
+    // Not cast (put onto the battlefield): no trigger.
+    let mut g = table();
+    put(&mut g, 0, "Eon Frolicker");
+    act(&mut g, Action::PassPriority);
+    assert!(g.extra_turns.is_empty());
+}

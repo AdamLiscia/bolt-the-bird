@@ -5216,6 +5216,9 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        if self.lppc.chaos_game && self.lpl_planeswalker_protected(id, source) {
+            return true; // Eon Frolicker (game/lp_pc_l.rs)
+        }
         // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
         if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
             && self.obj(id).zone == Zone::Battlefield
@@ -9910,6 +9913,8 @@ impl Game {
                     && (p == controller || !self.player_has_hexproof(p))
                     // The One Ring: protection from everything (CR 702.16b).
                     && self.player_protected_until[p].is_none_or(|until| self.turn >= until)
+                    // Eon Frolicker: protection from that player (game/lp_pc_l.rs).
+                    && !(self.lppc.chaos_game && self.lpl_player_protected(p, controller))
             }
             Target::Object(id) => {
                 let o = self.obj(id);
@@ -38408,6 +38413,7 @@ impl Game {
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
+                || (self.lppc.chaos_game && self.lpl_player_protected(q, self.obj(source).controller))
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }

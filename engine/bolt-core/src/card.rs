@@ -3631,6 +3631,8 @@ pub enum ChaosHook {
     /// Struggle for Project Purity's Enclave: "Whenever a player attacks you with one or more
     /// creatures".
     AttackedYou,
+    /// Eon Frolicker: protection for a player from a player (only turns the gate on).
+    PlayerProtection,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
