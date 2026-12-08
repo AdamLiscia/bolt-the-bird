@@ -6,7 +6,8 @@
 //! Staples parked (see phase2/progress_pd.md): Kutzil, Malamet Exemplar; Wear // Tear; Tamiyo,
 //! Field Researcher; Teysa Karlov; Sanctum of All; Reflections of Littjara; Kaya's Ghostform;
 //! Avatar's Wrath; Ripples of Potential; Sarkhan, Soul Aflame; Solphim, Mayhem Dominus; Brudiclad,
-//! Telchor Engineer.
+//! Telchor Engineer. Pain lands parked: Tomb of Urami (pain unless you control an Ogre;
+//! "Sacrifice all lands you control" cost; the Urami token).
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -335,4 +336,30 @@ fn draw_spells_draw_and_ancient_craving_costs_three_life() {
     play(&mut g, "Ancient Craving", &[]);
     assert_eq!(g.players[0].hand.len(), before + 3);
     assert_eq!(g.players[0].life, life - 3);
+}
+
+// ---- pain / horizon lands ----
+
+#[test]
+fn horizon_lands_enter_tapped_and_centaur_garden_needs_threshold() {
+    for land in ["Skyshroud Forest", "Pine Barrens", "Caldera Lake"] {
+        let d = &set("CMD").unwrap().defs[cid(land)];
+        assert!(d.enters_tapped && d.pain_colored, "{land}");
+        assert!(d.mana.as_ref().unwrap().colorless, "{land}");
+    }
+    let mut g = table(2);
+    let garden = put(&mut g, 0, "Centaur Garden");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Activate(x, _) if *x == garden)),
+        "no threshold"
+    );
+    for _ in 0..7 {
+        g.add_card(0, cid("Plains"), Zone::Graveyard);
+    }
+    activate(&mut g, garden, 0, &[Target::Object(bear)]);
+    assert_eq!(g.obj(garden).zone, Zone::Graveyard);
+    assert_eq!(g.power(bear), 5);
 }

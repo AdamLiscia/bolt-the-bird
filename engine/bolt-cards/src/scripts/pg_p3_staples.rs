@@ -14,6 +14,17 @@ fn burn(d: &mut CardDef, f: Filter, n: i32) {
     spell(d, vec![f], vec![damage(n, Recipient::Target(0))]);
 }
 
+/// "This land enters tapped." / "{T}: Add {C}." / "{T}: Add {A} or {B}. This land deals 1
+/// damage to you."
+fn tapped_pain(d: &mut CardDef, a: Color, b: Color) {
+    d.enters_tapped = true;
+    d.mana = Some(ManaSource {
+        colorless: true,
+        ..ManaSource::of(&[a, b])
+    });
+    d.pain_colored = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -132,6 +143,33 @@ pub fn script(name: &str) -> Option<Script> {
         "Divination" => s(&[
                 "Draw two cards.",
             ], |d, _| spell(d, vec![], vec![draw(2)])),
+        // ---- pain / horizon lands ----
+        "Skyshroud Forest" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {C}.",
+                "{T}: Add {G} or {U}. This land deals 1 damage to you.",
+            ], |d, _| tapped_pain(d, Color::Green, Color::Blue)),
+        "Pine Barrens" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {C}.",
+                "{T}: Add {B} or {G}. This land deals 1 damage to you.",
+            ], |d, _| tapped_pain(d, Color::Black, Color::Green)),
+        "Caldera Lake" => s(&[
+                "This land enters tapped.",
+                "{T}: Add {C}.",
+                "{T}: Add {U} or {R}. This land deals 1 damage to you.",
+            ], |d, _| tapped_pain(d, Color::Blue, Color::Red)),
+        "Centaur Garden" => s(&[
+                "{T}: Add {G}. This land deals 1 damage to you.",
+                "Threshold — {G}, {T}, Sacrifice this land: Target creature gets +3/+3 until end of turn. Activate only if there are seven or more cards in your graveyard.",
+            ], |d, _| {
+            d.mana = Some(ManaSource::of(&[Color::Green]));
+            d.pain_colored = true;
+            let pump = Effect::Pump { slot: 0, power: 3, toughness: 3 };
+            let n = activated(d, "{G}", true, vec![CREATURE], vec![pump]);
+            d.activated[n].sacrifice_self = true;
+            d.activated[n].needs_threshold = true;
+        }),
         _ => None,
     }
 }
@@ -159,4 +197,8 @@ pub const PG_P3_STAPLES_SCRIPTED: &[&str] = &[
     "Reach Through Mists",
     "Quick Study",
     "Divination",
+    "Skyshroud Forest",
+    "Pine Barrens",
+    "Caldera Lake",
+    "Centaur Garden",
 ];
