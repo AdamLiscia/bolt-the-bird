@@ -442,11 +442,20 @@ fn leonin_arbiter_asks_for_two_once_a_turn() {
     for seats in [2, 4] {
         let mut g = table(seats);
         put(&mut g, seats - 1, "Leonin Arbiter");
-        // Not paid: no search, the tutor still resolves.
+        for name in [
+            "Sol Ring",
+            "Mind Stone",
+            "Arcane Signet",
+            "Llanowar Elves",
+            "Serra Angel",
+        ] {
+            g.add_card(0, cid(name), Zone::Library);
+        }
+        // Not paid: the search finds nothing (no library card on offer), and still shuffles.
         let dt = hand(&mut g, 0, "Demonic Tutor");
         let hand_before = g.players[0].hand.len();
-        let mut asked = 0;
-        let mut searched = false;
+        let order = g.players[0].library.clone();
+        let (mut asked, mut offered) = (0, Vec::new());
         act(&mut g, Action::Cast(dt));
         settle(&mut g, &mut |g: &Game| {
             match g.decision {
@@ -454,14 +463,16 @@ fn leonin_arbiter_asks_for_two_once_a_turn() {
                     asked += 1;
                     return Action::No;
                 }
-                Some(Decision::Search { .. }) => searched = true,
+                Some(Decision::Search { .. }) => offered = g.legal_actions(),
                 _ => {}
             }
             first(g)
         });
-        assert_eq!((asked, searched), (1, false), "{seats} seats");
+        assert_eq!(asked, 1, "{seats} seats");
+        assert_eq!(offered, vec![Action::No], "nothing in the library can be found");
         assert_eq!(g.obj(dt).zone, Zone::Graveyard);
         assert_eq!(g.players[0].hand.len(), hand_before - 1);
+        assert_ne!(g.players[0].library, order, "then shuffle still happens");
         // Paid: the search happens, and the rest of the turn needs no more payments.
         for round in 0..2 {
             let dt = hand(&mut g, 0, "Demonic Tutor");
@@ -473,7 +484,7 @@ fn leonin_arbiter_asks_for_two_once_a_turn() {
                         asked += 1;
                         return Action::Yes;
                     }
-                    Some(Decision::Search { .. }) => searched = true,
+                    Some(Decision::Search { .. }) => searched = g.legal_actions().len() > 1,
                     _ => {}
                 }
                 first(g)
@@ -484,6 +495,59 @@ fn leonin_arbiter_asks_for_two_once_a_turn() {
                 "{seats} seats, round {round}"
             );
         }
+    }
+}
+
+#[test]
+fn leonin_arbiter_covers_every_kind_of_library_search() {
+    for seats in [2, 4] {
+        // Bribery searches an opponent's library: not paid, nothing is found; they still shuffle.
+        let mut g = table(seats);
+        put(&mut g, seats - 1, "Leonin Arbiter");
+        let angel = g.add_card(1, cid("Serra Angel"), Zone::Library);
+        let order = g.players[1].library.clone();
+        let bribery = hand(&mut g, 0, "Bribery");
+        let mut asked = 0;
+        act(&mut g, Action::Cast(bribery));
+        settle(&mut g, &mut |g: &Game| {
+            if matches!(g.decision, Some(Decision::MayPay { .. })) {
+                asked += 1;
+                return Action::No;
+            }
+            if g.legal_actions().contains(&Action::Target(Target::Player(1))) {
+                return Action::Target(Target::Player(1));
+            }
+            let legal = g.legal_actions();
+            assert!(
+                !legal.contains(&Action::Pick(angel)),
+                "{seats} seats: the Angel isn't findable"
+            );
+            legal[0]
+        });
+        assert_eq!(asked, 1, "{seats} seats");
+        assert_eq!(g.obj(angel).zone, Zone::Library);
+        assert_ne!(g.players[1].library, order, "that player still shuffles");
+        // Finale of Devastation (library and/or graveyard): not paid, only the graveyard is searched.
+        let mut g = table(seats);
+        put(&mut g, seats - 1, "Leonin Arbiter");
+        let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Library);
+        let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let finale = hand(&mut g, 0, "Finale of Devastation");
+        let mut picks = Vec::new();
+        act(&mut g, Action::CastX(finale, 2));
+        settle(&mut g, &mut |g: &Game| {
+            if matches!(g.decision, Some(Decision::MayPay { .. })) {
+                return Action::No;
+            }
+            if matches!(g.decision, Some(Decision::LookPick { .. })) {
+                picks = g.legal_actions();
+                return Action::Pick(bears);
+            }
+            first(g)
+        });
+        assert!(picks.contains(&Action::Pick(bears)), "{seats} seats: {picks:?}");
+        assert!(!picks.contains(&Action::Pick(elves)));
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
     }
 }
 
@@ -524,6 +588,27 @@ fn sanctum_prelate_locks_noncreature_spells_of_the_chosen_value() {
     assert_eq!(g.obj(pr).chosen_number, Some(2));
     let stone = hand(&mut g, 0, "Mind Stone");
     assert!(!g.legal_actions().contains(&Action::Cast(stone)));
+}
+
+#[test]
+fn sanctum_prelate_forbids_free_casts_too() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let prelate = put(&mut g, seats - 1, "Sanctum Prelate");
+        g.objects[prelate.0 as usize].chosen_number = Some(1);
+        put(&mut g, 0, "Serra Angel");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let elves = hand(&mut g, 0, "Llanowar Elves");
+        let rishkar = hand(&mut g, 0, "Rishkar's Expertise");
+        act(&mut g, Action::Cast(rishkar));
+        advance(&mut g, |g| g.pending == Pending::FreeCast(0));
+        let legal = g.legal_actions();
+        assert!(legal.contains(&Action::Cast(elves)), "{seats} seats: {legal:?}");
+        assert!(
+            !legal.contains(&Action::Cast(ring)),
+            "a free cast is still a cast"
+        );
+    }
 }
 
 #[test]
@@ -680,6 +765,37 @@ fn ratadrabik_copies_dying_legends_as_zombies() {
         assert!(g.has_subtype(t, "Zombie"));
         assert!(g.colors_of(t)[2], "black");
         assert_eq!((g.power(t), g.toughness(t)), (2, 2));
+    }
+}
+
+#[test]
+fn ratadrabik_copy_has_its_exceptions_as_it_enters() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        put(&mut g, 0, "Ratadrabik of Urborg");
+        put(&mut g, 0, "Gandalf the White");
+        put(&mut g, 0, "Virulent Emissary");
+        let jirina = put(&mut g, 0, "Jirina, Dauntless General");
+        let life = g.players[0].life;
+        g.move_card(jirina, Zone::Graveyard);
+        // Each copy's own enters trigger (target player's graveyard) stops here: it already is a
+        // nonlegendary 2/2 black Zombie.
+        let mut checked = 0;
+        settle(&mut g, &mut |g: &Game| {
+            for t in g.permanents(0).filter(|&x| g.is_token(x)) {
+                assert!(!g.types_of(t).legendary);
+                assert!(g.has_subtype(t, "Zombie"));
+                assert_eq!((g.power(t), g.toughness(t)), (2, 2));
+                checked += 1;
+            }
+            first(g)
+        });
+        assert!(checked > 0, "{seats} seats");
+        let copies = g.permanents(0).filter(|&x| g.is_token(x)).count();
+        // Gandalf: a legendary creature leaving triggers Ratadrabik twice; the copies aren't
+        // legendary as they enter, so Virulent Emissary triggers once for each.
+        assert_eq!(copies, 2, "{seats} seats");
+        assert_eq!(g.players[0].life, life + 2);
     }
 }
 
