@@ -747,3 +747,217 @@ fn cauldron_dance_only_in_combat_and_both_halves_leave_at_end() {
         assert_eq!(g.obj(dragon).zone, Zone::Graveyard, "sacrificed at the end step");
     }
 }
+
+const BATCH_C: [&str; 6] = [
+    "Teysa Karlov",
+    "Alena, Kessig Trapper",
+    "Orochi Merge-Keeper",
+    "Catalyst Stone",
+    "Bring to Light",
+    "Emergent Sequence",
+];
+
+#[test]
+fn batch_c_is_supported() {
+    let helpers = ["Blood Artist", "Think Twice", "Hardened Scales"];
+    let missing: Vec<&str> = BATCH_C
+        .iter()
+        .chain(helpers.iter())
+        .copied()
+        .filter(|n| !set("CMD").unwrap().supported[cid(n)])
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// How many mana `id` makes in one activation, as `p`'s mana sources list it.
+fn mana_from(g: &Game, p: usize, id: ObjId) -> usize {
+    g.mana_sources(p).iter().filter(|e| e.0 == id).count()
+}
+
+/// Targets seat 1 where it can, else the first legal action.
+fn at_seat_one(g: &Game) -> Action {
+    let legal = g.legal_actions();
+    if legal.contains(&Action::Target(Target::Player(1))) {
+        Action::Target(Target::Player(1))
+    } else {
+        legal[0]
+    }
+}
+
+#[test]
+fn teysa_karlov_doubles_dying_triggers_and_arms_tokens() {
+    for seats in [2, 4] {
+        for teysa in [false, true] {
+            let mut g = table(seats);
+            if teysa {
+                put(&mut g, 0, "Teysa Karlov");
+            }
+            put(&mut g, 0, "Blood Artist");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let life = g.players[0].life;
+            g.move_card(bears, Zone::Graveyard);
+            settle(&mut g, &mut at_seat_one);
+            let want = if teysa { 2 } else { 1 };
+            assert_eq!(g.players[0].life, life + want, "{seats} seats, Teysa: {teysa}");
+        }
+        // An opponent's creature dying triggers your Blood Artist: doubled too.
+        let mut g = table(seats);
+        put(&mut g, 0, "Teysa Karlov");
+        put(&mut g, 0, "Blood Artist");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let life = g.players[0].life;
+        g.move_card(theirs, Zone::Graveyard);
+        settle(&mut g, &mut at_seat_one);
+        assert_eq!(g.players[0].life, life + 2, "{seats} seats: any creature dying");
+        // Creature tokens have vigilance and lifelink; nontoken creatures don't.
+        let koh = put(&mut g, 0, "Realm of Koh");
+        activate(&mut g, koh, 0, &[]);
+        let token = g.permanents(0).find(|&x| g.is_token(x)).expect("a token");
+        let k = g.keywords(token);
+        assert!(k.has(Keywords::VIGILANCE) && k.has(Keywords::LIFELINK));
+        let artist = g
+            .permanents(0)
+            .find(|&x| g.def_of(x).name == "Blood Artist")
+            .unwrap();
+        assert!(!g.keywords(artist).has(Keywords::LIFELINK));
+    }
+}
+
+#[test]
+fn alena_adds_the_greatest_power_among_creatures_that_entered_this_turn() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let alena = put(&mut g, 0, "Alena, Kessig Trapper");
+        put(&mut g, 0, "Shivan Dragon"); // entered on an earlier turn
+        assert_eq!(
+            mana_from(&g, 0, alena),
+            0,
+            "{seats} seats: nothing entered this turn"
+        );
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        cast(&mut g, bears, &[]);
+        assert_eq!(mana_from(&g, 0, alena), 2, "Grizzly Bears entered this turn");
+    }
+}
+
+#[test]
+fn orochi_merge_keeper_makes_two_while_modified() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let orochi = put(&mut g, 0, "Orochi Merge-Keeper");
+        assert_eq!(mana_from(&g, 0, orochi), 1, "{seats} seats");
+        g.objects[orochi.0 as usize].counters = 1;
+        assert_eq!(mana_from(&g, 0, orochi), 2, "a counter");
+    }
+}
+
+#[test]
+fn catalyst_stone_changes_flashback_costs() {
+    for seats in [2, 4] {
+        for (owner, want) in [(None, 3), (Some(0), 1), (Some(1), 5)] {
+            let mut g = table(seats);
+            if let Some(q) = owner {
+                put(&mut g, q, "Catalyst Stone");
+            }
+            let tt = g.add_card(0, cid("Think Twice"), Zone::Graveyard);
+            let before = tapped_lands(&g, 0);
+            act(&mut g, Action::CastFlashback(tt));
+            settle(&mut g, &mut first);
+            assert_eq!(
+                tapped_lands(&g, 0) - before,
+                want,
+                "{seats} seats, Stone: {owner:?}"
+            );
+        }
+    }
+}
+
+/// Taps every land `p` controls but the ones named.
+fn tap_all_but(g: &mut Game, p: usize, keep: &[&str]) {
+    let mut keep: Vec<&str> = keep.to_vec();
+    let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.types_of(x).land).collect();
+    for x in lands {
+        let name = g.def_of(x).name.clone();
+        if let Some(i) = keep.iter().position(|&k| k == name.as_str()) {
+            keep.remove(i);
+        } else {
+            g.objects[x.0 as usize].tapped = true;
+        }
+    }
+}
+
+#[test]
+fn bring_to_light_converges_and_casts_free() {
+    for seats in [2, 4] {
+        // Five colors: Kitchen Finks (3) and Grizzly Bears (2) can be found, Shivan Dragon (6) can't.
+        let mut g = table(seats);
+        let finks = g.add_card(0, cid("Kitchen Finks"), Zone::Library);
+        let dragon = g.add_card(0, cid("Shivan Dragon"), Zone::Library);
+        tap_all_but(&mut g, 0, &["Plains", "Island", "Swamp", "Mountain", "Forest"]);
+        let btl = hand(&mut g, 0, "Bring to Light");
+        act(&mut g, Action::Cast(btl));
+        settle(&mut g, &mut |g: &Game| {
+            let legal = g.legal_actions();
+            if matches!(g.decision, Some(Decision::Search { .. })) {
+                assert!(legal.contains(&Action::Pick(finks)), "{seats} seats");
+                assert!(!legal.contains(&Action::Pick(dragon)));
+                return Action::Pick(finks);
+            }
+            legal[0]
+        });
+        assert_eq!(g.obj(finks).zone, Zone::Exile);
+        assert_eq!(g.pending, Pending::FreeCast(0));
+        act(&mut g, Action::Cast(finks));
+        settle(&mut g, &mut first);
+        assert_eq!(g.obj(finks).zone, Zone::Battlefield, "cast without paying");
+        // Two colors: Kitchen Finks (3) is too big.
+        let mut g = table(seats);
+        let finks = g.add_card(0, cid("Kitchen Finks"), Zone::Library);
+        let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+        tap_all_but(&mut g, 0, &["Forest", "Forest", "Island", "Island", "Island"]);
+        let btl = hand(&mut g, 0, "Bring to Light");
+        act(&mut g, Action::Cast(btl));
+        settle(&mut g, &mut |g: &Game| {
+            let legal = g.legal_actions();
+            if matches!(g.decision, Some(Decision::Search { .. })) {
+                assert!(!legal.contains(&Action::Pick(finks)), "{seats} seats: converge 2");
+                assert!(legal.contains(&Action::Pick(bears)));
+                return Action::Pick(bears);
+            }
+            legal[0]
+        });
+        assert_eq!(g.obj(bears).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn emergent_sequence_animates_the_land_it_finds() {
+    for seats in [2, 4] {
+        for played in [false, true] {
+            let mut g = table(seats);
+            if played {
+                let land = g.players[0]
+                    .hand
+                    .iter()
+                    .copied()
+                    .find(|&x| g.types_of(x).land)
+                    .unwrap();
+                act(&mut g, Action::PlayLand(land));
+                settle(&mut g, &mut first);
+            }
+            let es = hand(&mut g, 0, "Emergent Sequence");
+            let before: Vec<ObjId> = g.permanents(0).collect();
+            cast(&mut g, es, &[]);
+            let found = g.permanents(0).find(|x| !before.contains(x)).expect("a land");
+            assert!(
+                g.types_of(found).land && g.types_of(found).creature,
+                "{seats} seats"
+            );
+            assert!(g.has_subtype(found, "Fractal"));
+            assert!(g.obj(found).tapped);
+            let want = if played { 2 } else { 1 };
+            assert_eq!(g.power(found), want, "{seats} seats, played a land: {played}");
+            assert_eq!(g.toughness(found), want);
+        }
+    }
+}

@@ -242,6 +242,59 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![YOUR_CREATURE_CARD], vec![back, Effect::SneakAttack]);
             },
         ),
+        // ---- batch C ----
+        "Teysa Karlov" => s(
+            &[
+                "If a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+                "Creature tokens you control have vigilance and lifelink.",
+            ],
+            |d, _| {
+                d.lp_pd.teysa = true; // game/lp_pd.rs, behind SEEN2_TEYSA
+                static_on(d, Scope::YourCreatureTokens, false, Keywords::VIGILANCE.with(Keywords::LIFELINK));
+            },
+        ),
+        "Alena, Kessig Trapper" => s(
+            &[
+                "{T}: Add an amount of {R} equal to the greatest power among creatures you control that entered this turn.",
+                "Partner",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Red]));
+                d.lp_pd.mana_greatest_power_entered_this_turn = true;
+                // "Partner" is deck building only (CR 702.124).
+            },
+        ),
+        "Orochi Merge-Keeper" => s(
+            &[
+                "{T}: Add {G}.",
+                "As long as this creature is modified, it has \"{T}: Add {G}{G}.\"",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                d.lp_pd.mana_two_if_modified = true;
+            },
+        ),
+        "Catalyst Stone" => s(
+            &["Flashback costs you pay cost {2} less.", "Flashback costs your opponents pay cost {2} more."],
+            |d, _| d.lp_pd.catalyst_stone = true, // game/lp_pd.rs, behind SEEN2_CATALYST
+        ),
+        "Bring to Light" => s(
+            &["Converge \u{2014} Search your library for a creature, instant, or sorcery card with mana value less than or equal to the number of colors of mana spent to cast this spell, exile that card, then shuffle. You may cast that card without paying its mana cost."],
+            |d, _| {
+                spell(
+                    d,
+                    vec![],
+                    vec![lane(LpPdEffect::ConvergeSearchCreatureInstantSorcery), lane(LpPdEffect::ExileFoundMayCastFree)],
+                );
+            },
+        ),
+        "Emergent Sequence" => s(
+            &["Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. That land becomes a 0/0 green and blue Fractal creature that's still a land. Put a +1/+1 counter on it for each land you had enter the battlefield under your control this turn."],
+            |d, _| {
+                let find = Effect::Search { what: SearchFor::BasicLand, to: SearchTo::LpPaHold, n: 1, kicked_n: None };
+                spell(d, vec![], vec![find, lane(LpPdEffect::FoundLandBecomesFractal)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -265,4 +318,10 @@ pub const PG_P4_INPOOL_SCRIPTED: &[&str] = &[
     "Reach the Horizon",
     "Magewright's Stone",
     "Cauldron Dance",
+    "Teysa Karlov",
+    "Alena, Kessig Trapper",
+    "Orochi Merge-Keeper",
+    "Catalyst Stone",
+    "Bring to Light",
+    "Emergent Sequence",
 ];
