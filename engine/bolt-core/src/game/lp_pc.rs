@@ -75,6 +75,9 @@ pub struct LpPcState {
     pub auction: Option<(Vec<ObjId>, PlayerId)>,
     /// Eon Frolicker: (protected player, from whom, through the turn before this turn number).
     pub protected_from: Vec<(PlayerId, PlayerId, u32)>,
+    /// Emrakul, the Promised End (lane PA, game/pa_ctl.rs): players who take an extra turn after
+    /// their next controlled turn, oldest first.
+    pub pa_extra_after_control: Vec<PlayerId>,
     /// Cruel Entertainment, waiting: (controlled player, controller) for the controlled player's
     /// next turn, oldest first (game/lp_pc_l.rs).
     pub control_next: Vec<(PlayerId, PlayerId)>,
@@ -407,6 +410,9 @@ impl Game {
                 }
             }
             LpPcEffect::ControlEachOthersNextTurn => self.lpl_cruel_entertainment(item, legal),
+            LpPcEffect::PaControlTargetNextTurn { extra_turn } => {
+                self.pa_control_next_turn(item, legal, extra_turn)
+            }
             LpPcEffect::ReverseTurnOrder => self.lppc.reversed = !self.lppc.reversed,
             LpPcEffect::PossibilityStormExile => {
                 let (Some(spell), Some(q)) = (item.extra, item.about) else {
