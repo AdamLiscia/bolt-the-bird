@@ -3922,6 +3922,42 @@ pub enum Effect {
     MyriadCopies,
     /// Multiplayer phase 2, lane PA's effects: game/mp_pa.rs.
     LaneMpPa(MpPaEffect),
+    /// Lane PA's playgroup cards (Grande's Maralen, NL 553; DonSpider's Lasagna Fritters, NL 343):
+    /// game/lp_pa.rs.
+    LaneLpPa(LpPaEffect),
+}
+
+/// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPaEffect {
+    /// Blight Rot: `n` -1/-1 counters on the creature in `slot` (CR 122.1a), as one event.
+    MinusCounters { slot: u8, n: u8 },
+    /// "Then if there is an Elf card in your graveyard, ...": the rest of the effects happen only
+    /// if there is (Dawnhand Eulogist, Trystan); checked as it resolves (CR 608.2c).
+    StopUnlessElfCardInYourGraveyard,
+    /// Creakwood Safewright: remove a -1/-1 counter from the source, if it has one.
+    RemoveMinusCounterSelf,
+    /// Aurora Awakener's vivid reveal: reveal from the top until X permanent cards (X the colors
+    /// among permanents you control), put any number of those onto the battlefield, the rest of
+    /// the revealed cards on the bottom in a random order.
+    VividRevealPermanents,
+    /// Harmonized Crescendo: choose a creature type (`Decision::ChooseCreatureType`), then draw a
+    /// card for each permanent you control of that type.
+    ChooseTypeDrawPerPermanent,
+    /// Lluwen: mill `n`, then you may put a creature or land card from among the milled cards on
+    /// top of your library (`Decision::LookPick`).
+    MillMayTopCreatureOrLand(u8),
+    /// Lluwen: a token `def` for each land card in your graveyard.
+    TokensPerLandCardInYourGraveyard(usize),
+    /// Morcant's Eyes: a token `def` for each card with this subtype in your graveyard.
+    TokensPerSubtypeCardInYourGraveyard(&'static str, usize),
+    /// Maralen: exile the top two cards of the target opponent's library (target `slot`); you may
+    /// cast one of them this turn as Maralen allows (game/lp_pa.rs, `LpPaState::maralen`).
+    MaralenExileTopTwo { slot: u8 },
+    /// Trystan, Penitent Culler: you may exile an Elf card from your graveyard
+    /// (`Decision::ExileFromGraveyard`, its picks narrowed to Elf cards); if you don't, the rest of
+    /// the effects don't happen.
+    MayExileElfCardFromYourGraveyard,
 }
 
 /// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With
@@ -4676,6 +4712,9 @@ pub enum Condition {
     LpGuControlNoArtifacts,
     /// Lane GU: it's your upkeep (Scourglass: "Activate only during your upkeep.").
     LpGuYourUpkeep,
+    /// Lane PA: there is an Elf card in your graveyard and the source has a -1/-1 counter on it
+    /// (Creakwood Safewright).
+    LpPaElfCardAndSourceMinusCounter,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

@@ -118,6 +118,8 @@ pub mod seats;
 // Multiplayer phase 2, lane PA: "that player", per-player attack triggers, Kediss, Saskia's chosen
 // player (game/mp_pa.rs).
 pub mod mp_pa;
+// Lane PA (Grande's Maralen, NL 553; DonSpider's Lasagna Fritters, NL 343): game/lp_pa.rs.
+pub mod lp_pa;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3215,6 +3217,8 @@ pub struct Game {
     /// Multiplayer phase 2, lane PA: who each creature attacked this turn, chosen players:
     /// game/mp_pa.rs.
     pub mppa: mp_pa::MpPaState,
+    /// Lane PA's playgroup state: game/lp_pa.rs.
+    pub lppa: lp_pa::LpPaState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3683,6 +3687,7 @@ impl Game {
             lpns: lp_ns::LpNsState::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
+            lppa: lp_pa::LpPaState::default(),
         }
     }
 
@@ -10555,7 +10560,8 @@ impl Game {
                 || plotted
                 || own_permission
                 || valgavoth
-                || o.playable.is_some_and(|(q, until)| q == p && turn <= until)
+                || (o.playable.is_some_and(|(q, until)| q == p && turn <= until)
+                    && self.lppa_maralen_allows(p, c)) // Maralen (game/lp_pa.rs)
                 || self.lpd_theater_playable(p, c) // lane D: Theater of Horrors
         });
         // Cards an effect lets you cast from your graveyard this turn (Zul Ashur).
@@ -18051,6 +18057,7 @@ impl Game {
         self.spells_cast[p] += 1;
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
+        self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
         if self.spells_cast[p] == 1 {
             self.fire_opponents_of(p, When::OpponentCastsFirstSpell, None); // Mind's Dilation
         }
@@ -21089,6 +21096,7 @@ impl Game {
                     .graveyard
                     .iter()
                     .filter(|&&c| !*creature_only || self.def_of(c).types.creature)
+                    .filter(|&&c| self.lppa_graveyard_exile_ok(c)) // Trystan (game/lp_pa.rs)
                     .map(|&c| Action::Pick(c))
                     .collect();
                 if !*started {
@@ -22071,6 +22079,13 @@ impl Game {
             return;
         }
         if let (Decision::ChooseCreatureType { card, options }, Action::Mode(i)) = (&d, a) {
+            if self.lppa_crescendo_type_chosen(*card, &options[i as usize]) {
+                // Harmonized Crescendo, chosen as it resolves (game/lp_pa.rs).
+                if self.decision.is_none() {
+                    self.continue_resolving();
+                }
+                return;
+            }
             let t = options[i as usize].clone();
             let (card, owner) = (*card, self.obj(*card).controller);
             let n = self
@@ -22521,6 +22536,9 @@ impl Game {
                             if small {
                                 self.add_counters(c, 3);
                             }
+                        }
+                        LookTo::Top if self.obj(c).zone != Zone::Library => {
+                            self.move_to(c, Zone::Library); // Lluwen: a milled card (game/lp_pa.rs)
                         }
                         LookTo::Top => {
                             let lib = &mut self.players[p].library;
@@ -33580,6 +33598,7 @@ impl Game {
             Effect::LaneLpHz(e) => self.lphz_effect(item, e),
             Effect::LaneLpGu(e) => self.lpgu_effect(item, legal, e),
             Effect::LaneMpPa(e) => self.mppa_effect(item, legal, e),
+            Effect::LaneLpPa(e) => self.lppa_effect(item, legal, e), // game/lp_pa.rs
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -35984,6 +36003,9 @@ impl Game {
             Some(c @ (Condition::LpGuControlNoArtifacts | Condition::LpGuYourUpkeep)) => {
                 self.lpgu_condition(c, controller)
             }
+            Some(Condition::LpPaElfCardAndSourceMinusCounter) => {
+                self.lppa_elf_and_minus_counter(source, controller)
+            } // game/lp_pa.rs
             Some(Condition::LpJControlCreaturesAtLeast(n)) => {
                 self.creatures(controller).count() >= *n as usize
             } // lane J

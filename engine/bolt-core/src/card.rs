@@ -1393,6 +1393,8 @@ pub struct CardDef {
     pub lp_gu: LpGuExt,
     /// Multiplayer phase 2, lane PA's pieces, grouped so adding one touches only [`MpPaExt`].
     pub mp_pa: MpPaExt,
+    /// Lane PA's playgroup pieces, grouped so adding one touches only [`LpPaExt`].
+    pub lp_pa: LpPaExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2291,6 +2293,7 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             mp_pa: MpPaExt::default(),
+            lp_pa: LpPaExt::default(),
         }
     }
 
@@ -2642,6 +2645,7 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             mp_pa: MpPaExt::default(),
+            lp_pa: LpPaExt::default(),
         }
     }
 
@@ -2993,6 +2997,7 @@ impl CardDef {
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
             mp_pa: MpPaExt::default(),
+            lp_pa: LpPaExt::default(),
         }
     }
 }
@@ -3508,6 +3513,19 @@ pub struct LpDkExt {
     /// "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to
     /// its mana cost reduced by {2}." (Dream Devourer, CR 702.143).
     pub grants_foretell: bool,
+}
+
+/// A card's lane PA playgroup pieces (see [`CardDef::lp_pa`]), read in game/lp_pa.rs.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LpPaExt {
+    /// Harmonized Crescendo: the creature type chosen as it resolves draws a card for each
+    /// permanent you control of that type.
+    pub draw_per_chosen_type: bool,
+    /// Trystan, Penitent Culler: its "exile an Elf card from your graveyard" offers Elf cards only.
+    pub exile_elf_card: bool,
+    /// Maralen, Fae Ascendant: cards exiled with it may be cast this turn (once each turn, mana
+    /// value at most the Elves and Faeries you control, without paying the mana cost).
+    pub maralen: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

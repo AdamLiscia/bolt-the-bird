@@ -940,6 +940,19 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        {
+            // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
+            // token".
+            let mut t = token("Elf", "Elf", 2, 2, Keywords::NONE);
+            t.colors = [false, false, true, false, true];
+            t
+        },
+        {
+            // 187, lane PA: Lluwen, Imperfect Naturalist's "1/1 black and green Worm creature token".
+            let mut t = token("Worm", "Worm", 1, 1, Keywords::NONE);
+            t.colors = [false, false, true, false, true];
+            t
+        },
     ]
 }
 
@@ -1322,6 +1335,10 @@ pub struct Tokens {
     pub dog_green_vigilance: usize,
     /// 185, lane GU: Myr Battlesphere's 1/1 colorless Myr artifact creature.
     pub myr: usize,
+    /// 186, lane PA: Unforgiving Aim and Morcant's Eyes's 2/2 black and green Elf.
+    pub elf_black_green: usize,
+    /// 187, lane PA: Lluwen's 1/1 black and green Worm.
+    pub worm_black_green: usize,
 }
 
 impl Tokens {
@@ -1513,6 +1530,8 @@ impl Tokens {
             cat_green_haste: base + 183,
             dog_green_vigilance: base + 184,
             myr: base + 185,
+            elf_black_green: base + 186,
+            worm_black_green: base + 187,
         }
     }
 }
@@ -1961,6 +1980,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_ns::script(name))
         .or_else(|| pg_lp_hz::script(name))
         .or_else(|| pg_lp_gu::script(name))
+        .or_else(|| pg_lp_pa::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2093,6 +2113,9 @@ pub use pg_lp_hz::PG_LP_HZ_SCRIPTED;
 // Lane GU (Mac): the missing cards of Adam's Gears of Urza (NL 5).
 mod pg_lp_gu;
 pub use pg_lp_gu::PG_LP_GU_SCRIPTED;
+// Lane PA (Mac): Grande's Maralen (NL 553) and DonSpider's Lasagna Fritters (NL 343).
+mod pg_lp_pa;
+pub use pg_lp_pa::PG_LP_PA_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5821,6 +5844,7 @@ mod one_script_per_card {
             ("pg_lp_ns", PG_LP_NS_SCRIPTED),
             ("pg_lp_hz", PG_LP_HZ_SCRIPTED),
             ("pg_lp_gu", PG_LP_GU_SCRIPTED),
+            ("pg_lp_pa", PG_LP_PA_SCRIPTED),
         ]
     }
 
