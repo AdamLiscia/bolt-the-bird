@@ -1100,3 +1100,668 @@ fn shocking_sharpshooter_pings_the_chosen_target_opponent() {
     assert_eq!(g.players[3].life, before[3] - 1);
     assert_eq!(g.players[2].life, before[2]);
 }
+
+// ---- "each player": everyone, choices in turn ----
+
+/// Seat `q`'s permanents named `name`.
+fn named(g: &Game, q: usize, name: &str) -> usize {
+    g.permanents(q).filter(|&x| g.def_of(x).name == name).count()
+}
+
+#[test]
+fn all_is_dust_and_fade_from_history_reach_every_player() {
+    let mut g = game4();
+    for q in 0..4 {
+        put(&mut g, q, "Grizzly Bears");
+    }
+    put(&mut g, 1, "Sol Ring");
+    let aid = hand(&mut g, 0, "All Is Dust");
+    play(&mut g, Action::Cast(aid), &[], &[]);
+    for q in 0..4 {
+        assert_eq!(named(&g, q, "Grizzly Bears"), 0, "seat {q}");
+    }
+    assert_eq!(named(&g, 1, "Sol Ring"), 1, "colorless stays");
+    let ffh = hand(&mut g, 0, "Fade from History");
+    play(&mut g, Action::Cast(ffh), &[], &[]);
+    assert_eq!(named(&g, 1, "Sol Ring"), 0);
+    assert_eq!(g.creatures(1).count(), 1, "seat 1 had an artifact: a Bear");
+    assert_eq!(g.creatures(2).count(), 0, "seat 2 had none");
+}
+
+#[test]
+fn burning_inquiry_every_player_draws_and_discards_three() {
+    let mut g = game4();
+    let bi = hand(&mut g, 0, "Burning Inquiry");
+    let h = hands(&g);
+    play(&mut g, Action::Cast(bi), &[], &[]);
+    let now = hands(&g);
+    assert_eq!(now[0], h[0] - 1);
+    for q in 1..4 {
+        assert_eq!(now[q], h[q], "seat {q}");
+        assert_eq!(g.players[q].graveyard.len(), 3, "seat {q} discarded three");
+    }
+}
+
+#[test]
+fn gearhulk_single_combat_and_deadly_brew_ask_each_player_in_turn() {
+    for card in ["Cataclysmic Gearhulk", "Single Combat", "Deadly Brew"] {
+        let mut g = game4();
+        for q in 0..4 {
+            put(&mut g, q, "Grizzly Bears");
+            put(&mut g, q, "Llanowar Elves");
+        }
+        let c = hand(&mut g, 0, card);
+        act(&mut g, Action::Cast(c));
+        let mut asked = settle_auto(&mut g);
+        asked.dedup();
+        assert_eq!(&asked[..4], &[0, 1, 2, 3], "{card}: {asked:?}");
+        for q in 1..4 {
+            assert_eq!(g.creatures(q).count(), 1, "{card}: seat {q}");
+        }
+    }
+}
+
+#[test]
+fn consuming_tide_each_player_keeps_one_and_you_draw_per_opponent_with_more_cards() {
+    let mut g = game4();
+    for q in 0..4 {
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Sol Ring");
+    }
+    for _ in 0..5 {
+        hand(&mut g, 2, "Plains");
+        hand(&mut g, 3, "Plains");
+    }
+    let ct = hand(&mut g, 0, "Consuming Tide");
+    act(&mut g, Action::Cast(ct));
+    let h0 = g.players[0].hand.len();
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![0, 1, 2, 3]);
+    for q in 0..4 {
+        assert_eq!(
+            g.permanents(q).filter(|&x| !g.types_of(x).land).count(),
+            1,
+            "seat {q}"
+        );
+    }
+    // You got one nonland back (h0 + 1); seats 2 and 3 have more; seat 1 has 1 more too (its
+    // bounce) and the same base hand as you.
+    let mine = h0 + 1;
+    let more = (1..4).filter(|&q| g.players[q].hand.len() > mine).count();
+    assert_eq!(g.players[0].hand.len(), mine + more);
+    assert!(more >= 2);
+}
+
+#[test]
+fn death_cloud_reaches_each_player() {
+    let mut g = game4();
+    for q in 0..4 {
+        put(&mut g, q, "Grizzly Bears");
+        hand(&mut g, q, "Plains");
+    }
+    let dc = hand(&mut g, 0, "Death Cloud");
+    let (before, lands): ([i32; 4], Vec<usize>) = (
+        life(&g),
+        (0..4)
+            .map(|q| g.permanents(q).filter(|&x| g.types_of(x).land).count())
+            .collect(),
+    );
+    act(&mut g, Action::CastX(dc, 1));
+    let asked = settle_auto(&mut g);
+    for q in 1..4 {
+        assert!(asked.contains(&q), "seat {q} chooses: {asked:?}");
+        assert_eq!(g.players[q].life, before[q] - 1);
+        assert_eq!(g.creatures(q).count(), 0);
+        assert_eq!(
+            g.permanents(q).filter(|&x| g.types_of(x).land).count(),
+            lands[q] - 1
+        );
+    }
+}
+
+#[test]
+fn exhume_and_living_death_return_each_players_creatures() {
+    let mut g = game4();
+    for q in 0..4 {
+        g.add_card(q, cid("Grizzly Bears"), Zone::Graveyard);
+        g.add_card(q, cid("Llanowar Elves"), Zone::Graveyard);
+    }
+    let ex = hand(&mut g, 0, "Exhume");
+    act(&mut g, Action::Cast(ex));
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![0, 1, 2, 3]);
+    for q in 0..4 {
+        assert_eq!(g.creatures(q).count(), 1, "seat {q}");
+    }
+    let ld = hand(&mut g, 0, "Living Death");
+    play(&mut g, Action::Cast(ld), &[], &[]);
+    for q in 0..4 {
+        assert_eq!(g.creatures(q).count(), 1, "seat {q}: the other card came back");
+        assert_eq!(
+            g.players[q]
+                .graveyard
+                .iter()
+                .filter(|&&c| g.types_of(c).creature)
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn promise_of_loyalty_vowed_creatures_cant_attack_you_but_can_attack_others() {
+    let mut g = game4();
+    for q in 0..4 {
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Llanowar Elves");
+    }
+    let pol = hand(&mut g, 0, "Promise of Loyalty");
+    act(&mut g, Action::Cast(pol));
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![0, 1, 2, 3]);
+    let c = g.creatures(2).next().expect("seat 2 kept one");
+    g.objects[c.0 as usize].since_turn = 0;
+    to_main1(&mut g, 4, 2);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::AttackPlayer(c, 0)),
+        "it can't attack you"
+    );
+    assert!(legal.contains(&Action::AttackPlayer(c, 1)));
+}
+
+#[test]
+fn wave_of_vitriol_each_player_searches_for_their_lands() {
+    let mut g = game4();
+    for q in 0..4 {
+        put(&mut g, q, "Command Tower");
+        put(&mut g, q, "Sol Ring");
+        g.add_card(q, cid("Forest"), Zone::Library);
+    }
+    let wv = hand(&mut g, 0, "Wave of Vitriol");
+    act(&mut g, Action::Cast(wv));
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![0, 1, 2, 3]);
+    for q in 0..4 {
+        assert_eq!(named(&g, q, "Command Tower") + named(&g, q, "Sol Ring"), 0);
+    }
+}
+
+#[test]
+fn weird_harvest_each_player_may_search() {
+    let mut g = game4();
+    for q in 0..4 {
+        g.add_card(q, cid("Grizzly Bears"), Zone::Library);
+    }
+    let wh = hand(&mut g, 0, "Weird Harvest");
+    act(&mut g, Action::CastX(wh, 1));
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![0, 1, 2, 3]);
+}
+
+#[test]
+fn torment_of_hailfire_asks_each_opponent() {
+    let mut g = game4();
+    for q in 1..4 {
+        put(&mut g, q, "Sol Ring");
+    }
+    let th = hand(&mut g, 0, "Torment of Hailfire");
+    act(&mut g, Action::CastX(th, 1));
+    let mut asked = settle_auto(&mut g);
+    asked.dedup();
+    assert_eq!(asked, vec![1, 2, 3]);
+}
+
+#[test]
+fn braids_each_opponent_may_sacrifice_else_loses_two() {
+    let mut g = game4();
+    put(&mut g, 0, "Braids, Arisen Nightmare");
+    let b0 = put(&mut g, 0, "Grizzly Bears");
+    let b1 = put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 3, "Grizzly Bears");
+    let (before, h0) = (life(&g), g.players[0].hand.len());
+    while g.step != Step::End {
+        drive(&mut g, &mut [].iter());
+    }
+    settle(
+        &mut g,
+        &[(0, Action::Pick(b0)), (1, Action::Pick(b1)), (3, Action::No)],
+    );
+    let now = life(&g);
+    assert_eq!(now[1], before[1], "seat 1 sacrificed");
+    assert_eq!((now[2], now[3]), (before[2] - 2, before[3] - 2));
+    assert_eq!(g.players[0].hand.len(), h0 + 2);
+}
+
+#[test]
+fn each_players_turn_triggers_are_for_that_player_only() {
+    // Seizan (each upkeep: that player loses 2, draws 2), Font of Mythos (each draw step: that
+    // player draws two more), Rite of the Raging Storm (each upkeep: that player gets a Rager,
+    // which can't attack you).
+    let mut g = game4();
+    put(&mut g, 0, "Seizan, Perverter of Truth");
+    put(&mut g, 0, "Font of Mythos");
+    put(&mut g, 0, "Rite of the Raging Storm");
+    let (before, h) = (life(&g), hands(&g));
+    to_main1(&mut g, 4, 2);
+    let now = life(&g);
+    assert_eq!(now[2], before[2] - 2);
+    assert_eq!((now[1], now[3], now[0]), (before[1], before[3], before[0]));
+    assert_eq!(g.players[2].hand.len(), h[2] + 2 + 1 + 2);
+    assert_eq!(g.players[1].hand.len(), h[1]);
+    assert_eq!(named(&g, 2, "Lightning Rager"), 1);
+    assert_eq!(
+        named(&g, 1, "Lightning Rager") + named(&g, 3, "Lightning Rager"),
+        0
+    );
+    let rager = g
+        .permanents(2)
+        .find(|&x| g.def_of(x).name == "Lightning Rager")
+        .unwrap();
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::AttackPlayer(rager, 0)),
+        "can't attack the Rite's controller"
+    );
+    assert!(legal.contains(&Action::AttackPlayer(rager, 1)));
+}
+
+#[test]
+fn teferis_puzzle_box_is_for_the_drawing_player_only() {
+    let mut g = game4();
+    put(&mut g, 0, "Teferi's Puzzle Box");
+    for _ in 0..3 {
+        hand(&mut g, 2, "Grizzly Bears");
+    }
+    let mine = g.players[0].hand.clone();
+    let h2 = g.players[2].hand.len();
+    g.start_turn(4, 2);
+    while g.step != Step::Main1 || !g.items.is_empty() || !g.triggered.is_empty() {
+        match g.pending {
+            Pending::Decide(p) => {
+                assert_eq!(p, 2);
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => drive(&mut g, &mut [].iter()),
+        }
+    }
+    assert_eq!(g.players[0].hand, mine);
+    assert_eq!(g.players[2].hand.len(), h2 + 1);
+    assert!(
+        g.players[2].hand.iter().all(|&c| g.def_of(c).name == "Plains"),
+        "a new hand"
+    );
+}
+
+// ---- triggers about one player; combat with several defenders ----
+
+#[test]
+fn orzhov_advokist_each_player_may_and_then_cant_attack_you() {
+    let mut g = game4();
+    put(&mut g, 0, "Orzhov Advokist");
+    let c2 = put(&mut g, 2, "Grizzly Bears");
+    let c3 = put(&mut g, 3, "Grizzly Bears");
+    put(&mut g, 1, "Grizzly Bears");
+    g.start_turn(5, 0);
+    let mut asked = Vec::new();
+    while g.step != Step::Main1 || !g.items.is_empty() || !g.triggered.is_empty() {
+        match g.pending {
+            Pending::Decide(p) => {
+                asked.push(p);
+                let a = if p == 2 { Action::Pick(c2) } else { Action::No };
+                act(&mut g, a);
+            }
+            _ => drive(&mut g, &mut [].iter()),
+        }
+    }
+    assert_eq!(
+        asked,
+        vec![0, 1, 2, 3],
+        "each player in turn (seat 0 has a creature)"
+    );
+    assert_eq!(g.obj(c2).counters, 2);
+    for c in [c2, c3] {
+        g.objects[c.0 as usize].since_turn = 0;
+    }
+    to_main1(&mut g, 6, 2);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::AttackPlayer(c2, 0)),
+        "accepted: can't attack you"
+    );
+    assert!(
+        legal.contains(&Action::AttackPlayer(c2, 1)),
+        "but can attack the others"
+    );
+    to_main1(&mut g, 7, 3);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        g.legal_actions().contains(&Action::AttackPlayer(c3, 0)),
+        "declined: free to"
+    );
+}
+
+#[test]
+fn agitator_ant_goads_for_you_and_the_creature_attacks_someone_else() {
+    let mut g = game4();
+    put(&mut g, 0, "Agitator Ant");
+    let c2 = put(&mut g, 2, "Grizzly Bears");
+    let mut asked = Vec::new();
+    while g.step != Step::End {
+        drive(&mut g, &mut [].iter());
+    }
+    while !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        match g.pending {
+            Pending::Decide(p) => {
+                asked.push(p);
+                let a = if p == 2 { Action::Pick(c2) } else { Action::No };
+                act(&mut g, a);
+            }
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert_eq!(asked, vec![0, 2], "each player with a creature, in turn");
+    assert!(g.is_goaded(c2));
+    g.objects[c2.0 as usize].since_turn = 0;
+    to_main1(&mut g, 4, 2);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::AttackPlayer(c2, 0)), "goaded by seat 0");
+    assert!(legal.contains(&Action::AttackPlayer(c2, 1)));
+    assert!(!legal.contains(&Action::FinishAttacks), "it must attack");
+}
+
+#[test]
+fn keeper_of_the_accord_compares_with_the_player_whose_end_step_it_is() {
+    let mut g = game4();
+    put(&mut g, 0, "Keeper of the Accord");
+    put(&mut g, 2, "Grizzly Bears");
+    put(&mut g, 2, "Grizzly Bears");
+    to_main1(&mut g, 4, 3); // seat 3: as many creatures as seat 0 (none), as many lands
+    while g.active == 3 {
+        drive(&mut g, &mut [].iter());
+    }
+    assert_eq!(named(&g, 0, "Soldier"), 0);
+    to_main1(&mut g, 5, 2);
+    while g.active == 2 {
+        drive(&mut g, &mut [].iter());
+    }
+    assert_eq!(g.creatures(0).count(), 2, "a Soldier at seat 2's end step");
+}
+
+#[test]
+fn dawnbreak_reclaimer_that_player_is_the_owner_of_the_chosen_card() {
+    let mut g = game4();
+    put(&mut g, 0, "Dawnbreak Reclaimer");
+    let theirs = g.add_card(3, cid("Grizzly Bears"), Zone::Graveyard);
+    let mine = g.add_card(0, cid("Llanowar Elves"), Zone::Graveyard);
+    while g.step != Step::End {
+        drive(&mut g, &mut [].iter());
+    }
+    let mut asked = Vec::new();
+    while !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        match g.pending {
+            Pending::Decide(p) => {
+                asked.push(p);
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert_eq!(asked.first(), Some(&0));
+    assert!(
+        asked.contains(&3),
+        "the owner of the card you chose picks yours: {asked:?}"
+    );
+    assert!(!asked.contains(&1) && !asked.contains(&2));
+    let _ = (theirs, mine);
+}
+
+#[test]
+fn curse_of_opulence_pays_the_attacker_of_the_enchanted_player() {
+    let mut g = game4();
+    let curse = hand(&mut g, 1, "Curse of Opulence");
+    priority_to(&mut g, 0);
+    let _ = curse;
+    // The curse, cast by seat 1 earlier, enchants seat 2.
+    g.objects[curse.0 as usize].zone = Zone::Hand;
+    let c = put(&mut g, 1, "Curse of Opulence");
+    g.objects[c.0 as usize].enchanted_player = Some(2);
+    let a = ready(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[(a, 3)], &[]);
+    assert_eq!(
+        named(&g, 0, "Gold") + named(&g, 1, "Gold"),
+        0,
+        "seat 3 isn't cursed"
+    );
+    let a2 = ready(&mut g, 0, "Grizzly Bears");
+    to_main1(&mut g, 5, 0);
+    g.objects[a2.0 as usize].since_turn = 0;
+    attack(&mut g, &[(a2, 2)], &[]);
+    assert_eq!(named(&g, 1, "Gold"), 1);
+    assert_eq!(named(&g, 0, "Gold"), 1, "the attacking opponent too");
+}
+
+#[test]
+fn fiendish_duo_doubles_damage_to_any_opponent() {
+    let mut g = game4();
+    put(&mut g, 0, "Fiendish Duo");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let before = life(&g);
+    play(&mut g, Action::Cast(bolt), &[player(2)], &[]);
+    assert_eq!(g.players[2].life, before[2] - 6);
+    let other = hand(&mut g, 3, "Lightning Bolt");
+    priority_to(&mut g, 0);
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    play(&mut g, Action::Cast(other), &[player(1)], &[]);
+    assert_eq!(
+        g.players[1].life,
+        before[1] - 6,
+        "seat 3's Bolt at seat 1, another opponent"
+    );
+}
+
+#[test]
+fn kazuul_triggers_only_when_you_are_attacked() {
+    let mut g = game4();
+    put(&mut g, 1, "Kazuul, Tyrant of the Cliffs");
+    let a = ready(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[(a, 2)], &[]);
+    assert_eq!(
+        g.creatures(1).count(),
+        1,
+        "seat 2 was attacked, not Kazuul's controller"
+    );
+    to_main1(&mut g, 5, 0);
+    attack(&mut g, &[(a, 1)], &[(0, Action::No)]);
+    assert_eq!(
+        g.creatures(1).count(),
+        2,
+        "an Ogre: seat 0 (the attacker) didn't pay"
+    );
+}
+
+#[test]
+fn trouble_in_pairs_counts_attacks_on_you() {
+    let mut g = game4();
+    put(&mut g, 1, "Trouble in Pairs");
+    let a = ready(&mut g, 0, "Grizzly Bears");
+    let b = ready(&mut g, 0, "Grizzly Bears");
+    let h1 = g.players[1].hand.len();
+    attack(&mut g, &[(a, 2), (b, 2)], &[]);
+    assert_eq!(g.players[1].hand.len(), h1, "two attackers, but at seat 2");
+    to_main1(&mut g, 5, 0);
+    attack(&mut g, &[(a, 1), (b, 1)], &[]);
+    assert_eq!(g.players[1].hand.len(), h1 + 1);
+}
+
+#[test]
+fn brash_taunter_and_chains_of_custody_target_any_opponent() {
+    let mut g = game4();
+    let bt = put(&mut g, 0, "Brash Taunter");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let before = life(&g);
+    play(
+        &mut g,
+        Action::Cast(bolt),
+        &[obj(bt)],
+        &[(0, Action::Target(player(3)))],
+    );
+    assert_eq!(g.players[3].life, before[3] - 3);
+    assert_eq!(g.players[2].life, before[2]);
+    let theirs = put(&mut g, 3, "Sol Ring");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let chains = hand(&mut g, 0, "Chains of Custody");
+    play(
+        &mut g,
+        Action::Cast(chains),
+        &[obj(bear)],
+        &[(0, Action::Target(obj(theirs)))],
+    );
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+}
+
+#[test]
+fn notion_thief_steals_every_opponents_extra_draws() {
+    let mut g = game4();
+    put(&mut g, 0, "Notion Thief");
+    let m = put(&mut g, 0, "Mikokoro, Center of the Sea");
+    let h = hands(&g);
+    play(&mut g, Action::Activate(m, 0), &[], &[]);
+    let now = hands(&g);
+    assert_eq!(now[0], h[0] + 4);
+    for q in 1..4 {
+        assert_eq!(now[q], h[q], "seat {q} skipped the draw");
+    }
+}
+
+#[test]
+fn rapacious_guest_drains_the_targeted_opponent() {
+    let mut g = game4();
+    let rg = ready(&mut g, 0, "Rapacious Guest");
+    attack(&mut g, &[(rg, 2)], &[]);
+    assert_eq!(named(&g, 0, "Food"), 1);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let before = life(&g);
+    let power = g.power(rg);
+    play(
+        &mut g,
+        Action::Cast(bolt),
+        &[obj(rg)],
+        &[(0, Action::Target(player(3)))],
+    );
+    assert_eq!(g.players[3].life, before[3] - power);
+    assert_eq!(g.players[2].life, before[2]);
+}
+
+#[test]
+fn bane_of_bala_ged_makes_the_defending_player_exile() {
+    let mut g = game4();
+    let bane = ready(&mut g, 0, "Bane of Bala Ged");
+    for q in 1..4 {
+        put(&mut g, q, "Sol Ring");
+    }
+    let mut asked = Vec::new();
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::AttackPlayer(bane, 3));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        match g.pending {
+            Pending::Decide(p) => {
+                asked.push(p);
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => drive(&mut g, &mut [].iter()),
+        }
+    }
+    assert!(!asked.is_empty() && asked.iter().all(|&p| p == 3), "{asked:?}");
+    assert_eq!(
+        g.players[3].graveyard.len() + g.exile.iter().filter(|&&x| g.obj(x).owner == 3).count(),
+        2
+    );
+}
+
+#[test]
+fn boseiju_lets_the_lands_controller_search() {
+    let mut g = game4();
+    let bo = hand(&mut g, 0, "Boseiju, Who Endures");
+    let tower = put(&mut g, 3, "Command Tower");
+    g.add_card(3, cid("Forest"), Zone::Library);
+    act(&mut g, Action::Activate(bo, 0));
+    act(&mut g, Action::Target(obj(tower)));
+    let asked = settle_auto(&mut g);
+    assert!(asked.iter().all(|&p| p == 3), "{asked:?}");
+    assert_eq!(g.obj(tower).zone, Zone::Graveyard);
+}
+
+#[test]
+fn gifts_ungiven_asks_which_opponent_then_they_choose() {
+    let mut g = game4();
+    for n in ["Grizzly Bears", "Llanowar Elves", "Sol Ring", "Shock"] {
+        g.add_card(0, cid(n), Zone::Library);
+    }
+    let gifts = hand(&mut g, 0, "Gifts Ungiven");
+    act(&mut g, Action::Cast(gifts));
+    let mut asked = Vec::new();
+    while !g.items.is_empty() || matches!(g.pending, Pending::Decide(_)) {
+        match (&g.pending, &g.decision) {
+            (Pending::Decide(p), Some(bolt_core::Decision::ChooseOpponent { .. })) => {
+                asked.push(*p);
+                act(&mut g, opp(2));
+            }
+            (Pending::Decide(p), _) => {
+                asked.push(*p);
+                let a = g.legal_actions()[0];
+                act(&mut g, a);
+            }
+            _ => {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+    }
+    assert!(asked.contains(&2), "the chosen opponent picks: {asked:?}");
+    assert!(!asked.contains(&1) && !asked.contains(&3));
+}
+
+#[test]
+fn adrix_and_nev_ward_taxes_any_opponent() {
+    let mut g = game4();
+    let an = put(&mut g, 0, "Adrix and Nev, Twincasters");
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    priority_to(&mut g, 0);
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(obj(an)));
+    settle(&mut g, &[(2, Action::No)]);
+    assert_eq!(g.obj(an).zone, Zone::Battlefield, "seat 2 didn't pay the ward");
+}
