@@ -379,6 +379,32 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{4}");
             },
         ),
+        "Overlord of the Hauntwoods" => s(
+            &[
+                "Impending 4\u{2014}{1}{G}{G}",
+                "Whenever this permanent enters or attacks, create a tapped colorless land token named Everywhere that is every basic land type.",
+            ],
+            |d, t| {
+                d.mana_ext.alt_cost_ext = Some(bolt_core::card::AltCostExt {
+                    mana: ManaCost::parse("{1}{G}{G}").expect("cost"),
+                    ..Default::default()
+                });
+                d.lp_pa.impending = 4;
+                let mut ability = Ability::new(vec![], vec![lane(LpPaEffect::RemoveTimeCounterSelf)]);
+                ability.condition = Some(Condition::LpPaSourceHasTimeCounter);
+                d.triggers.push(Trigger { when: When::EndStep { your_turn_only: true }, ability });
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![], vec![lane(LpPaEffect::TokenTapped(t.everywhere))]);
+                }
+            },
+        ),
+        "Yedora, Grave Gardener" => s(
+            &["Whenever another nontoken creature you control dies, you may return it to the battlefield face down under its owner's control. It's a Forest land."],
+            |d, _| {
+                let it = Filter { triggering: true, ..graveyard_cards(true, Controller::You) };
+                may(d, When::AnotherNontokenCreatureYouControlDies, vec![it], vec![lane(LpPaEffect::ReturnSlotFaceDownForest(0))]);
+            },
+        ),
         "Tree of Tales" => s(&["{T}: Add {G}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Green]))),
         _ => None,
     }
@@ -426,4 +452,10 @@ pub const PG_LP_PA_SCRIPTED: &[&str] = &[
     "Sting, the Glinting Dagger",
     "Thornbite Staff",
     "Tree of Tales",
+    "Overlord of the Hauntwoods",
+    "Yedora, Grave Gardener",
+    // Parked: Baba Lysaga, Night Witch ("Sacrifice up to three permanents" as a cost, with the
+    // card types counted on resolution: a new cost path, ~100 lines); Biotransference (creature
+    // spells and creature cards in every zone become artifacts: a types_of change off the
+    // battlefield, on the hot path).
 ];

@@ -1075,3 +1075,62 @@ fn tree_of_tales_is_an_artifact_land_tapping_for_green() {
         [false, false, false, false, true]
     );
 }
+
+#[test]
+fn overlord_of_the_hauntwoods_impending_and_everywhere() {
+    let mut g = game2();
+    for _ in 0..3 {
+        put(&mut g, 0, "Forest");
+    }
+    let o = hand(&mut g, 0, "Overlord of the Hauntwoods");
+    act(&mut g, Action::CastAlternative(o));
+    settle(&mut g);
+    assert_eq!(g.obj(o).zone, Zone::Battlefield);
+    assert_eq!(g.obj(o).time_counters, 4);
+    assert!(
+        !g.types_of(o).creature && g.types_of(o).enchantment,
+        "not a creature yet"
+    );
+    let e = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Everywhere")
+        .expect("Everywhere");
+    assert!(g.obj(e).tapped && g.types_of(e).land && !g.types_of(e).creature);
+    assert!(["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .iter()
+        .all(|s| g.has_subtype(e, s)));
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(g.obj(o).time_counters, 3, "your end step: remove one");
+    advance(&mut g, |g| g.active == 0 && g.step == Step::Main1);
+    assert_eq!(g.obj(o).time_counters, 3, "not on an opponent's end step");
+    advance(&mut g, |g| g.active == 1);
+    assert_eq!(g.obj(o).time_counters, 2);
+    g.objects[o.0 as usize].time_counters = 0;
+    assert!(g.types_of(o).creature, "the last one removed");
+    // Cast for its mana cost: a creature at once.
+    let mut g = game2();
+    let o = put(&mut g, 0, "Overlord of the Hauntwoods");
+    assert!(g.types_of(o).creature && g.obj(o).time_counters == 0);
+}
+
+#[test]
+fn yedora_returns_a_dying_creature_as_a_face_down_forest() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Yedora, Grave Gardener");
+        let c = put(&mut g, 0, "Serra Angel");
+        destroy(&mut g, c);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield, "{n} seats");
+        assert!(g.obj(c).face_down);
+        let t = g.types_of(c);
+        assert!(t.land && !t.creature && g.has_subtype(c, "Forest"));
+        assert!(
+            !g.legal_actions().contains(&Action::Activate(c, 0)),
+            "not turned up for its cost"
+        );
+        // It leaves: a card again.
+        g.move_card(c, Zone::Hand);
+        assert!(!g.obj(c).face_down);
+        assert_eq!(g.def_of(c).name, "Serra Angel");
+    }
+}

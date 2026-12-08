@@ -3981,6 +3981,13 @@ pub enum LpPaEffect {
     ReturnExtraTappedWithRole(usize),
     /// Rendmaw: each player creates a tapped token `def`, goaded for the rest of the game (by you).
     EachPlayerTappedTokenGoadedForever(usize),
+    /// Impending's "remove a time counter from it" (CR 702.176a).
+    RemoveTimeCounterSelf,
+    /// Create a token `def` tapped (Overlord of the Hauntwoods' Everywhere).
+    TokenTapped(usize),
+    /// Yedora: you may return the card in `slot` (a creature card that died) to the battlefield
+    /// face down under its owner's control; it's a Forest land with no other types or abilities.
+    ReturnSlotFaceDownForest(u8),
 }
 
 /// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With
@@ -4741,6 +4748,8 @@ pub enum Condition {
     /// Lane PA: there is an Elf card in your graveyard and the source has a -1/-1 counter on it
     /// (Creakwood Safewright).
     LpPaElfCardAndSourceMinusCounter,
+    /// Lane PA: the source has a time counter on it (impending's end step trigger).
+    LpPaSourceHasTimeCounter,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

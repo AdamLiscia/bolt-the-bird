@@ -3546,6 +3546,10 @@ pub struct LpPaExt {
     pub play_two_types_trigger: Option<usize>,
     /// The Kindred card type (CR 308), which `Types` doesn't keep: set from the type line.
     pub kindred: bool,
+    /// Impending (CR 702.176a): its alternative cost (`ManaExt::alt_cost_ext`) is the impending
+    /// cost; cast that way it enters with this many time counters and isn't a creature while it
+    /// has one.
+    pub impending: u8,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

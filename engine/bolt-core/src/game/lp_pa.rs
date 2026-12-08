@@ -44,6 +44,27 @@ pub struct LpPaState {
     /// (creature, its zone-change count, turn, Not Dead After All): "until end of turn, target
     /// creature you control gains 'When this creature dies, ...'".
     pub not_dead: Vec<(ObjId, u32, u32, ObjId)>,
+    /// Impending spells cast for their impending cost, about to enter.
+    pub impending_cast: Vec<ObjId>,
+    /// (permanent, its zone-change count): entered with its impending cost paid.
+    pub impending: Vec<(ObjId, u32)>,
+    /// Face-down Forest lands (Yedora), while they're on the battlefield.
+    pub forests: Vec<ObjId>,
+}
+
+/// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
+/// Forest type gives it "{T}: Add {G}" (CR 305.6).
+pub fn face_down_forest_def() -> &'static CardDef {
+    static D: std::sync::OnceLock<CardDef> = std::sync::OnceLock::new();
+    D.get_or_init(|| CardDef {
+        types: Types {
+            land: true,
+            ..Types::default()
+        },
+        subtypes: vec!["Forest".to_string()],
+        mana: Some(ManaSource::of(&[crate::Color::Green])),
+        ..CardDef::default()
+    })
 }
 
 impl Game {
@@ -282,6 +303,36 @@ impl Game {
                     }
                 }
             }
+            LpPaEffect::RemoveTimeCounterSelf => {
+                if self.obj(src).zone == Zone::Battlefield && self.obj(src).time_counters > 0 {
+                    self.obj_mut(src).time_counters -= 1;
+                }
+            }
+            LpPaEffect::TokenTapped(def) => {
+                self.last_created.clear();
+                self.create_token(p, def);
+                for t in self.last_created.clone() {
+                    if self.obj(t).zone == Zone::Battlefield {
+                        self.obj_mut(t).tapped = true;
+                    }
+                }
+            }
+            LpPaEffect::ReturnSlotFaceDownForest(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Graveyard {
+                    return;
+                }
+                let owner = self.obj(c).owner;
+                self.obj_mut(c).face_down = true;
+                self.lppa.forests.push(c);
+                self.move_to_under(c, owner);
+                if self.obj(c).zone != Zone::Battlefield {
+                    self.obj_mut(c).face_down = false;
+                    self.lppa.forests.retain(|&x| x != c);
+                }
+            }
             LpPaEffect::MayExileElfCardFromYourGraveyard => {
                 if self.lppa_elf_card_in_graveyard(p) {
                     self.ask(
@@ -395,6 +446,10 @@ impl Game {
     pub(super) fn lppa_left_battlefield(&mut self, id: ObjId, left_zcc: u32) {
         let to = self.obj(id).zone;
         let now_zcc = self.obj(id).zcc;
+        // A face-down Forest is turned face up as it leaves (CR 708.9); it's a card again.
+        if !self.lppa.forests.is_empty() {
+            self.lppa.forests.retain(|&x| x != id);
+        }
         if matches!(to, Zone::Graveyard | Zone::Exile) {
             let auras: Vec<(ObjId, usize)> = self
                 .battlefield
@@ -483,6 +538,41 @@ impl Game {
                 .iter()
                 .any(|&(b, a)| (b == c && of(a)) || (a == c && of(b)))
         })
+    }
+
+    /// An impending spell `card` cast for its impending cost, about to enter (CR 702.176a).
+    pub(super) fn lppa_impending_cast(&mut self, card: ObjId) {
+        if self.def_of(card).lp_pa.impending > 0 {
+            self.lppa.impending_cast.push(card);
+        }
+    }
+
+    /// `id` is entering: if its impending cost was paid, it enters with its time counters.
+    pub(super) fn lppa_impending_enters(&mut self, id: ObjId, controller: PlayerId) {
+        let Some(i) = self.lppa.impending_cast.iter().position(|&x| x == id) else {
+            return;
+        };
+        self.lppa.impending_cast.remove(i);
+        let n = self.def_of(id).lp_pa.impending as i32;
+        let n = self.vorinclex_scale(controller, n).clamp(0, 255) as u8;
+        self.obj_mut(id).time_counters = n;
+        self.counters_placed(controller, n as i32);
+        let zcc = self.obj(id).zcc;
+        let live: Vec<(ObjId, u32)> = self
+            .lppa
+            .impending
+            .iter()
+            .copied()
+            .filter(|e| self.obj(e.0).zcc == e.1)
+            .collect();
+        self.lppa.impending = live;
+        self.lppa.impending.push((id, zcc));
+    }
+
+    /// Impending: its cost was paid and it still has a time counter, so it isn't a creature.
+    pub(super) fn lppa_impending_now(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield && o.time_counters > 0 && self.lppa.impending.contains(&(id, o.zcc))
     }
 
     /// Eclipsed Realms: "Spend this mana only to cast a spell of the chosen type or activate an

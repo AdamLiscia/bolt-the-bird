@@ -4053,6 +4053,9 @@ impl Game {
     pub fn def_of(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
         if o.face_down {
+            if !self.lppa.forests.is_empty() && self.lppa.forests.contains(&id) {
+                return lp_pa::face_down_forest_def(); // Yedora (game/lp_pa.rs)
+            }
             return face_down_def();
         }
         let d = &self.defs[o.def];
@@ -4139,6 +4142,9 @@ impl Game {
         }
         if self.station_is_creature(id) {
             t.creature = true; // Station: an artifact creature at N+ (game/d3.rs)
+        }
+        if !self.lppa.impending.is_empty() && self.lppa_impending_now(id) {
+            t.creature = false; // impending (CR 702.176a; game/lp_pa.rs)
         }
         // The common case: nothing on the battlefield changes types.
         if self.bello_animates(id) {
@@ -9038,6 +9044,7 @@ impl Game {
                 self.counters_placed(controller, n as i32);
             }
             self.enter_with_kind_counters(id); // Wishclaw Talisman's wish counters (game/zones.rs)
+            self.lppa_impending_enters(id, controller); // impending's time counters (game/lp_pa.rs)
             let arwen = self.s15_arwen_counters(id, controller); // game/s15.rs
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
             let bonus = bonus + flat + non + chauffeur + arwen + lpq;
@@ -14161,7 +14168,11 @@ impl Game {
         // A face-down creature card may be turned face up for its mana cost (CR 701.40b).
         for id in self.permanents(p).collect::<Vec<_>>() {
             let o = self.obj(id);
-            if o.face_down && (self.defs[o.def].types.creature || self.defs[o.def].morph.is_some()) {
+            if o.face_down
+                && (self.defs[o.def].types.creature || self.defs[o.def].morph.is_some())
+                && !self.lppa.forests.contains(&id)
+            {
+                // (Yedora's face-down Forests aren't turned face up this way; game/lp_pa.rs.)
                 let cost = self.defs[o.def].morph.unwrap_or(self.defs[o.def].cost);
                 if cost.x == 0 && self.can_pay_for(p, &cost, None, PayFor::Ability(id)) {
                     v.push(Action::Activate(id, 0));
@@ -19306,6 +19317,9 @@ impl Game {
                 );
                 return;
             } else if r.acts && self.types_of(source).is_permanent() {
+                if r.item.alt {
+                    self.lppa_impending_cast(source); // Overlord of the Hauntwoods (game/lp_pa.rs)
+                }
                 self.move_to_under(source, r.item.controller);
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
@@ -36021,6 +36035,7 @@ impl Game {
             Some(c @ (Condition::LpGuControlNoArtifacts | Condition::LpGuYourUpkeep)) => {
                 self.lpgu_condition(c, controller)
             }
+            Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
             Some(Condition::LpPaElfCardAndSourceMinusCounter) => {
                 self.lppa_elf_and_minus_counter(source, controller)
             } // game/lp_pa.rs
