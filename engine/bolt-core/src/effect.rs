@@ -344,6 +344,9 @@ pub enum Who {
     /// Multiplayer, core only (never scripted): this one seat. An "each opponent" effect that asks
     /// each of them something is run once per opponent with it (game/seats.rs).
     Seat(u8),
+    /// Each player other than the active player, in turn order: with `ActivePlayer` before it,
+    /// "each player" choices made in APNAP order (CR 101.4).
+    NonActivePlayers,
 }
 
 /// Where damage goes.

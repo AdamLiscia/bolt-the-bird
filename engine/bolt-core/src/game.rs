@@ -25508,6 +25508,7 @@ impl Game {
             Who::TargetPlayer(n) | Who::ControllerOf(n) => slot_player(n).into_iter().collect(),
             Who::ActivePlayer => vec![self.active],
             Who::Seat(q) => vec![q as PlayerId],
+            Who::NonActivePlayers => self.opponents(self.active).collect(),
         }
     }
 

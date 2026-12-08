@@ -165,11 +165,13 @@ pub fn script(name: &str) -> Option<Script> {
                     "{2}",
                     true,
                     vec![],
+                    // "Each player ... discards": choices in APNAP order, the active player first
+                    // (CR 101.4), which isn't its controller when it's activated on an opponent's turn.
                     vec![
                         draw(1),
                         Effect::Draw { who: Who::EachOpponent, n: 1 },
-                        discard(1),
-                        Effect::Discard { who: Who::EachOpponent, n: 1 },
+                        Effect::Discard { who: Who::ActivePlayer, n: 1 },
+                        Effect::Discard { who: Who::NonActivePlayers, n: 1 },
                     ],
                 );
             },

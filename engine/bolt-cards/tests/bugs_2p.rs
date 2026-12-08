@@ -364,3 +364,39 @@ fn item10_curse_of_opulence_ignores_attacks_on_planeswalkers() {
     attack(&mut g, &[lions], None);
     assert_eq!(gold(&g), 1);
 }
+
+// ---- 11. "Each player discards" made on the opponent's turn: APNAP (CR 101.4) ----
+
+#[test]
+fn item11_geier_reach_discards_in_apnap_order() {
+    let mut g = table();
+    let geier = put(&mut g, 0, "Geier Reach Sanitarium");
+    for p in 0..2 {
+        hand(&mut g, p, "Grizzly Bears");
+    }
+    // Player 1's turn: player 0 activates it in their main phase.
+    g.start_turn(4, 1);
+    while !(g.step == Step::Main1 && g.pending == Pending::Priority(1)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    act(&mut g, Action::Activate(geier, 0));
+    let mut order = Vec::new();
+    for _ in 0..50 {
+        match g.pending {
+            Pending::Decide(p) => {
+                if matches!(g.decision, Some(Decision::Discard { .. })) {
+                    order.push(p);
+                }
+                let a = first(&g);
+                act(&mut g, a);
+            }
+            Pending::Priority(_) if !g.items.is_empty() => {
+                act(&mut g, Action::PassPriority);
+            }
+            _ => break,
+        }
+    }
+    assert_eq!(order, vec![1, 0], "the active player chooses first");
+}
