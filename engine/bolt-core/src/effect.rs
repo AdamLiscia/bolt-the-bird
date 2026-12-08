@@ -4647,11 +4647,6 @@ pub enum SearchFor {
     PermanentMvAtMost(u32),
     /// A permanent card (Planar Bridge).
     Permanent,
-    /// Pool-grow round 6 (Recruiter of the Guard): a creature card with toughness at most this.
-    GrPcCreatureToughnessAtMost(i32),
-    /// Pool-grow round 6 (Skyshroud Poacher): a permanent card with this subtype ("an Elf permanent
-    /// card").
-    GrPcPermanentSubtype(&'static str),
     /// A nonlegendary creature card of this color (WUBRG index) with mana value at most this
     /// (Woodland Bellower: green, 3).
     NonlegendaryColoredCreatureMvAtMost(u8, u32),
@@ -4694,6 +4689,11 @@ pub enum SearchFor {
     LpPaSubtypeCreature(&'static str),
     /// pool-grow round 5 (Merchant Scroll): a blue instant card.
     G5BlueInstant,
+    /// Pool-grow round 6 (Recruiter of the Guard): a creature card with toughness at most this.
+    GrPcCreatureToughnessAtMost(i32),
+    /// Pool-grow round 6 (Skyshroud Poacher): a permanent card with this subtype ("an Elf permanent
+    /// card").
+    GrPcPermanentSubtype(&'static str),
     /// Pool-grow round 7 (Dragon's Approach): a creature card with this subtype ("a Dragon
     /// creature card").
     GrPcCreatureSubtype(&'static str),
@@ -5381,11 +5381,6 @@ pub enum Condition {
     /// Lane PA: a creature with this subtype died under your control this turn (Brimaz, Blight of
     /// Oreskos: Phyrexian), as it last existed.
     LpPaSubtypeDiedUnderYouThisTurn(&'static str),
-    /// pool-grow round 4 (Rith, Liberated Primeval): a creature an opponent controlled was dealt
-    /// excess damage this turn (`LpPaState::excess`).
-    LpPaOpponentDealtExcessThisTurn,
-    /// pool-grow round 4 (Naktamun Lorespinner): a player has at most this many cards in hand.
-    LpPaAPlayerHandAtMost(u8),
     /// Lane PA: the source is attached to a creature (reconfigure's unattach, CR 702.151a).
     LpPaSourceAttachedToCreature,
     /// Lane PA: it's the declare attackers step (Portal Mage: "enters during the declare attackers
@@ -5403,6 +5398,11 @@ pub enum Condition {
     LpPdEnchantedPlayersTurn,
     /// pool-grow r1: no permanents left the battlefield this turn (Sarevok, Deathbringer).
     GrowNoPermanentLeftThisTurn,
+    /// pool-grow round 4 (Rith, Liberated Primeval): a creature an opponent controlled was dealt
+    /// excess damage this turn (`LpPaState::excess`).
+    LpPaOpponentDealtExcessThisTurn,
+    /// pool-grow round 4 (Naktamun Lorespinner): a player has at most this many cards in hand.
+    LpPaAPlayerHandAtMost(u8),
     /// pool-grow round 10 (Thran Quarry): you control no creatures.
     LpPaControlNoCreatures,
 }
