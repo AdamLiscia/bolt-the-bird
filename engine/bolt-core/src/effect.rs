@@ -7735,9 +7735,13 @@ pub enum G9Effect {
     CounterExtraSpell,
     /// Inspirit: `n` charge counters (`Object::kind_counters`) on the permanent in the slot.
     KindCountersOn(u8, u8),
-    /// Magus of the Candelabra: untap up to X lands you control, the player picking each
-    /// (`Decision::UntapLandsUpTo`).
-    UntapXLands,
+    /// Domri Rade's +1: stop here unless the top card of your library is a creature card.
+    StopUnlessTopCreature,
+    /// Domri Rade's +1: put the top card of your library into your hand (not a draw).
+    TopToHand,
+    /// Cactusfolk Sureshot: other creatures you control with power `.0` or greater gain these
+    /// keywords until end of turn.
+    GrantOthersPowerAtLeast(i32, crate::Keywords),
 }
 
 /// pool-grow round 5's effects (game/grow5.rs).

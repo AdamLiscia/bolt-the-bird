@@ -87,13 +87,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.ward = ManaCost::parse("{2}");
-                // Cactusfolk itself (4/4, reach) gets them too: they change nothing it doesn't have.
-                let grant = Effect::PumpYoursPowerAtLeastAndGrant {
-                    min: 4,
-                    power: 0,
-                    toughness: 0,
-                    keywords: Keywords::TRAMPLE.with(Keywords::HASTE),
-                };
+                let grant = g9(G9Effect::GrantOthersPowerAtLeast(4, Keywords::TRAMPLE.with(Keywords::HASTE)));
                 on(d, When::BeginCombatYourTurn, vec![], vec![grant]);
             },
         ),
@@ -116,7 +110,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "−7: You get an emblem with \"Creatures you control have double strike, trample, hexproof, and haste.\"",
             ],
             |d, _| {
-                loyalty(d, 1, Ability::new(vec![], vec![Effect::RevealTopCreatureToHandElseMay]));
+                // "you may": the player's choice (`Decision::May`), asked only for a creature card.
+                let top = vec![g9(G9Effect::StopUnlessTopCreature), Effect::MayContinue, g9(G9Effect::TopToHand)];
+                loyalty(d, 1, Ability::new(vec![], top));
                 let other = Filter { other: true, ..CREATURE };
                 loyalty(d, -2, Ability::new(vec![YOUR_CREATURE, other], vec![Effect::FightBetween { a: 0, b: 1 }]));
                 loyalty(d, -7, Ability::new(vec![], vec![Effect::Emblem(EmblemKind::G9DomriRade)]));
@@ -209,8 +205,11 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Magus of the Candelabra" => s(&["{X}, {T}: Untap X target lands."], |d, _| {
-            // Your own tapped lands, picked one at a time (`Decision::UntapLandsUpTo`).
-            activated(d, "{X}", true, vec![], vec![g9(G9Effect::UntapXLands)]);
+            // "X target lands", anyone's: a slot per possible target, exactly X of them filled
+            // (as Decayed's renew).
+            let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+            let n = activated(d, "{X}", true, vec![land; 20], (0..20).map(Effect::UntapTarget).collect());
+            d.activated[n].ability.targets_exactly_x = true;
         }),
         "Mister Fantastic, Reed Richards" => s(&["Whenever one or more tokens you control enter, you may draw a card."], |d, _| {
             may(d, When::OneOrMoreTokensYouControlEnter, vec![], vec![draw(1)])

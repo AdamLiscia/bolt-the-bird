@@ -130,7 +130,36 @@ impl Game {
                     }
                 }
             }
-            G9Effect::UntapXLands => self.ask_untap_lands(p, item.x),
+            G9Effect::StopUnlessTopCreature => {
+                let creature = self.players[p]
+                    .library
+                    .last()
+                    .is_some_and(|&c| self.def_of(c).types.creature);
+                if !creature {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
+            }
+            G9Effect::TopToHand => {
+                if let Some(&c) = self.players[p].library.last() {
+                    self.move_to(c, Zone::Hand);
+                }
+            }
+            G9Effect::GrantOthersPowerAtLeast(min, k) => {
+                let them: Vec<ObjId> = self
+                    .creatures(p)
+                    .filter(|&c| c != src && self.power(c) >= min)
+                    .collect();
+                for c in them {
+                    self.run_effect(
+                        &StackItem {
+                            targets: vec![Chosen::Object(c, self.obj(c).zcc)],
+                            ..item.clone()
+                        },
+                        &[true],
+                        Effect::Grant { slot: 0, keywords: k },
+                    );
+                }
+            }
         }
     }
 
