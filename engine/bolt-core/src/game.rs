@@ -134,6 +134,8 @@ pub mod mp_pb;
 // Lane PB (DonSpider's The Lich King, NL 138; Spr3adsh33t's Wheel of Snakes, NL 82):
 // game/lp_pb.rs.
 pub mod lp_pb;
+// Restricted mana ("spend this mana only to cast Dragon spells"): game/restricted_mana.rs.
+pub mod restricted_mana;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -3315,6 +3317,8 @@ pub struct Game {
     pub mppb: mp_pb::MpPbState,
     /// Lane PB's state (game/lp_pb.rs).
     pub lppb: lp_pb::LpPbState,
+    /// Restricted mana not yet spent (game/restricted_mana.rs).
+    pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
     /// player (O-Kagachi): game/lp_u.rs.
     pub lpu: lp_u::LpUState,
@@ -3813,6 +3817,7 @@ impl Game {
             lpo: lp_o::LpOState::default(),
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
+            rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
             lppd: lp_pd::LpPdState::default(),
@@ -12920,7 +12925,12 @@ impl Game {
     /// Pays `cost`, for casting `spell` if given (restricted mana can then help).
     fn pay_mana_for(&mut self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) {
         // Food Chain: its mana pays for a creature spell first.
-        let (after_chain, used, used_colors, klauth, nest) = self.after_creature_mana(p, cost, spell);
+        let (mut after_chain, used, used_colors, klauth, nest) = self.after_creature_mana(p, cost, spell);
+        if !self.rmana.pool.is_empty() {
+            // Crucible of the Spirit Dragon and kin (game/restricted_mana.rs).
+            let r = self.apply_restricted_mana(p, &mut after_chain, spell);
+            self.spend_restricted_mana(&r);
+        }
         if used > 0 {
             self.creature_spell_mana[p].0 -= used;
         }
@@ -13718,7 +13728,10 @@ impl Game {
 
     fn can_pay_for(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) -> bool {
         // Food Chain: its mana pays for a creature spell first.
-        let (after_chain, _, _, _, _) = self.after_creature_mana(p, cost, spell);
+        let (mut after_chain, _, _, _, _) = self.after_creature_mana(p, cost, spell);
+        if !self.rmana.pool.is_empty() {
+            self.apply_restricted_mana(p, &mut after_chain, spell); // game/restricted_mana.rs
+        }
         let cost = &after_chain;
         self.can_pay_mana(p, cost, exclude, spell)
             || self.black_pips_as_life(p, cost, exclude, spell).is_some()
@@ -28007,6 +28020,10 @@ impl Game {
                     self.move_to(id, Zone::Battlefield);
                     self.last_created.push(id);
                 }
+            }
+            Effect::AddRestrictedMana { n, use_ } => {
+                self.add_restricted_mana(item.controller, use_, [true; 5], n as u32);
+                // game/restricted_mana.rs
             }
             Effect::AddManaAnyColorsX => {
                 let m = ManaSource::of(&crate::Color::ALL);
