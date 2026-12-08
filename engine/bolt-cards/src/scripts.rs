@@ -1976,16 +1976,25 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [true, false, false, false, false],
         )),
-        "illusion_1_1_blue" => {
-            let mut t = token("Illusion", "Illusion", 1, 1, Keywords::NONE);
-            t.colors = [false, true, false, false, false];
-            Some(t)
-        }
+        "illusion_1_1_blue" => Some(token(
+            "Illusion",
+            "Illusion",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
         "illusion_minn" => {
             // '... with "This token gets +1/+0 for each other Illusion you control."': a 0/1 that
             // gets +1/+0 for each Illusion you control, itself included.
-            let mut t = token("Illusion", "Illusion", 0, 1, Keywords::NONE);
-            t.colors = [false, true, false, false, false];
+            let mut t = token(
+                "Illusion",
+                "Illusion",
+                0,
+                1,
+                Keywords::NONE,
+                [false, true, false, false, false],
+            );
             static_on(&mut t, Scope::This, false, Keywords::NONE);
             let st = t.statics.last_mut().expect("just added");
             st.power = 1;
@@ -1993,18 +2002,30 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Some(t)
         }
         "toy_1_1_white" => {
-            let mut t = token("Toy", "Toy", 1, 1, Keywords::NONE);
+            let mut t = token(
+                "Toy",
+                "Toy",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
             t.types.artifact = true;
-            t.colors = [true, false, false, false, false];
             Some(t)
         }
         "jace_empower" => {
             // Empower Jace's token: "a blue Jace planeswalker token with 0 loyalty and
             // '−1: Surveil 1.' and '−3: Draw a card.'" (Reality Fracture). Not legendary.
-            let mut t = token("Jace", "Jace", 0, 0, Keywords::NONE);
+            let mut t = token(
+                "Jace",
+                "Jace",
+                0,
+                0,
+                Keywords::NONE,
+                [false, true, false, false, false],
+            );
             t.types.creature = false;
             t.types.planeswalker = true;
-            t.colors = [false, true, false, false, false];
             t.loyalty = Some(0);
             loyalty(&mut t, -1, Ability::new(vec![], vec![Effect::Surveil { n: 1 }]));
             loyalty(&mut t, -3, Ability::new(vec![], vec![draw(1)]));
