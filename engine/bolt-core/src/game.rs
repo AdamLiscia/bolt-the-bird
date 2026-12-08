@@ -2323,9 +2323,6 @@ pub enum Decision {
         to: PlayerId,
         rest: Vec<PlayerId>,
     },
-    /// Breena, the Demagogue (multiplayer, game/mp_pa.rs): `Pick` a creature you control to put
-    /// two +1/+1 counters on.
-    MpPaTwoCounters,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -20596,7 +20593,6 @@ impl Game {
             }
             Decision::MayDrawGainOne { .. } => vec![Action::Yes, Action::No],
             Decision::MyriadCopy { .. } => vec![Action::Yes, Action::No],
-            Decision::MpPaTwoCounters => self.creatures(p).map(Action::Pick).collect(),
             Decision::SylvanDraw => vec![Action::Yes, Action::No],
             Decision::SylvanPick { chosen, .. } => self
                 .drawn_in_hand(p)
@@ -21505,7 +21501,7 @@ impl Game {
             | Decision::LpAReclaimerReturn { .. }) => self.lpa_answers(p, d),
             d @ (Decision::LpOPutTwoCounters { .. }
             | Decision::LpOChoosePermanentForDamage
-            | Decision::LpOSilenceOrSnitch { .. }) => self.lpo_answers(p, d),
+            | Decision::LpOSilenceOrSnitch { .. }) => self.mppa_no_skip(self.lpo_answers(p, d)),
             d @ (Decision::LpUBolster { .. } | Decision::LpUScionSearch) => self.lpu_answers(p, d),
             Decision::LpVPactCreatureType { options, .. } => {
                 (0..options.len() as u8).map(Action::Mode).collect()
@@ -23632,7 +23628,6 @@ impl Game {
                     self.move_to(source, Zone::Graveyard);
                 }
             }
-            (Decision::MpPaTwoCounters, Action::Pick(c)) => self.add_counters(c, 2),
             (Decision::DistributeCounters { left }, Action::Pick(c)) => {
                 self.add_counters(c, 1);
                 if left > 1 && self.creatures(p).next().is_some() {

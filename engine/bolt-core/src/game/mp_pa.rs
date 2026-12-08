@@ -139,7 +139,17 @@ impl Game {
                 match mine.as_slice() {
                     [] => {}
                     [c] => self.add_counters(*c, 2),
-                    _ => self.ask(p, Decision::MpPaTwoCounters),
+                    // Lane O's "put two +1/+1 counters on a creature you control" choice; Breena's
+                    // is mandatory, so `mppa_no_skip` drops its `No`.
+                    _ => self.ask(
+                        p,
+                        Decision::LpOPutTwoCounters {
+                            controller: p,
+                            voter: p,
+                            next: None,
+                            goad: false,
+                        },
+                    ),
                 }
             }
             MpPaEffect::SlotDealsAmountToEachOtherOpponent(slot) => {
@@ -348,6 +358,21 @@ impl Game {
         self.obj_mut(card).chosen_mode = Some(if q == you { 1 } else { 0 });
         self.mppa.chosen.retain(|e| e.0 != card);
         self.mppa.chosen.push((card, zcc, q));
+    }
+
+    /// Lane O's two-counters choice offers `No` (Agitator Ant's "may"); asked while Breena's
+    /// trigger resolves it is mandatory, so `No` is dropped. Unchanged for every other card.
+    pub(super) fn mppa_no_skip(&self, mut answers: Vec<Action>) -> Vec<Action> {
+        let breena = self.resolving.as_ref().is_some_and(|r| {
+            self.def_of(r.item.source)
+                .mp_pa
+                .player_attacks_your_opponent
+                .is_some()
+        });
+        if breena && answers.len() > 1 {
+            answers.retain(|a| *a != Action::No);
+        }
+        answers
     }
 
     /// Breena's condition: opponent `q` of `b` has more life than another of `b`'s opponents.

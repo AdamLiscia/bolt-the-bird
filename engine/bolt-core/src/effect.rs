@@ -3945,7 +3945,7 @@ pub enum MpPaEffect {
     SlotDealsAmountToEachOtherOpponent(u8),
     /// Breena, the Demagogue: if the attacked opponent (`StackItem::about`) still has more life
     /// than another of your opponents, the attacking (active) player draws a card and you put two
-    /// +1/+1 counters on a creature you control (`Decision::MpPaTwoCounters`).
+    /// +1/+1 counters on a creature you control (`Decision::LpOPutTwoCounters`, without its `No`).
     BreenaDrawAndCounters,
 }
 

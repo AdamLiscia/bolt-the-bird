@@ -2181,6 +2181,10 @@ fn breena_triggers_for_each_attacked_opponent_with_more_life_than_another() {
             Pending::Decide(1),
             "Breena's controller picks the creature"
         );
+        assert!(
+            !g.legal_actions().contains(&Action::No),
+            "the counters aren't optional"
+        );
         asked += 1;
         Action::Pick(b2)
     });

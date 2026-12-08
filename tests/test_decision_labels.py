@@ -940,8 +940,3 @@ def test_multiplayer_myriad_copy_names_the_seat():
     dec = {"kind": "MyriadCopy", "source": [7, 1], "player": 2}
     assert label(dec, "Yes", 0) == "Thriving Heath: myriad copy attacking player 3"
     assert label(dec, "No", 0) == "Thriving Heath: no copy for player 3"
-
-
-def test_multiplayer_breena_two_counters():
-    put = {"kind": "MpPaTwoCounters"}  # Breena, the Demagogue
-    assert sv._decision_label(put, "Pick", 0, "Grizzly Bears") == "Put two +1/+1 counters on Grizzly Bears"
