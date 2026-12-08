@@ -622,3 +622,211 @@ fn destroy(g: &mut Game, c: ObjId) {
     act(g, Action::Target(obj(c)));
     run(g, yes_or_first);
 }
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// From player 0's first main phase: declares `attacks` and finishes.
+fn attack(g: &mut Game, attacks: &[(ObjId, usize)]) {
+    advance(g, |g| g.pending == Pending::DeclareAttackers(0));
+    for &(c, q) in attacks {
+        if g.n_players() == 2 || !g.multi_combat {
+            act(g, Action::Attack(c));
+        } else {
+            act(g, Action::AttackPlayer(c, q));
+        }
+    }
+    act(g, Action::FinishAttacks);
+}
+
+fn casts(g: &Game, c: ObjId) -> bool {
+    g.legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::Cast(x) if *x == c))
+}
+
+#[test]
+fn phyrexian_censor_limits_non_phyrexian_spells_and_taps_them() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        // A spell cast before the Censor arrived counts.
+        let first_elf = hand(&mut g, 0, "Llanowar Elves");
+        act(&mut g, Action::Cast(first_elf));
+        settle(&mut g);
+        assert!(!g.obj(first_elf).tapped, "no Censor yet");
+        put(&mut g, n - 1, "Phyrexian Censor");
+        let second = hand(&mut g, 0, "Llanowar Elves");
+        assert!(!casts(&g, second), "{n} seats: a second non-Phyrexian spell");
+        let censor = hand(&mut g, 0, "Phyrexian Censor");
+        assert!(casts(&g, censor), "a Phyrexian spell is fine");
+        act(&mut g, Action::Cast(censor));
+        settle(&mut g);
+        assert!(!g.obj(censor).tapped, "a Phyrexian creature enters untapped");
+        // Another player's first non-Phyrexian creature enters tapped.
+        let bears = hand(&mut g, 1, "Grizzly Bears");
+        g.move_card(bears, Zone::Battlefield);
+        assert!(g.obj(bears).tapped, "non-Phyrexian creatures enter tapped");
+    }
+}
+
+#[test]
+fn ria_ivor_battle_cries_and_turns_prevented_damage_into_mites() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ria = put(&mut g, 0, "Ria Ivor, Bane of Bladehold");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let q = n - 1;
+        advance(&mut g, |g| {
+            g.step == Step::BeginCombat && !g.triggered.is_empty() || !g.items.is_empty()
+        });
+        run(&mut g, targeting(vec![Action::Target(Target::Object(lions))]));
+        attack(&mut g, &[(ria, q), (lions, q)]);
+        run(&mut g, first);
+        assert_eq!(g.power(lions), 3, "battle cry: +1/+0");
+        assert_eq!(g.power(ria), 3, "not Ria herself");
+        advance(&mut g, |g| g.step == Step::EndCombat);
+        assert_eq!(g.players[q].life, 37, "{n} seats: only Ria's damage");
+        assert_eq!(tokens(&g, 0, "Phyrexian Mite"), 3, "that many Mites");
+    }
+}
+
+#[test]
+fn filigree_vector_counters_any_number_of_creatures_then_artifacts() {
+    let mut g = game2();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let stone = put(&mut g, 1, "Mind Stone");
+    let f = hand(&mut g, 0, "Filigree Vector");
+    act(&mut g, Action::Cast(f));
+    let mut steps = vec![
+        Action::Target(Target::Object(lions)),
+        Action::Target(Target::Object(elf)),
+        Action::No, // done with creatures
+        Action::Target(Target::Object(ring)),
+        Action::No, // done with artifacts
+    ]
+    .into_iter();
+    run(&mut g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            let a = steps.next().expect("targets");
+            assert!(g.legal_actions().contains(&a), "{a:?}");
+            return a;
+        }
+        first(g)
+    });
+    assert_eq!((g.obj(lions).counters, g.obj(elf).counters), (1, 1));
+    assert_eq!((g.obj(ring).kind_counters, g.obj(stone).kind_counters), (1, 0));
+    assert_eq!(g.obj(f).counters, 0, "not targeted");
+    // No creatures at all, one artifact: the placeholders never resolve.
+    let mut g = game2();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let stone = put(&mut g, 1, "Mind Stone");
+    let f = hand(&mut g, 0, "Filigree Vector");
+    act(&mut g, Action::Cast(f));
+    let mut steps = vec![Action::No, Action::Target(Target::Object(stone)), Action::No].into_iter();
+    run(&mut g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            steps.next().expect("targets")
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.obj(stone).kind_counters, 1);
+    assert_eq!(g.obj(lions).counters, 0);
+    // Proliferate: sacrifice another artifact, not itself.
+    untap_all(&mut g);
+    g.objects[f.0 as usize].since_turn = 0;
+    let ring = put(&mut g, 0, "Sol Ring");
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::ActivateWith(f, 0, ring)));
+    assert!(!l.contains(&Action::ActivateWith(f, 0, f)), "another artifact");
+}
+
+#[test]
+fn elesh_norn_taxes_opposing_damage_sources() {
+    for (n, pay) in [(2, false), (4, false), (2, true)] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Elesh Norn // The Argent Etchings");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let q = n - 1;
+        let blocker = put(&mut g, q, "Grizzly Bears");
+        attack(&mut g, &[(lions, q)]);
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+        act(
+            &mut g,
+            Action::Block {
+                blocker,
+                attacker: lions,
+            },
+        );
+        act(&mut g, Action::FinishBlocks);
+        let mut asked = None;
+        advance(&mut g, |g| {
+            matches!(g.decision, Some(Decision::PayToStop { .. })) || g.step == Step::EndCombat
+        });
+        if let Some(Decision::PayToStop { .. }) = g.decision {
+            asked = g.pending.player();
+            act(&mut g, if pay { Action::Yes } else { Action::No });
+        }
+        assert_eq!(asked, Some(q), "{n} seats: the source's controller decides");
+        settle(&mut g);
+        assert_eq!(g.players[q].life, if pay { 40 } else { 38 });
+    }
+}
+
+#[test]
+fn elesh_norn_becomes_the_argent_etchings_and_comes_back() {
+    let mut g = game2();
+    let norn = put(&mut g, 0, "Elesh Norn // The Argent Etchings");
+    let others: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Savannah Lions")).collect();
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    act(&mut g, Action::Activate(norn, 0));
+    assert!(
+        !g.legal_actions().contains(&Action::Pick(norn)),
+        "three other creatures"
+    );
+    for &c in &others {
+        act(&mut g, Action::Pick(c));
+    }
+    run(&mut g, first);
+    for &c in &others {
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    }
+    assert!(g.obj(norn).transformed, "The Argent Etchings");
+    // Chapter I: five Incubators with two counters each, all transformed into 2/2 Phyrexians.
+    assert!(incubators(&g, 0).is_empty());
+    let phyrexians: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.is_token(x) && g.has_subtype(x, "Phyrexian"))
+        .collect();
+    assert_eq!(phyrexians.len(), 5);
+    assert!(phyrexians
+        .iter()
+        .all(|&x| g.power(x) == 2 && g.types_of(x).creature));
+    // Chapter II next turn, then III: the rest is destroyed, Norn returns front face up.
+    advance(&mut g, |g| {
+        g.turn == 5 && g.step == Step::Main1 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    advance(&mut g, |g| {
+        g.turn == 7 && g.step == Step::Main1 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(
+        g.obj(theirs).zone,
+        Zone::Graveyard,
+        "not an artifact, land or Phyrexian"
+    );
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield, "an artifact");
+    assert!(
+        phyrexians.iter().all(|&x| g.obj(x).zone == Zone::Battlefield),
+        "Phyrexians stay"
+    );
+    assert_eq!(g.obj(norn).zone, Zone::Battlefield);
+    assert!(!g.obj(norn).transformed, "front face up");
+}

@@ -342,16 +342,87 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], effects);
             },
         ),
+        "Elesh Norn // The Argent Etchings" => s(
+            &[
+                "Whenever a source an opponent controls deals damage to you or a permanent you control, that source's controller loses 2 life unless they pay {1}.",
+                "{2}{W}, Sacrifice three other creatures: Exile Elesh Norn, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+                "Back: I \u{2014} Incubate 2 five times, then transform all Incubator tokens you control.",
+                "Back: II \u{2014} Creatures you control get +1/+1 and gain double strike until end of turn.",
+                "Back: III \u{2014} Destroy all other permanents except for artifacts, lands, and Phyrexians. Exile this Saga, then return it to the battlefield .",
+            ],
+            |d, t| {
+                // "Loses 2 life unless they pay {1}": `about` is the source's controller.
+                d.lp_pa.opp_source_damage_trigger = Some(d.triggers.len());
+                let tax = vec![Effect::UnlessOpponentPays(1), Effect::LoseLife { who: Who::ThatPlayer, n: 2 }];
+                on(d, When::Never, vec![], tax);
+                let n = activated(d, "{2}{W}", false, vec![], vec![Effect::ExileSelfReturn { transformed: true }]);
+                d.activated[n].sorcery = true;
+                d.activated[n].sacrifice_n_creatures = 3;
+                d.activated[n].lppa_sacrifice_others = true;
+                let b = d.back.as_mut().expect("The Argent Etchings");
+                let mut one: Vec<Effect> = (0..5).map(|_| lane(LpPaEffect::IncubateN { def: t.incubator, n: 2 })).collect();
+                one.push(lane(LpPaEffect::TransformYourIncubators));
+                chapter(b, 1, Ability::new(vec![], one));
+                let two = vec![
+                    Effect::PumpAll { who: Who::You, power: 1, toughness: 1 },
+                    Effect::GrantAll { who: Who::You, keywords: Keywords::DOUBLE_STRIKE },
+                ];
+                chapter(b, 2, Ability::new(vec![], two));
+                let three = vec![
+                    lane(LpPaEffect::DestroyOthersExceptArtifactsLandsPhyrexians),
+                    Effect::ExileSelfReturn { transformed: false },
+                ];
+                chapter(b, 3, Ability::new(vec![], three));
+            },
+        ),
+        "Filigree Vector" => s(
+            &[
+                "When this creature enters, put a +1/+1 counter on each of any number of target creatures and a charge counter on each of any number of target artifacts.",
+                "{1}, {T}, Sacrifice another artifact: Proliferate.",
+            ],
+            |d, _| {
+                // Two "any number of target" words: `No` ends the creatures and moves on to the
+                // artifacts (`LpPaExt::target_word_break`).
+                const UP_TO: u8 = 10;
+                let mut targets = vec![CREATURE; UP_TO as usize];
+                targets.extend(vec![ARTIFACT; UP_TO as usize]);
+                let mut effects: Vec<Effect> = (0..UP_TO).map(|i| Effect::Counters { slot: i, n: 1 }).collect();
+                effects.extend((UP_TO..2 * UP_TO).map(|i| lane(LpPaEffect::ChargeCounter(i))));
+                d.lp_pa.target_word_break = Some((d.triggers.len(), UP_TO));
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(targets, effects) });
+                let n = activated(d, "{1}", true, vec![], vec![Effect::Proliferate]);
+                d.activated[n].sacrifice_artifact = true;
+                d.activated[n].sacrifice_another = true;
+            },
+        ),
+        "Phyrexian Censor" => s(
+            &["Each player can't cast more than one non-Phyrexian spell each turn.", "Non-Phyrexian creatures enter tapped."],
+            |d, _| {
+                d.lp_pa.nonphyrexian_spell_limit = true;
+                d.lp_pa.nonphyrexian_creatures_enter_tapped = true;
+            },
+        ),
+        "Ria Ivor, Bane of Bladehold" => s(
+            &[
+                "Battle cry",
+                "At the beginning of combat on your turn, the next time target creature would deal combat damage to one or more players this combat, prevent that damage. If damage is prevented this way, create that many 1/1 colorless Phyrexian Mite artifact creature tokens with toxic 1 and \"This token can't block.\"",
+            ],
+            |d, t| {
+                on(d, When::Attacks, vec![], vec![lane(LpPaEffect::BattleCry)]);
+                let shield = lane(LpPaEffect::PreventNextCombatDamageToPlayersForTokens { slot: 0, mite: t.phyrexian_mite });
+                on(d, When::BeginCombatYourTurn, vec![CREATURE], vec![shield]);
+            },
+        ),
         _ => None,
     }
 }
 
-/// Every card this module scripts (checked by `tests/pg_p3_ycomb.rs`). Parked: Elesh Norn // The
-/// Argent Etchings (a damage-source tax, then a Saga back face reached by exiling and returning),
-/// Filigree Vector ("any number of target creatures" and "any number of target artifacts"),
-/// Phyrexian Censor (a one-non-Phyrexian-spell limit for every player), Ria Ivor (a prevention
-/// shield that turns the prevented damage into Mites).
+/// Every card this module scripts (checked by `tests/pg_p3_ycomb.rs`).
 pub const PG_P3_YCOMB_SCRIPTED: &[&str] = &[
+    "Elesh Norn // The Argent Etchings",
+    "Filigree Vector",
+    "Phyrexian Censor",
+    "Ria Ivor, Bane of Bladehold",
     "Annex Sentry",
     "Apostle of Invasion",
     "Aron, Benalia's Ruin",
