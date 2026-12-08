@@ -3688,6 +3688,8 @@ pub struct LpPbExt {
     /// Mayhem (CR 702.187): "You may cast this card from your graveyard for [cost] if you
     /// discarded it this turn. Timing rules still apply."
     pub mayhem: Option<ManaCost>,
+    /// Grenzo, Havoc Raiser: see `When::LpPbYourCreatureHitsPlayer`.
+    pub on_creature_hits_player: bool,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

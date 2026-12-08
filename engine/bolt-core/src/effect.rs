@@ -223,6 +223,9 @@ pub struct Filter {
     /// themselves, not another player or a planeswalker (Stalking Leonin), in `Game::slot_ok`.
     /// Two players: ignored.
     pub mppb_attacking_you: bool,
+    /// Lane PB, more than two players: only permanents "that player" (`StackItem::about`)
+    /// controls (Grenzo, Havoc Raiser), in `Game::slot_ok`. Two players: ignored.
+    pub mppb_about_player: bool,
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
@@ -320,6 +323,7 @@ impl Filter {
         lpo_dealt_damage_to_you_this_turn: false,
         mppb_active_player: false,
         mppb_attacking_you: false,
+        mppb_about_player: false,
         lpu_toughness_at_most_x: false,
     };
 
@@ -5671,6 +5675,9 @@ pub enum When {
     LpPbAnotherSubtypeDies,
     /// Lane PB: see `LpPbExt::on_nontoken_artifact` (Ultron).
     LpPbAnotherNontokenArtifactEnters,
+    /// Lane PB: "Whenever a creature you control deals combat damage to a player", fired with that
+    /// player as `about` (Grenzo, Havoc Raiser; `LpPbExt::on_creature_hits_player`).
+    LpPbYourCreatureHitsPlayer,
     /// "When you spend this mana to cast ..." (lane PB): the source's mana paid for a qualifying
     /// spell (the spell as `extra`).
     LpPbManaSpent,
@@ -6901,6 +6908,9 @@ pub enum LpPbEffect {
         artifact: bool,
         nonlegendary: bool,
     },
+    /// Grenzo: "Exile the top card of that player's library. Until end of turn, you may cast that
+    /// card and you may spend mana as though it were mana of any color to cast that spell."
+    ExileThatPlayersTopCastThisTurnAnyColor,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

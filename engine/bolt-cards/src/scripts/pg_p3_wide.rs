@@ -214,6 +214,22 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_pb.mayhem = ManaCost::parse("{2}{U}");
             },
         ),
+        "Grenzo, Havoc Raiser" => s(
+            &[
+                "Whenever a creature you control deals combat damage to a player, choose one —",
+                "• Goad target creature that player controls.",
+                "• Exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though it were mana of any color to cast that spell.",
+            ],
+            |d, _| {
+                d.lp_pb.on_creature_hits_player = true;
+                let theirs = Filter { mppb_about_player: true, ..Filter::CREATURE.controlled_by(Controller::Opponent) };
+                let goad = Ability::new(vec![theirs], vec![Effect::Goad(0)]);
+                let exile = Ability::new(vec![], vec![lane(LpPbEffect::ExileThatPlayersTopCastThisTurnAnyColor)]);
+                let mut ability = Ability::new(vec![], vec![]);
+                ability.modes = vec![goad, exile];
+                d.triggers.push(Trigger { when: When::LpPbYourCreatureHitsPlayer, ability });
+            },
+        ),
         _ => None,
     }
 }

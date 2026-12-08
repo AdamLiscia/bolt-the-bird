@@ -527,6 +527,19 @@ impl Game {
                 );
             }
             LpPbEffect::ShuffleYourLibrary => self.shuffle_library(p),
+            LpPbEffect::ExileThatPlayersTopCastThisTurnAnyColor => {
+                let q = self.that_player(item);
+                if let Some(&c) = self.players[q].library.last() {
+                    self.move_to(c, Zone::Exile);
+                    // "cast": a land can't be (CR 305.9).
+                    if self.obj(c).zone == Zone::Exile && !self.def_of(c).types.land {
+                        let turn = self.turn;
+                        let o = self.obj_mut(c);
+                        o.playable = Some((p, turn));
+                        o.any_color_mana = true;
+                    }
+                }
+            }
             LpPbEffect::Harness => {
                 if self.obj(src).zone == Zone::Battlefield && !self.lppb_harnessed(src) {
                     let zcc = self.obj(src).zcc;
@@ -1589,7 +1602,8 @@ impl Game {
         let events = x.on_creature_ability
             || x.counters_on_subtypes.is_some()
             || x.another_dies_subtypes.is_some()
-            || x.on_nontoken_artifact;
+            || x.on_nontoken_artifact
+            || x.on_creature_hits_player;
         let cast_mv = d
             .triggers
             .iter()
@@ -2281,6 +2295,36 @@ impl Game {
         !self.lppb.mayhem.is_empty() && {
             let o = self.obj(c);
             o.zone == Zone::Graveyard && o.owner == p && self.lppb.mayhem.contains(&(c, o.zcc, self.turn))
+        }
+    }
+
+    /// Grenzo: each creature that dealt combat damage to a player triggers it once, about that
+    /// player.
+    pub(super) fn lppb_grenzo_hits(&mut self, hit_player: &[(ObjId, i32)]) {
+        for &(a, amount) in hit_player {
+            if amount <= 0 {
+                continue;
+            }
+            let c = self.obj(a).controller;
+            let q = self.defending_player(a);
+            let srcs: Vec<(ObjId, usize)> = self
+                .permanents(c)
+                .filter(|&x| self.def_of(x).lp_pb.on_creature_hits_player && !self.lost_abilities(x))
+                .filter_map(|x| {
+                    self.def_of(x)
+                        .triggers
+                        .iter()
+                        .position(|t| t.when == When::LpPbYourCreatureHitsPlayer)
+                        .map(|n| (x, n))
+                })
+                .collect();
+            for (x, n) in srcs {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    about: Some(q),
+                    ..Game::casting(x, c)
+                });
+            }
         }
     }
 }

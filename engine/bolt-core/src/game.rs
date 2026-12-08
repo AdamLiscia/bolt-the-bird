@@ -38275,6 +38275,9 @@ impl Game {
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         self.mppb_combat_hits(&hit_player); // Edric, Nelly, Super State, 3+ players (game/mp_pb.rs)
         self.lppb_cipher_hits(&hit_player); // cipher (game/lp_pb.rs)
+        if self.lppb.events_seen {
+            self.lppb_grenzo_hits(&hit_player); // Grenzo (game/lp_pb.rs)
+        }
         for (a, amount) in hit_player {
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);

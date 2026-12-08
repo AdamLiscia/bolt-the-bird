@@ -646,3 +646,70 @@ fn chameleon_mayhem_casts_from_the_graveyard_the_turn_it_was_discarded() {
         assert!(!can(&g, Action::CastAlternative(other)), "not discarded");
     }
 }
+
+fn grenzo_hit(seats: usize, mode: u8, setup: impl Fn(&mut Game)) -> (Game, ObjId) {
+    let mut g = game(seats);
+    setup(&mut g);
+    ready(&mut g, 0, "Grenzo, Havoc Raiser");
+    let elf = ready(&mut g, 0, "Llanowar Elves");
+    to_main1(&mut g, 5, 0);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    if g.multi_combat {
+        act(&mut g, Action::AttackPlayer(elf, 1));
+    } else {
+        act(&mut g, Action::Attack(elf));
+    }
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.decision, Some(Decision::ChooseMode)) {
+        assert!(g.step != Step::End, "no Grenzo trigger");
+        step(&mut g);
+    }
+    act(&mut g, Action::Mode(mode));
+    (g, elf)
+}
+
+#[test]
+fn grenzo_exiles_that_players_top_card_to_cast_this_turn() {
+    for seats in [2, 4] {
+        let (mut g, _) = grenzo_hit(seats, 1, |_| {});
+        settle(&mut g);
+        let exiled: Vec<ObjId> = g.exile.iter().copied().filter(|&c| g.obj(c).owner == 1).collect();
+        assert_eq!(exiled.len(), 1, "{seats} seats");
+        let c = exiled[0];
+        assert_eq!(
+            g.obj(c).playable.map(|p| p.0),
+            if g.def_of(c).types.land { None } else { Some(0) }
+        );
+    }
+}
+
+#[test]
+fn grenzo_goads_only_a_creature_that_player_controls() {
+    for seats in [2, 4] {
+        let (mut g, _) = grenzo_hit(seats, 0, |g| {
+            ready(g, 1, "Goblin Bushwhacker");
+            if g.n_players() > 2 {
+                ready(g, 2, "Goblin Bushwhacker");
+            }
+        });
+        let mut seen = 0;
+        settle_with(&mut g, |g, _| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                for a in g.legal_actions() {
+                    if let Action::Target(Target::Object(x)) = a {
+                        seen += 1;
+                        assert_eq!(
+                            g.obj(x).controller,
+                            1,
+                            "{seats} seats: only that player's creatures"
+                        );
+                    }
+                }
+            }
+            None
+        });
+        assert!(seen > 0, "{seats} seats: a target was offered");
+    }
+}
