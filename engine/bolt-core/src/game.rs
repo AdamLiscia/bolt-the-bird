@@ -18880,6 +18880,8 @@ impl Game {
             && self.def_of(card).mana_ext.prototype.is_none()
             && self.def_of(card).mana_ext.freerunning.is_none()
             && self.def_of(card).mana_ext.cleave.is_none()
+            && !self.lppa_fist_alt(p, card)
+        // Fist of Suns: only the {W}{U}{B}{R}{G} (game/lp_pa.rs)
         {
             let pips: u8 = Game::phyrexian_pips(self.def_of(card));
             // Phyrexian pips paid with life, or Defiler of Vigor's optional additional cost.

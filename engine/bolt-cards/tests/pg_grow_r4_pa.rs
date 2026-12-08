@@ -1366,6 +1366,7 @@ fn fist_of_suns_lets_you_pay_wubrg_rather_than_the_mana_cost() {
         act(&mut g, Action::CastAlternative(atarka));
         settle(&mut g);
         assert_eq!(g.obj(atarka).zone, Zone::Battlefield);
+        assert_eq!(g.players[0].life, 40, "no life paid");
     }
 }
 
