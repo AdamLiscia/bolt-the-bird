@@ -1075,3 +1075,40 @@ fn cultural_exchange_four_seats_between_two_other_players() {
     assert_eq!(controller(&g, one), 3);
     assert_eq!(controller(&g, three[0]), 1);
 }
+
+/// CR 614.12: "As Pramikon enters, choose left or right" however it enters (here, Reanimate).
+#[test]
+fn pramikon_put_onto_the_battlefield_still_chooses_a_direction() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        g.multi_combat = seats > 2;
+        let pk = g.add_card(0, cid("Pramikon, Sky Rampart"), Zone::Graveyard);
+        let r = hand(&mut g, 0, "Reanimate");
+        act(&mut g, Action::Cast(r));
+        act(&mut g, Action::Target(obj(pk)));
+        let mut asked = 0;
+        settle(&mut g, &mut |g| match g.decision {
+            Some(Decision::ChooseEnterMode { card }) if card == pk => {
+                asked += 1;
+                Action::Mode(1)
+            }
+            _ => first(g),
+        });
+        assert_eq!(asked, 1, "asked once, by its controller");
+        assert_eq!(g.obj(pk).chosen_mode, Some(1));
+        assert_eq!(
+            g.pending,
+            Pending::Priority(0),
+            "priority back to the active player"
+        );
+        if seats > 2 {
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+            let legal = g.legal_actions();
+            assert!(
+                legal.contains(&Action::AttackPlayer(bears, 3))
+                    && !legal.contains(&Action::AttackPlayer(bears, 1))
+            );
+        }
+    }
+}

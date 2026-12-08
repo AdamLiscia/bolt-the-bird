@@ -309,6 +309,7 @@ pub fn script(name: &str) -> Option<Script> {
             ], |d, _| {
             // Mode 0 left (the next player in turn order), 1 right.
             d.enter_modes = true;
+            d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
             d.lp_pd.attack_nearest_only = true;
         }),
         "The Second Doctor" => s(&[
