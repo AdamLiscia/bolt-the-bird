@@ -137,6 +137,8 @@ pub mod grow5;
 pub mod lp_pb;
 // Restricted mana ("spend this mana only to cast Dragon spells"): game/restricted_mana.rs.
 pub mod restricted_mana;
+// pool-grow round 9 (pb): game/grow9.rs.
+pub mod grow9;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -5086,6 +5088,9 @@ impl Game {
                             Scope::LpGuYourArtifacts => mine && self.types_of(id).artifact,
                             Scope::LpPdYourPlaneswalkers => mine && self.types_of(id).planeswalker,
                             // Steely Resolve (pool-grow r5): printed subtypes, as `YourCreaturesOfChosenType`.
+                            // Saryth, Inspirit (pool-grow r9)
+                            Scope::G9OtherYourUntappedCreatures => mine && creature && src != id && !o.tapped,
+                            Scope::G9OtherYourArtifacts => mine && src != id && self.types_of(id).artifact,
                             Scope::G5CreaturesOfChosenType => {
                                 creature
                                     && so
@@ -5396,6 +5401,12 @@ impl Game {
             k
         };
         let k = self.lppc_keywords(id, k); // Woolly Razorback's defender (game/lp_pc.rs)
+                                           // The Archetypes, Domri Rade's emblem (pool-grow r9, game/grow9.rs).
+        let k = if self.lppb.g9.kw_seen {
+            self.g9_keywords(id, k)
+        } else {
+            k
+        };
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -6753,6 +6764,7 @@ impl Game {
                 let d = self.def_of(x);
                 d.zones.your_spells_uncounterable
                     || (d.your_creature_spells_uncounterable && creature)
+                    || self.g9_power5_uncounterable(d, id) // Spellbreaker Behemoth (game/grow9.rs)
                     || d.your_color_spells_uncounterable
                         .is_some_and(|k| colors[k as usize])
             })
@@ -11099,6 +11111,8 @@ impl Game {
                         || s.top_spells_subtype
                             .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
                         || (s.top_spells_creatures && d.types.creature)
+                        // Augur of Autumn's coven (game/grow9.rs)
+                        || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
                         || (s.zones.top_spells_artifact_or_colorless
                             && (d.types.artifact || !d.colors.iter().any(|&k| k)))
                         || (s.zones.top_spells_flash_or_flying
@@ -11140,6 +11154,9 @@ impl Game {
             }
             if cant_cast {
                 continue; // Voice of Victory
+            }
+            if !def.types.creature && self.g9_cant_cast_noncreature(p) {
+                continue; // Nikya of the Old Ways (game/grow9.rs)
             }
             if def.types.creature && self.lppd_cant_cast_creatures(p) {
                 continue; // Grid Monitor (game/lp_pd.rs)
@@ -11197,8 +11214,9 @@ impl Game {
                 || self.colorless_or_artifact_flash(p, c)
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
-                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)); // Gandalf
-                                                                                                   // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)) // Gandalf
+                || (self.lppb.g9.flash_seen && self.g9_flash(p, c)); // Radagast, Yeva (game/grow9.rs)
+                                                                     // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -14035,6 +14053,9 @@ impl Game {
         if self.lppb.events_seen {
             self.lppb_creature_ability(p, id); // Elrond (game/lp_pb.rs)
         }
+        if self.lppb.g9.activate_seen {
+            self.g9_activated(p, id); // Runic Armasaur (game/grow9.rs)
+        }
         // Illusionist's Bracers: only the equipped creature's abilities.
         let mut i = before;
         while i < self.triggered.len() {
@@ -16142,6 +16163,7 @@ impl Game {
                 && !(self.in_extra_turn && self.def_of(id).cant_attack_during_extra_turns)
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
+                && self.g9_fights_ok(id) // Topiary Stomper (game/grow9.rs)
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
@@ -16403,6 +16425,7 @@ impl Game {
             return false; // Skrelv, Defector Mite (lane T)
         }
         if self.def_of(blocker).cant_block
+            || !self.g9_fights_ok(blocker) // Topiary Stomper (game/grow9.rs)
             || (self.def_of(blocker).fights_only_with_blessing
                 && !self.city_blessing[self.obj(blocker).controller])
             || (self.def_of(blocker).fights_only_if_creature_died
@@ -17745,6 +17768,9 @@ impl Game {
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
                     self.mppb_attacks_declared(); // Frontier Warmonger, 3+ players (game/mp_pb.rs)
                     self.lppb_attacks_declared(); // Roar of Resistance (game/lp_pb.rs)
+                    if self.lppb.g9.attack_seen {
+                        self.g9_attacks_declared(); // Alibou (game/grow9.rs)
+                    }
                     if self.lppd.seen2 & lp_pd::SEEN2_TRUCE != 0 {
                         self.lppd_truce_attacks(); // Tenuous Truce (game/lp_pd.rs)
                     }
@@ -19984,6 +20010,8 @@ impl Game {
                     .chain(cloak)
                     .chain(bronze)
                     .chain(disguise)
+                    .chain(self.g9_granted_ward(id))
+                // Giant Ankheg (game/grow9.rs)
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
@@ -37584,6 +37612,12 @@ impl Game {
         }
         // Fisher's Talent: "If you would create a Fish token, create a ... Shark ... instead."
         let def = self.class_token_replacement(p, def);
+        // Draconic Visitor (pool-grow r9, game/grow9.rs).
+        let def = if self.lppb.g9.visitor_seen {
+            self.g9_token_instead(p, def)
+        } else {
+            def
+        };
         self.last_created.clear();
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
@@ -38390,6 +38424,7 @@ impl Game {
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
+        let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
         let omnath: Vec<bool> = (0..self.n_players())
             .map(|q| {
                 self.permanents(q)
@@ -38432,6 +38467,9 @@ impl Game {
             }
         }
         self.lpd_birgi_restore(birgi);
+        if !kept.is_empty() && step != Step::Cleanup {
+            self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
+        }
         let a = self.active;
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),

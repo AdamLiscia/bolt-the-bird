@@ -4700,6 +4700,10 @@ pub enum Scope {
     /// Pool-grow r5: every creature of the source's chosen creature type, anyone's (Steely
     /// Resolve).
     G5CreaturesOfChosenType,
+    /// Pool-grow r9: other untapped creatures you control (Saryth, the Viper's Fang).
+    G9OtherYourUntappedCreatures,
+    /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
+    G9OtherYourArtifacts,
 }
 
 /// What a scaled static ability counts.
@@ -4923,6 +4927,9 @@ pub enum EmblemKind {
     /// "Swamps you control have '{T}: Add {B}{B}{B}{B}.'" (Liliana of the Dark Realms): each Swamp
     /// you control adds {B}{B}{B} more as it taps for mana.
     SwampsAddFourBlack,
+    /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
+    /// pool-grow r9, `Game::g9_keywords`)
+    G9DomriRade,
 }
 
 /// Which looked-at card may be picked.
@@ -7703,6 +7710,34 @@ pub enum LpPbEffect {
     GrowTargetPlayerCopiesSource(u8),
     /// pool-grow round 5 (game/grow5.rs).
     G5(G5Effect),
+    /// pool-grow round 9 (game/grow9.rs).
+    G9(G9Effect),
+}
+
+/// pool-grow round 9's effects (game/grow9.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G9Effect {
+    /// Alibou: X damage to the target in this slot and scry X, X the tapped artifacts you control
+    /// as it resolves.
+    AlibouDamageScry(u8),
+    /// Craterclaw Colossus: creatures you control get +X/+0 and gain these keywords until end of
+    /// turn, X the artifacts you control.
+    PumpYoursPerArtifactGrant(crate::Keywords),
+    /// Grand Warlord Radha: one mana of {R} or {G} for each attacking creature you control, kept
+    /// until end of turn.
+    RadhaMana,
+    /// Savage Ventmaw: {R}{R}{R}{G}{G}{G}, kept until end of turn.
+    VentmawMana,
+    /// Damage to the trigger's player (`StackItem::about`, the caster): `n`, or the number of
+    /// noncreature spells they've cast this turn (Magebane Lizard).
+    DamageCaster { n: u8, per_noncreature: bool },
+    /// Nullstone Gargoyle: counter the trigger's spell (`StackItem::extra`).
+    CounterExtraSpell,
+    /// Inspirit: `n` charge counters (`Object::kind_counters`) on the permanent in the slot.
+    KindCountersOn(u8, u8),
+    /// Magus of the Candelabra: untap up to X lands you control, the player picking each
+    /// (`Decision::UntapLandsUpTo`).
+    UntapXLands,
 }
 
 /// pool-grow round 5's effects (game/grow5.rs).
