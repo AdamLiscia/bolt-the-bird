@@ -1949,6 +1949,8 @@ pub struct AltCostExt {
     /// Instead of paying, the opponent gains this much life (Invigorate: "you may have an opponent
     /// gain 3 life"; one opponent).
     pub opponent_gains: i32,
+    /// Lane PD: only while you have no land cards in hand; you reveal your hand (Land Grant).
+    pub no_land_cards_in_hand: bool,
 }
 
 /// Which events don't cause abilities to trigger (see [`CardDef::suppresses_triggers`]).
@@ -3905,6 +3907,11 @@ pub struct LpPdExt {
     pub behold_reveal_only: bool,
     /// Realm of Koh's Spirit token: "This token can't block or be blocked by non-Spirit creatures."
     pub spirit_only_combat: bool,
+    /// "This spell has flash as long as there are N or more mana values among cards in your
+    /// graveyard." (Graveyard Shift: 5)
+    pub flash_if_graveyard_mana_values: u8,
+    /// "Cast this spell only during combat." (Cauldron Dance; either player's turn)
+    pub cast_only_during_combat: bool,
 }
 
 /// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.

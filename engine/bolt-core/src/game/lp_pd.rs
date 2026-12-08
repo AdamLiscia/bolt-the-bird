@@ -648,6 +648,36 @@ impl Game {
                     }
                 }
             }
+            LpPdEffect::ReanimateThenOneOneCopyIfNonlegendary(slot) => {
+                let Some(id) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(id).zone != Zone::Graveyard {
+                    return;
+                }
+                self.move_to_under(id, p);
+                if self.obj(id).zone == Zone::Battlefield && !self.types_of(id).legendary {
+                    self.lppd_one_one_copy(p, id);
+                }
+            }
+            LpPdEffect::MayCastFromHandFreeIfFullParty(max_mv) => {
+                if self.lppd_party_size(p) == 4 {
+                    self.run_effect(item, legal, Effect::MayCastFromHandFree { max_mv });
+                }
+            }
+            LpPdEffect::ReanimateHasteReturnAtEnd(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Graveyard && self.def_of(id).types.creature {
+                        self.move_to_under(id, p);
+                        if self.obj(id).zone == Zone::Battlefield {
+                            let o = self.obj_mut(id);
+                            o.granted = o.granted.with(Keywords::HASTE);
+                            let zcc = o.zcc;
+                            self.return_to_hand_at_end.push((id, zcc));
+                        }
+                    }
+                }
+            }
             LpPdEffect::YouAndEnchantedPlayerDraw => {
                 self.draw(p);
                 if let Some(q) = self.obj(src).enchanted_player.filter(|&q| !self.has_left(q)) {
@@ -869,6 +899,34 @@ impl Game {
                 });
             }
         }
+    }
+
+    /// Coiling Rebirth: a token copy of `of` (its card, CR 707.2), except it's 1/1 (CR 707.9b: set
+    /// as it's created).
+    fn lppd_one_one_copy(&mut self, p: PlayerId, of: ObjId) {
+        let def = self.obj(of).def;
+        for _ in 0..self.token_doubling(p) {
+            let id = self.add_card(p, def, Zone::Hand);
+            let zcc = self.obj(id).zcc + 1;
+            let o = self.obj_mut(id);
+            o.copy_token = true;
+            o.type_changes.push(TypeChange {
+                zcc,
+                turn: u32::MAX,
+                base_pt: Some((1, 1)),
+                ..TypeChange::default()
+            });
+            self.move_to(id, Zone::Battlefield);
+        }
+    }
+
+    /// Graveyard Shift: how many different mana values are among cards in `p`'s graveyard.
+    pub(super) fn lppd_graveyard_mana_values(&self, p: PlayerId) -> u8 {
+        let mut seen: u64 = 0;
+        for &c in &self.players[p].graveyard {
+            seen |= 1 << self.def_of(c).cost.mana_value().min(63);
+        }
+        seen.count_ones() as u8
     }
 
     /// Ratadrabik's token: a copy of `dead`'s card (CR 707.2), not legendary, a 2/2 black Zombie
@@ -1292,6 +1350,11 @@ impl Game {
             C::RedOrGreen => {
                 let c = self.colors_of(x);
                 c[3] || c[4]
+            }
+            C::HasTapActivatedAbility => {
+                let d = self.def_of(x);
+                d.activated.iter().any(|a| a.tap) || (ty.creature && d.mana.is_some())
+                // a dork's {T}: Add
             }
         }
     }

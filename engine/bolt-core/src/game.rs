@@ -11082,8 +11082,10 @@ impl Game {
                 || self.colorless_or_artifact_flash(p, c)
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
-                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)); // Gandalf
-                                                                                                   // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)) // Gandalf
+                || (def.lp_pd.flash_if_graveyard_mana_values > 0
+                    && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values); // Graveyard Shift
+                                                                                                        // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -11104,6 +11106,9 @@ impl Game {
             }
             if def.lp_o.cast_only_during_opponents_combat && !(p != self.active && in_combat) {
                 continue; // Take the Bait
+            }
+            if def.lp_pd.cast_only_during_combat && !in_combat {
+                continue; // Cauldron Dance
             }
             if def.cast_only_during_your_end_step && !(p == self.active && self.step == Step::End) {
                 continue; // Necrologia
@@ -16302,6 +16307,7 @@ impl Game {
             && alt
                 .if_you_control
                 .is_none_or(|sub| self.permanents(p).any(|x| self.has_subtype(x, sub)))
+            && !(alt.no_land_cards_in_hand && self.players[p].hand.iter().any(|&x| self.def_of(x).types.land))
     }
 
     /// The permanents an [`crate::card::AltCostExt`] returns to hand, as the engine picks them:
@@ -20778,6 +20784,10 @@ impl Game {
                         false // resolved first
                     }
                     SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
+                    SearchFor::LpPdBasicOrTownNot(name) => {
+                        ((d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Town"))
+                            && name != Some(self.obj(c).def)
+                    }
                 }
             })
             .collect()
@@ -23995,6 +24005,12 @@ impl Game {
                     SearchTo::LpPaThirdFromTop => {} // placed after the shuffle
                     SearchTo::LpPaHold => self.lppa.found = Some(c), // Dina's Guidance (game/lp_pa.rs)
                 }
+                // Reach the Horizon: the rest have a different name from the first found.
+                let what = if let SearchFor::LpPdBasicOrTownNot(None) = what {
+                    SearchFor::LpPdBasicOrTownNot(Some(self.obj(c).def))
+                } else {
+                    what
+                };
                 // Myriad Landscape: the rest share a basic land type with the first found.
                 let what = if what == SearchFor::BasicLandSharingType {
                     const NAMES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];

@@ -319,6 +319,9 @@ pub enum LpPdCheck {
     RedOrGreen,
     /// "permanent you neither own nor control" (Conjured Currency).
     NeitherOwnNorControl,
+    /// "creature that has an activated ability with {T} in its cost" (Magewright's Stone): its
+    /// printed activated abilities, mana abilities included.
+    HasTapActivatedAbility,
 }
 
 impl Filter {
@@ -4511,6 +4514,9 @@ pub enum SearchFor {
     LpPaSameNameAs(crate::ObjId),
     /// Lane PD: a legendary creature card (War of the Last Alliance).
     LpPdLegendaryCreature,
+    /// Lane PD: a basic land card or a Town card, not the card definition named (Reach the
+    /// Horizon: "with different names"; narrowed to the first card's name after it's found).
+    LpPdBasicOrTownNot(Option<usize>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -7353,6 +7359,16 @@ pub enum LpPdEffect {
         n: i32,
         only_subtype: Option<&'static str>,
     },
+    /// "Return target creature card [slot] from your graveyard to the battlefield. Then if the gift
+    /// was promised and that creature isn't legendary, create a token that's a copy of that
+    /// creature, except it's 1/1." (Coiling Rebirth's kicked half; the gift is its kicker)
+    ReanimateThenOneOneCopyIfNonlegendary(u8),
+    /// "If you have a full party, you may cast a spell with mana value N or less from your hand
+    /// without paying its mana cost." (Coveted Prize: 4; CR 700.8)
+    MayCastFromHandFreeIfFullParty(u32),
+    /// "Return target creature card [slot] from your graveyard to the battlefield. That creature
+    /// gains haste. Return it to your hand at the beginning of the next end step." (Cauldron Dance)
+    ReanimateHasteReturnAtEnd(u8),
 }
 
 /// Lane PB's multiplayer effects ([`Effect::MpPb`]), resolved in game/mp_pb.rs. Each is reached
