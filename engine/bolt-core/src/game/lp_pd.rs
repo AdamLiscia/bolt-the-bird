@@ -272,6 +272,35 @@ impl Game {
                     self.lose_game_now(p);
                 }
             }
+            LpPdEffect::Windfall => {
+                // CR 101.4: discards happen together, then the draws, in turn order.
+                let seats: Vec<PlayerId> = self.seats().collect();
+                let mut most = 0;
+                for &q in &seats {
+                    let hand = self.players[q].hand.clone();
+                    most = most.max(hand.len());
+                    for c in hand {
+                        self.move_to(c, Zone::Graveyard);
+                    }
+                }
+                let draws: Vec<(PlayerId, u32)> = seats.into_iter().map(|q| (q, most as u32)).collect();
+                self.draws_with_dredge(draws, false);
+            }
+            LpPdEffect::ExileThenControllerManifests(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(x).controller;
+                    self.move_to(x, Zone::Exile);
+                    if let Some(&top) = self.players[q].library.last() {
+                        self.manifest(q, top);
+                    }
+                }
+            }
+            LpPdEffect::GateAttackersAtLeast(n) => {
+                let attacking = self.combat.as_ref().map_or(0, |c| c.attackers.len());
+                if attacking < n as usize {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
+            }
             LpPdEffect::BlinkToOwnerWithCounter(slot) => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     if self.obj(x).zone == Zone::Battlefield {

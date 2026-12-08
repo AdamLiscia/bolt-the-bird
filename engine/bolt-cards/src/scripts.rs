@@ -940,6 +940,13 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        {
+            // 186, lane PD: The Locust God's "1/1 blue and red Insect creature token with flying and
+            // haste".
+            let mut t = token("Insect", "Insect", 1, 1, Keywords::FLYING.with(Keywords::HASTE));
+            t.colors = [false, true, false, true, false];
+            t
+        },
     ]
 }
 
@@ -1322,6 +1329,8 @@ pub struct Tokens {
     pub dog_green_vigilance: usize,
     /// 185, lane GU: Myr Battlesphere's 1/1 colorless Myr artifact creature.
     pub myr: usize,
+    /// 186, lane PD: The Locust God's 1/1 blue and red Insect with flying and haste.
+    pub insect_ur_flying_haste: usize,
 }
 
 impl Tokens {
@@ -1513,6 +1522,7 @@ impl Tokens {
             cat_green_haste: base + 183,
             dog_green_vigilance: base + 184,
             myr: base + 185,
+            insect_ur_flying_haste: base + 186,
         }
     }
 }
@@ -1965,6 +1975,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_lands::script(name))
         .or_else(|| pg_p3_rocks::script(name))
         .or_else(|| pg_p3_interact::script(name))
+        .or_else(|| pg_p3_staples::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2107,6 +2118,8 @@ mod pg_p3_rocks;
 pub use pg_p3_rocks::PG_P3_ROCKS_SCRIPTED;
 mod pg_p3_interact;
 pub use pg_p3_interact::PG_P3_INTERACT_SCRIPTED;
+mod pg_p3_staples;
+pub use pg_p3_staples::PG_P3_STAPLES_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5839,6 +5852,7 @@ mod one_script_per_card {
             ("pg_p3_lands", PG_P3_LANDS_SCRIPTED),
             ("pg_p3_rocks", PG_P3_ROCKS_SCRIPTED),
             ("pg_p3_interact", PG_P3_INTERACT_SCRIPTED),
+            ("pg_p3_staples", PG_P3_STAPLES_SCRIPTED),
         ]
     }
 
