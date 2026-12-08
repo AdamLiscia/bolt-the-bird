@@ -66,11 +66,20 @@ pub struct LpPdState {
     pub arbiter_paid: Vec<(PlayerId, u32)>,
     /// Leonin Arbiter: the search held while its player is asked whether to pay {2}.
     pub arbiter_wait: Option<(PlayerId, Decision)>,
+    /// Leonin Arbiter: a search `p` didn't pay for (`Game::lppd_search_key`): its library cards
+    /// aren't offered, so it finds nothing and still shuffles.
+    pub arbiter_refused: Option<SearchKey>,
+    /// A `Decision::LookPick` asked during this search is a library search (`Game::lppd_searching`;
+    /// keyed, so it never applies to a later look).
+    pub search_ctx: Option<SearchKey>,
     /// Kataki, War's Wage: artifacts still to ask "sacrifice this artifact unless you pay {1}".
     pub kataki_left: Vec<ObjId>,
     /// -0/-1 counters (Shield Sphere): object, zone-change count, how many.
     pub toughness_counters: Vec<(ObjId, u32, i32)>,
 }
+
+/// One search: the searching player, the turn, and what's resolving (source, stack depth).
+pub type SearchKey = (PlayerId, u32, Option<ObjId>, usize);
 
 /// `LpPdState::seen2`: a Leonin Arbiter.
 pub(super) const SEEN2_ARBITER: u32 = 1;
@@ -630,17 +639,57 @@ impl Game {
 
     // ---- The final sweep's statics (each behind a `SEEN2_*` bit) ----
 
+    /// Leonin Arbiter: this search, by `p`.
+    pub(super) fn lppd_search_key(&self, p: PlayerId) -> SearchKey {
+        let source = self.resolving.as_ref().map(|r| r.item.source);
+        (p, self.turn, source, self.items.len())
+    }
+
+    /// A mixed library-and-graveyard effect is about to ask `p` a `Decision::LookPick` that is a
+    /// library search (Leonin Arbiter).
+    pub(super) fn lppd_searching(&mut self, p: PlayerId) {
+        if self.lppd.seen2 & SEEN2_ARBITER != 0 {
+            self.lppd.search_ctx = Some(self.lppd_search_key(p));
+        }
+    }
+
+    /// Whose library decision `d`, asked of `p`, searches (CR 701.23): every library-search
+    /// decision, the opponent's for Bribery, and an Aura or `LookPick` choice that searches.
+    fn lppd_searched_library(&self, p: PlayerId, d: &Decision) -> Option<PlayerId> {
+        match d {
+            Decision::Search { .. }
+            | Decision::SearchMonoNames { .. }
+            | Decision::HulkSearch { .. }
+            | Decision::SearchToGraveyardCounter { .. }
+            | Decision::BasicsTappedUpTo { .. }
+            | Decision::SignalTheClans { .. }
+            | Decision::SearchLibraryOrGraveyardInstantOrSorcery
+            | Decision::SearchDifferentNames { .. }
+            | Decision::LpHAppreciationSearch { .. }
+            | Decision::LpGRealmsSearch { .. }
+            | Decision::LpUScionSearch => Some(p),
+            Decision::SearchOpponentLibraryCreature { opponent } => Some(*opponent),
+            Decision::AttachAura { library: true, .. } => Some(p),
+            Decision::LookPick { .. } if self.lppd.search_ctx == Some(self.lppd_search_key(p)) => Some(p),
+            _ => None,
+        }
+    }
+
     /// Leonin Arbiter (CR 701.23): before `p` searches, if an Arbiter is on the battlefield and
     /// `p` hasn't paid this turn, hold the search and ask `p` to pay {2} (`Decision::MayPay`). Paid:
-    /// the search goes on, and `p` ignores Arbiters until end of turn. Not paid: `p` can't search,
-    /// so that search finds nothing (the rest of the spell or ability still happens).
+    /// the search goes on, and `p` ignores Arbiters until end of turn. Not paid: the search is
+    /// asked with no library card on offer, so it finds nothing; "then shuffle" still happens
+    /// (the card's rulings), through the decision's own "find nothing" answer.
     pub(super) fn lppd_arbiter_stashes(&mut self, p: PlayerId, d: &Decision) -> bool {
-        if !matches!(d, Decision::Search { .. }) || self.lppd.arbiter_wait.is_some() {
+        if self.lppd_searched_library(p, d).is_none() || self.lppd.arbiter_wait.is_some() {
             return false;
         }
         let turn = self.turn;
         if self.lppd.arbiter_paid.iter().any(|&(q, t)| q == p && t == turn) {
             return false;
+        }
+        if self.lppd.arbiter_refused == Some(self.lppd_search_key(p)) {
+            return false; // the same search, asked again: still not paid for
         }
         let arbiter = self
             .battlefield
@@ -659,7 +708,7 @@ impl Game {
     }
 
     /// The answer to Leonin Arbiter's {2} (after the payment, if paid): true if this `MayPay` was
-    /// the Arbiter's.
+    /// the Arbiter's. Either way the held search is asked now.
     pub(super) fn lppd_arbiter_answered(&mut self, paid: bool) -> bool {
         let Some((q, d)) = self.lppd.arbiter_wait.take() else {
             return false;
@@ -668,9 +717,40 @@ impl Game {
             let turn = self.turn;
             self.lppd.arbiter_paid.retain(|e| e.1 == turn);
             self.lppd.arbiter_paid.push((q, turn));
-            self.ask(q, d);
+            self.lppd.arbiter_refused = None;
+        } else {
+            self.lppd.arbiter_refused = Some(self.lppd_search_key(q));
         }
+        self.ask(q, d);
         true
+    }
+
+    /// Leonin Arbiter: while an unpaid search is being asked, its library cards aren't choices.
+    pub(super) fn lppd_arbiter_filter(&self, v: &mut Vec<Action>) {
+        let Pending::Decide(p) = self.pending else {
+            return;
+        };
+        let Some(d) = self.decision.as_ref() else {
+            return;
+        };
+        if self.lppd.arbiter_refused != Some(self.lppd_search_key(p))
+            || self.lppd_searched_library(p, d).is_none()
+        {
+            return;
+        }
+        v.retain(|a| !matches!(*a, Action::Pick(c) if self.obj(c).zone == Zone::Library));
+        if v.is_empty() {
+            v.push(Action::No);
+        }
+    }
+
+    /// Sanctum Prelate: whether casting `c` with X = `x` is forbidden (any way it's cast, free casts
+    /// included: CR 601.2, a spell that can't be cast isn't).
+    pub(super) fn lppd_prelate_forbids(&self, c: ObjId, x: u8) -> bool {
+        let d = self.def_of(c);
+        self.lppd.seen2 & SEEN2_PRELATE != 0
+            && !d.types.creature
+            && self.lppd_prelate_locked(d.cost.mana_value() + u32::from(x) * u32::from(d.cost.x))
     }
 
     /// Kataki, War's Wage: asks about the next artifact still on the battlefield (its controller
@@ -774,25 +854,25 @@ impl Game {
     /// in addition to its other colors and types (exceptions are copiable values, CR 707.9b).
     fn lppd_ratadrabik_copy(&mut self, p: PlayerId, dead: ObjId) {
         let def = self.obj(dead).def;
+        let mut colors = self.defs[def].colors;
+        colors[2] = true; // black (WUBRG)
         for _ in 0..self.token_doubling(p) {
             let id = self.add_card(p, def, Zone::Hand);
-            self.obj_mut(id).copy_token = true;
-            self.obj_mut(id).not_legendary = true;
-            self.move_to(id, Zone::Battlefield);
-            if self.obj(id).zone != Zone::Battlefield {
-                continue;
-            }
-            self.obj_mut(id).not_legendary = true;
-            let mut colors = self.defs[def].colors;
-            colors[2] = true; // black (WUBRG)
-            let change = TypeChange {
+            // The exceptions are copiable values as it's created (CR 707.9b), so they hold as it
+            // enters: for the object it becomes on the battlefield (zone-change count + 1).
+            let zcc = self.obj(id).zcc + 1;
+            let o = self.obj_mut(id);
+            o.copy_token = true;
+            o.not_legendary = true;
+            o.type_changes.push(TypeChange {
+                zcc,
                 turn: u32::MAX,
                 base_pt: Some((2, 2)),
                 colors: Some(colors),
                 subtypes: &["Zombie"],
                 ..TypeChange::default()
-            };
-            self.add_type_change(id, change);
+            });
+            self.move_to(id, Zone::Battlefield);
         }
     }
 

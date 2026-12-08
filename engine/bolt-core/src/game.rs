@@ -9517,6 +9517,9 @@ impl Game {
         if !self.neutral_untaps.is_empty() {
             v.retain(|&a| !self.neutral_untap_spent(a));
         }
+        if self.lppd.arbiter_refused.is_some() {
+            self.lppd_arbiter_filter(&mut v); // Leonin Arbiter, not paid (game/lp_pd.rs)
+        }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
                 !self
@@ -10853,12 +10856,6 @@ impl Game {
                 if def.cost.x > 0 && self.lpx_mv_locked(p, x_mv) {
                     continue; // Brisela (lane X): an X spell's mana value on the stack (CR 202.3e)
                 }
-                if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0
-                    && !def.types.creature
-                    && self.lppd_prelate_locked(x_mv)
-                {
-                    continue; // Sanctum Prelate (game/lp_pd.rs)
-                }
                 if per_mode && !self.mode_can_target(p, c, mode) {
                     continue;
                 }
@@ -11034,6 +11031,23 @@ impl Game {
             }
             _ => true,
         });
+        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 {
+            // Sanctum Prelate (game/lp_pd.rs): an X spell's mana value on the stack (CR 202.3e).
+            v.retain(|a| match *a {
+                Action::CastX(c, x) => !self.lppd_prelate_forbids(c, x),
+                Action::Cast(c)
+                | Action::CastKicked(c)
+                | Action::CastWith(c, _)
+                | Action::CastFlashback(c)
+                | Action::CastModal(c, _)
+                | Action::CastAlternative(c)
+                | Action::CastFromGraveyard(c)
+                | Action::CastFromGraveyardAs(c, _)
+                | Action::CastHarmonize(c, _)
+                | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
+                _ => true,
+            });
+        }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
@@ -17718,6 +17732,14 @@ impl Game {
     }
 
     fn cast_now(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 && self.lppd_prelate_forbids(card, mode.x) {
+            // Sanctum Prelate (game/lp_pd.rs): every way to cast is checked before this; a cast
+            // that reaches here anyway doesn't happen (CR 601.2).
+            if let Some((q, d)) = self.cast_return.take() {
+                return self.ask(q, d);
+            }
+            return self.give_priority(p);
+        }
         // Offspring is paid "as you cast" (CR 702.175a): fixed now, even if Zinnia leaves.
         let offspring = mode.kicked && self.offspring_cost(p, card).is_some();
         self.obj_mut(card).offspring_paid = offspring;
@@ -18709,7 +18731,8 @@ impl Game {
                 || self.legendary_sorcery_blocked(p, c)
                 || self.creature_walker_spell_locked(c)
                 || self.lppd_jailer_blocks_cast(c)
-            // Soulless Jailer (game/lp_pd.rs)
+                || self.lppd_prelate_forbids(c, 0)
+            // Soulless Jailer, Sanctum Prelate (game/lp_pd.rs); a free cast's X is 0 (CR 107.3b)
             {
                 continue;
             }
@@ -24973,7 +24996,8 @@ impl Game {
                 .spell
                 .as_ref()
                 .is_none_or(|s| s.targets.is_empty() || self.trigger_can_target(&Game::casting(c, a), s));
-            (ready && targets && !self.cant_cast_now(a)).then_some(c)
+            let prelate = self.lppd_prelate_forbids(c, 0); // Sanctum Prelate (game/lp_pd.rs)
+            (ready && targets && !self.cant_cast_now(a) && !prelate).then_some(c)
         })?;
         Some(Decision::ParadigmCast { card, asked })
     }
@@ -33891,6 +33915,7 @@ impl Game {
             }
             Effect::NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX => {
                 let p = item.controller;
+                self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::NonHumanCreatureManaValueAtMost(self.obj(item.source).x as u32);
                 self.shuffle_library(p);
                 let cards: Vec<ObjId> = self.players[p]
@@ -33914,6 +33939,7 @@ impl Game {
             }
             Effect::CreatureFromLibraryOrGraveyardMvAtMostX => {
                 let p = item.controller;
+                self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::CreatureManaValueAtMost(item.x as u32);
                 self.shuffle_library(p);
                 let cards: Vec<ObjId> = self.players[p]
