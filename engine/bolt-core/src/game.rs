@@ -9885,7 +9885,7 @@ impl Game {
                     Target::Player(p) => {
                         let pro = self.protects_from_chosen_type(p, c.item.source); // Serra's Emissary
                         let taken = self.lppb_player_taken(&c.item, p); // Wheel and Deal (game/lp_pb.rs)
-                        // Cruel Entertainment's "another target player" (game/lp_pc_l.rs).
+                                                                        // Cruel Entertainment's "another target player" (game/lp_pc_l.rs).
                         let another = self.lppc.chaos_game && self.lpl_another_player_taken(&c.item, p);
                         !pro && !taken
                             && !another
