@@ -81,7 +81,16 @@ fn play(k: usize, n: usize, decks: &[Deck], seed0: u64, check: bool) -> Report {
         let mut g = Game::new_commander_seats(cs.defs.clone(), &ds, &cm, options, seed, first);
         g.commander_choice = true;
         g.multi_combat = std::env::var_os("MP_COMBAT").is_some();
+        // UNGUARDED: no cast rollback, as in the smart pilot's imagined games (rollout.rs), so a
+        // spell offered as castable that then can't be paid for panics here. SMART_PAY: the farm's
+        // auto-payer.
+        if std::env::var_os("UNGUARDED").is_some() {
+            g.cast_guard = false;
+        }
+        g.smart_pay = std::env::var_os("SMART_PAY").is_some();
         let mut moves = 0;
+        // TRACE=k: print game k's moves (to find what led to a panic).
+        let trace = std::env::var("TRACE").ok().and_then(|v| v.parse::<usize>().ok()) == Some(k);
         loop {
             if g.is_over() {
                 let r = match g.result.unwrap() {
@@ -114,6 +123,15 @@ fn play(k: usize, n: usize, decks: &[Deck], seed0: u64, check: bool) -> Report {
                 return Err("no legal actions".into());
             }
             let a = baseline::choose(&g, &legal);
+            if trace {
+                let what = match a {
+                    bolt_core::Action::Cast(c) | bolt_core::Action::Target(bolt_core::Target::Object(c)) => {
+                        format!(" ({})", g.def_of(c).name)
+                    }
+                    _ => String::new(),
+                };
+                eprintln!("t{} {:?} p{who}: {a:?}{what}", g.turn, g.step);
+            }
             g.apply(a).map_err(|e| format!("{a:?}: {e}"))?;
             moves += 1;
             if check {
