@@ -443,6 +443,44 @@ pub fn script(name: &str) -> Option<Script> {
             &["You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast."],
             |d, _| d.lp_pa.wubrg_rather_than_mana_cost = true,
         ),
+        "Legion's Initiative" => s(
+            &[
+                "Red creatures you control get +1/+0.",
+                "White creatures you control get +0/+1.",
+                "{R}{W}, Exile this enchantment: Exile all creatures you control. At the beginning of the next combat, return those cards to the battlefield under their owner's control and those creatures gain haste until end of turn.",
+            ],
+            |d, _| {
+                for (color, power, toughness) in [(3u8, 1, 0), (0u8, 0, 1)] {
+                    lord(d, "");
+                    let st = d.statics.last_mut().expect("just added");
+                    st.scope = Scope::LpPaYourCreaturesOfColor(color);
+                    st.power = power;
+                    st.toughness = toughness;
+                }
+                let n = activated(d, "{R}{W}", false, vec![], vec![lane(LpPaEffect::ExileYourCreaturesUntilNextCombat)]);
+                d.activated[n].exile_self = true;
+            },
+        ),
+        "Rivaz of the Claw" => s(
+            &[
+                "{T}: Add two mana in any combination of colors. Spend this mana only to cast Dragon creature spells.",
+                "Once during each of your turns, you may cast a Dragon creature spell from your graveyard.",
+                "Whenever you cast a Dragon creature spell from your graveyard, it gains \"When this creature dies, exile it.\"",
+            ],
+            |d, _| {
+                activated(
+                    d,
+                    "",
+                    true,
+                    vec![],
+                    vec![Effect::AddRestrictedMana { n: 2, use_: bolt_core::RestrictedManaUse::DragonCreatureSpell }],
+                );
+                // The granted dies trigger, by number (game/lp_pa.rs); only for spells cast with
+                // Rivaz's own permission.
+                d.lp_pa.rivaz = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(LpPaEffect::ExileExtraFromGraveyard)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -498,4 +536,6 @@ pub const PG_GROW_R4_PA_SCRIPTED: &[&str] = &[
     "Naktamun Lorespinner // Wheel of Fortune",
     "Winter Orb",
     "Fist of Suns",
+    "Legion's Initiative",
+    "Rivaz of the Claw",
 ];

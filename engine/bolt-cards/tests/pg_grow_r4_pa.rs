@@ -1368,3 +1368,97 @@ fn fist_of_suns_lets_you_pay_wubrg_rather_than_the_mana_cost() {
         assert_eq!(g.obj(atarka).zone, Zone::Battlefield);
     }
 }
+
+#[test]
+fn legions_initiative_pumps_red_and_white_and_blinks_your_creatures_until_combat() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let init = put(&mut g, 0, "Legion's Initiative");
+        let dragon = put(&mut g, 0, "Wrathful Red Dragon"); // red 5/5
+        let bears = put(&mut g, 0, "Grizzly Bears"); // green
+        let theirs = put(&mut g, n - 1, "Wrathful Red Dragon");
+        assert_eq!((g.power(dragon), g.toughness(dragon)), (6, 5));
+        assert_eq!((g.power(bears), g.toughness(bears)), (2, 2));
+        assert_eq!(g.power(theirs), 5);
+        only_lands(&mut g, 0, &["Mountain", "Plains"]);
+        act(&mut g, Action::Activate(init, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(init).zone, Zone::Exile);
+        assert_eq!(
+            (g.obj(dragon).zone, g.obj(bears).zone),
+            (Zone::Exile, Zone::Exile)
+        );
+        assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+        advance(&mut g, |g| g.step == Step::BeginCombat || g.combat.is_some());
+        for x in [dragon, bears] {
+            assert_eq!(g.obj(x).zone, Zone::Battlefield);
+            assert!(g.keywords(x).has(Keywords::HASTE));
+            assert_eq!(g.obj(x).controller, 0);
+        }
+        assert_eq!(g.power(dragon), 5, "the Initiative is gone");
+    }
+}
+
+#[test]
+fn rivaz_of_the_claw_casts_a_dragon_from_your_graveyard_once_each_turn_and_exiles_it_when_it_dies() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let rivaz = put(&mut g, 0, "Rivaz of the Claw");
+        assert!(g.keywords(rivaz).has(Keywords::MENACE));
+        let dragon = graveyard(&mut g, 0, "Wrathful Red Dragon");
+        let other = graveyard(&mut g, 0, "Thrakkus the Butcher");
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let legal = g.legal_actions();
+        assert!(legal.contains(&Action::CastFromGraveyardAs(dragon, bolt_core::game::RIVAZ_CAST)));
+        assert!(!legal.contains(&Action::CastFromGraveyardAs(bears, bolt_core::game::RIVAZ_CAST)));
+        act(
+            &mut g,
+            Action::CastFromGraveyardAs(dragon, bolt_core::game::RIVAZ_CAST),
+        );
+        settle(&mut g);
+        assert_eq!(g.obj(dragon).zone, Zone::Battlefield);
+        assert!(
+            !g.legal_actions()
+                .contains(&Action::CastFromGraveyardAs(other, bolt_core::game::RIVAZ_CAST)),
+            "once each turn"
+        );
+        // It dies: exiled.
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        g.objects[dragon.0 as usize].damage = 4;
+        cast(&mut g, bolt);
+        run(&mut g, pick_target(dragon));
+        assert_eq!(g.obj(dragon).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn rivaz_mana_pays_only_for_dragon_creature_spells() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let rivaz = put(&mut g, 0, "Rivaz of the Claw");
+        let lotus = hand(&mut g, 0, "Gilded Lotus");
+        let boulder = hand(&mut g, 0, "Boulderborn Dragon");
+        only_lands(&mut g, 0, &["Mountain", "Mountain", "Mountain"]);
+        assert!(
+            g.legal_actions().contains(&Action::Activate(rivaz, 0)),
+            "{:?}",
+            g.legal_actions()
+        );
+        act(&mut g, Action::Activate(rivaz, 0));
+        while !g.items.is_empty() {
+            act(&mut g, Action::PassPriority);
+        }
+        assert!(g.obj(rivaz).tapped);
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(lotus)),
+            "three lands and Dragon-only mana: not {{5}}"
+        );
+        assert!(
+            g.legal_actions().contains(&Action::Cast(boulder)),
+            "a Dragon creature spell for {{5}}"
+        );
+        cast(&mut g, boulder);
+        settle(&mut g);
+        assert_eq!(g.obj(boulder).zone, Zone::Battlefield);
+    }
+}
