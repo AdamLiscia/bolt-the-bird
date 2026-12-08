@@ -7649,9 +7649,9 @@ pub enum GrowPcEffect {
     /// battlefield tapped and attacking; until your next turn it gains trample if you control a
     /// Dwarf and hexproof if you control an Elf.
     DoorsOfDurinReveal,
-    /// Fynn, the Fangbearer: if the creature in `slot` (that dealt combat damage) has deathtouch,
-    /// the player it hit gets two poison counters.
-    FynnPoison(u8),
+    /// Fynn, the Fangbearer: the player its trigger's creature hit (`StackItem::about`, recorded as
+    /// the combat damage was dealt) gets two poison counters.
+    FynnPoison,
     /// "Choose a creature type" as this resolves (`Decision::ChooseCreatureType`), then: 0 Kindred
     /// Charge (hasty token copies of each creature you control of that type, exiled at the next end
     /// step), 1 Orcrist (a `def` token, its Treasure, for each creature you control of that type).

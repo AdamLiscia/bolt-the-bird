@@ -4149,6 +4149,9 @@ pub struct GrowPcExt {
     /// "Whenever an opponent loses life for the first time during each of their turns" (Valgavoth,
     /// Harrower of Souls): its trigger number (a `When::Never` trigger), plus one (0: none).
     pub first_life_loss_on_their_turn_trigger: u8,
+    /// Fynn, the Fangbearer: its "whenever a creature you control with deathtouch deals combat
+    /// damage to a player" trigger (checked as the damage is dealt).
+    pub deathtouch_hits_poison: bool,
     /// Dazzling Theater (a Room's left door, CR 709.5): "Creature spells you cast have convoke."
     pub room_creature_spells_convoke: bool,
     /// Prop Room (the right door): "Untap each creature you control during each other player's

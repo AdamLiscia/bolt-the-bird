@@ -20932,6 +20932,9 @@ impl Game {
                 if self.lppa_up_to_cost(*source, *cost) {
                     v.push(Action::Yes); // Baba Lysaga: done picking (game/lp_pa.rs)
                 }
+                if self.grpc_waterbend_done_ok(p, *cost, chosen) {
+                    v.push(Action::Yes); // waterbend: mana pays the rest (game/gr_pc.rs)
+                }
                 v.push(Action::No);
                 v
             }
@@ -22856,6 +22859,19 @@ impl Game {
         }
         if let Decision::PayWithObjects {
             source,
+            cost: s16::ObjectsCost::GrPcWaterbend,
+            chosen,
+            need,
+        } = d.clone()
+        {
+            self.grpc_waterbend_answer(p, source, chosen, need, a); // the Unagi (game/gr_pc.rs)
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
+        if let Decision::PayWithObjects {
+            source,
             cost,
             chosen,
             need,
@@ -23253,7 +23269,7 @@ impl Game {
             return;
         }
         match (d, a) {
-            (Decision::PayWard { cost, .. }, Action::Yes) if self.grpc_pay_ward(p, &cost) => {} // the Unagi
+            (Decision::PayWard { cost, against }, Action::Yes) if self.grpc_pay_ward(p, &cost, against) => {} // the Unagi
             (Decision::PayWard { cost, .. } | Decision::PayOrCountered { cost, .. }, Action::Yes) => {
                 self.pay_mana(p, &cost, None)
             }
@@ -39200,6 +39216,9 @@ impl Game {
             let before = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayerIt, None);
             self.fill_triggering(before, a); // "that creature"
+            if self.grpc.on {
+                self.grpc_combat_hit(before, a); // Fynn (game/gr_pc.rs)
+            }
             for t in &mut self.triggered[before..] {
                 t.amount = amount; // "that many" (Necropolis Regent)
             }

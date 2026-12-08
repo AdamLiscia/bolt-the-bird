@@ -236,6 +236,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         (_, cid), k = opts[value]
         what = kinds[k] if 0 <= k < len(kinds) else "a"
         return f"Remove a {what} counter from {name(cid)} (to cast {card})"
+    if d == "PayWithObjects" and dec.get("waterbend") and kind in ("Yes", "No"):  # the Unagi's ward
+        return "Pay the rest with mana" if kind == "Yes" else "Don't pay (it's countered)"
     if d == "AdNauseamAgain" and kind in ("Yes", "No"):
         return "Reveal another card (Ad Nauseam)" if kind == "Yes" else "Stop (Ad Nauseam)"
     if d == "Proliferate":
@@ -376,6 +378,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"ImprintNonartifactNonland": "Exile (imprint):", "DiscardLandOrGraveyard": "Discard (it stays):"}.get(d)  # fmt: skip
         verb = verb or {"SacrificeCreaturesForCost": "Sacrifice (for the cost):"}.get(d)
         verb = verb or {"TapNamedForCost": "Tap (for the cost):"}.get(d)
+        if d == "PayWithObjects" and dec.get("waterbend"):
+            verb = "Tap (waterbend, pays {1}):"
         verb = verb or {"PayWithObjects": "Choose (for the cost):"}.get(d)
         verb = verb or {"SacrificeLandToCopy": "Sacrifice (and copy the spell):"}.get(d)
         verb = verb or {"ExhumePick": "Put onto the battlefield:"}.get(d)

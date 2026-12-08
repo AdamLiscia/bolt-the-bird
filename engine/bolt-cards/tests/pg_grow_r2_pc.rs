@@ -912,25 +912,67 @@ fn valgavoth_triggers_on_an_opponents_first_life_loss_in_their_turn() {
 }
 
 #[test]
-fn the_unagis_ward_can_be_paid_by_tapping_artifacts_and_creatures() {
+fn the_unagis_ward_lets_the_payer_choose_what_to_tap() {
+    // Player 0 has one untapped Mountain (Bolt's {R}) and two more, and four Memnites: ward {4}
+    // waterbend is paid with the helpers the player picks, then mana.
+    let setup = |g: &mut Game| {
+        let unagi = put(g, 1, "The Unagi of Kyoshi Island");
+        only_lands(g, 0, "Mountain", 3);
+        let crew: Vec<ObjId> = (0..4).map(|_| put(g, 0, "Memnite")).collect();
+        let bolt = hand(g, 0, "Lightning Bolt");
+        act(g, Action::Cast(bolt));
+        act(g, Action::Target(Target::Object(unagi)));
+        advance(g, |g| matches!(g.decision, Some(Decision::PayWard { .. })));
+        act(g, Action::Yes);
+        (unagi, crew)
+    };
+    let waterbend = |g: &Game| matches!(g.decision, Some(Decision::PayWithObjects { .. }));
+    // Two Memnites, then the other {2} with mana (Yes).
     let mut g = game2();
-    let unagi = put(&mut g, 1, "The Unagi of Kyoshi Island");
-    // Player 0 has one untapped land left and four creatures: Bolt ({R}) and ward {4} by waterbend.
-    only_lands(&mut g, 0, "Mountain", 1);
-    let crew: Vec<ObjId> = (0..4).map(|_| put(&mut g, 0, "Memnite")).collect();
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    act(&mut g, Action::Cast(bolt));
-    act(&mut g, Action::Target(Target::Object(unagi)));
-    run(&mut g, yes_or_first);
+    let (unagi, crew) = setup(&mut g);
+    assert!(waterbend(&g));
     assert!(
-        crew.iter().all(|&c| g.obj(c).tapped),
-        "four helpers tapped for {{4}}"
+        !g.legal_actions().contains(&Action::Yes),
+        "{{4}} isn't payable with two lands alone"
+    );
+    act(&mut g, Action::Pick(crew[2]));
+    act(&mut g, Action::Pick(crew[0]));
+    assert!(g.legal_actions().contains(&Action::Yes));
+    act(&mut g, Action::Yes);
+    run(&mut g, first);
+    assert!(g.obj(crew[0]).tapped && g.obj(crew[2]).tapped);
+    assert!(
+        !g.obj(crew[1]).tapped && !g.obj(crew[3]).tapped,
+        "only the chosen ones"
     );
     assert_eq!(g.obj(unagi).damage, 3, "the Bolt resolved");
+    // All four tapped: paid at the fourth, no mana.
+    let mut g = game2();
+    let (unagi, crew) = setup(&mut g);
+    for &c in &crew {
+        act(&mut g, Action::Pick(c));
+    }
+    run(&mut g, first);
+    assert!(crew.iter().all(|&c| g.obj(c).tapped));
+    assert_eq!(
+        g.permanents(0)
+            .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+            .count(),
+        2
+    );
+    assert_eq!(g.obj(unagi).damage, 3);
+    // Not paying: the Bolt is countered.
+    let mut g = game2();
+    let (unagi, crew) = setup(&mut g);
+    act(&mut g, Action::No);
+    run(&mut g, first);
+    assert!(crew.iter().all(|&c| !g.obj(c).tapped));
+    assert_eq!(g.obj(unagi).damage, 0, "countered");
 }
 
 #[test]
 fn fynn_gives_two_poison_for_a_deathtouch_hit() {
+    // With deathtouch as the damage is dealt: two poison counters.
     let mut g = game2();
     put(&mut g, 0, "Fynn, the Fangbearer");
     let nighthawk = put(&mut g, 0, "Vampire Nighthawk"); // flying, deathtouch, lifelink
@@ -939,6 +981,16 @@ fn fynn_gives_two_poison_for_a_deathtouch_hit() {
     act(&mut g, Action::FinishAttacks);
     advance(&mut g, |g| g.step == Step::Main2);
     assert_eq!(g.players[1].poison, 2);
+    // Without deathtouch: no trigger at all.
+    let mut g = game2();
+    put(&mut g, 0, "Fynn, the Fangbearer");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].poison, 0);
+    assert_eq!(g.players[1].life, 38);
 }
 
 #[test]

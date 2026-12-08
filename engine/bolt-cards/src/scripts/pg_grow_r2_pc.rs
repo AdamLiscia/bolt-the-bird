@@ -476,8 +476,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Fynn, the Fangbearer" => s(
             &["Whenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters."],
             |d, _| {
-                let it = Filter { triggering: true, ..CREATURE };
-                on(d, When::YourCreatureDealsCombatDamageToPlayerIt, vec![it], vec![gr(GrowPcEffect::FynnPoison(0))]);
+                // The trigger condition ("with deathtouch") is checked as the damage is dealt.
+                d.gr_pc.deathtouch_hits_poison = true;
+                on(d, When::YourCreatureDealsCombatDamageToPlayerIt, vec![], vec![gr(GrowPcEffect::FynnPoison)]);
             },
         ),
         "Groundchuck & Dirtbag" => s(&["Whenever you tap a land for mana, add {G}."], |d, _| {

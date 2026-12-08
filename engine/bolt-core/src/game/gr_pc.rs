@@ -5,6 +5,7 @@
 //! without these cards play exactly as before. Effects ([`GrowPcEffect`]) run only from these
 //! cards' abilities.
 
+use super::s16::ObjectsCost;
 use super::*;
 use crate::card::GrowPcExt;
 use crate::effect::GrowPcEffect;
@@ -20,6 +21,8 @@ pub struct GrowPcState {
     /// Everything Comes to Dust spells cast: (the spell, its zcc on the stack, the creature types of
     /// the creatures that convoked it).
     pub convoked: Vec<(ObjId, u32, Vec<String>)>,
+    /// The Unagi's ward—waterbend being paid: (the full cost, what it would counter).
+    pub waterbend: Option<(ManaCost, ObjId)>,
     /// Winnowing mid-resolution: the players still to choose for, and the creatures chosen.
     pub winnow: Option<Winnow>,
 }
@@ -249,12 +252,8 @@ impl Game {
                     self.until_your_next_turn.push((c, zcc, k, p));
                 }
             }
-            GrowPcEffect::FynnPoison(slot) => {
-                let Some(c) = Game::slot_object(item, legal, slot) else {
-                    return;
-                };
-                if self.keywords(c).has(Keywords::DEATHTOUCH) {
-                    let q = self.defending_player(c);
+            GrowPcEffect::FynnPoison => {
+                if let Some(q) = item.about {
                     self.gain_poison(q, 2, Some(src));
                 }
             }
@@ -534,65 +533,166 @@ impl Game {
         true
     }
 
-    /// The Unagi's ward—waterbend {N} being asked of `p` (the resolving item is its ward trigger).
-    fn grpc_waterbend_ward(&self) -> bool {
-        self.resolving.as_ref().is_some_and(|r| {
-            matches!(r.item.kind, StackKind::Ward { .. }) && self.def_of(r.item.source).gr_pc.ward_waterbend
-        })
+    /// The Unagi's ward—waterbend {N} being asked (the resolving item is its ward trigger).
+    fn grpc_waterbend_ward(&self) -> Option<ObjId> {
+        self.resolving
+            .as_ref()
+            .filter(|r| matches!(r.item.kind, StackKind::Ward { .. }))
+            .map(|r| r.item.source)
+            .filter(|&s| self.def_of(s).gr_pc.ward_waterbend)
     }
 
-    /// Waterbend's helpers for `p`: untapped artifacts and creatures, those without mana abilities
-    /// first (the payment taps the fewest, CR 701.67 [CR?]: each pays for {1}).
-    fn grpc_waterbend_helpers(&self, p: PlayerId) -> Vec<ObjId> {
-        let mut v: Vec<ObjId> = self
-            .permanents(p)
-            .filter(|&x| !self.obj(x).tapped && (self.types_of(x).artifact || self.types_of(x).creature))
-            .collect();
-        let sources: Vec<ObjId> = self.mana_sources(p).into_iter().map(|e| e.0).collect();
-        v.sort_by_key(|x| sources.contains(x));
-        v
+    /// `p`'s untapped artifacts and creatures not in `chosen`: each can be tapped to pay {1} of a
+    /// waterbend cost (CR 702.21a ward; waterbend: "you can tap your untapped artifacts and creatures
+    /// to help pay. Each one pays for {1}").
+    fn grpc_waterbend_helpers(&self, p: PlayerId, chosen: &[ObjId]) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| !chosen.contains(&x) && !self.obj(x).tapped)
+            .filter(|&x| self.types_of(x).artifact || self.types_of(x).creature)
+            .collect()
     }
 
-    /// Ward—waterbend: how many helpers `p` taps to pay `cost`, if it can be paid (0: mana alone).
-    fn grpc_waterbend_taps(&self, p: PlayerId, cost: &ManaCost) -> Option<usize> {
-        if self.can_pay(p, cost, None) {
-            return Some(0);
+    /// Whether `p` can still pay `cost` with `tapped` tapped for waterbend (each paying {1}), more
+    /// helpers and mana paying the rest.
+    fn grpc_waterbend_payable(&self, p: PlayerId, cost: &ManaCost, tapped: &[ObjId]) -> bool {
+        if tapped.len() > cost.generic as usize {
+            return false;
         }
-        let helpers = self.grpc_waterbend_helpers(p);
-        for k in 1..=helpers.len().min(cost.generic as usize) {
-            let mut g = self.clone();
-            for &h in &helpers[..k] {
-                g.obj_mut(h).tapped = true;
+        let mut g = self.clone();
+        for &h in tapped {
+            g.obj_mut(h).tapped = true;
+        }
+        let mut c = *cost;
+        c.generic -= tapped.len() as u8;
+        if g.can_pay(p, &c, None) {
+            return true;
+        }
+        // More helpers: those that aren't mana sources first (tapping one never costs mana).
+        let sources: Vec<ObjId> = g.untapped_sources(p).into_iter().map(|e| e.0).collect();
+        let mut more = g.grpc_waterbend_helpers(p, tapped);
+        more.sort_by_key(|x| sources.contains(x));
+        for k in 1..=more.len().min(c.generic as usize) {
+            let mut h = g.clone();
+            for &x in &more[..k] {
+                h.obj_mut(x).tapped = true;
             }
-            let mut c = *cost;
-            c.generic -= k as u8;
-            if g.can_pay(p, &c, None) {
-                return Some(k);
+            let mut rest = c;
+            rest.generic -= k as u8;
+            if h.can_pay(p, &rest, None) {
+                return true;
             }
         }
-        None
+        false
     }
 
     /// `Decision::PayWard`'s Yes for the Unagi's ward: offered if mana and helpers can pay.
     pub(super) fn grpc_ward_payable(&self, p: PlayerId, cost: &ManaCost) -> Option<bool> {
-        (self.grpc.on && self.grpc_waterbend_ward()).then(|| self.grpc_waterbend_taps(p, cost).is_some())
+        (self.grpc.on && self.grpc_waterbend_ward().is_some())
+            .then(|| self.grpc_waterbend_payable(p, cost, &[]))
     }
 
-    /// `Decision::PayWard` answered Yes for the Unagi's ward: taps the helpers needed, then pays
+    /// `Decision::PayWard` answered Yes for the Unagi's ward: the payer picks the artifacts and
+    /// creatures to tap (`Decision::PayWithObjects`, `ObjectsCost::GrPcWaterbend`), then mana pays
     /// the rest. False for any other ward.
-    pub(super) fn grpc_pay_ward(&mut self, p: PlayerId, cost: &ManaCost) -> bool {
-        if !(self.grpc.on && self.grpc_waterbend_ward()) {
+    pub(super) fn grpc_pay_ward(&mut self, p: PlayerId, cost: &ManaCost, against: ObjId) -> bool {
+        if !self.grpc.on {
             return false;
         }
-        let k = self.grpc_waterbend_taps(p, cost).unwrap_or(0);
-        let helpers = self.grpc_waterbend_helpers(p);
-        for &h in helpers.iter().take(k) {
+        let Some(source) = self.grpc_waterbend_ward() else {
+            return false;
+        };
+        if cost.generic == 0 || self.grpc_waterbend_helpers(p, &[]).is_empty() {
+            self.pay_mana(p, cost, None);
+            return true;
+        }
+        self.grpc.waterbend = Some((*cost, against));
+        let need = cost.generic;
+        self.ask(
+            p,
+            Decision::PayWithObjects {
+                source,
+                cost: ObjectsCost::GrPcWaterbend,
+                chosen: Vec::new(),
+                need,
+            },
+        );
+        true
+    }
+
+    /// `Decision::PayWithObjects` for waterbend: the helpers `p` may tap next (each leaving the cost
+    /// payable).
+    pub(super) fn grpc_waterbend_options(&self, p: PlayerId, chosen: &[ObjId]) -> Vec<ObjId> {
+        let Some((cost, _)) = self.grpc.waterbend else {
+            return Vec::new();
+        };
+        self.grpc_waterbend_helpers(p, chosen)
+            .into_iter()
+            .filter(|&x| {
+                let mut t = chosen.to_vec();
+                t.push(x);
+                self.grpc_waterbend_payable(p, &cost, &t)
+            })
+            .collect()
+    }
+
+    /// Waterbend's `Yes` (done tapping; mana pays the rest): offered if mana alone pays the rest.
+    pub(super) fn grpc_waterbend_done_ok(&self, p: PlayerId, cost: ObjectsCost, chosen: &[ObjId]) -> bool {
+        let (ObjectsCost::GrPcWaterbend, Some((full, _))) = (cost, self.grpc.waterbend) else {
+            return false;
+        };
+        let mut g = self.clone();
+        for &h in chosen {
+            g.obj_mut(h).tapped = true;
+        }
+        let mut c = full;
+        c.generic -= chosen.len().min(c.generic as usize) as u8;
+        g.can_pay(p, &c, None)
+    }
+
+    /// Answers waterbend's `Decision::PayWithObjects`: `Pick` taps one more (paying once all of the
+    /// generic part is tapped for), `Yes` pays the rest with mana, `No` doesn't pay (the ward
+    /// counters the spell or ability).
+    pub(super) fn grpc_waterbend_answer(
+        &mut self,
+        p: PlayerId,
+        source: ObjId,
+        mut chosen: Vec<ObjId>,
+        need: u8,
+        a: Action,
+    ) {
+        let Some((cost, against)) = self.grpc.waterbend else {
+            return;
+        };
+        match a {
+            Action::Pick(x) => {
+                chosen.push(x);
+                if chosen.len() < need as usize {
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source,
+                            cost: ObjectsCost::GrPcWaterbend,
+                            chosen,
+                            need,
+                        },
+                    );
+                    return;
+                }
+            }
+            Action::Yes => {}
+            _ => {
+                self.grpc.waterbend = None;
+                self.counter_from(against);
+                return;
+            }
+        }
+        self.grpc.waterbend = None;
+        for &h in &chosen {
             self.become_tapped(h);
         }
-        let mut c = *cost;
-        c.generic -= k as u8;
+        let mut c = cost;
+        c.generic -= chosen.len().min(c.generic as usize) as u8;
         self.pay_mana(p, &c, None);
-        true
     }
 }
 
@@ -719,5 +819,26 @@ impl Game {
                 .subtypes
                 .iter()
                 .any(|s| self.has_subtype(b, s) && self.has_subtype(a, s))
+    }
+}
+
+impl Game {
+    /// Combat damage from `a` to a player just made the triggers from `before` on: Fynn's triggers
+    /// trigger only if the creature had deathtouch as the damage was dealt (CR 603.2: the event is
+    /// checked as it happens), each recording the player hit.
+    pub(super) fn grpc_combat_hit(&mut self, before: usize, a: ObjId) {
+        let deathtouch = self.keywords(a).has(Keywords::DEATHTOUCH);
+        let hit = self.defending_player(a);
+        let mut i = before;
+        while i < self.triggered.len() {
+            if self.def_of(self.triggered[i].source).gr_pc.deathtouch_hits_poison {
+                if !deathtouch {
+                    self.triggered.remove(i);
+                    continue;
+                }
+                self.triggered[i].about = Some(hit);
+            }
+            i += 1;
+        }
     }
 }
