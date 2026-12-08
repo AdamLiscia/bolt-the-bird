@@ -176,6 +176,10 @@ pub enum ExtraCost {
     /// control or a [subtype] card in your hand (behold); it is exiled as the cost is
     /// paid and remembered for "return the exiled card".
     LpPaBeholdAndExile(&'static str),
+    /// pool-grow round 4 (Dragon's Fire): "As an additional cost to cast this spell, you may reveal a
+    /// [subtype] card from your hand or choose a [subtype] you control." Cast plainly, or with
+    /// `Action::CastWith` naming it (the named object as the spell's `extra`).
+    LpPaMayBehold(&'static str),
     /// Lane PA: "As an additional cost to cast this spell, sacrifice an artifact." on an {X} spell
     /// (Reshape): `Action::CastX` names X, then the artifact is picked with
     /// `Decision::PayWithObjects` (`ObjectsCost::LpPaSacrificeForX`) before it's cast.
@@ -245,6 +249,9 @@ pub enum Reduction {
     /// Lane W: "This spell costs {N} less to cast if an opponent controls no basic lands." (Hagra
     /// Mauling: 1)
     IfOpponentControlsNoBasicLand(u8),
+    /// pool-grow round 4 (Scion of Draco): domain, {N} less for each basic land type among lands you
+    /// control.
+    LpPaDomain(u8),
     /// Lane F: "This spell costs {X} less to cast, where X is the total mana value of historic
     /// permanents you control." (Excalibur, Sword of Eden; artifacts, legendaries and Sagas)
     LpFHistoricManaValue,
@@ -254,6 +261,8 @@ pub enum Reduction {
     /// Lane PA: "{1} less to cast for each card type among cards in your graveyard." (Emrakul, the
     /// Promised End)
     PaPerCardTypeInYourGraveyard,
+    /// pool-grow round 10 (Mystical Dispute): `n` less if it targets a blue spell.
+    LpPaIfTargetsBlueSpell(u8),
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -575,6 +584,12 @@ pub struct Activated {
     /// Lane PA: "This ability costs {1} more to activate for each card in your hand." (Loreseeker's
     /// Stone)
     pub lppa_more_per_card_in_hand: bool,
+    /// pool-grow round 4 (Demon of Dark Schemes): "Pay {E}{E}{E}{E}" in the cost: this many energy
+    /// counters (CR 122.1).
+    pub lppa_energy: u8,
+    /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
+    /// a permanent": any permanent you control.
+    pub lppa_sacrifice_any_permanent: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -631,6 +646,9 @@ pub struct CardDef {
     /// The Omen half (Tarkir: Dragonstorm): cast instead as this instant or sorcery; it then shuffles
     /// into its owner's library.
     pub omen: Option<Omen>,
+    /// A prepare card (Secrets of Strixhaven): `omen` holds its spell half, which is cast only as a
+    /// copy while this permanent is prepared, never from hand (game/prepare.rs).
+    pub prepare: Prepare,
     /// "You may cast sorcery spells and Dragon spells as though they had flash." (Whirlwing Stormbrood)
     pub flash_sorceries_and_dragons: bool,
     /// Doubling Season: tokens you'd create and counters you'd put on your permanents are doubled
@@ -1988,6 +2006,9 @@ pub enum TriggerDoubler {
     /// Lane PB: "If a triggered ability of another [subtype] you control triggers while you control
     /// `n` or more [subtype]s, that ability triggers an additional time." (Sanctum of All)
     LpPbOtherSubtypeWhileAtLeast(&'static str, u8),
+    /// pool-grow round 10 (Veyran, Voice of Duality): a trigger of a permanent you control caused by
+    /// your casting or copying an instant or sorcery spell (game/lp_pa.rs).
+    LpPaInstantSorceryCastOrCopy,
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).
@@ -2015,6 +2036,16 @@ pub struct Omen {
     pub cost: ManaCost,
     pub instant: bool,
     pub spell: Ability,
+}
+
+/// Prepare (Secrets of Strixhaven): "While it's prepared, you may cast a copy of its spell. Doing
+/// so unprepares it." The spell half is the card's `omen`. Shared core piece (game/prepare.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Prepare {
+    /// The card has a prepare spell (its `omen`).
+    pub card: bool,
+    /// "This creature enters prepared." (Studious First-Year)
+    pub enters_prepared: bool,
 }
 
 /// How a card uses behold (see [`CardDef::behold`]).
@@ -2107,6 +2138,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -2466,6 +2501,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -2825,6 +2864,10 @@ impl CardDef {
             filter_mana: None,
             harmonize: false,
             omen: None,
+            prepare: crate::card::Prepare {
+                card: false,
+                enters_prepared: false,
+            },
             flash_sorceries_and_dragons: false,
             subtype_enters_with_counter: None,
             enters_tapped_unless: None,
@@ -3768,6 +3811,93 @@ pub struct LpPaExt {
     /// as though it were mana of any color." (`LpPaState::lattices`, read by `Game::types_of`,
     /// `Game::colors_of` and the any-color spending check)
     pub mycosynth: bool,
+    /// pool-grow round 4 (Dolmen Gate): "Prevent all combat damage that would be dealt to
+    /// attacking creatures you control." (`Game::lppa_prevents`)
+    pub prevent_combat_damage_to_your_attackers: bool,
+    /// pool-grow round 4 (Energy Field): "Prevent all damage that would be dealt to you by sources
+    /// you don't control." (`Game::lppa_prevents`)
+    pub prevent_damage_to_you_from_others: bool,
+    /// pool-grow round 4 (Energy Field): "When a card is put into your graveyard from anywhere":
+    /// this trigger number (`Game::lppa_card_to_graveyard`).
+    pub card_to_your_graveyard_trigger: Option<usize>,
+    /// pool-grow round 4 (Torbran, Thane of Red Fell): "If a red source you control would deal
+    /// damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2
+    /// instead." (`Game::lppa_plus_two`)
+    pub red_damage_plus_two: bool,
+    /// pool-grow round 4 (The Lord of Pain): "Whenever a player casts their first spell each
+    /// turn": this trigger number, its amount the spell's mana value and `about` the caster.
+    pub first_spell_each_turn_trigger: Option<usize>,
+    /// pool-grow round 4 (Lozhan, Dragons' Legacy): "Whenever you cast an Adventure or [subtype]
+    /// spell": the subtype and trigger number, its amount the spell's mana value.
+    pub cast_adventure_or_subtype_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Wrathful Red Dragon): "Whenever a [subtype] you control is dealt damage":
+    /// the subtype and trigger number, its amount the damage and `extra` the damaged permanent.
+    pub subtype_dealt_damage_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Renari, Merchant of Marvels): "You may cast [subtype] spells and artifact
+    /// spells as though they had flash."
+    pub flash_subtype_and_artifacts: Option<&'static str>,
+    /// pool-grow round 4 (Spit Flame): "Whenever a [subtype] you control enters", while this card is
+    /// in your graveyard: the subtype and trigger number (`LpPaState::graveyard_triggers`).
+    pub graveyard_subtype_enters_trigger: Option<(&'static str, usize)>,
+    /// pool-grow round 4 (Stasis): "Players skip their untap steps."
+    pub players_skip_untap: bool,
+    /// pool-grow round 4 (Rith, Liberated Primeval): "Other [subtype]s you control have ward {N}."
+    pub others_subtype_ward: Option<(&'static str, u8)>,
+    /// pool-grow round 4 (Rith): track excess damage dealt to creatures this turn
+    /// (`Condition::LpPaOpponentDealtExcessThisTurn`).
+    pub tracks_excess_damage: bool,
+    /// pool-grow round 4 (Boseiju, Who Shelters All): "If that mana is spent on an instant or
+    /// sorcery spell, that spell can't be countered." (`Game::note_haste_mana`)
+    pub mana_uncounterable_instant_sorcery: bool,
+    /// pool-grow round 4 (Meteor Crater): "{T}: Choose a color of a permanent you control. Add one
+    /// mana of that color." (`Game::lppa_crater_mana`)
+    pub color_of_your_permanents_mana: bool,
+    /// pool-grow round 4 (The World Tree): "As long as you control six or more lands, lands you
+    /// control have '{T}: Add one mana of any color.'"
+    pub lands_any_color_with_six_lands: bool,
+    /// pool-grow round 4 (Scion of Draco): "Each creature you control has vigilance if it's white,
+    /// hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's
+    /// green." (`Game::lppa_keywords`)
+    pub color_keywords: bool,
+    /// pool-grow round 4 (Winter Orb): "As long as this artifact is untapped, players can't untap
+    /// more than one land during their untap steps." (Winter Moon's `Decision::GrowUntapOneNonbasic`)
+    pub untap_one_land_while_untapped: bool,
+    /// pool-grow round 4 (Fist of Suns): "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost
+    /// for spells you cast." (`Game::lppa_fist_alt`: an extra `Action::CastAlternative` mode)
+    pub wubrg_rather_than_mana_cost: bool,
+    /// pool-grow round 4 (Rivaz of the Claw): "Once during each of your turns, you may cast a
+    /// Dragon creature spell from your graveyard." (`RIVAZ_CAST`) and, for spells cast that way,
+    /// "it gains 'When this creature dies, exile it.'" (this card's trigger number, `When::Never`).
+    pub rivaz: Option<usize>,
+    /// pool-grow round 10 (Baral): "Whenever a spell or ability you control counters a spell" (this
+    /// card's trigger number).
+    pub counters_a_spell_trigger: Option<usize>,
+    /// pool-grow round 10 (Prismari, the Inspiration): "Instant and sorcery spells you cast have
+    /// storm." (this card's storm trigger number: `LpPaEffect::StormCopyExtra`).
+    pub grants_storm_trigger: Option<usize>,
+    /// pool-grow round 10 (Samut, Tyrant of Naktamun): "Instant and sorcery spells you control have
+    /// split second."
+    pub instants_sorceries_split_second: bool,
+    /// pool-grow round 10 (Sigil of Sleep): "Whenever enchanted creature deals damage to a player"
+    /// (this card's trigger number; that player is the trigger's `about`).
+    pub enchanted_damages_player_trigger: Option<usize>,
+    /// pool-grow round 10 (Verity Circle): "Whenever a creature an opponent controls becomes tapped,
+    /// if it isn't being declared as an attacker" (this card's trigger number).
+    pub opponent_creature_tapped_trigger: Option<usize>,
+    /// pool-grow round 10 (Generous Patron): "Whenever you put one or more counters on a creature
+    /// you don't control" (this card's trigger number).
+    pub counters_on_others_trigger: Option<usize>,
+    /// pool-grow round 10 (Cavalcade of Calamity): "Whenever a creature you control with power 1 or
+    /// less attacks" (this card's trigger number; the attacker as `extra`).
+    pub small_attacker_trigger: Option<usize>,
+    /// pool-grow round 10 (Phyrexian Revoker): "As this creature enters, choose a nonland card name."
+    pub revoker: bool,
+    /// pool-grow round 10 (Ral, Crackling Wit): the storm trigger its emblem uses (this card's
+    /// trigger number; not a static of Ral itself).
+    pub storm_emblem_trigger: Option<usize>,
+    /// pool-grow round 10 (Veyran, Voice of Duality): records which triggers casting or copying an
+    /// instant or sorcery caused (`TriggerDoubler::LpPaInstantSorceryCastOrCopy`).
+    pub veyran: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

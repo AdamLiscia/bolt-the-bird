@@ -271,6 +271,12 @@ pub struct Filter {
     pub lppa_power_at_most_your_creatures: bool,
     /// Lane PA: creatures with power at most the first target's (Spawnbroker), in `Game::slot_ok`.
     pub lppa_power_at_most_first_target: bool,
+    /// pool-grow round 4 (The Lord of Pain): "another target player", a player other than the
+    /// trigger's `about` player (the caster), in `Game::slot_ok`.
+    pub lppa_not_about: bool,
+    /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
+    /// `Game::slot_ok`.
+    pub lppa_not_commander: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -436,6 +442,8 @@ impl Filter {
         lppa_about_controls: false,
         lppa_power_at_most_your_creatures: false,
         lppa_power_at_most_first_target: false,
+        lppa_not_about: false,
+        lppa_not_commander: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4084,6 +4092,25 @@ pub enum Effect {
     /// Lane PB's playgroup effects (DonSpider's The Lich King, Spr3adsh33t's Wheel of Snakes):
     /// game/lp_pb.rs.
     LaneLpPb(LpPbEffect),
+    /// "Add `n` mana in any combination of colors. Spend this mana only to ..." (`use_`): kept
+    /// apart from the pool (game/restricted_mana.rs).
+    AddRestrictedMana {
+        n: u8,
+        use_: RestrictedManaUse,
+    },
+}
+
+/// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestrictedManaUse {
+    /// Dragon spells (Desolation of Smaug).
+    DragonSpell,
+    /// Dragon creature spells (Rivaz of the Claw).
+    DragonCreatureSpell,
+    /// Dragon spells and abilities of Dragons (Crucible of the Spirit Dragon).
+    DragonSpellOrAbility,
+    /// Creature spells with mana value 4 or greater or with {X} in their mana costs (Helga).
+    CreatureMvFourOrX,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -4368,6 +4395,93 @@ pub enum LpPaEffect {
     /// charge counters on the source from your hand onto the battlefield
     /// (`Decision::MayCreatureFromHand`, narrowed by `LpPaState::vial_mv`).
     MayPutCreatureFromHandMvChargeCounters,
+    /// pool-grow round 4 (Ancient Silver Dragon): roll a d`sides` (CR 706) and draw cards equal to
+    /// the result.
+    RollDieDraw(u32),
+    /// pool-grow round 4 (Painful Truths): converge, "you draw X cards and lose X life, where X is
+    /// the number of colors of mana spent to cast this spell" (CR 207.2c; `Game::lppa_converge`).
+    ConvergeDrawLose,
+    /// pool-grow round 4 (Thrakkus the Butcher): each permanent of this subtype you control gets
+    /// +X/+0 until end of turn, X its power ("double the power").
+    DoublePowerOfYourSubtype(&'static str),
+    /// pool-grow round 4 (Demon of Dark Schemes): all other creatures get +P/+T until end of turn.
+    OtherCreaturesGetUntilEot(i32, i32),
+    /// pool-grow round 4 (Wrathful Red Dragon): the trigger's `extra` permanent (the damaged
+    /// Dragon) deals the trigger's amount to the creature, planeswalker or player in `slot`.
+    ExtraDealsAmountToSlot(u8),
+    /// pool-grow round 4 (Liesa, Forgotten Archangel): return the card in `slot` from its graveyard to
+    /// its owner's hand at the beginning of the next end step.
+    ReturnSlotToHandAtNextEnd(u8),
+    /// pool-grow round 4 (Perplex): counter the spell in `slot` unless its controller discards their
+    /// hand (`Decision::May`, asked of that player; `LpPaState::perplex`).
+    CounterUnlessControllerDiscardsHand(u8),
+    /// pool-grow round 4 (Victimize): "Sacrifice a creature. If you do, ..." (required; the rest of
+    /// the effects only if one is sacrificed).
+    SacrificeCreatureIfYouDo,
+    /// pool-grow round 4 (Entropic Battlecruiser): each opponent with no cards in hand loses `n`
+    /// life ("each opponent who can't [discard] loses 3 life", checked before they discard).
+    EachOpponentWithEmptyHandLoses(i32),
+    /// pool-grow round 4 (Stasis): "sacrifice this unless you pay {cost}" (`Decision::PayUpkeep`).
+    SacrificeSourceUnlessPay(crate::mana::ManaCost),
+    /// pool-grow round 4 (Random Encounter): shuffle your library, mill four, put each creature card
+    /// milled this way onto the battlefield with haste until end of turn, and return those creatures
+    /// to their owner's hand at the beginning of the next end step.
+    RandomEncounter,
+    /// pool-grow round 4 (The World Tree): search your library for any number of cards with this
+    /// subtype and put them onto the battlefield (one search per such card, each may find nothing).
+    SearchSubtypeAnyNumberToBattlefield(&'static str),
+    /// pool-grow round 4 (Dragon's Fire): 3 damage to the creature or planeswalker in `slot`, or, if
+    /// a Dragon was beheld (`extra`: the card in hand, or the Dragon you control), damage equal to its
+    /// power instead.
+    DamageEqualToBeheldPower(u8),
+    /// pool-grow round 4 (Legion's Initiative): exile all creatures you control; at the beginning of
+    /// the next combat they return under their owners' control with haste until end of turn
+    /// (`LpPaState::legion`).
+    ExileYourCreaturesUntilNextCombat,
+    /// pool-grow round 4 (Rivaz of the Claw): exile the card in `extra` if it's still in a
+    /// graveyard as the object it was (`amount`: its zcc there).
+    ExileExtraFromGraveyard,
+    /// pool-grow round 4 (Naktamun Lorespinner): the source becomes prepared (`Game::become_prepared`).
+    BecomePrepared,
+    /// pool-grow round 10 (Temur Battle Rage's ferocious): the creature in `slot` gains `keywords`
+    /// until end of turn if you control a creature with at least `power` power.
+    GrantIfControlPowerAtLeast {
+        slot: u8,
+        power: i32,
+        keywords: Keywords,
+    },
+    /// pool-grow round 10 (Sokenzan): `n` tokens `def` for you; they gain haste until end of turn.
+    TokensWithHasteEot { def: usize, n: u8 },
+    /// pool-grow round 10: you (or `each` player) put your hand away (`shuffle`: shuffled into your
+    /// library, Whirlpool Rider; else discarded, Tolarian Winds), then draw that many cards.
+    HandAwayDrawThatMany { shuffle: bool, each: bool },
+    /// pool-grow round 10 (Banishing Knack, Retraction Helix): until end of turn the creature in
+    /// `slot` gains "{T}: Return target nonland permanent to its owner's hand."
+    GrantBounceAbilityEot(u8),
+    /// pool-grow round 10 (storm granted by Prismari or Ral's emblem): copy the spell in `extra`
+    /// `amount` times (the spells cast before it this turn), choosing new targets.
+    StormCopyExtra,
+    /// pool-grow round 10 (Ral, Crackling Wit's −10): you get the storm emblem (its trigger is this
+    /// card's `storm_emblem_trigger`).
+    StormEmblem,
+    /// pool-grow round 10 (Slithermuse): choose an opponent; if they have more cards in hand than
+    /// you, draw the difference.
+    DrawUpToOpponentsHand,
+    /// pool-grow round 10 (Crackle with Power): 5 times X damage to each target.
+    FiveXDamageToEachTarget,
+    /// pool-grow round 10 (Shark Typhoon's cycling): a `def` token that's X/X (the ability's X).
+    CreateTokenXxX { def: usize },
+    /// pool-grow round 10 (Vexing Shusher): the spell in `slot` can't be countered.
+    SpellUncounterable(u8),
+    /// pool-grow round 10 (Cavalcade of Calamity): `n` damage to the player or planeswalker the
+    /// attacker in `extra` is attacking.
+    DamageWhatExtraAttacks(i32),
+    /// pool-grow round 10 (Past in Flames): each instant and sorcery card in your graveyard gains
+    /// flashback until end of turn (its mana cost).
+    InstantsSorceriesGainFlashback,
+    /// pool-grow round 10 (Phyrexian Revoker): choose a nonland card name (`Decision::PickOneOf`
+    /// among nonland permanents and commanders, one per name).
+    RevokerChooseName,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4548,6 +4662,8 @@ pub enum SearchFor {
     LpPdLegendaryCreature,
     /// pool-grow (Magda, Brazen Outlaw): an artifact card or a card with this subtype.
     LpPaArtifactOrSubtype(&'static str),
+    /// pool-grow (Sarkhan's Triumph): a creature card with this subtype.
+    LpPaSubtypeCreature(&'static str),
     /// pool-grow r1: a legendary card (Thalia's Lancers).
     GrowLegendary,
     /// Pool-grow round 3 (lane PD): a legendary card (Captain Sisay).
@@ -4685,6 +4801,8 @@ pub enum Scope {
     LpGuYourArtifacts,
     /// Lane PD: planeswalkers you control (Shalai, Voice of Plenty).
     LpPdYourPlaneswalkers,
+    /// pool-grow round 4 (Legion's Initiative): creatures you control of this color (WUBRG index).
+    LpPaYourCreaturesOfColor(u8),
 }
 
 /// What a scaled static ability counts.
@@ -4767,6 +4885,8 @@ pub enum Scale {
     /// Lane PB: opponents whose life total is less than half their starting life total (Anya,
     /// Merciless Angel), `Game::mppb_scale`.
     MpPbOpponentsBelowHalfStartingLife,
+    /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
+    LpPaInstantSorceryInYourGraveyard,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -4948,6 +5068,8 @@ pub enum Pick {
     LpPaAuraCreatureOrPlaneswalker,
     /// Lane PB: a historic card (artifact, legendary or Saga; CR 700.6) (Monumental Henge).
     LpPbHistoric,
+    /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
+    LpPaSubtypeCreature(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4992,6 +5114,12 @@ pub enum LookRest {
     /// Lane GU: the bottom of the library in the order you choose; taking one is optional (Muzzio,
     /// Visionary Architect).
     LpGuBottomAnyOrder,
+    /// pool-grow round 10 (Stock Up): two must be taken (one at a time) if they can; the rest on
+    /// the bottom of the library in the order you choose.
+    LpPaBottomTakeTwo,
+    /// pool-grow round 10 (Pieces of the Puzzle): up to two taken (one at a time); the rest into the
+    /// graveyard.
+    LpPaGraveyardUpToTwo,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution
@@ -5205,6 +5333,11 @@ pub enum Condition {
     /// Lane PA: a creature with this subtype died under your control this turn (Brimaz, Blight of
     /// Oreskos: Phyrexian), as it last existed.
     LpPaSubtypeDiedUnderYouThisTurn(&'static str),
+    /// pool-grow round 4 (Rith, Liberated Primeval): a creature an opponent controlled was dealt
+    /// excess damage this turn (`LpPaState::excess`).
+    LpPaOpponentDealtExcessThisTurn,
+    /// pool-grow round 4 (Naktamun Lorespinner): a player has at most this many cards in hand.
+    LpPaAPlayerHandAtMost(u8),
     /// Lane PA: the source is attached to a creature (reconfigure's unattach, CR 702.151a).
     LpPaSourceAttachedToCreature,
     /// Lane PA: it's the declare attackers step (Portal Mage: "enters during the declare attackers
@@ -5222,6 +5355,8 @@ pub enum Condition {
     LpPdEnchantedPlayersTurn,
     /// pool-grow r1: no permanents left the battlefield this turn (Sarevok, Deathbringer).
     GrowNoPermanentLeftThisTurn,
+    /// pool-grow round 10 (Thran Quarry): you control no creatures.
+    LpPaControlNoCreatures,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

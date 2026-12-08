@@ -255,6 +255,9 @@ def test_the_ring_tempting_you_names_the_ring_bearer():
 def test_a_split_or_omen_second_half_is_cast_by_its_name():
     assert sv._label("CastOmen", ["Fire // Ice"], (), 0, (0, 0, 0)) == "Cast Ice"
     assert sv._label("CastOmen", ["Sol Ring"], (), 0, (0, 0, 0)) == "Cast Sol Ring's Omen"
+    # A prepared permanent's spell (prepare, game/prepare.rs): the action names the permanent.
+    studious = "Studious First-Year // Rampant Growth"
+    assert sv._label("CastOmen", [studious], (), 0, (0, 0, 0)) == "Cast Rampant Growth"
     tergrid = "Tergrid, God of Fright // Tergrid's Lantern"
     assert sv._label("CastModal", [tergrid], (1,), 0, (0, 1, 0)) == "Cast Tergrid's Lantern"
 

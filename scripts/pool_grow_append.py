@@ -56,6 +56,11 @@ def main():
         c = cards.get(n) or cards[n.split(" // ")[0]]
         row = flat(c)
         row["name"] = n
+        if c.get("layout") == "prepare" and len(c.get("card_faces", [])) > 1:
+            # A prepare card (Naktamun Lorespinner // Wheel of Fortune): its spell half, kept for the
+            # script (the engine's Oracle ignores the field).
+            f = c["card_faces"][1]
+            row["prepare"] = {k: f.get(k) for k in ("name", "mana_cost", "type_line", "oracle_text")}
         ext.append(row)
         basic = row["type_line"].startswith("Basic Land")  # as make_cmd_set.py
         colors = "".join(x for x in "WUBRG" if x in (row.get("colors") or []))

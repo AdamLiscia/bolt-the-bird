@@ -1713,6 +1713,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     "wurm_5_no_trample",
     // Round 3 (lane PD): Peter Parker.
     "spider_2_1_green_reach",
+    // Round 10 (lane PA): Ral, Crackling Wit; Sokka, Tenacious Tactician; Shark Typhoon.
+    "otter_ur_prowess",
+    "ally_1_1_white",
+    "shark_x_flying",
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -1769,6 +1773,45 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::REACH,
             [false, false, false, false, true],
+        )),
+        // Ral, Crackling Wit's "1/1 blue and red Otter creature token with prowess".
+        "otter_ur_prowess" => {
+            let mut d = token(
+                "Otter",
+                "Otter",
+                1,
+                1,
+                Keywords::NONE,
+                [false, true, false, true, false],
+            );
+            on(
+                &mut d,
+                When::YouCastNoncreature,
+                vec![],
+                vec![Effect::PumpSelf {
+                    power: 1,
+                    toughness: 1,
+                }],
+            );
+            Some(d)
+        }
+        // Sokka, Tenacious Tactician's "1/1 white Ally creature token".
+        "ally_1_1_white" => Some(token(
+            "Ally",
+            "Ally",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Shark Typhoon's "X/X blue Shark creature token with flying" (0/0, given X as it's made).
+        "shark_x_flying" => Some(token(
+            "Shark",
+            "Shark",
+            0,
+            0,
+            Keywords::FLYING,
+            [false, true, false, false, false],
         )),
         _ => None,
     }
@@ -2290,6 +2333,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_grow_r1_pa::script(name))
         .or_else(|| pg_grow_r2_pc::script(name))
         .or_else(|| pg_grow_r3_pd::script(name))
+        .or_else(|| pg_grow_r4_pa::script(name))
+        .or_else(|| pg_grow_r10_pa::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2498,6 +2543,11 @@ pub use pg_grow_r2_pc::PG_GROW_R2_PC_SCRIPTED;
 // Pool-grow round 3 (lane PD): grow_rounds.json[2].
 mod pg_grow_r3_pd;
 pub use pg_grow_r3_pd::PG_GROW_R3_PD_SCRIPTED;
+// Pool-grow round 4, lane PA.
+mod pg_grow_r4_pa;
+pub use pg_grow_r4_pa::PG_GROW_R4_PA_SCRIPTED;
+mod pg_grow_r10_pa;
+pub use pg_grow_r10_pa::PG_GROW_R10_PA_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6256,8 +6306,11 @@ mod one_script_per_card {
             ("pg_p3_final", PG_P3_FINAL_SCRIPTED),
             ("pg_p3_ctl_pa", PG_P3_CTL_PA_SCRIPTED),
             ("pg_grow_r1_pb", PG_GROW_R1_PB_SCRIPTED),
+            ("pg_grow_r1_pa", PG_GROW_R1_PA_SCRIPTED),
             ("pg_grow_r2_pc", PG_GROW_R2_PC_SCRIPTED),
             ("pg_grow_r3_pd", PG_GROW_R3_PD_SCRIPTED),
+            ("pg_grow_r4_pa", PG_GROW_R4_PA_SCRIPTED),
+            ("pg_grow_r10_pa", PG_GROW_R10_PA_SCRIPTED),
         ]
     }
 
