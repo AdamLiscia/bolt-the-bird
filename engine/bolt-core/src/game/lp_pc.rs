@@ -54,6 +54,13 @@ pub struct LpPcState {
 }
 
 impl Game {
+    /// An object is now card `def` (through `Game::note_def_gates`): sets lane PC's per-game gates
+    /// for either face.
+    pub(super) fn lppc_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        self.lppc.chaos_game |= d.lp_pc.grip_of_chaos || d.back.as_deref().is_some_and(|b| b.lp_pc.grip_of_chaos);
+    }
+
     /// Regal Behemoth: how many additional mana of any color a land `p` taps for mana adds (one per
     /// Behemoth `p` controls while `p` is the monarch; CR 605.4a).
     pub(super) fn lppc_monarch_land_extra(&self, p: PlayerId) -> usize {

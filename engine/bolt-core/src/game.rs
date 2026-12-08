@@ -3968,6 +3968,7 @@ impl Game {
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.lppd_note_def(def); // game/lp_pd.rs
+        self.lppc_note_def(def); // game/lp_pc.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
