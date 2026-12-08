@@ -42,6 +42,9 @@ pub struct LpPcState {
     /// that leaves the battlefield loses them (CR 122.2: a new object), so stale entries are
     /// ignored by zcc.
     pub fate: Vec<(ObjId, u32)>,
+    /// Arena of Glory's {R}{R} still in a pool: (player, turn, step, how many). Mana empties from
+    /// pools as each step ends (CR 500.4), so only the current step's entry counts.
+    pub haste_red: Vec<(PlayerId, u32, Step, u8)>,
 }
 
 impl Game {
@@ -263,6 +266,20 @@ impl Game {
                 }
                 self.lppc.fate.clear();
             }
+            LpPcEffect::ExertSelfHasteRed => {
+                if self.obj(src).zone == Zone::Battlefield {
+                    let turn = self.turn;
+                    let o = self.obj_mut(src);
+                    o.exerted_turn = Some(turn);
+                    o.skip_untap = true; // CR 701.43a: it won't untap during your next untap step
+                }
+                let (turn, step) = (self.turn, self.step);
+                self.lppc.haste_red.retain(|e| (e.1, e.2) == (turn, step));
+                match self.lppc.haste_red.iter_mut().find(|e| e.0 == p) {
+                    Some(e) => e.3 = e.3.saturating_add(2),
+                    None => self.lppc.haste_red.push((p, turn, step, 2)),
+                }
+            }
             LpPcEffect::RemoveKindCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).kind_counters > 0 {
                     self.obj_mut(src).kind_counters -= 1;
@@ -275,6 +292,53 @@ impl Game {
     pub fn lppc_has_fate(&self, x: ObjId) -> bool {
         let zcc = self.obj(x).zcc;
         self.lppc.fate.iter().any(|&(c, z)| c == x && z == zcc)
+    }
+
+    /// Arena of Glory: before `p` pays for a spell, the {R} in their pool, if some of it is Arena
+    /// mana from this step (`None` otherwise: nothing to track, the usual case).
+    pub(super) fn lppc_red_before(&mut self, p: PlayerId) -> Option<u8> {
+        if self.lppc.haste_red.is_empty() {
+            return None;
+        }
+        let (turn, step) = (self.turn, self.step);
+        self.lppc.haste_red.retain(|e| (e.1, e.2) == (turn, step));
+        self.lppc
+            .haste_red
+            .iter()
+            .any(|e| e.0 == p)
+            .then(|| self.lppc_pool_red(p))
+    }
+
+    fn lppc_pool_red(&self, p: PlayerId) -> u8 {
+        let red = ManaSource::of(&[crate::Color::Red]);
+        self.players[p]
+            .pool
+            .iter()
+            .filter(|&&m| m == red)
+            .count()
+            .min(255) as u8
+    }
+
+    /// Arena of Glory: `p` paid for spell `card`, with `before` {R} in their pool beforehand. The
+    /// {R} spent from the pool is taken to be Arena's first (the payer chooses which mana pays,
+    /// CR 601.2h); if any was, a creature spell gains haste until end of turn. Arena mana the pool
+    /// lost otherwise (spent on an ability) is no longer counted.
+    pub(super) fn lppc_red_spent(&mut self, p: PlayerId, card: ObjId, before: u8) {
+        let spent = before.saturating_sub(self.lppc_pool_red(p));
+        let Some(e) = self.lppc.haste_red.iter_mut().find(|e| e.0 == p) else {
+            return;
+        };
+        e.3 = e.3.min(before);
+        let used = spent.min(e.3);
+        e.3 -= used;
+        if e.3 == 0 {
+            self.lppc.haste_red.retain(|e| e.0 != p);
+        }
+        if used > 0 && self.def_of(card).types.creature {
+            let zcc = self.obj(card).zcc + 1;
+            self.lpu.eot_haste_from_mana.retain(|e| e.0 != card);
+            self.lpu.eot_haste_from_mana.push((card, zcc));
+        }
     }
 
     fn lppc_sacrifice_self(&mut self, src: ObjId, p: PlayerId) {

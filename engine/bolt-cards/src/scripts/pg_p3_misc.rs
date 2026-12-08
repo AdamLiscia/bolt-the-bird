@@ -181,6 +181,22 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        // ---- exert as a mana-ability cost ----
+        "Arena of Glory" => s(
+            &[
+                "This land enters tapped unless you control a Mountain.",
+                "{T}: Add {R}.",
+                "{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn.",
+            ],
+            |d, _| {
+                d.enters_tapped_unless = Some(["Mountain", "Mountain"]);
+                let red = ManaSource::of(&[Color::Red]);
+                d.mana = Some(red);
+                // The player chooses to activate it (a mana ability, CR 605.3a), never auto-payment.
+                let rr = vec![Effect::AddMana { color: Color::Red, n: 2 }, lane(LpPcEffect::ExertSelfHasteRed)];
+                activated(d, "{R}", true, vec![], rr);
+            },
+        ),
         _ => None,
     }
 }
@@ -191,6 +207,7 @@ pub const PG_P3_MISC_SCRIPTED: &[&str] = &[
     "Regal Behemoth",
     "Zhur-Taa Druid",
     "Oblivion Stone",
+    "Arena of Glory",
     "Relic of Legends",
     "The Celestus",
     "Naya Charm",

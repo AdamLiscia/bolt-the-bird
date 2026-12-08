@@ -542,3 +542,33 @@ fn oblivion_stone_spares_permanents_with_fate_counters() {
     assert!(g.permanents(0).any(|x| g.types_of(x).land), "lands stay");
     assert!(!g.lppc_has_fate(mine), "all fate counters removed");
 }
+
+// ---- exert as a mana-ability cost ----
+
+#[test]
+fn arena_of_glory_exerts_for_two_red_and_hastes_a_creature_spent_on() {
+    use bolt_core::Keywords;
+    let mut g = table();
+    leave_untapped(&mut g, 0, &[("Mountain", 1)]);
+    let arena = put(&mut g, 0, "Arena of Glory");
+    // A mana ability: it resolves at once, the Mountain paying its {R}.
+    act(&mut g, Action::Activate(arena, 0));
+    assert!(g.items.is_empty());
+    assert_eq!(g.players[0].pool.len(), 2);
+    assert!(g.obj(arena).tapped && g.obj(arena).skip_untap, "exerted");
+    let goblin = hand(&mut g, 0, "Courageous Goblin");
+    cast_with(&mut g, Action::Cast(goblin), &mut first);
+    assert_eq!(g.obj(goblin).zone, Zone::Battlefield);
+    assert!(g.keywords(goblin).has(Keywords::HASTE));
+    // Another creature cast without Arena mana doesn't.
+    leave_untapped(&mut g, 0, &[("Mountain", 2)]);
+    let other = hand(&mut g, 0, "Firebrand Archer");
+    cast_with(&mut g, Action::Cast(other), &mut first);
+    assert!(!g.keywords(other).has(Keywords::HASTE));
+    // It doesn't untap in its controller's next untap step.
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(g.obj(arena).tapped);
+}

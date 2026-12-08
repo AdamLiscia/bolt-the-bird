@@ -17802,10 +17802,14 @@ impl Game {
                 self.become_tapped(t);
             }
         }
+        let arena_red = self.lppc_red_before(p); // Arena of Glory (game/lp_pc.rs)
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the cast back
+        }
+        if let Some(before) = arena_red {
+            self.lppc_red_spent(p, card, before);
         }
         if self.def_of(card).mana_ext.pay_x_life && item.x > 0 {
             self.pay_life(p, item.x as i32); // "As an additional cost ..., pay X life."

@@ -6637,4 +6637,9 @@ pub enum LpPcEffect {
     /// "Destroy each nonland permanent without a fate counter on it, then remove all fate
     /// counters from all permanents." (Oblivion Stone)
     DestroyNonlandWithoutFateThenClear,
+    /// Arena of Glory's "{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a
+    /// creature spell, it gains haste until end of turn.": exerts the source (CR 701.43a; a mana
+    /// ability's cost, CR 605.1a) and remembers the two {R} (`LpPcState::haste_red`). Runs after
+    /// the ability's `AddMana`.
+    ExertSelfHasteRed,
 }
