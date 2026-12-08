@@ -72,6 +72,9 @@ pub(super) const SEEN_NO_MAX_HAND: u8 = 4;
 pub(super) const SEEN_HEXPROOF_UNTAPPED: u8 = 8;
 /// `LpPdState::seen`: Khârn the Betrayer.
 pub(super) const SEEN_BETRAYER: u8 = 16;
+/// A permanent taxing spells that target it or its controller's creatures (Jubilant Skybonder,
+/// Charix) has been on the battlefield this game.
+pub(super) const SEEN_TARGET_TAX: u8 = 32;
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -958,6 +961,9 @@ impl Game {
             if f.lp_pd.betrayer {
                 seen |= SEEN_BETRAYER;
             }
+            if f.mana_ext.your_fliers_targeted_tax > 0 || f.lp_p.targeted_tax > 0 {
+                seen |= SEEN_TARGET_TAX;
+            }
         }
         self.lppd.seen |= seen;
     }
@@ -1346,5 +1352,33 @@ impl Game {
         if !self.lppd.improvise_next.is_empty() {
             self.lppd.improvise_next.retain(|e| e.0 != p);
         }
+    }
+
+    // ---- spells taxed by what they target (legality and payment agree) ----
+
+    /// Whether a permanent that makes spells cost more for what they target (Jubilant Skybonder's
+    /// fliers, Charix) is on the battlefield: such a spell's cost depends on its targets (CR 601.2f),
+    /// so it's castable only with a target it can pay for, and only those targets are offered.
+    /// A bit test in a game where none has entered.
+    #[inline]
+    pub(super) fn lppd_target_tax_out(&self) -> bool {
+        self.lppd.seen & SEEN_TARGET_TAX != 0 && self.lppd_target_tax_on_battlefield()
+    }
+
+    #[cold]
+    fn lppd_target_tax_on_battlefield(&self) -> bool {
+        self.battlefield.iter().any(|&x| {
+            let d = self.def_of(x);
+            (d.mana_ext.your_fliers_targeted_tax > 0 || d.lp_p.targeted_tax > 0) && !self.lost_abilities(x)
+        })
+    }
+
+    /// Whether spell card `c` must choose a first target (it has one, and not "up to"), so a
+    /// target tax might leave it with none it can pay for.
+    pub(super) fn lppd_must_target_taxable(&self, c: ObjId) -> bool {
+        self.def_of(c)
+            .spell
+            .as_ref()
+            .is_some_and(|s| !s.targets.is_empty() && s.min_targets != Some(0))
     }
 }

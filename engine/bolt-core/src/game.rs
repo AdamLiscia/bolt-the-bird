@@ -9706,7 +9706,10 @@ impl Game {
                             | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
                     )
                 );
-                if c.cast && reduces && c.item.targets.is_empty() {
+                // Lane PD: a spell taxed for what it targets (Jubilant Skybonder, Charix): each
+                // target given the ones already chosen (game/lp_pd.rs).
+                let taxed = c.cast && self.lppd_target_tax_out();
+                if c.cast && ((reduces && c.item.targets.is_empty()) || taxed) {
                     let it = &c.item;
                     let mode = CastMode {
                         x: it.x,
@@ -9721,9 +9724,11 @@ impl Game {
                             Target::Player(q) => Chosen::Player(q),
                             Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                         };
+                        let mut so_far = it.targets.clone();
+                        so_far.push(chosen);
                         self.can_pay_for(
                             it.controller,
-                            &self.spell_cost(it.controller, it.source, mode, &[chosen]),
+                            &self.spell_cost(it.controller, it.source, mode, &so_far),
                             self.harmonize_creature(it.source, mode),
                             pay_for_spell(it.source, mode.mode),
                         )
@@ -12359,15 +12364,22 @@ impl Game {
             self.def_of(c).reduction,
             Some(Reduction::MoreIfTargetsSubtype(..))
         );
-        if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced {
-            return true;
+        let payable = self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode));
+        if payable && !target_priced {
+            // Lane PD: a Jubilant Skybonder or Charix out taxes some targets (game/lp_pd.rs).
+            if !self.lppd_target_tax_out() || !self.lppd_must_target_taxable(c) {
+                return true;
+            }
         }
-        if let Some(
-            Reduction::IfTargetsTapped(_)
-            | Reduction::MoreIfTargetsSubtype(..)
-            | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
-        ) = self.def_of(c).reduction
-        {
+        let by_target = matches!(
+            self.def_of(c).reduction,
+            Some(
+                Reduction::IfTargetsTapped(_)
+                    | Reduction::MoreIfTargetsSubtype(..)
+                    | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
+            )
+        ) || (payable && !target_priced); // taxed targets: one it can pay for (lane PD)
+        if by_target {
             let f = self
                 .def_of(c)
                 .spell
@@ -12551,7 +12563,11 @@ impl Game {
         let paid =
             paid.filter(|_| !(self.cast_snapshot.is_some() && std::mem::take(&mut self.fail_next_payment)));
         let Some(mut paid) = paid else {
-            let what = format!("{spell:?}, cost {cost:?}");
+            let name = match spell {
+                PayFor::Spell(x) | PayFor::Ability(x) | PayFor::OmenSpell(x) => self.def_of(x).name.as_str(),
+                PayFor::Other => "-",
+            };
+            let what = format!("{spell:?} ({name}), cost {cost:?}");
             if self.cast_guard && self.cast_snapshot.is_some() {
                 self.pay_failed = Some(what); // `apply` rolls the cast back
                 return;
