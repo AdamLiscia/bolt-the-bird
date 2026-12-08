@@ -115,6 +115,13 @@ pub fn script(name: &str) -> Option<Script> {
             let tokens = lane(LpPdEffect::OwnerTappedTokensPerQuest { def: t.soldier });
             on(d, When::LeavesBattlefield, vec![], vec![tokens]);
         }),
+        "Pumpkin Bombs" => s(&[
+                "{T}, Discard two cards: Draw three cards, then put a fuse counter on this artifact. It deals damage equal to the number of fuse counters on it to target opponent. They gain control of this artifact.",
+            ], |d, _| {
+            let e = lane(LpPdEffect::FuseCounterDamageThenGive(0));
+            let n = activated(d, "", true, vec![OPPONENT], vec![draw(3), e]);
+            d.activated[n].discard_cards = 2;
+        }),
         "Jinxed Choker" => s(&[
                 "At the beginning of your end step, target opponent gains control of this artifact and puts a charge counter on it.",
                 "At the beginning of your upkeep, this artifact deals damage to you equal to the number of charge counters on it.",
@@ -325,4 +332,5 @@ pub const PG_LP_PD_SCRIPTED: &[&str] = &[
     "Taunt from the Rampart",
     "Valley Floodcaller",
     "Nine Lives",
+    "Pumpkin Bombs",
 ];

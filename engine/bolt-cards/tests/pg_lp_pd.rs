@@ -2,7 +2,7 @@
 //! game/lp_pd.rs. Two-player tests unless named "four seats" (seat 0 active; 1, 2, 3 follow).
 //!
 //! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange, Khârn the Betrayer,
-//! Pramikon, Sky Rampart, Pumpkin Bombs, Sokrates, Athenian Teacher, Soulless Jailer, The Second
+//! Pramikon, Sky Rampart, Sokrates, Athenian Teacher, Soulless Jailer, The Second
 //! Doctor.
 #![allow(dead_code, unused_imports)]
 
@@ -702,4 +702,28 @@ fn nine_lives_prevents_damage_counts_to_nine_then_you_lose() {
     );
     assert!(g.has_left(1), "seat 1 lost the game");
     assert!(!g.is_over());
+}
+
+#[test]
+fn pumpkin_bombs_discards_two_draws_three_burns_and_moves() {
+    let mut g = table(4);
+    let b = put(&mut g, 0, "Pumpkin Bombs");
+    let cards: Vec<ObjId> = ["Plains", "Island", "Swamp"]
+        .iter()
+        .map(|n| hand(&mut g, 0, n))
+        .collect();
+    let hand_before = g.players[0].hand.len();
+    let life = g.players[2].life;
+    act(&mut g, Action::ActivateWith(b, 0, cards[0]));
+    settle(&mut g, &mut |g: &Game| match (&g.pending, &g.decision) {
+        (_, Some(Decision::PayWithObjects { .. })) => Action::Pick(cards[1]),
+        (Pending::ChooseTarget(_), _) => Action::Target(Target::Player(2)),
+        _ => first(g),
+    });
+    assert_eq!(g.obj(cards[0]).zone, Zone::Graveyard);
+    assert_eq!(g.obj(cards[1]).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), hand_before - 2 + 3);
+    assert_eq!(g.players[2].life, life - 1, "one fuse counter");
+    assert_eq!(controller(&g, b), 2);
+    assert_eq!(g.obj(b).kind_counters, 1);
 }
