@@ -12070,6 +12070,16 @@ impl Game {
                         },
                     ));
                 }
+                // Fist of Suns: {W}{U}{B}{R}{G} rather than the mana cost (game/lp_pa.rs).
+                if self.lppa_fist_alt(p, c) {
+                    v.push((
+                        Action::CastAlternative(c),
+                        CastMode {
+                            alt: true,
+                            ..CastMode::default()
+                        },
+                    ));
+                }
                 // Nissa, Worldsoul Speaker: pay eight {E} rather than the mana cost of a permanent spell.
                 if def.types.is_permanent() && !def.types.land {
                     let energy = self.players[p].energy;
@@ -12253,6 +12263,7 @@ impl Game {
                 None if def.mana_ext.freerunning.is_some() => def.mana_ext.freerunning.expect("freerunning"),
                 None if def.mana_ext.cleave.is_some() => def.mana_ext.cleave.expect("cleave"),
                 None if self.monolith_alt(p, c) => ManaCost::default(), // Darksteel Monolith
+                None if self.lppa_fist_alt(p, c) => ManaCost::parse("{W}{U}{B}{R}{G}").expect("WUBRG"), // Fist of Suns
                 None => {
                     // Defiler of Vigor: 2 life paid, {G} less.
                     let mut c = def.cost.with_x(mode.x);

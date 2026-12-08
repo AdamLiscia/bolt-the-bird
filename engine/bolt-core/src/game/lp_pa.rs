@@ -2356,6 +2356,7 @@ impl Game {
                 || e.lands_any_color_with_six_lands
                 || e.color_keywords
                 || e.untap_one_land_while_untapped
+                || e.wubrg_rather_than_mana_cost
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -3503,6 +3504,42 @@ impl Game {
             }
         }
         m
+    }
+
+    /// Fist of Suns: `p` controls one, and spell `c` has no other alternative cost of its own (its
+    /// `CastAlternative` mode would mean that one), so {W}{U}{B}{R}{G} may be paid rather than its
+    /// mana cost.
+    pub(super) fn lppa_fist_alt(&self, p: PlayerId, c: ObjId) -> bool {
+        if self.lppa.watch.is_empty() {
+            return false;
+        }
+        let d = self.def_of(c);
+        let defiler = d.types.is_permanent()
+            && d.colors[4]
+            && d.cost.colored[4] > 0
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).green_permanents_pay_life_for_g && !self.lost_abilities(x));
+        !d.types.land
+            && d.alt_cost.is_none()
+            && d.lp_pb.sneak.is_none()
+            && d.lp_pb.mayhem.is_none()
+            && d.mana_ext.alt_cost_ext.is_none()
+            && d.mana_ext.escape.is_none()
+            && d.mana_ext.madness.is_none()
+            && d.lp_ns.miracle.is_none()
+            && Game::phyrexian_pips(d) == 0
+            && d.morph.is_none()
+            && d.mana_ext.prototype.is_none()
+            && d.warp.is_none()
+            && d.mana_ext.freerunning.is_none()
+            && d.mana_ext.cleave.is_none()
+            && !self.monolith_alt(p, c)
+            && !defiler
+            && self
+                .lppa_watched()
+                .into_iter()
+                .any(|x| self.obj(x).controller == p && self.def_of(x).lp_pa.wubrg_rather_than_mana_cost)
     }
 
     /// Winter Orb: an untapped one on the battlefield (read as the untap step begins).

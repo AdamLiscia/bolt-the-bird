@@ -3849,6 +3849,9 @@ pub struct LpPaExt {
     /// pool-grow round 4 (Winter Orb): "As long as this artifact is untapped, players can't untap
     /// more than one land during their untap steps." (Winter Moon's `Decision::GrowUntapOneNonbasic`)
     pub untap_one_land_while_untapped: bool,
+    /// pool-grow round 4 (Fist of Suns): "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost
+    /// for spells you cast." (`Game::lppa_fist_alt`: an extra `Action::CastAlternative` mode)
+    pub wubrg_rather_than_mana_cost: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in
