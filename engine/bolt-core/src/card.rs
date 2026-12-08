@@ -532,6 +532,9 @@ pub struct Activated {
     /// sacrifices none, `Action::ActivateWith` names the first, `Decision::PayWithObjects` picks
     /// more (`Yes` when done). The resolving item's `amount` is the number of card types among them.
     pub lppa_sacrifice_up_to: u8,
+    /// Lane PA: `sacrifice_n_creatures` counts other creatures only ("Sacrifice three other
+    /// creatures": Elesh Norn).
+    pub lppa_sacrifice_others: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -3620,6 +3623,17 @@ pub struct LpPaExt {
     /// Marchesa: its `When::Never` trigger (index) for "whenever a creature you control with a
     /// +1/+1 counter on it dies" (the card in slot 0).
     pub counter_creature_dies_trigger: Option<usize>,
+    /// Phyrexian Censor: "Each player can't cast more than one non-Phyrexian spell each turn."
+    pub nonphyrexian_spell_limit: bool,
+    /// Phyrexian Censor: "Non-Phyrexian creatures enter tapped."
+    pub nonphyrexian_creatures_enter_tapped: bool,
+    /// Elesh Norn: its `When::Never` trigger (index) for "whenever a source an opponent controls
+    /// deals damage to you or a permanent you control" (`about`: that source's controller).
+    pub opp_source_damage_trigger: Option<usize>,
+    /// Two "any number of target" words in one triggered ability (Filigree Vector): (that trigger's
+    /// index, the slots of the first word). `No` while choosing the first word moves on to the
+    /// second (its unused slots are filled with placeholders that are never legal).
+    pub target_word_break: Option<(usize, u8)>,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

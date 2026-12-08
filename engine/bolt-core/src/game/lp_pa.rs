@@ -30,6 +30,10 @@
 use super::*;
 use crate::effect::{LpPaCount, LpPaEffect};
 
+/// Ria Ivor's shield: (creature, its zone-change count, Ria's controller, Mite token def, turn,
+/// combat of the turn, the combat damage step it was used in).
+pub type RiaShield = (ObjId, u32, PlayerId, usize, u32, u8, Option<Step>);
+
 /// Lane PA's playgroup state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct LpPaState {
@@ -86,6 +90,12 @@ pub struct LpPaState {
     /// Marchesa: (card, its zone-change count, who gets it, the first turn it may return):
     /// returned at the beginning of the next end step.
     pub end_returns: Vec<(ObjId, u32, PlayerId, u32)>,
+    /// The turn each player last cast a non-Phyrexian spell (Phyrexian Censor). Kept for every
+    /// spell, since spells cast before a Censor arrived count.
+    pub nonphyrexian_cast_turn: Seats<u32>,
+    /// Ria Ivor's shields: (creature, its zone-change count, Ria's controller, Mite token def,
+    /// turn, combat of the turn, the combat damage step it was used in).
+    pub ria_shields: Vec<RiaShield>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -664,6 +674,64 @@ impl Game {
                     }
                 }
             }
+            LpPaEffect::BattleCry => {
+                let attackers = self
+                    .combat
+                    .as_ref()
+                    .map(|c| c.attackers.clone())
+                    .unwrap_or_default();
+                for a in attackers.into_iter().filter(|&a| a != src) {
+                    let zcc = self.obj(a).zcc;
+                    self.until_eot.push(Modifier {
+                        obj: a,
+                        zcc,
+                        power: 1,
+                        toughness: 0,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
+                }
+            }
+            LpPaEffect::PreventNextCombatDamageToPlayersForTokens { slot, mite } => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let (zcc, turn, k) = (self.obj(c).zcc, self.turn, self.combats_this_turn);
+                    self.lppa.ria_shields.retain(|e| e.4 == turn);
+                    self.lppa.ria_shields.push((c, zcc, p, mite, turn, k, None));
+                }
+            }
+            LpPaEffect::ChargeCounter(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.obj_mut(c).kind_counters += 1;
+                }
+            }
+            LpPaEffect::TransformYourIncubators => {
+                let incubators: Vec<ObjId> = self
+                    .permanents(p)
+                    .filter(|&x| self.is_token(x) && self.has_subtype(x, "Incubator"))
+                    .collect();
+                for c in incubators {
+                    let mut it = item.clone();
+                    it.source = c;
+                    self.run_effect(&it, legal, Effect::TransformSelf);
+                }
+            }
+            LpPaEffect::DestroyOthersExceptArtifactsLandsPhyrexians => {
+                let doomed: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| x != src)
+                    .filter(|&x| {
+                        let t = self.types_of(x);
+                        !t.artifact && !t.land && !self.has_subtype(x, "Phyrexian")
+                    })
+                    .collect();
+                for x in doomed {
+                    if self.obj(x).zone == Zone::Battlefield {
+                        self.destroy(x);
+                    }
+                }
+            }
             LpPaEffect::ReconfigureUnattach => {
                 let src = item.source;
                 if self.obj(src).zone == Zone::Battlefield {
@@ -1197,6 +1265,9 @@ impl Game {
     /// A spell `card` cast by `p`: if it was exiled with a Maralen this turn, that Maralen's "once
     /// each turn" is used.
     pub(super) fn lppa_spell_cast(&mut self, p: PlayerId, card: ObjId) {
+        if !self.has_subtype(card, "Phyrexian") {
+            self.lppa.nonphyrexian_cast_turn[p] = self.turn; // Phyrexian Censor
+        }
         self.lppa_card_played(p, card); // Rendmaw
                                         // Reflections of Littjara: "whenever you cast a spell of the chosen type, copy that spell".
         let reflections: Vec<(ObjId, usize)> = self
@@ -1597,6 +1668,8 @@ impl Game {
                 || e.chooses_blocks_trigger.is_some()
                 || e.grants_dethrone_trigger.is_some()
                 || e.counter_creature_dies_trigger.is_some()
+                || e.nonphyrexian_creatures_enter_tapped
+                || e.opp_source_damage_trigger.is_some()
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -1871,5 +1944,113 @@ impl Game {
             c.attacked.retain(|e| e.0 != a);
             c.attacked.push((a, q));
         }
+    }
+}
+
+impl Game {
+    /// Phyrexian Censor: whether `c`, a non-Phyrexian spell, can't be cast (its caster already cast
+    /// one this turn, checked by the caller) while a Censor is on the battlefield.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_nonphyrexian_locked(&self, c: ObjId) -> bool {
+        self.turn > 0
+            && !self.has_subtype(c, "Phyrexian")
+            && self
+                .lppa
+                .watch
+                .iter()
+                .any(|&x| self.def_of(x).lp_pa.nonphyrexian_spell_limit && !self.lost_abilities(x))
+    }
+
+    /// Phyrexian Censor: "Non-Phyrexian creatures enter tapped" (`id` is entering).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_censor_taps(&self, id: ObjId) -> bool {
+        self.types_of(id).creature
+            && !self.has_subtype(id, "Phyrexian")
+            && self.lppa.watch.iter().any(|&x| {
+                x != id && self.def_of(x).lp_pa.nonphyrexian_creatures_enter_tapped && !self.lost_abilities(x)
+            })
+    }
+
+    /// Ria Ivor: whether a shield prevents `source`'s combat damage to a player now; if so, its
+    /// Mites are created ("that many") and the shield is used up after this damage step.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_ria_prevents(&mut self, source: ObjId, amount: i32) -> bool {
+        let (zcc, turn, k, step) = (self.obj(source).zcc, self.turn, self.combats_this_turn, self.step);
+        let Some(e) = self.lppa.ria_shields.iter_mut().find(|e| {
+            e.0 == source && e.1 == zcc && e.4 == turn && e.5 == k && e.6.is_none_or(|s| s == step)
+        }) else {
+            return false;
+        };
+        e.6 = Some(step);
+        let (owner, mite) = (e.2, e.3);
+        for _ in 0..amount {
+            self.create_token(owner, mite);
+        }
+        true
+    }
+
+    /// Elesh Norn: `source` dealt damage to `target`. For each Norn whose controller is an
+    /// opponent of the source's controller and was dealt it (or controls the permanent), a trigger
+    /// about the source's controller, once per source in a damage event (its triggers not yet on
+    /// the stack).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_damage_dealt(&mut self, source: ObjId, target: Target) {
+        let c = self.obj(source).controller;
+        let hurt = match target {
+            Target::Player(q) => q,
+            Target::Object(x) => self.obj(x).controller,
+        };
+        if hurt == c {
+            return;
+        }
+        for norn in self.lppa.watch.clone() {
+            let Some(n) = self.def_of(norn).lp_pa.opp_source_damage_trigger else {
+                continue;
+            };
+            let k = self.obj(norn).controller;
+            if k != hurt || self.lost_abilities(norn) || !self.opponents(k).any(|q| q == c) {
+                continue;
+            }
+            let pending = self
+                .triggered
+                .iter()
+                .any(|t| t.source == norn && t.kind == StackKind::Trigger(n) && t.extra == Some(source));
+            if !pending {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(source),
+                    about: Some(c),
+                    ..Game::casting(norn, k)
+                });
+            }
+        }
+    }
+
+    /// `No` while choosing targets: for an ability with two "any number of target" words
+    /// (`LpPaExt::target_word_break`) still on its first word, fill that word's unused slots with
+    /// placeholders (its controller, never legal for an object word) and go on to the second.
+    pub(super) fn lppa_next_target_word(&mut self) -> bool {
+        let Some(c) = self.choosing.as_ref() else {
+            return false;
+        };
+        let StackKind::Trigger(t) = c.item.kind else {
+            return false;
+        };
+        let Some((n, k)) = self.def_of(c.item.source).lp_pa.target_word_break else {
+            return false;
+        };
+        if n != t || c.item.targets.len() >= k as usize {
+            return false;
+        }
+        let c = self.choosing.as_mut().expect("choosing targets");
+        let p = c.item.controller;
+        while c.item.targets.len() < k as usize {
+            c.item.targets.push(Chosen::Player(p));
+        }
+        true
     }
 }

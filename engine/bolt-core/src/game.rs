@@ -8841,6 +8841,8 @@ impl Game {
                 || many_lands
                 || self.mana_ext_enters_tapped(id, controller_now)
                 || self.lpf_enters_tapped(id, controller_now)
+                || (!self.lppa.watch.is_empty() && self.lppa_censor_taps(id))
+            // Phyrexian Censor
             // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;
@@ -11174,6 +11176,10 @@ impl Game {
         }
         // Ethersworn Canonist (game/lp_gu.rs): a second nonartifact spell this turn.
         if !def.types.artifact && self.lpgu_nonartifact_locked(p) {
+            return Vec::new();
+        }
+        // Phyrexian Censor (game/lp_pa.rs): a second non-Phyrexian spell this turn.
+        if self.lppa.nonphyrexian_cast_turn[p] == self.turn && self.lppa_nonphyrexian_locked(c) {
             return Vec::new();
         }
         // Lavinia: an opponent's noncreature spells with mana value above their land count.
@@ -13731,7 +13737,10 @@ impl Game {
                     || (a.remove_plus_counters > 0 && self.obj(id).counters < a.remove_plus_counters as i32)
                     || (a.remove_counters_self as i32 > self.counter_total(id))
                     || (a.sacrifice_n_creatures > 0
-                        && self.creatures(p).filter(|&c| !self.cant_be_sacrificed(c)).count()
+                        && self
+                            .creatures(p)
+                            .filter(|&c| !(self.cant_be_sacrificed(c) || a.lppa_sacrifice_others && c == id))
+                            .count()
                             < a.sacrifice_n_creatures as usize)
                     || (a.remove_counters_from_others > 0
                         && self.others_with_counters(p, id).iter().map(|e| e.1).sum::<i32>()
@@ -14175,10 +14184,12 @@ impl Game {
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if a.sacrifice_artifact {
-                    // "Sacrifice an artifact" (Goblin Engineer), kept out of the mana payment.
+                    // "Sacrifice an artifact" (Goblin Engineer), kept out of the mana payment;
+                    // "another artifact" with `sacrifice_another` (Filigree Vector).
                     let artifacts: Vec<ObjId> = self
                         .permanents(p)
                         .filter(|&c| self.types_of(c).artifact && !self.cant_be_sacrificed(c))
+                        .filter(|&c| !(a.sacrifice_another && c == id))
                         .collect();
                     v.extend(
                         artifacts
@@ -16908,7 +16919,11 @@ impl Game {
                 }
             }
             (Pending::ChooseTarget(_), Action::Target(target)) => self.choose_target(target),
-            (Pending::ChooseTarget(_), Action::No) => self.finish_choosing(),
+            (Pending::ChooseTarget(_), Action::No) => {
+                if !self.lppa_next_target_word() {
+                    self.finish_choosing(); // (Filigree Vector: the next word first, game/lp_pa.rs)
+                }
+            }
             (Pending::Divide(_), Action::Amount(n)) => {
                 self.choosing.as_mut().expect("dividing").item.division.push(n);
                 self.finish_choosing();
@@ -20253,10 +20268,14 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::SacrificeCreaturesForCost { chosen, .. } => {
+            Decision::SacrificeCreaturesForCost {
+                chosen, source, n, ..
+            } => {
+                let others = self.activated_of(*source, *n).lppa_sacrifice_others; // Elesh Norn
                 let mut v: Vec<Action> = self
                     .creatures(p)
                     .filter(|&c| !self.cant_be_sacrificed(c) && !chosen.contains(&c))
+                    .filter(|&c| !(others && c == *source))
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -38528,6 +38547,11 @@ impl Game {
                 // Temporal Isolation, Surge of Salvation (game/lp_s.rs)
                 return self.lpns_damage_prevented(target, amount);
             }
+            if let (true, Target::Player(_)) = (self.in_combat_damage && amount > 0, target) {
+                if !self.lppa.ria_shields.is_empty() && self.lppa_ria_prevents(source, amount) {
+                    return self.lpns_damage_prevented(target, amount); // Ria Ivor (game/lp_pa.rs)
+                }
+            }
             if amount > 0 && self.lpo_prevents(source, target, amount) {
                 // Take the Bait, Comeuppance (game/lp_o.rs)
                 return self.lpns_damage_prevented(target, amount);
@@ -38911,6 +38935,9 @@ impl Game {
             {
                 self.fire_source(source, When::DealsDamageToOneOrMoreCreatures);
             }
+        }
+        if amount > 0 && !self.lppa.watch.is_empty() {
+            self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.events.push(Event::Damage {
             source,

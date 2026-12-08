@@ -4123,6 +4123,20 @@ pub enum LpPaEffect {
     /// Portal Mage: "you may reselect which player or permanent target attacking creature is
     /// attacking" (`Decision::LpPaReselectAttack`).
     ReselectAttack(u8),
+    /// Battle cry (CR 702.91a): each other attacking creature gets +1/+0 until end of turn.
+    BattleCry,
+    /// Ria Ivor: "the next time [the creature in `slot`] would deal combat damage to one or more
+    /// players this combat, prevent that damage. If damage is prevented this way, create that many"
+    /// `mite` tokens.
+    PreventNextCombatDamageToPlayersForTokens { slot: u8, mite: usize },
+    /// A charge counter (the object's own kind, `Object::kind_counters`) on the permanent in `slot`
+    /// (Filigree Vector).
+    ChargeCounter(u8),
+    /// "Transform all Incubator tokens you control" (The Argent Etchings).
+    TransformYourIncubators,
+    /// "Destroy all other permanents except for artifacts, lands, and Phyrexians" (The Argent
+    /// Etchings).
+    DestroyOthersExceptArtifactsLandsPhyrexians,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
