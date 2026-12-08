@@ -1955,5 +1955,957 @@
  },
  {
   "token": "elemental_4_4_blue_red"
+ },
+ {
+  "name": "Alibou, Ancient Witness",
+  "mana_cost": "{3}{R}{W}",
+  "cmc": 5.0,
+  "type_line": "Legendary Artifact Creature \u2014 Golem",
+  "oracle_text": "Other artifact creatures you control have haste.\nWhenever one or more artifact creatures you control attack, Alibou deals X damage to any target and you scry X, where X is the number of tapped artifacts you control.",
+  "power": "4",
+  "toughness": "5",
+  "keywords": [
+   "Scry"
+  ],
+  "colors": [
+   "R",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "113"
+ },
+ {
+  "name": "Archetype of Aggression",
+  "mana_cost": "{1}{R}{R}",
+  "cmc": 3.0,
+  "type_line": "Enchantment Creature \u2014 Human Warrior",
+  "oracle_text": "Creatures you control have trample.\nCreatures your opponents control lose trample and can't have or gain trample.",
+  "power": "3",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "88"
+ },
+ {
+  "name": "Archetype of Endurance",
+  "mana_cost": "{6}{G}{G}",
+  "cmc": 8.0,
+  "type_line": "Enchantment Creature \u2014 Boar",
+  "oracle_text": "Creatures you control have hexproof.\nCreatures your opponents control lose hexproof and can't have or gain hexproof.",
+  "power": "6",
+  "toughness": "5",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "116"
+ },
+ {
+  "name": "Augur of Autumn",
+  "mana_cost": "{1}{G}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Human Druid",
+  "oracle_text": "You may look at the top card of your library any time.\nYou may play lands from the top of your library.\nCoven \u2014 As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [
+   "Coven"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "458"
+ },
+ {
+  "name": "Cactusfolk Sureshot",
+  "mana_cost": "{2}{R}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Plant Mercenary",
+  "oracle_text": "Reach\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nAt the beginning of combat on your turn, other creatures you control with power 4 or greater gain trample and haste until end of turn.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Reach",
+   "Ward"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "199"
+ },
+ {
+  "name": "Craterclaw Colossus",
+  "mana_cost": "{4}{R}{R}{R}",
+  "cmc": 7.0,
+  "type_line": "Artifact Creature \u2014 Beast Construct",
+  "oracle_text": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+0 until end of turn, where X is the number of artifacts you control.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "Haste"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "78"
+ },
+ {
+  "name": "Dispatch",
+  "mana_cost": "{W}",
+  "cmc": 1.0,
+  "type_line": "Instant",
+  "oracle_text": "Tap target creature.\nMetalcraft \u2014 If you control three or more artifacts, exile that creature.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Metalcraft"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "421"
+ },
+ {
+  "name": "Domri Rade",
+  "mana_cost": "{1}{R}{G}",
+  "cmc": 3.0,
+  "type_line": "Legendary Planeswalker \u2014 Domri",
+  "oracle_text": "+1: Look at the top card of your library. If it's a creature card, you may reveal it and put it into your hand.\n\u22122: Target creature you control fights another target creature.\n\u22127: You get an emblem with \"Creatures you control have double strike, trample, hexproof, and haste.\"",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Fight"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": "3",
+  "produced_mana": null,
+  "collector_number": "179"
+ },
+ {
+  "name": "Draconic Visitor",
+  "mana_cost": "{3}{R}{R}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Dragon",
+  "oracle_text": "Flying\nIf one or more artifact tokens would be created under your control, that many 5/5 red Dragon creature tokens with flying are created instead.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "80"
+ },
+ {
+  "name": "Fateful Discovery",
+  "mana_cost": "{3}{U}{U}",
+  "cmc": 5.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever an artifact you control enters, draw a card.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "40"
+ },
+ {
+  "name": "Garruk's Horde",
+  "mana_cost": "{5}{G}{G}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Beast",
+  "oracle_text": "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)",
+  "power": "7",
+  "toughness": "7",
+  "keywords": [
+   "Trample"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "24"
+ },
+ {
+  "name": "Geist of Saint Thalia",
+  "mana_cost": "{1}{U}",
+  "cmc": 2.0,
+  "type_line": "Legendary Creature \u2014 Spirit Cleric",
+  "oracle_text": "Flying\nNoncreature spells you cast cost {1} less to cast.",
+  "power": "1",
+  "toughness": "2",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "214"
+ },
+ {
+  "name": "Giant Ankheg",
+  "mana_cost": "{6}{G}{G}",
+  "cmc": 8.0,
+  "type_line": "Creature \u2014 Insect",
+  "oracle_text": "Trample\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nOther creatures you control have trample and ward {2}.",
+  "power": "8",
+  "toughness": "8",
+  "keywords": [
+   "Trample",
+   "Ward"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "233"
+ },
+ {
+  "name": "Grand Warlord Radha",
+  "mana_cost": "{2}{R}{G}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Elf Warrior",
+  "oracle_text": "Haste\nWhenever one or more creatures you control attack, add that much mana in any combination of {R} and/or {G}. Until end of turn, you don't lose this mana as steps and phases end.",
+  "power": "3",
+  "toughness": "4",
+  "keywords": [
+   "Haste"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "G",
+   "R"
+  ],
+  "collector_number": "195"
+ },
+ {
+  "name": "Great Furnace",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Artifact Land",
+  "oracle_text": "{T}: Add {R}.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "R"
+  ],
+  "collector_number": "161"
+ },
+ {
+  "name": "Gruul Ragebeast",
+  "mana_cost": "{5}{R}{G}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Beast",
+  "oracle_text": "Whenever this creature or another creature you control enters, that creature fights target creature an opponent controls.",
+  "power": "6",
+  "toughness": "6",
+  "keywords": [
+   "Fight"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "170"
+ },
+ {
+  "name": "Inspirit, Flagship Vessel",
+  "mana_cost": "{U}{R}{W}",
+  "cmc": 3.0,
+  "type_line": "Legendary Artifact \u2014 Spacecraft",
+  "oracle_text": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n1+ | At the beginning of combat on your turn, put your choice of a +1/+1 counter or two charge counters on up to one other target artifact.\n8+ | Flying\nOther artifacts you control have hexproof and indestructible.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "Station"
+  ],
+  "colors": [
+   "R",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "2"
+ },
+ {
+  "name": "Jeskai Ascendancy",
+  "mana_cost": "{U}{R}{W}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever you cast a noncreature spell, creatures you control get +1/+1 until end of turn. Untap those creatures.\nWhenever you cast a noncreature spell, you may draw a card. If you do, discard a card.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "R",
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "231"
+ },
+ {
+  "name": "Jhoira, Weatherlight Captain",
+  "mana_cost": "{2}{U}{R}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Artificer",
+  "oracle_text": "Whenever you cast a historic spell, draw a card. (Artifacts, legendaries, and Sagas are historic.)",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "R",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "118"
+ },
+ {
+  "name": "Khenra Charioteer",
+  "mana_cost": "{1}{R}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Jackal Warrior",
+  "oracle_text": "Trample\nOther creatures you control have trample.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Trample"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "201"
+ },
+ {
+  "name": "Magebane Lizard",
+  "mana_cost": "{1}{R}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Lizard",
+  "oracle_text": "Whenever a player casts a noncreature spell, this creature deals damage to that player equal to the number of noncreature spells they've cast this turn.",
+  "power": "1",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "134"
+ },
+ {
+  "name": "Magus of the Candelabra",
+  "mana_cost": "{G}",
+  "cmc": 1.0,
+  "type_line": "Creature \u2014 Human Wizard",
+  "oracle_text": "{X}, {T}: Untap X target lands.",
+  "power": "1",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "206"
+ },
+ {
+  "name": "Mister Fantastic, Reed Richards",
+  "mana_cost": "{3}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Scientist Hero",
+  "oracle_text": "Reach\nWhenever one or more tokens you control enter, you may draw a card.",
+  "power": "2",
+  "toughness": "4",
+  "keywords": [
+   "Reach"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "66"
+ },
+ {
+  "name": "Nikya of the Old Ways",
+  "mana_cost": "{3}{R}{G}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Centaur Druid",
+  "oracle_text": "You can't cast noncreature spells.\nWhenever you tap a land for mana, add one mana of any type that land produced.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "collector_number": "193"
+ },
+ {
+  "name": "Nullstone Gargoyle",
+  "mana_cost": "{9}",
+  "cmc": 9.0,
+  "type_line": "Artifact Creature \u2014 Gargoyle",
+  "oracle_text": "Flying\nWhenever the first noncreature spell of a turn is cast, counter that spell.",
+  "power": "4",
+  "toughness": "5",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "266"
+ },
+ {
+  "name": "Ogre Battledriver",
+  "mana_cost": "{2}{R}{R}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Ogre Warrior",
+  "oracle_text": "Whenever another creature you control enters, that creature gets +2/+0 and gains haste until end of turn. (It can attack and {T} this turn.)",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "227"
+ },
+ {
+  "name": "Primordial Sage",
+  "mana_cost": "{4}{G}{G}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Spirit",
+  "oracle_text": "Whenever you cast a creature spell, you may draw a card.",
+  "power": "4",
+  "toughness": "5",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "422"
+ },
+ {
+  "name": "Prowling Serpopard",
+  "mana_cost": "{1}{G}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Cat Snake",
+  "oracle_text": "This spell can't be countered.\nCreature spells you control can't be countered.",
+  "power": "4",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "180"
+ },
+ {
+  "name": "Radagast of Rhosgobel",
+  "mana_cost": "{2}{G}{G}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Avatar Wizard",
+  "oracle_text": "The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash.",
+  "power": "2",
+  "toughness": "5",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "136"
+ },
+ {
+  "name": "Runic Armasaur",
+  "mana_cost": "{1}{G}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Dinosaur",
+  "oracle_text": "Whenever an opponent activates an ability of a creature or land that isn't a mana ability, you may draw a card.",
+  "power": "2",
+  "toughness": "5",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "256"
+ },
+ {
+  "name": "Ruric Thar, the Unbowed",
+  "mana_cost": "{4}{R}{G}",
+  "cmc": 6.0,
+  "type_line": "Legendary Creature \u2014 Ogre Warrior",
+  "oracle_text": "Reach, vigilance\nRuric Thar attacks each combat if able.\nWhenever a player casts a noncreature spell, Ruric Thar deals 6 damage to that player.",
+  "power": "6",
+  "toughness": "6",
+  "keywords": [
+   "Reach",
+   "Vigilance"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "271"
+ },
+ {
+  "name": "Saheeli, Jewel of Avishkar",
+  "mana_cost": "{2}{U}{R}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Artificer",
+  "oracle_text": "Thopters you control have haste.\nWhenever you cast a noncreature spell, create a 1/1 colorless Thopter artifact creature token with flying.",
+  "power": "2",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "R",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "275"
+ },
+ {
+  "name": "Samut, Hazoret's Champion",
+  "mana_cost": "{1}{R}",
+  "cmc": 2.0,
+  "type_line": "Legendary Creature \u2014 Human Warrior Cleric",
+  "oracle_text": "Creatures you control have haste.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "251"
+ },
+ {
+  "name": "Saryth, the Viper's Fang",
+  "mana_cost": "{2}{G}{G}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Warlock",
+  "oracle_text": "Other tapped creatures you control have deathtouch.\nOther untapped creatures you control have hexproof.\n{1}, {T}: Untap another target creature or land you control.",
+  "power": "3",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "185"
+ },
+ {
+  "name": "Savage Ventmaw",
+  "mana_cost": "{4}{R}{G}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Dragon",
+  "oracle_text": "Flying\nWhenever this creature attacks, add {R}{R}{R}{G}{G}{G}. Until end of turn, you don't lose this mana as steps and phases end.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "G",
+   "R"
+  ],
+  "collector_number": "665"
+ },
+ {
+  "name": "Scytheclaw Raptor",
+  "mana_cost": "{2}{R}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Dinosaur",
+  "oracle_text": "Whenever a player casts a spell, if it's not their turn, this creature deals 4 damage to them.",
+  "power": "4",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "165"
+ },
+ {
+  "name": "Sink into Stupor // Soporific Springs",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3.0,
+  "type_line": "Instant",
+  "oracle_text": "Return target spell or nonland permanent an opponent controls to its owner's hand.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "modal_dfc",
+  "loyalty": null,
+  "produced_mana": [
+   "U"
+  ],
+  "collector_number": "241",
+  "back": {
+   "name": "Soporific Springs",
+   "mana_cost": "",
+   "type_line": "Land",
+   "oracle_text": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+   "power": null,
+   "toughness": null,
+   "colors": [],
+   "loyalty": null
+  }
+ },
+ {
+  "name": "Spellbreaker Behemoth",
+  "mana_cost": "{1}{R}{G}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Beast",
+  "oracle_text": "This spell can't be countered.\nCreature spells you control with power 5 or greater can't be countered.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "216"
+ },
+ {
+  "name": "Sunder Shaman",
+  "mana_cost": "{R}{R}{G}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Giant Shaman",
+  "oracle_text": "This creature can't be blocked by more than one creature.\nWhenever this creature deals combat damage to a player, destroy target artifact or enchantment that player controls.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "230"
+ },
+ {
+  "name": "Surrak and Goreclaw",
+  "mana_cost": "{4}{G}{G}",
+  "cmc": 6.0,
+  "type_line": "Legendary Creature \u2014 Human Bear",
+  "oracle_text": "Trample\nOther creatures you control have trample.\nWhenever another nontoken creature you control enters, put a +1/+1 counter on it. It gains haste until end of turn.",
+  "power": "6",
+  "toughness": "5",
+  "keywords": [
+   "Trample"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "337"
+ },
+ {
+  "name": "Thoughtcast",
+  "mana_cost": "{4}{U}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nDraw two cards.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Affinity"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "444"
+ },
+ {
+  "name": "Topiary Stomper",
+  "mana_cost": "{1}{G}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Plant Dinosaur",
+  "oracle_text": "Vigilance (Attacking doesn't cause this creature to tap.)\nWhen this creature enters, search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nThis creature can't attack or block unless you control seven or more lands.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Vigilance"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "730"
+ },
+ {
+  "name": "Uthros Research Craft",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Artifact \u2014 Spacecraft",
+  "oracle_text": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 12+.)\n3+ | Whenever you cast an artifact spell, draw a card. Put a charge counter on this Spacecraft.\n12+ | Flying\nThis Spacecraft gets +1/+0 for each artifact you control.",
+  "power": "0",
+  "toughness": "8",
+  "keywords": [
+   "Station"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "7"
+ },
+ {
+  "name": "Voyage Home",
+  "mana_cost": "{5}{W}{U}",
+  "cmc": 7.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nYou draw three cards and gain 3 life.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Affinity"
+  ],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "227"
+ },
+ {
+  "name": "Vraska, Soul of Stone",
+  "mana_cost": "{U}{R}{W}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Gorgon Wizard",
+  "oracle_text": "Artifact creatures you control have vigilance.\nWhenever you cast a noncreature spell, create a 1/1 colorless Sculpture Treasure artifact creature token with \"{T}, Sacrifice this token: Add one mana of any color.\"",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Treasure"
+  ],
+  "colors": [
+   "R",
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "collector_number": "277"
+ },
+ {
+  "name": "Whirlwind of Thought",
+  "mana_cost": "{1}{U}{R}{W}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever you cast a noncreature spell, draw a card.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "R",
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "51"
+ },
+ {
+  "name": "Yeva, Nature's Herald",
+  "mana_cost": "{2}{G}{G}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Elf Shaman",
+  "oracle_text": "Flash (You may cast this spell any time you could cast an instant.)\nYou may cast green creature spells as though they had flash.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Flash"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "162"
+ },
+ {
+  "token": "sculpture_treasure_1_1"
  }
 ]

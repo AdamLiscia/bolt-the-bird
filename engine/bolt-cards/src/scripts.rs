@@ -1708,6 +1708,7 @@ pub const MAX_GROWN_TOKENS: usize = 64;
 pub const GROWN_TOKENS: &[&str] = &[
     "ape_3_3_green",          // Pongify: "a 3/3 green Ape creature token"
     "elemental_4_4_blue_red", // Resculpt: "a 4/4 blue and red Elemental creature token"
+    "sculpture_treasure_1_1", // Vraska, Soul of Stone: "a 1/1 colorless Sculpture Treasure artifact creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -1727,6 +1728,14 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
         "elemental_4_4_blue_red" => {
             let mut t = token("Elemental", "Elemental", 4, 4, Keywords::NONE);
             t.colors = [false, true, false, true, false];
+            Some(t)
+        }
+        "sculpture_treasure_1_1" => {
+            // '... with "{T}, Sacrifice this token: Add one mana of any color."' (CR 111.10a)
+            let mut t = token("Sculpture Treasure", "Sculpture Treasure", 1, 1, Keywords::NONE);
+            t.types.artifact = true;
+            t.mana = Some(ManaSource::of(&Color::ALL));
+            t.sac_for_mana = true;
             Some(t)
         }
         _ => None,
