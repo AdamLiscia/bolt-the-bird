@@ -71,6 +71,15 @@ impl Game {
         })
     }
 
+    /// Gisa's Favorite Shovel at more than two players: "defending player" is the equipped
+    /// attacking creature's (with per-attacker combat, each attacker has its own).
+    pub(super) fn mppc_equipped_defender(&self, src: ObjId) -> PlayerId {
+        match self.obj(src).attached_to {
+            Some((c, z)) if self.obj(c).zcc == z && self.mppc_attacking(c) => self.defending_player(c),
+            _ => self.defending_player(src),
+        }
+    }
+
     /// `e` with its "each opponent" made seat `q` (only the effects lane PC's role cards use).
     fn mppc_for_seat(e: Effect, q: PlayerId) -> Option<Effect> {
         let each = Who::EachOpponent;

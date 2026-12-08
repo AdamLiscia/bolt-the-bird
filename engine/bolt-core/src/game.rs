@@ -33200,7 +33200,11 @@ impl Game {
                 }
             }
             Effect::OpponentSacrificesCreatureThenToken { def } => {
-                let q = self.defending_player(src); // Gisa's Favorite Shovel: defending player
+                let q = if self.n_players() > 2 {
+                    self.mppc_equipped_defender(src) // the equipped creature's (game/mp_pc.rs)
+                } else {
+                    self.defending_player(src) // Gisa's Favorite Shovel: defending player
+                };
                 if self.creatures(q).any(|c| !self.cant_be_sacrificed(c)) {
                     self.create_token(item.controller, def);
                     self.run_effect(

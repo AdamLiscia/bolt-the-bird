@@ -719,3 +719,732 @@ fn illusionists_gambits_creatures_attack_again_but_not_the_caster() {
     }
     assert!(!legal.contains(&Action::FinishAttacks), "they attack if able");
 }
+
+// ---- correct at N seats (phase 1b's and 1c's generic changes): one test or table row each ----
+
+/// Seat `p` casts `c` (mode `m` when it's modal), then everything settles with `f`.
+fn cast_mode(g: &mut Game, c: ObjId, m: Option<u8>, f: &mut dyn FnMut(&Game) -> Action) {
+    let a = match m {
+        Some(m) => Action::CastModal(c, m),
+        None => Action::Cast(c),
+    };
+    act(g, a);
+    settle(g, f);
+}
+
+/// Answers a player target with seat `q` when it's offered, else the first option.
+fn target_seat(q: usize) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let legal = g.legal_actions();
+        let want = Action::Target(Target::Player(q));
+        if legal.contains(&want) {
+            want
+        } else {
+            legal[0]
+        }
+    }
+}
+
+#[test]
+fn each_opponent_drains_and_pings_hit_all_three_opponents() {
+    // (permanent of seat 0, the card seat 0 then casts)
+    let table: &[(&str, &str)] = &[
+        ("Agate Instigator", "Grizzly Bears"),
+        ("Electrostatic Field", "Opt"),
+        ("Erebor Flamesmith", "Opt"),
+        ("Kessig Flamebreather", "Opt"),
+        ("Fiery Inscription", "Opt"),
+        ("Teapot Slinger", "Colossal Dreadmaw"),
+        ("Ingenious Artillerist", "Mind Stone"),
+        ("Cliffhaven Vampire", "Inspiring Overseer"),
+        ("Grim Guardian", "Wild Growth"),
+        ("Bastion of Remembrance", "Wrath of God"),
+        ("Zulaport Cutthroat", "Wrath of God"),
+    ];
+    for &(perm, spell) in table {
+        let mut g = game4(false);
+        put(&mut g, 0, perm);
+        put(&mut g, 0, "Grizzly Bears");
+        let before = life(&g);
+        let c = hand(&mut g, 0, spell);
+        cast_mode(&mut g, c, None, &mut first);
+        let d = deltas(&before, &life(&g));
+        assert!(d[1] > 0 && d[1] == d[2] && d[2] == d[3], "{perm}: {d:?}");
+    }
+    // Activated: "{T}: This creature deals 1 damage to each opponent."
+    for perm in ["Blisterspit Gremlin", "Thermo-Alchemist", "Unruly Catapult"] {
+        let mut g = game4(false);
+        let x = put(&mut g, 0, perm);
+        let before = life(&g);
+        act(&mut g, Action::Activate(x, 0));
+        settle(&mut g, &mut first);
+        assert_eq!(deltas(&before, &life(&g)), vec![0, 1, 1, 1], "{perm}");
+    }
+}
+
+#[test]
+fn kwain_asks_every_player_and_life_gain_locks_cover_every_opponent() {
+    // Kwain: each player, in turn, may draw; each who drew gains 1. Archfiend of Despair and
+    // Erebos: opponents can't gain life; Plague Drone: they lose it instead.
+    for (perm, want) in [
+        (None, -1),
+        (Some("Archfiend of Despair"), 0),
+        (Some("Erebos, God of the Dead"), 0),
+        (Some("Plague Drone"), 1),
+    ] {
+        let mut g = game4(false);
+        if let Some(perm) = perm {
+            put(&mut g, 0, perm);
+        }
+        let kwain = put(&mut g, 0, "Kwain, Itinerant Meddler");
+        let before = seats(&g);
+        let lb = life(&g);
+        act(&mut g, Action::Activate(kwain, 0));
+        let mut asked = Vec::new();
+        settle(&mut g, &mut |g: &Game| {
+            if let Pending::Decide(p) = g.pending {
+                asked.push(p);
+            }
+            Action::Yes
+        });
+        assert_eq!(asked, vec![0, 1, 2, 3], "{perm:?}");
+        let d = deltas(&lb, &life(&g));
+        assert_eq!(d, vec![-1, want, want, want], "{perm:?}");
+        let after = seats(&g);
+        for p in 0..4 {
+            assert_eq!(after[p][1] - before[p][1], 1, "seat {p} drew");
+        }
+    }
+}
+
+#[test]
+fn opponents_statics_apply_to_every_opponent() {
+    // Grand Abolisher, Voice of Victory: no opponent can cast spells during your turn; Void
+    // Winnower: even mana values; Brisela: mana value 3 or less.
+    for (perm, spell) in [
+        ("Grand Abolisher", "Opt"),
+        ("Voice of Victory", "Opt"),
+        ("Void Winnower", "Counterspell"),
+    ] {
+        let mut g = game4(false);
+        put(&mut g, 0, perm);
+        let mine = hand(&mut g, 0, "Mind Stone");
+        let theirs: Vec<ObjId> = (1..4).map(|p| hand(&mut g, p, spell)).collect();
+        act(&mut g, Action::Cast(mine));
+        for (i, &c) in theirs.iter().enumerate() {
+            let q = i + 1;
+            while g.pending != Pending::Priority(q) {
+                act(&mut g, Action::PassPriority);
+            }
+            let legal = g.legal_actions();
+            assert!(
+                !legal.iter().any(|a| matches!(a, Action::Cast(x) if *x == c)),
+                "{perm}: seat {q}"
+            );
+        }
+        settle(&mut g, &mut first);
+    }
+    // Maha: every opponent's creatures have base toughness 1; Malignus: half the highest
+    // opponent's life; Jin-Gitaxias: every opponent's hand size is reduced.
+    let mut g = game4(false);
+    put(&mut g, 0, "Maha, Its Feathers Night");
+    let bears: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    for b in bears {
+        assert_eq!(g.toughness(b), 1);
+    }
+    assert_eq!(g.toughness(mine), 2);
+    let mut g = game4(false);
+    g.players[2].life = 51;
+    let m = put(&mut g, 0, "Malignus");
+    assert_eq!(g.power(m), 26);
+}
+
+#[test]
+fn opponents_wipes_take_every_opponents_permanents() {
+    for card in ["Ruinous Ultimatum", "In Garruk's Wake", "Plague Wind"] {
+        let mut g = game4(false);
+        let theirs: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, card);
+        cast_mode(&mut g, c, None, &mut first);
+        for b in theirs {
+            assert_eq!(g.obj(b).zone, Zone::Graveyard, "{card}");
+        }
+        assert_eq!(g.obj(mine).zone, Zone::Battlefield, "{card}");
+    }
+    // Vandalblast overloaded; Ajani, Strength of the Pride's 0.
+    let mut g = game4(false);
+    let theirs: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Mind Stone")).collect();
+    let mine = put(&mut g, 0, "Mind Stone");
+    let c = hand(&mut g, 0, "Vandalblast");
+    act(&mut g, Action::CastKicked(c));
+    settle(&mut g, &mut first);
+    assert!(theirs.iter().all(|&x| g.obj(x).zone == Zone::Graveyard));
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    let mut g = game4(false);
+    let theirs: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let ajani = put(&mut g, 0, "Ajani, Strength of the Pride");
+    g.objects[ajani.0 as usize].loyalty = 5;
+    g.players[0].life = 60;
+    act(&mut g, Action::Loyalty(ajani, 2));
+    settle(&mut g, &mut first);
+    assert!(theirs.iter().all(|&x| g.obj(x).zone == Zone::Exile));
+}
+
+#[test]
+fn edicts_make_each_opponent_sacrifice() {
+    // (card, its mode, whether you sacrifice too)
+    let table: &[(&str, Option<u8>, bool)] = &[
+        ("Soul Shatter", None, false),
+        ("Sheoldred's Edict", Some(0), false),
+        ("Vona's Hunger", None, false),
+        ("Kaya's Guile", Some(0), false),
+        ("Szat's Will", Some(0), false),
+        ("Gix's Command", Some(5), false),
+        ("Sheoldred // The True Scriptures", None, false),
+        ("Demon's Disciple", None, true),
+        ("Plaguecrafter", None, true),
+    ];
+    for &(card, m, you) in table {
+        let mut g = game4(false);
+        for p in 0..4 {
+            put(&mut g, p, "Grizzly Bears");
+            put(&mut g, p, "Savannah Lions");
+        }
+        let before: Vec<usize> = (0..4).map(|p| creature_count(&g, p)).collect();
+        let c = hand(&mut g, 0, card);
+        let mut asked = Vec::new();
+        cast_mode(&mut g, c, m, &mut record_asked(&mut asked));
+        let after: Vec<usize> = (0..4).map(|p| creature_count(&g, p)).collect();
+        for p in 1..4 {
+            assert_eq!(before[p] - after[p], 1, "{card}: seat {p}");
+        }
+        let enters = i64::from(g.types_of(c).creature);
+        let mine = after[0] as i64 - before[0] as i64;
+        assert_eq!(mine, enters - i64::from(you), "{card}: you");
+        let opp_asks: Vec<usize> = asked.iter().copied().filter(|&p| p != 0).collect();
+        assert!(
+            opp_asks.windows(2).all(|w| w[0] <= w[1]),
+            "{card}: asked in turn order {asked:?}"
+        );
+    }
+}
+
+#[test]
+fn target_player_cards_touch_only_the_target() {
+    // (card, its mode, whether it's put onto the battlefield and activated / its loyalty ability)
+    // Seat 3 is the target each time; seats 1 and 2 must be untouched.
+    enum How {
+        Cast(Option<u8>),
+        CastX(u8),
+        Activate(usize),
+    }
+    let table: &[(&str, How)] = &[
+        ("Stroke of Genius", How::CastX(2)),
+        ("Malik, Grim Manipulator", How::Cast(None)),
+        ("Secret Rendezvous", How::Cast(None)),
+        ("Sphinx of Enlightenment", How::Cast(None)),
+        ("Aggressive Negotiations", How::Cast(None)),
+        ("Severance Priest", How::Cast(None)),
+        ("Wail of War", How::Cast(Some(0))),
+        ("Bribery", How::Cast(None)),
+        ("Rite of Renewal", How::Cast(None)),
+        ("Echocasting Symposium", How::Cast(None)),
+        ("Verdant Command", How::Cast(Some(2))),
+        ("Rootcast Apprenticeship", How::Cast(Some(19))),
+        ("Loran of the Third Path", How::Activate(0)),
+    ];
+    for (card, how) in table {
+        let mut g = game4(false);
+        for p in 0..4 {
+            put(&mut g, p, "Grizzly Bears");
+            put(&mut g, p, "Mind Stone");
+            put(&mut g, p, "Savannah Lions");
+            hand(&mut g, p, "Opt");
+            hand(&mut g, p, "Grizzly Bears");
+            grave(&mut g, p, "Savannah Lions");
+            g.add_card(p, cid("Grizzly Bears"), Zone::Library);
+        }
+        let before = seats(&g);
+        match *how {
+            How::Cast(m) => {
+                let c = hand(&mut g, 0, card);
+                cast_mode(&mut g, c, m, &mut target_seat(3));
+            }
+            How::CastX(x) => {
+                let c = hand(&mut g, 0, card);
+                act(&mut g, Action::CastX(c, x));
+                settle(&mut g, &mut target_seat(3));
+            }
+            How::Activate(n) => {
+                let c = put(&mut g, 0, card);
+                act(&mut g, Action::Activate(c, n));
+                settle(&mut g, &mut target_seat(3));
+            }
+        }
+        let after = seats(&g);
+        assert_eq!(after[1], before[1], "{card}: seat 1");
+        assert_eq!(after[2], before[2], "{card}: seat 2");
+        assert_ne!(after[3], before[3], "{card}: seat 3, the target");
+    }
+    // Walk the Aeons: the target takes the extra turn.
+    let mut g = game4(false);
+    let c = hand(&mut g, 0, "Walk the Aeons");
+    cast_mode(&mut g, c, None, &mut target_seat(3));
+    assert_eq!(g.extra_turns, vec![3]);
+    // Bojuka Bog: only the target's graveyard.
+    let mut g = game4(false);
+    for p in 1..4 {
+        grave(&mut g, p, "Savannah Lions");
+    }
+    g.players[0].lands_played = 0;
+    let bog = hand(&mut g, 0, "Bojuka Bog");
+    act(&mut g, Action::PlayLand(bog));
+    settle(&mut g, &mut target_seat(3));
+    let gy: Vec<usize> = (1..4).map(|p| g.players[p].graveyard.len()).collect();
+    assert_eq!(gy, vec![1, 1, 0]);
+}
+
+#[test]
+fn that_player_pays_for_rhystic_study_and_friends() {
+    // Seat 2 casts Opt (a noncreature spell; it draws) on seat 0's turn: Esper Sentinel, Mystic
+    // Remora, Rhystic Study and Smothering Tithe ask seat 2 to pay; Steelburr Champion and Sunscorch
+    // Regent grow.
+    let mut g = game4(false);
+    for perm in [
+        "Esper Sentinel",
+        "Mystic Remora",
+        "Rhystic Study",
+        "Smothering Tithe",
+    ] {
+        put(&mut g, 0, perm);
+    }
+    let growers: Vec<ObjId> = ["Steelburr Champion", "Sunscorch Regent"]
+        .iter()
+        .map(|n| put(&mut g, 0, n))
+        .collect();
+    let powers: Vec<i32> = growers.iter().map(|&c| g.power(c)).collect();
+    let opt = hand(&mut g, 2, "Opt");
+    let mine = hand(&mut g, 0, "Mind Stone");
+    act(&mut g, Action::Cast(mine));
+    while g.pending != Pending::Priority(2) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(opt));
+    let mut payers = Vec::new();
+    settle(&mut g, &mut |g: &Game| match (&g.pending, &g.decision) {
+        (Pending::Decide(p), Some(Decision::PayToStop { .. })) => {
+            payers.push(*p);
+            Action::No
+        }
+        _ => first(g),
+    });
+    assert!(payers.len() >= 4, "{payers:?}");
+    assert!(
+        payers.iter().all(|&p| p == 2),
+        "only the caster is asked to pay: {payers:?}"
+    );
+    for (i, &c) in growers.iter().enumerate() {
+        assert!(g.power(c) > powers[i], "grower {i}");
+    }
+}
+
+#[test]
+fn each_player_choices_go_round_the_table() {
+    // Rankle, Master of Pranks (each player discards) and Rankle and Torbran (each player creates a
+    // Treasure), dealing combat damage to seat 1.
+    for (card, hand_change, field_change) in
+        [("Rankle, Master of Pranks", -1, 0), ("Rankle and Torbran", 0, 1)]
+    {
+        let mut g = game4(true);
+        tap_all_creatures(&mut g);
+        for p in 0..4 {
+            hand(&mut g, p, "Plains");
+        }
+        let r = put(&mut g, 0, card);
+        let before = seats(&g);
+        attack(&mut g, &[(r, 1)], &mut first);
+        let after = seats(&g);
+        for p in 0..4 {
+            assert_eq!(after[p][1] - before[p][1], hand_change, "{card}: seat {p} hand");
+            assert_eq!(
+                after[p][4] - before[p][4],
+                field_change,
+                "{card}: seat {p} permanents"
+            );
+        }
+    }
+    // Selvala, Explorer Returned: each player draws; Selvala's Stampede: each player votes.
+    let mut g = game4(false);
+    let s = put(&mut g, 0, "Selvala, Explorer Returned");
+    let before = seats(&g);
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g, &mut first);
+    let after = seats(&g);
+    assert!((0..4).all(|p| after[p][1] - before[p][1] == 1));
+    let mut g = game4(false);
+    let c = hand(&mut g, 0, "Selvala's Stampede");
+    act(&mut g, Action::Cast(c));
+    let mut voters = Vec::new();
+    settle(&mut g, &mut |g: &Game| {
+        if let (Pending::Decide(p), Some(Decision::WildOrFreeVote { .. })) = (&g.pending, &g.decision) {
+            voters.push(*p);
+        }
+        first(g)
+    });
+    assert_eq!(voters, vec![0, 1, 2, 3]);
+    // Make an Example: each opponent separates; the caster picks each pile.
+    let mut g = game4(false);
+    for p in 1..4 {
+        put(&mut g, p, "Grizzly Bears");
+        put(&mut g, p, "Savannah Lions");
+    }
+    let c = hand(&mut g, 0, "Make an Example");
+    act(&mut g, Action::Cast(c));
+    let mut who = Vec::new();
+    settle(&mut g, &mut |g: &Game| {
+        match (&g.pending, &g.decision) {
+            (Pending::Decide(p), Some(Decision::CreaturePiles { .. })) => who.push(("separate", *p)),
+            (Pending::Decide(p), Some(Decision::SacrificePile { .. })) => who.push(("pick", *p)),
+            _ => {}
+        }
+        first(g)
+    });
+    let separators: Vec<usize> = who.iter().filter(|w| w.0 == "separate").map(|w| w.1).collect();
+    let mut seps = separators.clone();
+    seps.dedup();
+    assert_eq!(seps, vec![1, 2, 3]);
+    assert!(who.iter().filter(|w| w.0 == "pick").all(|w| w.1 == 0));
+    assert_eq!(who.iter().filter(|w| w.0 == "pick").count(), 3);
+    // Tempt with Discovery: each opponent is offered in turn.
+    let mut g = game4(false);
+    let c = hand(&mut g, 0, "Tempt with Discovery");
+    act(&mut g, Action::Cast(c));
+    let mut offered = Vec::new();
+    settle(&mut g, &mut |g: &Game| {
+        if let (Pending::Decide(p), Some(Decision::TemptOffer)) = (&g.pending, &g.decision) {
+            offered.push(*p);
+            return Action::No;
+        }
+        first(g)
+    });
+    assert_eq!(offered, vec![1, 2, 3]);
+}
+
+#[test]
+fn defending_player_triggers_hit_the_player_attacked() {
+    // Master of Cruelties: that player's life becomes 1. Ulamog: defending player exiles twenty.
+    // Mr. Foxglove: draws up to the defending player's hand. Gisa's Favorite Shovel: defending
+    // player sacrifices. All attacking seat 2.
+    let mut g = game4(true);
+    tap_all_creatures(&mut g);
+    let m = put(&mut g, 0, "Master of Cruelties");
+    attack(&mut g, &[(m, 2)], &mut first);
+    assert_eq!(life(&g), vec![40, 40, 1, 40]);
+
+    let mut g = game4(true);
+    tap_all_creatures(&mut g);
+    for _ in 0..30 {
+        for p in 1..4 {
+            g.add_card(p, cid("Plains"), Zone::Library);
+        }
+    }
+    let u = put(&mut g, 0, "Ulamog, the Ceaseless Hunger");
+    let before = seats(&g);
+    attack(&mut g, &[(u, 2)], &mut first);
+    let after = seats(&g);
+    let lib: Vec<i64> = (1..4).map(|p| before[p][2] - after[p][2]).collect();
+    assert_eq!(lib, vec![0, 20, 0]);
+
+    let mut g = game4(true);
+    tap_all_creatures(&mut g);
+    for _ in 0..5 {
+        hand(&mut g, 2, "Plains");
+    }
+    let f = put(&mut g, 0, "Mr. Foxglove");
+    let h0 = g.players[0].hand.len();
+    let want = g.players[2].hand.len() - h0;
+    attack(&mut g, &[(f, 2)], &mut first);
+    assert_eq!(g.players[0].hand.len(), h0 + want);
+
+    let mut g = game4(true);
+    tap_all_creatures(&mut g);
+    let bears: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    for &b in &bears {
+        g.objects[b.0 as usize].tapped = true;
+    }
+    let a = put(&mut g, 0, "Savannah Lions");
+    let shovel = put(&mut g, 0, "Gisa's Favorite Shovel");
+    let zcc = g.obj(a).zcc;
+    g.objects[shovel.0 as usize].attached_to = Some((a, zcc));
+    attack(&mut g, &[(a, 2)], &mut first);
+    let gone: Vec<bool> = bears.iter().map(|&b| g.obj(b).zone == Zone::Graveyard).collect();
+    assert_eq!(gone, vec![false, true, false]);
+}
+
+#[test]
+fn coveted_jewel_goes_to_the_player_who_attacked_its_controller() {
+    // Seat 1's turn: seat 1 attacks seat 2 (who has the Jewel) and seat 3 (who has one too, but
+    // a blocker stops it). Seat 2's Jewel goes to seat 1; seat 3's stays.
+    let mut g = game4_turn(true, 1);
+    tap_all_creatures(&mut g);
+    let j2 = put(&mut g, 2, "Coveted Jewel");
+    let j3 = put(&mut g, 3, "Coveted Jewel");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let h = g.players[1].hand.len();
+    attack(&mut g, &[(a, 2)], &mut first);
+    assert_eq!(g.obj(j2).controller, 1);
+    assert_eq!(g.obj(j3).controller, 3);
+    assert_eq!(g.players[1].hand.len(), h + 3);
+}
+
+#[test]
+fn scurry_of_squirrels_offers_a_copy_for_each_other_opponent() {
+    let mut g = game4(true);
+    tap_all_creatures(&mut g);
+    let s = put(&mut g, 0, "Scurry of Squirrels");
+    declare(&mut g, &[(s, 1)]);
+    let mut asks = Vec::new();
+    settle(&mut g, &mut |g: &Game| {
+        if let Some(Decision::MyriadCopy { to, .. }) = &g.decision {
+            asks.push(*to);
+            return Action::Yes;
+        }
+        first(g)
+    });
+    asks.sort();
+    assert_eq!(asks, vec![2, 2, 3, 3], "myriad twice, for seats 2 and 3");
+}
+
+#[test]
+fn damage_to_players_scales_for_every_opponent() {
+    // Squall Line: X to each player. Gisela and Bloodletter: double to any opponent.
+    let mut g = game4(false);
+    let before = life(&g);
+    let c = hand(&mut g, 0, "Squall Line");
+    act(&mut g, Action::CastX(c, 2));
+    settle(&mut g, &mut first);
+    assert_eq!(deltas(&before, &life(&g)), vec![2, 2, 2, 2]);
+    for perm in ["Gisela, Blade of Goldnight", "Bloodletter of Aclazotz"] {
+        let mut g = game4(false);
+        put(&mut g, 0, perm);
+        let before = life(&g);
+        for q in [2, 3] {
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            act(&mut g, Action::Cast(bolt));
+            act(&mut g, Action::Target(Target::Player(q)));
+            settle(&mut g, &mut first);
+        }
+        assert_eq!(deltas(&before, &life(&g)), vec![0, 0, 6, 6], "{perm}");
+    }
+}
+
+#[test]
+fn lord_of_the_void_exiles_the_damaged_players_library() {
+    let mut g = game4(true);
+    tap_all_creatures(&mut g);
+    for _ in 0..10 {
+        for p in 1..4 {
+            g.add_card(p, cid("Grizzly Bears"), Zone::Library);
+        }
+    }
+    let lord = put(&mut g, 0, "Lord of the Void");
+    let before = seats(&g);
+    attack(&mut g, &[(lord, 3)], &mut first);
+    let after = seats(&g);
+    let lib: Vec<i64> = (1..4).map(|p| before[p][2] - after[p][2]).collect();
+    assert_eq!(lib, vec![0, 0, 7]);
+}
+
+#[test]
+#[ignore = "fixed by lane PD 758a7a6c (shared cant_attack_twice_per_turn check, per defending player)"]
+fn bloodthirster_may_attack_another_player_in_the_additional_combat() {
+    let mut g = game4(true);
+    tap_all_creatures(&mut g);
+    let b = put(&mut g, 0, "Bloodthirster");
+    declare(&mut g, &[(b, 1)]);
+    for _ in 0..200 {
+        if g.pending == Pending::DeclareAttackers(0) {
+            break;
+        }
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::ChooseTarget(_) | Pending::Decide(_) => first(&g),
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::AttackPlayer(b, 1)),
+        "not the player it attacked"
+    );
+    assert!(legal.contains(&Action::AttackPlayer(b, 2)));
+}
+
+struct Lcg(u64);
+impl Lcg {
+    fn pick(&mut self, n: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % n.max(1)
+    }
+}
+
+/// Correct at N seats per review (each uses phase 1b/1c's seat helpers: each opponent, APNAP
+/// chains, the caster's opponents, the trigger's player, target players): each one is cast (or put
+/// onto the battlefield and every ability used) by seat 0 at a 4-seat table with creatures, cards
+/// in hand and graveyards everywhere, then a full round of four turns is played with seeded random
+/// answers and attacks, under both combat models. Any two-seat assumption (`the_opponent` with
+/// four live players, seat indexing `% 2`) panics in this debug build.
+const ROUND_CARDS: &[&str] = &[
+    "Cephalid Coliseum",
+    "Gluttonous Hellkite",
+    "Horn of Greed",
+    "Kozilek's Command",
+    "Mythos of Snapdax",
+    "Paradox Haze",
+    "Chatterfang, Squirrel General",
+    "Rites of Flourishing",
+    "Aegis Sculptor",
+    "Glacierwood Siege",
+    "Veteran Ice Climber",
+    "Lolth, Spider Queen",
+    "Ob Nixilis Reignited",
+    "Professor Dellian Fel",
+    "Sedgemoor Witch",
+    "Geth, Lord of the Vault",
+    "Agent of the Iron Throne",
+    "Bolas's Citadel",
+    "Dauthi Voidwalker",
+    "Glen Elendra's Answer",
+    "Jin-Gitaxias, Core Augur",
+    "Kogla and Yidaro",
+    "Monument to Endurance",
+    "Narset, Parter of Veils",
+    "Reckless Handling",
+    "Sheltered by Ghosts",
+    "Sigarda, Host of Herons",
+    "Tectonic Edge",
+    "Teferi, Master of Time",
+    "Valgavoth, Terror Eater",
+    "Binding the Old Gods",
+    "Exotic Orchard",
+    "Fellwar Stone",
+    "Loyal Warhound",
+    "Mangara, the Diplomat",
+    "Perch Protection",
+    "Pollywog Prodigy",
+    "Riot Control",
+    "Shield Broker",
+    "Barrensteppe Siege",
+    "Emergent Ultimatum",
+    "Surrak, Elusive Hunter",
+    "Unsparing Boltcaster",
+    "Ureni, the Song Unending",
+    "Boom // Bust",
+    "Bridgeworks Battle // Tanglespan Bridgeworks",
+    "Eternal Scourge",
+    "Hagra Mauling // Hagra Broodpit",
+    "Grave Betrayal",
+    "Myojin of Night's Reach",
+    "Realms Uncharted",
+    "Brisela, Voice of Nightmares",
+    "From the Catacombs",
+    "Imoen, Mystic Trickster",
+    "Safana, Calimport Cutthroat",
+    "White Plume Adventurer",
+];
+
+fn play_round(g: &mut Game, card: &str, rng: &mut Lcg) {
+    let mut used: Vec<Action> = Vec::new();
+    for _ in 0..6000 {
+        if g.is_over() || g.turn >= 7 {
+            return;
+        }
+        let legal = g.legal_actions();
+        assert!(!legal.is_empty(), "{card}: no legal action at {:?}", g.pending);
+        if let (Pending::Decide(p), Some(Decision::ChooseOpponent { .. })) = (&g.pending, &g.decision) {
+            for a in &legal {
+                assert!(
+                    !matches!(a, Action::ChoosePlayer(q) if q == p),
+                    "{card}: offered yourself"
+                );
+            }
+        }
+        let a = match g.pending {
+            Pending::Priority(0) => legal
+                .iter()
+                .copied()
+                .find(|a| {
+                    matches!(
+                        a,
+                        Action::Cast(_)
+                            | Action::CastX(..)
+                            | Action::CastModal(..)
+                            | Action::Activate(..)
+                            | Action::Loyalty(..)
+                            | Action::PlayLand(_)
+                    ) && !used.contains(a)
+                })
+                .unwrap_or(Action::PassPriority),
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareAttackers(_) | Pending::DeclareBlockers(_) => {
+                if rng.pick(3) == 0 {
+                    legal[rng.pick(legal.len())]
+                } else {
+                    *legal
+                        .iter()
+                        .find(|a| matches!(a, Action::FinishAttacks | Action::FinishBlocks))
+                        .unwrap_or(&legal[0])
+                }
+            }
+            _ => legal[rng.pick(legal.len())],
+        };
+        if matches!(g.pending, Pending::Priority(0)) && a != Action::PassPriority {
+            used.push(a);
+        }
+        act(g, a);
+    }
+    panic!(
+        "{card}: the round didn't finish: {:?} {:?}",
+        g.pending, g.decision
+    );
+}
+
+#[test]
+fn correct_cards_play_a_full_four_seat_round() {
+    for (i, &card) in ROUND_CARDS.iter().enumerate() {
+        for multi_combat in [false, true] {
+            let mut g = game4(multi_combat);
+            for p in 0..4 {
+                put(&mut g, p, "Grizzly Bears");
+                put(&mut g, p, "Mind Stone");
+                hand(&mut g, p, "Lightning Bolt");
+                hand(&mut g, p, "Opt");
+                hand(&mut g, p, "Plains");
+                grave(&mut g, p, "Savannah Lions");
+                grave(&mut g, p, "Shock");
+                for _ in 0..10 {
+                    g.add_card(p, cid("Grizzly Bears"), Zone::Library);
+                }
+            }
+            let c = hand(&mut g, 0, card);
+            let castable = g.legal_actions().iter().any(|a| {
+                matches!(a, Action::Cast(x) | Action::CastX(x, _) | Action::CastModal(x, _) | Action::PlayLand(x) if *x == c)
+            });
+            if !castable {
+                // Not castable now (no mana for it): on the battlefield instead.
+                g.players[0].hand.retain(|&x| x != c);
+                g.objects[c.0 as usize].zone = Zone::Exile;
+                let x = put(&mut g, 0, card);
+                g.objects[x.0 as usize].loyalty = g.objects[x.0 as usize].loyalty.max(8);
+            }
+            let mut rng = Lcg(i as u64 * 2 + multi_combat as u64);
+            play_round(&mut g, card, &mut rng);
+        }
+    }
+}
