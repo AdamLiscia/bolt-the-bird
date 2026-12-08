@@ -716,10 +716,16 @@ fn chandras_embercat_elementals_and_chandras() {
     assert!(castable(&mut g, "Fleeting Effigy"));
     assert!(!castable(&mut g, "Lightning Bolt"));
     put(&mut g, 0, "Mountain");
+    // {1}{R}: one Mountain and the Embercat's red can't pay it (that mana is for Elementals and
+    // Chandras only); Lightning Strike is scripted since lane PD's burn (21da94a7).
+    assert!(
+        !castable(&mut g, "Lightning Strike"),
+        "the Embercat's mana can't pay for Lightning Strike"
+    );
     put(&mut g, 0, "Mountain");
     assert!(castable(&mut g, "Chandra, Dressed to Kill"));
     assert!(
-        !castable(&mut g, "Lightning Strike"),
+        castable(&mut g, "Lightning Strike"),
         "{{1}}{{R}} from the Mountains only"
     );
 }
