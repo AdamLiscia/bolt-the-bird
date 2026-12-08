@@ -2157,3 +2157,47 @@ fn passionate_archaeologist_targets_any_opponent() {
     assert_eq!(settle_targeting(&mut g, &[1, 2, 3], 2), 1);
     assert_eq!(life(&g), vec![40, 37, 39, 40]);
 }
+
+#[test]
+fn breena_triggers_for_each_attacked_opponent_with_more_life_than_another() {
+    // Breena is player 1's. Player 0 attacks players 2 and 3; player 2 has more life than player
+    // 3 (another of Breena's opponents), player 3 doesn't have more than anyone.
+    let mut g = game4();
+    put(&mut g, 1, "Breena, the Demagogue");
+    let b1 = put(&mut g, 1, "Savannah Lions");
+    let b2 = put(&mut g, 1, "Savannah Lions");
+    g.players[2].life = 45;
+    g.players[3].life = 30;
+    let a = put(&mut g, 0, "Savannah Lions");
+    let c = put(&mut g, 0, "Savannah Lions");
+    g.multi_combat = true;
+    g.start_turn(5, 0);
+    let h0 = g.players[0].hand.len() + 1; // and the draw step
+    attack_now(&mut g, &[(a, 2), (c, 3)]);
+    let mut asked = 0;
+    attack_triggers(&mut g, |g| {
+        assert_eq!(
+            g.pending,
+            Pending::Decide(1),
+            "Breena's controller picks the creature"
+        );
+        asked += 1;
+        Action::Pick(b2)
+    });
+    assert_eq!(
+        asked, 1,
+        "only player 2 has more life than another of player 1's opponents"
+    );
+    assert_eq!(g.players[0].hand.len(), h0 + 1, "the attacking player draws");
+    assert_eq!((g.power(b1), g.power(b2)), (2, 4));
+    // Breena's controller attacked by nobody: an attack on player 1 itself doesn't count.
+    let mut g = game4();
+    put(&mut g, 1, "Breena, the Demagogue");
+    let a = put(&mut g, 0, "Savannah Lions");
+    g.players[2].life = 30;
+    attack4(&mut g, &[(a, 1)]);
+    assert!(
+        g.items.is_empty() && g.triggered.is_empty(),
+        "not one of Breena's opponents"
+    );
+}

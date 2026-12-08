@@ -3527,6 +3527,10 @@ pub struct MpPaExt {
     /// Kediss's "Whenever a commander you control deals combat damage to an opponent, it deals that
     /// much damage to each other opponent.": this `When::Never` trigger (its index).
     pub commander_damage_each_other_opponent: Option<usize>,
+    /// Breena's "Whenever a player attacks one of your opponents, if that opponent has more life
+    /// than another of your opponents, ...": this `When::Never` trigger (its index), put on the
+    /// stack once for each of your opponents attacked.
+    pub player_attacks_your_opponent: Option<usize>,
 }
 
 /// A card's lane GU pieces (see [`CardDef::lp_gu`]), read in game/lp_gu.rs.

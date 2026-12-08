@@ -128,6 +128,20 @@ impl Game {
                     }
                 }
             }
+            MpPaEffect::BreenaDrawAndCounters => {
+                let Some(q) = item.about else { return };
+                if !self.mppa_breena_holds(p, q) {
+                    return; // CR 603.4: the "if" is checked again as it resolves
+                }
+                let attacker = self.active;
+                self.draw(attacker);
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                match mine.as_slice() {
+                    [] => {}
+                    [c] => self.add_counters(*c, 2),
+                    _ => self.ask(p, Decision::MpPaTwoCounters),
+                }
+            }
             MpPaEffect::SlotDealsAmountToEachOtherOpponent(slot) => {
                 let Some(Chosen::Object(a, _)) = item.targets.get(slot as usize).copied() else {
                     return;
@@ -210,6 +224,7 @@ impl Game {
         } else {
             Vec::new()
         };
+        self.mppa_breena(&players);
         // "Whenever you attack a player": one trigger for each player attacked.
         let mut i = before;
         while i < self.triggered.len() {
@@ -333,5 +348,38 @@ impl Game {
         self.obj_mut(card).chosen_mode = Some(if q == you { 1 } else { 0 });
         self.mppa.chosen.retain(|e| e.0 != card);
         self.mppa.chosen.push((card, zcc, q));
+    }
+
+    /// Breena's condition: opponent `q` of `b` has more life than another of `b`'s opponents.
+    fn mppa_breena_holds(&self, b: PlayerId, q: PlayerId) -> bool {
+        !self.has_left(q)
+            && self
+                .opponents(b)
+                .any(|r| r != q && self.players[q].life > self.players[r].life)
+    }
+
+    /// Breena, the Demagogue (CR 603.2, 603.4): for each Breena, once for each of its
+    /// controller's opponents among `attacked` (the players attacked this combat) that has more
+    /// life than another of their opponents. Never with two players (no other opponent).
+    fn mppa_breena(&mut self, attacked: &[PlayerId]) {
+        let breenas: Vec<(ObjId, usize)> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| self.def_of(x).mp_pa.player_attacks_your_opponent.map(|n| (x, n)))
+            .collect();
+        for (x, n) in breenas {
+            let b = self.obj(x).controller;
+            for &q in attacked {
+                if q != b && self.mppa_breena_holds(b, q) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        about: Some(q),
+                        ..Game::casting(x, b)
+                    });
+                }
+            }
+        }
     }
 }

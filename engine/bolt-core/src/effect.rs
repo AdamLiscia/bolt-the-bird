@@ -3943,6 +3943,10 @@ pub enum MpPaEffect {
     /// "It deals that much damage to each other opponent" (Kediss): the creature in the slot deals
     /// the trigger's amount to each opponent other than the one it's about.
     SlotDealsAmountToEachOtherOpponent(u8),
+    /// Breena, the Demagogue: if the attacked opponent (`StackItem::about`) still has more life
+    /// than another of your opponents, the attacking (active) player draws a card and you put two
+    /// +1/+1 counters on a creature you control (`Decision::MpPaTwoCounters`).
+    BreenaDrawAndCounters,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.

@@ -653,8 +653,11 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Breena, the Demagogue" => s(
             &["Whenever a player attacks one of your opponents, if that opponent has more life than another of your opponents, that attacking player draws a card and you put two +1/+1 counters on a creature you control."],
-            |_, _| {
-                // 1v1: there's never "another of your opponents", so the trigger never does anything.
+            |d, _| {
+                // Multiplayer only (game/mp_pa.rs): put on the stack once for each of your
+                // opponents attacked; 1v1 there's never "another of your opponents".
+                on(d, When::Never, vec![], vec![Effect::LaneMpPa(bolt_core::MpPaEffect::BreenaDrawAndCounters)]);
+                d.mp_pa.player_attacks_your_opponent = Some(d.triggers.len() - 1);
             },
         ),
         // ---- Core: triggers, batch 3 (dies, discard, life and cast emits) ----
