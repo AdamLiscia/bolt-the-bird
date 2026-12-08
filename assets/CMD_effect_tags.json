@@ -4900,7 +4900,7 @@
 },
 {
 "name": "Tamiyo, Field Researcher",
-"source": "text",
+"source": "script",
 "tags": [
 "damage",
 "draw"
@@ -5243,7 +5243,7 @@
 },
 {
 "name": "Aeon Engine",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -5825,7 +5825,7 @@
 },
 {
 "name": "Averna, the Chaos Bloom",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -6922,8 +6922,11 @@
 },
 {
 "name": "Chaos Wand",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal",
+"targets_opponents"
+]
 },
 {
 "name": "Charcoal Diamond",
@@ -7170,7 +7173,7 @@
 },
 {
 "name": "Collective Voyage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7180,7 +7183,7 @@
 },
 {
 "name": "Collision of Realms",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7257,12 +7260,12 @@
 },
 {
 "name": "Confusion in the Ranks",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Conjured Currency",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7436,7 +7439,7 @@
 },
 {
 "name": "Cruel Entertainment",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -7525,7 +7528,7 @@
 },
 {
 "name": "Curse of Verbosity",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -7563,7 +7566,7 @@
 },
 {
 "name": "Círdan the Shipwright",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -8714,8 +8717,10 @@
 },
 {
 "name": "Eon Frolicker",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Ephara, God of the Polis",
@@ -10442,7 +10447,7 @@
 },
 {
 "name": "Hive Mind",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -10592,7 +10597,7 @@
 },
 {
 "name": "Ian Malcolm, Chaotician",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -11114,9 +11119,10 @@
 },
 {
 "name": "Karazikar, the Eye Tyrant",
-"source": "text",
+"source": "script",
 "tags": [
-"draw"
+"draw",
+"targets_opponents"
 ]
 },
 {
@@ -11727,7 +11733,7 @@
 },
 {
 "name": "Ludevic, Necro-Alchemist",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -12558,7 +12564,7 @@
 },
 {
 "name": "Mycosynth Lattice",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13236,7 +13242,7 @@
 },
 {
 "name": "Order of Succession",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13488,7 +13494,7 @@
 },
 {
 "name": "Perplexing Chimera",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -13731,8 +13737,10 @@
 },
 {
 "name": "Possibility Storm",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Pramikon, Sky Rampart",
@@ -13906,7 +13914,7 @@
 },
 {
 "name": "Puca's Mischief",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours",
 "targets_opponents"
@@ -14137,7 +14145,7 @@
 },
 {
 "name": "Rashmi, Eternities Crafter",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15059,7 +15067,7 @@
 },
 {
 "name": "Share the Spoils",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -15822,7 +15830,7 @@
 },
 {
 "name": "Struggle for Project Purity",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -16519,11 +16527,8 @@
 },
 {
 "name": "Thieves' Auction",
-"source": "text",
-"tags": [
-"removal",
-"wipe"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Third Path Iconoclast",
@@ -16782,9 +16787,9 @@
 },
 {
 "name": "Travel Through Caradhras",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp"
+"tutor"
 ]
 },
 {
@@ -17669,7 +17674,7 @@
 },
 {
 "name": "Warp World",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -18982,7 +18987,7 @@
 },
 {
 "name": "Archon of Emeria",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -18999,7 +19004,7 @@
 },
 {
 "name": "Aven Mindcensor",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19175,7 +19180,7 @@
 },
 {
 "name": "Deafening Silence",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19308,7 +19313,7 @@
 },
 {
 "name": "Gift of Immortality",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19326,14 +19331,12 @@
 },
 {
 "name": "Gollum, Patient Plotter",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Grafdigger's Cage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19476,7 +19479,7 @@
 },
 {
 "name": "Leyline of the Void",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19555,7 +19558,7 @@
 },
 {
 "name": "Melira, Sylvok Outcast",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19674,7 +19677,7 @@
 },
 {
 "name": "Rest in Peace",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19693,7 +19696,7 @@
 },
 {
 "name": "Rule of Law",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19874,7 +19877,7 @@
 },
 {
 "name": "Tithe Taker",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20000,7 +20003,7 @@
 },
 {
 "name": "Elrond, Moon-Reader",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "targets_yours"
@@ -20020,7 +20023,7 @@
 },
 {
 "name": "Ripples of Potential",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20051,7 +20054,7 @@
 },
 {
 "name": "Brudiclad, Telchor Engineer",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20080,9 +20083,10 @@
 },
 {
 "name": "The Great Goblin",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"damage",
+"targets_opponents"
 ]
 },
 {
@@ -20092,17 +20096,17 @@
 },
 {
 "name": "Ultron, Artificial Malevolence",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Scouring Swarm",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Rundvelt Hordemaster",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20117,7 +20121,7 @@
 },
 {
 "name": "Sarkhan, Soul Aflame",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20127,7 +20131,7 @@
 },
 {
 "name": "Shuri, Wakandan Inventor",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -20139,7 +20143,7 @@
 },
 {
 "name": "Saheeli, Sublime Artificer",
-"source": "text",
+"source": "script",
 "tags": [
 "targets_yours"
 ]
@@ -20170,7 +20174,7 @@
 },
 {
 "name": "Tevesh Szat, Doom of Fools",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -20264,10 +20268,8 @@
 },
 {
 "name": "Archway of Innovation",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Arena of Glory",
@@ -20369,9 +20371,8 @@
 },
 {
 "name": "Ba Sing Se",
-"source": "text",
+"source": "script",
 "tags": [
-"ramp",
 "targets_yours"
 ]
 },
@@ -20382,10 +20383,8 @@
 },
 {
 "name": "Barad-dûr",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Bathe in Dragonfire",
@@ -20401,7 +20400,7 @@
 },
 {
 "name": "Beseech the Mirror",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -20575,10 +20574,8 @@
 },
 {
 "name": "Chocobo Camp",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Chromatic Sphere",
@@ -21017,7 +21014,7 @@
 },
 {
 "name": "Fire Nation Palace",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp",
 "targets_yours"
@@ -21151,7 +21148,7 @@
 },
 {
 "name": "Gathering Stone",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -21168,7 +21165,7 @@
 },
 {
 "name": "Gilanra, Caller of Wirewood",
-"source": "text",
+"source": "script",
 "tags": [
 "draw",
 "ramp"
@@ -21544,7 +21541,7 @@
 },
 {
 "name": "Lively Dirge",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -21587,7 +21584,7 @@
 },
 {
 "name": "Loreseeker's Stone",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -21696,10 +21693,8 @@
 },
 {
 "name": "Monumental Henge",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Murder",
@@ -21715,7 +21710,7 @@
 },
 {
 "name": "Nardole, Resourceful Cyborg",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21746,17 +21741,15 @@
 },
 {
 "name": "New Generation's Technique",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Nexos",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Night Market",
@@ -21861,14 +21854,14 @@
 },
 {
 "name": "Overgrown Zealot",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
 },
 {
 "name": "Path of the Animist",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -21952,16 +21945,13 @@
 },
 {
 "name": "Primal Beyond",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Primal Growth",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "ramp"
 ]
 },
@@ -22155,7 +22145,7 @@
 },
 {
 "name": "Reshape",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -22210,10 +22200,8 @@
 },
 {
 "name": "Rivendell",
-"source": "text",
-"tags": [
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Riverchurn Monument",
@@ -22239,7 +22227,7 @@
 },
 {
 "name": "Scaled Nurturer",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22464,7 +22452,7 @@
 },
 {
 "name": "Splinter's Technique",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -22599,7 +22587,7 @@
 },
 {
 "name": "The Soul Stone",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -22618,7 +22606,7 @@
 },
 {
 "name": "Thrumming Stone",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22635,11 +22623,8 @@
 },
 {
 "name": "Tomb of Urami",
-"source": "text",
-"tags": [
-"damage",
-"ramp"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Tower Gargoyle",
@@ -22738,7 +22723,7 @@
 },
 {
 "name": "Unfinished Business",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -22778,7 +22763,7 @@
 },
 {
 "name": "Vedalken Engineer",
-"source": "text",
+"source": "script",
 "tags": [
 "ramp"
 ]
@@ -24813,6 +24798,21 @@
 },
 {
 "name": "Dog",
+"source": "script",
+"tags": []
+},
+{
+"name": "Urami",
+"source": "script",
+"tags": []
+},
+{
+"name": "Phyrexian Myr",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bird",
 "source": "script",
 "tags": []
 }
