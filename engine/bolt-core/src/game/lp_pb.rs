@@ -918,7 +918,8 @@ impl Game {
                 | LpPbWhy::GrPdDuneblastKeep
                 | LpPbWhy::GrPdKarnExiled
                 | LpPbWhy::GrPdVivienSacrifice
-                | LpPbWhy::GrPdVivienMilled => {} // answered above
+                | LpPbWhy::GrPdVivienMilled
+                | LpPbWhy::GrPdEachSacrifice => {} // answered above
                 LpPbWhy::FriendOrFoe => {
                     if a == Action::No {
                         if let Some((_, foes)) = self.lppb.fury.as_mut() {
@@ -1078,7 +1079,8 @@ impl Game {
                 | LpPbWhy::GrPdDuneblastKeep
                 | LpPbWhy::GrPdKarnExiled
                 | LpPbWhy::GrPdVivienSacrifice
-                | LpPbWhy::GrPdVivienMilled => Vec::new(), // above
+                | LpPbWhy::GrPdVivienMilled
+                | LpPbWhy::GrPdEachSacrifice => Vec::new(), // above
                 LpPbWhy::SacrificeOrDamage => self
                     .creatures(*player)
                     .map(Action::Pick)

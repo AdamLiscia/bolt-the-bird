@@ -53,6 +53,9 @@ pub struct GrowPdState {
     pub hulk_done: Vec<(ObjId, u32)>,
     /// Thran Vigil: an artifact or creature card left this player's graveyard during their turn.
     pub vigil_pending: [bool; MAX_SEATS],
+    /// Gerrard's Hourglass Pendant: the cards being returned, which enter tapped (the battlefield
+    /// entry check reads this; empty otherwise).
+    pub enter_tapped: Vec<ObjId>,
 }
 
 /// A card played or cast with Serra Paragon's permission (see [`GrowPdState::paragon`]).
@@ -592,6 +595,7 @@ impl Game {
                 | LpPbWhy::GrPdKarnExiled
                 | LpPbWhy::GrPdVivienSacrifice
                 | LpPbWhy::GrPdVivienMilled
+                | LpPbWhy::GrPdEachSacrifice
         )
     }
 
@@ -614,7 +618,8 @@ impl Game {
             | LpPbWhy::GrPdDuneblastKeep
             | LpPbWhy::GrPdKarnExiled
             | LpPbWhy::GrPdVivienSacrifice
-            | LpPbWhy::GrPdVivienMilled => self.grpd_legal8(player, why),
+            | LpPbWhy::GrPdVivienMilled
+            | LpPbWhy::GrPdEachSacrifice => self.grpd_legal8(player, why),
             LpPbWhy::GrPdGluntchCounters | LpPbWhy::GrPdGluntchDraw | LpPbWhy::GrPdGluntchTreasures => self
                 .grpd_gluntch_choices()
                 .into_iter()
@@ -673,7 +678,8 @@ impl Game {
             | LpPbWhy::GrPdDuneblastKeep
             | LpPbWhy::GrPdKarnExiled
             | LpPbWhy::GrPdVivienSacrifice
-            | LpPbWhy::GrPdVivienMilled => self.grpd_answer8(player, why, a),
+            | LpPbWhy::GrPdVivienMilled
+            | LpPbWhy::GrPdEachSacrifice => self.grpd_answer8(player, why, a),
             LpPbWhy::GrPdMayDraw => {
                 if a == Action::Yes {
                     self.draw(player);
@@ -1540,12 +1546,12 @@ impl Game {
                             && (t.artifact || t.creature || t.enchantment || t.land)
                     })
                     .collect();
+                // They enter tapped (a replacement, CR 614.1c), not tapped after they enter.
+                self.grpd.enter_tapped = cards.clone();
                 for c in cards {
                     self.move_to(c, Zone::Battlefield);
-                    if self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(c).tapped = true;
-                    }
                 }
+                self.grpd.enter_tapped.clear();
             }
             GrowPdEffect::DamageAmountToTarget(slot) => {
                 if self.grpd.hulk_done.contains(&(src, turn)) {
@@ -1703,7 +1709,55 @@ impl Game {
                     self.run_effect(item, legal, Effect::Scry { n: 2 });
                 }
             }
+            GrowPdEffect::EachPlayerSacrificesCreatureTogether => {
+                let mut a = start();
+                a.left = self
+                    .grpd_from(self.active)
+                    .into_iter()
+                    .filter(|&q| !self.has_left(q))
+                    .collect();
+                self.grpd.ask = Some(a);
+                self.grpd_next_each_sacrifice();
+            }
             _ => {}
+        }
+    }
+
+    /// Innocent Blood: the next player in turn order chooses (a choice only with two or more
+    /// creatures); after the last, every chosen creature is sacrificed together (CR 701.21a).
+    fn grpd_next_each_sacrifice(&mut self) {
+        loop {
+            let Some(g) = self.grpd.ask.as_mut() else { return };
+            if g.left.is_empty() {
+                let chosen = std::mem::take(&mut g.cards);
+                self.grpd.ask = None;
+                let owners: Vec<(ObjId, PlayerId)> = chosen
+                    .into_iter()
+                    .filter(|&x| self.obj(x).zone == Zone::Battlefield)
+                    .map(|x| (x, self.obj(x).controller))
+                    .collect();
+                for &(x, _) in &owners {
+                    self.move_to(x, Zone::Graveyard);
+                }
+                for (x, q) in owners {
+                    self.sacrificed(x, q);
+                }
+                return;
+            }
+            let q = g.left.remove(0);
+            let mine: Vec<ObjId> = self
+                .creatures(q)
+                .filter(|&x| !self.cant_be_sacrificed(x))
+                .collect();
+            match mine.len() {
+                0 => continue,
+                1 => {
+                    if let Some(g) = self.grpd.ask.as_mut() {
+                        g.cards.push(mine[0]); // no choice to make
+                    }
+                }
+                _ => return self.grpd_ask(q, LpPbWhy::GrPdEachSacrifice),
+            }
         }
     }
 
@@ -1711,6 +1765,13 @@ impl Game {
         let cards = self.grpd.ask.as_ref().map_or(Vec::new(), |a| a.cards.clone());
         let mut v: Vec<Action> = match why {
             LpPbWhy::GrPdAttachAura => return vec![Action::Yes, Action::No],
+            LpPbWhy::GrPdEachSacrifice => {
+                return self
+                    .creatures(player)
+                    .filter(|&x| !self.cant_be_sacrificed(x))
+                    .map(Action::Pick)
+                    .collect()
+            }
             LpPbWhy::GrPdDuneblastKeep => self
                 .battlefield
                 .iter()
@@ -1766,6 +1827,12 @@ impl Game {
                 for x in doomed {
                     self.destroy(x);
                 }
+            }
+            LpPbWhy::GrPdEachSacrifice => {
+                if let (Action::Pick(x), Some(g)) = (a, self.grpd.ask.as_mut()) {
+                    g.cards.push(x);
+                }
+                self.grpd_next_each_sacrifice();
             }
             LpPbWhy::GrPdKarnExiled => {
                 self.grpd.ask = None;

@@ -2466,6 +2466,9 @@ pub enum LpPbWhy {
     /// Vivien on the Hunt's +1: `Pick` a creature card milled this way to put into your hand, or
     /// `No` (done).
     GrPdVivienMilled,
+    /// Innocent Blood: `Pick` the creature `player` will sacrifice (all are sacrificed together once
+    /// every player has chosen).
+    GrPdEachSacrifice,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -9191,6 +9194,8 @@ impl Game {
             // Phyrexian Censor
                 || self.lppb_enters_tapped(id, controller_now)
             // Archon of Emeria (game/lp_pb.rs)
+                || (!self.grpd.enter_tapped.is_empty() && self.grpd.enter_tapped.contains(&id))
+            // Gerrard's Hourglass Pendant: "return to the battlefield tapped" (CR 614.1c; game/gr_pd.rs)
             // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;

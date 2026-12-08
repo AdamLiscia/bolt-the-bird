@@ -7748,6 +7748,9 @@ pub enum GrowPdEffect {
     /// Yenna: a nonlegendary token copy of the enchantment in `slot`; if it's an Aura, untap the
     /// source, then scry 2.
     YennaCopy(u8),
+    /// Innocent Blood: "Each player sacrifices a creature of their choice." Each player chooses in
+    /// turn order (CR 101.4), then all the chosen creatures are sacrificed together (CR 701.21a).
+    EachPlayerSacrificesCreatureTogether,
 }
 
 /// Pool-grow round 2's effects ([`Effect::GrowPc`], lane PC), resolved in game/gr_pc.rs.
