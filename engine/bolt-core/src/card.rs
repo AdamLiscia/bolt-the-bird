@@ -1391,6 +1391,8 @@ pub struct CardDef {
     pub lp_hz: LpHzExt,
     /// Lane GU's pieces (Gears of Urza), grouped so adding one touches only [`LpGuExt`].
     pub lp_gu: LpGuExt,
+    /// Multiplayer phase 2, lane PA's pieces, grouped so adding one touches only [`MpPaExt`].
+    pub mp_pa: MpPaExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2288,6 +2290,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            mp_pa: MpPaExt::default(),
         }
     }
 
@@ -2638,6 +2641,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            mp_pa: MpPaExt::default(),
         }
     }
 
@@ -2988,6 +2992,7 @@ impl CardDef {
             lp_ns: LpNsExt::default(),
             lp_hz: LpHzExt::default(),
             lp_gu: LpGuExt::default(),
+            mp_pa: MpPaExt::default(),
         }
     }
 }
@@ -3503,6 +3508,25 @@ pub struct LpDkExt {
     /// "Each nonland card in your hand without foretell has foretell. Its foretell cost is equal to
     /// its mana cost reduced by {2}." (Dream Devourer, CR 702.143).
     pub grants_foretell: bool,
+}
+
+/// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in
+/// game/mp_pa.rs. None of them does anything in a two-player game.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MpPaExt {
+    /// "Whenever you attack a player": this `YouAttack` trigger (its index) triggers once for each
+    /// player attacked, about them (Horizon Explorer, Soaring Lightbringer).
+    pub attack_a_player_trigger: Option<usize>,
+    /// "Whenever one or more creatures you control deal combat damage to one or more players":
+    /// this `YourCreaturesDealCombatDamageToPlayer` trigger triggers once a step, not once for
+    /// each player dealt damage (Contaminant Grafter).
+    pub once_for_all_players: Option<usize>,
+    /// "As this enters, choose a player" (Saskia): enter mode 0 ("an opponent") is the chosen
+    /// opponent, asked with `Decision::ChoosePlayer` instead of `ChooseEnterMode`.
+    pub choose_player_as_enters: bool,
+    /// Kediss's "Whenever a commander you control deals combat damage to an opponent, it deals that
+    /// much damage to each other opponent.": this `When::Never` trigger (its index).
+    pub commander_damage_each_other_opponent: Option<usize>,
 }
 
 /// A card's lane GU pieces (see [`CardDef::lp_gu`]), read in game/lp_gu.rs.

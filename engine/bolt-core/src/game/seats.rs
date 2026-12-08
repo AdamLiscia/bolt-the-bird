@@ -741,6 +741,8 @@ pub enum AfterChoice {
     },
     /// "As a Siege enters, choose an opponent to protect it" (CR 310.11a [CR?]): the battle, zcc.
     Protector(ObjId, u32),
+    /// "As this enters, choose a player" (Saskia, game/mp_pa.rs): the permanent, zcc.
+    MpPaChosenPlayer(ObjId, u32),
 }
 
 impl Game {
@@ -795,6 +797,7 @@ impl Game {
                 self.protectors.retain(|e| e.0 != b);
                 self.protectors.push((b, zcc, q));
             }
+            AfterChoice::MpPaChosenPlayer(card, zcc) => self.mppa_player_chosen(card, zcc, q),
         }
     }
 }

@@ -321,11 +321,14 @@ impl Game {
             .map(|e| (e.0, e.1))
             .collect();
         for (source, controller) in drains {
-            // "that player loses 1 life" (1v1: the opponent of the drain's controller).
-            let lose = Effect::LoseLife {
-                who: Who::EachOpponent,
-                n: 1,
+            // "that player loses 1 life": the card's owner (1v1: the drain's controller's
+            // opponent, as `EachOpponent`).
+            let who = if self.n_players() > 2 {
+                Who::Seat(owner as u8)
+            } else {
+                Who::EachOpponent
             };
+            let lose = Effect::LoseLife { who, n: 1 };
             self.lpp_push_trigger(source, controller, Ability::new(vec![], vec![lose]), None);
         }
         if !self.def_of(card).types.creature {

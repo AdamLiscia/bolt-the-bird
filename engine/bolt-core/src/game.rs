@@ -115,6 +115,9 @@ pub mod lp_hz;
 pub mod lp_gu;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
+// Multiplayer phase 2, lane PA: "that player", per-player attack triggers, Kediss, Saskia's chosen
+// player (game/mp_pa.rs).
+pub mod mp_pa;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3209,6 +3212,9 @@ pub struct Game {
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
+    /// Multiplayer phase 2, lane PA: who each creature attacked this turn, chosen players:
+    /// game/mp_pa.rs.
+    pub mppa: mp_pa::MpPaState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3676,6 +3682,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             lpgu: lp_gu::LpGuState::default(),
+            mppa: mp_pa::MpPaState::default(),
         }
     }
 
@@ -16803,7 +16810,8 @@ impl Game {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
-                    // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
+                    self.mppa_attacks_declared(before); // multiplayer: per player attacked (game/mp_pa.rs)
+                                                        // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire_opponents_of(self.active, When::PlayerAttacks, None);
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
@@ -19161,8 +19169,9 @@ impl Game {
         }
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
-        let condition_failed =
-            is_trigger && !self.condition_holds(self.ability_of(&item), item.controller, source);
+        let condition_failed = is_trigger
+            && !(self.condition_holds(self.ability_of(&item), item.controller, source)
+                && self.mppa_condition_ok(self.ability_of(&item), &item));
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
         }
@@ -19407,6 +19416,9 @@ impl Game {
                 return;
             }
             if r.acts && self.def_of(source).enter_modes && self.obj(source).zone == Zone::Battlefield {
+                if self.mppa_choose_player_as_enters(r.item.controller, source) {
+                    return; // more than two players: "choose a player" (game/mp_pa.rs)
+                }
                 self.ask(r.item.controller, Decision::ChooseEnterMode { card: source });
                 return;
             }
@@ -22286,7 +22298,11 @@ impl Game {
                 }
             }
             (Decision::MayTapElseOpponentToken { def, .. }, _) => {
-                self.opponent_then(p, AfterChoice::Token(def))
+                match self.resolving.as_ref().map(|r| r.item.controller) {
+                    // More than two players: "you create" is the Conqueror's controller.
+                    Some(you) if self.n_players() > 2 => self.create_token(you, def),
+                    _ => self.opponent_then(p, AfterChoice::Token(def)),
+                }
             }
             (Decision::ChooseExiledToPlay { .. }, Action::Pick(c)) => {
                 // Until the end of your next turn (CR 611.2c).
@@ -25437,6 +25453,7 @@ impl Game {
             Who::TargetPlayer(n) | Who::ControllerOf(n) => slot_player(n).into_iter().collect(),
             Who::ActivePlayer => vec![self.active],
             Who::Seat(q) => vec![q as PlayerId],
+            Who::ThatPlayer | Who::DefendingPlayer | Who::ChosenPlayer => self.mppa_players(item, who),
         }
     }
 
@@ -30643,6 +30660,16 @@ impl Game {
                 // Angel of Destiny: the player it attacked this turn (combat-lite: this turn's
                 // defending player) loses.
                 let p = item.controller;
+                if let Some(them) = self.mppa_attacked_by(src) {
+                    // multi_combat: each player it attacked this turn (game/mp_pa.rs).
+                    for opp in them {
+                        let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
+                        if !protected && !self.players[opp].lost && !self.has_left(opp) {
+                            self.lose_game_now(opp);
+                        }
+                    }
+                    return;
+                }
                 let opp = self.defender_of(p);
                 let attacked = self.attacked_creatures_this_turn.contains(&src);
                 let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
@@ -33552,6 +33579,7 @@ impl Game {
             Effect::LaneLpNs(e) => self.lpns_effect(item, legal, e),
             Effect::LaneLpHz(e) => self.lphz_effect(item, e),
             Effect::LaneLpGu(e) => self.lpgu_effect(item, legal, e),
+            Effect::LaneMpPa(e) => self.mppa_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -34760,6 +34788,7 @@ impl Game {
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }
+                        self.mppa_token_attacks(id, item); // multi_combat: who it attacks
                     }
                 }
             }
@@ -36547,7 +36576,9 @@ impl Game {
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
-            if !self.condition_holds(&ability, item.controller, item.source) {
+            if !self.condition_holds(&ability, item.controller, item.source)
+                || !self.mppa_condition_ok(&ability, &item)
+            {
                 continue;
             }
             if item.mode.is_none() && !ability.modes.is_empty() {
@@ -37837,6 +37868,7 @@ impl Game {
         let mut hitters: Vec<PlayerId> = hit_player.iter().map(|&(a, _)| self.obj(a).controller).collect();
         hitters.sort_unstable();
         hitters.dedup();
+        let mp_before = self.triggered.len();
         if self.multi_combat_now() {
             // CR 603.2c: "one or more creatures you control deal combat damage to a player"
             // triggers once for each player dealt damage; "that player" is them.
@@ -37851,6 +37883,7 @@ impl Game {
                 }
             }
         }
+        self.mppa_combat_damage(&hit_player, mp_before); // multiplayer (game/mp_pa.rs)
         for p in hitters {
             self.fire(p, When::YourCreaturesDealCombatDamageToPlayer, None);
             // Lane T: "one or more creatures an opponent controls deal combat damage to you".
@@ -37908,7 +37941,14 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.amount = amount; // "that many" (Necropolis Regent)
             }
+            let b = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayer, None);
+            if self.n_players() > 2 {
+                let q = self.defending_player(a);
+                for t in &mut self.triggered[b..] {
+                    t.about = Some(q); // "that player": the one this creature hit
+                }
+            }
             if self.lph_is_modified(a) {
                 // Kodama of the West Tree (game/lp_h.rs)
                 self.fire(
@@ -37955,8 +37995,12 @@ impl Game {
                 When::YourCreatureDealsCombatDamageToPlayerAmount,
                 None,
             );
+            let q = (self.n_players() > 2).then(|| self.defending_player(a));
             for t in &mut self.triggered[before..] {
                 t.amount = amount;
+                if q.is_some() {
+                    t.about = q; // "that player" (Angel of Destiny)
+                }
             }
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
@@ -38566,8 +38610,12 @@ impl Game {
                             for c in (0..5u8).filter(|&c| colors[c as usize]) {
                                 let before = self.triggered.len();
                                 self.fire_source(a, When::EnchantedOfColorDealsDamageToOpponent(c));
+                                let many = self.n_players() > 2;
                                 for t in &mut self.triggered[before..] {
                                     t.controller = controller;
+                                    if many {
+                                        t.about = Some(p); // "that player": the one damaged
+                                    }
                                 }
                             }
                         }

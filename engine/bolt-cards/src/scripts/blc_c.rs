@@ -288,7 +288,10 @@ pub fn script(name: &str) -> Option<Script> {
                 "Choose an opponent. Untap all nonland permanents you control and all nonland permanents that player controls.",
             ],
             |d, _| {
-                spell(d, vec![], vec![draw(3), Effect::Draw { who: Who::EachOpponent, n: 3 }, Effect::UntapAllNonland])
+                // Each "choose an opponent" is its own choice (game/mp_pa.rs).
+                let them = Effect::LaneMpPa(bolt_core::MpPaEffect::ChosenOpponentDraws(3));
+                let untap = Effect::LaneMpPa(bolt_core::MpPaEffect::UntapNonlandYoursAndChosenOpponents);
+                spell(d, vec![], vec![draw(3), them, untap])
             },
         ),
         "Morbid Opportunist" => s(

@@ -340,6 +340,15 @@ pub enum Who {
     /// Multiplayer, core only (never scripted): this one seat. An "each opponent" effect that asks
     /// each of them something is run once per opponent with it (game/seats.rs).
     Seat(u8),
+    /// "That player" of a trigger about an opponent's action ("whenever an opponent casts / draws
+    /// / ..., that player ..."): `StackItem::about`; two players: the opponent (game/mp_pa.rs).
+    ThatPlayer,
+    /// The defending player of the attacking source, or the player a combat damage trigger is
+    /// about (annihilator's "defending player"); two players: the opponent (game/mp_pa.rs).
+    DefendingPlayer,
+    /// The player chosen as the source entered ("As Saskia enters, choose a player"); two players
+    /// (no player is stored): the opponent (game/mp_pa.rs).
+    ChosenPlayer,
 }
 
 /// Where damage goes.
@@ -3911,6 +3920,29 @@ pub enum Effect {
     /// attacking each opponent other than the defending player (`StackItem::about`), exiled at end
     /// of combat.
     MyriadCopies,
+    /// Multiplayer phase 2, lane PA's effects: game/mp_pa.rs.
+    LaneMpPa(MpPaEffect),
+}
+
+/// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With
+/// two players each does exactly what the effects it replaced did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPaEffect {
+    /// "You gain life equal to the life lost this way" after each opponent lost `n` (Kokusho):
+    /// `n` for each opponent who lost it.
+    GainLifeLostByEachOpponent(i32),
+    /// "Choose an opponent. You and that player each draw N cards." (Intellectual Offering): the
+    /// chosen opponent draws (yours is a separate `Draw`).
+    ChosenOpponentDraws(u8),
+    /// "Choose an opponent. Untap all nonland permanents you control and all nonland permanents
+    /// that player controls." (Intellectual Offering)
+    UntapNonlandYoursAndChosenOpponents,
+    /// "For each opponent, create a [def] token that's tapped and attacking that player"
+    /// (Adeline, Resplendent Cathar).
+    TokenAttackingEachOpponent(usize),
+    /// "It deals that much damage to each other opponent" (Kediss): the creature in the slot deals
+    /// the trigger's amount to each opponent other than the one it's about.
+    SlotDealsAmountToEachOtherOpponent(u8),
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
