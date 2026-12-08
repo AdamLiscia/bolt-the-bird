@@ -1344,3 +1344,27 @@ fn winter_orb_untapped_lets_each_player_untap_one_land() {
         }
     }
 }
+
+#[test]
+fn fist_of_suns_lets_you_pay_wubrg_rather_than_the_mana_cost() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let atarka = hand(&mut g, 0, "Dragonlord Atarka");
+        only_lands(&mut g, 0, &["Plains", "Island", "Swamp", "Mountain", "Forest"]);
+        put(&mut g, n - 1, "Fist of Suns"); // an opponent's: not for your spells
+        assert!(!g.legal_actions().contains(&Action::CastAlternative(atarka)));
+        assert!(!g.legal_actions().contains(&Action::Cast(atarka)));
+        put(&mut g, 0, "Fist of Suns");
+        assert!(
+            g.legal_actions().contains(&Action::CastAlternative(atarka)),
+            "five lands pay WUBRG"
+        );
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(atarka)),
+            "eight mana it can't pay"
+        );
+        act(&mut g, Action::CastAlternative(atarka));
+        settle(&mut g);
+        assert_eq!(g.obj(atarka).zone, Zone::Battlefield);
+    }
+}

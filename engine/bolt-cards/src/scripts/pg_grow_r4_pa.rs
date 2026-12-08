@@ -439,6 +439,10 @@ pub fn script(name: &str) -> Option<Script> {
             &["As long as this artifact is untapped, players can't untap more than one land during their untap steps."],
             |d, _| d.lp_pa.untap_one_land_while_untapped = true,
         ),
+        "Fist of Suns" => s(
+            &["You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast."],
+            |d, _| d.lp_pa.wubrg_rather_than_mana_cost = true,
+        ),
         _ => None,
     }
 }
@@ -493,4 +497,5 @@ pub const PG_GROW_R4_PA_SCRIPTED: &[&str] = &[
     "Dragon's Fire",
     "Naktamun Lorespinner // Wheel of Fortune",
     "Winter Orb",
+    "Fist of Suns",
 ];
