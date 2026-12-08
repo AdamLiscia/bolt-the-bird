@@ -10831,14 +10831,11 @@ impl Game {
                     && def.modes.is_empty()
                     && timing
                     && self.mode_affordable(p, c, CastMode::default())
-                    // CR 601.2c: a spell with a required target needs a legal one. Checked with
-                    // more than two players only: the two-player listing keeps its pre-existing gap
-                    // (an untargetable spell is offered, then rolled back) so 1v1 stays identical.
-                    && (self.n_players() == 2
-                        || def
-                            .spell
-                            .as_ref()
-                            .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a)))
+                    // CR 601.2c: a spell with a required target needs a legal one.
+                    && def
+                        .spell
+                        .as_ref()
+                        .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a))
                 {
                     v.push(Action::CastFromGraveyardAs(c, YAWGMOTH_CAST));
                 }

@@ -1,0 +1,108 @@
+//! The identity-breaking 2-player bug batch (bugs-2p): one test per item of
+//! ~/bolt-handoff/merger/phase2/bugs2p_list.md. Each failed before its fix. These change 2-player
+//! play, so they wait for Adam's approval before merging anywhere.
+#![allow(dead_code)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::{Action, Decision, Game, ObjId, Pending, Step, Target, Zone};
+use common::act;
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+/// A 2-player Commander game on the CMD pool (99 Plains each), player 0's first main phase on
+/// turn 3, five of each basic for both players.
+fn table() -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let mut g = Game::new_commander(
+        set("CMD").unwrap().defs.clone(),
+        [&plains, &plains],
+        [cid("Bello, Bard of the Brambles"), cid("Ms. Bumbleflower")],
+        7,
+        0,
+    );
+    g.auto_pass = false;
+    for p in 0..2 {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..5 {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[c.0 as usize].since_turn = 0;
+    c
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn grave(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+/// Plays on until the stack is empty and nothing is being asked, answering with `f`.
+fn settle(g: &mut Game, f: &mut dyn FnMut(&Game) -> Action) {
+    for _ in 0..500 {
+        let asking = matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_));
+        if g.items.is_empty() && g.triggered.is_empty() && !asking {
+            return;
+        }
+        let a = if asking { f(g) } else { Action::PassPriority };
+        act(g, a);
+    }
+    panic!("didn't settle: {:?} {:?}", g.pending, g.decision);
+}
+
+fn cast_with(g: &mut Game, a: Action, f: &mut dyn FnMut(&Game) -> Action) {
+    act(g, a);
+    settle(g, f);
+}
+
+/// Every legal action is accepted by `apply` (nothing offered and then rolled back).
+fn all_legal_apply(g: &Game) {
+    for a in g.legal_actions() {
+        let mut h = g.clone();
+        assert!(h.apply(a).is_ok(), "{a:?} was offered but is illegal");
+    }
+}
+
+// ---- 2. Yawgmoth's Will: a graveyard spell with no legal target isn't offered (CR 601.2c) ----
+
+#[test]
+fn item2_yawgmoths_will_offers_only_castable_targeted_spells() {
+    let mut g = table();
+    let murder = grave(&mut g, 0, "Doom Blade");
+    let whisper = grave(&mut g, 0, "Night's Whisper");
+    let c = hand(&mut g, 0, "Yawgmoth's Will");
+    cast_with(&mut g, Action::Cast(c), &mut first);
+    let legal = g.legal_actions();
+    let cast = bolt_core::game::YAWGMOTH_CAST;
+    assert!(legal.contains(&Action::CastFromGraveyardAs(whisper, cast)));
+    assert!(
+        !legal.contains(&Action::CastFromGraveyardAs(murder, cast)),
+        "no creature to target: Doom Blade can't be cast"
+    );
+    // With a creature it can.
+    put(&mut g, 1, "Grizzly Bears");
+    assert!(g.legal_actions().contains(&Action::CastFromGraveyardAs(murder, cast)));
+}
