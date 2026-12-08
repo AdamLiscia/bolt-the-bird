@@ -168,6 +168,19 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::TappedForMana, vec![], vec![damage(1, Recipient::EachOpponent)]);
             },
         ),
+        // ---- fate counters ----
+        "Oblivion Stone" => s(
+            &[
+                "{4}, {T}: Put a fate counter on target permanent.",
+                "{5}, {T}, Sacrifice this artifact: Destroy each nonland permanent without a fate counter on it, then remove all fate counters from all permanents.",
+            ],
+            |d, _| {
+                let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+                activated(d, "{4}", true, vec![any], vec![lane(LpPcEffect::FateCounterSlot(0))]);
+                let n = activated(d, "{5}", true, vec![], vec![lane(LpPcEffect::DestroyNonlandWithoutFateThenClear)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -177,6 +190,7 @@ pub const PG_P3_MISC_SCRIPTED: &[&str] = &[
     "Weaver of Harmony",
     "Regal Behemoth",
     "Zhur-Taa Druid",
+    "Oblivion Stone",
     "Relic of Legends",
     "The Celestus",
     "Naya Charm",

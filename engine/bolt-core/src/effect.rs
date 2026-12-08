@@ -6632,4 +6632,9 @@ pub enum LpPcEffect {
     /// "Until your next turn, your opponents can't cast spells from anywhere other than their
     /// hands." (Avatar's Wrath; as Drannith Magistrate's, CR 611.2b duration)
     OpponentsCastOnlyFromHandUntilYourNextTurn,
+    /// "Put a fate counter on target permanent." (Oblivion Stone; `LpPcState::fate`)
+    FateCounterSlot(u8),
+    /// "Destroy each nonland permanent without a fate counter on it, then remove all fate
+    /// counters from all permanents." (Oblivion Stone)
+    DestroyNonlandWithoutFateThenClear,
 }

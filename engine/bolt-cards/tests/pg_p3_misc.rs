@@ -518,3 +518,27 @@ fn zhur_taa_druid_pings_each_opponent_when_tapped_for_mana() {
     settle(&mut g, &mut first);
     assert_eq!(g.players[1].life, 39);
 }
+
+// ---- fate counters ----
+
+#[test]
+fn oblivion_stone_spares_permanents_with_fate_counters() {
+    let mut g = table();
+    let stone = put(&mut g, 0, "Oblivion Stone");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let rock = put(&mut g, 1, "Mind Stone");
+    act(&mut g, Action::Activate(stone, 0));
+    act(&mut g, Action::Target(Target::Object(mine)));
+    settle(&mut g, &mut first);
+    assert!(g.lppc_has_fate(mine));
+    g.objects[stone.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(stone, 1));
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield, "a fate counter");
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(rock).zone, Zone::Graveyard);
+    assert_eq!(g.obj(stone).zone, Zone::Graveyard);
+    assert!(g.permanents(0).any(|x| g.types_of(x).land), "lands stay");
+    assert!(!g.lppc_has_fate(mine), "all fate counters removed");
+}

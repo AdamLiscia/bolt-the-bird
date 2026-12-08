@@ -38,6 +38,10 @@ pub struct LpPcState {
     /// Avatar's Wrath: its controller, whose opponents can't cast spells from anywhere but their
     /// hands until that player's next turn begins (removed then, in `begin_next_turn`).
     pub hand_only: Vec<PlayerId>,
+    /// Fate counters (Oblivion Stone): (permanent, its zcc), one entry per counter. A permanent
+    /// that leaves the battlefield loses them (CR 122.2: a new object), so stale entries are
+    /// ignored by zcc.
+    pub fate: Vec<(ObjId, u32)>,
 }
 
 impl Game {
@@ -236,12 +240,41 @@ impl Game {
             LpPcEffect::OpponentsCastOnlyFromHandUntilYourNextTurn => {
                 self.lppc.hand_only.push(p);
             }
+            LpPcEffect::FateCounterSlot(slot) => {
+                if let Some(x) = Game::slot_object(item, _legal, slot) {
+                    if self.obj(x).zone == Zone::Battlefield {
+                        let zcc = self.obj(x).zcc;
+                        self.lppc.fate.push((x, zcc));
+                        self.counter_put_on(x);
+                        let controller = self.obj(x).controller;
+                        self.counters_placed(controller, 1);
+                    }
+                }
+            }
+            LpPcEffect::DestroyNonlandWithoutFateThenClear => {
+                let doomed: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| !self.types_of(x).land && !self.lppc_has_fate(x))
+                    .collect();
+                for x in doomed {
+                    self.destroy(x);
+                }
+                self.lppc.fate.clear();
+            }
             LpPcEffect::RemoveKindCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).kind_counters > 0 {
                     self.obj_mut(src).kind_counters -= 1;
                 }
             }
         }
+    }
+
+    /// Whether permanent `x` has a fate counter on it (Oblivion Stone).
+    pub fn lppc_has_fate(&self, x: ObjId) -> bool {
+        let zcc = self.obj(x).zcc;
+        self.lppc.fate.iter().any(|&(c, z)| c == x && z == zcc)
     }
 
     fn lppc_sacrifice_self(&mut self, src: ObjId, p: PlayerId) {
