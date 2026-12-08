@@ -315,12 +315,12 @@ impl Game {
                 }
             }
             LpPbEffect::AddAnyColorsPerCount(count) => {
-                let n = self.lppb_mana_count(count, p);
+                let n = self.lppb_mana_count(count, p, src);
                 let all = ManaSource::of(&crate::Color::ALL);
                 self.players[p].pool.extend(std::iter::repeat_n(all, n));
             }
             LpPbEffect::AddColorlessPerCount(count) => {
-                let n = self.lppb_mana_count(count, p);
+                let n = self.lppb_mana_count(count, p, src);
                 let c = ManaSource {
                     colorless: true,
                     ..ManaSource::default()
@@ -421,6 +421,57 @@ impl Game {
                 };
                 if item.amount > 0 {
                     self.deal_damage(src, t, item.amount);
+                }
+            }
+            LpPbEffect::PerSubtypeYouControl { sub, mult, e } => {
+                let n = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count();
+                let x = (n * mult as usize).min(u8::MAX as usize) as u8;
+                let e = match *e {
+                    Effect::Draw { who, .. } => Effect::Draw { who, n: x },
+                    Effect::GainLife { who, .. } => Effect::GainLife { who, n: x as i32 },
+                    Effect::Discard { who, .. } => Effect::Discard { who, n: x },
+                    Effect::Mill { who, .. } => Effect::Mill { who, n: x },
+                    Effect::Counters { slot, .. } => Effect::Counters { slot, n: x as i32 },
+                    Effect::AddManaOneColor(_) => Effect::AddManaOneColor(x),
+                    other => other,
+                };
+                let with_x = StackItem { x, ..item.clone() };
+                self.run_effect(&with_x, legal, e);
+            }
+            LpPbEffect::CreateTokensPerSubtype { def, sub } => {
+                let n = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count();
+                for _ in 0..n {
+                    self.create_token(p, def);
+                }
+            }
+            LpPbEffect::DestroySlotToughnessAtMostX(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.toughness(c) <= item.x as i32 {
+                        self.run_effect(item, legal, Effect::Destroy(slot));
+                    }
+                }
+            }
+            LpPbEffect::EachOpponentLosesXYouGainX => {
+                let x = item.x as i32;
+                if x > 0 {
+                    for q in self.opponents(p).collect::<Vec<_>>() {
+                        self.lose_life(q, x);
+                    }
+                    self.gain_life(p, x);
+                }
+            }
+            LpPbEffect::ReturnAllEnchantmentCardsFromGraveyard => {
+                let cards: Vec<ObjId> = self.players[p]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.def_of(c).types.enchantment)
+                    .collect();
+                for c in cards {
+                    if self.def_of(c).aura {
+                        continue; // nothing chosen to enchant: it stays (simplified, CR 303.4g)
+                    }
+                    self.move_to_under(c, p);
                 }
             }
             LpPbEffect::EnchantedMustBeBlocked => {
@@ -690,7 +741,7 @@ impl Game {
     }
 
     /// The lane's mana counts ([`ManaCount`]'s `LpPb` variants) for `p`.
-    pub(super) fn lppb_mana_count(&self, count: crate::effect::ManaCount, p: PlayerId) -> usize {
+    pub(super) fn lppb_mana_count(&self, count: crate::effect::ManaCount, p: PlayerId, src: ObjId) -> usize {
         use crate::effect::ManaCount;
         match count {
             ManaCount::LpPbCreatureCardsInYourGraveyard => self.players[p]
@@ -703,6 +754,10 @@ impl Game {
                 .filter(|&c| self.keywords(c).has(Keywords::DEFENDER))
                 .count(),
             ManaCount::LpPbCardsDrawnThisTurn => self.draws_this_turn[p] as usize,
+            ManaCount::LpPbOtherYouControlSubtype(sub) => self
+                .permanents(p)
+                .filter(|&x| x != src && self.has_subtype(x, sub))
+                .count(),
             _ => 0,
         }
     }
@@ -755,5 +810,38 @@ impl Game {
         self.battlefield
             .iter()
             .any(|&x| self.def_of(x).lp_pb.players_cant_gain_life && !self.lost_abilities(x))
+    }
+
+    /// Permanents `p` controls with subtype `sub`, saturated for a cost reduction.
+    pub(super) fn lppb_subtype_count(&self, p: PlayerId, sub: &str) -> u8 {
+        self.permanents(p)
+            .filter(|&x| self.has_subtype(x, sub))
+            .count()
+            .min(u8::MAX as usize) as u8
+    }
+
+    /// The mana the Gates `p` controls other than `except` could produce (CR 106.7), {C} only for
+    /// "any type" (Plaza of Harmony), not "any color" (Gond Gate).
+    pub(super) fn lppb_gates_could_produce(&self, p: PlayerId, except: ObjId, any_type: bool) -> ManaSource {
+        let mut m = ManaSource::default();
+        for g in self
+            .permanents(p)
+            .filter(|&x| x != except && self.types_of(x).land && self.has_subtype(x, "Gate"))
+        {
+            let gm = self.land_could_produce(g);
+            for (c, has) in m.colors.iter_mut().zip(gm.colors) {
+                *c |= has;
+            }
+            m.colorless |= any_type && gm.colorless;
+        }
+        m
+    }
+
+    /// Gond Gate: "Gates you control enter untapped."
+    pub(super) fn lppb_gates_enter_untapped(&self, id: ObjId, p: PlayerId) -> bool {
+        self.has_subtype(id, "Gate")
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).lp_pb.gates_enter_untapped && !self.lost_abilities(x))
     }
 }

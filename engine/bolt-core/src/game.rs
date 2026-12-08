@@ -4977,6 +4977,12 @@ impl Game {
                             Some(StaticCondition::LpPbControlSubtype(sub)) => self
                                 .permanents(so.controller)
                                 .any(|x| self.has_base_subtype(x, sub)),
+                            Some(StaticCondition::LpPbControlSubtypeAtLeast(sub, n)) => {
+                                self.permanents(so.controller)
+                                    .filter(|&x| self.has_base_subtype(x, sub))
+                                    .count()
+                                    >= n as usize
+                            }
                             Some(StaticCondition::LpPbDelirium) => {
                                 self.graveyard_card_types(so.controller) >= 4
                             }
@@ -8825,7 +8831,8 @@ impl Game {
             let untapped = def.types.land
                 && self
                     .permanents(controller_now)
-                    .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x));
+                    .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x))
+                || self.lppb_gates_enter_untapped(id, controller_now); // Gond Gate (game/lp_pb.rs)
             if untapped {
                 self.obj_mut(id).tapped = false;
             }
@@ -9980,6 +9987,7 @@ impl Game {
                         && f.max_mana_value.is_none_or(|m| d.cost.mana_value() <= m)
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
                         && (!f.nonland_cards || !d.types.land)
+                        && (!f.lppb_enchantment_cards || d.types.enchantment) // lane PB
                         // Captain N'ghathrod (lane P)
                         && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }
@@ -13771,6 +13779,10 @@ impl Game {
                                 let mut c = a.mana;
                                 c.generic = c.generic.saturating_sub(self.legendary_creatures(p));
                                 c
+                            } else if let Some(sub) = a.lppb_less_per_subtype {
+                                let mut c = a.mana;
+                                c.generic = c.generic.saturating_sub(self.lppb_subtype_count(p, sub));
+                                c
                             } else if a.less_per_target_color {
                                 // The best target: the most colors among your creatures.
                                 let best = self
@@ -14417,6 +14429,9 @@ impl Game {
         let mut cost = a.mana.with_x(x);
         if a.less_per_legendary_creature {
             cost.generic = cost.generic.saturating_sub(self.legendary_creatures(p));
+        }
+        if let Some(sub) = a.lppb_less_per_subtype {
+            cost.generic = cost.generic.saturating_sub(self.lppb_subtype_count(p, sub));
         }
         if a.less_per_target_color {
             cost = a.mana;
@@ -15233,6 +15248,17 @@ impl Game {
                     // CR 106.7: every mana ability of those lands, costs and tapped state ignored.
                     let m = self.lands_could_produce(p, Some(id));
                     return (m.colorless || m.colors.iter().any(|&c| c)).then_some((id, m));
+                }
+                if let Some(any_type) = d.lp_pb.mana_gate_types {
+                    // Gond Gate, Plaza of Harmony (game/lp_pb.rs): its {C} or a Gate's mana.
+                    let mut m = self.lppb_gates_could_produce(p, id, any_type);
+                    if let Some(own) = d.mana {
+                        m.colorless |= own.colorless;
+                        for (c, has) in m.colors.iter_mut().zip(own.colors) {
+                            *c |= has;
+                        }
+                    }
+                    return Some((id, m));
                 }
                 if d.mana_ext.mana_per_kind_counter && self.obj(id).kind_counters <= 0 {
                     return None; // Everflowing Chalice with no charge counters makes no mana
@@ -24547,6 +24573,13 @@ impl Game {
                 continue;
             }
             let c = self.obj(l).controller;
+            if let Some(any_type) = d.lp_pb.mana_gate_types {
+                let gm = self.lppb_gates_could_produce(c, l, any_type); // game/lp_pb.rs
+                for (x, has) in m.colors.iter_mut().zip(gm.colors) {
+                    *x |= has;
+                }
+                m.colorless |= gm.colorless;
+            }
             let looks_at = if d.mana_opponent_land_colors {
                 self.opponents(c)
             } else if d.mana_own_land_colors {
@@ -24768,6 +24801,7 @@ impl Game {
             || d.mana_commander_identity
             || d.mana_opponent_land_colors
             || d.mana_own_land_colors
+            || d.lp_pb.mana_gate_types.is_some()
             || d.mana_legendary_colors
             || d.plaza_mana
             || d.mana_per_creature
@@ -32489,7 +32523,7 @@ impl Game {
                         .filter(|&&x| self.def_of(x).types.creature && self.def_of(x).colors[k as usize])
                         .count(),
                     crate::effect::ManaCount::PlusCountersOnSource => self.obj(src).counters.max(0) as usize,
-                    lane_pb => self.lppb_mana_count(lane_pb, p), // game/lp_pb.rs
+                    lane_pb => self.lppb_mana_count(lane_pb, p, src), // game/lp_pb.rs
                 };
                 self.players[p]
                     .pool

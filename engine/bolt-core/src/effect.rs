@@ -207,6 +207,8 @@ pub struct Filter {
     pub lpa_or_battlefield_creature: bool,
     /// Lane O: attacking or blocking creatures only (Labyrinth of Skophos), `Game::lpo_target_ok`.
     pub lpo_attacking_or_blocking: bool,
+    /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
+    pub lppb_enchantment_cards: bool,
     /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
     /// `Game::lpo_target_ok`.
     pub lpo_dealt_damage_to_you_this_turn: bool,
@@ -310,6 +312,7 @@ impl Filter {
         lpf_attached_to_your_creature: false,
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
+        lppb_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
         mppb_active_player: false,
         mppb_attacking_you: false,
@@ -3949,6 +3952,8 @@ pub enum ManaCount {
     LpPbYourCreaturesWithDefender,
     /// Cards you've drawn this turn (Kydele; lane PB).
     LpPbCardsDrawnThisTurn,
+    /// Lane PB: other permanents you control with this subtype (Baldur's Gate: "other Gates").
+    LpPbOtherYouControlSubtype(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4334,6 +4339,9 @@ pub enum StaticCondition {
     /// Delirium: four or more card types among cards in your graveyard (Deathcap Cultivator;
     /// lane PB).
     LpPbDelirium,
+    /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
+    /// two or more Gates).
+    LpPbControlSubtypeAtLeast(&'static str, u8),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6771,4 +6779,26 @@ pub enum LpPbEffect {
     /// Predatory Impetus: "Enchanted creature ... must be blocked if able" (CR 509.1c), set as it
     /// attacks, the only time it matters (as Vinebred Brawler's `MustBeBlockedThisTurnSelf`).
     EnchantedMustBeBlocked,
+    /// "... X ..., where X is the number of `sub`s you control" (the Hondens, Go-Shintai, Sanctums,
+    /// Gates Ablaze): X = `mult` times that count, counted on resolution, then `e` runs with it.
+    /// `Draw`, `GainLife`, `Discard`, `Mill` and `Counters` take X as their `n`,
+    /// `AddManaOneColor` as its amount; any other effect reads X as the item's `x` (`DrawX`,
+    /// `DamageX`, and the lane-PB X effects below).
+    PerSubtypeYouControl {
+        sub: &'static str,
+        mult: u8,
+        e: &'static Effect,
+    },
+    /// "Destroy target creature with toughness X or less" (Go-Shintai of Hidden Cruelty), X the
+    /// item's `x`, checked on resolution.
+    DestroySlotToughnessAtMostX(u8),
+    /// "Each opponent loses X life and you gain X life" (Sanctum of Stone Fangs), X the item's
+    /// `x`.
+    EachOpponentLosesXYouGainX,
+    /// "Return all enchantment cards from your graveyard to the battlefield" (Resurgent Belief);
+    /// Auras with nothing to enchant stay in the graveyard (CR 303.4g).
+    ReturnAllEnchantmentCardsFromGraveyard,
+    /// "Create a `def` token for each `sub` you control" (Honden of Life's Web, Go-Shintai of
+    /// Shared Purpose: Shrines).
+    CreateTokensPerSubtype { def: usize, sub: &'static str },
 }

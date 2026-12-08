@@ -513,6 +513,9 @@ pub struct Activated {
     /// Lane A: "Put a [kind] counter on this artifact" in the cost (Mazemind Tome's page
     /// counters): one more of the source's kind counters (`Object::kind_counters`).
     pub lpa_add_kind_counter: bool,
+    /// Lane PB: "This ability costs {1} less to activate for each [subtype] you control."
+    /// (Sanctum of Tranquil Light: Shrines), generic mana only.
+    pub lppb_less_per_subtype: Option<&'static str>,
     /// Lane V's activation restrictions and costs (game/lp_v.rs), all off by default.
     pub lp_v: LpVActivated,
     /// Lane CL, ninjutsu (CR 702.49): "[cost], Return an unblocked attacker you control to hand:
@@ -3603,6 +3606,12 @@ pub struct LpPbExt {
     /// Yidris: the index of its cascade trigger (`When::Never`, `Effect::Cascade`), given to the
     /// spells you cast from your hand after its combat damage trigger resolves this turn.
     pub cascade_trigger: Option<usize>,
+    /// "{T}: Add one mana of any color (`Some(false)`) / any type (`Some(true)`) that a Gate you
+    /// control could produce." (Gond Gate, Plaza of Harmony; CR 106.7), folded into the land's own
+    /// `{T}: Add {C}` as one source.
+    pub mana_gate_types: Option<bool>,
+    /// Gond Gate: "Gates you control enter untapped."
+    pub gates_enter_untapped: bool,
 }
 
 /// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the

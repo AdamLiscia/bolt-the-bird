@@ -959,6 +959,13 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [false, true, false, false, false];
             t
         },
+        {
+            // 189, lane PB: Go-Shintai of Life's Origin's "1/1 colorless Shrine enchantment
+            // creature token".
+            let mut t = token("Shrine", "Shrine", 1, 1, Keywords::NONE);
+            t.types.enchantment = true;
+            t
+        },
     ]
 }
 
@@ -1347,6 +1354,8 @@ pub struct Tokens {
     pub snake_green: usize,
     /// 188, lane PB: Ominous Seas' 8/8 blue Kraken.
     pub kraken_8: usize,
+    /// 189, lane PB: Go-Shintai of Life's Origin's 1/1 colorless Shrine enchantment creature.
+    pub shrine_enchantment: usize,
 }
 
 impl Tokens {
@@ -1541,6 +1550,7 @@ impl Tokens {
             insect_ur_flying_haste: base + 186,
             snake_green: base + 187,
             kraken_8: base + 188,
+            shrine_enchantment: base + 189,
         }
     }
 }
@@ -1994,6 +2004,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_gainlands::script(name))
         .or_else(|| pg_p3_reanimate::script(name))
         .or_else(|| pg_p3_chaos::script(name))
+        .or_else(|| pg_p3_church::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2138,6 +2149,8 @@ mod pg_p3_reanimate;
 pub use pg_p3_reanimate::PG_P3_REANIMATE_SCRIPTED;
 mod pg_p3_chaos;
 pub use pg_p3_chaos::PG_P3_CHAOS_SCRIPTED;
+mod pg_p3_church;
+pub use pg_p3_church::PG_P3_CHURCH_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5871,6 +5884,7 @@ mod one_script_per_card {
             ("pg_p3_gainlands", PG_P3_GAINLANDS_SCRIPTED),
             ("pg_p3_reanimate", PG_P3_REANIMATE_SCRIPTED),
             ("pg_p3_chaos", PG_P3_CHAOS_SCRIPTED),
+            ("pg_p3_church", PG_P3_CHURCH_SCRIPTED),
         ]
     }
 
