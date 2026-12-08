@@ -5291,5 +5291,17 @@
    ],
    "loyalty": null
   }
+ },
+ {
+  "token": "zombie_army"
+ },
+ {
+  "token": "plaguebearer_of_nurgle"
+ },
+ {
+  "token": "spirit_2_2_blue_vigilance_draws"
+ },
+ {
+  "token": "knight_2_2_white"
  }
 ]
