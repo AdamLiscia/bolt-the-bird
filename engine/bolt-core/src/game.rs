@@ -35795,7 +35795,28 @@ impl Game {
                 }
             }
             Effect::HideawayAnother(n) => self.hideaway_another(src, item.controller, n),
-            Effect::OpponentGainsControlOfSource => self.give_source_to_opponent(src, item.controller),
+            Effect::OpponentGainsControlOfSource => {
+                // Humble Defector: "Target opponent gains control of this creature": the targeted
+                // opponent (CR 115.1, 608.2b: an illegal target means the ability doesn't resolve).
+                // Without a player target, "an opponent" is chosen as it resolves.
+                let target = item
+                    .targets
+                    .first()
+                    .is_some_and(|t| matches!(t, Chosen::Player(_)))
+                    .then(|| self.players_for(item, legal, Who::TargetPlayer(0)).into_iter().next())
+                    .flatten();
+                match target {
+                    Some(q) => {
+                        if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller == item.controller {
+                            let turn = self.turn;
+                            let o = self.obj_mut(src);
+                            o.controller = q;
+                            o.since_turn = turn; // CR 302.6
+                        }
+                    }
+                    None => self.give_source_to_opponent(src, item.controller),
+                }
+            }
             Effect::BecomeMonarch => self.monarch = Some((item.controller, src)),
             Effect::VividRevealExileByColor => self.vivid_reveal(item.controller),
             Effect::RevealTopCastFreeIfSharesCreatureType => self.descendants_path(item.controller),

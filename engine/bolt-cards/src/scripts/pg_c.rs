@@ -2648,8 +2648,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Humble Defector" => s(
             &["{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."],
             |d, _| {
-                // One opponent: "target opponent" is that player (no target is chosen).
-                let n = activated(d, "", true, vec![], vec![draw(2), Effect::OpponentGainsControlOfSource]);
+                // "Target opponent" is targeted (CR 115.1): an opponent with hexproof can't be.
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let n = activated(d, "", true, vec![opp], vec![draw(2), Effect::OpponentGainsControlOfSource]);
                 d.activated[n].your_turn_only = true;
             },
         ),

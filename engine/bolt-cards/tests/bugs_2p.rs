@@ -260,3 +260,25 @@ fn item14_will_of_the_abzan_may_target_no_opponent() {
     assert_eq!(g.obj(back).zone, Zone::Battlefield);
     assert_eq!(g.players[1].life, 40);
 }
+
+// ---- 6. Humble Defector targets the opponent (CR 115.1, 602.2b) ----
+
+#[test]
+fn item6_humble_defector_targets_an_opponent() {
+    let mut g = table();
+    let hd = put(&mut g, 0, "Humble Defector");
+    put(&mut g, 1, "Crystal Barricade");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(hd, 0)),
+        "a hexproof opponent can't be the target"
+    );
+    let mut g = table();
+    let hd = put(&mut g, 0, "Humble Defector");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(hd, 0));
+    assert_eq!(g.legal_actions(), vec![Action::Target(Target::Player(1))]);
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g, &mut first);
+    assert_eq!(g.players[0].hand.len(), before + 2);
+    assert_eq!(g.obj(hd).controller, 1);
+}
