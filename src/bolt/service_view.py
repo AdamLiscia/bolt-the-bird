@@ -695,7 +695,24 @@ def _pending(kind: str, who: int, dec: dict | None, choosing: dict | None = None
     return out
 
 
-def state(game, seat: int, version: int, game_id: str) -> dict:
+def chooser_of(game) -> int | None:
+    """Who answers now: the engine's `chooser()` (CR 722.2: the controller, during a turn one player
+    controls for another; Cruel Entertainment), else the seat the choice belongs to."""
+    return game.chooser() if hasattr(game, "chooser") else game.to_act()
+
+
+def _controlling(game, seat: int, n: int) -> int | None:
+    """The seat whose turn `seat` controls right now (CR 722), or None."""
+    if not hasattr(game, "controlled_by"):
+        return None
+    return next((q for q in range(n) if q != seat and game.controlled_by(q) == seat), None)
+
+
+def state(game, seat: int, version: int, game_id: str, spectate: bool = False) -> dict:
+    """`seat`'s view. While `seat` controls another seat's turn (CR 722, Cruel Entertainment) it also
+    sees that seat's hand and answers its choices: `view.controlling` = {seat, until: "end of turn",
+    acting}, `acting` true while the pending choice is the controlled seat's. A spectator's view
+    (`spectate`) never gets it: a controlled human's hand stays hidden there."""
     obs = game.observation(seat)
     over = game.is_over()
     players = []
@@ -730,12 +747,21 @@ def state(game, seat: int, version: int, game_id: str) -> dict:
         r = game.result()
         result = {"winner": 0 if r == "p0" else 1 if r == "p1" else None,
                   "outcome": "win" if r in ("p0", "p1") else "draw"}  # fmt: skip
+    controlled = None if over or spectate else _controlling(game, seat, len(obs["players"]))
+    chooser = None if over else chooser_of(game)
+    owner = None if over else game.to_act()
+    acting = controlled is not None and chooser == seat and owner == controlled
+    # The controller decides from the controlled seat's own view of the choice (CR 722.2), as Bolt does.
+    act_obs = game.observation(controlled) if controlled is not None else obs
+    if controlled is not None:
+        players[controlled]["hand"] = [_obj(x) for x in act_obs["players"][controlled]["hand"]]
+    dec_obs = act_obs if acting else obs
     kind, who = obs["pending"]
     out = {
         "game_id": game_id, "version": version, "seat": seat, "turn": obs["turn"], "step": obs["step"],
         "monarch": obs.get("monarch"),
-        "active": obs["active"], "to_act": None if over else game.to_act(),
-        "pending": _pending(kind, who, obs.get("decision"), obs.get("choosing"), obs.get("bottom_left")), "over": over, "result": result,
+        "active": obs["active"], "to_act": chooser,
+        "pending": _pending(kind, who, dec_obs.get("decision"), dec_obs.get("choosing"), dec_obs.get("bottom_left")), "over": over, "result": result,
         "view": {
             "players": players, "battlefield": battlefield,
             "stack": [{"id": i, "name": name(c), "card_id": c, "controller": ctl} for i, c, ctl in obs["stack"]],
@@ -743,8 +769,10 @@ def state(game, seat: int, version: int, game_id: str) -> dict:
             "combat": None if not combat else {"attackers": list(combat["attackers"]),
                                                "blocks": [list(x) for x in combat["blocks"]]},
         },
-        "legal_actions": [] if seat != game.to_act() or over else actions(obs, seat),
+        "legal_actions": [] if seat != chooser or over else actions(dec_obs, owner),
     }  # fmt: skip
+    if controlled is not None:
+        out["view"]["controlling"] = {"seat": controlled, "until": "end of turn", "acting": acting}
     _commander_view(out, obs)
     _faces(out)
     return out

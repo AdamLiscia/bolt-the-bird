@@ -27,7 +27,7 @@ from pydantic import BaseModel
 
 from bolt.practice import PracticeDraft
 from bolt.replay import Replays
-from bolt.service_view import BACKS, SET, actions, back_image, state
+from bolt.service_view import BACKS, SET, actions, back_image, chooser_of, state
 
 SETS = [SET]  # one set per process: BOLT_SET (default FDN); the Tarkir service runs on 8767 with TDM
 MAX_TURNS, MAX_MOVES = 200, 20_000
@@ -331,7 +331,10 @@ def smart(g, rollouts: int, candidates: int, seed: int) -> int:
 
 def bot_move(rec, kit: Kit, model_lock: threading.Lock) -> int:
     """The bot seat's move (index into the legal actions). The engine releases Python's lock while the
-    smart pilot searches, so other games and requests carry on meanwhile."""
+    smart pilot searches, so other games and requests carry on meanwhile. When Bolt controls another
+    seat's turn (CR 722, Cruel Entertainment) the network decides from that seat's own observation,
+    encoded as that seat (`to_act()`, the seat the choice belongs to); the rules and smart pilots
+    already answer for the controller (`chooser()`)."""
     g, pilot = rec["game"], rec["pilot"]
     seed = (rec["seed"] * 1_000_003 + rec["moves"]) % 2**64
     if pilot == "rules":
@@ -705,6 +708,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
     def apply(rec, i: int, gid: str = ""):
         g = rec["game"]
         who = g.to_act()
+        by = chooser_of(g)
         obs = g.observation(who)
         a = actions(obs, who)[i]
         g.step(i)
@@ -712,6 +716,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         rec["version"] += 1
         entry = {"n": len(rec["events"]), "turn": obs["turn"], "kind": "Action", "seat": who, "move": a["kind"],
                  "label": a["label"], "objects": a["objects"], "cards": a["cards"]}  # fmt: skip
+        if by != who:
+            entry["by"] = by  # chosen by the player controlling `who`'s turn (CR 722.2)
         if "player" in a:
             entry["player"] = a["player"]
         rec["events"].append(entry)
@@ -729,7 +735,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             if g.turn > MAX_TURNS or rec["moves"] >= MAX_MOVES:
                 rec["timeout"] = True
                 return
-            who = g.to_act()
+            who = chooser_of(g)  # who answers (CR 722.2: a controlled turn's controller)
             legal = g.legal_actions()
             n = len(legal)
             if who in rec["humans"]:
@@ -783,9 +789,9 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             return {"winner": None, "outcome": "timeout"}
         return None
 
-    def view(rec, gid: str, seat: int | None = None) -> dict:
+    def view(rec, gid: str, seat: int | None = None, spectate: bool = False) -> dict:
         seat = rec["human"] if seat is None else seat
-        s = state(rec["game"], seat, version=rec["version"], game_id=gid)
+        s = state(rec["game"], seat, version=rec["version"], game_id=gid, spectate=spectate)
         if seat in rec["humans"] and s.get("to_act") in rec["humans"] and s["to_act"] != seat:
             s["legal_actions"] = []  # the other player's decision
         end = finished(rec)
@@ -893,7 +899,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             # holds the service key and decides who may see it; nothing here can act for that seat.
             if seat not in (0, 1):
                 raise ApiError(422, "spectate needs seat 0 or 1")
-            s = view(rec, gid, seat)
+            s = view(rec, gid, seat, spectate=True)
             s["legal_actions"] = []
             s["spectate"] = True
             return s
@@ -957,7 +963,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                 raise ApiError(404, "no such game")
             over = rec["game"].is_over() or finished(rec) is not None
             if rec["version"] != version or over or time.time() >= end:
-                to_act = None if over else rec["game"].to_act()
+                to_act = None if over else chooser_of(rec["game"])
                 return {"version": rec["version"], "to_act": to_act, "over": over, "changed": rec["version"] != version}
             await asyncio.sleep(0.2)
 
