@@ -140,14 +140,22 @@ impl Game {
             self.lp_c.draw_step_first_turn = self.turn;
             return false;
         }
-        // Several opponents with a Notion Thief: the drawing player would choose which replacement
-        // applies (CR 616.1); the first in turn order does (approximation).
-        let Some(q) = self.opponents(p).find(|&q| {
-            !self.lp_c.thief_chain.contains(&q)
-                && !self.players[q].lost
-                && self
-                    .permanents(q)
-                    .any(|x| self.def_of(x).mana_ext.steals_opponents_extra_draws && !self.lost_abilities(x))
+        // Several opponents with a Notion Thief: the drawing player's choice when it was asked
+        // (`Decision::MaNotionThief`, game/mp_ma.rs); else the first in turn order (approximation
+        // left for draws outside a resolution and the draw step).
+        let picked = self
+            .mpma
+            .thief_pick
+            .take()
+            .filter(|q| self.opponents(p).any(|o| o == *q));
+        let Some(q) = picked.or_else(|| {
+            self.opponents(p).find(|&q| {
+                !self.lp_c.thief_chain.contains(&q)
+                    && !self.players[q].lost
+                    && self.permanents(q).any(|x| {
+                        self.def_of(x).mana_ext.steals_opponents_extra_draws && !self.lost_abilities(x)
+                    })
+            })
         }) else {
             return false;
         };

@@ -1016,3 +1016,16 @@ def test_lane_pb_search_library_too():
     dec = {"kind": "LpPbAsk", "why": "SearchLibraryToo", "player": 0}  # Sanctum of All
     assert label(dec, "Yes", 0) == "Search your library and graveyard (then shuffle)"
     assert label(dec, "No", 0) == "Search only your graveyard"
+
+
+def test_multiplayer_notion_thief_names_the_seat():
+    # Decision::MaNotionThief (lane MA): ChoosePlayer(seat) picks whose Notion Thief replaces the draw.
+    dec = {"kind": "MaNotionThief", "player": 0}
+    assert label(dec, "ChoosePlayer", 2) == "Player 3's Notion Thief draws instead"
+
+
+def test_multiplayer_myriad_attack_names_the_player_or_planeswalker():
+    # Decision::MaMyriadAttack (lane MA): ChoosePlayer(seat) keeps the copy on the player, Pick(w) a planeswalker.
+    dec = {"kind": "MaMyriadAttack", "source": [7, 1], "player": 2}
+    assert label(dec, "ChoosePlayer", 2) == "Thriving Heath: the myriad copy attacks player 3"
+    assert sv._decision_label(dec, "Pick", 0, "Ajani Goldmane") == "The myriad copy attacks Ajani Goldmane"

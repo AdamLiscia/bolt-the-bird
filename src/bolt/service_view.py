@@ -220,6 +220,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"{card}: attack player {value + 1} instead" if card else f"Attack player {value + 1} instead"
     if d == "LpPbAsk" and kind == "ChoosePlayer" and dec.get("why") == "SecretVotePlayer":
         return f"Vote for player {value + 1}"  # secret council (Círdan the Shipwright, lane PD)
+    if d == "MaMyriadAttack" and kind == "ChoosePlayer":  # lane MA: the player, not a planeswalker
+        return (
+            f"{src}: the myriad copy attacks player {value + 1}"
+            if src
+            else f"The myriad copy attacks player {value + 1}"
+        )
+    if d == "MaNotionThief" and kind == "ChoosePlayer":  # lane MA: whose Notion Thief draws instead
+        return f"Player {value + 1}'s Notion Thief draws instead"
     if d == "LpPbAsk" and kind == "ChoosePlayer":  # assist (Game Plan): the helper
         return f"Ask player {value + 1} to help pay (assist)"
     if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
@@ -450,6 +458,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpGuArtifactFromHand": "Put onto the battlefield:"}.get(d)
         verb = verb or {"LpPbPlayerOrPlaneswalker": "Deal the damage to"}.get(d)  # Vial Smasher
         verb = verb or {"LpPaReselectAttack": "Attack instead:"}.get(d)
+        verb = verb or {"MaMyriadAttack": "The myriad copy attacks"}.get(d)  # lane MA: a planeswalker
         if d == "LpPbAsk":  # Mogis: the creature to sacrifice; cipher: the creature to encode on
             verb = {
                 "CipherOnto": "Encode the card on",

@@ -1136,8 +1136,8 @@ impl Game {
 
     /// Myriad resolving (CR 702.116a): for each opponent other than the defending player, in turn
     /// order, the controller may create a token copy of the source tapped and attacking them
-    /// (`Decision::MyriadCopy`), exiled at end of combat. Multiplayer approximation: the copy
-    /// attacks the player, never one of their planeswalkers.
+    /// (`Decision::MyriadCopy`), exiled at end of combat; if they control a planeswalker, the
+    /// controller then chooses the player or one of them (`Decision::MaMyriadAttack`, game/mp_ma.rs).
     pub(super) fn myriad_copies(&mut self, item: &StackItem) {
         let (p, src) = (item.controller, item.source);
         let Some(d) = item.about else {
@@ -1163,18 +1163,19 @@ impl Game {
 
     /// One myriad copy of `src` for `p`, tapped and attacking `q` (put onto the battlefield
     /// attacking: not declared, CR 508.4).
-    pub(super) fn myriad_copy(&mut self, p: PlayerId, src: ObjId, q: PlayerId) {
+    /// Returns the copy, if one was made.
+    pub(super) fn myriad_copy(&mut self, p: PlayerId, src: ObjId, q: PlayerId) -> Option<ObjId> {
         if self.combat.is_none() || self.has_left(q) {
-            return;
+            return None;
         }
-        if let Some(id) = self.token_copy_of(p, src) {
-            let o = self.obj_mut(id);
-            o.tapped = true;
-            o.exile_end_combat = true;
-            if let Some(c) = self.combat.as_mut() {
-                c.attackers.push(id);
-                c.attacked.push((id, q));
-            }
+        let id = self.token_copy_of(p, src)?;
+        let o = self.obj_mut(id);
+        o.tapped = true;
+        o.exile_end_combat = true;
+        if let Some(c) = self.combat.as_mut() {
+            c.attackers.push(id);
+            c.attacked.push((id, q));
         }
+        Some(id)
     }
 }

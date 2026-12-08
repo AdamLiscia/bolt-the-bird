@@ -128,12 +128,26 @@ impl Game {
     }
 
     /// The block tax for the distinct blockers in `blocks` plus `extra` more (0 with no block tax).
-    fn lptax_block_total(&self, combat: &Combat, blocks: &[(ObjId, ObjId)], extra: u32) -> u32 {
+    /// More than two players (multi_combat): only `payer`'s own blockers count, since each
+    /// defending player pays for the creatures they control (CR 509.1d) and the earlier
+    /// defenders' blocks stand, already paid for. Two players and combat-lite: every blocker.
+    fn lptax_block_total(
+        &self,
+        combat: &Combat,
+        blocks: &[(ObjId, ObjId)],
+        extra: u32,
+        payer: PlayerId,
+    ) -> u32 {
         let tax = self.lptax_block_tax(combat);
         if tax == 0 {
             return 0;
         }
-        let mut blockers: Vec<ObjId> = blocks.iter().map(|b| b.0).collect();
+        let per_player = self.multi_combat_now();
+        let mut blockers: Vec<ObjId> = blocks
+            .iter()
+            .map(|b| b.0)
+            .filter(|&b| !per_player || self.obj(b).controller == payer)
+            .collect();
         blockers.sort_unstable();
         blockers.dedup();
         tax * (blockers.len() as u32 + extra)
@@ -155,9 +169,18 @@ impl Game {
         blocks: &[(ObjId, ObjId)],
         extra: u32,
     ) -> bool {
-        let total = self.lptax_block_total(combat, blocks, extra);
-        total == 0
-            || (total <= u8::MAX as u32 && self.can_pay(self.defender(), &Game::lptax_generic(total), None))
+        let payer = self.lptax_block_payer();
+        let total = self.lptax_block_total(combat, blocks, extra, payer);
+        total == 0 || (total <= u8::MAX as u32 && self.can_pay(payer, &Game::lptax_generic(total), None))
+    }
+
+    /// Who pays the block tax being checked: the defending player now declaring blockers under
+    /// multi_combat (lane MA; CR 509.1d, each pays for their own), else `Game::defender`.
+    fn lptax_block_payer(&self) -> PlayerId {
+        match self.pending {
+            Pending::DeclareBlockers(p) if self.multi_combat_now() => self.block_side(p),
+            _ => self.defender(),
+        }
     }
 
     /// CR 509.1d: the defending player `p` pays the block tax for the declared blockers.
@@ -165,7 +188,7 @@ impl Game {
         let Some(combat) = self.combat.as_ref() else {
             return;
         };
-        let total = self.lptax_block_total(combat, &combat.blocks, 0);
+        let total = self.lptax_block_total(combat, &combat.blocks, 0, p);
         if total > 0 {
             self.pay_mana(p, &Game::lptax_generic(total), None);
         }

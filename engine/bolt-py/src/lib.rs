@@ -984,6 +984,10 @@ impl Game {
                         e.set_item("why", format!("{why:?}"))?;
                         e.set_item("player", *player)?;
                     }
+                    // Notion Thief (lane MA): the player whose draw is being replaced (public).
+                    D::MaNotionThief { player, .. } => e.set_item("player", *player)?,
+                    // Myriad (lane MA): the player the copy attacks unless a planeswalker is picked.
+                    D::MaMyriadAttack { player, .. } => e.set_item("player", *player)?,
                     _ => {}
                 }
                 d.set_item("decision", e)?;

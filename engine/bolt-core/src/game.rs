@@ -124,6 +124,8 @@ pub mod seats;
 // (game/mp_pd.rs).
 pub mod lp_pd;
 pub mod mp_pd;
+// Multiplayer lane MA: cards that still played a two-player approximation at 3+ seats (game/mp_ma.rs).
+pub mod mp_ma;
 // Multiplayer phase 2, lane PA: "that player", per-player attack triggers, Kediss, Saskia's chosen
 // player (game/mp_pa.rs).
 pub mod mp_pa;
@@ -2388,6 +2390,25 @@ pub enum Decision {
         player: PlayerId,
         why: LpPbWhy,
     },
+    /// Notion Thief, more than two players (lane MA, game/mp_ma.rs): `player` would draw and
+    /// Notion Thieves under two or more opponents would replace it; `ChoosePlayer(q)` picks whose
+    /// applies (CR 616.1). Then `left - 1` more draws for `player` and `more`, as `Dredge`.
+    MaNotionThief {
+        player: PlayerId,
+        left: u32,
+        more: Vec<(PlayerId, u32)>,
+        draw_step: bool,
+    },
+    /// Myriad, multi_combat (lane MA, game/mp_ma.rs): `token`, the copy of `source` just made, is
+    /// attacking `player`, who controls a planeswalker: `ChoosePlayer(player)` keeps it on them,
+    /// `Pick(w)` attacks their planeswalker `w` instead (CR 702.116a). Then the `MyriadCopy`
+    /// question for each of `rest`.
+    MaMyriadAttack {
+        source: ObjId,
+        token: ObjId,
+        player: PlayerId,
+        rest: Vec<PlayerId>,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3299,6 +3320,8 @@ pub struct Game {
     pub lpu: lp_u::LpUState,
     /// Lane PD's multiplayer state (game/mp_pd.rs).
     pub mppd: mp_pd::MpPdState,
+    /// Multiplayer lane MA's state (game/mp_ma.rs).
+    pub mpma: mp_ma::MpMaState,
     /// Lane PD's state for The Goat (game/lp_pd.rs).
     pub lppd: lp_pd::LpPdState,
     /// Lane Q (Counter Proliferation): Predator Ooze's damaged creatures: game/lp_q.rs.
@@ -3790,6 +3813,7 @@ impl Game {
             lppb: lp_pb::LpPbState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
+            mpma: mp_ma::MpMaState::default(),
             lppd: lp_pd::LpPdState::default(),
             lpq: lp_q::LpQState::default(),
             lpv: lp_v::LpVState::default(),
@@ -20585,6 +20609,20 @@ impl Game {
                     );
                     return true;
                 }
+                // Notion Thieves under two or more opponents: `p` chooses (game/mp_ma.rs).
+                if !self.mpma_thief_options(p, draw_step).is_empty() {
+                    let more = draws;
+                    self.ask(
+                        p,
+                        Decision::MaNotionThief {
+                            player: p,
+                            left: left - k,
+                            more,
+                            draw_step,
+                        },
+                    );
+                    return true;
+                }
                 self.in_draw_step_draw = draw_step;
                 self.draw_now(p);
                 self.in_draw_step_draw = false;
@@ -20980,6 +21018,13 @@ impl Game {
                 .t9_returnable_creatures(*player)
                 .into_iter()
                 .map(Action::Pick)
+                .collect(),
+            Decision::MaNotionThief {
+                player, draw_step, ..
+            } => self
+                .mpma_thief_options(*player, *draw_step)
+                .into_iter()
+                .map(Action::ChoosePlayer)
                 .collect(),
             Decision::Dredge { player, .. } => {
                 let mut v: Vec<Action> = self
@@ -21484,6 +21529,7 @@ impl Game {
             }
             Decision::MayDrawGainOne { .. } => vec![Action::Yes, Action::No],
             Decision::MyriadCopy { .. } => vec![Action::Yes, Action::No],
+            Decision::MaMyriadAttack { player, .. } => self.mpma_myriad_actions(*player), // game/mp_ma.rs
             d @ Decision::ExchangeCreaturesPick { .. } => self.lppd_exchange_pick_actions(d), // game/lp_pd.rs
             Decision::LpPaReselectAttack { attacker } => self.lppa_reselect_actions(*attacker),
             Decision::SylvanDraw => vec![Action::Yes, Action::No],
@@ -22727,6 +22773,20 @@ impl Game {
             }
             self.after_draw_replacement(player, left, more, draw_step);
             return;
+        }
+        if let (
+            Decision::MaNotionThief {
+                player,
+                left,
+                more,
+                draw_step,
+            },
+            Action::ChoosePlayer(q),
+        ) = (&d, a)
+        {
+            let (player, q, left, draw_step) = (*player, q, *left, *draw_step);
+            return self.mpma_thief_chosen(player, q, left, more.clone(), draw_step);
+            // game/mp_ma.rs
         }
         if let Decision::Dredge {
             player,
@@ -24689,9 +24749,21 @@ impl Game {
                 a,
             ) => self.lppd_exchange_pick(p, first, b, picked_a, picked_b, second, a), // game/lp_pd.rs
             (Decision::LpPaReselectAttack { attacker }, a) => self.lppa_reselect(attacker, a),
+            (
+                Decision::MaMyriadAttack {
+                    source,
+                    token,
+                    player,
+                    rest,
+                },
+                a,
+            ) => self.mpma_myriad_attack(p, source, token, player, rest, a), // game/mp_ma.rs
             (Decision::MyriadCopy { source, to, mut rest }, a) => {
                 if a == Action::Yes {
-                    self.myriad_copy(p, source, to);
+                    let token = self.myriad_copy(p, source, to);
+                    if self.mpma_ask_myriad_attack(p, source, token, to, &rest) {
+                        return; // the player or a planeswalker first (game/mp_ma.rs)
+                    }
                 }
                 if !rest.is_empty() {
                     let to = rest.remove(0);
@@ -26090,17 +26162,16 @@ impl Game {
             self.brew_choose(caster, self.next_seat(caster), pick);
             return;
         }
-        // More players: each opponent in turn order chooses; their picks are sacrificed as they go
-        // (an approximation of "then each player sacrifices", CR 101.4), the last with the caster's.
+        // More players: each opponent in turn order chooses; every pick is sacrificed together
+        // once all have chosen (CR 101.4; game/mp_ma.rs).
         let next = self.next_seat(q);
         if next != caster {
-            if let Some(x) = pick {
-                self.move_to(x, Zone::Graveyard);
-            }
+            self.mpma.brew_picks.extend(pick);
             self.brew_choose(caster, next, yours);
             return;
         }
-        for x in [yours, pick].into_iter().flatten() {
+        let earlier = std::mem::take(&mut self.mpma.brew_picks);
+        for x in yours.into_iter().chain(earlier).chain(pick) {
             self.move_to(x, Zone::Graveyard);
         }
         if let Some(y) = yours {
