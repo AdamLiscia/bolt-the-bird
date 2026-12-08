@@ -2,6 +2,12 @@
 //! spell paid with it, and its other abilities. Scripts in src/scripts/pg_p3_dorks.rs.
 #![allow(dead_code, unused_imports, clippy::needless_range_loop)]
 
+// Parked (reasons in the part-3 report): Vedalken Engineer, Nardole, Deathbloom Ritualist,
+// Overgrown Battlement, Axebane Guardian, Kydele, Alena, Zhur-Taa Druid, Spider Manifestation,
+// Lullmage's Familiar, Drover of the Mighty, Deathcap Cultivator, Orochi Merge-Keeper, Citanul
+// Hierophants, Manaweft Sliver, Gemhide Sliver, Great Divide Guide, Toxicrene, Nexos, Scaled
+// Nurturer, Gilanra, Scuttlemutt, Overgrown Zealot.
+
 mod common;
 
 use bolt_cards::set;
@@ -648,4 +654,90 @@ fn hardbristle_bandit_untaps_once_a_turn_when_you_commit_a_crime() {
     let bolt = hand(&mut g, 0, "Lightning Bolt");
     play(&mut g, Action::Cast(bolt), &[player(1)]);
     assert!(g.obj(b).tapped, "only once each turn");
+}
+
+// ---- chunk 3: restricted mana ----
+
+/// Whether seat 0 can cast `name` now, its hand given that card.
+fn castable(g: &mut Game, name: &str) -> bool {
+    let c = hand(g, 0, name);
+    g.legal_actions().contains(&Action::Cast(c))
+}
+
+#[test]
+fn artifact_only_mana() {
+    for dork in ["Hargilde, Kindly Runechanter", "Oaken Siren", "Hydraulic Helper"] {
+        let mut g = bare(2);
+        ready(&mut g, 0, dork);
+        if dork.starts_with("Hargilde") {
+            assert!(castable(&mut g, "Swiftfoot Boots"), "{dork}: {{2}} artifact");
+            put(&mut g, 0, "Forest");
+            assert!(!castable(&mut g, "Grizzly Bears"), "{dork}: not the Bears' {{1}}");
+        } else {
+            assert!(castable(&mut g, "Sol Ring"), "{dork}");
+            assert!(!castable(&mut g, "Brainstorm"), "{dork}");
+        }
+    }
+}
+
+#[test]
+fn artifact_mana_pays_an_artifacts_ability() {
+    for dork in ["Hargilde, Kindly Runechanter", "Oaken Siren", "Hydraulic Helper"] {
+        let mut g = bare(2);
+        ready(&mut g, 0, dork);
+        put(&mut g, 0, "Grizzly Bears");
+        let boots = put(&mut g, 0, "Swiftfoot Boots");
+        let equip = g
+            .legal_actions()
+            .into_iter()
+            .any(|a| matches!(a, Action::Activate(x, _) if x == boots));
+        assert!(equip, "{dork}: Equip {{1}}");
+    }
+}
+
+#[test]
+fn subtype_only_mana() {
+    for dork in ["Smokebraider", "Flamebraider"] {
+        let mut g = bare(2);
+        ready(&mut g, 0, dork);
+        assert!(castable(&mut g, "Fleeting Effigy"), "{dork}");
+        assert!(!castable(&mut g, "Lightning Bolt"), "{dork}");
+    }
+    let mut g = bare(2);
+    ready(&mut g, 0, "Ixalli's Lorekeeper");
+    for _ in 0..4 {
+        put(&mut g, 0, "Plains");
+    }
+    assert!(castable(&mut g, "Armasaur Guide"), "a Dinosaur");
+    assert!(!castable(&mut g, "Serra Angel"));
+}
+
+#[test]
+fn chandras_embercat_elementals_and_chandras() {
+    let mut g = bare(2);
+    ready(&mut g, 0, "Chandra's Embercat");
+    assert!(castable(&mut g, "Fleeting Effigy"));
+    assert!(!castable(&mut g, "Lightning Bolt"));
+    put(&mut g, 0, "Mountain");
+    put(&mut g, 0, "Mountain");
+    assert!(castable(&mut g, "Chandra, Dressed to Kill"));
+    assert!(
+        !castable(&mut g, "Lightning Strike"),
+        "{{1}}{{R}} from the Mountains only"
+    );
+}
+
+#[test]
+fn quirion_elves_add_green_or_the_chosen_color() {
+    let mut g = game(2);
+    let q = hand(&mut g, 0, "Quirion Elves");
+    act(&mut g, Action::Cast(q));
+    let asked = settle_with(&mut g, |g, _| {
+        g.legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Mode(1)))
+    });
+    assert_eq!(asked, vec![0]);
+    g.objects[q.0 as usize].since_turn = 0;
+    assert_eq!(mana_of(&g, q), vec![of(&[U, G])]);
 }

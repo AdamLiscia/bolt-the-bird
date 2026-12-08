@@ -3592,4 +3592,19 @@ pub struct LpPbExt {
     /// Wheel and Deal: "any number of target opponents" is one "target" (CR 115.3): each player
     /// at most once among the spell's player slots.
     pub distinct_player_targets: bool,
+    /// "Spend this mana only to ..." on its mana ability (CR 106.6): what its mana can pay for
+    /// (Hargilde, Smokebraider, Ixalli's Lorekeeper and other part-3 mana dorks).
+    pub mana_only_for: Option<LpPbManaUse>,
+}
+
+/// What a lane-PB restricted mana source's mana can be spent on ([`LpPbExt::mana_only_for`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbManaUse {
+    /// "to cast artifact spells or activate abilities of artifacts" (Hargilde, Oaken Siren).
+    ArtifactSpellsOrAbilities,
+    /// "to cast [subtype] spells or activate abilities of [subtype]s" (Smokebraider,
+    /// Flamebraider: Elemental; Ixalli's Lorekeeper: Dinosaur).
+    SubtypeSpellsOrAbilities(&'static str),
+    /// "to cast an Elemental spell or a Chandra planeswalker spell" (Chandra's Embercat).
+    ElementalOrChandraPlaneswalkerSpell,
 }

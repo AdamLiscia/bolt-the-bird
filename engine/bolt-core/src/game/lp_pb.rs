@@ -16,8 +16,11 @@
 //! - Sosuke's "destroy that creature at end of combat": a delayed triggered ability (CR 603.7)
 //!   for each creature a Warrior you control dealt combat damage to, put on the stack at the
 //!   beginning of the end of combat step.
+//! - Part 3 (mana dorks): mana that can be spent only on some spells or abilities (CR 106.6),
+//!   [`LpPbExt::mana_only_for`], a filter on the sources that may pay.
 
 use super::*;
+use crate::card::LpPbManaUse;
 use crate::effect::LpPbEffect;
 
 /// Lane PB's state on [`Game`].
@@ -491,6 +494,27 @@ impl Game {
         let seats: Vec<PlayerId> = self.apnap().collect();
         for p in seats {
             self.fire(p, When::LpPbCreaturesAttack, None);
+        }
+    }
+
+    /// Whether `src`'s mana may pay for `spell` under its "Spend this mana only to ..." (CR 106.6):
+    /// a spell by its types and subtypes, an ability by its source. Unrestricted sources: always.
+    pub(super) fn lppb_mana_may_pay(&self, src: ObjId, spell: PayFor) -> bool {
+        let Some(only) = self.def_of(src).lp_pb.mana_only_for else {
+            return true;
+        };
+        match (only, spell) {
+            (LpPbManaUse::ArtifactSpellsOrAbilities, PayFor::Spell(c) | PayFor::Ability(c)) => {
+                self.types_of(c).artifact
+            }
+            (LpPbManaUse::SubtypeSpellsOrAbilities(sub), PayFor::Spell(c) | PayFor::Ability(c)) => {
+                self.has_subtype(c, sub)
+            }
+            (LpPbManaUse::ElementalOrChandraPlaneswalkerSpell, PayFor::Spell(c)) => {
+                self.has_subtype(c, "Elemental")
+                    || (self.types_of(c).planeswalker && self.has_subtype(c, "Chandra"))
+            }
+            _ => false,
         }
     }
 }

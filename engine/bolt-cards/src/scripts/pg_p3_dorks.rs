@@ -6,6 +6,7 @@
 
 use super::*;
 use bolt_core::effect::ManaCount;
+use bolt_core::LpPbManaUse;
 
 /// "{T}: Add one mana of any color."
 fn any_color(d: &mut CardDef) {
@@ -345,6 +346,69 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPYouCommitCrimeOnceEachTurn, vec![], vec![Effect::UntapSelf]);
             },
         ),
+        // ---- chunk 3: restricted mana (CR 106.6), `LpPbExt::mana_only_for` (game/lp_pb.rs) ----
+        "Hargilde, Kindly Runechanter" => s(
+            &[
+                "{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.",
+                "Partner—Friends forever",
+            ],
+            |d, _| {
+                // "Partner—Friends forever" is deck building only (CR 702.124i).
+                colorless(d);
+                d.mana_amount = 2;
+                d.lp_pb.mana_only_for = Some(LpPbManaUse::ArtifactSpellsOrAbilities);
+            },
+        ),
+        "Oaken Siren" => s(
+            &["{T}: Add {U}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source."],
+            |d, _| {
+                fixed(d, Color::Blue, 1);
+                d.lp_pb.mana_only_for = Some(LpPbManaUse::ArtifactSpellsOrAbilities);
+            },
+        ),
+        "Smokebraider" => s(
+            &["{T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elementals."],
+            |d, _| {
+                any_color(d);
+                d.mana_amount = 2;
+                d.lp_pb.mana_only_for = Some(LpPbManaUse::SubtypeSpellsOrAbilities("Elemental"));
+            },
+        ),
+        "Flamebraider" => s(
+            &["{T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elemental sources."],
+            |d, _| {
+                any_color(d);
+                d.mana_amount = 2;
+                d.lp_pb.mana_only_for = Some(LpPbManaUse::SubtypeSpellsOrAbilities("Elemental"));
+            },
+        ),
+        "Ixalli's Lorekeeper" => s(
+            &["{T}: Add one mana of any color. Spend this mana only to cast a Dinosaur spell or activate an ability of a Dinosaur source."],
+            |d, _| {
+                any_color(d);
+                d.lp_pb.mana_only_for = Some(LpPbManaUse::SubtypeSpellsOrAbilities("Dinosaur"));
+            },
+        ),
+        "Chandra's Embercat" => s(
+            &["{T}: Add {R}. Spend this mana only to cast an Elemental spell or a Chandra planeswalker spell."],
+            |d, _| {
+                fixed(d, Color::Red, 1);
+                d.lp_pb.mana_only_for = Some(LpPbManaUse::ElementalOrChandraPlaneswalkerSpell);
+            },
+        ),
+        "Hydraulic Helper" => s(&["{T}: Add {U}. This mana can't be spent to cast a nonartifact spell."], |d, _| {
+            fixed(d, Color::Blue, 1);
+            d.zones.mana_not_for_nonartifact_spells = true; // as Powerstone
+        }),
+        "Quirion Elves" => s(
+            &["As this creature enters, choose a color.", "{T}: Add {G}.", "{T}: Add one mana of the chosen color."],
+            |d, _| {
+                // As a Thriving land: {G} or the chosen color. The choice offered leaves out green,
+                // which would only repeat its {G} ability (the mana it can make is the same).
+                d.choose_color = true;
+                d.thriving_color = Some(Color::Green);
+            },
+        ),
         _ => None,
     }
 }
@@ -404,4 +468,12 @@ pub const PG_P3_DORKS_SCRIPTED: &[&str] = &[
     "Karametra's Acolyte",
     "Apprentice Wizard",
     "Hardbristle Bandit",
+    "Hargilde, Kindly Runechanter",
+    "Oaken Siren",
+    "Smokebraider",
+    "Flamebraider",
+    "Ixalli's Lorekeeper",
+    "Chandra's Embercat",
+    "Hydraulic Helper",
+    "Quirion Elves",
 ];

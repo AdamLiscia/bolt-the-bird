@@ -12722,6 +12722,7 @@ impl Game {
                 || d.any_color_for_chosen_type
                 || d.mana_ext.any_color_for_subtype_creature.is_some()
                 || d.mana_only_for_creatures
+                || d.lp_pb.mana_only_for.is_some()
                 || d.lp_r.mana_only_monocolored_chosen_color
                 || d.any_color_for_dragon_or_omen
                 || d.any_color_for_legendary
@@ -12930,6 +12931,7 @@ impl Game {
             .filter(|s| Some(s.0) != exclude)
             .filter(|s| self.lpr_mana_may_pay(s.0, spell)) // Throne of Eldraine (game/lp_r.rs)
             .filter(|s| self.lpf_mana_may_pay(s.0, spell)) // Codsworth (game/lp_f.rs)
+            .filter(|s| self.lppb_mana_may_pay(s.0, spell)) // part-3 mana dorks (game/lp_pb.rs)
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
                     || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
