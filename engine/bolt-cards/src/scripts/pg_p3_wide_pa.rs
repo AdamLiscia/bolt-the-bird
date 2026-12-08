@@ -139,9 +139,45 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![look]);
             },
         ),
+        "Mycosynth Lattice" => s(
+            &[
+                "All permanents are artifacts in addition to their other types.",
+                "All cards that aren't on the battlefield, spells, and permanents are colorless.",
+                "Players may spend mana as though it were mana of any color.",
+            ],
+            |d, _| d.lp_pa.mycosynth = true,
+        ),
+        "Thrumming Stone" => s(
+            &["Spells you cast have ripple 4."],
+            |d, _| on(d, When::YouCast, vec![], vec![lane(LpPaEffect::Ripple(4))]),
+        ),
+        "Tamiyo, Field Researcher" => s(
+            &[
+                "+1: Choose up to two target creatures. Until your next turn, whenever either of those creatures deals combat damage, you draw a card.",
+                "−2: Tap up to two target nonland permanents. They don't untap during their controller's next untap step.",
+                "−7: Draw three cards. You get an emblem with \"You may cast spells from your hand without paying their mana costs.\"",
+            ],
+            |d, _| {
+                let trigger = d.triggers.len();
+                on(d, When::Never, vec![], vec![draw(1)]);
+                let watch = lane(LpPaEffect::WatchCombatDamage { trigger });
+                loyalty(d, 1, up_to(vec![CREATURE, CREATURE], vec![watch]));
+                let freeze = vec![Effect::TapFreeze(0), Effect::TapFreeze(1)];
+                loyalty(d, -2, up_to(vec![NONLAND_PERMANENT, NONLAND_PERMANENT], freeze));
+                loyalty(d, -7, Ability::new(vec![], vec![draw(3), lane(LpPaEffect::EmblemCastFromHandFree)]));
+            },
+        ),
         _ => None,
     }
 }
+
+const NONLAND_PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    nonland_permanents: true,
+    ..Filter::ANY
+};
 
 /// Every card this module scripts (checked by `tests/pg_p3_wide_pa.rs`).
 pub const PG_P3_WIDE_PA_SCRIPTED: &[&str] = &[
@@ -155,4 +191,7 @@ pub const PG_P3_WIDE_PA_SCRIPTED: &[&str] = &[
     "Beseech the Mirror",
     "Tevesh Szat, Doom of Fools",
     "Gathering Stone",
+    "Mycosynth Lattice",
+    "Thrumming Stone",
+    "Tamiyo, Field Researcher",
 ];

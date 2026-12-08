@@ -4456,6 +4456,9 @@ impl Game {
         {
             t.creature = true;
         }
+        if !t.artifact && !self.lppa.lattices.is_empty() && self.obj(id).zone == Zone::Battlefield {
+            t.artifact = true; // Mycosynth Lattice (game/lp_pa.rs)
+        }
         if t.creature && !t.artifact && !self.lppa.biotrans.is_empty() && self.lppa_biotransferred(id) {
             t.artifact = true; // Biotransference (game/lp_pa.rs)
         }
@@ -4626,6 +4629,9 @@ impl Game {
 
     /// Its colors now (CR 105, layer 5).
     pub fn colors_of(&self, id: ObjId) -> [bool; 5] {
+        if !self.lppa.lattices.is_empty() {
+            return [false; 5]; // Mycosynth Lattice (game/lp_pa.rs)
+        }
         if self.obj(id).eternalized {
             return [false, false, true, false, false]; // a black Zombie
         }
@@ -11979,7 +11985,9 @@ impl Game {
         let free = (o.cast_free
             || free_subtype
             || citadel
-            || (in_hand && self.permanents(p).any(|x| self.def_of(x).free_from_hand)))
+            || (in_hand
+                && (self.lppa.cast_from_hand_free[p]
+                    || self.permanents(p).any(|x| self.def_of(x).free_from_hand))))
             && mode.x == 0
             && !mode.alt
             && !mode.flashback;
@@ -22809,6 +22817,11 @@ impl Game {
             }
             let then = self.commander_choice_then;
             self.give_priority(then);
+            return;
+        }
+        if let (Decision::May, true) = (&d, self.lppa.ripple.is_some()) {
+            self.lppa_ripple_answer(p, a); // Thrumming Stone (game/lp_pa.rs)
+            self.continue_resolving();
             return;
         }
         if let (Decision::May, true) = (&d, self.lppa.top_look.is_some()) {
@@ -37974,6 +37987,9 @@ impl Game {
                         self.lppa_watch_enter(x); // phased in (game/lp_pa.rs)
                     }
                 }
+                if !self.lppa.combat_damage_draws.is_empty() {
+                    self.lppa.combat_damage_draws.retain(|e| e.4 != a); // Tamiyo: "until your next turn"
+                }
                 // Savor the Moment: this turn's untap step is skipped (its permanents stay tapped).
                 if std::mem::take(&mut self.skip_next_untap[a]) {
                     for id in self.permanents(a).collect::<Vec<_>>() {
@@ -38828,6 +38844,9 @@ impl Game {
         self.lpcl_combat_damage(events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).
         self.lppb_combat_damage(events_before);
+        if !self.lppa.combat_damage_draws.is_empty() {
+            self.lppa_combat_damage_draws(events_before); // Tamiyo, Field Researcher (game/lp_pa.rs)
+        }
         // "Whenever a creature you control deals combat damage during your turn": once per creature
         // per step, with the total it dealt (CR 510.3a).
         let active = self.active;
