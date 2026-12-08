@@ -5,6 +5,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::LpPbEffect;
 
 /// "target creature card from your graveyard"
 const YOUR_CREATURE_CARD: Filter = graveyard_cards(true, Controller::You);
@@ -44,6 +45,36 @@ pub fn script(name: &str) -> Option<Script> {
             &["Return target creature card from your graveyard to the battlefield with a lifelink counter on it."],
             |d, _| return_with(d, 0, Keywords::LIFELINK),
         ),
+        // ---- with the lane's core pieces (game/lp_pb.rs) ----
+        "Persist" => s(
+            &["Return target nonlegendary creature card from your graveyard to the battlefield with a -1/-1 counter on it."],
+            |d, _| {
+                let card = Filter { nonlegendary: true, ..YOUR_CREATURE_CARD };
+                spell(d, vec![card], vec![Effect::LaneLpPb(LpPbEffect::ReanimateWithMinusCounter(0))]);
+            },
+        ),
+        "Defy Death" => s(
+            &["Return target creature card from your graveyard to the battlefield. If it's an Angel, put two +1/+1 counters on it."],
+            |d, _| {
+                let back = LpPbEffect::ReanimateIfSubtype { slot: 0, subtype: "Angel", counters: 2, tokens: None };
+                spell(d, vec![YOUR_CREATURE_CARD], vec![Effect::LaneLpPb(back)]);
+            },
+        ),
+        "Return Upon the Tide" => s(
+            &[
+                "Return target creature card from your graveyard to the battlefield. If it's an Elf, create two 1/1 green Elf Warrior creature tokens.",
+                "Foretell {3}{B}",
+            ],
+            |d, t| {
+                let back = LpPbEffect::ReanimateIfSubtype { slot: 0, subtype: "Elf", counters: 0, tokens: Some((t.elf_warrior, 2)) };
+                spell(d, vec![YOUR_CREATURE_CARD], vec![Effect::LaneLpPb(back)]);
+                // Foretell (CR 702.143), as Behold the Multiverse.
+                d.mana_ext.foretell = ManaCost::parse("{3}{B}");
+                let n = activated(d, "{2}", false, vec![], vec![]);
+                d.activated[n].foretell = true;
+                d.activated[n].your_turn_only = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -55,4 +86,7 @@ pub const PG_P3_REANIMATE_SCRIPTED: &[&str] = &[
     "Late to Dinner",
     "Evil Reawakened",
     "Unbreakable Bond",
+    "Persist",
+    "Defy Death",
+    "Return Upon the Tide",
 ];

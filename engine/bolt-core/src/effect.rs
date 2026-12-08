@@ -3943,6 +3943,12 @@ pub enum ManaCount {
     CreatureCardsOfColorInYourGraveyard(u8),
     /// The +1/+1 counters on the source (Gyre Sage).
     PlusCountersOnSource,
+    /// Creature cards in your graveyard (Deathbloom Ritualist; lane PB).
+    LpPbCreatureCardsInYourGraveyard,
+    /// Creatures you control with defender (Overgrown Battlement, Axebane Guardian; lane PB).
+    LpPbYourCreaturesWithDefender,
+    /// Cards you've drawn this turn (Kydele; lane PB).
+    LpPbCardsDrawnThisTurn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4323,6 +4329,11 @@ pub enum StaticCondition {
     LpVLifeAtLeastOpponentAtMost(i32, i32),
     /// Lane V: the top card of its controller's library is black (Vampire Nocturnus).
     LpVTopOfLibraryBlack,
+    /// "as long as you control a [subtype]" (Drover of the Mighty: Dinosaur; lane PB).
+    LpPbControlSubtype(&'static str),
+    /// Delirium: four or more card types among cards in your graveyard (Deathcap Cultivator;
+    /// lane PB).
+    LpPbDelirium,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5616,6 +5627,10 @@ pub enum When {
     LpPbYouCastFirstSpellEachTurn,
     /// Lane PB: "Whenever one or more creatures attack" (Roar of Resistance), any player's attack.
     LpPbCreaturesAttack,
+    /// "Whenever you cast a spell with mana value N or greater" (Spider Manifestation; lane PB).
+    LpPbYouCastMvAtLeast(u32),
+    /// "Whenever you cast a kicked spell" (Lullmage's Familiar; lane PB).
+    LpPbYouCastKicked,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -6711,4 +6726,22 @@ pub enum LpPbEffect {
     /// Roar of Resistance: creatures attacking your opponents and/or planeswalkers they control
     /// get +2/+0 until end of turn.
     AttackersAtYourOpponentsGetTwo,
+    /// Axebane Guardian: add `count` mana in any combination of colors (a mana ability, CR 605).
+    AddAnyColorsPerCount(ManaCount),
+    /// Kydele: add {C} for each `count` (a mana ability, CR 605).
+    AddColorlessPerCount(ManaCount),
+    /// Glimmerpost: you gain 1 life for each permanent with this subtype on the battlefield.
+    GainLifePerSubtypeOnBattlefield(&'static str),
+    /// Persist: return the creature card in `slot` from your graveyard to the battlefield with a
+    /// -1/-1 counter on it (CR 122.1).
+    ReanimateWithMinusCounter(u8),
+    /// Return the creature card in `slot` from your graveyard to the battlefield; if it has
+    /// `subtype`, put `counters` +1/+1 counters on it (Defy Death: Angel, 2) and create `tokens`
+    /// (def, n) (Return Upon the Tide: Elf, two Elf Warriors).
+    ReanimateIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+        counters: i32,
+        tokens: Option<(usize, u8)>,
+    },
 }

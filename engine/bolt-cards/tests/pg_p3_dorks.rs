@@ -2,11 +2,8 @@
 //! spell paid with it, and its other abilities. Scripts in src/scripts/pg_p3_dorks.rs.
 #![allow(dead_code, unused_imports, clippy::needless_range_loop)]
 
-// Parked (reasons in the part-3 report): Vedalken Engineer, Nardole, Deathbloom Ritualist,
-// Overgrown Battlement, Axebane Guardian, Kydele, Alena, Zhur-Taa Druid, Spider Manifestation,
-// Lullmage's Familiar, Drover of the Mighty, Deathcap Cultivator, Orochi Merge-Keeper, Citanul
-// Hierophants, Manaweft Sliver, Gemhide Sliver, Great Divide Guide, Toxicrene, Nexos, Scaled
-// Nurturer, Gilanra, Scuttlemutt, Overgrown Zealot.
+// Parked (reasons in the part-3 report): Vedalken Engineer, Nardole, Alena, Zhur-Taa Druid, Orochi
+// Merge-Keeper, Toxicrene, Nexos, Scaled Nurturer, Gilanra, Scuttlemutt, Overgrown Zealot.
 
 mod common;
 
@@ -740,4 +737,118 @@ fn quirion_elves_add_green_or_the_chosen_color() {
     assert_eq!(asked, vec![0]);
     g.objects[q.0 as usize].since_turn = 0;
     assert_eq!(mana_of(&g, q), vec![of(&[U, G])]);
+}
+
+// ---- S-batch ----
+
+#[test]
+fn deathbloom_ritualist_counts_creature_cards_in_your_graveyard() {
+    let mut g = bare(2);
+    let d = ready(&mut g, 0, "Deathbloom Ritualist");
+    for _ in 0..3 {
+        g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    }
+    g.add_card(0, cid("Lightning Bolt"), Zone::Graveyard);
+    g.add_card(1, cid("Grizzly Bears"), Zone::Graveyard);
+    assert_eq!(tap_for(&mut g, d, 1), vec![of(&[U]); 3]);
+}
+
+#[test]
+fn defender_dorks_count_your_defenders() {
+    let mut g = bare(2);
+    let b = ready(&mut g, 0, "Overgrown Battlement");
+    let a = ready(&mut g, 0, "Axebane Guardian");
+    put(&mut g, 0, "Vine Trellis");
+    put(&mut g, 1, "Vine Trellis");
+    put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(tap_for(&mut g, b, 0), vec![of(&[G]); 3]);
+    assert_eq!(tap_for(&mut g, a, 0), vec![ANY; 3]);
+}
+
+#[test]
+fn kydele_counts_cards_drawn_this_turn() {
+    let mut g = game(2);
+    let k = ready(&mut g, 0, "Kydele, Chosen of Kruphix");
+    let bs = hand(&mut g, 0, "Brainstorm");
+    play(&mut g, Action::Cast(bs), &[]);
+    let n = g.draws_this_turn[0] as usize;
+    assert_eq!(n, 4, "the draw step and Brainstorm's three");
+    assert_eq!(tap_for(&mut g, k, 0), vec![C; n]);
+}
+
+#[test]
+fn spider_manifestation_untaps_for_big_spells() {
+    let mut g = game(2);
+    let s = ready(&mut g, 0, "Spider Manifestation");
+    g.objects[s.0 as usize].tapped = true;
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    play(&mut g, Action::Cast(bears), &[]);
+    assert!(g.obj(s).tapped, "mana value 2");
+    let angel = hand(&mut g, 0, "Serra Angel");
+    play(&mut g, Action::Cast(angel), &[]);
+    assert!(!g.obj(s).tapped, "mana value 5");
+}
+
+#[test]
+fn lullmages_familiar_gains_on_kicked_spells() {
+    let mut g = game(2);
+    put(&mut g, 0, "Lullmage's Familiar");
+    let life = g.players[0].life;
+    let b = hand(&mut g, 0, "Burst Lightning");
+    play(&mut g, Action::Cast(b), &[player(1)]);
+    assert_eq!(g.players[0].life, life);
+    let b = hand(&mut g, 0, "Burst Lightning");
+    play(&mut g, Action::CastKicked(b), &[player(1)]);
+    assert_eq!(g.players[0].life, life + 2);
+}
+
+#[test]
+fn drover_and_deathcap_conditions() {
+    let mut g = bare(2);
+    let d = put(&mut g, 0, "Drover of the Mighty");
+    assert_eq!(g.power(d), 1);
+    put(&mut g, 1, "Armasaur Guide");
+    assert_eq!(g.power(d), 1, "an opponent's Dinosaur");
+    put(&mut g, 0, "Armasaur Guide");
+    assert_eq!((g.power(d), g.toughness(d)), (3, 3));
+    let c = put(&mut g, 0, "Deathcap Cultivator");
+    for card in ["Grizzly Bears", "Forest", "Lightning Bolt"] {
+        g.add_card(0, cid(card), Zone::Graveyard);
+    }
+    assert!(!g.keywords(c).has(Keywords::DEATHTOUCH), "three card types");
+    g.add_card(0, cid("Sol Ring"), Zone::Graveyard);
+    assert!(g.keywords(c).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn granted_mana_abilities() {
+    let mut g = bare(2);
+    put(&mut g, 0, "Citanul Hierophants");
+    let mine = ready(&mut g, 0, "Grizzly Bears");
+    let theirs = ready(&mut g, 1, "Grizzly Bears");
+    assert_eq!(mana_of(&g, mine), vec![of(&[G])]);
+    assert!(mana_of(&g, theirs).is_empty());
+    let mut g = bare(2);
+    let mw = ready(&mut g, 0, "Manaweft Sliver");
+    let their_mw = ready(&mut g, 1, "Manaweft Sliver");
+    assert_eq!(mana_of(&g, mw), vec![ANY]);
+    assert_eq!(mana_of(&g, their_mw), vec![ANY], "their own Manaweft");
+    let bears = ready(&mut g, 0, "Grizzly Bears");
+    assert!(mana_of(&g, bears).is_empty(), "not a Sliver");
+    let mut g = bare(2);
+    put(&mut g, 0, "Gemhide Sliver");
+    let theirs = ready(&mut g, 1, "Gemhide Sliver");
+    assert_eq!(mana_of(&g, theirs), vec![ANY], "all Slivers, anyone's");
+}
+
+#[test]
+fn great_divide_guide_lands_and_allies() {
+    let mut g = bare(2);
+    put(&mut g, 0, "Great Divide Guide");
+    let plains = put(&mut g, 0, "Plains");
+    let ally = ready(&mut g, 0, "Zulaport Cutthroat");
+    let theirs = put(&mut g, 1, "Plains");
+    assert_eq!(mana_of(&g, plains), vec![ANY]);
+    assert_eq!(mana_of(&g, ally), vec![ANY]);
+    assert_eq!(mana_of(&g, theirs), vec![of(&[W])]);
 }

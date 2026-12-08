@@ -4972,6 +4972,14 @@ impl Game {
                             Some(StaticCondition::LpJControlCommander) => {
                                 self.lpj_controls_commander(so.controller)
                             }
+                            // Drover of the Mighty, Deathcap Cultivator (lane PB, game/lp_pb.rs)
+                            // Printed subtypes: reading the layered ones here would recurse (CR 613.8).
+                            Some(StaticCondition::LpPbControlSubtype(sub)) => self
+                                .permanents(so.controller)
+                                .any(|x| self.has_base_subtype(x, sub)),
+                            Some(StaticCondition::LpPbDelirium) => {
+                                self.graveyard_card_types(so.controller) >= 4
+                            }
                             Some(StaticCondition::OpponentPoisonAtLeast(n)) => self
                                 .opponents(so.controller)
                                 .any(|q| self.players[q].poison >= n as i32),
@@ -13553,6 +13561,11 @@ impl Game {
                 | Effect::AddRedOrGreenPerCreature
                 | Effect::AddManaDevotion(_)
                 | Effect::AddManaPerCount { .. }
+                // Lane PB: Axebane Guardian, Kydele.
+                | Effect::LaneLpPb(
+                    crate::effect::LpPbEffect::AddAnyColorsPerCount(_)
+                        | crate::effect::LpPbEffect::AddColorlessPerCount(_)
+                )
                 | Effect::AddManaSourcePower(_)
                 | Effect::AddManaPerHandSize { .. }
                 // d1: Lion's Eye Diamond, Three Tree City (a color asked as it resolves), Castle
@@ -15061,7 +15074,8 @@ impl Game {
         // Chromatic Lantern, checked once for all of `p`'s lands.
         let lantern = self
             .permanents(p)
-            .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x));
+            .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
+            || self.lppb_lands_any_color(p); // Great Divide Guide (game/lp_pb.rs)
         self.permanents(p)
             .filter(|&id| {
                 (self.can_tap(id)
@@ -15279,6 +15293,11 @@ impl Game {
                         .any(|x| self.def_of(x).creatures_tap_any_color && !self.lost_abilities(x))
                 {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Enduring Vitality
+                }
+                if d.mana.is_none() {
+                    if let Some(m) = self.lppb_granted_mana(p, id) {
+                        return Some((id, m)); // Citanul Hierophants, the Slivers (game/lp_pb.rs)
+                    }
                 }
                 if d.mana.is_none() && self.lpb_token_taps_any_color(p, id) {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Springleaf Parade
@@ -24600,8 +24619,9 @@ impl Game {
         if self
             .permanents(p)
             .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
+            || self.lppb_lands_any_color(p)
         {
-            add(&mut m, all); // Chromatic Lantern
+            add(&mut m, all); // Chromatic Lantern, Great Divide Guide
         }
         let d = self.def_of(l);
         if let Some(x) = d.mana {
@@ -32465,6 +32485,7 @@ impl Game {
                         .filter(|&&x| self.def_of(x).types.creature && self.def_of(x).colors[k as usize])
                         .count(),
                     crate::effect::ManaCount::PlusCountersOnSource => self.obj(src).counters.max(0) as usize,
+                    lane_pb => self.lppb_mana_count(lane_pb, p), // game/lp_pb.rs
                 };
                 self.players[p]
                     .pool

@@ -6,7 +6,7 @@
 
 use super::*;
 use bolt_core::effect::ManaCount;
-use bolt_core::LpPbManaUse;
+use bolt_core::{LpPbEffect, LpPbGrant, LpPbManaUse, StaticCondition};
 
 /// "{T}: Add one mana of any color."
 fn any_color(d: &mut CardDef) {
@@ -49,6 +49,25 @@ fn count_of_one_color(d: &mut CardDef, count: ManaCount) {
             vec![Effect::AddManaPerCount { color, count }],
         );
     }
+}
+
+/// "This creature gets +P/+T [and has K] as long as" `condition` (CR 604.2).
+fn static_if(d: &mut CardDef, condition: StaticCondition, power: i32, toughness: i32, keywords: Keywords) {
+    d.statics.push(Static {
+        subtype: None,
+        lose_abilities: false,
+        base_pt: None,
+        protection: [false; 5],
+        scale: None,
+        scope: Scope::This,
+        your_turn_only: false,
+        condition: Some(condition),
+        power,
+        toughness,
+        keywords,
+        set_colors: None,
+        becomes_land: false,
+    });
 }
 
 const ANY: &str = "{T}: Add one mana of any color.";
@@ -409,6 +428,64 @@ pub fn script(name: &str) -> Option<Script> {
                 d.thriving_color = Some(Color::Green);
             },
         ),
+        // ---- S-batch: one small count, condition, trigger or grant each (game/lp_pb.rs) ----
+        "Deathbloom Ritualist" => s(
+            &["{T}: Add X mana of any one color, where X is the number of creature cards in your graveyard."],
+            |d, _| count_of_one_color(d, ManaCount::LpPbCreatureCardsInYourGraveyard),
+        ),
+        "Overgrown Battlement" => s(&["{T}: Add {G} for each creature you control with defender."], |d, _| {
+            let count = ManaCount::LpPbYourCreaturesWithDefender;
+            activated(d, "", true, vec![], vec![Effect::AddManaPerCount { color: Color::Green, count }]);
+        }),
+        "Axebane Guardian" => s(
+            &["{T}: Add X mana in any combination of colors, where X is the number of creatures you control with defender."],
+            |d, _| {
+                let add = LpPbEffect::AddAnyColorsPerCount(ManaCount::LpPbYourCreaturesWithDefender);
+                activated(d, "", true, vec![], vec![Effect::LaneLpPb(add)]);
+            },
+        ),
+        "Kydele, Chosen of Kruphix" => s(&["{T}: Add {C} for each card you've drawn this turn.", "Partner"], |d, _| {
+            // "Partner" is deck building only (CR 702.124).
+            let add = LpPbEffect::AddColorlessPerCount(ManaCount::LpPbCardsDrawnThisTurn);
+            activated(d, "", true, vec![], vec![Effect::LaneLpPb(add)]);
+        }),
+        "Spider Manifestation" => s(
+            &["{T}: Add {R} or {G}.", "Whenever you cast a spell with mana value 4 or greater, untap this creature."],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Red, Color::Green]));
+                on(d, When::LpPbYouCastMvAtLeast(4), vec![], vec![Effect::UntapSelf]);
+            },
+        ),
+        "Lullmage's Familiar" => s(&["{T}: Add {G} or {U}.", "Whenever you cast a kicked spell, you gain 2 life."], |d, _| {
+            d.mana = Some(ManaSource::of(&[Color::Green, Color::Blue]));
+            on(d, When::LpPbYouCastKicked, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+        }),
+        "Drover of the Mighty" => s(&["This creature gets +2/+2 as long as you control a Dinosaur.", ANY], |d, _| {
+            static_if(d, StaticCondition::LpPbControlSubtype("Dinosaur"), 2, 2, Keywords::NONE);
+            any_color(d);
+        }),
+        "Deathcap Cultivator" => s(
+            &[
+                "{T}: Add {B} or {G}.",
+                "Delirium — This creature has deathtouch as long as there are four or more card types among cards in your graveyard.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::Black, Color::Green]));
+                static_if(d, StaticCondition::LpPbDelirium, 0, 0, Keywords::DEATHTOUCH);
+            },
+        ),
+        "Citanul Hierophants" => s(&["Creatures you control have \"{T}: Add {G}.\""], |d, _| {
+            d.lp_pb.grants_mana = Some(LpPbGrant::YourCreaturesGreen);
+        }),
+        "Manaweft Sliver" => s(&["Sliver creatures you control have \"{T}: Add one mana of any color.\""], |d, _| {
+            d.lp_pb.grants_mana = Some(LpPbGrant::YourSubtypeAnyColor("Sliver"));
+        }),
+        "Gemhide Sliver" => s(&["All Slivers have \"{T}: Add one mana of any color.\""], |d, _| {
+            d.lp_pb.grants_mana = Some(LpPbGrant::EverySubtypeAnyColor("Sliver"));
+        }),
+        "Great Divide Guide" => s(&["Each land and Ally you control has \"{T}: Add one mana of any color.\""], |d, _| {
+            d.lp_pb.grants_mana = Some(LpPbGrant::YourLandsAndSubtypeAnyColor("Ally"));
+        }),
         _ => None,
     }
 }
@@ -476,4 +553,16 @@ pub const PG_P3_DORKS_SCRIPTED: &[&str] = &[
     "Chandra's Embercat",
     "Hydraulic Helper",
     "Quirion Elves",
+    "Deathbloom Ritualist",
+    "Overgrown Battlement",
+    "Axebane Guardian",
+    "Kydele, Chosen of Kruphix",
+    "Spider Manifestation",
+    "Lullmage's Familiar",
+    "Drover of the Mighty",
+    "Deathcap Cultivator",
+    "Citanul Hierophants",
+    "Manaweft Sliver",
+    "Gemhide Sliver",
+    "Great Divide Guide",
 ];

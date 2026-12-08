@@ -260,3 +260,19 @@ fn crypt_of_the_eternals_untapped_with_a_filter() {
     settle(&mut g);
     assert_eq!(&g.players[0].pool[before..], &[of(&[B])]);
 }
+
+#[test]
+fn glimmerpost_counts_every_locus() {
+    let mut g = bare(2);
+    let a = hand(&mut g, 0, "Glimmerpost");
+    let life = g.players[0].life;
+    play(&mut g, Action::PlayLand(a), &[]);
+    assert_eq!(g.players[0].life, life + 1, "itself");
+    assert_eq!(mana_of(&g, a), vec![C]);
+    put(&mut g, 1, "Glimmerpost");
+    to_main1(&mut g, 5, 0);
+    let b = hand(&mut g, 0, "Glimmerpost");
+    let life = g.players[0].life;
+    play(&mut g, Action::PlayLand(b), &[]);
+    assert_eq!(g.players[0].life, life + 3, "anyone's Locus");
+}

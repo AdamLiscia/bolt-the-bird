@@ -1,6 +1,11 @@
 //! Part 3, family "Reanimation spells" (lane PB). Scripts in src/scripts/pg_p3_reanimate.rs.
 #![allow(dead_code, unused_imports, clippy::needless_range_loop)]
 
+// Parked: Writ of Return (cipher), Cauldron Dance, Unfinished Business (Auras/Equipment attached
+// on return), Coiling Rebirth (gift, a 1/1 copy), Thwart the Grave (party), Prison Break (mayhem),
+// Graveyard Shift (flash by graveyard mana values), Heroic Return (cost by a creature attacking
+// you, Hero counters).
+
 mod common;
 
 use bolt_cards::set;
@@ -230,4 +235,47 @@ fn reanimation_with_counters() {
     let mut g = game(2);
     let a = reanimate(&mut g, "Unbreakable Bond");
     assert!(g.keywords(a).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn persist_returns_nonlegendary_with_a_minus_counter() {
+    let mut g = game(2);
+    let legend = g.add_card(0, cid("Alesha, Who Laughs at Fate"), Zone::Graveyard);
+    let angel = g.add_card(0, cid("Serra Angel"), Zone::Graveyard);
+    let p = hand(&mut g, 0, "Persist");
+    act(&mut g, Action::Cast(p));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(legend))),
+        "nonlegendary"
+    );
+    act(&mut g, Action::Target(obj(angel)));
+    settle(&mut g);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert_eq!((g.power(angel), g.toughness(angel)), (3, 3));
+}
+
+#[test]
+fn defy_death_counters_only_for_an_angel() {
+    let mut g = game(2);
+    let a = reanimate(&mut g, "Defy Death");
+    assert_eq!((g.power(a), g.toughness(a)), (6, 6));
+    let mut g = game(2);
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+    let dd = hand(&mut g, 0, "Defy Death");
+    play(&mut g, Action::Cast(dd), &[obj(bears)]);
+    assert_eq!((g.obj(bears).zone, g.power(bears)), (Zone::Battlefield, 2));
+}
+
+#[test]
+fn return_upon_the_tide_elf_warriors_for_an_elf() {
+    let mut g = game(2);
+    reanimate(&mut g, "Return Upon the Tide");
+    assert_eq!(named(&g, 0, "Elf Warrior"), 0);
+    let elf = g.add_card(0, cid("Elvish Archdruid"), Zone::Graveyard);
+    let r = hand(&mut g, 0, "Return Upon the Tide");
+    play(&mut g, Action::Cast(r), &[obj(elf)]);
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    assert_eq!(named(&g, 0, "Elf Warrior"), 2);
+    let f = hand(&mut g, 0, "Return Upon the Tide");
+    assert!(g.legal_actions().contains(&Action::Activate(f, 0)), "foretell");
 }

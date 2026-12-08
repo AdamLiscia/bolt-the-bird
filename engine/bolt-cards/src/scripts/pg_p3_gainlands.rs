@@ -85,6 +85,20 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        "Glimmerpost" => s(
+            &[
+                "When this land enters, you gain 1 life for each Locus on the battlefield.",
+                "{T}: Add {C}.",
+            ],
+            |d, _| {
+                let gain = Effect::LaneLpPb(bolt_core::LpPbEffect::GainLifePerSubtypeOnBattlefield("Locus"));
+                on(d, When::Enters, vec![], vec![gain]);
+                d.mana = Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                });
+            },
+        ),
         _ => None,
     }
 }
@@ -109,4 +123,5 @@ pub const PG_P3_GAINLANDS_SCRIPTED: &[&str] = &[
     "Earth, Sector 001",
     "Avengers Hangar",
     "Crypt of the Eternals",
+    "Glimmerpost",
 ];

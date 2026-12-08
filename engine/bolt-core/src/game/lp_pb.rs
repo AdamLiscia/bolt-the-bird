@@ -20,7 +20,7 @@
 //!   [`LpPbExt::mana_only_for`], a filter on the sources that may pay.
 
 use super::*;
-use crate::card::LpPbManaUse;
+use crate::card::{LpPbGrant, LpPbManaUse};
 use crate::effect::LpPbEffect;
 
 /// Lane PB's state on [`Game`].
@@ -312,6 +312,70 @@ impl Game {
                     self.add_type_change(c, change);
                 }
             }
+            LpPbEffect::AddAnyColorsPerCount(count) => {
+                let n = self.lppb_mana_count(count, p);
+                let all = ManaSource::of(&crate::Color::ALL);
+                self.players[p].pool.extend(std::iter::repeat_n(all, n));
+            }
+            LpPbEffect::AddColorlessPerCount(count) => {
+                let n = self.lppb_mana_count(count, p);
+                let c = ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                };
+                self.players[p].pool.extend(std::iter::repeat_n(c, n));
+            }
+            LpPbEffect::GainLifePerSubtypeOnBattlefield(sub) => {
+                let n = self
+                    .battlefield
+                    .iter()
+                    .filter(|&&x| self.has_subtype(x, sub))
+                    .count();
+                if n > 0 {
+                    self.gain_life(p, n as i32);
+                }
+            }
+            LpPbEffect::ReanimateWithMinusCounter(slot) => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(c).zone == Zone::Graveyard {
+                    self.move_to_under(c, p);
+                    if self.obj(c).zone == Zone::Battlefield && !self.cant_have_counters(c) {
+                        let n = self.minus_counters_for(c, 1);
+                        self.obj_mut(c).counters -= n; // a -1/-1 counter (CR 122.1)
+                    }
+                }
+            }
+            LpPbEffect::ReanimateIfSubtype {
+                slot,
+                subtype,
+                counters,
+                tokens,
+            } => {
+                let Some(c) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Graveyard {
+                    return;
+                }
+                self.move_to_under(c, p);
+                // "If it's an [subtype]": the permanent it became (CR 400.7: a new object).
+                if self.obj(c).zone == Zone::Battlefield && self.has_subtype(c, subtype) {
+                    self.add_counters(c, counters);
+                    if let Some((def, n)) = tokens {
+                        self.run_effect(
+                            item,
+                            legal,
+                            Effect::CreateToken {
+                                who: Who::You,
+                                def,
+                                n,
+                            },
+                        );
+                    }
+                }
+            }
             LpPbEffect::AttackersAtYourOpponentsGetTwo => {
                 let attacking: Vec<ObjId> = match &self.combat {
                     Some(c) => c.attackers.clone(),
@@ -475,9 +539,29 @@ impl Game {
         }
     }
 
-    /// Vial Smasher: "Whenever you cast your first spell each turn" (the spell's mana value as
-    /// `amount`, the spell as `extra`).
+    /// Spells `p` casts: Vial Smasher's "Whenever you cast your first spell each turn" (the spell's
+    /// mana value as `amount`, the spell as `extra`), Spider Manifestation's "a spell with mana
+    /// value 4 or greater" and Lullmage's Familiar's "a kicked spell".
     pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32) {
+        let mut big: Vec<u32> = self
+            .permanents(p)
+            .filter_map(|x| {
+                self.def_of(x).triggers.iter().find_map(|t| match t.when {
+                    When::LpPbYouCastMvAtLeast(n) => Some(n),
+                    _ => None,
+                })
+            })
+            .collect();
+        big.sort_unstable();
+        big.dedup(); // one event: each such trigger once (CR 603.2)
+        for n in big {
+            if mv >= n {
+                self.fire(p, When::LpPbYouCastMvAtLeast(n), None);
+            }
+        }
+        if self.obj(card).kicked {
+            self.fire(p, When::LpPbYouCastKicked, None);
+        }
         if self.spells_cast[p] != 1 {
             return;
         }
@@ -516,5 +600,66 @@ impl Game {
             }
             _ => false,
         }
+    }
+
+    /// The lane's mana counts ([`ManaCount`]'s `LpPb` variants) for `p`.
+    pub(super) fn lppb_mana_count(&self, count: crate::effect::ManaCount, p: PlayerId) -> usize {
+        use crate::effect::ManaCount;
+        match count {
+            ManaCount::LpPbCreatureCardsInYourGraveyard => self.players[p]
+                .graveyard
+                .iter()
+                .filter(|&&x| self.def_of(x).types.creature)
+                .count(),
+            ManaCount::LpPbYourCreaturesWithDefender => self
+                .creatures(p)
+                .filter(|&c| self.keywords(c).has(Keywords::DEFENDER))
+                .count(),
+            ManaCount::LpPbCardsDrawnThisTurn => self.draws_this_turn[p] as usize,
+            _ => 0,
+        }
+    }
+
+    /// The mana ability a lane-PB grant gives `id` (no mana ability of its own), if any.
+    pub(super) fn lppb_granted_mana(&self, p: PlayerId, id: ObjId) -> Option<ManaSource> {
+        let creature = self.types_of(id).creature;
+        let granted = |x: ObjId, g: LpPbGrant| -> bool {
+            match g {
+                LpPbGrant::YourCreaturesGreen => creature && self.obj(x).controller == p,
+                LpPbGrant::YourSubtypeAnyColor(sub) => {
+                    creature && self.obj(x).controller == p && self.has_subtype(id, sub)
+                }
+                LpPbGrant::EverySubtypeAnyColor(sub) => self.has_subtype(id, sub),
+                LpPbGrant::YourLandsAndSubtypeAnyColor(sub) => {
+                    self.obj(x).controller == p && self.has_subtype(id, sub)
+                }
+            }
+        };
+        let mut out: Option<ManaSource> = None;
+        for &x in &self.battlefield {
+            let Some(g) = self.def_of(x).lp_pb.grants_mana else {
+                continue;
+            };
+            if self.lost_abilities(x) || !granted(x, g) {
+                continue;
+            }
+            let m = match g {
+                LpPbGrant::YourCreaturesGreen => ManaSource::of(&[crate::Color::Green]),
+                _ => ManaSource::of(&crate::Color::ALL),
+            };
+            let o = out.get_or_insert_with(ManaSource::default);
+            o.colors.iter_mut().zip(m.colors).for_each(|(a, b)| *a |= b);
+        }
+        out
+    }
+
+    /// Great Divide Guide: `p`'s lands have "{T}: Add one mana of any color."
+    pub(super) fn lppb_lands_any_color(&self, p: PlayerId) -> bool {
+        self.permanents(p).any(|x| {
+            matches!(
+                self.def_of(x).lp_pb.grants_mana,
+                Some(LpPbGrant::YourLandsAndSubtypeAnyColor(_))
+            ) && !self.lost_abilities(x)
+        })
     }
 }

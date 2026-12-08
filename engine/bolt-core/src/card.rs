@@ -3595,6 +3595,24 @@ pub struct LpPbExt {
     /// "Spend this mana only to ..." on its mana ability (CR 106.6): what its mana can pay for
     /// (Hargilde, Smokebraider, Ixalli's Lorekeeper and other part-3 mana dorks).
     pub mana_only_for: Option<LpPbManaUse>,
+    /// A mana ability it grants (CR 613.1f): which permanents have it (Citanul Hierophants, the
+    /// Slivers, Great Divide Guide).
+    pub grants_mana: Option<LpPbGrant>,
+}
+
+/// Who has the mana ability a lane-PB permanent grants ([`LpPbExt::grants_mana`]). As the
+/// engine's other grants, a permanent with a mana ability of its own keeps just its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbGrant {
+    /// "Creatures you control have '{T}: Add {G}.'" (Citanul Hierophants)
+    YourCreaturesGreen,
+    /// "[Subtype] creatures you control have '{T}: Add one mana of any color.'" (Manaweft Sliver)
+    YourSubtypeAnyColor(&'static str),
+    /// "All [subtype]s have '{T}: Add one mana of any color.'", anyone's (Gemhide Sliver)
+    EverySubtypeAnyColor(&'static str),
+    /// "Each land and [subtype] you control has '{T}: Add one mana of any color.'" (Great Divide
+    /// Guide: Ally)
+    YourLandsAndSubtypeAnyColor(&'static str),
 }
 
 /// What a lane-PB restricted mana source's mana can be spent on ([`LpPbExt::mana_only_for`]).
