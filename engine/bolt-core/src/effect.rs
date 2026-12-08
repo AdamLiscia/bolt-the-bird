@@ -213,6 +213,8 @@ pub struct Filter {
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
+    /// Lane PA: a 1/1 creature only (The Seedcore), in `Game::target_ok`.
+    pub lppa_one_one: bool,
 }
 
 impl Filter {
@@ -304,6 +306,7 @@ impl Filter {
         lpo_attacking_or_blocking: false,
         lpo_dealt_damage_to_you_this_turn: false,
         lpu_toughness_at_most_x: false,
+        lppa_one_one: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4057,6 +4060,23 @@ pub enum LpPaEffect {
     /// Gain control of the creature in `slot` for as long as the source remains on the battlefield
     /// (Sower of Temptation; not "as long as you control it").
     GainControlWhileSourceOnBattlefield(u8),
+    /// Incubate `n` (CR 701.53): create the Incubator token `def` with `n` +1/+1 counters.
+    IncubateN { def: usize, n: i32 },
+    /// Incubate X, X the number of creature cards in your graveyard (Blight Titan).
+    IncubateCreatureCardsInGraveyard(usize),
+    /// Incubate X, X the source's power, as it last existed if it left (Bloated Processor).
+    IncubateSourcePower(usize),
+    /// Incubate `n` X times, X the source's X (Progenitor Exarch).
+    IncubateNXTimes { def: usize, n: i32 },
+    /// Transform the permanent in `slot` (an Incubator token: Progenitor Exarch, Attentive
+    /// Skywarden).
+    TransformSlot(u8),
+    /// Create a `def` token for each opponent you have (Darksteel Splicer).
+    CreateTokenPerOpponent(usize),
+    /// You gain X life, X the spell's X (White Sun's Twilight).
+    GainLifeX,
+    /// Exile all creatures, then incubate X, X the number exiled this way (Sunfall).
+    ExileAllCreaturesIncubate(usize),
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -4856,6 +4876,9 @@ pub enum Condition {
     LpPaElfCardAndSourceMinusCounter,
     /// Lane PA: the source has a time counter on it (impending's end step trigger).
     LpPaSourceHasTimeCounter,
+    /// Lane PA: a creature with this subtype died under your control this turn (Brimaz, Blight of
+    /// Oreskos: Phyrexian), as it last existed.
+    LpPaSubtypeDiedUnderYouThisTurn(&'static str),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

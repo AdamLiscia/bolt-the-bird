@@ -3567,6 +3567,21 @@ pub struct LpPaExt {
     /// Inalla's eminence: its `When::Never` trigger for "whenever another nontoken Wizard you
     /// control enters" (from the command zone or the battlefield), that Wizard its target.
     pub eminence_wizard_enters_trigger: Option<usize>,
+    /// With `ghostform_trigger`: only when the enchanted creature dies (Necrogen Communion), not
+    /// when it's exiled.
+    pub ghostform_dies_only: bool,
+    /// "Equipped/Enchanted creature has toxic N." (Prosthetic Injector: 1, Necrogen Communion: 2),
+    /// added in `Game::toxic_of`.
+    pub attached_toxic: u8,
+    /// Brimaz: its `When::Never` trigger (index) for "whenever you cast a [subtype] creature
+    /// spell" (the spell in `extra`).
+    pub cast_subtype_creature_trigger: Option<(usize, &'static str)>,
+    /// Norn's Inquisitor: its `When::Never` trigger (index) for "whenever a permanent you control
+    /// transforms into a Phyrexian" (that permanent its target).
+    pub transforms_into_phyrexian_trigger: Option<usize>,
+    /// Mirrex: "{T}: Add one mana of any color. Activate only if this land entered this turn." (its
+    /// plain mana is in `mana`).
+    pub any_color_if_entered_this_turn: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

@@ -7864,6 +7864,12 @@ impl Game {
                                 subs.push(sub);
                             }
                         }
+                        // Lane PA: Brimaz's "if a Phyrexian died under your control this turn".
+                        if let Some(Condition::LpPaSubtypeDiedUnderYouThisTurn(sub)) = tr.ability.condition {
+                            if !subs.contains(&sub) && self.has_subtype(id, sub) {
+                                subs.push(sub);
+                            }
+                        }
                     }
                 }
             }
@@ -8514,7 +8520,8 @@ impl Game {
             }
             self.creature_died_this_turn = true;
             self.creature_died_under[last_controller] = true;
-            // Toxrill: "a creature you don't control with a slime counter on it", as it last existed.
+            self.lppa_creature_died(id, last_controller, &last); // Brimaz (game/lp_pa.rs)
+                                                                 // Toxrill: "a creature you don't control with a slime counter on it", as it last existed.
             if self.obj(id).last_slime > 0 {
                 let before = self.triggered.len();
                 self.fire_opponents_of(last_controller, When::CreatureYouDontControlWithSlimeDies, None);
@@ -9997,6 +10004,7 @@ impl Game {
                     && (!f.creature_without_flying || !self.keywords(id).has(Keywords::FLYING))
                     && f.creature_min_power.is_none_or(|m| self.power(id) >= m)
                     && f.creature_max_power.is_none_or(|m| self.power(id) <= m)
+                    && (!f.lppa_one_one || (self.power(id) == 1 && self.toughness(id) == 1))
                     && (!f.in_combat || in_combat)
                     && (!f.was_dealt_damage || o.damage > 0);
                 // CR 115.4: "any target" (a player, creature or planeswalker filter) includes battles.
@@ -14115,13 +14123,15 @@ impl Game {
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if a.sacrifice_artifact_or_creature {
-                    // "Sacrifice an artifact or creature" (Ravenous Squirrel), kept out of the mana.
+                    // "Sacrifice an artifact or creature" (Ravenous Squirrel), kept out of the mana;
+                    // with `sacrifice_another`, not the source (Compleated Huntmaster).
                     let victims: Vec<ObjId> = self
                         .permanents(p)
                         .filter(|&c| {
                             let t = self.types_of(c);
                             (t.artifact || t.creature) && !self.cant_be_sacrificed(c)
                         })
+                        .filter(|&c| !(a.sacrifice_another && c == id))
                         .collect();
                     v.extend(
                         victims
@@ -15127,6 +15137,10 @@ impl Game {
                         .filter(|&c| self.def_of(card).colors[c as usize])
                         .collect();
                     return (!colors.is_empty()).then(|| (id, ManaSource::of(&colors)));
+                }
+                if d.lp_pa.any_color_if_entered_this_turn && self.obj(id).since_turn == self.turn {
+                    // Mirrex: any color too, the turn it entered.
+                    return Some((id, ManaSource { colorless: true, ..ManaSource::of(&crate::Color::ALL) }));
                 }
                 if d.mana_ext.any_color_with_kind_counter && self.obj(id).kind_counters > 0 {
                     // Gemstone Caverns with its luck counter: any color instead of {C}.
@@ -27163,6 +27177,7 @@ impl Game {
                     o.transformed = !o.transformed;
                     self.resync_static_source(src); // the other face's statics (CR 712.9)
                     self.fire_source(src, When::TransformsIntoThisFace); // Ashling
+                    self.lppa_transformed(src); // Norn's Inquisitor (game/lp_pa.rs)
                 }
             }
             Effect::ReturnSelfTappedTransformed => {
@@ -36101,6 +36116,7 @@ impl Game {
                 self.lpgu_condition(c, controller)
             }
             Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
+            Some(Condition::LpPaSubtypeDiedUnderYouThisTurn(sub)) => self.lppa_subtype_died(controller, sub),
             Some(Condition::LpPaElfCardAndSourceMinusCounter) => {
                 self.lppa_elf_and_minus_counter(source, controller)
             } // game/lp_pa.rs

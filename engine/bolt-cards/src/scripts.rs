@@ -2045,6 +2045,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_search::script(name))
         .or_else(|| pg_p3_lands2::script(name))
         .or_else(|| pg_p3_wizards::script(name))
+        .or_else(|| pg_p3_ycomb::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2186,6 +2187,8 @@ mod pg_p3_lands2;
 pub use pg_p3_lands2::PG_P3_LANDS2_SCRIPTED;
 mod pg_p3_wizards;
 pub use pg_p3_wizards::PG_P3_WIZARDS_SCRIPTED;
+mod pg_p3_ycomb;
+pub use pg_p3_ycomb::PG_P3_YCOMB_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5918,6 +5921,7 @@ mod one_script_per_card {
             ("pg_p3_search", PG_P3_SEARCH_SCRIPTED),
             ("pg_p3_lands2", PG_P3_LANDS2_SCRIPTED),
             ("pg_p3_wizards", PG_P3_WIZARDS_SCRIPTED),
+            ("pg_p3_ycomb", PG_P3_YCOMB_SCRIPTED),
         ]
     }
 

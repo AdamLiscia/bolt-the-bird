@@ -59,6 +59,9 @@ pub struct LpPaState {
     /// Sower of Temptation: (creature, its zcc, source, source zcc, new controller, old
     /// controller), for as long as the source remains on the battlefield.
     pub control_while_on_battlefield: Vec<(ObjId, u32, ObjId, u32, PlayerId, PlayerId)>,
+    /// (turn, player, subtype): a creature with that subtype died under that player's control
+    /// (Brimaz; only subtypes a condition on the battlefield asked about, this turn's only).
+    pub subtype_deaths: Vec<(u32, PlayerId, &'static str)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -547,6 +550,68 @@ impl Game {
                     o.since_turn = turn; // CR 302.6
                 }
             }
+            LpPaEffect::IncubateN { def, n } => self.lppa_incubate(p, def, n),
+            LpPaEffect::IncubateCreatureCardsInGraveyard(def) => {
+                let n = self.players[p]
+                    .graveyard
+                    .iter()
+                    .filter(|&&c| self.def_of(c).types.creature)
+                    .count() as i32;
+                self.lppa_incubate(p, def, n);
+            }
+            LpPaEffect::IncubateSourcePower(def) => {
+                let o = self.obj(src);
+                let n = if o.zone == Zone::Battlefield {
+                    self.power(src)
+                } else {
+                    o.last_power
+                };
+                self.lppa_incubate(p, def, n.max(0));
+            }
+            LpPaEffect::IncubateNXTimes { def, n } => {
+                for _ in 0..self.obj(src).x {
+                    self.lppa_incubate(p, def, n);
+                }
+            }
+            LpPaEffect::TransformSlot(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    let mut it = item.clone();
+                    it.source = c;
+                    self.run_effect(&it, legal, Effect::TransformSelf);
+                }
+            }
+            LpPaEffect::CreateTokenPerOpponent(def) => {
+                for _ in 0..self.opponents(p).len() {
+                    self.run_effect(
+                        item,
+                        legal,
+                        Effect::CreateToken {
+                            who: Who::You,
+                            def,
+                            n: 1,
+                        },
+                    );
+                }
+            }
+            LpPaEffect::GainLifeX => {
+                self.gain_life(p, item.x as i32);
+            }
+            LpPaEffect::ExileAllCreaturesIncubate(def) => {
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.types_of(x).creature)
+                    .collect();
+                let mut n = 0;
+                for x in all {
+                    self.move_to(x, Zone::Exile);
+                    if self.obj(x).zone == Zone::Exile || self.is_token(x) {
+                        n += 1;
+                    }
+                }
+                self.lppa_incubate(p, def, n);
+            }
             LpPaEffect::MayExileElfCardFromYourGraveyard => {
                 if self.lppa_elf_card_in_graveyard(p) {
                     self.ask(
@@ -670,6 +735,11 @@ impl Game {
                 .iter()
                 .copied()
                 .filter(|&a| self.obj(a).attached_to == Some((id, left_zcc)) && !self.lost_abilities(a))
+                .filter(|&a| {
+                    // Necrogen Communion: only "when enchanted creature dies".
+                    !self.def_of(a).lp_pa.ghostform_dies_only
+                        || (to == Zone::Graveyard && self.def_of(id).types.creature)
+                })
                 .filter_map(|a| self.def_of(a).lp_pa.ghostform_trigger.map(|n| (a, n)))
                 .collect();
             for (a, n) in auras {
@@ -1018,6 +1088,24 @@ impl Game {
                 ..Game::casting(x, p)
             });
         }
+        // Brimaz: "whenever you cast a Phyrexian creature spell".
+        if self.types_of(card).creature {
+            let brimaz: Vec<(ObjId, usize)> = self
+                .permanents(p)
+                .filter(|&x| !self.lost_abilities(x))
+                .filter_map(|x| {
+                    let (n, sub) = self.def_of(x).lp_pa.cast_subtype_creature_trigger?;
+                    self.has_subtype(card, sub).then_some((x, n))
+                })
+                .collect();
+            for (x, n) in brimaz {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(card),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
         let turn = self.turn;
         let Some(&(_, m, zcc, _)) = self
             .lppa
@@ -1030,5 +1118,75 @@ impl Game {
         self.lppa.maralen.retain(|e| e.0 != card);
         self.lppa.maralen_used.retain(|e| e.2 == turn);
         self.lppa.maralen_used.push((m, zcc, turn));
+    }
+
+    /// Incubate `n` (CR 701.53): `p` creates the Incubator token `def` with `n` +1/+1 counters.
+    fn lppa_incubate(&mut self, p: PlayerId, def: usize, n: i32) {
+        self.create_token(p, def);
+        for t in self.last_created.clone() {
+            if n > 0 && self.obj(t).zone == Zone::Battlefield {
+                self.add_counters(t, n);
+            }
+        }
+    }
+
+    /// Toxic granted to `id` by attached Equipment and Auras (Prosthetic Injector, Necrogen
+    /// Communion), added in `Game::toxic_of`.
+    pub(super) fn lppa_attached_toxic(&self, id: ObjId) -> i32 {
+        let zcc = self.obj(id).zcc;
+        self.battlefield
+            .iter()
+            .filter(|&&a| self.obj(a).attached_to == Some((id, zcc)))
+            .filter(|&&a| self.def_of(a).lp_pa.attached_toxic > 0 && !self.lost_abilities(a))
+            .map(|&a| self.def_of(a).lp_pa.attached_toxic as i32)
+            .sum()
+    }
+
+    /// A creature `id` died under `p`'s control, with subtypes `last` (as it last existed, the
+    /// ones a `Condition::LpPaSubtypeDiedUnderYouThisTurn` asked about): Brimaz.
+    pub(super) fn lppa_creature_died(&mut self, _id: ObjId, p: PlayerId, last: &[&'static str]) {
+        if last.is_empty() {
+            return;
+        }
+        let turn = self.turn;
+        self.lppa.subtype_deaths.retain(|e| e.0 == turn);
+        for &sub in last {
+            self.lppa.subtype_deaths.push((turn, p, sub));
+        }
+    }
+
+    /// Whether a creature with subtype `sub` died under `p`'s control this turn.
+    pub(super) fn lppa_subtype_died(&self, p: PlayerId, sub: &str) -> bool {
+        self.lppa
+            .subtype_deaths
+            .iter()
+            .any(|e| e.0 == self.turn && e.1 == p && e.2 == sub)
+    }
+
+    /// `id` just transformed: Norn's Inquisitor's "whenever a permanent you control transforms into
+    /// a Phyrexian, put a +1/+1 counter on it".
+    pub(super) fn lppa_transformed(&mut self, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield || !self.has_subtype(id, "Phyrexian") {
+            return;
+        }
+        let p = self.obj(id).controller;
+        let zcc = self.obj(id).zcc;
+        let hits: Vec<(ObjId, usize)> = self
+            .permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .filter_map(|x| {
+                self.def_of(x)
+                    .lp_pa
+                    .transforms_into_phyrexian_trigger
+                    .map(|n| (x, n))
+            })
+            .collect();
+        for (x, n) in hits {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                targets: vec![Chosen::Object(id, zcc)],
+                ..Game::casting(x, p)
+            });
+        }
     }
 }
