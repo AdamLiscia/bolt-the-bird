@@ -116,6 +116,7 @@ pub mod lp_gu;
 // Lane PC (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
 pub mod lp_pc;
 mod lp_pc_l;
+pub mod prepare;
 // Lane PA: Mindslaver and Emrakul, the Promised End on lane PC's turn control: game/pa_ctl.rs.
 mod pa_ctl;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
@@ -3347,6 +3348,8 @@ pub struct Game {
     pub lppa: lp_pa::LpPaState,
     /// Lane PC's state (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
     pub lppc: lp_pc::LpPcState,
+    /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
+    pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
 }
@@ -3827,6 +3830,7 @@ impl Game {
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
+            prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
         }
     }
@@ -4025,6 +4029,7 @@ impl Game {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
+        self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9217,6 +9222,9 @@ impl Game {
                 self.mppc_entered(id); // Sower of Discord's two players (game/mp_pc.rs)
             }
             self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
+            if self.prepare.on {
+                self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
+            }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
                 let n = self.minus_counters_for(id, def.mana_ext.enters_with_minus_counters as i32);
@@ -11115,7 +11123,8 @@ impl Game {
             } else {
                 Zone::Hand
             };
-            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone) {
+            // A prepare card's spell half is cast only as a copy while it's prepared (game/prepare.rs).
+            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone && !def.prepare.card) {
                 let omen_mode = CastMode {
                     mode: Some(OMEN_MODE),
                     ..CastMode::default()
@@ -11397,6 +11406,9 @@ impl Game {
                     v.push(Action::CastFromGraveyard(c));
                 }
             }
+        }
+        if self.prepare.on {
+            self.prepare_actions(p, sorcery_timing, &mut v); // prepared permanents (game/prepare.rs)
         }
         self.lppb_sneak_actions(p, &mut v); // Sneak (game/lp_pb.rs)
                                             // Drannith Magistrate: no casting from anywhere but the hand.
@@ -17463,14 +17475,22 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
-            (Pending::Priority(p), Action::CastOmen(c)) => self.cast_maybe_x(
-                p,
-                c,
-                CastMode {
-                    mode: Some(OMEN_MODE),
-                    ..CastMode::default()
-                },
-            ),
+            (Pending::Priority(p), Action::CastOmen(c)) => {
+                // A prepared permanent: a copy of its spell (game/prepare.rs).
+                let c = if self.prepare.on {
+                    self.prepare_cast_copy(p, c)
+                } else {
+                    c
+                };
+                self.cast_maybe_x(
+                    p,
+                    c,
+                    CastMode {
+                        mode: Some(OMEN_MODE),
+                        ..CastMode::default()
+                    },
+                )
+            }
             (Pending::Priority(p), Action::CastFlashback(c)) => self.cast(
                 p,
                 c,
@@ -20138,6 +20158,9 @@ impl Game {
                     let zcc = self.obj(source).zcc;
                     self.paradigms.push((p, source, zcc));
                 }
+            } else if omen && self.obj(source).card_copy && self.obj(source).zone == Zone::Stack {
+                // A copy of a prepare spell (game/prepare.rs): it ceases to exist (CR 707.10f).
+                self.move_to(source, Zone::Graveyard);
             } else if aftermath && self.obj(source).zone == Zone::Stack {
                 self.move_to(source, Zone::Exile); // Aftermath: "Then exile it."
             } else if omen && self.def_of(source).adventure && self.obj(source).zone == Zone::Stack {
@@ -39327,6 +39350,9 @@ impl Game {
             let before = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayerIt, None);
             self.fill_triggering(before, a); // "that creature"
+            if self.prepare.on {
+                self.prepare_combat_hit(a); // "becomes prepared" on combat damage (game/prepare.rs)
+            }
             for t in &mut self.triggered[before..] {
                 t.amount = amount; // "that many" (Necropolis Regent)
             }
