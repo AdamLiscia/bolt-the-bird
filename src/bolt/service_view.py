@@ -699,7 +699,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             "GrPdBarrowTake": (None, "Take no creature card"),
             "GrPdKillingWave": ("Pay the life (keep this creature)", "Sacrifice this creature"),
             "GrPdMasteryCopy": ("Copy the countered spell", "Don't copy it"),  # Psychic Rebuttal
-            "GrPdThoughtLash": ("Pay the upkeep (exile the top cards)", "Don't pay (sacrifice it, exile your library)"),  # fmt: skip
+            "GrPdThoughtLash": ("Pay the upkeep (exile the top cards)", "Don't pay (sacrifice it, exile your library)"),
             "GrPdCourtDiscard": (None, "Don't discard (lose the life)"),  # Court of Ambition
         }
         if why in grpd and grpd[why][0 if yes else 1]:
