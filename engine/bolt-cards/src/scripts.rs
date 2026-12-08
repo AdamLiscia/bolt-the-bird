@@ -940,6 +940,8 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.artifact = true;
             t
         },
+        // Lane PA's tokens, 186-189, one contiguous block (no identical earlier token exists:
+        // checked against every Elf, Worm, Insect and Bird above).
         {
             // 186, lane PA: Unforgiving Aim, Morcant's Eyes: "a 2/2 black and green Elf creature
             // token".
@@ -953,6 +955,15 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [false, false, true, false, true];
             t
         },
+        {
+            // 188, lane PA: Canoptek Scarab Swarm's "1/1 colorless Insect artifact creature token
+            // with flying".
+            let mut t = token("Insect", "Insect", 1, 1, Keywords::FLYING);
+            t.types.artifact = true;
+            t
+        },
+        // 189, lane PA: Rendmaw's "2/2 black Bird creature token with flying".
+        black(token("Bird", "Bird", 2, 2, Keywords::FLYING)),
     ]
 }
 
@@ -1339,6 +1350,10 @@ pub struct Tokens {
     pub elf_black_green: usize,
     /// 187, lane PA: Lluwen's 1/1 black and green Worm.
     pub worm_black_green: usize,
+    /// 188, lane PA: Canoptek Scarab Swarm's 1/1 colorless Insect artifact creature with flying.
+    pub insect_artifact_flying: usize,
+    /// 189, lane PA: Rendmaw's 2/2 black Bird with flying.
+    pub bird_black_flying_2: usize,
 }
 
 impl Tokens {
@@ -1532,6 +1547,8 @@ impl Tokens {
             myr: base + 185,
             elf_black_green: base + 186,
             worm_black_green: base + 187,
+            insect_artifact_flying: base + 188,
+            bird_black_flying_2: base + 189,
         }
     }
 }

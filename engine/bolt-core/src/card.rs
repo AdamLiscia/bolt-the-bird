@@ -3534,6 +3534,18 @@ pub struct LpPaExt {
     /// Eclipsed Realms: its chosen-type mana pays for any spell of the chosen type (a Kindred
     /// spell too) or an ability of any source of that type, not only creatures.
     pub chosen_type_any_spell_or_source: bool,
+    /// "If this creature would die, exile it instead." (Gloomshrieker; CR 614.1a)
+    pub exile_if_would_die: bool,
+    /// Kaya's Ghostform: its `When::Never` trigger, put on the stack when the enchanted permanent
+    /// dies or is put into exile (the card in `extra`).
+    pub ghostform_trigger: Option<usize>,
+    /// Not Dead After All: its `When::Never` trigger, the granted "when this creature dies".
+    pub not_dead_trigger: Option<usize>,
+    /// Rendmaw: its `When::Never` trigger for "whenever you play a card with two or more card
+    /// types".
+    pub play_two_types_trigger: Option<usize>,
+    /// The Kindred card type (CR 308), which `Types` doesn't keep: set from the type line.
+    pub kindred: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

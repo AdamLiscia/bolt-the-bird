@@ -780,3 +780,298 @@ fn champions_isnt_castable_without_an_elf() {
         .iter()
         .any(|a| matches!(a, Action::Cast(x) | Action::CastWith(x, _) if *x == c)));
 }
+
+// ---- DonSpider: Lasagna Fritters (NL 343) ----
+
+/// Casts Aura `name` from player 0's hand on creature `c`, resolving it.
+fn enchant(g: &mut Game, name: &str, c: ObjId) -> ObjId {
+    let a = hand(g, 0, name);
+    act(g, Action::Cast(a));
+    act(g, Action::Target(obj(c)));
+    settle(g);
+    a
+}
+
+/// Destroys `c` with a Hero's Downfall cast by player 0.
+fn destroy(g: &mut Game, c: ObjId) {
+    let d = hand(g, 0, "Hero's Downfall");
+    act(g, Action::Cast(d));
+    act(g, Action::Target(obj(c)));
+    run(g, yes_or_first);
+}
+
+#[test]
+fn returning_auras_aspect_of_mongoose_rancor_fortitude() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Savannah Lions");
+    let r = enchant(&mut g, "Rancor", c);
+    assert_eq!(g.power(c), 4);
+    assert!(g.keywords(c).has(Keywords::TRAMPLE));
+    let m = enchant(&mut g, "Aspect of Mongoose", c);
+    assert!(g.keywords(c).has(Keywords::SHROUD));
+    let d = hand(&mut g, 0, "Hero's Downfall");
+    assert!(!g.legal_actions().contains(&Action::Cast(d)), "shroud: no target");
+    g.move_card(d, Zone::Graveyard);
+    let wrath = hand(&mut g, 0, "Wrath of God");
+    act(&mut g, Action::Cast(wrath));
+    settle(&mut g);
+    assert_eq!(
+        (g.obj(m).zone, g.obj(r).zone),
+        (Zone::Hand, Zone::Hand),
+        "both back to hand"
+    );
+
+    let mut g = game2();
+    let c = put(&mut g, 0, "Savannah Lions");
+    let f = enchant(&mut g, "Fortitude", c);
+    let forest = g.permanents(0).find(|&x| g.def_of(x).name == "Forest").unwrap();
+    act(&mut g, Action::ActivateWith(f, 0, forest));
+    settle(&mut g);
+    assert_eq!(g.obj(forest).zone, Zone::Graveyard, "sacrificed a Forest");
+    destroy(&mut g, c);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield, "regenerated");
+    assert!(g.obj(c).tapped);
+}
+
+#[test]
+fn canoptek_scarab_swarm_exiles_any_players_graveyard_for_insects() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let q = n - 1;
+        graveyard(&mut g, q, "Sol Ring");
+        graveyard(&mut g, q, "Forest");
+        graveyard(&mut g, q, "Lightning Bolt");
+        let c = hand(&mut g, 0, "Canoptek Scarab Swarm");
+        act(&mut g, Action::Cast(c));
+        let mut offered = Vec::new();
+        run(&mut g, |g| {
+            offered = player_targets(g);
+            Action::Target(Target::Player(q))
+        });
+        assert_eq!(offered, (0..n).collect::<Vec<_>>(), "target player");
+        assert!(g.players[q].graveyard.is_empty());
+        assert_eq!(tokens(&g, 0, "Insect"), 2, "the artifact and the land");
+        let i = g.permanents(0).find(|&x| g.def_of(x).name == "Insect").unwrap();
+        assert!(g.types_of(i).artifact && g.keywords(i).has(Keywords::FLYING));
+    }
+}
+
+#[test]
+fn dockside_chef_sacrifices_an_artifact_or_creature_to_draw() {
+    let mut g = game2();
+    let chef = put(&mut g, 0, "Dockside Chef");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::ActivateWith(chef, 0, ring));
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), h + 1);
+}
+
+#[test]
+fn gloomshrieker_returns_a_permanent_card_and_is_exiled_if_it_would_die() {
+    let mut g = game2();
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let c = hand(&mut g, 0, "Gloomshrieker");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Target(obj(ring))) {
+            Action::Target(obj(ring))
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.obj(ring).zone, Zone::Hand);
+    destroy(&mut g, c);
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+}
+
+#[test]
+fn kayas_ghostform_returns_the_creature_that_died_or_was_exiled() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Savannah Lions");
+    let theirs = put(&mut g, 1, "Serra Angel");
+    let a = hand(&mut g, 0, "Kaya's Ghostform");
+    act(&mut g, Action::Cast(a));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(obj(theirs))),
+        "you control"
+    );
+    act(&mut g, Action::Target(obj(c)));
+    settle(&mut g);
+    destroy(&mut g, c);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield, "returned");
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+}
+
+#[test]
+fn liquimetal_coating_and_torque_make_an_artifact_until_end_of_turn() {
+    let mut g = game2();
+    let coat = put(&mut g, 0, "Liquimetal Coating");
+    let land = g.permanents(1).find(|&x| g.def_of(x).name == "Forest").unwrap();
+    act(&mut g, Action::Activate(coat, 0));
+    act(&mut g, Action::Target(obj(land)));
+    settle(&mut g);
+    assert!(g.types_of(land).artifact && g.types_of(land).land);
+    put(&mut g, 1, "Savannah Lions");
+    let torque = put(&mut g, 0, "Liquimetal Torque");
+    let n = g.def_of(torque).activated.len() - 1;
+    act(&mut g, Action::Activate(torque, n));
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::Target(obj(land))), "nonland");
+    let commander = l
+        .iter()
+        .find_map(|a| match a {
+            Action::Target(Target::Object(x)) if !g.def_of(*x).types.artifact => Some(*x),
+            _ => None,
+        })
+        .expect("a nonartifact nonland permanent");
+    act(&mut g, Action::Target(obj(commander)));
+    settle(&mut g);
+    assert!(g.types_of(commander).artifact);
+    g.start_turn(4, 1);
+    assert!(
+        !g.types_of(land).artifact && !g.types_of(commander).artifact,
+        "until end of turn"
+    );
+}
+
+#[test]
+fn not_dead_after_all_returns_it_tapped_with_a_wicked_role() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let c = put(&mut g, 0, "Savannah Lions");
+        let s = hand(&mut g, 0, "Not Dead After All");
+        act(&mut g, Action::Cast(s));
+        act(&mut g, Action::Target(obj(c)));
+        settle(&mut g);
+        destroy(&mut g, c);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield, "{n} seats");
+        assert!(g.obj(c).tapped);
+        assert_eq!(tokens(&g, 0, "Wicked Role"), 1);
+        assert_eq!(g.power(c), 3, "+1/+1");
+        // Only this turn, and only once.
+        destroy(&mut g, c);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn rendmaw_gives_each_player_a_goaded_bird_on_entry_and_two_type_cards() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let r = hand(&mut g, 0, "Rendmaw, Creaking Nest");
+        act(&mut g, Action::Cast(r));
+        settle(&mut g);
+        for q in 0..n {
+            assert_eq!(tokens(&g, q, "Bird"), 1, "{n} seats: player {q}");
+            let b = g.permanents(q).find(|&x| g.def_of(x).name == "Bird").unwrap();
+            assert!(g.obj(b).tapped && g.goaded.iter().any(|e| e.0 == b && e.2 == u32::MAX && e.3 == 0));
+        }
+        // An artifact creature spell (two card types), and an artifact land (Tree of Tales).
+        let o = hand(&mut g, 0, "Ornithopter");
+        act(&mut g, Action::Cast(o));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 1, "Bird"), 2);
+        let t = hand(&mut g, 0, "Tree of Tales");
+        act(&mut g, Action::PlayLand(t));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 1, "Bird"), 3);
+        // One type: nothing.
+        let l = hand(&mut g, 0, "Savannah Lions");
+        act(&mut g, Action::Cast(l));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 1, "Bird"), 3);
+        // A Kindred artifact counts.
+        let s = hand(&mut g, 0, "Thornbite Staff");
+        act(&mut g, Action::Cast(s));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 1, "Bird"), 4);
+    }
+}
+
+#[test]
+fn revive_the_shire_returns_a_permanent_card_and_makes_food() {
+    let mut g = game2();
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let s = hand(&mut g, 0, "Revive the Shire");
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::Target(obj(ring)));
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Hand);
+    assert_eq!(tokens(&g, 0, "Food"), 1);
+}
+
+#[test]
+fn sting_pumps_untaps_each_combat_and_first_strikes_against_goblins() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Savannah Lions");
+    let st = put(&mut g, 0, "Sting, the Glinting Dagger");
+    act(&mut g, Action::Activate(st, 0));
+    act(&mut g, Action::Target(obj(c)));
+    settle(&mut g);
+    assert_eq!(g.power(c), 3);
+    assert!(g.keywords(c).has(Keywords::HASTE));
+    assert!(!g.keywords(c).has(Keywords::FIRST_STRIKE));
+    g.objects[c.0 as usize].tapped = true;
+    advance(&mut g, |g| {
+        g.step == Step::BeginCombat
+            && g.items.is_empty()
+            && g.triggered.is_empty()
+            && g.pending == Pending::Priority(0)
+            && !g.obj(c).tapped
+    });
+    assert!(!g.obj(c).tapped, "untapped at the beginning of combat");
+    // Blocked by a Goblin: first strike.
+    let gob = put(&mut g, 1, "Goblin Bushwhacker");
+    let _ = gob;
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(c));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(1)));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: gob,
+            attacker: c,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    assert!(g.keywords(c).has(Keywords::FIRST_STRIKE), "blocked by a Goblin");
+}
+
+#[test]
+fn thornbite_staff_grants_a_ping_and_untap_and_attaches_to_shamans() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Savannah Lions");
+    let staff = put(&mut g, 0, "Thornbite Staff");
+    let equip = g.def_of(staff).activated.len() - 1;
+    act(&mut g, Action::Activate(staff, equip));
+    act(&mut g, Action::Target(obj(c)));
+    settle(&mut g);
+    act(&mut g, Action::Activate(staff, 0));
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g);
+    assert_eq!(g.players[1].life, 39);
+    assert!(g.obj(c).tapped, "{{T}}: the creature taps");
+    let l = put(&mut g, 1, "Savannah Lions");
+    destroy(&mut g, l);
+    assert!(!g.obj(c).tapped, "a creature died: untap");
+    assert!(g.types_of(staff).artifact);
+    // A Shaman enters (anyone's): you may attach it.
+    let shaman = hand(&mut g, 1, "Vampire Nighthawk");
+    g.move_card(shaman, Zone::Battlefield);
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(staff).attached_to.map(|a| a.0), Some(shaman));
+}
+
+#[test]
+fn tree_of_tales_is_an_artifact_land_tapping_for_green() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tree of Tales");
+    assert!(g.types_of(t).artifact && g.types_of(t).land);
+    assert_eq!(
+        g.def_of(t).mana.expect("mana").colors,
+        [false, false, false, false, true]
+    );
+}

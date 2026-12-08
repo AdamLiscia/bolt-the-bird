@@ -230,8 +230,164 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        // ---- DonSpider: Lasagna Fritters (NL 343) ----
+        "Aspect of Mongoose" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature has shroud.",
+                "When this Aura is put into a graveyard from the battlefield, return it to its owner's hand.",
+            ],
+            |d, _| {
+                aura_on_creature(d);
+                attached(d, false, 0, 0, Keywords::SHROUD);
+                on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![Effect::ReturnSelfToHand]);
+            },
+        ),
+        "Canoptek Scarab Swarm" => s(
+            &["Feeder Mandibles \u{2014} When this creature enters, exile target player's graveyard. For each artifact or land card exiled this way, create a 1/1 colorless Insect artifact creature token with flying."],
+            |d, t| {
+                let e = LpPaEffect::ExileGraveyardTokensPerArtifactOrLand { slot: 0, def: t.insect_artifact_flying };
+                on(d, When::Enters, vec![Filter::PLAYER], vec![lane(e)]);
+            },
+        ),
+        "Dockside Chef" => s(&["{1}{B}, Sacrifice an artifact or creature: Draw a card."], |d, _| {
+            let n = activated(d, "{1}{B}", false, vec![], vec![draw(1)]);
+            d.activated[n].sacrifice_artifact_or_creature = true;
+        }),
+        "Fortitude" => s(
+            &[
+                "Enchant creature",
+                "Sacrifice a Forest: Regenerate enchanted creature.",
+                "When this Aura is put into a graveyard from the battlefield, return it to its owner's hand.",
+            ],
+            |d, _| {
+                aura_on_creature(d);
+                let n = activated(d, "", false, vec![], vec![Effect::RegenerateAttached]);
+                d.activated[n].sacrifice_subtype = Some("Forest");
+                on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![Effect::ReturnSelfToHand]);
+            },
+        ),
+        "Gloomshrieker" => s(
+            &[
+                "When this creature enters, return target permanent card from your graveyard to your hand.",
+                "If this creature would die, exile it instead.",
+            ],
+            |d, _| {
+                let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+                d.lp_pa.exile_if_would_die = true;
+            },
+        ),
+        "Kaya's Ghostform" => s(
+            &[
+                "Enchant creature or planeswalker you control",
+                "When enchanted permanent dies or is put into exile, return that card to the battlefield under your control.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE_OR_PLANESWALKER.controlled_by(Controller::You)], vec![]));
+                d.lp_pa.ghostform_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(LpPaEffect::ReturnExtraUnderYourControl)]);
+            },
+        ),
+        "Liquimetal Coating" => s(
+            &["{T}: Target permanent becomes an artifact in addition to its other types until end of turn."],
+            |d, _| {
+                let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+                activated(d, "", true, vec![any], vec![lane(LpPaEffect::SlotBecomesArtifactEot(0))]);
+            },
+        ),
+        "Liquimetal Torque" => s(
+            &[
+                "{T}: Add {C}.",
+                "{T}: Target nonland permanent becomes an artifact in addition to its other types until end of turn.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                activated(d, "", true, vec![nonland], vec![lane(LpPaEffect::SlotBecomesArtifactEot(0))]);
+            },
+        ),
+        "Not Dead After All" => s(
+            &["Until end of turn, target creature you control gains \"When this creature dies, return it to the battlefield tapped under its owner's control, then create a Wicked Role token attached to it.\""],
+            |d, t| {
+                spell(d, vec![YOUR_CREATURE], vec![lane(LpPaEffect::GrantReturnWithWickedRole(0))]);
+                d.lp_pa.not_dead_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(LpPaEffect::ReturnExtraTappedWithRole(t.wicked_role))]);
+            },
+        ),
+        "Rancor" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature gets +2/+0 and has trample.",
+                "When this Aura is put into a graveyard from the battlefield, return it to its owner's hand.",
+            ],
+            |d, _| {
+                aura_on_creature(d);
+                attached(d, false, 2, 0, Keywords::TRAMPLE);
+                on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![Effect::ReturnSelfToHand]);
+            },
+        ),
+        "Rendmaw, Creaking Nest" => s(
+            &["When Rendmaw enters and whenever you play a card with two or more card types, each player creates a tapped 2/2 black Bird creature token with flying. The tokens are goaded for the rest of the game."],
+            |d, t| {
+                let birds = lane(LpPaEffect::EachPlayerTappedTokenGoadedForever(t.bird_black_flying_2));
+                on(d, When::Enters, vec![], vec![birds]);
+                d.lp_pa.play_two_types_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![birds]);
+            },
+        ),
+        "Revive the Shire" => s(
+            &["Return target permanent card from your graveyard to your hand. Create a Food token."],
+            |d, t| {
+                let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
+                let food = Effect::CreateToken { who: Who::You, def: t.food, n: 1 };
+                spell(d, vec![card], vec![Effect::Bounce(0), food]);
+            },
+        ),
+        "Sting, the Glinting Dagger" => s(
+            &[
+                "Equipped creature gets +1/+1 and has haste.",
+                "At the beginning of each combat, untap equipped creature.",
+                "Equipped creature has first strike as long as it's blocking or blocked by a Goblin or Orc.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                attached(d, false, 1, 1, Keywords::HASTE);
+                on(d, When::BeginCombatEachTurn, vec![], vec![Effect::UntapAttached]);
+                attached(d, false, 0, 0, Keywords::FIRST_STRIKE);
+                let s = d.statics.last_mut().expect("just added");
+                s.condition = Some(StaticCondition::LpPaAttachedBlockingOrBlockedBySubtype(&["Goblin", "Orc"]));
+                equip(d, "{2}");
+            },
+        ),
+        "Thornbite Staff" => s(
+            &[
+                "Equipped creature has \"{2}, {T}: This creature deals 1 damage to any target\" and \"Whenever a creature dies, untap this creature.\"",
+                "Whenever a Shaman creature enters, you may attach this Equipment to it.",
+                "Equip {4}",
+            ],
+            |d, _| {
+                let n = activated(d, "{2}", false, vec![Filter::ANY], vec![lane(LpPaEffect::ExtraDealsDamageToSlot { slot: 0, n: 1 })]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+                on(d, When::AnotherCreatureDies, vec![], vec![Effect::UntapAttached]);
+                let shaman = Filter { triggering: true, controller: Controller::Any, subtype: Some("Shaman"), ..CREATURE };
+                for when in [When::AnotherCreatureYouControlEnters, When::CreatureOpponentControlsEnters] {
+                    may(d, when, vec![shaman], vec![Effect::Attach { slot: 0 }]);
+                }
+                equip(d, "{4}");
+            },
+        ),
+        "Tree of Tales" => s(&["{T}: Add {G}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Green]))),
         _ => None,
     }
+}
+
+/// "Enchant creature": an Aura spell targeting a creature.
+fn aura_on_creature(d: &mut CardDef) {
+    d.aura = true;
+    d.spell = Some(Ability::new(vec![CREATURE], vec![]));
 }
 
 /// Every card this lane scripts.
@@ -254,4 +410,20 @@ pub const PG_LP_PA_SCRIPTED: &[&str] = &[
     "Scarblade Scout",
     "Trystan, Callous Cultivator // Trystan, Penitent Culler",
     "Unforgiving Aim",
+    // DonSpider: Lasagna Fritters (NL 343)
+    "Aspect of Mongoose",
+    "Canoptek Scarab Swarm",
+    "Dockside Chef",
+    "Fortitude",
+    "Gloomshrieker",
+    "Kaya's Ghostform",
+    "Liquimetal Coating",
+    "Liquimetal Torque",
+    "Not Dead After All",
+    "Rancor",
+    "Rendmaw, Creaking Nest",
+    "Revive the Shire",
+    "Sting, the Glinting Dagger",
+    "Thornbite Staff",
+    "Tree of Tales",
 ];

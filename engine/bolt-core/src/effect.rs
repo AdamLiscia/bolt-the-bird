@@ -3961,6 +3961,26 @@ pub enum LpPaEffect {
     /// Champions of the Perfect leaving the battlefield: return the card exiled as its cost to its
     /// owner's hand.
     ReturnBeheldCardToHand,
+    /// Liquimetal Coating, Liquimetal Torque: the permanent in `slot` becomes an artifact in
+    /// addition to its other types until end of turn (layer 4, CR 613.1d).
+    SlotBecomesArtifactEot(u8),
+    /// Canoptek Scarab Swarm: exile the target player's graveyard (`slot`); a token `def` for each
+    /// artifact or land card exiled this way.
+    ExileGraveyardTokensPerArtifactOrLand { slot: u8, def: usize },
+    /// Thornbite Staff's granted "{2}, {T}: This creature deals 1 damage to any target": the
+    /// equipped creature (`StackItem::extra`) deals `n` damage to the target in `slot`.
+    ExtraDealsDamageToSlot { slot: u8, n: i32 },
+    /// Kaya's Ghostform: return the card that was the enchanted permanent (`StackItem::extra`) to
+    /// the battlefield under your control, if it's still in the graveyard or exile it went to.
+    ReturnExtraUnderYourControl,
+    /// Not Dead After All: until end of turn, the creature in `slot` has "When this creature dies,
+    /// return it ...": recorded in `LpPaState::not_dead`.
+    GrantReturnWithWickedRole(u8),
+    /// Not Dead After All's granted trigger: return the creature (`StackItem::extra`) to the
+    /// battlefield tapped under its owner's control, then a Wicked Role (`def`) attached to it.
+    ReturnExtraTappedWithRole(usize),
+    /// Rendmaw: each player creates a tapped token `def`, goaded for the rest of the game (by you).
+    EachPlayerTappedTokenGoadedForever(usize),
 }
 
 /// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With
@@ -4378,6 +4398,9 @@ pub enum StaticCondition {
     LpVLifeAtLeastOpponentAtMost(i32, i32),
     /// Lane V: the top card of its controller's library is black (Vampire Nocturnus).
     LpVTopOfLibraryBlack,
+    /// Lane PA: the creature the source is attached to is blocking or blocked by a creature with
+    /// one of these creature types (Sting, the Glinting Dagger: a Goblin or Orc).
+    LpPaAttachedBlockingOrBlockedBySubtype(&'static [&'static str]),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).

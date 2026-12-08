@@ -4973,6 +4973,10 @@ impl Game {
                             }
                             // Cloud, Planet's Champion (lane F, game/lp_f.rs)
                             Some(StaticCondition::LpFSourceEquipped) => self.lpf_equipped(src),
+                            // Sting, the Glinting Dagger (lane PA, game/lp_pa.rs)
+                            Some(StaticCondition::LpPaAttachedBlockingOrBlockedBySubtype(subs)) => {
+                                self.lppa_attached_fights_subtype(src, subs)
+                            }
                             // Righteous Valkyrie (lane A, game/lp_a.rs)
                             Some(StaticCondition::LpALifeAtLeastStartingPlus(n)) => {
                                 self.players[so.controller].life >= self.starting_life + n
@@ -7800,7 +7804,9 @@ impl Game {
                 shuffle = true;
             } else if from == Zone::Battlefield
                 && self.types_of(id).creature
-                && (o.exile_if_dies == Some((o.zcc, self.turn)) || o.finality)
+                && (o.exile_if_dies == Some((o.zcc, self.turn))
+                    || o.finality
+                    || (self.def_of(id).lp_pa.exile_if_would_die && !self.lost_abilities(id)))
             {
                 to = Zone::Exile;
             }
@@ -9237,6 +9243,7 @@ impl Game {
         if from == Zone::Battlefield {
             // CR 610.3: cards exiled "until this leaves the battlefield" come back.
             let left_zcc = self.obj(id).zcc - 1;
+            self.lppa_left_battlefield(id, left_zcc); // Kaya's Ghostform, Not Dead After All (game/lp_pa.rs)
             let back: Vec<ObjId> = self
                 .links
                 .iter()
@@ -16408,6 +16415,7 @@ impl Game {
                     self.move_to(c, Zone::Battlefield);
                 }
                 self.players[p].lands_played += 1;
+                self.lppa_card_played(p, c); // Rendmaw (game/lp_pa.rs)
                 self.passes = 0;
                 for q in self.seats() {
                     self.fire(q, When::PlayerPlaysLand, None); // Horn of Greed
