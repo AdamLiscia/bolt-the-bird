@@ -7544,6 +7544,25 @@ pub enum LpPbEffect {
         artifact: bool,
         nonlegendary: bool,
     },
+    /// Lane PD (game/pd_vote.rs): council's dilemma, Redhorn Pass or Mines of Moria; starting with
+    /// you, each player votes (`LpPbWhy::VoteRedhornOrMoria`). Followed by `PdRedhornSearch` and
+    /// `PdMoriaReturn`, which read the votes.
+    PdVoteRedhornOrMoria,
+    /// "For each Redhorn Pass vote, search your library for a basic land card and put it onto the
+    /// battlefield tapped. If you search your library this way, shuffle."
+    PdRedhornSearch,
+    /// "For each Mines of Moria vote, return a card from your graveyard to your hand."
+    PdMoriaReturn,
+    /// Secret council: each player secretly votes for a player (`LpPbWhy::SecretVotePlayer`); the
+    /// votes are revealed together once all are in. Followed by `PdSecretCouncilDraw` and one
+    /// `PdSecretCouncilPut` per seat.
+    PdSecretCouncilVote,
+    /// Círdan: "Each player draws a card for each vote they received."
+    PdSecretCouncilDraw,
+    /// Círdan: "Each player who received no votes may put a permanent card from their hand onto
+    /// the battlefield": the `n`th player in turn order from the controller
+    /// (`Decision::PermanentsFromHandUpTo`).
+    PdSecretCouncilPut(u8),
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

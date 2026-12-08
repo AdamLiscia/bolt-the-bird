@@ -63,6 +63,13 @@ pub struct LpPbState {
     pub assist_credit: Vec<(ObjId, u8)>,
     /// Assist: (caster, spell) while the chosen helper picks an amount.
     pub assist_pending: Option<(PlayerId, ObjId)>,
+    /// Lane PD (game/pd_vote.rs): the vote being taken.
+    pub pd_vote: Option<super::pd_vote::PdVote>,
+    /// Lane PD: the last finished vote's results, read by the effects after it.
+    pub pd_result: super::pd_vote::PdVote,
+    /// Lane PD: the Travel Through Caradhras whose Mines of Moria returns are being asked (no
+    /// stopping early while it resolves).
+    pub pd_moria: Option<ObjId>,
     /// Ojer Axonil was ever in this game (gates its damage replacement and Temple of Power's count).
     pub ojer_seen: bool,
     /// Temple of Power: (player, turn, noncombat damage their red sources dealt that turn).
@@ -636,6 +643,12 @@ impl Game {
                     self.win_game(p);
                 }
             }
+            LpPbEffect::PdVoteRedhornOrMoria
+            | LpPbEffect::PdRedhornSearch
+            | LpPbEffect::PdMoriaReturn
+            | LpPbEffect::PdSecretCouncilVote
+            | LpPbEffect::PdSecretCouncilDraw
+            | LpPbEffect::PdSecretCouncilPut(_) => self.pdv_effect(item, legal, e), // game/pd_vote.rs
             LpPbEffect::KeeneLook => {
                 let lib = &self.players[p].library;
                 self.lppb.keene = lib.iter().rev().take(9).copied().collect();
@@ -917,6 +930,9 @@ impl Game {
                         );
                     }
                 }
+                LpPbWhy::VoteRedhornOrMoria | LpPbWhy::SecretVotePlayer => {
+                    self.pdv_voted(source, player, why, a) // lane PD (game/pd_vote.rs)
+                }
                 LpPbWhy::TapToDraw => match a {
                     Action::Pick(c) => {
                         self.become_tapped(c);
@@ -981,8 +997,12 @@ impl Game {
                     .map(Action::Pick)
                     .chain(std::iter::once(Action::No))
                     .collect(),
-                LpPbWhy::FriendOrFoe | LpPbWhy::VillainousChoice | LpPbWhy::SearchLibraryToo => {
-                    vec![Action::Yes, Action::No]
+                LpPbWhy::FriendOrFoe
+                | LpPbWhy::VillainousChoice
+                | LpPbWhy::SearchLibraryToo
+                | LpPbWhy::VoteRedhornOrMoria => vec![Action::Yes, Action::No],
+                LpPbWhy::SecretVotePlayer => {
+                    self.pdv_players().into_iter().map(Action::ChoosePlayer).collect()
                 }
                 LpPbWhy::TapToDraw => {
                     let sub = self.lppb.tapping.map_or("", |t| t.0);

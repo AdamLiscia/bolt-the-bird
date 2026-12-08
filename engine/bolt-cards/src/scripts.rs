@@ -2165,6 +2165,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_hz::script(name))
         .or_else(|| pg_lp_gu::script(name))
         .or_else(|| pg_lp_pd::script(name))
+        .or_else(|| pg_pd_vote::script(name))
         .or_else(|| pg_p3_lands::script(name))
         .or_else(|| pg_p3_rocks::script(name))
         .or_else(|| pg_p3_interact::script(name))
@@ -2325,6 +2326,8 @@ pub use pg_lp_gu::PG_LP_GU_SCRIPTED;
 // Lane PD (Mac): the missing cards of DonSpider's The Goat (NL 55).
 mod pg_lp_pd;
 pub use pg_lp_pd::PG_LP_PD_SCRIPTED;
+mod pg_pd_vote;
+pub use pg_pd_vote::PG_PD_VOTE_SCRIPTED;
 // Part 3 land families (lane PD): check/slow/fast/conditional lands and cycling lands.
 mod pg_p3_lands;
 pub use pg_p3_lands::PG_P3_LANDS_SCRIPTED;
@@ -6111,6 +6114,7 @@ mod one_script_per_card {
             ("pg_lp_hz", PG_LP_HZ_SCRIPTED),
             ("pg_lp_gu", PG_LP_GU_SCRIPTED),
             ("pg_lp_pd", PG_LP_PD_SCRIPTED),
+            ("pg_pd_vote", PG_PD_VOTE_SCRIPTED),
             ("pg_p3_lands", PG_P3_LANDS_SCRIPTED),
             ("pg_p3_rocks", PG_P3_ROCKS_SCRIPTED),
             ("pg_p3_interact", PG_P3_INTERACT_SCRIPTED),

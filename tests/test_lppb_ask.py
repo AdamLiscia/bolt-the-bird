@@ -127,3 +127,37 @@ def test_play_encoding_lists_have_no_lane_pb_names():
     # The encoding is frozen: new decisions reach the net as the generic Decide pending.
     assert "LpPbAsk" not in KINDS and "LpPbAsk" not in PENDING
     assert "Decide" in PENDING
+
+
+# ---- lane PD's votes (CR 701.38), asked as LpPbAsk ----
+
+
+def _vote_game(card, seed=7):
+    if card not in IDX or "Círdan the Shipwright" not in IDX:
+        pytest.skip("this engine predates lane PD's votes")
+    cirdan = IDX["Círdan the Shipwright"]
+    deck = [IDX["Forest"]] * 35 + [IDX["Island"]] * 34 + [IDX[card]] * 30
+    return be.Game.commander(deck, [IDX["Forest"]] * 99, [cirdan], [cirdan], seed, first=0, set="CMD")
+
+
+def _votes(g, why):
+    """Reaches `why`'s vote and lets the net answer every vote of it; returns (voter, action) pairs."""
+    is_vote = lambda o, w: decision(o).get("kind") == "LpPbAsk" and decision(o).get("why") == why  # noqa: E731
+    who = reach(g, is_vote)
+    out = []
+    while is_vote(g.observation(who), who) and len(out) < 8:
+        assert decision(g.observation(who))["player"] == who, "the voter answers"
+        out.append((who, net_step(g, who)))
+        who = g.to_act()
+    return out
+
+
+def test_net_answers_each_council_dilemma_vote():
+    votes = _votes(_vote_game("Travel Through Caradhras"), "VoteRedhornOrMoria")
+    assert [w for w, _ in votes] == [0, 1], "starting with the caster"
+    assert all(a[0] in ("Yes", "No") for _, a in votes)
+
+
+def test_net_answers_each_secret_council_vote():
+    votes = _votes(_vote_game("Grizzly Bears"), "SecretVotePlayer")
+    assert len(votes) == 2 and all(a[0] == "ChoosePlayer" for _, a in votes)

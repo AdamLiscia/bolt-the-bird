@@ -132,6 +132,8 @@ pub mod mp_pb;
 // Lane PB (DonSpider's The Lich King, NL 138; Spr3adsh33t's Wheel of Snakes, NL 82):
 // game/lp_pb.rs.
 pub mod lp_pb;
+// Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
+pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
 pub mod mp_pc;
 use crate::effect::Dungeon;
@@ -2409,6 +2411,12 @@ pub enum LpPbWhy {
     /// Sanctum of All: "search your library and/or graveyard": `Yes` searches the library too (then
     /// shuffles), `No` only the graveyard.
     SearchLibraryToo,
+    /// Council's dilemma (CR 701.38), Travel Through Caradhras: `player` votes, `Yes` for Redhorn
+    /// Pass, `No` for Mines of Moria (game/pd_vote.rs).
+    VoteRedhornOrMoria,
+    /// Secret council (CR 701.38), Círdan the Shipwright: `player` secretly votes for a player,
+    /// `ChoosePlayer` any player in the game, themselves included (game/pd_vote.rs).
+    SecretVotePlayer,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -21748,7 +21756,9 @@ impl Game {
                     .filter(|&&c| self.t8_graveyard_to_hand_ok(c)) // Smuggler's Surprise: the milled ones
                     .map(|&c| Action::Pick(c))
                     .collect();
-                v.push(Action::No);
+                if v.is_empty() || !self.pdv_return_is_mandatory() {
+                    v.push(Action::No); // Mines of Moria's returns aren't optional (game/pd_vote.rs)
+                }
                 v
             }
             Decision::GraveyardShuffle { owner, .. } => {
