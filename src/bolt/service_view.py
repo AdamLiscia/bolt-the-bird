@@ -448,7 +448,11 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpPbPlayerOrPlaneswalker": "Deal the damage to"}.get(d)  # Vial Smasher
         verb = verb or {"LpPaReselectAttack": "Attack instead:"}.get(d)
         if d == "LpPbAsk":  # Mogis: the creature to sacrifice; cipher: the creature to encode on
-            verb = {"CipherOnto": "Encode the card on", "TapToDraw": "Tap (draw a card):", "KeeneGate": "Put onto the battlefield:"}.get(dec.get("why"), "Sacrifice")
+            verb = {
+                "CipherOnto": "Encode the card on",
+                "TapToDraw": "Tap (draw a card):",
+                "KeeneGate": "Put onto the battlefield:",
+            }.get(dec.get("why"), "Sacrifice")
 
         if d == "LoseUnless":
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"

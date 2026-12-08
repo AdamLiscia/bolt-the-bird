@@ -3,9 +3,9 @@ sacrifice-or-damage; Wheel of Misfortune's secret `ChooseNumber` round): encode 
 the play net, and step a legal action. Also the service's bot path. Skipped without an engine that
 has the cards or without the checkpoint."""
 
+import threading
 from pathlib import Path
 from types import SimpleNamespace
-import threading
 
 import pytest
 
@@ -97,7 +97,7 @@ def test_service_bot_path_answers_lppb_ask():
     from bolt.service import bot_move
 
     g = mogis_game()
-    who = reach(g, lambda o, w: decision(o).get("kind") == "LpPbAsk")
+    reach(g, lambda o, w: decision(o).get("kind") == "LpPbAsk")
     rec = {"game": g, "pilot": "net", "seed": 1, "moves": 0}
     i = bot_move(rec, SimpleNamespace(net=NET), threading.Lock())
     assert 0 <= i < len(g.legal_actions())

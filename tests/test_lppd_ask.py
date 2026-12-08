@@ -3,9 +3,9 @@
 action, until the exchange is done. Also the service's bot path. Skipped without an engine that
 has the card or without the checkpoint."""
 
+import threading
 from pathlib import Path
 from types import SimpleNamespace
-import threading
 
 import pytest
 

@@ -3,9 +3,9 @@
 observation, run the play net, and step a legal action. Also the service's bot path. Skipped without
 an engine that has the card or without the checkpoint."""
 
+import threading
 from pathlib import Path
 from types import SimpleNamespace
-import threading
 
 import pytest
 
@@ -57,9 +57,14 @@ def scripted(g):
     if who != 1 or not mages:
         return g.baseline()
     narset = any(NAMES[c["card"]] == NARSET and c["controller"] == 1 for c in o["battlefield"])
-    if o["step"] == "DeclareAttackers" and o["pending"][0] == "Priority" and o.get("combat") and o["active"] == 0:
-        if narset:
-            return mages[0]
+    if (
+        o["step"] == "DeclareAttackers"
+        and o["pending"][0] == "Priority"
+        and o.get("combat")
+        and o["active"] == 0
+        and narset
+    ):
+        return mages[0]
     b = g.baseline()
     return legal.index(("PassPriority", -1, -1, -1)) if b in mages else b
 
