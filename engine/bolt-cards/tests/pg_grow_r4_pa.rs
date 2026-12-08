@@ -1272,3 +1272,42 @@ fn dragons_fire_deals_three_or_the_beheld_dragons_power() {
         );
     }
 }
+
+#[test]
+fn naktamun_lorespinner_prepares_with_a_small_hand_and_casts_wheel_of_fortune() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let jackal = put(&mut g, 0, "Naktamun Lorespinner // Wheel of Fortune");
+        let in_hand = hand(&mut g, 0, "Naktamun Lorespinner // Wheel of Fortune");
+        assert!(
+            !g.legal_actions().contains(&Action::CastOmen(in_hand)),
+            "the spell half isn't cast from hand"
+        );
+        // Every hand big: not prepared at the next upkeep.
+        for q in 0..n {
+            for _ in 0..3 {
+                hand(&mut g, q, "Opt");
+            }
+        }
+        advance(&mut g, |g| g.active == 0 && g.step == Step::Main1 && g.turn > 3);
+        assert!(!g.is_prepared(jackal));
+        // A player with one card (you, so nobody draws before your upkeep): prepared.
+        while g.players[0].hand.len() > 1 {
+            let c = g.players[0].hand.pop().unwrap();
+            g.objects[c.0 as usize].zone = Zone::Library;
+            g.players[0].library.push(c);
+        }
+        let turn = g.turn;
+        advance(&mut g, |g| {
+            g.active == 0 && g.step == Step::Main1 && g.turn > turn
+        });
+        assert!(g.is_prepared(jackal));
+        assert!(g.legal_actions().contains(&Action::CastOmen(jackal)));
+        act(&mut g, Action::CastOmen(jackal));
+        settle(&mut g);
+        assert!(!g.is_prepared(jackal));
+        for p in 0..n {
+            assert_eq!(g.players[p].hand.len(), 7, "seat {p}");
+        }
+    }
+}

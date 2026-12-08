@@ -420,6 +420,21 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE_OR_PLANESWALKER], vec![lane(LpPaEffect::DamageEqualToBeheldPower(0))]);
             },
         ),
+        "Naktamun Lorespinner // Wheel of Fortune" => s(
+            &["At the beginning of your upkeep, if a player has one or fewer cards in hand, this creature becomes prepared."],
+            |d, _| {
+                // Prepare (game/prepare.rs): its spell half, Wheel of Fortune, cast as a copy while prepared.
+                d.prepare.card = true;
+                d.omen = Some(bolt_core::Omen {
+                    name: "Wheel of Fortune".into(),
+                    cost: ManaCost::parse("{2}{R}").expect("cost"),
+                    instant: false,
+                    spell: Ability::new(vec![], vec![Effect::EachPlayerDiscardsHandThenDraws(7)]),
+                });
+                let when = When::Upkeep { your_turn_only: true };
+                conditional(d, when, Condition::LpPaAPlayerHandAtMost(1), vec![], vec![lane(LpPaEffect::BecomePrepared)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -472,4 +487,5 @@ pub const PG_GROW_R4_PA_SCRIPTED: &[&str] = &[
     "Random Encounter",
     "Scion of Draco",
     "Dragon's Fire",
+    "Naktamun Lorespinner // Wheel of Fortune",
 ];
