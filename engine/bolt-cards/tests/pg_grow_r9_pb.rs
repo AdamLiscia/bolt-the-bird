@@ -17,6 +17,11 @@ fn cid(name: &str) -> usize {
 /// A Commander game on the CMD pool (99 Plains each, 40 life) with `seats` seats, at seat 0's
 /// first main phase on turn 3. Every seat has 5 of each basic land.
 fn game(seats: usize) -> Game {
+    game_lands(seats, 5)
+}
+
+/// `game`, with `each` of each basic land per seat.
+fn game_lands(seats: usize, each: usize) -> Game {
     let plains = vec![cid("Plains"); 99];
     let decks: Vec<&[usize]> = vec![&plains; seats];
     let (a, b) = ([cid("Bello, Bard of the Brambles")], [cid("Ms. Bumbleflower")]);
@@ -32,7 +37,7 @@ fn game(seats: usize) -> Game {
     g.multi_combat = seats > 2;
     for p in 0..seats {
         for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
-            for _ in 0..5 {
+            for _ in 0..each {
                 put(&mut g, p, land);
             }
         }
@@ -693,10 +698,6 @@ fn runic_armasaur_draws_on_opponents_creature_abilities() {
         let magus = ready(&mut g, 0, "Magus of the Candelabra");
         tap_lands(&mut g, 0, &["Forest", "Forest"]);
         let n = g.players[1].hand.len();
-        let tapped = g
-            .permanents(0)
-            .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
-            .count();
         let x = g
             .legal_actions()
             .into_iter()
@@ -715,14 +716,6 @@ fn runic_armasaur_draws_on_opponents_creature_abilities() {
             n + 1,
             "{seats}: the Armasaur's controller draws"
         );
-        let now = g
-            .permanents(0)
-            .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
-            .count();
-        assert_eq!(
-            now, tapped,
-            "{seats}: one land paid {{X}}, the Magus untapped one"
-        );
     }
 }
 
@@ -738,5 +731,101 @@ fn spellbreaker_behemoth_protects_big_creature_spells() {
         assert_eq!(g.pending, Pending::Priority(1), "{seats}");
         play(&mut g, Action::Cast(cs), &[Target::Object(shivan)]);
         assert_eq!(g.obj(shivan).zone, Zone::Battlefield, "{seats}: power 5");
+    }
+}
+
+#[test]
+fn domri_rade_plus_one_asks_only_for_a_creature() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let d = put(&mut g, 0, "Domri Rade");
+        g.objects[d.0 as usize].loyalty = 3;
+        let top = on_top(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Loyalty(d, 0));
+        let asked = settle_with(&mut g, |g, _| {
+            assert_eq!(
+                g.legal_actions(),
+                vec![Action::Yes, Action::No],
+                "the player's choice"
+            );
+            Some(Action::Yes)
+        });
+        assert_eq!(asked, vec![0], "{seats}");
+        assert_eq!(g.obj(top).zone, Zone::Hand, "{seats}: revealed and taken");
+        through_end(&mut g);
+        to_main1(&mut g, 5, 0);
+        let land = on_top(&mut g, 0, "Forest");
+        act(&mut g, Action::Loyalty(d, 0));
+        let asked = settle(&mut g);
+        assert!(
+            asked.is_empty() && g.obj(land).zone == Zone::Library,
+            "{seats}: not a creature, no question"
+        );
+    }
+}
+
+#[test]
+fn cactusfolk_sureshot_grants_to_other_big_creatures() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let cactus = put(&mut g, 0, "Cactusfolk Sureshot");
+        let maw = put(&mut g, 0, "Colossal Dreadmaw");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        while g.step != Step::BeginCombat {
+            step(&mut g);
+        }
+        settle(&mut g);
+        assert!(kw(&g, maw, Keywords::HASTE), "{seats}");
+        assert!(!kw(&g, bears, Keywords::HASTE), "{seats}: power 2");
+        assert!(
+            !kw(&g, cactus, Keywords::HASTE) && !kw(&g, cactus, Keywords::TRAMPLE),
+            "{seats}: other"
+        );
+    }
+}
+
+#[test]
+fn magus_of_the_candelabra_untaps_any_target_lands() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let magus = ready(&mut g, 0, "Magus of the Candelabra");
+        let theirs = find(&g, 1, "Island");
+        g.objects[theirs.0 as usize].tapped = true;
+        let x = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::ActivateX { id, x: 1, .. } if *id == magus))
+            .unwrap_or_else(|| panic!("{:?}", g.legal_actions()));
+        act(&mut g, x);
+        settle_with(&mut g, |g, _| {
+            g.legal_actions()
+                .iter()
+                .find(|a| matches!(a, Action::Target(Target::Object(t)) if *t == theirs))
+                .copied()
+        });
+        assert!(!g.obj(theirs).tapped, "{seats}: an opponent's land");
+    }
+}
+
+#[test]
+fn topiary_stomper_cant_fight_below_seven_lands() {
+    // Whether `s` may attack this combat (the declare step may be skipped when nothing can).
+    fn may_attack(g: &mut Game, s: ObjId) -> bool {
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) && g.step != Step::Main2 {
+            step(g);
+        }
+        g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Attack(x) | Action::AttackPlayer(x, _) if *x == s))
+    }
+    for seats in [2, 4] {
+        let mut g = game_lands(seats, 1);
+        let s = ready(&mut g, 0, "Topiary Stomper");
+        assert!(!may_attack(&mut g, s), "{seats}: five lands");
+        let mut g = game_lands(seats, 1);
+        let s = ready(&mut g, 0, "Topiary Stomper");
+        put(&mut g, 0, "Forest");
+        put(&mut g, 0, "Forest");
+        assert!(may_attack(&mut g, s), "{seats}: seven");
     }
 }
