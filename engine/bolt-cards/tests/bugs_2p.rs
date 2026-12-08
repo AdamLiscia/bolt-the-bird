@@ -282,3 +282,40 @@ fn item6_humble_defector_targets_an_opponent() {
     assert_eq!(g.players[0].hand.len(), before + 2);
     assert_eq!(g.obj(hd).controller, 1);
 }
+
+/// Player 0's creatures attack: `at` a planeswalker (or the player with `None`), then on to
+/// player 1's priority in the declare attackers step with the stack empty.
+fn attack(g: &mut Game, attackers: &[ObjId], at: Option<ObjId>) {
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    for &a in attackers {
+        act(g, at.map_or(Action::Attack(a), |w| Action::AttackPlaneswalker(a, w)));
+    }
+    act(g, Action::FinishAttacks);
+    settle(g, &mut first);
+    while g.pending != Pending::Priority(1) {
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(g.step, Step::DeclareAttackers);
+}
+
+fn walker(g: &mut Game, p: usize) -> ObjId {
+    let w = put(g, p, "Garruk, Cursed Huntsman");
+    g.objects[w.0 as usize].loyalty = 5;
+    w
+}
+
+// ---- 7. Iridescent Vinelasher's landfall damage targets an opponent ----
+
+#[test]
+fn item7_vinelasher_targets_only_an_opponent() {
+    let mut g = table();
+    put(&mut g, 0, "Iridescent Vinelasher");
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.legal_actions(), vec![Action::Target(Target::Player(1))]);
+}

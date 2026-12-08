@@ -1729,7 +1729,8 @@ pub fn script(name: &str) -> Option<Script> {
             &["Offspring {2}", "Landfall — Whenever a land you control enters, this creature deals 1 damage to target opponent."],
             |d, _| {
                 d.offspring = ManaCost::parse("{2}");
-                on(d, When::LandYouControlEnters, vec![Filter::PLAYER], vec![damage(1, Recipient::Target(0))]);
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent); // "target opponent"
+                on(d, When::LandYouControlEnters, vec![opp], vec![damage(1, Recipient::Target(0))]);
             },
         ),
         "Orcish Lumberjack" => s(
