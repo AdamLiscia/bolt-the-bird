@@ -5,6 +5,14 @@
 use super::*;
 use bolt_core::LpPbEffect;
 
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    ..Filter::ANY
+};
+
 fn lane(e: LpPbEffect) -> Effect {
     Effect::LaneLpPb(e)
 }
@@ -12,6 +20,27 @@ fn lane(e: LpPbEffect) -> Effect {
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
+        "Aminatou, the Fateshifter" => s(
+            &[
+                "+1: Draw a card, then put a card from your hand on top of your library.",
+                "−1: Exile another target permanent you own, then return it to the battlefield under your control.",
+                "−6: Choose left or right. Each player gains control of all nonland permanents other than Aminatou controlled by the next player in the chosen direction.",
+                "Aminatou, the Fateshifter can be your commander.",
+            ],
+            |d, _| {
+                // "can be your commander": a deckbuilding permission; the engine takes any commander.
+                let draw_back = Effect::DrawThenPutBack { draw: 1, back: 1 };
+                loyalty(d, 1, Ability::new(vec![], vec![draw_back]));
+                let yours = Filter {
+                    owned_by_you: true,
+                    other: true,
+                    ..PERMANENT
+                };
+                loyalty(d, -1, Ability::new(vec![yours], vec![Effect::BlinkSlot(0)]));
+                // CR 613.1b: control changes; game/lp_pb.rs `lppb_rotate`.
+                loyalty(d, -6, Ability::new(vec![], vec![lane(LpPbEffect::AminatouRotate)]));
+            },
+        ),
         "Rest in Peace" => s(
             &[
                 "When this enchantment enters, exile all graveyards.",
@@ -212,4 +241,5 @@ pub const PG_P3_WIDE_SCRIPTED: &[&str] = &[
     "Rule of Law",
     "Archon of Emeria",
     "Deafening Silence",
+    "Aminatou, the Fateshifter",
 ];

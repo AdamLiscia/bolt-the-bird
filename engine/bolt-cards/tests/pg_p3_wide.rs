@@ -605,3 +605,97 @@ fn aven_mindcensor_limits_opponents_searches_to_the_top_four() {
         }
     }
 }
+
+/// Seat 0 casts Aminatou (3 loyalty); `loyalty` overrides it.
+fn aminatou(g: &mut Game, loyalty: i32) -> ObjId {
+    let am = hand(g, 0, "Aminatou, the Fateshifter");
+    play(g, Action::Cast(am), &[]);
+    assert_eq!(g.obj(am).zone, Zone::Battlefield);
+    g.objects[am.0 as usize].loyalty = loyalty;
+    am
+}
+
+#[test]
+fn aminatou_plus_one_draws_then_puts_a_card_back() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let am = aminatou(&mut g, 3);
+        let keep = hand(&mut g, 0, "Lightning Bolt");
+        let (hand0, lib0) = (g.players[0].hand.len(), g.players[0].library.len());
+        let asked = play(&mut g, Action::Loyalty(am, 0), &[]);
+        assert!(asked.contains(&0), "{seats} seats: you pick the card to put back");
+        assert_eq!(g.players[0].hand.len(), hand0, "{seats} seats");
+        assert_eq!(g.players[0].library.len(), lib0);
+        assert_eq!(g.obj(am).loyalty, 4);
+        let _ = keep;
+    }
+}
+
+#[test]
+fn aminatou_minus_one_blinks_a_permanent_you_own_back_to_you() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let am = aminatou(&mut g, 3);
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        g.objects[elf.0 as usize].controller = 1; // yours, under an opponent's control
+        g.objects[elf.0 as usize].tapped = true;
+        let theirs = put(&mut g, 1, "Llanowar Elves");
+        act(&mut g, Action::Loyalty(am, 1));
+        assert!(
+            !g.legal_actions()
+                .contains(&Action::Target(Target::Object(theirs))),
+            "{seats} seats: not a permanent you own"
+        );
+        assert!(
+            !g.legal_actions().contains(&Action::Target(Target::Object(am))),
+            "another permanent"
+        );
+        act(&mut g, Action::Target(Target::Object(elf)));
+        settle(&mut g);
+        assert_eq!(g.obj(elf).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.obj(elf).controller, 0, "back under your control");
+        assert!(!g.obj(elf).tapped, "a new object");
+        assert_eq!(g.obj(am).loyalty, 2);
+    }
+}
+
+#[test]
+fn aminatou_minus_six_rotates_nonland_permanents() {
+    // (seats, answer to left-or-right, seat 0 receives from)
+    for (seats, left, from) in [(2usize, None, 1usize), (4, Some(true), 1), (4, Some(false), 3)] {
+        let mut g = game(seats);
+        let am = aminatou(&mut g, 7); // 6 would leave her at 0 (CR 704.5i)
+        let elves: Vec<ObjId> = (0..seats).map(|q| put(&mut g, q, "Llanowar Elves")).collect();
+        let stones: Vec<ObjId> = (0..seats).map(|q| put(&mut g, q, "Mind Stone")).collect();
+        let lands: Vec<ObjId> = (0..seats).map(|q| find(&g, q, "Forest")).collect();
+        act(&mut g, Action::Loyalty(am, 2));
+        let mut asked = false;
+        settle_with(&mut g, |g, _| match g.decision {
+            Some(Decision::LpPbAsk { .. }) => {
+                asked = true;
+                Some(if left == Some(true) {
+                    Action::Yes
+                } else {
+                    Action::No
+                })
+            }
+            _ => None,
+        });
+        assert_eq!(asked, left.is_some(), "{seats} seats: asks only at 3+ seats");
+        let n = seats;
+        for q in 0..n {
+            // Each seat now has what its neighbour in the chosen direction had.
+            let giver = if from == 1 { (q + 1) % n } else { (q + n - 1) % n };
+            assert_eq!(
+                g.obj(elves[giver]).controller,
+                q,
+                "{seats} seats {left:?}: elf of {giver}"
+            );
+            assert_eq!(g.obj(stones[giver]).controller, q, "artifact of {giver}");
+            assert_eq!(g.obj(lands[q]).controller, q, "lands stay");
+        }
+        assert_eq!(g.obj(elves[from]).controller, 0);
+        assert_eq!(g.obj(am).controller, 0, "Aminatou stays with her controller");
+        assert_eq!(g.obj(am).zone, Zone::Battlefield);
+    }
+}

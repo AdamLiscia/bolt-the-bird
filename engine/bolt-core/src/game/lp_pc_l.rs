@@ -215,7 +215,7 @@ impl Game {
 
     /// The next player in the game sitting to `p`'s left (`left`: the next seat up, the way turns
     /// pass before any Aeon Engine) or right.
-    fn lpl_neighbor(&self, p: PlayerId, left: bool) -> PlayerId {
+    pub(super) fn lpl_neighbor(&self, p: PlayerId, left: bool) -> PlayerId {
         let n = self.n_players();
         (1..n)
             .map(|k| if left { (p + k) % n } else { (p + n - k) % n })

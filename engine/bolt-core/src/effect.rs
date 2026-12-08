@@ -7563,6 +7563,10 @@ pub enum LpPbEffect {
     /// the battlefield": the `n`th player in turn order from the controller
     /// (`Decision::PermanentsFromHandUpTo`).
     PdSecretCouncilPut(u8),
+    /// Aminatou, the Fateshifter's −6: "Choose left or right. Each player gains control of all
+    /// nonland permanents other than Aminatou controlled by the next player in the chosen
+    /// direction." Asks `LpPbWhy::LeftOrRight` at 3+ seats (Yes = left); two seats go left.
+    AminatouRotate,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
