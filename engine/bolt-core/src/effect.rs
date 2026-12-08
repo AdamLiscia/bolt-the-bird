@@ -6838,6 +6838,21 @@ pub enum LpPbEffect {
     /// Cipher's granted trigger resolving (CR 702.99a): its controller may cast a copy of the
     /// encoded card (the source, in exile) without paying its mana cost.
     CastCipherCopy,
+    /// "Search your library and/or graveyard for a [subtype] card and put it onto the battlefield.
+    /// If you search your library this way, shuffle." (Sanctum of All): one `Decision::LookPick`
+    /// over both zones; the library is shuffled only if the card came from it, or nothing was found
+    /// (then both were searched).
+    SubtypeFromLibraryOrGraveyard(&'static [&'static str]),
+    /// "You may tap any number of untapped [subtype]s you control. Draw a card for each [subtype]
+    /// tapped this way." (Guild Summit; `Decision::LpPbAsk`, `LpPbWhy::TapToDraw`, one at a time.)
+    TapAnyNumberOfSubtypeDraw(&'static str),
+    /// "If you control `n` or more [subtype]s with different names, you win the game." (Maze's End)
+    WinIfSubtypeDifferentNames(&'static str, u8),
+    /// Nine-Fingers Keene: "look at the top nine cards of your library. You may put a Gate card from
+    /// among them onto the battlefield. Then if you control nine or more Gates, put the rest into
+    /// your hand. Otherwise, put the rest on the bottom of your library in a random order."
+    /// (`Decision::LpPbAsk`, `LpPbWhy::KeeneGate`)
+    KeeneLook,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

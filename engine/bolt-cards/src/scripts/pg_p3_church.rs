@@ -289,11 +289,71 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // ---- parks unparked (2026-12-08, game/lp_pb.rs) ----
+        "Sanctum of Shattered Heights" => s(
+            &["{1}, Discard a land card or Shrine card: Sanctum of Shattered Heights deals X damage to target creature or planeswalker, where X is the number of Shrines you control."],
+            |d, _| {
+                let n = activated(d, "{1}", false, vec![CREATURE_OR_PLANESWALKER], vec![shrines(&Effect::DamageX { to: Recipient::Target(0) })]);
+                d.activated[n].lppb_discard_land_or_subtype = Some("Shrine");
+            },
+        ),
+        "Sanctum of All" => s(
+            &[
+                "At the beginning of your upkeep, you may search your library and/or graveyard for a Shrine card and put it onto the battlefield. If you search your library this way, shuffle.",
+                "If a triggered ability of another Shrine you control triggers while you control six or more Shrines, that ability triggers an additional time.",
+            ],
+            |d, _| {
+                let find = lane(LpPbEffect::SubtypeFromLibraryOrGraveyard(&["Shrine"]));
+                may(d, When::Upkeep { your_turn_only: true }, vec![], vec![find]);
+                d.doubles_triggers_of = Some(bolt_core::TriggerDoubler::LpPbOtherSubtypeWhileAtLeast("Shrine", 6));
+            },
+        ),
+        "Guild Summit" => s(
+            &[
+                "When this enchantment enters, you may tap any number of untapped Gates you control. Draw a card for each Gate tapped this way.",
+                "Whenever a Gate you control enters, draw a card.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![lane(LpPbEffect::TapAnyNumberOfSubtypeDraw("Gate"))]);
+                // A Gate token is the only Gate this misses (none exist in the pool).
+                on(d, When::AnotherNontokenPermanentYouControlEntersWithSubtype("Gate"), vec![], vec![draw(1)]);
+            },
+        ),
+        "Maze's End" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {C}.",
+                "{3}, {T}, Return this land to its owner's hand: Search your library for a Gate card, put it onto the battlefield, then shuffle. If you control ten or more Gates with different names, you win the game.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(C);
+                let gate = Effect::Search { what: SearchFor::Subtype("Gate"), to: SearchTo::Battlefield { tapped: false }, n: 1, kicked_n: None };
+                let win = lane(LpPbEffect::WinIfSubtypeDifferentNames("Gate", 10));
+                let n = activated(d, "{3}", true, vec![], vec![gate, win]);
+                d.activated[n].lppb_return_self = true;
+            },
+        ),
+        "Nine-Fingers Keene" => s(
+            &[
+                "Ward—Pay 9 life.",
+                "Whenever Nine-Fingers Keene deals combat damage to a player, look at the top nine cards of your library. You may put a Gate card from among them onto the battlefield. Then if you control nine or more Gates, put the rest into your hand. Otherwise, put the rest on the bottom of your library in a random order.",
+            ],
+            |d, _| {
+                d.ward_life = Some(9);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![lane(LpPbEffect::KeeneLook)]);
+            },
+        ),
         _ => None,
     }
 }
 
 pub const PG_P3_CHURCH_SCRIPTED: &[&str] = &[
+    "Sanctum of Shattered Heights",
+    "Sanctum of All",
+    "Guild Summit",
+    "Maze's End",
+    "Nine-Fingers Keene",
     "Baldur's Gate",
     "Gond Gate",
     "Plaza of Harmony",
