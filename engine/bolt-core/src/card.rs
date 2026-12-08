@@ -187,6 +187,9 @@ pub enum ExtraCost {
     /// cast this spell." `Action::Cast` doesn't, `Action::CastWith` names the permanent (the
     /// spell's `extra`: bargained).
     LpPaBargain,
+    /// Pool-grow round 8 (lane PD): "As an additional cost to cast this spell, sacrifice a
+    /// creature or discard a card." (Bone Shards), paid as `SacrificeArtifactOrDiscard` is.
+    GrPdSacrificeCreatureOrDiscard,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -4165,6 +4168,39 @@ pub struct GrowPdExt {
     /// is put into a graveyard from the battlefield, exile it and you gain 2 life.'" (Serra
     /// Paragon): the granted trigger's index on the card.
     pub graveyard_play_once: Option<u8>,
+    // ---- pool-grow round 8 (lane PD) ----
+    /// "You may have this creature enter as a copy of any creature card in a graveyard that was put
+    /// there from the battlefield this turn, except it's a Phyrexian in addition to its other
+    /// types." (Activated Sleeper)
+    pub enter_as_copy_of_died_this_turn: bool,
+    /// "If a player would begin an extra turn, that player skips that turn instead." (Gerrard's
+    /// Hourglass Pendant)
+    pub players_skip_extra_turns: bool,
+    /// "Whenever one or more nontoken creatures die, ... This ability triggers only once each turn."
+    /// (Ghoulish Procession): the trigger's index.
+    pub nontoken_creatures_die_once_trigger: Option<u8>,
+    /// "Whenever an artifact enters, ..." (anyone's; Grinding Station): the trigger's index.
+    pub artifact_enters_trigger: Option<u8>,
+    /// "You may cast spells from the top of your library by sacrificing a nonland permanent in
+    /// addition to paying their other costs." (Into the Pit)
+    pub top_spells_sacrificing_nonland: bool,
+    /// "Whenever a creature you control is dealt damage, you may have this deal that much damage
+    /// to any target. Do this only once each turn." (The Sensational She-Hulk): the trigger's index.
+    pub your_creature_dealt_damage_trigger: Option<u8>,
+    /// "Activated abilities of artifacts your opponents control can't be activated." (Karn, the
+    /// Great Creator)
+    pub opponents_artifact_abilities_stopped: bool,
+    /// "Foods you control have '{T}, Sacrifice this artifact: Add one mana of any color.'" (Ninja
+    /// Pizza)
+    pub foods_tap_any_color: bool,
+    /// "Cast this spell only during your turn." (Seedtime)
+    pub cast_only_your_turn: bool,
+    /// "Whenever one or more artifact and/or creature cards leave your graveyard during your turn,
+    /// ..." (Thran Vigil): the trigger's index.
+    pub artifact_or_creature_cards_leave_graveyard_trigger: Option<u8>,
+    /// "Whenever an enchantment you control enters, ... that enchantment ..." (Ajani's Chosen): the
+    /// entering enchantment rides in its triggers' `extra`.
+    pub entering_enchantment_in_extra: bool,
 }
 
 /// A card's pool-grow round 2 pieces (lane PC; see [`CardDef::gr_pc`]), read in game/gr_pc.rs. Any
