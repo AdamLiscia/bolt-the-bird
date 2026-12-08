@@ -9142,7 +9142,8 @@ impl Game {
             self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
-                self.obj_mut(id).counters -= def.mana_ext.enters_with_minus_counters as i32;
+                let n = self.minus_counters_for(id, def.mana_ext.enters_with_minus_counters as i32);
+                self.obj_mut(id).counters -= n; // Vizier of Remedies, Melira
             }
             if def.enters_with_x_counters {
                 let x = self.obj(id).x as i32;
@@ -15034,7 +15035,8 @@ impl Game {
                 }
             } else if a.blight > 0 {
                 if self.obj(v).zone == Zone::Battlefield {
-                    self.obj_mut(v).counters -= a.blight as i32; // -1/-1 counters
+                    let n = self.minus_counters_for(v, a.blight as i32); // Vizier, Melira
+                    self.obj_mut(v).counters -= n; // -1/-1 counters
                 }
             } else if a.lpq_remove_plus_counter_from_yours {
                 if self.obj(v).zone == Zone::Battlefield && self.obj(v).counters > 0 {
@@ -18621,7 +18623,8 @@ impl Game {
         }
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
-                self.obj_mut(x).counters -= n as i32;
+                let n = self.minus_counters_for(x, n as i32); // Vizier of Remedies, Melira
+                self.obj_mut(x).counters -= n;
             }
         }
         // Conspire: the two creatures were tapped as it was cast (Decision::PayWithObjects).
@@ -23625,7 +23628,8 @@ impl Game {
             }
             (Decision::PutCreatureAttacking, Action::No) => {}
             (Decision::BlightCreature { n }, Action::Pick(c)) => {
-                self.obj_mut(c).counters -= n as i32; // -1/-1 counters
+                let n = self.minus_counters_for(c, n as i32); // Vizier of Remedies, Melira
+                self.obj_mut(c).counters -= n; // -1/-1 counters
             }
             (Decision::BlightCreature { .. }, Action::No) => {
                 self.resolving.as_mut().expect("resolving").remaining.clear();
@@ -29452,7 +29456,8 @@ impl Game {
                         if c > 0 {
                             self.add_counters(id, c);
                         } else {
-                            self.obj_mut(id).counters = 2 * c; // -1/-1 counters
+                            let n = self.minus_counters_for(id, -c); // Vizier of Remedies, Melira
+                            self.obj_mut(id).counters -= n; // -1/-1 counters
                         }
                         if self.types_of(id).planeswalker {
                             let l = self.obj(id).loyalty;
