@@ -443,7 +443,7 @@ impl Game {
                 k = k.without(lost);
             }
         }
-        k
+        self.grpc7_keywords(id, k) // round 7 (game/gr_pc7.rs)
     }
 
     /// Norwood Priestess: "Activate only during your turn, before attackers are declared."

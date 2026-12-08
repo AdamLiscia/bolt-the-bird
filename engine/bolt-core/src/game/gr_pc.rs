@@ -56,6 +56,41 @@ pub struct GrowPcState {
     pub finale_window: bool,
     /// Finale of Promise's copies are in `Game::pending_copies`, choosing targets one at a time.
     pub finale_copies: bool,
+    // ---- round 7 (game/gr_pc7.rs) ----
+    /// Afterlife 1 until end of turn: (the creature, its zcc, the turn, the card whose trigger
+    /// makes the Spirit, that trigger, its controller).
+    pub afterlife: Vec<(ObjId, u32, u32, ObjId, usize, PlayerId)>,
+    /// Gaius van Baelsar's sacrifice in progress: 1 a creature token, 2 an enchantment (0: none).
+    pub sac_kind: u8,
+    /// Indoraptor's enrage being answered: (its source, the damage).
+    pub indoraptor: Option<(ObjId, i32)>,
+    /// Meathook Massacre II's "pay 3 life" being answered: (the card, who gets it, whether paying
+    /// returns it).
+    pub meathook: Option<(ObjId, PlayerId, bool)>,
+    /// Temporal Extortion's offer: (the spell, the players still to be asked).
+    pub extortion: Option<(ObjId, Vec<PlayerId>)>,
+    /// Valakut Awakening's cards put on the bottom so far (`Decision::HandToBottom`).
+    pub awakening: Option<u8>,
+    /// Altar of the Wretched's "you may sacrifice a nontoken creature" being answered.
+    pub altar: Option<ObjId>,
+    /// Omenpath Journey's search in progress (its source).
+    pub omenpath: Option<ObjId>,
+    /// Cards exiled with an Omenpath Journey: (the Journey, its zcc, the card, the card's zcc).
+    pub omenpath_cards: Vec<(ObjId, u32, ObjId, u32)>,
+    /// Veilstone Amulet: (the player whose creatures are shielded, the turn).
+    pub veilstone: Vec<(PlayerId, u32)>,
+    /// Tinybones' window: cards that may be cast with mana of any type.
+    pub tinybones: Vec<ObjId>,
+    /// Zodiark's "sacrifices half" in progress (the Zodiark).
+    pub zodiark: Option<ObjId>,
+    /// Dragon's Approach's "you may exile" being answered (the spell).
+    pub approach: Option<ObjId>,
+    /// Knollspine Dragon's "you may discard your hand" being answered (cards to draw).
+    pub knollspine: Option<i32>,
+    /// Craft paid: (the crafted card, the total power, the keywords of the exiled cards).
+    pub craft_paid: Vec<(ObjId, i32, Keywords)>,
+    /// Crafted permanents: (the permanent, its zcc, the keywords it has).
+    pub crafted: Vec<(ObjId, u32, Keywords)>,
 }
 
 /// Winnowing's choices so far (see `GrowPcEffect::Winnowing`).
@@ -361,6 +396,34 @@ impl Game {
             | GrowPcEffect::RevealCreatureFromHandOrTop
             | GrowPcEffect::FinaleCast
             | GrowPcEffect::PrepareSourceWhenSlotHitsPlayer(_)) => self.grpc6_effect(item, legal, e),
+            e @ (GrowPcEffect::AfterlifeYourCreaturesEot { .. }
+            | GrowPcEffect::GrantCreatureTokensEot(_)
+            | GrowPcEffect::TokenWithCountersPerLibraryCard { .. }
+            | GrowPcEffect::TokensPerCreatureTargetPlayersControl { .. }
+            | GrowPcEffect::ExileNamesakesForDragon
+            | GrowPcEffect::TokensPerSpellManaValue { .. }
+            | GrowPcEffect::ReturnTappedWithCounter(_)
+            | GrowPcEffect::EachPlayerSacrificesKind(_)
+            | GrowPcEffect::IndoraptorEnrage
+            | GrowPcEffect::MillThenTokensPerManaValue { .. }
+            | GrowPcEffect::DiscardHandDrawDamageToSlot(_)
+            | GrowPcEffect::EachPlayerSacrificesSourceX
+            | GrowPcEffect::MeathookYours
+            | GrowPcEffect::MeathookTheirs
+            | GrowPcEffect::ReanimateMvAtMostLifeGained(_)
+            | GrowPcEffect::OmenpathSearch
+            | GrowPcEffect::OmenpathPut
+            | GrowPcEffect::BounceNonlandTargetPlayerControls(_)
+            | GrowPcEffect::CasualtyCopy
+            | GrowPcEffect::TemporalExtortion
+            | GrowPcEffect::CastFromGraveyardAnyMana(_)
+            | GrowPcEffect::HandToBottomDrawPlusOne
+            | GrowPcEffect::ValakutCheck
+            | GrowPcEffect::VeilstoneShield
+            | GrowPcEffect::EachPlayerSearchTwoBasics(_)
+            | GrowPcEffect::ZodiarkSacrificeHalf
+            | GrowPcEffect::AltarSacrificeDrawMill
+            | GrowPcEffect::CraftReturnTransformed) => self.grpc7_effect(item, legal, e),
             GrowPcEffect::FightReflexiveOnExcess(n) => {
                 let (Some(a), Some(b)) = (
                     Game::slot_object(item, legal, 0),
@@ -470,6 +533,7 @@ impl Game {
             }
         }
         self.grpc6_entered(id); // Thundermane Dragon's haste (game/gr_pc6.rs)
+        self.grpc7_entered(id); // Indoraptor's bloodthirst X (game/gr_pc7.rs)
     }
 
     /// Tinder Wall: "target creature it's blocking" — `x` is blocked by `source` this combat.
@@ -638,7 +702,15 @@ impl Game {
 
     /// `Decision::PayWard`'s Yes for the Unagi's ward: offered if mana and helpers can pay.
     pub(super) fn grpc_ward_payable(&self, p: PlayerId, cost: &ManaCost) -> Option<bool> {
-        (self.grpc.on && self.grpc_waterbend_ward().is_some())
+        if !self.grpc.on {
+            return None;
+        }
+        if let Some(life) = self.grpc7_ward_life() {
+            // Gisa: "Ward—{2}, Pay 2 life." (CR 119.4: life can be paid only if you have it)
+            return Some(self.players[p].life >= life && self.can_pay(p, cost, None));
+        }
+        self.grpc_waterbend_ward()
+            .is_some()
             .then(|| self.grpc_waterbend_payable(p, cost, &[]))
     }
 
@@ -648,6 +720,11 @@ impl Game {
     pub(super) fn grpc_pay_ward(&mut self, p: PlayerId, cost: &ManaCost, against: ObjId) -> bool {
         if !self.grpc.on {
             return false;
+        }
+        if let Some(life) = self.grpc7_ward_life() {
+            self.pay_mana(p, cost, None); // Gisa: both parts (game/gr_pc7.rs)
+            self.pay_life(p, life);
+            return true;
         }
         let Some(source) = self.grpc_waterbend_ward() else {
             return false;

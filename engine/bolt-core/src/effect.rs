@@ -6222,6 +6222,22 @@ pub enum When {
     LpPbManaSpent,
     /// pool-grow (Necklace of Girion): "Whenever a Forest you control enters" (`Game::lppa_land_entered`).
     LpPaForestYouControlEnters,
+    /// Pool-grow round 7 (lane PC, game/gr_pc7.rs): "Whenever you attack with this creature and/or
+    /// your commander" (Ainok Strike Leader), once per declaration.
+    GrPcYouAttackWithThisOrCommander,
+    /// From its owner's graveyard: "Landfall — Whenever a land you control enters" (Bloodghast).
+    GrPcGraveyardLandYouControlEnters,
+    /// From its owner's graveyard: "Whenever another creature is put into your graveyard from the
+    /// battlefield" (Nether Traitor).
+    GrPcGraveyardAnotherCreatureToYourGraveyard,
+    /// "Whenever a Mountain you control enters, if you control at least five other Mountains"
+    /// (Valakut, the Molten Pinnacle): the Mountain as `extra`.
+    GrPcMountainYouControlEnters,
+    /// "Whenever a player sacrifices another creature" (Zodiark, Umbral God).
+    GrPcPlayerSacrificesAnotherCreature,
+    /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
+    /// with their total power as `amount`.
+    GrPcNontokenCreaturesYouControlDie,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -7761,6 +7777,80 @@ pub enum GrowPcEffect {
     /// Stensian Sanguinist: when the creature in this slot deals combat damage to a player this
     /// combat, the source becomes prepared (game/prepare.rs).
     PrepareSourceWhenSlotHitsPlayer(u8),
+    // ---- round 7 (game/gr_pc7.rs) ----
+    /// Afterlife Insurance: creatures you control gain afterlife 1 until end of turn (the source's
+    /// trigger `trigger` makes the Spirit).
+    AfterlifeYourCreaturesEot { trigger: u8 },
+    /// Ainok Strike Leader: creature tokens you control gain these keywords until end of turn.
+    GrantCreatureTokensEot(Keywords),
+    /// Body of Research: create a `def` token with X +1/+1 counters, X the cards in your library.
+    TokenWithCountersPerLibraryCard { def: usize },
+    /// Call the Coppercoats, Will of the Mardu: create a `def` token for each creature the target
+    /// players (every player slot) control.
+    TokensPerCreatureTargetPlayersControl { def: usize },
+    /// Dragon's Approach: you may exile this spell and four cards named like it from your
+    /// graveyard; if you do, a Dragon creature card from your library onto the battlefield.
+    ExileNamesakesForDragon,
+    /// Endrek Sahr: create X `def` tokens, X the mana value of the spell that triggered this.
+    TokensPerSpellManaValue { def: usize },
+    /// Feign Death: the card in `slot` returns tapped under its owner's control with a +1/+1
+    /// counter.
+    ReturnTappedWithCounter(u8),
+    /// Gaius van Baelsar: each player sacrifices a creature token (1) or an enchantment (2) of their
+    /// choice.
+    EachPlayerSacrificesKind(u8),
+    /// Indoraptor's enrage: a random opponent; the source deals damage equal to its power to them
+    /// unless they sacrifice a nontoken creature.
+    IndoraptorEnrage,
+    /// Infernal Genesis: the active player mills a card, then creates X `def` tokens, X its mana
+    /// value.
+    MillThenTokensPerManaValue { def: usize },
+    /// Knollspine Dragon: you may discard your hand and draw cards equal to the damage dealt to the
+    /// player in `slot` this turn.
+    DiscardHandDrawDamageToSlot(u8),
+    /// Meathook Massacre II: each player sacrifices X creatures, X the source's.
+    EachPlayerSacrificesSourceX,
+    /// Meathook Massacre II: you may pay 3 life; if you do, the creature card (`extra`) returns under
+    /// your control with a finality counter.
+    MeathookYours,
+    /// Meathook Massacre II: the creature's controller (`about`) may pay 3 life; if they don't, the
+    /// card (`extra`) returns under your control with a finality counter.
+    MeathookTheirs,
+    /// Moseo: return the card in `slot` (mana value at most the life you gained this turn).
+    ReanimateMvAtMostLifeGained(u8),
+    /// Omenpath Journey: search for up to five land cards with different names and exile them.
+    OmenpathSearch,
+    /// Omenpath Journey: a random card exiled with the source onto the battlefield tapped.
+    OmenpathPut,
+    /// River's Rebuke: return all nonland permanents the player in `slot` controls to their owners'
+    /// hands.
+    BounceNonlandTargetPlayerControls(u8),
+    /// Silverquill: the casualty copy of the spell in `extra` (new targets may be chosen).
+    CasualtyCopy,
+    /// Temporal Extortion: any player may pay half their life, rounded up; if one does, counter the
+    /// source spell.
+    TemporalExtortion,
+    /// Tinybones, the Pickpocket: you may cast the card in `slot`, spending mana as though it were
+    /// mana of any type.
+    CastFromGraveyardAnyMana(u8),
+    /// Valakut Awakening: put any number of cards from your hand on the bottom, then draw that many
+    /// plus one.
+    HandToBottomDrawPlusOne,
+    /// Valakut, the Molten Pinnacle: the trigger's "if" checked again on resolution (CR 603.4).
+    ValakutCheck,
+    /// Veilstone Amulet: creatures you control can't be the targets of spells or abilities your
+    /// opponents control this turn.
+    VeilstoneShield,
+    /// Veteran Explorer: the `k`th player in turn order (from the active player) may search for up
+    /// to two basic land cards and put them onto the battlefield.
+    EachPlayerSearchTwoBasics(u8),
+    /// Zodiark: each player sacrifices half the non-God creatures they control, rounded down.
+    ZodiarkSacrificeHalf,
+    /// Altar of the Wretched: you may sacrifice a nontoken creature; if you do, draw X then mill X,
+    /// X its power.
+    AltarSacrificeDrawMill,
+    /// Craft: return the source from exile transformed (Wretched Bonemass).
+    CraftReturnTransformed,
 }
 
 /// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.

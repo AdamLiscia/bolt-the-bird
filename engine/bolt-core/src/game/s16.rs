@@ -152,6 +152,9 @@ impl Game {
     ) -> Vec<ObjId> {
         match cost {
             ObjectsCost::Activate(n) => {
+                if self.grpc.on && self.grpc7_is_craft(source, n) {
+                    return self.grpc7_craft_materials(p, source, chosen); // craft (game/gr_pc7.rs)
+                }
                 if let Some(v) = self.lppa_cost_objects(p, source, n, chosen) {
                     return v; // Baba Lysaga (game/lp_pa.rs)
                 }
@@ -249,7 +252,9 @@ impl Game {
         need: u8,
         a: Action,
     ) {
-        if a == Action::Yes && self.lppa_up_to_cost(source, cost) {
+        if a == Action::Yes
+            && (self.lppa_up_to_cost(source, cost) || (self.grpc.on && self.grpc7_craft_cost(source, cost)))
+        {
             // Baba Lysaga: "up to three", paid with the ones picked (game/lp_pa.rs).
             if let ObjectsCost::Activate(n) = cost {
                 self.s16.cost_extra = chosen[1..].to_vec();

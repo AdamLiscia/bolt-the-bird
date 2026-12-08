@@ -141,6 +141,7 @@ pub mod mp_pc;
 // Pool-grow round 2 (lane PC): the new cards' pieces, behind the per-game `GrowPcState::on` gate.
 pub mod gr_pc;
 pub mod gr_pc6;
+pub mod gr_pc7;
 pub mod prepare;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -5976,6 +5977,7 @@ impl Game {
         b += self.lppc_pt_bonus(id); // Nyxathid (game/lp_pc.rs)
         if self.grpc.on {
             b += self.grpc_pt_bonus(id); // Vishgraz (game/gr_pc.rs)
+            b += self.grpc7_pt_bonus(id); // Gisa (game/gr_pc7.rs)
         }
         if d.pt_opponents_graveyards {
             let c = self.obj(id).controller;
@@ -7016,6 +7018,14 @@ impl Game {
 
     /// The amount a divided ability divides: fixed, or the lands its controller controls.
     fn divide_total(&self, item: &StackItem) -> u8 {
+        if self.grpc.on
+            && self.def_of(item.source).gr_pc.divide_x_doubled_at_six
+            && item.kind == StackKind::Spell
+        {
+            // Shatterskull Smashing: X, or twice X if X is 6 or more (game/gr_pc7.rs).
+            let x = item.x as u32;
+            return (if x >= 6 { 2 * x } else { x }).min(255) as u8;
+        }
         let a = self.ability_of(item);
         if a.divide_lands {
             let lands = self
@@ -7564,6 +7574,9 @@ impl Game {
         }
         for q in self.seats() {
             self.fire(q, When::PlayerSacrificesAnother, Some(id));
+        }
+        if self.grpc.on {
+            self.grpc7_sacrificed(id); // Zodiark (game/gr_pc7.rs)
         }
         if self.is_token(id) && !self.types_of(id).creature {
             self.fire_opponents_of(p, When::OpponentSacrificesNoncreatureToken, None);
@@ -8413,6 +8426,13 @@ impl Game {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
         self.suppress_zone_triggers(before, id, from, to);
+        if self.grpc.on
+            && from == Zone::Battlefield
+            && to == Zone::Graveyard
+            && self.def_of(id).types.creature
+        {
+            self.grpc7_dying_triggers_again(before); // The Masamune (game/gr_pc7.rs)
+        }
         if from == Zone::Battlefield && to != Zone::Battlefield && self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0
         {
             self.lppd_gandalf_leaving(before, id); // Gandalf the White (game/lp_pd.rs)
@@ -8867,6 +8887,10 @@ impl Game {
                 }
             }
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
+            if self.grpc.on {
+                // Afterlife Insurance, Nether Traitor, Meathook Massacre II, The Skullspore Nexus.
+                self.grpc7_creature_died(id, last_controller);
+            }
             if self.lppb.events_seen {
                 self.lppb_another_died(last_controller, id); // The Great Goblin (game/lp_pb.rs)
             }
@@ -9430,6 +9454,9 @@ impl Game {
             if def.types.land {
                 let controller = self.obj(id).controller;
                 self.fire(controller, When::LandYouControlEnters, None);
+                if self.grpc.on {
+                    self.grpc7_land_entered(controller, id); // Bloodghast, Valakut (game/gr_pc7.rs)
+                }
                 self.fire_opponents_of(controller, When::LandOpponentControlsEnters, None);
                 self.lpa_land_entered(controller, id); // Emeria Shepherd (game/lp_a.rs)
                 self.lppa_land_entered(controller, id); // Necklace of Girion (game/lp_pa.rs)
@@ -9993,7 +10020,10 @@ impl Game {
                     options.retain(|&t| self.lppd_slot_open(&c.item, &filter, t));
                 }
                 // Each target of a divided amount gets at least 1, so no more targets than the total.
-                if ability.divide_lands && c.item.targets.len() >= self.divide_total(&c.item) as usize {
+                let x_divided = self.grpc.on && self.def_of(c.item.source).gr_pc.divide_x_doubled_at_six;
+                if (ability.divide_lands || x_divided)
+                    && c.item.targets.len() >= self.divide_total(&c.item) as usize
+                {
                     options.clear();
                 }
                 if ability.same_graveyard {
@@ -10368,6 +10398,9 @@ impl Game {
                 if o.controller != controller && !f.triggering && self.keywords(id).has(Keywords::HEXPROOF) {
                     return false;
                 }
+                if self.grpc.on && !f.triggering && self.grpc7_shielded(id, controller) {
+                    return false; // Veilstone Amulet (game/gr_pc7.rs)
+                }
                 let ty = &self.types_of(id);
                 let in_combat = self
                     .combat
@@ -10713,6 +10746,9 @@ impl Game {
         }
         if self.n_players() > 2 && !self.mppc_slot_ok(item, x) {
             return false; // "that player"'s, by the card (game/mp_pc.rs)
+        }
+        if self.grpc.on && !self.grpc7_slot_ok(item, x) {
+            return false; // Moseo, Tinybones (game/gr_pc7.rs)
         }
         if self.hexproof_from_colors_blocks(x, item) {
             return false; // Veil of Summer
@@ -11913,6 +11949,9 @@ impl Game {
             }
             None => {
                 let mut v = vec![(Action::Cast(c), CastMode::default())];
+                if self.grpc.on {
+                    v.extend(self.grpc7_casualty_modes(p, c)); // Silverquill (game/gr_pc7.rs)
+                }
                 // Defiler of Vigor: a green permanent spell may cost {G} less for 2 life.
                 // Phyrexian mana (CR 107.4f): every Phyrexian pip paid with 2 life.
                 let life_pips: u8 = Game::phyrexian_pips(def); // hybrid ones too (lane T)
@@ -12544,6 +12583,10 @@ impl Game {
         cost.generic = cost.generic.saturating_sub(self.obj(c).delve);
         // March of Swirling Mist: {2} less for each blue card exiled.
         cost.generic = cost.generic.saturating_sub(self.lpc_exiled_blue_discount(c));
+        if self.grpc.on {
+            // Locket of Yesterdays, Semblance Anvil (game/gr_pc7.rs).
+            cost.generic = cost.generic.saturating_sub(self.grpc7_discount(p, c));
+        }
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();
@@ -14753,6 +14796,9 @@ impl Game {
                 } else if self.lphz_forage_named(id, a) {
                     // Thornvault Forager: the Food or the graveyard cards named (game/lp_hz.rs).
                     v.extend(self.lphz_forage_actions(p, id, n));
+                } else if self.grpc.on && self.grpc7_is_craft(id, n) {
+                    // Craft with one or more creatures: name the first (game/gr_pc7.rs).
+                    v.extend(self.grpc7_craft_actions(p, id, n));
                 } else if a.lppa_sacrifice_up_to > 0 {
                     // Baba Lysaga: "Sacrifice up to three permanents": none, or name the first.
                     v.push(Action::Activate(id, n));
@@ -15092,6 +15138,9 @@ impl Game {
         self.lpgu_pay_cost(p, id, n, victim); // Kuldotha Forgemaster, Master Transmuter (game/lp_gu.rs)
         if a.lppa_sacrifice_up_to > 0 {
             self.lppa_pay_sacrifices(p, victim); // Baba Lysaga (game/lp_pa.rs)
+        }
+        if self.grpc.on {
+            self.grpc7_pay_craft(p, id, n, victim); // craft (game/gr_pc7.rs)
         }
         if a.lppa_sacrifice_all_lands {
             self.lppa_sacrifice_all_lands(p); // Tomb of Urami (game/lp_pa.rs)
@@ -16932,7 +16981,8 @@ impl Game {
         let lured = self
             .must_be_blocked
             .iter()
-            .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn);
+            .any(|&(c, z, t)| c == a && z == self.obj(a).zcc && t == turn)
+            || (self.grpc.on && self.grpc7_lured(a)); // The Masamune (game/gr_pc7.rs)
         let min = self.min_blockers(a);
         lured
             // CR 509.1c: no player is required to pay a block tax to meet a requirement.
@@ -17510,7 +17560,18 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
-                if a.lppa_sacrifice_up_to > 1 {
+                if self.grpc.on && self.grpc7_is_craft(id, n) {
+                    // Craft: more materials, then `Yes` (game/gr_pc7.rs).
+                    self.ask(
+                        p,
+                        Decision::PayWithObjects {
+                            source: id,
+                            cost: s16::ObjectsCost::Activate(n),
+                            chosen: vec![victim],
+                            need: u8::MAX,
+                        },
+                    );
+                } else if a.lppa_sacrifice_up_to > 1 {
                     // Baba Lysaga: up to two more permanents, then `Yes` (game/lp_pa.rs).
                     self.ask(
                         p,
@@ -17624,6 +17685,11 @@ impl Game {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
+                    if self.grpc.on {
+                        // Ainok Strike Leader (game/gr_pc7.rs).
+                        let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
+                        self.grpc7_attacked(self.active, &attackers);
+                    }
                     self.mppa_attacks_declared(before); // multiplayer: per player attacked (game/mp_pa.rs)
                     if self.lppc.chaos_game {
                         self.lppc_attacked_you(); // Struggle for Project Purity (game/lp_pc.rs)
@@ -19107,6 +19173,7 @@ impl Game {
         }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
+            self.grpc7_cast(&item); // Silverquill's casualty (game/gr_pc7.rs)
         }
         let finale = self.grpc.on && self.grpc.finale_copy.contains(&card);
         let ty = self.types_of(card);
@@ -19532,6 +19599,9 @@ impl Game {
             self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
         }
         self.library_free_casts_to_bottom(); // Descendants' Path, game/zones.rs
+        if !self.grpc.tinybones.is_empty() {
+            self.grpc7_free_casts_closing(); // Tinybones (game/gr_pc7.rs)
+        }
         for c in std::mem::take(&mut self.free_casts_rest_to_graveyard) {
             if self.obj(c).zone == Zone::Exile {
                 self.move_to(c, Zone::Graveyard); // Epic Experiment: those not cast
@@ -20952,7 +21022,12 @@ impl Game {
     }
 
     fn decision_actions(&self, p: PlayerId) -> Vec<Action> {
-        let mut v = self.decision_answers(p);
+        let mut v = match self.decision.as_ref().filter(|_| self.grpc.on) {
+            Some(d) => self
+                .grpc7_decision_actions(p, d)
+                .unwrap_or_else(|| self.decision_answers(p)), // round 7 (game/gr_pc7.rs)
+            None => self.decision_answers(p),
+        };
         if self.lppb.lock_seen
             && self
                 .decision
@@ -21049,7 +21124,9 @@ impl Game {
                     .into_iter()
                     .map(Action::Pick)
                     .collect();
-                if self.lppa_up_to_cost(*source, *cost) {
+                if self.lppa_up_to_cost(*source, *cost)
+                    || (self.grpc.on && self.grpc7_craft_cost(*source, *cost))
+                {
                     v.push(Action::Yes); // Baba Lysaga: done picking (game/lp_pa.rs)
                 }
                 if self.grpc_waterbend_done_ok(p, *cost, chosen) {
@@ -23168,6 +23245,13 @@ impl Game {
             }
             let then = self.commander_choice_then;
             self.give_priority(then);
+            return;
+        }
+        if self.grpc.on && self.grpc7_decide(p, &d, a) {
+            // Round 7's choices (game/gr_pc7.rs).
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
             return;
         }
         if let (Decision::May, true) = (&d, self.lppa.ripple.is_some()) {
@@ -25304,6 +25388,9 @@ impl Game {
                     let after = self.chain_after(q);
                     self.sacrifice_nontoken_next(q, after);
                 }
+                if self.decision.is_none() {
+                    self.grpc.sac_kind = 0; // Gaius's choice done (game/gr_pc7.rs)
+                }
             }
             (d @ Decision::AttachAura { .. }, a) => self.attach_aura_decide(p, d, a),
             (Decision::CreatureFromHandAttacking { .. }, a) => {
@@ -26554,10 +26641,15 @@ impl Game {
         next: Option<PlayerId>,
         spell: ObjId,
     ) {
-        let mine: Vec<ObjId> = self
-            .creatures(p)
-            .filter(|&c| !self.cant_be_sacrificed(c))
-            .collect();
+        let (left, mine): (u8, Vec<ObjId>) = match self.grpc7_zodiark_step(p, spell, left, x) {
+            Some(z) => z, // Zodiark: half each player's non-God creatures (game/gr_pc7.rs)
+            None => (
+                left,
+                self.creatures(p)
+                    .filter(|&c| !self.cant_be_sacrificed(c))
+                    .collect(),
+            ),
+        };
         if left > 0 && mine.len() > left as usize {
             return self.ask(
                 p,
@@ -26602,6 +26694,9 @@ impl Game {
 
     /// Nontoken creatures `p` controls that can be sacrificed (Accursed Marauder).
     fn nontoken_sacrifice_options(&self, p: PlayerId) -> Vec<ObjId> {
+        if let Some(v) = self.grpc7_sacrifice_kind_options(p) {
+            return v; // Gaius van Baelsar (game/gr_pc7.rs)
+        }
         self.creatures(p)
             .filter(|&c| !self.is_token(c) && !self.cant_be_sacrificed(c))
             .collect()
@@ -40203,6 +40298,9 @@ impl Game {
         }
         self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
         self.lpq_state_triggers(); // Darksteel Reactor (game/lp_q.rs)
+        if self.grpc.on {
+            self.grpc7_state_triggers(); // Endrek Sahr (game/gr_pc7.rs)
+        }
         self.lppd_betrayer_watch(); // Khârn the Betrayer (game/lp_pd.rs)
                                     // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {

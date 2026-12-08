@@ -4076,6 +4076,8 @@ pub enum LpPbManaUse {
     ElementalOrChandraPlaneswalkerSpell,
     /// "to cast noncreature spells" (Nardole).
     NoncreatureSpells,
+    /// "to cast creature spells or activate abilities of creature sources" (Gwenna, Eyes of Gaea).
+    CreatureSpellsOrAbilities,
 }
 
 /// A card's lane PC multiplayer pieces (see [`CardDef::mp_pc`]), read only in games of more than
@@ -4221,6 +4223,60 @@ pub struct GrowPcExt {
     pub top_creatures_power_four_haste: bool,
     /// Codie, Vociferous Codex: "You can't cast permanent spells."
     pub cant_cast_permanent_spells: bool,
+    // ---- round 7 (game/gr_pc7.rs) ----
+    /// Bloodghast: "This creature has haste as long as an opponent has N or less life."
+    pub haste_while_opponent_life_at_most: u8,
+    /// Its triggers with a `When::GrPcGraveyard...` event trigger while it's in its owner's
+    /// graveyard (Bloodghast, Nether Traitor).
+    pub graveyard_triggers: bool,
+    /// Gisa, the Hellraiser: "Ward—{2}, Pay N life." (with `CardDef::ward` the mana part): one
+    /// ward cost, both parts paid together.
+    pub ward_also_life: u8,
+    /// Gisa, the Hellraiser: "Skeletons and Zombies you control get +1/+1 and have menace."
+    pub skeletons_zombies_lord: bool,
+    /// Indoraptor: "Bloodthirst X" (CR 702.54a), X the damage dealt to your opponents this turn.
+    pub bloodthirst_x: bool,
+    /// Indoraptor's enrage: the damage-or-sacrifice choice (`GrowPcEffect::IndoraptorEnrage`).
+    pub enrage_random_opponent: bool,
+    /// Locket of Yesterdays: "Spells you cast cost {1} less to cast for each card with the same name
+    /// as that spell in your graveyard."
+    pub namesake_graveyard_discount: bool,
+    /// Semblance Anvil: imprints a nonland card; spells you cast that share a card type with it
+    /// cost {N} less.
+    pub imprint_type_discount: u8,
+    /// Shatterskull Smashing: X damage divided among up to two targets, twice X if X is 6 or more.
+    pub divide_x_doubled_at_six: bool,
+    /// Silverquill, the Disputant: "Each instant and sorcery spell you cast has casualty N."
+    pub instants_sorceries_casualty: u8,
+    /// The Masamune: equipped creature has first strike and must be blocked while attacking, and
+    /// its dying-caused triggers (and those of your emblems) trigger an additional time.
+    pub masamune: bool,
+    /// Tinybones, the Pickpocket: its graveyard target is a card of the player it hit (more than
+    /// two players).
+    pub targets_hit_players_graveyard: bool,
+    /// Moseo, Vein's New Dean: its graveyard target's mana value is at most the life its controller
+    /// gained this turn.
+    pub target_mv_at_most_life_gained: bool,
+    /// Meathook Massacre II: its two death triggers (`When::Never`, numbers 1 and 2).
+    pub meathook: bool,
+    /// The Skullspore Nexus: "Whenever one or more nontoken creatures you control die" collects the
+    /// total power of those creatures (`When::GrPcNontokenCreaturesYouControlDie`).
+    pub nontoken_deaths_total_power: bool,
+    /// Endrek Sahr: "When you control seven or more Thrulls, sacrifice Endrek Sahr." (a state
+    /// trigger, CR 603.8; its `When::Never` trigger number 1)
+    pub sacrifice_at_seven_thrulls: bool,
+    /// Veilstone Amulet's shield and Omenpath Journey's exiled lands use the round 7 state.
+    pub round7_state: bool,
+    /// Altar of the Wretched: the index of its craft ability ("Craft with one or more creatures").
+    pub craft_with_creatures: Option<u8>,
+    /// Zodiark, Umbral God: "each player sacrifices half the non-God creatures they control".
+    pub zodiark: bool,
+    /// Ainok Strike Leader: "Whenever you attack with this creature and/or your commander"
+    /// (`When::GrPcYouAttackWithThisOrCommander`).
+    pub attack_with_this_or_commander: bool,
+    /// Valakut, the Molten Pinnacle: "Whenever a Mountain you control enters, if you control at
+    /// least five other Mountains" (`When::GrPcMountainYouControlEnters`).
+    pub mountain_enters_five_others: bool,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
