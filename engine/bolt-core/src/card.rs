@@ -3632,6 +3632,12 @@ pub struct LpPcExt {
     /// target, reselect its target at random." Any card with it in a game turns on the
     /// per-game `LpPcState::chaos_game` check in `Game::push_item`.
     pub grip_of_chaos: bool,
+    /// Hive Mind: "Whenever a player casts an instant or sorcery spell, each other player copies
+    /// that spell." Turns on the same per-game gate; the cast hook triggers it.
+    pub hive_mind: bool,
+    /// Karazikar: "Whenever an opponent attacks another one of your opponents" (more than two
+    /// players only). Turns on the same per-game gate; the attack hook triggers it (trigger 1).
+    pub opponent_attacks_another: bool,
     /// "Whenever you tap a land for mana while you're the monarch, add an additional one mana of
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)

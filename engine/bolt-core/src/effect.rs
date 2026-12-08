@@ -6655,4 +6655,18 @@ pub enum LpPcEffect {
     /// Wild Evocation: the active player reveals a card at random from their hand: a land onto the
     /// battlefield, otherwise cast without paying its mana cost if able.
     WildEvocationReveal,
+    /// Join forces (Collective Voyage): starting with you, each player may pay any amount of mana
+    /// (`Decision::PayAnyAmountForTokens`); then each player searches for up to that total of
+    /// basic land cards, onto the battlefield tapped, and shuffles.
+    JoinForcesBasics,
+    /// Ludevic, Necro-Alchemist: the active player ("that player") may draw a card.
+    ActivePlayerMayDraw,
+    /// Hive Mind: each player other than the caster of the spell in `extra` copies it, and may
+    /// choose new targets for their copy (CR 707.10c).
+    EachOtherPlayerCopiesSpell,
+    /// Curse of Verbosity: you draw a card; the attacking player does the same if they're your
+    /// opponent.
+    YouAndAttackingOpponentDraw,
+    /// Karazikar: you and the attacking (active) player each draw a card and lose 1 life.
+    YouAndAttackerDrawLoseOne,
 }

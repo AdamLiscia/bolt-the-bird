@@ -51,6 +51,8 @@ pub struct LpPcState {
     pub must_free_cast: bool,
     /// Risky Move asked its controller to pick a creature (`Decision::PickOneOf`): the source.
     pub risky_pick: Option<ObjId>,
+    /// Collective Voyage's join forces payments are being asked (`Decision::PayAnyAmountForTokens`).
+    pub voyage: bool,
 }
 
 impl Game {
@@ -334,6 +336,28 @@ impl Game {
                     }
                 }
             }
+            LpPcEffect::JoinForcesBasics => {
+                self.lppc.voyage = true;
+                self.ask_pay_any_amount(p, 0, Vec::new());
+            }
+            LpPcEffect::ActivePlayerMayDraw => {
+                let a = self.active;
+                self.ask(a, Decision::MayDrawCard { source: src });
+            }
+            LpPcEffect::EachOtherPlayerCopiesSpell => self.lppc_hive_copies(item),
+            LpPcEffect::YouAndAttackingOpponentDraw => {
+                self.draws_with_dredge(vec![(p, 1)], false);
+                let a = self.active;
+                if a != p && self.opponents(p).any(|q| q == a) {
+                    self.draws_with_dredge(vec![(a, 1)], false);
+                }
+            }
+            LpPcEffect::YouAndAttackerDrawLoseOne => {
+                let a = self.active;
+                self.draws_with_dredge(vec![(p, 1), (a, 1)], false);
+                self.lose_life(p, 1);
+                self.lose_life(a, 1);
+            }
             LpPcEffect::RemoveKindCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).kind_counters > 0 {
                     self.obj_mut(src).kind_counters -= 1;
@@ -463,6 +487,109 @@ impl Game {
         self.opponent_then(p, k);
         if self.decision.is_none() && !self.is_over() {
             self.continue_resolving();
+        }
+    }
+
+    /// Collective Voyage: every payment is in (`paid`, starting with its controller). Each player,
+    /// in that order, searches for up to the total of basic land cards (CR 701.19), onto the
+    /// battlefield tapped, then shuffles; nobody searches when nothing was paid.
+    pub(super) fn lppc_voyage_paid(&mut self, paid: Vec<(PlayerId, u8)>) {
+        self.lppc.voyage = false;
+        let x: u32 = paid.iter().map(|&(_, n)| n as u32).sum();
+        if x == 0 {
+            return;
+        }
+        let x = x.min(u8::MAX as u32) as u8;
+        let mut order: Vec<(PlayerId, u8)> = paid.iter().map(|&(q, _)| (q, x)).collect();
+        let (q, n) = order.remove(0);
+        self.basics_queue = order;
+        self.ask(q, Decision::BasicsTappedUpTo { left: n, next: None });
+    }
+
+    /// Hive Mind: `p` cast instant or sorcery `card`: each Hive Mind on the battlefield triggers.
+    pub(super) fn lppc_cast_instant_sorcery(&mut self, card: ObjId) {
+        let hives: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pc.hive_mind && !self.lost_abilities(x))
+            .collect();
+        for h in hives {
+            let controller = self.obj(h).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(0),
+                extra: Some(card),
+                ..Game::casting(h, controller)
+            });
+        }
+    }
+
+    /// Hive Mind resolves: each player but the spell's controller, in turn order from the active
+    /// player (CR 101.4), copies it; each copy's controller may choose new targets (CR 707.10c).
+    fn lppc_hive_copies(&mut self, item: &StackItem) {
+        let spell = item.extra.and_then(|c| {
+            self.items
+                .iter()
+                .rev()
+                .find(|i| i.kind == StackKind::Spell && i.source == c)
+                .cloned()
+        });
+        let Some(spell) = spell else {
+            return;
+        };
+        let caster = spell.controller;
+        let a = self.active;
+        let others: Vec<PlayerId> = std::iter::once(a)
+            .chain(self.opponents(a))
+            .filter(|&q| q != caster && !self.players[q].lost)
+            .collect();
+        for q in others {
+            self.pending_copies.push(StackItem {
+                kind: StackKind::SpellCopy,
+                controller: q,
+                ..spell.clone()
+            });
+            self.copied_or_cast_instant_sorcery(q, spell.source);
+        }
+    }
+
+    /// More than two players, attacks declared: each Karazikar whose controller isn't attacking
+    /// triggers once for each other opponent of theirs being attacked (trigger 1).
+    pub(super) fn lppc_attacks_declared(&mut self) {
+        let a = self.active;
+        let attacked: Vec<PlayerId> = match self.combat.as_ref() {
+            Some(c) if self.multi_combat_now() => {
+                let mut v: Vec<PlayerId> = Vec::new();
+                for &(_, q) in &c.attacked {
+                    if !v.contains(&q) {
+                        v.push(q);
+                    }
+                }
+                v
+            }
+            Some(_) => vec![self.defender()],
+            None => return,
+        };
+        let karas: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pc.opponent_attacks_another && !self.lost_abilities(x))
+            .collect();
+        for k in karas {
+            let you = self.obj(k).controller;
+            if you == a || !self.opponents(you).any(|q| q == a) {
+                continue;
+            }
+            for &q in &attacked {
+                if q != you && self.opponents(you).any(|o| o == q) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(1),
+                        about: Some(q),
+                        ..Game::casting(k, you)
+                    });
+                }
+            }
         }
     }
 

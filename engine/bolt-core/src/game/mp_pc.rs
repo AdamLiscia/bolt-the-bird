@@ -235,6 +235,12 @@ impl Game {
             }
             MpPcRole::EachPlayerAttacked => match item.about {
                 Some(q) if self.mppc_attacking(x) => self.defending_player(x) == q,
+                // Karazikar's "target creature that player controls" (not attacking).
+                Some(q)
+                    if self.obj(x).zone == Zone::Battlefield && self.obj(x).controller != item.controller =>
+                {
+                    self.obj(x).controller == q
+                }
                 _ => true,
             },
             _ => true,

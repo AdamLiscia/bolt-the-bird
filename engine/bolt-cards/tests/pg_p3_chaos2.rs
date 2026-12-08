@@ -301,3 +301,192 @@ fn wild_evocation_plays_a_random_card_from_the_upkeep_players_hand() {
     advance(&mut g, |g| g.step == Step::Main1);
     assert_eq!(g.obj(mine).zone, Zone::Battlefield);
 }
+
+// ---- a choice for a player who isn't the controller; join forces ----
+
+#[test]
+fn collective_voyage_each_player_pays_then_each_searches_for_the_total() {
+    let mut g = table();
+    leave_untapped(&mut g, 0, &[("Forest", 3)]);
+    let lands = |g: &Game, p: usize| g.permanents(p).filter(|&c| g.types_of(c).land).count();
+    let before = [lands(&g, 0), lands(&g, 1)];
+    let old: Vec<ObjId> = g.battlefield.clone();
+    let c = hand(&mut g, 0, "Collective Voyage");
+    act(&mut g, Action::Cast(c));
+    let mut asked = Vec::new();
+    settle(&mut g, &mut |g: &Game| match g.decision {
+        Some(Decision::PayAnyAmountForTokens { player, max, .. }) => {
+            asked.push((player, max));
+            Action::Amount(if player == 0 { max } else { 1 })
+        }
+        _ => first(g),
+    });
+    // Starting with the caster; the Forest that cast it is spent.
+    assert_eq!(asked[0], (0, 2));
+    assert_eq!(asked[1].0, 1);
+    for (p, &n) in before.iter().enumerate() {
+        assert_eq!(lands(&g, p), n + 3, "seat {p}: X = 2 + 1");
+    }
+    let new: Vec<ObjId> = g
+        .battlefield
+        .iter()
+        .copied()
+        .filter(|c| !old.contains(c) && g.types_of(*c).land)
+        .collect();
+    assert_eq!(new.len(), 6);
+    assert!(
+        new.iter().all(|&c| g.obj(c).tapped),
+        "onto the battlefield tapped"
+    );
+}
+
+/// Plays from the current point until `done`, answering Ludevic's may-draw with Yes; the players
+/// it asked.
+fn may_draws_until(g: &mut Game, done: impl Fn(&Game) -> bool) -> Vec<usize> {
+    let mut asked = Vec::new();
+    for _ in 0..3000 {
+        if done(g) {
+            return asked;
+        }
+        let a = match (&g.pending, &g.decision) {
+            (Pending::Decide(q), Some(Decision::MayDrawCard { .. })) => {
+                asked.push(*q);
+                Action::Yes
+            }
+            (Pending::DeclareAttackers(_), _) => Action::FinishAttacks,
+            (Pending::DeclareBlockers(_), _) => Action::FinishBlocks,
+            (Pending::Priority(_), _) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    panic!("never got there");
+}
+
+#[test]
+fn ludevic_lets_each_end_step_player_draw_if_another_player_lost_life() {
+    // Only Ludevic's controller lost life: no trigger.
+    let mut g = table();
+    put(&mut g, 0, "Ludevic, Necro-Alchemist");
+    g.life_lost_this_turn[0] = true;
+    assert!(may_draws_until(&mut g, |g| g.active == 1).is_empty());
+    // The opponent lost life on its own turn: that player (the active one) may draw.
+    g.life_lost_this_turn[1] = true;
+    assert_eq!(may_draws_until(&mut g, |g| g.active == 0), vec![1]);
+    // And on the controller's own turn, the controller.
+    g.life_lost_this_turn[1] = true;
+    assert_eq!(may_draws_until(&mut g, |g| g.active == 1), vec![0]);
+}
+
+/// Seat 0 Bolts seat 1 with Hive Mind out at an `n`-seat table: each copy goes at seat 0.
+fn hive_bolt(n: usize) -> Game {
+    let mut g = table_n(n, false);
+    put(&mut g, 0, "Hive Mind");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g, &mut |g: &Game| {
+        let at_caster = Action::Target(Target::Player(0));
+        if g.legal_actions().contains(&at_caster) {
+            at_caster
+        } else {
+            first(g)
+        }
+    });
+    g
+}
+
+#[test]
+fn hive_mind_has_each_other_player_copy_the_spell_with_new_targets() {
+    let g = hive_bolt(2);
+    assert_eq!((g.players[0].life, g.players[1].life), (37, 37));
+    let g = hive_bolt(4);
+    assert_eq!(g.players[0].life, 40 - 3 * 3, "three copies, each at the caster");
+    assert_eq!(g.players[1].life, 37);
+    // A creature spell doesn't trigger it.
+    let mut g = table();
+    put(&mut g, 0, "Hive Mind");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(bears));
+    assert!(g.triggered.is_empty());
+}
+
+/// Seat `a`'s declare-attackers step on turn `turn` (the table's seat 0 is on turn 3).
+fn to_declare(g: &mut Game, turn: u32, a: usize) {
+    if g.active != a {
+        g.start_turn(turn, a);
+    }
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+}
+
+#[test]
+fn curse_of_verbosity_draws_for_you_and_the_attacking_opponent() {
+    // Two players: you attack the cursed player; you draw once.
+    let mut g = table();
+    let curse = hand(&mut g, 0, "Curse of Verbosity");
+    act(&mut g, Action::Cast(curse));
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g, &mut first);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    to_declare(&mut g, 3, 0);
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Attack(bear));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g, &mut first);
+    assert_eq!(g.players[0].hand.len(), n + 1);
+    // Four players: seat 1 attacks the cursed seat 2; seats 0 and 1 draw.
+    let mut g = table_n(4, true);
+    let curse = hand(&mut g, 0, "Curse of Verbosity");
+    act(&mut g, Action::Cast(curse));
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g, &mut first);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    to_declare(&mut g, 4, 1);
+    let n = [g.players[0].hand.len(), g.players[1].hand.len()];
+    act(&mut g, Action::AttackPlayer(bear, 2));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g, &mut first);
+    assert_eq!(
+        [g.players[0].hand.len(), g.players[1].hand.len()],
+        [n[0] + 1, n[1] + 1]
+    );
+}
+
+#[test]
+fn karazikar_taps_and_goads_and_taxes_attacks_on_other_opponents() {
+    // Two players: attacking taps and goads a creature of the defending player.
+    let mut g = table();
+    let kara = put(&mut g, 0, "Karazikar, the Eye Tyrant");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    to_declare(&mut g, 3, 0);
+    act(&mut g, Action::Attack(kara));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g, &mut first);
+    assert!(g.obj(bear).tapped);
+    assert!(g.is_goaded(bear));
+    // Four players: seat 1 attacks seat 2; Karazikar's controller and seat 1 draw and lose 1.
+    let mut g = table_n(4, true);
+    put(&mut g, 0, "Karazikar, the Eye Tyrant");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    to_declare(&mut g, 4, 1);
+    let n = [g.players[0].hand.len(), g.players[1].hand.len()];
+    act(&mut g, Action::AttackPlayer(bear, 2));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g, &mut first);
+    assert_eq!(
+        [g.players[0].life, g.players[1].life, g.players[2].life],
+        [39, 39, 40]
+    );
+    assert_eq!(
+        [g.players[0].hand.len(), g.players[1].hand.len()],
+        [n[0] + 1, n[1] + 1]
+    );
+    // Attacking Karazikar's controller isn't "another one of your opponents".
+    let mut g = table_n(4, true);
+    put(&mut g, 0, "Karazikar, the Eye Tyrant");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    to_declare(&mut g, 4, 1);
+    act(&mut g, Action::AttackPlayer(bear, 0));
+    act(&mut g, Action::FinishAttacks);
+    assert!(g.triggered.is_empty() && g.items.is_empty());
+}

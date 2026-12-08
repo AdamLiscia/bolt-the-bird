@@ -3890,7 +3890,9 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
         }
-        self.lppc.chaos_game |= self.defs[def].lp_pc.grip_of_chaos; // per-game gate (game/lp_pc.rs)
+        let lppc = &self.defs[def].lp_pc;
+        // Per-game gate for Grip of Chaos, Hive Mind and Karazikar's hooks (game/lp_pc.rs).
+        self.lppc.chaos_game |= lppc.grip_of_chaos || lppc.hive_mind || lppc.opponent_attacks_another;
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
             id,
@@ -16851,6 +16853,9 @@ impl Game {
                     self.fire(self.active, When::YouAttack, None);
                     if self.n_players() > 2 {
                         self.mppc_you_attacked(before); // Echoing Assault (game/mp_pc.rs)
+                        if self.lppc.chaos_game {
+                            self.lppc_attacks_declared(); // Karazikar (game/lp_pc.rs)
+                        }
                     }
                     // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
@@ -18063,6 +18068,9 @@ impl Game {
         if self.types_of(card).instant || self.types_of(card).sorcery {
             for q in self.opponents(p) {
                 self.fire_with_extra(q, When::OpponentCastsInstantOrSorcery, card);
+            }
+            if self.lppc.chaos_game {
+                self.lppc_cast_instant_sorcery(card); // Hive Mind (game/lp_pc.rs)
             }
             // "that spell"
         }
@@ -22181,6 +22189,13 @@ impl Game {
                 // Each player in turn, starting with the controller.
                 if paid.len() < self.live_players() {
                     self.ask_pay_any_amount(self.next_seat(player), def, paid);
+                    return;
+                }
+                if self.lppc.voyage {
+                    self.lppc_voyage_paid(paid); // Collective Voyage (game/lp_pc.rs)
+                    if self.decision.is_none() {
+                        self.continue_resolving();
+                    }
                     return;
                 }
                 // "Then each player creates" that many tokens.
