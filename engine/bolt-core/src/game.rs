@@ -28172,7 +28172,15 @@ impl Game {
             Who::You => vec![item.controller],
             Who::EachOpponent => self.opponents(item.controller).collect(),
             Who::TargetPlayer(n) | Who::ControllerOf(n) => slot_player(n).into_iter().collect(),
-            Who::ActivePlayer => vec![self.active],
+            // CR 800.4j: no active player once they've left during their turn (bugs-2p's APNAP
+            // "each player" scripts start with `ActivePlayer`, lane MC's turn now goes on).
+            Who::ActivePlayer => {
+                if self.no_active_player() {
+                    Vec::new()
+                } else {
+                    vec![self.active]
+                }
+            }
             Who::Seat(q) => vec![q as PlayerId],
             Who::OpponentThatPlayer => self.mppd_that_players(item), // game/mp_pd.rs
             Who::ThatPlayer | Who::DefendingPlayer | Who::ChosenPlayer => self.mppa_players(item, who),
