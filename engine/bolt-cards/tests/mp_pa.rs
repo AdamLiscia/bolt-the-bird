@@ -856,3 +856,678 @@ fn angel_of_destiny_each_player_it_attacked_loses() {
     assert!(g.has_left(2), "the player it attacked lost");
     assert!(!g.has_left(1) && !g.has_left(3));
 }
+
+// ---------------------------------------------------------------------------------------------
+// "Target opponent" / "target player": every live opponent (or player) is offered; only the one
+// chosen is hit.
+
+/// The players offered as targets now.
+fn player_targets(g: &Game) -> Vec<usize> {
+    let mut v: Vec<usize> = g
+        .legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Player(q)) => Some(q),
+            _ => None,
+        })
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+/// Settles; each player target is checked against `offered` and answered with `pick`; anything
+/// else gets yes or its first answer.
+fn settle_targeting(g: &mut Game, offered: &[usize], pick: usize) -> usize {
+    let mut n = 0;
+    run(g, |g| match g.pending {
+        Pending::ChooseTarget(_) if !player_targets(g).is_empty() => {
+            assert_eq!(player_targets(g), offered);
+            n += 1;
+            Action::Target(Target::Player(pick))
+        }
+        _ => yes_or_first(g),
+    });
+    n
+}
+
+#[test]
+fn target_opponent_triggers_offer_every_opponent() {
+    // Al Bhed Salvagers (a creature of yours dies), Sanguine Bond, Vito, Defiant Bloodlord,
+    // Enduring Tenacity (you gain life: that much), Queza (you draw), Disciple of the Vault (an
+    // artifact dies), Sephiroth (another creature dies).
+    let gain = |g: &mut Game| {
+        let lions = put(g, 0, "Savannah Lions");
+        let s = hand(g, 0, "Tamiyo's Safekeeping");
+        act(g, Action::Cast(s));
+        act(g, Action::Target(obj(lions)));
+    };
+    let cases: Vec<(&str, i32, Box<dyn Fn(&mut Game)>)> = vec![
+        (
+            "Al Bhed Salvagers",
+            1,
+            Box::new(|g: &mut Game| {
+                let l = put(g, 0, "Savannah Lions");
+                let h = hand(g, 0, "Hero's Downfall");
+                act(g, Action::Cast(h));
+                act(g, Action::Target(obj(l)));
+            }),
+        ),
+        ("Sanguine Bond", 2, Box::new(gain)),
+        ("Vito, Thorn of the Dusk Rose", 2, Box::new(gain)),
+        ("Defiant Bloodlord", 2, Box::new(gain)),
+        ("Enduring Tenacity", 2, Box::new(gain)),
+        (
+            "Queza, Augur of Agonies",
+            2,
+            Box::new(|g: &mut Game| {
+                let h = hand(g, 0, "Night's Whisper");
+                act(g, Action::Cast(h)); // 2 cards: 2 triggers
+            }),
+        ),
+        (
+            "Disciple of the Vault",
+            1,
+            Box::new(|g: &mut Game| {
+                let r = put(g, 0, "Sol Ring");
+                let h = hand(g, 0, "Abrupt Decay");
+                act(g, Action::Cast(h));
+                act(g, Action::Target(obj(r)));
+            }),
+        ),
+        (
+            "Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel",
+            1,
+            Box::new(|g: &mut Game| {
+                let l = put(g, 1, "Savannah Lions");
+                let h = hand(g, 0, "Hero's Downfall");
+                act(g, Action::Cast(h));
+                act(g, Action::Target(obj(l)));
+            }),
+        ),
+    ];
+    for (name, lost, make) in cases {
+        let mut g = game4();
+        for _ in 0..3 {
+            put(&mut g, 0, "Swamp");
+        }
+        put(&mut g, 0, name);
+        make(&mut g);
+        let n = settle_targeting(&mut g, &[1, 2, 3], 2);
+        assert!(n >= 1, "{name}: asked");
+        assert_eq!(g.players[2].life, 40 - lost, "{name}: {:?}", life(&g));
+        assert!(
+            g.players[1].life == 40 && g.players[3].life == 40,
+            "{name}: {:?}",
+            life(&g)
+        );
+    }
+}
+
+#[test]
+fn target_player_spells_offer_every_player() {
+    // Diabolic Edict, Eldritch Pact, Contagion Engine (enters), Fleeting Memories (sacrifice a
+    // Clue: target player mills 3), Nihil Spellbomb, Kenrith ({2}{W}: target player gains 5).
+    let mut g = game4();
+    let l = put(&mut g, 3, "Savannah Lions");
+    let e = hand(&mut g, 0, "Diabolic Edict");
+    act(&mut g, Action::Cast(e));
+    assert_eq!(player_targets(&g), vec![0, 1, 2, 3]);
+    act(&mut g, Action::Target(Target::Player(3)));
+    run(&mut g, first);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard, "Edict: the target sacrifices");
+
+    let mut g = game4();
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+    }
+    let gy = g.add_card(2, cid("Savannah Lions"), Zone::Graveyard);
+    let _ = gy;
+    let e = hand(&mut g, 0, "Eldritch Pact");
+    act(&mut g, Action::Cast(e));
+    assert_eq!(player_targets(&g), vec![0, 1, 2, 3]);
+    act(&mut g, Action::Target(Target::Player(2)));
+    let n = g.players[2].hand.len();
+    settle(&mut g);
+    assert_eq!(g.players[2].life, 39, "Pact");
+    assert_eq!(g.players[2].hand.len(), n + 1);
+
+    let mut g = game4();
+    let ls: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Savannah Lions")).collect();
+    let c = hand(&mut g, 0, "Contagion Engine");
+    act(&mut g, Action::Cast(c));
+    settle_targeting(&mut g, &[0, 1, 2, 3], 2);
+    let dead: Vec<bool> = ls.iter().map(|&x| g.obj(x).zone == Zone::Graveyard).collect();
+    assert_eq!(
+        dead,
+        vec![false, true, false],
+        "Contagion Engine: player 2's creatures"
+    );
+
+    let mut g = game4();
+    let k = put(&mut g, 0, "Kenrith, the Returned King");
+    act(&mut g, Action::Activate(k, 2));
+    assert_eq!(player_targets(&g), vec![0, 1, 2, 3]);
+    act(&mut g, Action::Target(Target::Player(3)));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 40, 45], "Kenrith");
+
+    let mut g = game4();
+    let n = put(&mut g, 0, "Nihil Spellbomb");
+    for q in 1..4 {
+        g.add_card(q, cid("Savannah Lions"), Zone::Graveyard);
+    }
+    act(&mut g, Action::Activate(n, 0));
+    assert_eq!(player_targets(&g), vec![0, 1, 2, 3]);
+    act(&mut g, Action::Target(Target::Player(1)));
+    run(&mut g, |_| Action::No);
+    let gys: Vec<usize> = (1..4).map(|q| g.players[q].graveyard.len()).collect();
+    assert_eq!(gys, vec![0, 1, 1], "Nihil Spellbomb");
+
+    let mut g = game4();
+    cast_settle(&mut g, "Fleeting Memories");
+    let lib: Vec<usize> = (0..4).map(|q| g.players[q].library.len()).collect();
+    let clue = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Clue")
+        .expect("a Clue");
+    act(&mut g, Action::Activate(clue, 0));
+    settle_targeting(&mut g, &[0, 1, 2, 3], 3);
+    assert_eq!(g.players[3].library.len(), lib[3] - 3, "Fleeting Memories");
+    assert_eq!(g.players[1].library.len(), lib[1]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// "Each player": all four, the active player first.
+
+fn hands(g: &Game) -> Vec<usize> {
+    (0..g.n_players()).map(|q| g.players[q].hand.len()).collect()
+}
+
+fn libs(g: &Game) -> Vec<usize> {
+    (0..g.n_players()).map(|q| g.players[q].library.len()).collect()
+}
+
+#[test]
+fn each_player_hand_effects_reach_all_four() {
+    // Dark Deal: each discards their hand and draws that many minus one. Wheel of Fortune:
+    // sevens. Faerie Mastermind ({3}{U}): each player draws.
+    let mut g = game4();
+    let c = hand(&mut g, 0, "Dark Deal");
+    let h = hands(&g);
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    assert_eq!(hands(&g), vec![h[0] - 2, h[1] - 1, h[2] - 1, h[3] - 1]);
+    let mut g = game4();
+    cast_settle(&mut g, "Wheel of Fortune");
+    assert_eq!(hands(&g), vec![7; 4]);
+    let mut g = game4();
+    let m = put(&mut g, 0, "Faerie Mastermind");
+    let h = hands(&g);
+    activate(&mut g, m, 0, &[], &[]);
+    assert_eq!(hands(&g), h.iter().map(|x| x + 1).collect::<Vec<_>>());
+}
+
+#[test]
+fn dragon_mage_wheels_every_player() {
+    let mut g = game4();
+    let d = put(&mut g, 0, "Dragon Mage");
+    attack4(&mut g, &[(d, 3)]);
+    through_combat(&mut g, first);
+    assert_eq!(hands(&g), vec![7; 4]);
+}
+
+#[test]
+fn each_player_damage_and_mill() {
+    // Pestilence Demon, Pyrohemia: 1 damage to each player. Syr Konrad: each player mills a card.
+    // Extract from Darkness: each mills two. Breach the Multiverse: each mills ten.
+    for name in ["Pestilence Demon", "Pyrohemia"] {
+        let mut g = game4();
+        let c = put(&mut g, 0, name);
+        activate(&mut g, c, 0, &[], &[]);
+        assert_eq!(life(&g), vec![39; 4], "{name}");
+    }
+    let mut g = game4();
+    let k = put(&mut g, 0, "Syr Konrad, the Grim");
+    let l = libs(&g);
+    activate(&mut g, k, 0, &[], &[]);
+    assert_eq!(
+        libs(&g),
+        l.iter().map(|x| x - 1).collect::<Vec<_>>(),
+        "Syr Konrad"
+    );
+    for (name, n) in [("Extract from Darkness", 2), ("Breach the Multiverse", 10)] {
+        let mut g = game4();
+        for _ in 0..5 {
+            put(&mut g, 0, "Swamp");
+            put(&mut g, 0, "Island");
+        }
+        let l = libs(&g);
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::Cast(c));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            *l.iter().find(|a| **a == Action::No).unwrap_or(&l[0])
+        });
+        assert_eq!(libs(&g), l.iter().map(|x| x - n).collect::<Vec<_>>(), "{name}");
+    }
+}
+
+#[test]
+fn shaman_of_forgotten_ways_sets_every_life_total() {
+    let mut g = game4();
+    let s = put(&mut g, 0, "Shaman of Forgotten Ways");
+    ready(&mut g, s);
+    for _ in 0..4 {
+        put(&mut g, 0, "Serra Angel"); // total power 16
+    }
+    put(&mut g, 2, "Savannah Lions");
+    put(&mut g, 3, "Savannah Lions");
+    put(&mut g, 3, "Savannah Lions");
+    let n = (0..g.def_of(s).activated.len())
+        .find(|&i| {
+            g.def_of(s).activated[i].ability.effects.len() == 1
+                && g.def_of(s).activated[i].lpj_min_total_power == 8
+        })
+        .expect("formidable");
+    activate(&mut g, s, n, &[], &[]);
+    assert_eq!(life(&g), vec![5, 0, 1, 2]);
+}
+
+#[test]
+fn grothama_each_player_draws_for_their_own_damage() {
+    let mut g = game4();
+    let gr = put(&mut g, 0, "Grothama, All-Devouring");
+    let b = hand(&mut g, 2, "Lightning Bolt");
+    cast_by(&mut g, 2, b, &[obj(gr)]);
+    settle(&mut g);
+    let h = hands(&g);
+    destroy(&mut g, gr);
+    assert_eq!(
+        hands(&g),
+        vec![h[0], h[1], h[2] + 3, h[3]],
+        "only the damage's controller draws"
+    );
+}
+
+/// Starts `q`'s turn 4 and passes until `stop` holds (answering decisions with `f`).
+fn turn_of(g: &mut Game, q: usize, stop: impl Fn(&Game) -> bool, mut f: impl FnMut(&Game) -> Action) {
+    g.start_turn(4, q);
+    let mut guard = 0;
+    while !stop(g) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) => f(g),
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn main1_of(q: usize) -> impl Fn(&Game) -> bool {
+    move |g: &Game| g.step == Step::Main1 && g.pending == Pending::Priority(q) && g.items.is_empty()
+}
+
+#[test]
+fn each_players_turn_triggers_act_for_that_player() {
+    // Howling Mine: player 2 draws an extra card in their draw step. Dreamborn Muse: player 2
+    // mills their hand size at their upkeep. Sheoldred, Whispering One: player 2 sacrifices a
+    // creature at their upkeep. Blinkmoth Urn: player 2 adds {C} for each artifact they control.
+    let mut g = game4();
+    put(&mut g, 0, "Howling Mine");
+    let h = hands(&g);
+    turn_of(&mut g, 2, main1_of(2), first);
+    assert_eq!(hands(&g), vec![h[0], h[1], h[2] + 2, h[3]], "Howling Mine");
+
+    let mut g = game4();
+    put(&mut g, 0, "Dreamborn Muse");
+    let l = libs(&g);
+    let h2 = g.players[2].hand.len();
+    turn_of(&mut g, 2, main1_of(2), first);
+    assert_eq!(libs(&g), vec![l[0], l[1], l[2] - h2 - 1, l[3]], "Dreamborn Muse");
+
+    let mut g = game4();
+    put(&mut g, 0, "Sheoldred, Whispering One");
+    let ls: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Savannah Lions")).collect();
+    turn_of(&mut g, 2, main1_of(2), first);
+    let dead: Vec<bool> = ls.iter().map(|&x| g.obj(x).zone == Zone::Graveyard).collect();
+    assert_eq!(dead, vec![false, true, false], "Sheoldred");
+
+    let mut g = game4();
+    put(&mut g, 0, "Blinkmoth Urn");
+    put(&mut g, 2, "Sol Ring");
+    put(&mut g, 2, "Mind Stone");
+    turn_of(&mut g, 2, main1_of(2), first);
+    assert_eq!(
+        g.players[2].pool.len(),
+        2,
+        "{{C}} for each of player 2's artifacts"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// "Whenever an opponent ...": any opponent's action triggers it.
+
+#[test]
+fn opponent_casts_triggers_fire_for_any_opponent() {
+    // Arasta (instant or sorcery: a Spider), Nezahal (noncreature: draw), Mind's Dilation (first
+    // spell: that player exiles their top card), Faerie Mastermind (second card drawn: draw).
+    let mut g = game4();
+    put(&mut g, 0, "Arasta of the Endless Web");
+    put(&mut g, 0, "Nezahal, Primal Tide");
+    put(&mut g, 0, "Faerie Mastermind");
+    put(&mut g, 0, "Mind's Dilation");
+    let h0 = g.players[0].hand.len();
+    let l3 = g.players[3].library.len();
+    let w = hand(&mut g, 3, "Night's Whisper");
+    let _ = w;
+    let r = hand(&mut g, 3, "Dark Ritual");
+    cast_by(&mut g, 3, r, &[]);
+    run(&mut g, |_| Action::No); // Mind's Dilation: don't cast it
+    assert_eq!(tokens(&g, 0, "Spider"), 1, "Arasta");
+    assert_eq!(g.players[0].hand.len(), h0 + 1, "Nezahal");
+    assert_eq!(
+        g.players[3].library.len(),
+        l3 - 1,
+        "Mind's Dilation: player 3's top card"
+    );
+    let b = hand(&mut g, 3, "Brainstorm");
+    cast_by(&mut g, 3, b, &[]);
+    run(&mut g, first);
+    // Nezahal again, and Faerie Mastermind on player 3's second card.
+    assert_eq!(g.players[0].hand.len(), h0 + 3);
+}
+
+#[test]
+fn opponents_turn_casts_are_seen() {
+    // Lavinia and Boromir: an opponent's spell cast without spending mana is countered.
+    // Ghostly Pilferer: a spell cast from somewhere other than hand (the command zone) draws.
+    // Burgeoning: an opponent plays a land: you may put one. Ethersworn Canonist: a second
+    // nonartifact spell is not castable.
+    for name in ["Lavinia, Azorius Renegade", "Boromir, Warden of the Tower"] {
+        let mut g = game4();
+        put(&mut g, 0, name);
+        turn_of(&mut g, 2, main1_of(2), first);
+        let o = hand(&mut g, 2, "Ornithopter");
+        act(&mut g, Action::Cast(o));
+        settle(&mut g);
+        assert_eq!(g.obj(o).zone, Zone::Graveyard, "{name}: countered");
+    }
+    let mut g = game4();
+    put(&mut g, 0, "Ghostly Pilferer");
+    put(&mut g, 0, "Burgeoning");
+    let f = hand(&mut g, 0, "Forest");
+    turn_of(&mut g, 2, main1_of(2), first);
+    let h0 = g.players[0].hand.len();
+    let cmd = g.commanders[2].expect("a commander");
+    act(&mut g, Action::Cast(cmd));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), h0 + 1, "Ghostly Pilferer");
+    let l = hand(&mut g, 2, "Plains");
+    act(&mut g, Action::PlayLand(l));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(f)) {
+            Action::Pick(f)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(f).zone, Zone::Battlefield, "Burgeoning");
+
+    let mut g = game4();
+    put(&mut g, 0, "Ethersworn Canonist");
+    turn_of(&mut g, 2, main1_of(2), first);
+    let r = hand(&mut g, 2, "Dark Ritual");
+    let r2 = hand(&mut g, 2, "Dark Ritual");
+    act(&mut g, Action::Cast(r));
+    settle(&mut g);
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(r2)),
+        "Canonist: one nonartifact spell"
+    );
+}
+
+#[test]
+fn opponent_life_damage_and_deaths() {
+    // Exquisite Blood (an opponent loses life: you gain), Chandra's Spitfire (an opponent dealt
+    // noncombat damage: +3/+0), Moonstone Eulogist (Blood), Revel in Riches (Treasure), Yahenni
+    // (+1/+1 counter): a creature an opponent controls dies.
+    let mut g = game4();
+    put(&mut g, 0, "Exquisite Blood");
+    let sp = put(&mut g, 0, "Chandra's Spitfire");
+    let p0 = g.power(sp);
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(Target::Player(3)));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![43, 40, 40, 37], "Exquisite Blood");
+    assert_eq!(g.power(sp), p0 + 3, "Chandra's Spitfire");
+
+    let mut g = game4();
+    put(&mut g, 0, "Moonstone Eulogist");
+    put(&mut g, 0, "Revel in Riches");
+    let y = put(&mut g, 0, "Yahenni, Undying Partisan");
+    let p = g.power(y);
+    let l = put(&mut g, 3, "Savannah Lions");
+    destroy(&mut g, l);
+    assert_eq!(tokens(&g, 0, "Blood"), 1, "Moonstone Eulogist");
+    assert_eq!(tokens(&g, 0, "Treasure"), 1, "Revel in Riches");
+    assert_eq!(g.power(y), p + 1, "Yahenni");
+}
+
+#[test]
+fn opponent_artifacts_and_lands() {
+    // Viridian Revel: an artifact to an opponent's graveyard: may draw. Deep Gnome Terramancer: a
+    // land enters under an opponent's control without being played: may search for a Plains.
+    // Treasure Nabber: an opponent taps an artifact for mana: you gain control of it.
+    let mut g = game4();
+    put(&mut g, 0, "Viridian Revel");
+    let r = put(&mut g, 2, "Sol Ring");
+    let h = g.players[0].hand.len();
+    let d = hand(&mut g, 0, "Abrupt Decay");
+    act(&mut g, Action::Cast(d));
+    act(&mut g, Action::Target(obj(r)));
+    settle_to(&mut g, Target::Player(2));
+    assert_eq!(g.players[0].hand.len(), h + 1, "Viridian Revel");
+
+    let mut g = game4();
+    put(&mut g, 0, "Deep Gnome Terramancer");
+    library_plains(&mut g);
+    let n = g.permanents(0).count();
+    turn_of(&mut g, 3, main1_of(3), first);
+    let rg = hand(&mut g, 3, "Rampant Growth");
+    act(&mut g, Action::Cast(rg));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.permanents(0).count(), n + 1, "Deep Gnome Terramancer");
+
+    let mut g = game4();
+    put(&mut g, 0, "Treasure Nabber");
+    let ring = put(&mut g, 2, "Sol Ring");
+    turn_of(&mut g, 2, main1_of(2), first);
+    g.manual_mana[2] = true;
+    act(&mut g, Action::TapForMana(ring, 5));
+    g.manual_mana[2] = false;
+    settle(&mut g);
+    assert_eq!(g.obj(ring).controller, 0, "Treasure Nabber");
+}
+
+fn library_plains(g: &mut Game) {
+    g.add_card(0, cid("Plains"), Zone::Library);
+}
+
+#[test]
+fn opponents_creatures_enter_and_spells_restricted() {
+    // Urabrask: creatures your opponents control enter tapped. Faerie Artisans: a nontoken
+    // creature an opponent controls enters: an artifact copy. Elesh Norn: permanents entering
+    // don't trigger opponents' abilities. Teferi, Time Raveler: each opponent casts only at
+    // sorcery speed.
+    let mut g = game4();
+    put(&mut g, 0, "Urabrask the Hidden");
+    put(&mut g, 0, "Faerie Artisans");
+    turn_of(&mut g, 3, main1_of(3), first);
+    let c = hand(&mut g, 3, "Savannah Lions");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, first);
+    assert!(g.obj(c).tapped, "Urabrask");
+    assert_eq!(tokens(&g, 0, "Savannah Lions"), 1, "Faerie Artisans");
+
+    let mut g = game4();
+    put(&mut g, 0, "Elesh Norn, Mother of Machines");
+    put(&mut g, 2, "Altar of the Brood");
+    put(&mut g, 3, "Altar of the Brood");
+    let l = libs(&g);
+    let c = hand(&mut g, 2, "Savannah Lions");
+    g.move_card(c, Zone::Battlefield);
+    settle(&mut g);
+    assert_eq!(libs(&g), l, "Elesh Norn: no Altar triggers for her opponents");
+
+    let mut g = game4();
+    let t = put(&mut g, 0, "Teferi, Time Raveler");
+    g.objects[t.0 as usize].loyalty = 4;
+    let r = hand(&mut g, 2, "Dark Ritual");
+    while g.pending != Pending::Priority(2) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(r)),
+        "Teferi: not on another player's turn"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Combat at 4 seats (multi_combat).
+
+fn enchant(g: &mut Game, aura: &str, c: ObjId) -> ObjId {
+    let a = put(g, 0, aura);
+    let zcc = g.obj(c).zcc;
+    g.objects[a.0 as usize].attached_to = Some((c, zcc));
+    a
+}
+
+#[test]
+fn damage_to_an_opponent_draws() {
+    // Curiosity, Ophidian Eye (enchanted creature damages an opponent: may draw), Bident of
+    // Thassa (a creature of yours deals combat damage to a player: may draw).
+    for name in ["Curiosity", "Ophidian Eye", "Bident of Thassa"] {
+        let mut g = game4();
+        let c = put(&mut g, 0, "Savannah Lions");
+        if name == "Bident of Thassa" {
+            put(&mut g, 0, name);
+        } else {
+            enchant(&mut g, name, c);
+        }
+        let h = g.players[0].hand.len() + 1; // the draw step
+        attack4(&mut g, &[(c, 3)]);
+        through_combat(&mut g, yes_or_first);
+        assert_eq!(g.players[0].hand.len(), h + 1, "{name}");
+        assert_eq!(life(&g), vec![40, 40, 40, 38], "{name}");
+    }
+}
+
+#[test]
+fn tandem_lookout_pair_draws_on_damage_to_an_opponent() {
+    let mut g = game4();
+    let c = put(&mut g, 0, "Savannah Lions");
+    let t = hand(&mut g, 0, "Tandem Lookout");
+    act(&mut g, Action::Cast(t));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.paired_partner(t), Some(c));
+    let h = g.players[0].hand.len() + 1;
+    attack4(&mut g, &[(c, 2)]);
+    through_combat(&mut g, yes_or_first);
+    assert_eq!(g.players[0].hand.len(), h + 1);
+}
+
+#[test]
+fn captain_nghathrod_and_fleet_swallower_mill_the_right_player() {
+    // Captain N'ghathrod: the player a Horror damaged mills that many. Fleet Swallower: target
+    // player (any of the four) mills half their library.
+    let mut g = game4();
+    let c = put(&mut g, 0, "Captain N'ghathrod");
+    let l = libs(&g);
+    attack4(&mut g, &[(c, 2)]);
+    through_combat(&mut g, |g| match g.pending {
+        Pending::ChooseTarget(_) => first(g),
+        _ => Action::No,
+    });
+    let p = g.power(c) as usize;
+    assert_eq!(&libs(&g)[1..], &[l[1], l[2] - p, l[3]], "Captain N'ghathrod");
+
+    let mut g = game4();
+    let f = put(&mut g, 0, "Fleet Swallower");
+    let l = libs(&g);
+    attack4(&mut g, &[(f, 1)]);
+    let mut offered = Vec::new();
+    attack_triggers(&mut g, |g| {
+        offered = player_targets(g);
+        Action::Target(Target::Player(3))
+    });
+    assert_eq!(offered, vec![0, 1, 2, 3]);
+    assert_eq!(
+        &libs(&g)[1..],
+        &[l[1], l[2], l[3] - l[3].div_ceil(2)],
+        "Fleet Swallower"
+    );
+}
+
+#[test]
+fn cybermen_squadron_gives_artifact_creatures_myriad() {
+    let mut g = game4();
+    put(&mut g, 0, "Cybermen Squadron");
+    let o = put(&mut g, 0, "Ornithopter");
+    attack4(&mut g, &[(o, 1)]);
+    let mut asked = Vec::new();
+    attack_triggers(&mut g, |g| {
+        if let Some(Decision::MyriadCopy { to, .. }) = &g.decision {
+            asked.push(*to);
+            return Action::Yes;
+        }
+        first(g)
+    });
+    assert_eq!(asked, vec![2, 3], "a copy for each other opponent");
+    assert_eq!(
+        attacking(&g, 2, "Ornithopter") + attacking(&g, 3, "Ornithopter"),
+        2
+    );
+}
+
+#[test]
+fn vedalken_humiliator_shrinks_every_opponents_creatures() {
+    let mut g = game4();
+    let v = put(&mut g, 0, "Vedalken Humiliator");
+    for _ in 0..3 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Serra Angel")).collect();
+    attack4(&mut g, &[(v, 1)]);
+    attack_triggers(&mut g, first);
+    for &t in &theirs {
+        assert_eq!((g.power(t), g.toughness(t)), (1, 1));
+        assert!(!g.keywords(t).has(Keywords::FLYING));
+    }
+}
+
+#[test]
+fn lieutenant_and_initiative_at_four_seats() {
+    // Loyal Drake (begin combat with your commander: draw), Thunderfoot Baloth (+2/+2 with your
+    // commander), Seasoned Dungeoneer (you take the initiative: only you have it).
+    let mut g = game4();
+    let cmd = put(&mut g, 0, "Savannah Lions");
+    g.commanders[0] = Some(cmd);
+    put(&mut g, 0, "Loyal Drake");
+    let tb = put(&mut g, 0, "Thunderfoot Baloth");
+    assert_eq!(g.power(cmd), 4, "Thunderfoot Baloth: +2/+2 to others");
+    let p = g.power(tb);
+    g.commanders[0] = None;
+    assert_eq!(g.power(tb), p - 2);
+    g.commanders[0] = Some(cmd);
+    let h = g.players[0].hand.len();
+    attack4(&mut g, &[]);
+    assert_eq!(g.players[0].hand.len(), h + 2, "the draw step and Loyal Drake");
+
+    let mut g = game4();
+    cast_settle(&mut g, "Seasoned Dungeoneer");
+    assert_eq!(g.initiative.map(|e| e.0), Some(0));
+}
