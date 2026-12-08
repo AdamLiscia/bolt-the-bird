@@ -3648,6 +3648,10 @@ pub struct LpPbExt {
     /// Nexos: "Basic lands you control have \"{T}: Add {C}{C}. Spend this mana only on costs that
     /// contain {X}.\"" (CR 106.6, 613.1f).
     pub basics_cc_for_x: bool,
+    /// Sneak (CR 702.190): cast it for this cost and by returning an unblocked attacker you control
+    /// to its owner's hand, any time you could cast an instant during your declare blockers step.
+    /// (Instants and sorceries only: a sneaked permanent's "tapped and attacking" isn't modelled.)
+    pub sneak: Option<ManaCost>,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

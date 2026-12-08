@@ -73,6 +73,8 @@ pub struct LpPbState {
     /// A card with an extra or widened restricted mana ability (Overgrown Zealot, Primal Beyond)
     /// was ever in this game (gates `lppb_extra_sources`).
     pub widen_seen: bool,
+    /// A card with sneak was ever in this game (gates `lppb_sneak_actions`).
+    pub sneak_seen: bool,
     /// "When you spend this mana" sources' mana paid for a spell: (source, spell), until the spell
     /// is cast (`lppb_spell_cast`).
     pub spent: Vec<(ObjId, ObjId)>,
@@ -1467,6 +1469,7 @@ impl Game {
         );
         let ojer = x.noncombat_damage_at_least_power;
         let widen = x.face_up_extra_any || x.any_color_for_subtype.is_some() || x.basics_cc_for_x;
+        let sneak = x.sneak.is_some();
         let cast_mv = d
             .triggers
             .iter()
@@ -1481,6 +1484,7 @@ impl Game {
         st.cast_mv_seen |= cast_mv;
         st.ojer_seen |= ojer;
         st.widen_seen |= widen;
+        st.sneak_seen |= sneak;
         if d.triggers.iter().any(|t| {
             matches!(
                 t.when,
@@ -1856,5 +1860,64 @@ impl Game {
         self.permanents(p)
             .filter(|&x| self.types_of(x).basic && self.can_tap(x))
             .count()
+    }
+
+    /// Sneak (CR 702.190a): during `p`'s own declare blockers step, each sneak card in hand may be
+    /// cast for its sneak cost, one action per unblocked attacker to return.
+    pub(super) fn lppb_sneak_actions(&self, p: PlayerId, v: &mut Vec<Action>) {
+        if !self.lppb.sneak_seen || p != self.active || self.step != Step::DeclareBlockers {
+            return;
+        }
+        let cards: Vec<ObjId> = self.players[p]
+            .hand
+            .iter()
+            .copied()
+            .filter(|&c| self.def_of(c).lp_pb.sneak.is_some())
+            .collect();
+        if cards.is_empty() {
+            return;
+        }
+        let back = self.lpcl_ninjutsu_returns(p);
+        for c in cards {
+            if let Some(ability) = &self.def_of(c).spell {
+                if !self.trigger_can_target(&Game::casting(c, p), ability) {
+                    continue;
+                }
+            }
+            if !self.mode_affordable(
+                p,
+                c,
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            ) {
+                continue;
+            }
+            for &a in &back {
+                if !v.contains(&Action::CastWith(c, a)) {
+                    v.push(Action::CastWith(c, a));
+                }
+            }
+        }
+    }
+
+    /// Whether `CastWith(c, _)` is a sneak cast (only offered during the declare blockers step).
+    #[inline]
+    pub(super) fn lppb_sneaks(&self, c: ObjId) -> bool {
+        self.lppb.sneak_seen
+            && self.step == Step::DeclareBlockers
+            && self.obj(c).zone == Zone::Hand
+            && self.def_of(c).lp_pb.sneak.is_some()
+    }
+
+    /// Sneak's cost: return `attacker` to its owner's hand (it leaves combat, CR 506.4).
+    pub(super) fn lppb_pay_sneak(&mut self, attacker: ObjId) {
+        if self.obj(attacker).zone == Zone::Battlefield {
+            if let Some(c) = self.combat.as_mut() {
+                c.at_planeswalker.retain(|&(a, _)| a != attacker);
+            }
+            self.move_to(attacker, Zone::Hand);
+        }
     }
 }

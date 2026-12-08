@@ -11017,7 +11017,8 @@ impl Game {
                 }
             }
         }
-        // Drannith Magistrate: no casting from anywhere but the hand.
+        self.lppb_sneak_actions(p, &mut v); // Sneak (game/lp_pb.rs)
+                                            // Drannith Magistrate: no casting from anywhere but the hand.
         v.retain(|a| match *a {
             Action::Cast(c)
             | Action::CastKicked(c)
@@ -11713,6 +11714,7 @@ impl Game {
         } else if mode.alt {
             match def.alt_cost {
                 Some((c, _)) => c,
+                None if def.lp_pb.sneak.is_some() => def.lp_pb.sneak.expect("sneak"), // game/lp_pb.rs
                 None if def.mana_ext.alt_cost_ext.is_some() => {
                     def.mana_ext.alt_cost_ext.expect("alt cost").mana
                 }
@@ -16724,6 +16726,18 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::CastWith(c, x)) if self.lppb_sneaks(c) => {
+                // Sneak: return the unblocked attacker as part of the cost (game/lp_pb.rs).
+                self.lppb_pay_sneak(x);
+                self.cast(
+                    p,
+                    c,
+                    CastMode {
+                        alt: true,
+                        ..CastMode::default()
+                    },
+                )
+            }
             (Pending::Priority(p), Action::CastWith(c, x))
                 if self.def_of(c).zones.sacrifice_any_number_for_copies =>
             {

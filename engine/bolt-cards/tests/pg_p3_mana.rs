@@ -363,3 +363,79 @@ fn nexos_basics_make_two_colorless_for_x_costs_only() {
         }
     }
 }
+
+fn attack_to_blockers(g: &mut Game, c: ObjId, q: usize, turn: u32) {
+    to_main1(g, turn, 0);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    if g.multi_combat {
+        act(g, Action::AttackPlayer(c, q));
+    } else {
+        act(g, Action::Attack(c));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::DeclareBlockers || g.pending != Pending::Priority(0) || !g.items.is_empty() {
+        step(g);
+    }
+}
+
+#[test]
+fn splinters_technique_sneaks_in_returning_an_unblocked_attacker() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let elf = ready(&mut g, 0, "Llanowar Elves");
+        let tech = hand(&mut g, 0, "Splinter's Technique");
+        assert!(
+            !can(&g, Action::CastWith(tech, elf)),
+            "only in the declare blockers step"
+        );
+        attack_to_blockers(&mut g, elf, 1, 5);
+        assert!(
+            can(&g, Action::CastWith(tech, elf)),
+            "{seats} seats: {:?}",
+            g.legal_actions()
+        );
+        assert!(!can(&g, Action::Cast(tech)), "a sorcery otherwise");
+        let lands = untapped_lands(&g, 0);
+        let h = hands(&g)[0];
+        play(&mut g, Action::CastWith(tech, elf), &[]);
+        assert_eq!(g.obj(elf).zone, Zone::Hand, "the attacker returned");
+        assert_eq!(g.obj(tech).zone, Zone::Graveyard);
+        assert_eq!(untapped_lands(&g, 0), lands - 2, "paid {{1}}{{B}}");
+        // -tech +elf +tutored card
+        assert_eq!(hands(&g)[0], h + 1);
+    }
+}
+
+#[test]
+fn new_generations_technique_sneaks_two_basics_tapped() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let elf = ready(&mut g, 0, "Llanowar Elves");
+        let tech = hand(&mut g, 0, "New Generation's Technique");
+        attack_to_blockers(&mut g, elf, 1, 5);
+        let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+        play(&mut g, Action::CastWith(tech, elf), &[]);
+        assert_eq!(g.obj(elf).zone, Zone::Hand);
+        assert_eq!(
+            g.permanents(0).filter(|&x| g.types_of(x).land).count(),
+            lands + 2,
+            "{seats} seats"
+        );
+    }
+}
+
+#[test]
+fn sneak_needs_an_unblocked_attacker_and_your_turn() {
+    let mut g = game(4);
+    let elf = ready(&mut g, 1, "Llanowar Elves");
+    let tech = hand(&mut g, 0, "Splinter's Technique");
+    let mine = ready(&mut g, 0, "Llanowar Elves");
+    attack_to_blockers(&mut g, mine, 2, 5);
+    assert!(
+        !can(&g, Action::CastWith(tech, elf)),
+        "not another player's creature"
+    );
+    assert!(can(&g, Action::CastWith(tech, mine)));
+}

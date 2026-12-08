@@ -95,6 +95,29 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{2}{G}{G}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.bird_landfall, n: 1 }]);
             },
         ),
+        "Splinter's Technique" => s(
+            &["Sneak {1}{B}", "Search your library for a card, put that card into your hand, then shuffle."],
+            |d, _| {
+                d.lp_pb.sneak = ManaCost::parse("{1}{B}");
+                spell(d, vec![], vec![search(SearchFor::Any, SearchTo::Hand)]);
+            },
+        ),
+        "New Generation's Technique" => s(
+            &[
+                "Sneak {2}{G}",
+                "Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+            ],
+            |d, _| {
+                d.lp_pb.sneak = ManaCost::parse("{2}{G}");
+                let two = Effect::Search {
+                    what: SearchFor::BasicLand,
+                    to: SearchTo::Battlefield { tapped: true },
+                    n: 2,
+                    kicked_n: None,
+                };
+                spell(d, vec![], vec![two]);
+            },
+        ),
         _ => None,
     }
 }
