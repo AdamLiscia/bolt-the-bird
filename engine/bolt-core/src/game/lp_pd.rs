@@ -58,6 +58,8 @@ pub struct LpPdState {
     pub enter_choices: Vec<(ObjId, u32)>,
     /// Who gets priority once that choice is made.
     pub enter_then: Option<PlayerId>,
+    /// "The next spell you cast this turn has improvise" (Archway of Innovation): player, turn.
+    pub improvise_next: Vec<(PlayerId, u32)>,
 }
 
 /// `LpPdState::seen`: a Soulless Jailer.
@@ -355,6 +357,15 @@ impl Game {
                     return;
                 };
                 self.lppd_exchange_ask(p, x, y, Vec::new(), Vec::new(), false);
+            }
+            LpPdEffect::AmassX { subtype, def } => {
+                let n = item.x;
+                self.run_effect(item, legal, Effect::Amass { subtype, n, def });
+            }
+            LpPdEffect::NextSpellImprovise => {
+                let turn = self.turn;
+                self.lppd.improvise_next.retain(|e| e.1 == turn);
+                self.lppd.improvise_next.push((p, turn));
             }
             LpPdEffect::DamageSlotControllerPerYourSubtype { slot, subtype } => {
                 if let Some(x) = Game::slot_object(item, legal, slot) {
@@ -1318,5 +1329,22 @@ impl Game {
             return true;
         }
         false
+    }
+
+    // ---- Archway of Innovation ----
+
+    /// "The next spell you cast this turn has improvise" (CR 702.126) for `p`'s spell now being
+    /// paid for. An empty-list check otherwise.
+    #[inline]
+    pub(super) fn lppd_improvise_next(&self, p: PlayerId) -> bool {
+        !self.lppd.improvise_next.is_empty() && self.lppd.improvise_next.contains(&(p, self.turn))
+    }
+
+    /// `p` cast a spell: that was "the next spell" (the grant is used up).
+    #[inline]
+    pub(super) fn lppd_spell_cast(&mut self, p: PlayerId) {
+        if !self.lppd.improvise_next.is_empty() {
+            self.lppd.improvise_next.retain(|e| e.0 != p);
+        }
     }
 }

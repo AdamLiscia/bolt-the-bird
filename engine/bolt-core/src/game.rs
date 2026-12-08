@@ -13195,6 +13195,7 @@ impl Game {
     /// spell.
     fn has_improvise(&self, p: PlayerId, c: ObjId) -> bool {
         self.def_of(c).mana_ext.improvise
+            || self.lppd_improvise_next(p) // Archway of Innovation (game/lp_pd.rs)
             || (!self.def_of(c).types.artifact
                 && self
                     .permanents(p)
@@ -18123,6 +18124,7 @@ impl Game {
             }
         }
         self.spells_cast[p] += 1;
+        self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         if self.spells_cast[p] == 1 {
@@ -36075,6 +36077,9 @@ impl Game {
             Some(Condition::LpAActiveOpponentControlsMoreLands) => {
                 let lands = |q| self.permanents(q).filter(|&x| self.types_of(x).land).count();
                 self.active != controller && lands(self.active) > lands(controller)
+            }
+            Some(Condition::LpPdControlLegendaryCreature) => {
+                self.creatures(controller).any(|x| self.types_of(x).legendary) // Rivendell
             }
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize

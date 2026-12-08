@@ -4729,6 +4729,9 @@ pub enum Condition {
     LpGuControlNoArtifacts,
     /// Lane GU: it's your upkeep (Scourglass: "Activate only during your upkeep.").
     LpGuYourUpkeep,
+    /// Lane PD: you control a legendary creature (Rivendell: "Activate only if you control a
+    /// legendary creature.").
+    LpPdControlLegendaryCreature,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6760,6 +6763,11 @@ pub enum LpPdEffect {
     SokraticDialogue(u8),
     /// Cultural Exchange: the players in slots 0 and 1; `Decision::ExchangeCreaturesPick`.
     CulturalExchange,
+    /// Amass [subtype] X (CR 701.44a), X from the activation (Barad-dûr: "{X}{X}{B}, {T}: Amass
+    /// Orcs X."): `Effect::Amass` with the item's X.
+    AmassX { subtype: &'static str, def: usize },
+    /// Archway of Innovation: "The next spell you cast this turn has improvise."
+    NextSpellImprovise,
     /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
     /// the permanents with `subtype` you control (Equipment).
     DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },
