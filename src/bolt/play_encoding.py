@@ -97,8 +97,9 @@ GLOBAL_NAMES = (["turn", "my_turn"] + [f"step_{s}" for s in STEPS] + [f"pending_
 # Multiplayer (appended; 2-player encodings never carry them). MAX_SEATS is the engine's.
 MAX_SEATS = 6
 # The decisions only a 3+ seat game asks: ChooseOpponent (its purpose "AttackTarget": whom this combat attacks,
-# or a card's "target opponent"), and ChoosePlayer (may be yourself). Not in PENDING: that one-hot sits in the
-# middle of GLOBAL_NAMES, so a new entry would move every number after it.
+# or a card's "target opponent"), and ChoosePlayer (may be yourself). The engine asks them as pending "Decide"
+# (pending_Decide is set) with decision["kind"] naming them; these flags say which. Not in PENDING: that one-hot
+# sits in the middle of GLOBAL_NAMES, so a new entry would move every number after it.
 MP_PENDING = ["ChooseOpponent", "ChoosePlayer"]
 ATTACK_PURPOSES = ("AttackTarget", "Attack", "attack")
 # One block per opponent, by relative seat 1..5 (zeros past the table's seats).
@@ -323,8 +324,9 @@ def _mp_globals(obs: dict, me: int, opps: list, start: float, k: float, owner: d
     observation when it has them (zeros otherwise)."""
     p = obs["players"]
     n = len(p)
-    kind = obs["pending"][0]
     dec = obs.get("decision") or {}
+    # the engine asks these as a "Decide" pending whose decision names them ({kind, purpose, source})
+    kind = dec.get("kind") if obs["pending"][0] == "Decide" and dec.get("kind") in MP_PENDING else obs["pending"][0]
     monarch, initiative = obs.get("monarch"), obs.get("initiative")
     g = [n / MAX_SEATS, sum(not pl.get("left") for pl in p) / MAX_SEATS]
     g += [float(kind == x) for x in MP_PENDING]

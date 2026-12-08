@@ -85,3 +85,26 @@ def test_the_farm_network_plays_four_seat_games_and_every_seat_is_recorded(monke
         if r["result"].startswith("p"):
             assert r["placements"][int(r["result"][1])] == 1
     assert {s["seat"] for s in out["steps"]} == {0, 1, 2, 3}
+
+
+def test_a_real_attack_target_choice_encodes_as_relative_seat_moves():
+    from bolt.play_encoding import KINDS
+
+    for seed in range(8):
+        g = table(4, seed)
+        for _ in range(20_000):
+            if g.is_over():
+                break
+            who = g.to_act()
+            o = g.observation(who)
+            if (o.get("decision") or {}).get("kind") == "ChooseOpponent":
+                e = encode(o, who, "CMD")
+                gl = dict(zip(e["global_names"], e["globals"], strict=True))
+                assert gl["pending_ChooseOpponent"] == 1 and gl["pending_Decide"] == 1
+                assert gl["choosing_attack_target"] == float(o["decision"].get("purpose") == "AttackTarget")
+                players = [a for _k, a, _b, _c in o["legal_actions"]]
+                assert e["act_kind"] == [KINDS.index("TargetPlayer")] * len(players)
+                assert e["act_player"] == [1 + (q - who) % 4 for q in players] and 1 not in e["act_player"]
+                return
+            g.step(g.baseline())
+    pytest.skip("no ChooseOpponent decision came up")

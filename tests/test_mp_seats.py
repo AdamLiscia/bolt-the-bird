@@ -101,15 +101,17 @@ def test_the_next_live_opponent_fills_the_old_slots_and_departed_seats_are_flagg
 
 def test_choose_opponent_moves_carry_the_targets_relative_seat():
     acts = [("ChoosePlayer", 1, -1, -1), ("ChoosePlayer", 2, -1, -1), ("ChoosePlayer", 3, -1, -1)]
-    o = mp_obs(n=4, me=2, pending=("ChooseOpponent", 2), decision={"purpose": "AttackTarget"}, actions=acts)
+    # as the engine asks it: a "Decide" pending whose decision names it
+    o = mp_obs(n=4, me=2, pending=("Decide", 2), decision={"kind": "ChooseOpponent", "purpose": "AttackTarget"},
+               actions=acts)  # fmt: skip
     e = encode(o, 2)
     assert e["act_kind"] == [KINDS.index("TargetPlayer")] * 3
     assert e["act_player"] == [4, 1, 2]  # seats 1, 2, 3 from seat 2: relative 3, 0 (me), 1
     assert e["act_num"] == [[0.0, 0.0]] * 3  # the seat is a player, not a number
     g = g_of(e)
     assert g["pending_ChooseOpponent"] == 1 and g["choosing_attack_target"] == 1
-    assert sum(g[f"pending_{p}"] for p in ("Mulligan", "Priority", "ChooseTarget")) == 0
-    o["decision"] = {"purpose": "target opponent"}
+    assert g["pending_Decide"] == 1 and g["pending_ChoosePlayer"] == 0
+    o["decision"] = {"kind": "ChooseOpponent", "purpose": "Opponent"}
     assert g_of(encode(o, 2))["choosing_attack_target"] == 0
 
 
@@ -415,7 +417,8 @@ def test_pending_kinds_name_the_multiplayer_decisions():
     from bolt.play_ppo import pending_kinds
 
     acts = [("ChoosePlayer", 1, -1, -1), ("ChoosePlayer", 2, -1, -1)]
-    rows = [encode(mp_obs(n=4, pending=("ChooseOpponent", 0), actions=acts), 0)["globals"],
+    dec = {"kind": "ChooseOpponent", "purpose": "AttackTarget"}
+    rows = [encode(mp_obs(n=4, pending=("Decide", 0), decision=dec, actions=acts), 0)["globals"],
             encode(mp_obs(n=4), 0)["globals"], encode(mp_obs(n=2), 0)["globals"] + [0.0] * len(MP_GLOBAL_NAMES)]  # fmt: skip
     assert pending_kinds(rows) == ["ChooseOpponent", "Priority", "Priority"]
     assert pending_kinds(encode(mp_obs(n=2), 0)["globals"]) == ["Priority"]
