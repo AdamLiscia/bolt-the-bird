@@ -1670,6 +1670,12 @@ fn token_slots_line_up_with_their_fields() {
     let t = bolt_cards::scripts::Tokens::starting_at(0);
     let debug = format!("{t:?}");
     let body = debug.trim_start_matches("Tokens {").trim_end_matches('}');
+    // pool-grow: `grown` (the grown tokens' numbers by key, `usize::MAX` until a set lists one) isn't
+    // a base slot; the base slots are checked as before.
+    let body = match (body.find("grown: ["), body.find(']')) {
+        (Some(a), Some(b)) if b > a => format!("{}{}", &body[..a], &body[b + 1..]),
+        _ => body.to_string(),
+    };
     let mut slots: Vec<(String, usize)> = body
         .split(',')
         .filter(|f| !f.trim().is_empty())

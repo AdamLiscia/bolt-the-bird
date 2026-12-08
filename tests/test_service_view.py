@@ -180,7 +180,9 @@ def test_cmd_image_files_are_direct_links_for_every_card_and_back_face():
     from pathlib import Path
 
     assets = Path(__file__).resolve().parents[1] / "assets"
-    rows = json.loads((assets / "CMD_oracle.json").read_text())
+    from bolt.cards import oracle_rows
+
+    rows = oracle_rows("CMD")  # the base cards, then any grown into the pool (pool-grow); tokens have no image row
     images = json.loads((assets / "CMD_card_images.json").read_text())
     backs = json.loads((assets / "CMD_back_images.json").read_text())
     assert set(images) == {r["name"] for r in rows}

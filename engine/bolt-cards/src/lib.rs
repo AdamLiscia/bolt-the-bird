@@ -131,9 +131,10 @@ impl CardSet {
         }
     }
 
-    /// Number of real cards, grown ones included (tokens are numbered after the base cards).
+    /// Number of base cards: the first token's number (`Tokens::starting_at(card_count())`). Grown cards
+    /// (pool-grow) aren't counted: they're numbered after the tokens.
     pub fn card_count(&self) -> usize {
-        self.oracle.len()
+        self.base
     }
 
     /// The card number of `oracle[k]`: base cards keep their place, grown cards follow the tokens.
