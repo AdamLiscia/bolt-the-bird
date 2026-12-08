@@ -4971,9 +4971,10 @@
 },
 {
 "name": "Tenuous Truce",
-"source": "text",
+"source": "script",
 "tags": [
-"draw"
+"draw",
+"targets_opponents"
 ]
 },
 {
@@ -8644,8 +8645,10 @@
 },
 {
 "name": "Emrakul, the Promised End",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"targets_opponents"
+]
 },
 {
 "name": "Emrakul, the World Anew",
@@ -12233,7 +12236,7 @@
 },
 {
 "name": "Mindslaver",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19068,10 +19071,8 @@
 },
 {
 "name": "Bloodflow Connoisseur",
-"source": "text",
-"tags": [
-"removal"
-]
+"source": "script",
+"tags": []
 },
 {
 "name": "Bonehoard Dracosaur",
@@ -19271,8 +19272,10 @@
 },
 {
 "name": "Fiend Hunter",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Filigree Angel",
@@ -19296,7 +19299,7 @@
 },
 {
 "name": "Gandalf the White",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19423,7 +19426,7 @@
 },
 {
 "name": "Kataki, War's Wage",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19445,7 +19448,7 @@
 },
 {
 "name": "Kitchen Finks",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19469,13 +19472,15 @@
 },
 {
 "name": "Leonin Arbiter",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Leonin Relic-Warder",
-"source": "text",
-"tags": []
+"source": "script",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Leyline of the Void",
@@ -19489,9 +19494,8 @@
 },
 {
 "name": "Life's Legacy",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "draw"
 ]
 },
@@ -19563,9 +19567,8 @@
 },
 {
 "name": "Nasty End",
-"source": "text",
+"source": "script",
 "tags": [
-"removal",
 "draw"
 ]
 },
@@ -19627,7 +19630,7 @@
 },
 {
 "name": "Ratadrabik of Urborg",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19682,7 +19685,7 @@
 },
 {
 "name": "Rocco, Cabaretti Caterer",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -19701,12 +19704,12 @@
 },
 {
 "name": "Samwise the Stouthearted",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Sanctum Prelate",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19739,7 +19742,7 @@
 },
 {
 "name": "Slate of Ancestry",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -19882,7 +19885,7 @@
 },
 {
 "name": "Torpor Orb",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -19928,7 +19931,7 @@
 },
 {
 "name": "War of the Last Alliance",
-"source": "text",
+"source": "script",
 "tags": [
 "tutor"
 ]
@@ -19964,7 +19967,7 @@
 },
 {
 "name": "Woodfall Primus",
-"source": "text",
+"source": "script",
 "tags": [
 "removal"
 ]
@@ -20064,14 +20067,14 @@
 },
 {
 "name": "Grenzo, Havoc Raiser",
-"source": "text",
+"source": "script",
 "tags": [
-"damage"
+"targets_opponents"
 ]
 },
 {
 "name": "Chameleon, Master of Disguise",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
@@ -20150,7 +20153,7 @@
 },
 {
 "name": "Aminatou, the Fateshifter",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -22332,7 +22335,7 @@
 },
 {
 "name": "Shield Sphere",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
