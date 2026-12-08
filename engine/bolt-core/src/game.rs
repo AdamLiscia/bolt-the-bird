@@ -2484,6 +2484,10 @@ impl FaceDownSlot {
     }
 }
 
+/// The mana that paid for one spell: each payment's remaining cost and the units that paid it, and
+/// the colors (WUBRG bits) spent from Food Chain-style pools (`Game::colors_spent`).
+type SpentMana = (Vec<(crate::mana::ManaCost, Vec<ManaSource>)>, u8);
+
 #[derive(Clone, Debug)]
 pub struct Game {
     pub defs: Arc<Vec<CardDef>>,
@@ -3173,6 +3177,12 @@ pub struct Game {
     /// Each spell's paying sources and its cost's colored pips, for "if {B}{R} was spent to cast
     /// this spell" (`Game::spent_could_include`).
     spent_sources: Vec<(ObjId, Vec<ManaSource>, [u8; 5])>,
+    /// The mana that paid for the spell being cast, as it was made (a pain land held to its
+    /// painless mana made that): each payment's remaining cost and its units, and the colors
+    /// (WUBRG bits) of mana spent from Food Chain-style pools before it. Kept per spell in
+    /// `spent_mana` for converge (`Game::colors_spent`).
+    spent_mana_now: SpentMana,
+    spent_mana: Vec<(ObjId, SpentMana)>,
     /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
     /// from the first time that player resolved a spell with the name.
     pub paradigms: Vec<(PlayerId, ObjId, u32)>,
@@ -3684,6 +3694,8 @@ impl Game {
             cast_return: None,
             paid_now: Vec::new(),
             spent_sources: Vec::new(),
+            spent_mana_now: (Vec::new(), 0),
+            spent_mana: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
             colorless_protection_grants: Vec::new(),
@@ -12900,6 +12912,9 @@ impl Game {
         let creature_ability = matches!(spell, PayFor::Ability(s) if self.types_of(s).creature);
         let sage = self.creature_color_mana_now(p);
         for (k, n) in used_colors.into_iter().enumerate() {
+            if n > 0 {
+                self.spent_mana_now.1 |= 1 << k; // its mana's color (converge)
+            }
             let from_sage = if creature_spell { n.min(sage[k]) } else { 0 };
             if from_sage > 0 {
                 self.creature_color_mana[p].0[k] -= from_sage; // Somberwald Sage
@@ -12956,6 +12971,8 @@ impl Game {
                 for &f in &used {
                     self.become_tapped(f);
                 }
+                let units = paid.iter().map(|&i| all[i].1).collect();
+                self.spent_mana_now.0.push((bill, units));
                 for i in paid {
                     self.paid_now.push(all[i].1);
                     if Game::only_colorless(&all[i].1) {
@@ -13061,6 +13078,7 @@ impl Game {
                 }
             }
         }
+        self.spent_mana_now.0.push((*cost, painless));
         for land in pained {
             if self.def_of(land).mana_ext.colored_life_cost {
                 self.pay_life(p, 1); // Spire of Industry: "Pay 1 life"
@@ -18552,6 +18570,7 @@ impl Game {
         self.snow_paid = 0;
         self.colorless_paid = 0;
         self.paid_now.clear();
+        self.spent_mana_now = (Vec::new(), 0);
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
                                                     // Darksteel Monolith: its {0} is used up for the turn as the cost is paid.
         let monolith = (mode.alt && self.monolith_alt(p, card))
@@ -18664,6 +18683,9 @@ impl Game {
         let paid = std::mem::take(&mut self.paid_now);
         self.spent_sources.retain(|e| e.0 != card);
         self.spent_sources.push((card, paid, cost.colored));
+        let made = std::mem::take(&mut self.spent_mana_now);
+        self.spent_mana.retain(|e| e.0 != card);
+        self.spent_mana.push((card, made));
         if let Some(m) = monolith {
             let turn = self.turn;
             self.monolith_used.retain(|e| e.0 != m);
@@ -25979,6 +26001,17 @@ impl Game {
                 }
             })
             .collect()
+    }
+
+    /// The colors (WUBRG bits) of mana spent to cast `card`, its latest cast: what the mana that
+    /// paid made (`mana::spent_colors`, each payment in turn), plus Food Chain-style pool mana.
+    pub fn colors_spent(&self, card: ObjId) -> u8 {
+        let Some((_, (pays, pre))) = self.spent_mana.iter().find(|e| e.0 == card) else {
+            return 0;
+        };
+        pays.iter().fold(*pre, |m, (cost, units)| {
+            m | crate::mana::spent_colors(cost, units)
+        })
     }
 
     /// "If [mana] was spent to cast this spell": whether the sources that paid for `card` could

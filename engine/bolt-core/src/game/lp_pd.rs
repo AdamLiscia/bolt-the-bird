@@ -970,29 +970,10 @@ impl Game {
         }
     }
 
-    /// Converge (Bring to Light): the most different colors the sources that paid for `card` could
-    /// have spent, its colored pips included (each source one mana; `Game::spent_could_include`).
+    /// Converge (CR 207.2c): the number of colors of mana spent to cast `card`, from the mana
+    /// that actually paid (`Game::colors_spent`).
     pub(super) fn lppd_converge(&self, card: ObjId) -> u8 {
-        let Some(pips) = self.spent_sources.iter().find(|e| e.0 == card).map(|e| e.2) else {
-            return 0;
-        };
-        let mut best = 0;
-        for mask in 0u8..32 {
-            let mut extra = [0u8; 5];
-            let mut n = 0;
-            for c in 0..5 {
-                if pips[c] > 0 {
-                    n += 1;
-                } else if mask >> c & 1 == 1 {
-                    extra[c] = 1;
-                    n += 1;
-                }
-            }
-            if n > best && self.spent_could_include(card, extra) {
-                best = n;
-            }
-        }
-        best
+        self.colors_spent(card).count_ones() as u8
     }
 
     /// Teysa Karlov: `id`, a creature, died, so the triggers it caused (`before..end`) of
