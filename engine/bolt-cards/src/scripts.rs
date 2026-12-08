@@ -1713,6 +1713,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     "wurm_5_no_trample",
     // Round 3 (lane PD): Peter Parker.
     "spider_2_1_green_reach",
+    // Round 5 (lane PB): Resculpt.
+    "elemental_4_4_blue_red",
+    // Round 9 (lane PB): Vraska, Soul of Stone.
+    "sculpture_treasure_1_1",
     // Round 10 (lane PA): Ral, Crackling Wit; Sokka, Tenacious Tactician; Shark Typhoon.
     "otter_ur_prowess",
     "ally_1_1_white",
@@ -1813,6 +1817,19 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, true, false, false, false],
         )),
+        "elemental_4_4_blue_red" => {
+            let mut t = token("Elemental", "Elemental", 4, 4, Keywords::NONE);
+            t.colors = [false, true, false, true, false];
+            Some(t)
+        }
+        "sculpture_treasure_1_1" => {
+            // '... with "{T}, Sacrifice this token: Add one mana of any color."' (CR 111.10a)
+            let mut t = token("Sculpture Treasure", "Sculpture Treasure", 1, 1, Keywords::NONE);
+            t.types.artifact = true;
+            t.mana = Some(ManaSource::of(&Color::ALL));
+            t.sac_for_mana = true;
+            Some(t)
+        }
         _ => None,
     }
 }
@@ -2328,6 +2345,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_mana::script(name))
         .or_else(|| pg_p3_wide::script(name))
         .or_else(|| pg_grow_r1_pb::script(name))
+        .or_else(|| pg_grow_r5_pb::script(name))
+        .or_else(|| pg_grow_r9_pb::script(name))
         .or_else(|| pg_p3_final::script(name))
         .or_else(|| pg_p3_ctl_pa::script(name))
         .or_else(|| pg_grow_r1_pa::script(name))
@@ -2531,6 +2550,10 @@ mod pg_p3_wide;
 pub use pg_p3_wide::PG_P3_WIDE_SCRIPTED;
 mod pg_grow_r1_pb;
 pub use pg_grow_r1_pb::PG_GROW_R1_PB_SCRIPTED;
+mod pg_grow_r5_pb;
+pub use pg_grow_r5_pb::PG_GROW_R5_PB_SCRIPTED;
+mod pg_grow_r9_pb;
+pub use pg_grow_r9_pb::PG_GROW_R9_PB_SCRIPTED;
 mod pg_p3_final;
 pub use pg_p3_final::PG_P3_FINAL_SCRIPTED;
 mod pg_p3_ctl_pa;
@@ -6311,6 +6334,8 @@ mod one_script_per_card {
             ("pg_grow_r3_pd", PG_GROW_R3_PD_SCRIPTED),
             ("pg_grow_r4_pa", PG_GROW_R4_PA_SCRIPTED),
             ("pg_grow_r10_pa", PG_GROW_R10_PA_SCRIPTED),
+            ("pg_grow_r5_pb", PG_GROW_R5_PB_SCRIPTED),
+            ("pg_grow_r9_pb", PG_GROW_R9_PB_SCRIPTED),
         ]
     }
 

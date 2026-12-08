@@ -259,6 +259,9 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         if kind == "Yes":
             return "Done choosing (proliferate)"
     if kind == "Mode":
+        if d == "LpPbAsk" and dec.get("why") == "G5Pick":  # Patriarch's Bidding (pool-grow r5)
+            opts = dec.get("options", [])
+            return f"Choose {opts[value]} (Patriarch's Bidding)" if 0 <= value < len(opts) else None
         if d == "LpJnTokensInstead" and 0 <= value < 3:  # Jinnie Fay, Jetmir's Second (lane JN)
             n = dec.get("n", 0)
             s = "" if n == 1 else "s"
@@ -477,6 +480,15 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "GrowTalentSacrifice": "Sacrifice (Scavenger's Talent):",
                 "GrowTalentReturn": "Return (with a finality counter):",
                 "GrowCounterOnto": "Put a +1/+1 counter on",
+                "G5Pick": {  # pool-grow round 5: what the pick is for (`g5`)
+                    "LibraryToBattlefield": "Put onto the battlefield:",
+                    "HandToBattlefield": "Put onto the battlefield:",
+                    "ShowAndTell": "Put onto the battlefield:",
+                    "BounceOne": "Return to its owner's hand:",
+                    "IntuitionSearch": "Reveal (Intuition):",
+                    "IntuitionGive": "Give to them (the rest go to the graveyard):",
+                    "InquisitorExile": "Exile (you may play it for {1} more):",
+                }.get(dec.get("g5"), "Choose:"),
             }.get(dec.get("why"), "Sacrifice")
 
         if d == "LoseUnless":
@@ -671,6 +683,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         }
         if why in grpd and grpd[why][0 if yes else 1]:
             return grpd[why][0 if yes else 1]
+        if why == "G5Pick":  # pool-grow round 5
+            g5 = dec.get("g5")
+            if g5 == "TopOrBottom":  # Aetherspouts
+                return f"Put {subject} on top of its owner's library" if yes else f"Put {subject} on the bottom"
+            if g5 == "WarOrPeace":  # Archangel of Strife
+                return "Choose war (+3/+0)" if yes else "Choose peace (+0/+3)"
+            if not yes:
+                return "Done choosing"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

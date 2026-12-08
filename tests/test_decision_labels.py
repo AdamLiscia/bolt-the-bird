@@ -1071,3 +1071,22 @@ def test_pool_grow_pd_round_three():
     k = sv.PARAGON_CAST  # Serra Paragon
     paragon = sv._label("CastFromGraveyardAs", ["Grizzly Bears"], (k,), 0, (0, k, -1))
     assert paragon == "Cast Grizzly Bears from your graveyard (Serra Paragon)"
+
+
+
+
+def test_pool_grow_round_five_picks():
+    ask = {"kind": "LpPbAsk", "player": 0, "why": "G5Pick"}
+    pick = lambda d, n: sv._decision_label(d, "Pick", 0, n)  # noqa: E731
+    assert pick({**ask, "g5": "LibraryToBattlefield"}, "Shivan Dragon") == "Put onto the battlefield: Shivan Dragon"
+    assert pick({**ask, "g5": "BounceOne"}, "Shivan Dragon") == "Return to its owner's hand: Shivan Dragon"
+    assert pick({**ask, "g5": "IntuitionGive"}, "Opt") == "Give to them (the rest go to the graveyard): Opt"
+    assert pick(ask, "Opt") == "Choose: Opt"
+    assert label({**ask, "g5": "ShowAndTell"}, "No", 0) == "Done choosing"
+    assert label({**ask, "g5": "WarOrPeace"}, "Yes", 0) == "Choose war (+3/+0)"
+    assert label({**ask, "g5": "WarOrPeace"}, "No", 0) == "Choose peace (+0/+3)"
+    spouts = {**ask, "g5": "TopOrBottom", "card": [7, 0]}
+    assert label(spouts, "Yes", 0) == f"Put {CARDS[0]} on top of its owner's library"
+    assert label(spouts, "No", 0) == f"Put {CARDS[0]} on the bottom"
+    bidding = {**ask, "g5": "ChooseType", "options": ["Bear", "Dragon"]}
+    assert label(bidding, "Mode", 1) == "Choose Dragon (Patriarch's Bidding)"

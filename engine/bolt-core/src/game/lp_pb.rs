@@ -114,6 +114,10 @@ pub struct LpPbState {
     pub talent_seen: bool,
     pub tifa_seen: bool,
     pub wedding_seen: bool,
+    /// pool-grow round 5 (game/grow5.rs).
+    pub g5: super::grow5::G5State,
+    /// pool-grow round 9 (game/grow9.rs).
+    pub g9: super::grow9::G9State,
     /// Scavenger's Talent: the permanents chosen so far to sacrifice.
     pub talent: Vec<ObjId>,
     /// The power of the creature last sacrificed to `Decision::SacrificeAnother`, as it last
@@ -718,6 +722,8 @@ impl Game {
                     }
                 }
             }
+            LpPbEffect::G5(g) => self.g5_effect(item, legal, g),
+            LpPbEffect::G9(g) => self.g9_effect(item, legal, g), // game/grow9.rs
             LpPbEffect::GrowReflexiveSacrificedPower(n) => {
                 let amount = self.lppb.sacrificed_power.max(0);
                 self.triggered.push(StackItem {
@@ -1190,6 +1196,7 @@ impl Game {
                         }
                     }
                 }
+                LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1311,6 +1318,7 @@ impl Game {
                 | LpPbWhy::LeftOrRight
                 | LpPbWhy::GrowArtifactOrEnchantment => vec![Action::Yes, Action::No],
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
+                LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -1508,6 +1516,12 @@ impl Game {
         }
         if !self.lppb.next_bird.is_empty() {
             self.lppb_next_bird(p, card);
+        }
+        if self.lppb.g5.cast_seen {
+            self.g5_spell_cast(p, card, mv); // Imoti, Kolaghan, Helga (game/grow5.rs)
+        }
+        if self.lppb.g9.cast_seen {
+            self.g9_spell_cast(p, card); // Magebane, Ruric Thar, Nullstone (game/grow9.rs)
         }
         if !self.lppb.assist_credit.is_empty() {
             self.lppb.assist_credit.retain(|e| e.0 != card); // the cost is paid
@@ -1951,6 +1965,33 @@ impl Game {
             st.talent_seen |= x.dies_once_each_turn;
             st.tifa_seen |= x.power7_hits_trigger.is_some();
             st.wedding_seen |= x.wedding_ring;
+            st.g5.traitors_seen |= x.g5_on_other_land_played.is_some();
+            st.g5.kw_seen |= x.g5_hexproof_entered_turn;
+            st.g5.guildpact_seen |= x.g5_nonland_all_colors;
+            st.g5.miracle_seen |= x.g5_miracle_grant.is_some();
+            st.g5.alt_seen |= x.g5_warp_grant || x.g5_alt_wubrg;
+            // pool-grow r9 (game/grow9.rs)
+            st.g9.kw_seen |= x.g9_opp_lose != crate::Keywords::NONE
+                || f.loyalty_abilities.iter().any(|(_, a)| {
+                    a.effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::Emblem(crate::effect::EmblemKind::G9DomriRade)))
+                });
+            st.g9.flash_seen |= x.g9_first_creature_flash || x.g9_green_creature_flash;
+            st.g9.nikya_seen |= x.g9_cant_cast_noncreature;
+            st.g9.visitor_seen |= x.g9_artifact_tokens_instead.is_some();
+            st.g9.ward_seen |= x.g9_others_ward > 0;
+            match x.g9_hook {
+                Some((crate::card::G9Hook::ArtifactCreaturesAttack, _)) => st.g9.attack_seen = true,
+                Some((crate::card::G9Hook::OpponentActivatesCreatureOrLand, _)) => st.g9.activate_seen = true,
+                Some(_) => st.g9.cast_seen = true,
+                None => {}
+            }
+            match x.g5_hook {
+                Some((crate::card::G5Hook::NoncombatDamaged, _)) => st.g5.damage_seen = true,
+                Some(_) => st.g5.cast_seen = true,
+                None => {}
+            }
             for t in &f.triggers {
                 st.leave_seen |= matches!(t.ability.condition, Some(Condition::GrowNoPermanentLeftThisTurn));
                 st.cast_mv_seen |= matches!(t.when, When::LpPbYouCastMvAtLeast(_));

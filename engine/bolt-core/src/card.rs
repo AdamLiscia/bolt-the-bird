@@ -4169,6 +4169,77 @@ pub struct LpPbExt {
     /// opponent who controls an artifact named Wedding Ring draws a card, or gains life (the
     /// amount), during their turn.
     pub wedding_ring: bool,
+    /// City of Traitors (pool-grow r5): "When you play another land, sacrifice this land." This
+    /// trigger (a `When::Never` one), put on the stack by `Game::g5_land_played`.
+    pub g5_on_other_land_played: Option<usize>,
+    /// Pool-grow r5: a `When::Never` trigger (index `.1`) that game/grow5.rs puts on the stack
+    /// when `.0` happens.
+    pub g5_hook: Option<(G5Hook, usize)>,
+    /// Zurgo and Ojutai (pool-grow r5): hexproof as long as it entered this turn.
+    pub g5_hexproof_entered_turn: bool,
+    /// Leyline of the Guildpact (pool-grow r5): "Each nonland permanent you control is all colors."
+    pub g5_nonland_all_colors: bool,
+    /// Lorehold (pool-grow r5): "Each instant and sorcery card in your hand has miracle {2}." The
+    /// index of its `When::Never` trigger that opens a revealed card's cast window.
+    pub g5_miracle_grant: Option<usize>,
+    /// Tannuk (pool-grow r5): "Artifact cards and red creature cards in your hand have warp {2}{R}."
+    pub g5_warp_grant: bool,
+    /// Leyline of Mutation (pool-grow r5): "You may pay {W}{U}{B}{R}{G} rather than pay the mana
+    /// cost for spells you cast."
+    pub g5_alt_wubrg: bool,
+    /// Pool-grow r9: a `When::Never` trigger (index `.1`) that game/grow9.rs puts on the stack
+    /// when `.0` happens.
+    pub g9_hook: Option<(G9Hook, usize)>,
+    /// The Archetypes (pool-grow r9): "Creatures your opponents control lose [these] and can't have
+    /// or gain [them]."
+    pub g9_opp_lose: Keywords,
+    /// Giant Ankheg (pool-grow r9): "Other creatures you control have ward {N}."
+    pub g9_others_ward: u8,
+    /// Augur of Autumn (pool-grow r9): coven: creature spells from the top of your library.
+    pub g9_coven_top_creatures: bool,
+    /// Radagast of Rhosgobel (pool-grow r9): the first creature spell each turn has flash.
+    pub g9_first_creature_flash: bool,
+    /// Yeva, Nature's Herald (pool-grow r9): green creature spells have flash.
+    pub g9_green_creature_flash: bool,
+    /// Nikya of the Old Ways (pool-grow r9): "You can't cast noncreature spells."
+    pub g9_cant_cast_noncreature: bool,
+    /// Draconic Visitor (pool-grow r9): artifact tokens are created as this token instead.
+    pub g9_artifact_tokens_instead: Option<usize>,
+    /// Spellbreaker Behemoth (pool-grow r9): your creature spells with power 5 or greater can't be
+    /// countered.
+    pub g9_power5_uncounterable: bool,
+    /// Topiary Stomper (pool-grow r9): it can't attack or block unless you control this many lands.
+    pub g9_fight_min_lands: u8,
+}
+
+/// What a [`LpPbExt::g9_hook`] trigger waits for (game/grow9.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G9Hook {
+    /// Alibou: one or more artifact creatures you control attack.
+    ArtifactCreaturesAttack,
+    /// Magebane Lizard, Ruric Thar: a player casts a noncreature spell (that player as `about`).
+    PlayerCastsNoncreature,
+    /// Scytheclaw Raptor: a player casts a spell during a turn that isn't theirs.
+    PlayerCastsOffTurn,
+    /// Nullstone Gargoyle: the first noncreature spell of a turn is cast (the spell as `extra`).
+    FirstNoncreatureOfTurn,
+    /// Runic Armasaur: an opponent activates a non-mana ability of a creature or land.
+    OpponentActivatesCreatureOrLand,
+}
+
+/// What a [`LpPbExt::g5_hook`] trigger waits for (game/grow5.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G5Hook {
+    /// Smaug the Impenetrable: it is dealt noncombat damage (the amount as the trigger's).
+    NoncombatDamaged,
+    /// Imoti: its controller casts a spell with mana value 6 or greater (cascade, the spell as
+    /// `extra`).
+    YourSpellMvSixCascade,
+    /// Dragonlord Kolaghan: an opponent casts a creature or planeswalker spell with the same name
+    /// as a card in their graveyard (that player as `about`).
+    OpponentCastsGraveyardName,
+    /// Helga: its controller casts a creature spell with mana value 4 or greater.
+    YouCastCreatureMvFour,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

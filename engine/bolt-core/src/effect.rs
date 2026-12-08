@@ -141,6 +141,8 @@ pub struct Filter {
     /// pool-grow: cards or permanents with power at most the ability's X (Ruthless
     /// Technomancer: "target creature card with power X or less").
     pub grow_power_at_most_x: bool,
+    /// pool-grow round 5 (Lay Down Arms): mana value at most the number of Plains you control.
+    pub g5_mv_at_most_plains: bool,
     /// One of "up to X targets" (Kozilek's Command: "up to X target cards from graveyards"): repeat
     /// the filter in as many slots as X can reach, with `min_targets: Some(0)`; a slot is only
     /// legal while fewer than X other targets are chosen, so no more than X are.
@@ -399,6 +401,7 @@ impl Filter {
         mana_value_even: false,
         mana_value_at_most_x: false,
         grow_power_at_most_x: false,
+        g5_mv_at_most_plains: false,
         up_to_x: false,
         tapped_only: false,
         subtypes_any: &[],
@@ -4668,6 +4671,8 @@ pub enum SearchFor {
     GrowLegendary,
     /// Pool-grow round 3 (lane PD): a legendary card (Captain Sisay).
     GrPdLegendary,
+    /// pool-grow round 5 (Merchant Scroll): a blue instant card.
+    G5BlueInstant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4803,6 +4808,13 @@ pub enum Scope {
     LpPdYourPlaneswalkers,
     /// pool-grow round 4 (Legion's Initiative): creatures you control of this color (WUBRG index).
     LpPaYourCreaturesOfColor(u8),
+    /// Pool-grow r5: every creature of the source's chosen creature type, anyone's (Steely
+    /// Resolve).
+    G5CreaturesOfChosenType,
+    /// Pool-grow r9: other untapped creatures you control (Saryth, the Viper's Fang).
+    G9OtherYourUntappedCreatures,
+    /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
+    G9OtherYourArtifacts,
 }
 
 /// What a scaled static ability counts.
@@ -5028,6 +5040,9 @@ pub enum EmblemKind {
     /// "Swamps you control have '{T}: Add {B}{B}{B}{B}.'" (Liliana of the Dark Realms): each Swamp
     /// you control adds {B}{B}{B} more as it taps for mana.
     SwampsAddFourBlack,
+    /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
+    /// pool-grow r9, `Game::g9_keywords`)
+    G9DomriRade,
 }
 
 /// Which looked-at card may be picked.
@@ -7821,6 +7836,111 @@ pub enum LpPbEffect {
     /// Wedding Ring: the player in target slot `n` creates a token that's a copy of the source
     /// (CR 707.2; last known information if it left).
     GrowTargetPlayerCopiesSource(u8),
+    /// pool-grow round 5 (game/grow5.rs).
+    G5(G5Effect),
+    /// pool-grow round 9 (game/grow9.rs).
+    G9(G9Effect),
+}
+
+/// pool-grow round 9's effects (game/grow9.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G9Effect {
+    /// Alibou: X damage to the target in this slot and scry X, X the tapped artifacts you control
+    /// as it resolves.
+    AlibouDamageScry(u8),
+    /// Craterclaw Colossus: creatures you control get +X/+0 and gain these keywords until end of
+    /// turn, X the artifacts you control.
+    PumpYoursPerArtifactGrant(crate::Keywords),
+    /// Grand Warlord Radha: one mana of {R} or {G} for each attacking creature you control, kept
+    /// until end of turn.
+    RadhaMana,
+    /// Savage Ventmaw: {R}{R}{R}{G}{G}{G}, kept until end of turn.
+    VentmawMana,
+    /// Damage to the trigger's player (`StackItem::about`, the caster): `n`, or the number of
+    /// noncreature spells they've cast this turn (Magebane Lizard).
+    DamageCaster { n: u8, per_noncreature: bool },
+    /// Nullstone Gargoyle: counter the trigger's spell (`StackItem::extra`).
+    CounterExtraSpell,
+    /// Inspirit: `n` charge counters (`Object::kind_counters`) on the permanent in the slot.
+    KindCountersOn(u8, u8),
+    /// Domri Rade's +1: stop here unless the top card of your library is a creature card.
+    StopUnlessTopCreature,
+    /// Domri Rade's +1: put the top card of your library into your hand (not a draw).
+    TopToHand,
+    /// Cactusfolk Sureshot: other creatures you control with power `.0` or greater gain these
+    /// keywords until end of turn.
+    GrantOthersPowerAtLeast(i32, crate::Keywords),
+}
+
+/// pool-grow round 5's effects (game/grow5.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G5Effect {
+    /// Serenity: destroy all artifacts and enchantments; they can't be regenerated.
+    DestroyArtifactsEnchantmentsNoRegen,
+    /// Orim's Chant: the player in `slot` can't cast spells this turn; if kicked, creatures can't
+    /// attack this turn.
+    CantCastKickedNoAttacks(u8),
+    /// Stubborn Denial: counter the spell in `slot` unless its controller pays {1}; ferocious (you
+    /// control a creature with power 4 or greater): counter it.
+    StubbornDenial(u8),
+    /// Sarkhan's ultimates: search your library for any number of creature cards with this subtype
+    /// and put them onto the battlefield (`LpPbWhy::G5Pick`), then shuffle.
+    SubtypeCreaturesToBattlefield(&'static str),
+    /// Primevals' Glorious Rebirth: return all legendary permanent cards from your graveyard to the
+    /// battlefield.
+    ReturnLegendaryPermanents,
+    /// Sivitri's +1: until your next turn, creatures can't attack you or planeswalkers you control
+    /// unless their controller pays 2 life for each of those creatures (CR 508.1g-h).
+    LifeAttackTaxUntilYourNextTurn,
+    /// Kyodai: the permanent in `slot` gains indestructible for as long as you control the source.
+    IndestructibleWhileYouControlSource(u8),
+    /// Dragonlord Kolaghan: the trigger's `about` player loses this much life.
+    AboutPlayerLosesLife(u8),
+    /// Majestic Genesis: reveal the top X cards (X: the greatest mana value of a commander you own
+    /// on the battlefield or in the command zone), put any number of permanent cards from among
+    /// them onto the battlefield, the rest on the bottom in a random order.
+    MajesticGenesis,
+    /// Battle Angels of Tyr: about the player it dealt combat damage to: draw a card if they have
+    /// more cards in hand than each other player, then a Treasure if more lands, then 3 life if
+    /// more life. The Treasure is token def `.0`.
+    BattleAngels(usize),
+    /// Dragon Arch: you may put a multicolored creature card from your hand onto the battlefield.
+    MayPutMulticoloredCreatureFromHand,
+    /// Zurgo and Ojutai: you may return one of the Dragons you control that dealt combat damage to
+    /// a player this turn to its owner's hand.
+    MayBounceDragonThatHit,
+    /// Gandalf the Grey: put the source on top of its owner's library.
+    SourceOnTopOfLibrary,
+    /// Aetherspouts: for each attacking creature, its owner puts it on their choice of the top or
+    /// bottom of their library.
+    AttackersTopOrBottom,
+    /// Show and Tell: each player may put an artifact, creature, enchantment, or land card from
+    /// their hand onto the battlefield (all at once, after everyone chose).
+    ShowAndTell,
+    /// Intuition: search for three cards; the opponent in `slot` chooses one for your hand, the
+    /// rest go to your graveyard; then shuffle.
+    Intuition(u8),
+    /// Angel's Grace: this turn you can't lose and your opponents can't win; damage that would
+    /// reduce your life total below 1 reduces it to 1 instead.
+    AngelsGrace,
+    /// Flare of Fortitude: your life total can't change this turn (the hexproof and indestructible
+    /// are `Effect::GrantAllPermanentsYouControl`).
+    LifeLockedThisTurn,
+    /// Archangel of Strife: each player chooses war (`Yes`) or peace (`No`), in APNAP order.
+    WarOrPeace,
+    /// Patriarch's Bidding: each player chooses a creature type; each player returns all creature
+    /// cards of a chosen type from their graveyard to the battlefield.
+    PatriarchsBidding,
+    /// Helga: add X mana of color `.0` (X: the source's power), spendable only as `.1` allows.
+    AddSourcePowerRestricted(u8, RestrictedManaUse),
+    /// Lorehold: the miracle cast window (`LpNsEffect::MiracleCastWindow`) for the card in
+    /// `extra`, which has miracle only by the source's grant.
+    MiracleCastWindowExtra,
+    /// Desolation of Smaug: `.0` damage from the source to each creature without subtype `.1`.
+    DamageEachCreatureExceptSubtype(u8, &'static str),
+    /// Lightstall Inquisitor: each opponent exiles a card from their hand; they may play it for as
+    /// long as it remains exiled, a spell for {1} more, a land entering tapped.
+    InquisitorExile,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

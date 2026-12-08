@@ -134,9 +134,12 @@ pub mod lp_pa;
 pub mod mp_pb;
 // Lane PB (DonSpider's The Lich King, NL 138; Spr3adsh33t's Wheel of Snakes, NL 82):
 // game/lp_pb.rs.
+pub mod grow5;
 pub mod lp_pb;
 // Restricted mana ("spend this mana only to cast Dragon spells"): game/restricted_mana.rs.
 pub mod restricted_mana;
+// pool-grow round 9 (pb): game/grow9.rs.
+pub mod grow9;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2479,6 +2482,9 @@ pub enum LpPbWhy {
     /// Transmute Artifact: `Yes` to pay {X}, the mana value difference, and put the card onto the
     /// battlefield; `No` puts it into the graveyard.
     GrPdTransmutePay,
+    /// pool-grow round 5 (game/grow5.rs): `Pick` one of the cards on offer (`G5State::pick`), or `No`
+    /// to stop, when the effect allows it.
+    G5Pick,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -4755,6 +4761,9 @@ impl Game {
             None => printed,
         };
         let printed = self.attached_colors(id).unwrap_or(printed);
+        if self.lppb.g5.guildpact_seen && self.g5_all_colors(id) {
+            return [true; 5]; // Leyline of the Guildpact (game/grow5.rs)
+        }
         self.attached_static(id)
             .and_then(|s| s.set_colors)
             .unwrap_or(printed)
@@ -5137,6 +5146,17 @@ impl Game {
                             Scope::LpPaYourCreaturesOfColor(c) => {
                                 mine && creature && self.colors_of(id)[c as usize]
                             }
+                            // Steely Resolve (pool-grow r5): printed subtypes, as `YourCreaturesOfChosenType`.
+                            // Saryth, Inspirit (pool-grow r9)
+                            Scope::G9OtherYourUntappedCreatures => mine && creature && src != id && !o.tapped,
+                            Scope::G9OtherYourArtifacts => mine && src != id && self.types_of(id).artifact,
+                            Scope::G5CreaturesOfChosenType => {
+                                creature
+                                    && so
+                                        .chosen_type
+                                        .as_deref()
+                                        .is_some_and(|t| self.has_base_subtype(id, t))
+                            }
                         };
                         let condition_ok = match s.condition {
                             None => true,
@@ -5436,7 +5456,14 @@ impl Game {
 
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
-        let k = self.keywords_lost_to_effects(id, self.lppd_keywords(id, self.keywords_inner(id)));
+        let k = self.keywords_inner(id);
+        // Kyodai, Zurgo and Ojutai (pool-grow r5, game/grow5.rs).
+        let k = if self.lppb.g5.kw_seen {
+            self.g5_keywords(id, k)
+        } else {
+            k
+        };
+        let k = self.keywords_lost_to_effects(id, self.lppd_keywords(id, k));
         // Lane O: a suspected creature has menace (CR 701.60c; game/lp_o.rs).
         let k = if self.lpo_suspected(id) {
             k.with(Keywords::MENACE)
@@ -5453,6 +5480,12 @@ impl Game {
             k
         } else {
             self.lppa_keywords(id, k) // Scion of Draco (game/lp_pa.rs)
+        };
+                                           // The Archetypes, Domri Rade's emblem (pool-grow r9, game/grow9.rs).
+        let k = if self.lppb.g9.kw_seen {
+            self.g9_keywords(id, k)
+        } else {
+            k
         };
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
@@ -6216,7 +6249,8 @@ impl Game {
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
-            + self.next_turn_pt(id).0 as i64;
+            + self.next_turn_pt(id).0 as i64
+            + self.g5_strife(id).0 as i64; // Archangel of Strife (game/grow5.rs)
         total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
@@ -6242,6 +6276,7 @@ impl Game {
             + self.modifiers(id).map(|m| m.toughness as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
+            + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
             + if self.lppd.toughness_counters.is_empty() {
                 0
             } else {
@@ -6819,6 +6854,7 @@ impl Game {
                 let d = self.def_of(x);
                 d.zones.your_spells_uncounterable
                     || (d.your_creature_spells_uncounterable && creature)
+                    || self.g9_power5_uncounterable(d, id) // Spellbreaker Behemoth (game/grow9.rs)
                     || d.your_color_spells_uncounterable
                         .is_some_and(|k| colors[k as usize])
             })
@@ -9269,6 +9305,10 @@ impl Game {
             // Phyrexian Censor
                 || self.lppb_enters_tapped(id, controller_now)
             // Archon of Emeria (game/lp_pb.rs)
+                || (!self.lppb.g5.inquisitor.is_empty()
+                    && self.types_of(id).land
+                    && self.lppb.g5.inquisitor.contains(&id))
+            // Lightstall Inquisitor: "each land played this way enters tapped" (CR 614.1c)
             // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;
@@ -10963,6 +11003,11 @@ impl Game {
                 return false;
             }
         }
+        if f.g5_mv_at_most_plains
+            && self.def_of(x).cost.mana_value() as usize > self.g5_plains(item.controller)
+        {
+            return false;
+        }
         if f.grow_power_at_most_x && self.grow_power_of(x) > item.x as i32 {
             return false;
         }
@@ -11209,6 +11254,8 @@ impl Game {
                         || s.top_spells_subtype
                             .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
                         || (s.top_spells_creatures && d.types.creature)
+                        // Augur of Autumn's coven (game/grow9.rs)
+                        || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
                         || (s.zones.top_spells_artifact_or_colorless
                             && (d.types.artifact || !d.colors.iter().any(|&k| k)))
                         || (s.zones.top_spells_flash_or_flying
@@ -11250,6 +11297,9 @@ impl Game {
             }
             if cant_cast {
                 continue; // Voice of Victory
+            }
+            if !def.types.creature && self.g9_cant_cast_noncreature(p) {
+                continue; // Nikya of the Old Ways (game/grow9.rs)
             }
             if def.types.creature && self.lppd_cant_cast_creatures(p) {
                 continue; // Grid Monitor (game/lp_pd.rs)
@@ -11310,8 +11360,9 @@ impl Game {
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
                 || (self.grpc.on && self.grpc_flash(c)) // Vernal Equinox (game/gr_pc.rs)
                 || (!self.lppa.watch.is_empty() && self.lppa_flash(p, c)) // Renari (game/lp_pa.rs)
-                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)); // Gandalf
-                                                                                                   // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)) // Gandalf
+                || (self.lppb.g9.flash_seen && self.g9_flash(p, c)); // Radagast, Yeva (game/grow9.rs)
+                // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -11717,6 +11768,31 @@ impl Game {
     }
 
     fn cast_modes(&self, p: PlayerId, c: ObjId, from_graveyard: bool) -> Vec<(Action, CastMode)> {
+        let mut v = self.cast_modes_base(p, c, from_graveyard);
+        // Tannuk's warp, Leyline of Mutation's {W}{U}{B}{R}{G} (game/grow5.rs): an alternative
+        // cost for a card in hand without one of its own (CR 118.9).
+        if self.lppb.g5.alt_seen
+            && self.obj(c).zone == Zone::Hand
+            && !v.iter().any(|(a, _)| matches!(a, Action::CastAlternative(_)))
+            && self.g5_grant_cost(p, c).is_some()
+        {
+            v.push((
+                Action::CastAlternative(c),
+                CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                },
+            ));
+        }
+        v
+    }
+
+    pub(super) fn cast_modes_base(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        from_graveyard: bool,
+    ) -> Vec<(Action, CastMode)> {
         let def = self.def_of(c);
         // Miracle (game/lp_ns.rs): in its trigger's cast window, only for its miracle cost.
         if self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand {
@@ -12335,6 +12411,14 @@ impl Game {
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
         let mut cost = if free || pitched || energized {
             ManaCost::default()
+        } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
+            self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
+        } else if mode.alt
+            && self.lppb.g5.miracle_seen
+            && self.lpns.miracle_casts.contains(&c)
+            && def.lp_ns.miracle.is_none()
+        {
+            ManaCost::parse("{2}").expect("miracle {2}") // Lorehold's granted miracle (game/grow5.rs)
         } else if mode.alt {
             match def.alt_cost {
                 Some((c, _)) => c,
@@ -12438,6 +12522,10 @@ impl Game {
             0
         };
         cost.generic = cost.generic.saturating_add(tax);
+        if !self.lppb.g5.inquisitor.is_empty() {
+            cost.generic = cost.generic.saturating_add(self.g5_inquisitor_tax(c));
+            // Lightstall Inquisitor
+        }
         if let (
             Some(
                 ExtraCost::SacrificeCreatureOrPay(m)
@@ -14188,6 +14276,9 @@ impl Game {
         if self.lppb.events_seen {
             self.lppb_creature_ability(p, id); // Elrond (game/lp_pb.rs)
         }
+        if self.lppb.g9.activate_seen {
+            self.g9_activated(p, id); // Runic Armasaur (game/grow9.rs)
+        }
         // Illusionist's Bracers: only the equipped creature's abilities.
         let mut i = before;
         while i < self.triggered.len() {
@@ -14338,6 +14429,10 @@ impl Game {
                 | Effect::AddManaAnyColorsX
                 // Restricted mana is still mana (CR 605.1a, 106.6): game/restricted_mana.rs.
                 | Effect::AddRestrictedMana { .. }
+                // Pool-grow r5: Helga, Skittish Seer (game/grow5.rs).
+                | Effect::LaneLpPb(crate::effect::LpPbEffect::G5(
+                    crate::effect::G5Effect::AddSourcePowerRestricted(..)
+                ))
                 | Effect::AddAnyColorsGreatestPower
                 | Effect::AddRedOrGreenPerCreature
                 | Effect::AddManaDevotion(_)
@@ -16321,11 +16416,13 @@ impl Game {
                 && !(self.in_extra_turn && self.def_of(id).cant_attack_during_extra_turns)
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
+                && self.g9_fights_ok(id) // Topiary Stomper (game/grow9.rs)
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
                 && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
+                && self.lppb.g5.no_attacks_turn != self.turn // Orim's Chant (game/grow5.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, self.defender())
                 && !(self.grpc.on && self.grpc_cant_attack(id, self.defender())) // Sandwurm Convergence
@@ -16533,6 +16630,9 @@ impl Game {
     }
 
     fn attack_tax_payable(&self, p: PlayerId, at_planeswalker: bool) -> bool {
+        if !self.g5_life_tax_payable(p) {
+            return false; // Sivitri's 2 life per attacker (game/grow5.rs)
+        }
         let cost = self.attack_tax_cost(p, at_planeswalker);
         let pips = self.lptax_attack_pips(p, at_planeswalker);
         if pips > 0 {
@@ -16579,6 +16679,7 @@ impl Game {
             return false; // Skrelv, Defector Mite (lane T)
         }
         if self.def_of(blocker).cant_block
+            || !self.g9_fights_ok(blocker) // Topiary Stomper (game/grow9.rs)
             || (self.def_of(blocker).fights_only_with_blessing
                 && !self.city_blessing[self.obj(blocker).controller])
             || (self.def_of(blocker).fights_only_if_creature_died
@@ -17395,6 +17496,9 @@ impl Game {
                 for q in self.seats() {
                     self.fire(q, When::PlayerPlaysLand, None); // Horn of Greed
                 }
+                if self.lppb.g5.traitors_seen || !self.lppb.g5.inquisitor.is_empty() {
+                    self.g5_land_played(p, c); // City of Traitors (game/grow5.rs)
+                }
                 if from_window {
                     self.close_free_casts(); // the rest stay hidden away
                 }
@@ -17717,14 +17821,19 @@ impl Game {
                 };
                 self.ask(p, Decision::ChooseCastX { card: c, mode, max });
             }
-            (Pending::Priority(p), Action::CastAlternative(c)) => self.cast(
-                p,
-                c,
-                CastMode {
-                    alt: true,
-                    ..CastMode::default()
-                },
-            ),
+            (Pending::Priority(p), Action::CastAlternative(c)) => {
+                if self.lppb.g5.alt_seen {
+                    self.g5_note_alt_cast(p, c); // Tannuk, Leyline of Mutation (game/grow5.rs)
+                }
+                self.cast(
+                    p,
+                    c,
+                    CastMode {
+                        alt: true,
+                        ..CastMode::default()
+                    },
+                )
+            }
             (Pending::Priority(p), Action::CastModal(c, 1)) if self.casts_back_face(c) => {
                 self.obj_mut(c).transformed = true; // cast as its back face (CR 712.11b)
                 self.cast(p, c, CastMode::default())
@@ -17909,6 +18018,10 @@ impl Game {
                 // CR 508.1g: pay the attack tax (Sphere of Safety, Ghostly Prison) as it's declared.
                 let tax = self.attack_tax_cost(self.active, self.attacking_planeswalker);
                 let pips = self.lptax_attack_pips(self.active, self.attacking_planeswalker);
+                let life = self.g5_life_tax(); // Sivitri (game/grow5.rs)
+                if life > 0 {
+                    self.lose_life(self.active, life);
+                }
                 if pips > 0 {
                     // Norn's Annex: {W} or 2 life for each {W/P}, the player's choice (game/lp_tax.rs).
                     self.lptax_next_pip(c, tax.generic, pips, pips, 0);
@@ -17940,6 +18053,9 @@ impl Game {
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
                     self.mppb_attacks_declared(); // Frontier Warmonger, 3+ players (game/mp_pb.rs)
                     self.lppb_attacks_declared(); // Roar of Resistance (game/lp_pb.rs)
+                    if self.lppb.g9.attack_seen {
+                        self.g9_attacks_declared(); // Alibou (game/grow9.rs)
+                    }
                     if self.lppd.seen2 & lp_pd::SEEN2_TRUCE != 0 {
                         self.lppd_truce_attacks(); // Tenuous Truce (game/lp_pd.rs)
                     }
@@ -18987,6 +19103,10 @@ impl Game {
             }
             self.lp_ec.alt_chosen = None; // used up (game/lp_ec.rs)
         } else if item.alt
+            && self.lppb.g5.alt_cast != Some(card) // Tannuk, Leyline of Mutation (game/grow5.rs)
+            && !(self.lppb.g5.miracle_seen // Lorehold's granted miracle (game/grow5.rs)
+                && self.def_of(card).lp_ns.miracle.is_none()
+                && self.lpns.miracle_casts.contains(&card))
             && self.def_of(card).alt_cost.is_none()
             && self.def_of(card).warp.is_none()
             && self.def_of(card).morph.is_none()
@@ -20202,6 +20322,8 @@ impl Game {
                     .chain(disguise)
                     .chain(tarrasque)
                     .chain(rith)
+                    .chain(self.g9_granted_ward(id))
+                // Giant Ankheg (game/grow9.rs)
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
@@ -20509,6 +20631,10 @@ impl Game {
                 }
                 if r.item.alt && self.defs[self.obj(source).def].warp.is_some() {
                     self.obj_mut(source).warped = true;
+                }
+                if r.item.alt && self.lppb.g5.warp_casts.contains(&source) {
+                    self.lppb.g5.warp_casts.retain(|&x| x != source);
+                    self.obj_mut(source).warped = true; // Tannuk's granted warp (game/grow5.rs)
                 }
                 // Bestow (CR 702.103b): it enters attached to its target.
                 if self.obj(source).bestowed {
@@ -21236,6 +21362,7 @@ impl Game {
                     }
                     SearchFor::GrowLegendary => d.types.legendary,
                     SearchFor::GrPdLegendary => d.types.legendary, // Captain Sisay
+                    SearchFor::G5BlueInstant => d.types.instant && d.colors[1],
                 }
             })
             .collect()
@@ -23887,7 +24014,7 @@ impl Game {
             (Decision::PayOrLoseGame { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
             (Decision::PayOrLoseGame { .. }, _) => {
                 // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
-                if !self.permanents(p).any(|c| self.cant_lose_from(c)) {
+                if !self.g5_cant_lose(p) {
                     self.players[p].lost = true;
                 }
             }
@@ -32353,7 +32480,7 @@ impl Game {
                 if let Some(them) = self.mppa_attacked_by(src) {
                     // multi_combat: each player it attacked this turn (game/mp_pa.rs).
                     for opp in them {
-                        let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
+                        let protected = self.g5_cant_lose(opp);
                         if !protected && !self.players[opp].lost && !self.has_left(opp) {
                             self.lose_game_now(opp);
                         }
@@ -32362,7 +32489,7 @@ impl Game {
                 }
                 let opp = self.defender_of(p);
                 let attacked = self.attacked_creatures_this_turn.contains(&src);
-                let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
+                let protected = self.g5_cant_lose(opp);
                 if attacked && !protected && !self.players[opp].lost {
                     self.lose_game_now(opp);
                 }
@@ -37897,6 +38024,12 @@ impl Game {
         }
         // Fisher's Talent: "If you would create a Fish token, create a ... Shark ... instead."
         let def = self.class_token_replacement(p, def);
+        // Draconic Visitor (pool-grow r9, game/grow9.rs).
+        let def = if self.lppb.g9.visitor_seen {
+            self.g9_token_instead(p, def)
+        } else {
+            def
+        };
         self.last_created.clear();
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
@@ -38713,6 +38846,7 @@ impl Game {
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
+        let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
         let omnath: Vec<bool> = (0..self.n_players())
             .map(|q| {
                 self.permanents(q)
@@ -38755,6 +38889,9 @@ impl Game {
             }
         }
         self.lpd_birgi_restore(birgi);
+        if !kept.is_empty() && step != Step::Cleanup {
+            self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
+        }
         let a = self.active;
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),
@@ -40411,7 +40548,13 @@ impl Game {
                     self.noncombat_damage_to_player_turn[p] =
                         (turn, if t == turn { total } else { 0 } + amount);
                 }
-                self.lose_life(p, amount);
+                // Angel's Grace: not below 1 (game/grow5.rs).
+                let loss = if self.lppb.g5.grace.is_empty() {
+                    amount
+                } else {
+                    self.g5_grace_loss(p, amount)
+                };
+                self.lose_life(p, loss);
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
                 }
@@ -40593,6 +40736,9 @@ impl Game {
                     }
                     if !self.lppa.watch.is_empty() {
                         self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)
+                    }
+                    if self.lppb.g5.damage_seen {
+                        self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
                     }
                 }
             }
@@ -40851,7 +40997,7 @@ impl Game {
             for p in self.seats() {
                 let pl = &self.players[p];
                 // "You can't lose the game" (Herald of Eternal Dawn).
-                let protected = self.permanents(p).any(|c| self.cant_lose_from(c));
+                let protected = self.g5_cant_lose(p);
                 // CR 704.6c: 21 combat damage from one commander. `commander_damage` is the total from
                 // the opponent's commanders: the same thing when they have only one.
                 let one_commander = self.n_players() == 2 && self.partners[self.the_opponent(p)].is_none();
