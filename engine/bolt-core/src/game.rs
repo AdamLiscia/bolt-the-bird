@@ -37437,6 +37437,8 @@ impl Game {
             }
             Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
             Some(Condition::LpPaOpponentDealtExcessThisTurn) => self.lppa_excess_this_turn(controller),
+            Some(Condition::LpPaAPlayerHandAtMost(n)) => (0..self.n_players())
+                .any(|q| !self.players[q].lost && self.players[q].hand.len() <= *n as usize),
             Some(Condition::LpPaSubtypeDiedUnderYouThisTurn(sub)) => self.lppa_subtype_died(controller, sub),
             Some(Condition::LpPaDuringDeclareAttackers) => self.step == Step::DeclareAttackers,
             Some(Condition::LpPaSourceAttachedToCreature) => {

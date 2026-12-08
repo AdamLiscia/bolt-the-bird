@@ -4410,6 +4410,8 @@ pub enum LpPaEffect {
     /// a Dragon was beheld (`extra`: the card in hand, or the Dragon you control), damage equal to its
     /// power instead.
     DamageEqualToBeheldPower(u8),
+    /// pool-grow round 4 (Naktamun Lorespinner): the source becomes prepared (`Game::become_prepared`).
+    BecomePrepared,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
@@ -5252,6 +5254,8 @@ pub enum Condition {
     /// pool-grow round 4 (Rith, Liberated Primeval): a creature an opponent controlled was dealt
     /// excess damage this turn (`LpPaState::excess`).
     LpPaOpponentDealtExcessThisTurn,
+    /// pool-grow round 4 (Naktamun Lorespinner): a player has at most this many cards in hand.
+    LpPaAPlayerHandAtMost(u8),
     /// Lane PA: the source is attached to a creature (reconfigure's unattach, CR 702.151a).
     LpPaSourceAttachedToCreature,
     /// Lane PA: it's the declare attackers step (Portal Mage: "enters during the declare attackers

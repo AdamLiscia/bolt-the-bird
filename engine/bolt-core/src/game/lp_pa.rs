@@ -1216,6 +1216,7 @@ impl Game {
                     }
                 }
             }
+            LpPaEffect::BecomePrepared => self.become_prepared(src),
             LpPaEffect::FlashThisTurn => {
                 let turn = self.turn;
                 self.lppa.flash_turns.retain(|&(_, t)| t == turn);
