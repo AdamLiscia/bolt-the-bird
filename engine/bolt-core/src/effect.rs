@@ -6722,4 +6722,7 @@ pub enum LpPcEffect {
     /// Eon Frolicker: the target opponent (slot 0) takes an extra turn after this one; until your
     /// next turn, you and planeswalkers you control have protection from that player.
     ExtraTurnForOpponentProtectionFrom,
+    /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
+    /// second's next turn, and the second controls the first during the first's next turn (CR 722).
+    ControlEachOthersNextTurn,
 }

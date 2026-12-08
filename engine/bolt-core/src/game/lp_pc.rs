@@ -75,6 +75,11 @@ pub struct LpPcState {
     pub auction: Option<(Vec<ObjId>, PlayerId)>,
     /// Eon Frolicker: (protected player, from whom, through the turn before this turn number).
     pub protected_from: Vec<(PlayerId, PlayerId, u32)>,
+    /// Cruel Entertainment, waiting: (controlled player, controller) for the controlled player's
+    /// next turn, oldest first (game/lp_pc_l.rs).
+    pub control_next: Vec<(PlayerId, PlayerId)>,
+    /// The turn being controlled now: (controlled player, controller), until that turn ends.
+    pub turn_controlled: Option<(PlayerId, PlayerId)>,
 }
 
 impl Game {
@@ -401,6 +406,7 @@ impl Game {
                     self.lppc.protected_from.push((p, q, until));
                 }
             }
+            LpPcEffect::ControlEachOthersNextTurn => self.lpl_cruel_entertainment(item, legal),
             LpPcEffect::ReverseTurnOrder => self.lppc.reversed = !self.lppc.reversed,
             LpPcEffect::PossibilityStormExile => {
                 let (Some(spell), Some(q)) = (item.extra, item.about) else {

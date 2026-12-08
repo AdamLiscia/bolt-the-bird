@@ -690,6 +690,20 @@ pub enum Pending {
     GameOver,
 }
 
+impl Game {
+    /// Who answers the pending choice: the player it belongs to (`pending.player()`), except
+    /// during a turn another player controls (CR 722.2: Cruel Entertainment), when the controller
+    /// makes the controlled player's choices. `None` once the game is over.
+    #[inline]
+    pub fn chooser(&self) -> Option<PlayerId> {
+        let p = self.pending.player()?;
+        if self.lppc.turn_controlled.is_none() {
+            return Some(p);
+        }
+        Some(self.lpl_chooser_for(p))
+    }
+}
+
 impl Pending {
     /// The player who has to act, or `None` once the game is over.
     pub fn player(&self) -> Option<PlayerId> {
@@ -9614,8 +9628,11 @@ impl Game {
                     // CR 115.3: one player can't fill two slots of a single "divided" target word.
                     Target::Player(p) => {
                         let pro = self.protects_from_chosen_type(p, c.item.source); // Serra's Emissary
-                        !pro && (self.divide_total(&c.item) == 0
-                            || !c.item.targets.contains(&Chosen::Player(p)))
+                                                                                    // Cruel Entertainment's "another target player" (game/lp_pc_l.rs).
+                        let another = self.lppc.chaos_game && self.lpl_another_player_taken(&c.item, p);
+                        !pro && !another
+                            && (self.divide_total(&c.item) == 0
+                                || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
                 // Each target of a divided amount gets at least 1, so no more targets than the total.
@@ -37052,6 +37069,9 @@ impl Game {
         self.until_your_next_turn.retain(|e| e.3 != active);
         if !self.lppc.hand_only.is_empty() {
             self.lppc.hand_only.retain(|&c| c != active); // Avatar's Wrath ends (game/lp_pc.rs)
+        }
+        if self.lppc.chaos_game {
+            self.lpl_turn_control_began(active); // Cruel Entertainment (game/lp_pc_l.rs)
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)

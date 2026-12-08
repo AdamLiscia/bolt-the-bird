@@ -967,3 +967,92 @@ fn eon_frolicker_protection_knocks_that_players_aura_off_you() {
     settle(&mut g, &mut at_them);
     assert_eq!(g.obj(curse).zone, Zone::Graveyard);
 }
+
+/// Casts Cruel Entertainment from seat 0's hand at `first_p` and then `second`, checking "another
+/// target player" (the second slot can't be the first player).
+fn cruel(g: &mut Game, first_p: usize, second: usize) {
+    let c = hand(g, 0, "Cruel Entertainment");
+    act(g, Action::Cast(c));
+    act(g, Action::Target(Target::Player(first_p)));
+    assert!(!g
+        .legal_actions()
+        .contains(&Action::Target(Target::Player(first_p))));
+    act(g, Action::Target(Target::Player(second)));
+    settle(g, &mut first);
+}
+
+/// Passes through the rest of the turn under way, checking at every choice who answers (CR 722.2):
+/// `controller` for the active player's choices if it's set, else the player the choice belongs
+/// to. Returns that turn's active player.
+fn turn_checking(g: &mut Game, controller: Option<usize>) -> usize {
+    let t = g.turn;
+    let active = g.active;
+    for _ in 0..3000 {
+        if g.turn != t {
+            return active;
+        }
+        let p = g.pending.player().unwrap();
+        let want = if p == active { controller.unwrap_or(p) } else { p };
+        assert_eq!(
+            g.chooser(),
+            Some(want),
+            "turn {} {:?} step {:?}",
+            g.turn,
+            g.pending,
+            g.step
+        );
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    panic!("turn didn't end");
+}
+
+#[test]
+fn cruel_entertainment_two_seats_each_controls_the_others_next_turn() {
+    // CR 722.2: the controller makes every choice the controlled player would make during that
+    // turn. At two seats each target is the other's only opponent.
+    let mut g = table();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    cruel(&mut g, 0, 1);
+    assert_eq!(turn_checking(&mut g, None), 0); // the rest of this turn is seat 0's own
+    assert_eq!(turn_checking(&mut g, Some(0)), 1); // seat 1's turn: seat 0 chooses
+    assert_eq!(g.obj(bear).controller, 1); // it's still seat 1's permanent (CR 722)
+    assert_eq!(turn_checking(&mut g, Some(1)), 0); // seat 0's turn: seat 1 chooses
+    assert_eq!(turn_checking(&mut g, None), 1); // used up
+    assert_eq!(turn_checking(&mut g, None), 0);
+}
+
+#[test]
+fn cruel_entertainment_four_seats_only_the_two_targets() {
+    let mut g = table_n(4, true);
+    cruel(&mut g, 2, 3);
+    assert_eq!(turn_checking(&mut g, None), 0);
+    assert_eq!(turn_checking(&mut g, None), 1);
+    assert_eq!(turn_checking(&mut g, Some(3)), 2); // seat 3 controls seat 2's turn
+                                                   // Seat 2 controls seat 3's turn; seat 2's own choices in it (priority) stay its own.
+    assert_eq!(turn_checking(&mut g, Some(2)), 3);
+    assert_eq!(turn_checking(&mut g, None), 0);
+    assert_eq!(turn_checking(&mut g, None), 1);
+    assert_eq!(turn_checking(&mut g, None), 2);
+}
+
+#[test]
+fn cruel_entertainment_the_rules_player_plays_a_controlled_turn_for_the_controller() {
+    // The baseline, answering for a player whose turn it controls, passes instead of playing the
+    // land in that player's hand.
+    let mut g = table();
+    cruel(&mut g, 0, 1);
+    advance(&mut g, |g| {
+        g.active == 1 && g.step == Step::Main1 && matches!(g.pending, Pending::Priority(1))
+    });
+    let land = hand(&mut g, 1, "Forest");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::PlayLand(land)));
+    assert_eq!(g.chooser(), Some(0));
+    assert_eq!(bolt_core::baseline::choose(&g, &legal), Action::PassPriority);
+}

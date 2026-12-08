@@ -428,4 +428,74 @@ impl Game {
             }
         }
     }
+
+    /// Cruel Entertainment (CR 722): "The first player controls the second player during the second
+    /// player's next turn, and the second player controls the first player during the first player's
+    /// next turn." A target that's become illegal (CR 608.2b) takes no part in either half.
+    pub(super) fn lpl_cruel_entertainment(&mut self, item: &StackItem, legal: &[bool]) {
+        let a = self
+            .players_for(item, legal, Who::TargetPlayer(0))
+            .into_iter()
+            .next();
+        let b = self
+            .players_for(item, legal, Who::TargetPlayer(1))
+            .into_iter()
+            .next();
+        if let (Some(a), Some(b)) = (a, b) {
+            if a != b {
+                self.lppc.control_next.push((b, a));
+                self.lppc.control_next.push((a, b));
+            }
+        }
+    }
+
+    /// A turn began: it ends any controlled turn, and if `active` is waiting to be controlled
+    /// during their next turn, this is it (CR 722.1: the next turn they actually take, so a skipped
+    /// turn doesn't count). With several such effects, the most recent one applies, and all of them
+    /// are used up by this turn.
+    pub(super) fn lpl_turn_control_began(&mut self, active: PlayerId) {
+        self.lppc.turn_controlled = None;
+        if self.lppc.control_next.is_empty() {
+            return;
+        }
+        let newest = self
+            .lppc
+            .control_next
+            .iter()
+            .rev()
+            .find(|e| e.0 == active)
+            .copied();
+        self.lppc.control_next.retain(|e| e.0 != active);
+        self.lppc.turn_controlled = newest.filter(|&(_, k)| !self.has_left(k));
+    }
+
+    /// Players left the game (CR 800.4a): control of or by them ends, and waiting effects with them
+    /// go away.
+    pub(super) fn lpl_turn_control_left(&mut self, who: &[PlayerId]) {
+        self.lppc
+            .control_next
+            .retain(|e| !who.contains(&e.0) && !who.contains(&e.1));
+        if self
+            .lppc
+            .turn_controlled
+            .is_some_and(|(c, k)| who.contains(&c) || who.contains(&k))
+        {
+            self.lppc.turn_controlled = None;
+        }
+    }
+
+    /// The player who makes `p`'s choices now (CR 722.2), for [`Game::chooser`].
+    #[cold]
+    pub(super) fn lpl_chooser_for(&self, p: PlayerId) -> PlayerId {
+        match self.lppc.turn_controlled {
+            Some((c, k)) if c == p => k,
+            _ => p,
+        }
+    }
+
+    /// Cruel Entertainment's "another target player": the second player target can't be the first.
+    pub(super) fn lpl_another_player_taken(&self, item: &StackItem, p: PlayerId) -> bool {
+        self.def_of(item.source).lp_pc.chaos == crate::card::ChaosHook::TurnControl
+            && item.targets.contains(&Chosen::Player(p))
+    }
 }

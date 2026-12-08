@@ -3633,6 +3633,9 @@ pub enum ChaosHook {
     AttackedYou,
     /// Eon Frolicker: protection for a player from a player (only turns the gate on).
     PlayerProtection,
+    /// Cruel Entertainment: one player controls another during that player's next turn (CR 722;
+    /// only turns the gate on, and "another target player" in the target list).
+    TurnControl,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

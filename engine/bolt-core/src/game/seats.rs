@@ -257,6 +257,7 @@ impl Game {
                 self.remove_left_players(&who);
                 if self.lppc.chaos_game {
                     self.lppc_players_left(&who); // Share the Spoils (game/lp_pc.rs)
+                    self.lpl_turn_control_left(&who); // Cruel Entertainment (game/lp_pc_l.rs)
                 }
             }
         }

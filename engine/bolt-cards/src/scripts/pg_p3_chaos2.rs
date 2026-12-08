@@ -208,6 +208,15 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::Enters, Condition::CastIt, vec![opp], vec![e]);
             },
         ),
+        "Cruel Entertainment" => s(
+            &["Choose target player and another target player. The first player controls the second player during the second player's next turn, and the second player controls the first player during the first player's next turn."],
+            |d, _| {
+                // CR 722: who answers is `Game::chooser`; state in game/lp_pc_l.rs, behind the gate.
+                d.lp_pc.chaos = ChaosHook::TurnControl;
+                let e = lane(LpPcEffect::ControlEachOthersNextTurn);
+                spell(d, vec![Filter::PLAYER, Filter::PLAYER], vec![e]);
+            },
+        ),
         _ => None,
     }
 }
@@ -234,4 +243,5 @@ pub const PG_P3_CHAOS2_SCRIPTED: &[&str] = &[
     "Order of Succession",
     "Thieves' Auction",
     "Eon Frolicker",
+    "Cruel Entertainment",
 ];
