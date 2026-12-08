@@ -2027,6 +2027,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_church::script(name))
         .or_else(|| pg_p3_mech::script(name))
         .or_else(|| pg_p3_mana::script(name))
+        .or_else(|| pg_p3_wide::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2177,6 +2178,8 @@ mod pg_p3_mech;
 pub use pg_p3_mech::PG_P3_MECH_SCRIPTED;
 mod pg_p3_mana;
 pub use pg_p3_mana::PG_P3_MANA_SCRIPTED;
+mod pg_p3_wide;
+pub use pg_p3_wide::PG_P3_WIDE_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5913,6 +5916,7 @@ mod one_script_per_card {
             ("pg_p3_church", PG_P3_CHURCH_SCRIPTED),
             ("pg_p3_mech", PG_P3_MECH_SCRIPTED),
             ("pg_p3_mana", PG_P3_MANA_SCRIPTED),
+            ("pg_p3_wide", PG_P3_WIDE_SCRIPTED),
         ]
     }
 

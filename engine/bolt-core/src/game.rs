@@ -7804,6 +7804,10 @@ impl Game {
         if to == Zone::Graveyard && self.lpdk_exiled_instead(id) {
             to = Zone::Exile;
         }
+        // Rest in Peace, Leyline of the Void (CR 614.1a; game/lp_pb.rs).
+        if to == Zone::Graveyard && self.lppb.lock_seen && self.lppb_exiled_instead(id, owner) {
+            to = Zone::Exile;
+        }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
         let gisa = if from_battlefield_creature_dies(self, id, to) {
             let c = self.obj(id).controller;
@@ -8858,6 +8862,8 @@ impl Game {
                 || many_lands
                 || self.mana_ext_enters_tapped(id, controller_now)
                 || self.lpf_enters_tapped(id, controller_now)
+                || self.lppb_enters_tapped(id, controller_now)
+            // Archon of Emeria (game/lp_pb.rs)
             // Starting Town (game/lp_f.rs)
             {
                 self.obj_mut(id).tapped = true;
@@ -11032,6 +11038,7 @@ impl Game {
             | Action::CastHarmonize(c, _)
             | Action::CastOmen(c) => {
                 !self.cast_zone_blocked(p, self.obj(c).zone)
+                    && !self.lppb_spell_locked(p, c) // Rule of Law, Deafening Silence (game/lp_pb.rs)
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.creature_walker_spell_locked(c)
             }

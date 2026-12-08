@@ -75,6 +75,11 @@ pub struct LpPbState {
     pub widen_seen: bool,
     /// A card with sneak was ever in this game (gates `lppb_sneak_actions`).
     pub sneak_seen: bool,
+    /// A Rest in Peace / Leyline / Rule of Law / Deafening Silence / Archon of Emeria card was ever
+    /// in this game (gates `lppb_exiled_instead`, `lppb_spell_locked`, `lppb_enters_tapped`).
+    pub lock_seen: bool,
+    /// Noncreature spells each player has cast: (turn, count) (Deafening Silence).
+    pub noncreature_cast: [(u32, u32); crate::game::MAX_SEATS],
     /// "When you spend this mana" sources' mana paid for a spell: (source, spell), until the spell
     /// is cast (`lppb_spell_cast`).
     pub spent: Vec<(ObjId, ObjId)>,
@@ -1044,6 +1049,11 @@ impl Game {
     /// mana value as `amount`, the spell as `extra`), Spider Manifestation's "a spell with mana
     /// value 4 or greater" and Lullmage's Familiar's "a kicked spell".
     pub(super) fn lppb_spell_cast(&mut self, p: PlayerId, card: ObjId, mv: u32) {
+        if self.lppb.lock_seen && !self.def_of(card).types.creature {
+            let turn = self.turn;
+            let e = &mut self.lppb.noncreature_cast[p];
+            *e = if e.0 == turn { (turn, e.1 + 1) } else { (turn, 1) };
+        }
         if !self.lppb.spent.is_empty() {
             self.lppb_spend_triggers(card, mv);
         }
@@ -1470,6 +1480,11 @@ impl Game {
         let ojer = x.noncombat_damage_at_least_power;
         let widen = x.face_up_extra_any || x.any_color_for_subtype.is_some() || x.basics_cc_for_x;
         let sneak = x.sneak.is_some();
+        let lock = x.all_graveyard_exiled
+            || x.opponents_cards_exiled
+            || x.one_spell_each_turn
+            || x.one_noncreature_spell_each_turn
+            || x.opponents_nonbasics_enter_tapped;
         let cast_mv = d
             .triggers
             .iter()
@@ -1485,6 +1500,7 @@ impl Game {
         st.ojer_seen |= ojer;
         st.widen_seen |= widen;
         st.sneak_seen |= sneak;
+        st.lock_seen |= lock;
         if d.triggers.iter().any(|t| {
             matches!(
                 t.when,
@@ -1919,5 +1935,60 @@ impl Game {
             }
             self.move_to(attacker, Zone::Hand);
         }
+    }
+
+    /// The battlefield's lane-PB statics that read every permanent: (source, controller).
+    fn lppb_locks(
+        &self,
+        want: fn(&crate::card::LpPbExt) -> bool,
+    ) -> impl Iterator<Item = (ObjId, PlayerId)> + '_ {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(move |&x| want(&self.def_of(x).lp_pb) && !self.lost_abilities(x))
+            .map(|x| (x, self.obj(x).controller))
+    }
+
+    /// Rest in Peace (any card or token); Leyline of the Void (a card headed to an opponent of its
+    /// controller's graveyard). CR 614.1a.
+    pub(super) fn lppb_exiled_instead(&self, id: ObjId, owner: PlayerId) -> bool {
+        if self.lppb_locks(|x| x.all_graveyard_exiled).next().is_some() {
+            return true;
+        }
+        !self.is_token(id)
+            && self
+                .lppb_locks(|x| x.opponents_cards_exiled)
+                .any(|(_, q)| q != owner)
+    }
+
+    /// Rule of Law / Archon of Emeria: a second spell this turn; Deafening Silence: a second
+    /// noncreature spell this turn.
+    #[inline]
+    pub(super) fn lppb_spell_locked(&self, p: PlayerId, c: ObjId) -> bool {
+        if !self.lppb.lock_seen {
+            return false;
+        }
+        if self.spells_cast[p] >= 1 && self.lppb_locks(|x| x.one_spell_each_turn).next().is_some() {
+            return true;
+        }
+        let (turn, n) = self.lppb.noncreature_cast[p];
+        !self.def_of(c).types.creature
+            && turn == self.turn
+            && n >= 1
+            && self
+                .lppb_locks(|x| x.one_noncreature_spell_each_turn)
+                .next()
+                .is_some()
+    }
+
+    /// Archon of Emeria: a nonbasic land entering under an opponent's control enters tapped.
+    #[inline]
+    pub(super) fn lppb_enters_tapped(&self, id: ObjId, controller: PlayerId) -> bool {
+        self.lppb.lock_seen
+            && self.types_of(id).land
+            && !self.types_of(id).basic
+            && self
+                .lppb_locks(|x| x.opponents_nonbasics_enter_tapped)
+                .any(|(_, q)| q != controller)
     }
 }

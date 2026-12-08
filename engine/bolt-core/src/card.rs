@@ -3652,6 +3652,18 @@ pub struct LpPbExt {
     /// to its owner's hand, any time you could cast an instant during your declare blockers step.
     /// (Instants and sorceries only: a sneaked permanent's "tapped and attacking" isn't modelled.)
     pub sneak: Option<ManaCost>,
+    /// Rest in Peace: "If a card or token would be put into a graveyard from anywhere, exile it
+    /// instead." (CR 614.1a)
+    pub all_graveyard_exiled: bool,
+    /// Leyline of the Void: "If a card would be put into an opponent's graveyard from anywhere,
+    /// exile it instead." (CR 614.1a)
+    pub opponents_cards_exiled: bool,
+    /// Rule of Law, Archon of Emeria: "Each player can't cast more than one spell each turn."
+    pub one_spell_each_turn: bool,
+    /// Deafening Silence: "Each player can't cast more than one noncreature spell each turn."
+    pub one_noncreature_spell_each_turn: bool,
+    /// Archon of Emeria: "Nonbasic lands your opponents control enter tapped." (CR 614.1c)
+    pub opponents_nonbasics_enter_tapped: bool,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).
