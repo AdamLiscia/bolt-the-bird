@@ -679,3 +679,80 @@ fn item11b_no_each_player_choice_script_starts_with_its_controller() {
         assert!(d.contains("who: NonActivePlayers"), "{name}");
     }
 }
+
+// ---- 2 (lane BX). Zopandrel / Mondrak: the player picks both sacrifices (CR 601.2h, 602.2b) ----
+
+/// Activates `source`'s first ability with `first` as the first sacrifice, then picks `second`;
+/// returns the other legal second picks offered.
+fn sacrifice_two(g: &mut Game, source: ObjId, first: ObjId, second: ObjId) -> Vec<Action> {
+    act(g, Action::ActivateWith(source, 0, first));
+    assert!(matches!(
+        g.decision,
+        Some(Decision::SacrificeCreaturesForCost { need: 2, .. })
+    ));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::No), "the cost can be cancelled");
+    act(g, Action::Pick(second));
+    legal
+}
+
+#[test]
+fn item2b_zopandrel_sacrifices_the_two_creatures_its_player_picks() {
+    let mut g = table();
+    let z = put(&mut g, 0, "Zopandrel, Hunger Dominus");
+    let squirrel = put(&mut g, 0, "Ravenous Squirrel");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let wurm = put(&mut g, 0, "Colossal Dreadmaw");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let offered = sacrifice_two(&mut g, z, bears, wurm);
+    assert!(offered.contains(&Action::Pick(squirrel)));
+    for not in [z, bears, theirs] {
+        assert!(
+            !offered.contains(&Action::Pick(not)),
+            "only another of your creatures"
+        );
+    }
+    // The player's pick (the 6/6), not the lowest power, and both were sacrificed: the Squirrel
+    // saw two sacrifices.
+    assert_eq!(g.obj(wurm).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.obj(squirrel).zone, Zone::Battlefield);
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(squirrel).counters, 2);
+    // Cancelled at the second pick: nothing is sacrificed.
+    let mut g = table();
+    let z = put(&mut g, 0, "Zopandrel, Hunger Dominus");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(z, 0, a));
+    act(&mut g, Action::No);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert!([a, b].iter().all(|&c| g.obj(c).zone == Zone::Battlefield));
+}
+
+#[test]
+fn item2b_mondrak_sacrifices_the_two_artifacts_or_creatures_its_player_picks() {
+    let mut g = table();
+    let m = put(&mut g, 0, "Mondrak, Glory Dominus");
+    let squirrel = put(&mut g, 0, "Ravenous Squirrel");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let rock = put(&mut g, 0, "Mind Stone");
+    let treasure = g.add_card(0, token_id(&g, "Treasure"), Zone::Battlefield);
+    let offered = sacrifice_two(&mut g, m, bears, rock);
+    for c in [squirrel, treasure] {
+        assert!(offered.contains(&Action::Pick(c)));
+    }
+    assert!(!offered.contains(&Action::Pick(m)) && !offered.contains(&Action::Pick(bears)));
+    // The Mind Stone the player picked, not the token the engine used to prefer.
+    assert_eq!(g.obj(rock).zone, Zone::Graveyard);
+    assert_eq!(g.obj(treasure).zone, Zone::Battlefield);
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(squirrel).counters, 2, "both went through sacrificed()");
+}
+
+fn token_id(g: &Game, name: &str) -> usize {
+    g.defs
+        .iter()
+        .position(|d| d.name == name && d.token)
+        .unwrap_or_else(|| panic!("no {name} token"))
+}

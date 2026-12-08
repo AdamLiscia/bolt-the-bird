@@ -16859,6 +16859,18 @@ impl Game {
                             need,
                         },
                     );
+                } else if a.sacrifice_two_others || a.sacrifice_two_artifacts_or_creatures {
+                    // Zopandrel / Mondrak: "Sacrifice two other ...": the player picks the second
+                    // as well (the costs are the player's choices, CR 601.2h / 602.2b).
+                    self.ask(
+                        p,
+                        Decision::SacrificeCreaturesForCost {
+                            source: id,
+                            n,
+                            chosen: vec![victim],
+                            need: 2,
+                        },
+                    );
                 } else if crew > 0 && self.crew_power(victim) < crew {
                     // Crew with more than one creature: pick the rest first (CR 702.122a).
                     let chosen = vec![victim];
@@ -20191,10 +20203,24 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::SacrificeCreaturesForCost { chosen, .. } => {
+            Decision::SacrificeCreaturesForCost {
+                source, n, chosen, ..
+            } => {
+                // Zopandrel's two "other" creatures; Mondrak's two other artifacts and/or creatures.
+                let a = self.activated_of(*source, *n);
+                let (others, artifacts) = (
+                    a.sacrifice_two_others || a.sacrifice_two_artifacts_or_creatures,
+                    a.sacrifice_two_artifacts_or_creatures,
+                );
                 let mut v: Vec<Action> = self
-                    .creatures(p)
-                    .filter(|&c| !self.cant_be_sacrificed(c) && !chosen.contains(&c))
+                    .permanents(p)
+                    .filter(|&c| {
+                        let t = self.types_of(c);
+                        (t.creature || (artifacts && t.artifact))
+                            && !(others && c == *source)
+                            && !self.cant_be_sacrificed(c)
+                            && !chosen.contains(&c)
+                    })
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
