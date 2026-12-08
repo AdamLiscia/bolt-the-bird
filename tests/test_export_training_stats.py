@@ -193,3 +193,17 @@ def test_wipes_skip_cleanly_without_the_engine(tmp_path, monkeypatch):
     body = mod.build("ztmp")
     assert "wipes" not in body and "tables" in body
     assert "wipe replay skipped" in Path(mod.LOG).read_text()
+
+
+def test_rows_of_an_iteration_not_yet_logged_are_left_out(tmp_path, monkeypatch):
+    """The runner writes an iteration's rows before its {"iter"} log line: totals count logged iterations only."""
+    mod = load(tmp_path, monkeypatch)
+    before = mod.build("ztmp")
+    games = Path(mod.REPO) / "results" / "games_ztmp.jsonl"
+    rows = [json.loads(x) for x in games.read_text().splitlines() if x.strip()]
+    ahead = [dict(r, iter=9) for r in rows if r.get("iter") == 8 and r.get("phase") == "self"]
+    assert ahead
+    with games.open("a") as fh:
+        fh.writelines(json.dumps(r) + "\n" for r in ahead)
+    after = mod.build("ztmp")
+    assert after["tables"] == before["tables"] and after["decks"] == before["decks"]

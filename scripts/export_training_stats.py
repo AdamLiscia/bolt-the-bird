@@ -503,8 +503,13 @@ def build(run):
     tables = {}  # table size -> counts (multiplayer runs only)
     pod = collections.defaultdict(lambda: [0, 0, 0.0])  # card name -> [games cast, wins, sum 1/N], 3+ seats
     multi = []  # the 3+ seat records (for the wipe replay)
+    # The runner writes an iteration's game rows (in batches) before its {"iter"} log line: count only logged
+    # iterations, so totals match the iteration shown. No log lines yet: count everything.
+    done = max((x["iter"] for x in its if isinstance(x.get("iter"), int)), default=None)
     for r in games(run):
         if r.get("phase") not in ("opp", "self"):
+            continue
+        if done is not None and isinstance(r.get("iter"), int) and r["iter"] > done:
             continue
         er = r.get("end_reason")
         tot["games"] += 1
