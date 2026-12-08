@@ -17657,6 +17657,7 @@ impl Game {
         if self.obj(id).zone == Zone::Battlefield {
             self.lpdk_note_entering(of); // a copy of Dream Devourer (lane DK)
             self.lppd_note_entering(of); // lane PD (game/lp_pd.rs)
+            self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
         }
     }
 

@@ -203,6 +203,9 @@ impl Game {
         o.upkeep_copy_token = None;
         o.shock_pending = false;
         o.land_copy_pending = false;
+        if self.obj(id).zone == Zone::Battlefield {
+            self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
+        }
     }
 
     /// New Blood: the creature named to tap for `card`'s additional cost (`extra`), which the
