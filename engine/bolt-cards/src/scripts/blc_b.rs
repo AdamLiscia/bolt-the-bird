@@ -976,7 +976,7 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![card], vec![Effect::Bounce(0)]);
                 d.kicked_spell = Some(Ability::new(
                     vec![card, card],
-                    vec![Effect::Draw { who: Who::EachOpponent, n: 1 }, Effect::Bounce(0), Effect::Bounce(1)],
+                    vec![Effect::GiftCard, Effect::Bounce(0), Effect::Bounce(1)], // the gift (CR 702.174)
                 ));
             },
         ),

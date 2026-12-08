@@ -918,7 +918,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.kicked_spell = Some(Ability::new(
                     vec![],
                     vec![
-                        Effect::Draw { who: Who::EachOpponent, n: 1 },
+                        Effect::GiftCard, // the gift: the opponent draws, a gift given (CR 702.174)
                         Effect::YouGainHexproofEot,
                         Effect::GrantAllPermanentsYouControl(Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE)),
                     ],

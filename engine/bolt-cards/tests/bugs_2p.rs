@@ -400,3 +400,25 @@ fn item11_geier_reach_discards_in_apnap_order() {
     }
     assert_eq!(order, vec![1, 0], "the active player chooses first");
 }
+
+// ---- 12. A promised gift card is a gift given (CR 702.174, Jolly Gerbils) ----
+
+#[test]
+fn item12_dawns_truce_and_peerless_recycling_give_gifts() {
+    let mut g = table();
+    put(&mut g, 0, "Jolly Gerbils");
+    let truce = hand(&mut g, 0, "Dawn's Truce");
+    let (mine, theirs) = (g.players[0].hand.len(), g.players[1].hand.len());
+    cast_with(&mut g, Action::CastKicked(truce), &mut first);
+    assert_eq!(g.players[1].hand.len(), theirs + 1, "the gift card");
+    assert_eq!(g.players[0].hand.len(), mine - 1 + 1, "Jolly Gerbils draws");
+    let a = grave(&mut g, 0, "Grizzly Bears");
+    let b = grave(&mut g, 0, "Savannah Lions");
+    let pr = hand(&mut g, 0, "Peerless Recycling");
+    let (mine, theirs) = (g.players[0].hand.len(), g.players[1].hand.len());
+    cast_with(&mut g, Action::CastKicked(pr), &mut first);
+    assert_eq!(g.obj(a).zone, Zone::Hand);
+    assert_eq!(g.obj(b).zone, Zone::Hand);
+    assert_eq!(g.players[1].hand.len(), theirs + 1);
+    assert_eq!(g.players[0].hand.len(), mine - 1 + 2 + 1, "two cards back and the Gerbils' draw");
+}
