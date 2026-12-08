@@ -2921,7 +2921,12 @@ fn zopandrel_doubles_at_combat_and_eats_two_for_indestructible() {
         .permanents(0)
         .find(|&x| g.def_of(x).name == "Hungry Ghoul")
         .unwrap();
+    let turtle = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Aegis Turtle")
+        .unwrap();
     act(&mut g, Action::ActivateWith(z, 0, ghoul));
+    act(&mut g, Action::Pick(turtle)); // the player picks the second (bugs-2p item 2)
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(ghoul).zone, Zone::Graveyard);
     assert_eq!(
