@@ -434,9 +434,9 @@ impl Game {
     }
 
     /// Illusionist's Gambit at more than two players: the removed creatures attack in the
-    /// additional combat if able, and not the caster or their planeswalkers (CR 506.4). Kept as a
-    /// goad by the caster this turn (attacks if able, another player if able) plus "can't attack
-    /// the caster". Returns false (the two-player effect: they can't attack at all) otherwise.
+    /// additional combat if able, and not the caster or their planeswalkers (CR 506.4). Kept as an
+    /// attack requirement this turn (`MpMbState::must_attack`, CR 508.1d) plus "can't attack the
+    /// caster" (`no_attack`). Returns false (the two-player effect: they can't attack at all) otherwise.
     pub(super) fn mppc_gambit(&mut self, item: &StackItem, attackers: &[ObjId]) -> bool {
         if self.mppc_role(item) != MpPcRole::CantAttackCasterNextCombat {
             return false;
@@ -448,7 +448,10 @@ impl Game {
                 self.untap_by_effect(a);
                 let zcc = self.obj(a).zcc;
                 self.mppc.no_attack.push((a, zcc, turn, caster));
-                self.goaded.push((a, zcc, turn + 1, caster));
+                // "Attacks that combat if able" (CR 508.1d): a requirement, not goad (lane MB,
+                // game/mp_mb.rs), so another player's planeswalker or battle meets it.
+                self.mpmb.must_attack.retain(|e| e.2 == turn);
+                self.mpmb.must_attack.push((a, zcc, turn));
             }
         }
         true

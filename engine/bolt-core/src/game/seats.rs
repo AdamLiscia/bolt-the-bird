@@ -1051,7 +1051,7 @@ impl Game {
                 if g.lptax_attack_free(p, &walkers, &battles)
                     && can_still
                     && g.attack_candidates(p)
-                        .any(|c| g.def_of(c).must_attack || forced || g.is_goaded(c))
+                        .any(|c| g.def_of(c).must_attack || forced || g.is_goaded(c) || g.mpmb_must_attack(c))
                 {
                     finish = false;
                 }

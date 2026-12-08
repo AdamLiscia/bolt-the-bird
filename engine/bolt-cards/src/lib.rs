@@ -739,6 +739,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         lp_pc: Default::default(),
         gr_pc: Default::default(),
         gr_pd: Default::default(),
+        mp_mb: Default::default(),
     };
     def.color_identity = color_identity(o);
     // The Kindred card type (CR 308), which `Types` doesn't keep (Rendmaw counts it; lane PA).

@@ -388,14 +388,20 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Return target creature card from your graveyard to the battlefield.",
             ],
             |d, _| {
-                // One opponent in a two-player game: "any number of target opponents" is that
-                // opponent or none (CR 601.2c), so the opponent slot is optional and comes last.
-                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                // "Any number of target opponents": lane PD's per-player slots, one per opponent
+                // (`per_player`, lane MB), every one optional: zero opponents is a choice (CR 601.2c,
+                // bugs-2p item 14). Both modes: the card first (required), then the opponents.
+                let opps = per_player(Filter::PLAYER.controlled_by(Controller::Opponent), bolt_core::LpPdSlot::EachUpTo);
                 let card = graveyard_cards(true, Controller::You);
-                let punish = |n| [Effect::SacrificeGreatestPower(Who::TargetPlayer(n)), Effect::LoseLife { who: Who::TargetPlayer(n), n: 3 }];
-                let mut both = Ability::new(vec![card, opp], [Effect::Reanimate(0), punish(1)[0], punish(1)[1]].to_vec());
+                let punish = |k: u8| [Effect::SacrificeGreatestPower(Who::TargetPlayer(k)), Effect::LoseLife { who: Who::TargetPlayer(k), n: 3 }];
+                let one = up_to(opps.clone(), (0..opps.len() as u8).flat_map(punish).collect());
+                let mut both_targets = vec![card];
+                both_targets.extend_from_slice(&opps);
+                let mut both_effects = vec![Effect::Reanimate(0)];
+                both_effects.extend((1..=opps.len() as u8).flat_map(punish));
+                let mut both = Ability::new(both_targets, both_effects);
                 both.min_targets = Some(1);
-                d.modes = vec![up_to(vec![opp], punish(0).to_vec()), Ability::new(vec![card], vec![Effect::Reanimate(0)]), both];
+                d.modes = vec![one, Ability::new(vec![card], vec![Effect::Reanimate(0)]), both];
                 d.last_mode_needs_commander = true;
             },
         ),

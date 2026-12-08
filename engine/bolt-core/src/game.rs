@@ -157,6 +157,8 @@ pub mod gr_pd;
 // Pool-grow round 11 (lane PC, scripted by PE): the 52 cards of grow_rounds.json[10].
 pub mod gr_pc11;
 pub mod gr_pd12;
+// Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
+pub mod mp_mb;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3510,6 +3512,8 @@ pub struct Game {
     pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
+    /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
+    pub mpmb: mp_mb::MpMbState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4009,6 +4013,7 @@ impl Game {
             grpd: gr_pd::GrowPdState::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
+            mpmb: mp_mb::MpMbState::default(),
         }
     }
 
@@ -10373,9 +10378,13 @@ impl Game {
                 // CR 508.1d: with Crawlspace full, a requirement only asks what's still possible.
                 let can_still = !crawl || !walkers.is_empty() || !battles.is_empty();
                 if !self.lptax_attack_free(p, &walkers, &battles)
-                    || !self
-                        .attack_candidates(p)
-                        .any(|c| (self.def_of(c).must_attack || forced || self.is_goaded(c)) && can_still)
+                    || !self.attack_candidates(p).any(|c| {
+                        (self.def_of(c).must_attack
+                            || forced
+                            || self.is_goaded(c)
+                            || self.mpmb_must_attack(c))
+                            && can_still
+                    })
                 {
                     v.push(Action::FinishAttacks);
                 }
@@ -10567,7 +10576,12 @@ impl Game {
     /// Activated ability number `n` of `id`: its card's, or one past them the fight ability The
     /// Grand Evolution granted it this turn (`Game::granted_fight`).
     pub fn activated_of(&self, id: ObjId, n: usize) -> &Activated {
-        let own = &self.def_of(id).activated;
+        let def = self.def_of(id);
+        // Lane MB: a card's multiplayer abilities (empty for every other card: one check).
+        if !def.mp_mb.activated.is_empty() && n < def.mp_mb.activated.len() && self.n_players() > 2 {
+            return &def.mp_mb.activated[n];
+        }
+        let own = &def.activated;
         if n < own.len() {
             return &own[n];
         }
@@ -13858,12 +13872,19 @@ impl Game {
                 PayFor::Spell(x) | PayFor::Ability(x) | PayFor::OmenSpell(x) => self.def_of(x).name.as_str(),
                 PayFor::Other => "-",
             };
-            let what = format!("{spell:?} ({name}), cost {cost:?}");
             if self.cast_guard && self.cast_snapshot.is_some() {
-                self.pay_failed = Some(what); // `apply` rolls the cast back
+                // `apply` rolls the cast back; the rollback message names the card (bugs-2p).
+                self.pay_failed = Some(format!("{spell:?} ({name}), cost {cost:?}"));
                 return;
             }
-            panic!("payable: {what}");
+            // Diagnostic only: the card's name, seat count and turn identify a farm rollout's
+            // caught panic (`Game` keeps no seed: `Rng` holds only its running state). One
+            // message (lane MB's wording; bugs-2p e05430c7 named the card too).
+            panic!(
+                "payable: {spell:?}, cost {cost:?}; card {name}; seats {}; turn {}",
+                self.n_players(),
+                self.turn
+            );
         };
         paid.sort_unstable_by(|a, b| b.cmp(a));
         // Pain lands: 1 damage for each one whose colored mana the payment needed, i.e.
@@ -17245,6 +17266,9 @@ impl Game {
         }
         if self.lppd_cant_block(blocker) {
             return false; // Taunt from the Rampart (game/lp_pd.rs)
+        }
+        if !self.mpmb.unblockable_by.is_empty() && self.mpmb_cant_block(blocker, attacker) {
+            return false; // The Black Gate (game/mp_mb.rs)
         }
         if self.lpo_cant_block(blocker, attacker) {
             return false; // suspected; Immortal Obligation's duty counter (game/lp_o.rs)
@@ -23830,6 +23854,7 @@ impl Game {
             Decision::ChoosePlayer { .. } => self
                 .apnap()
                 .filter(|&q| self.mppc_player_offered(q)) // Sower of Discord's second player
+                .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
         }
@@ -37532,6 +37557,9 @@ impl Game {
                 }
             }
             Effect::GrantUnblockableIfBlockersMostLife(slot) => {
+                if self.n_players() > 2 {
+                    return self.mpmb_black_gate(item, legal, slot); // game/mp_mb.rs
+                }
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let c = self.obj(id).controller;
                     // "if defending player has the most life or is tied": combat-lite's defender.
@@ -39257,8 +39285,15 @@ impl Game {
         }
         let first = self.triggered.len();
         self.fire(c, When::OpponentDestroysYourNoncreature, None);
+        // More than two players: "that opponent" is the destroyer (lane MB, game/mp_mb.rs).
+        let about = (self.n_players() > 2)
+            .then(|| self.resolving.as_ref().map(|r| r.item.controller))
+            .flatten();
         for t in &mut self.triggered[first..] {
             t.extra = Some(id);
+            if about.is_some() {
+                t.about = about;
+            }
         }
     }
 
