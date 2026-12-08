@@ -223,6 +223,45 @@ pub struct Filter {
     /// set: the first of the pair (it needs a partner among the second slot's candidates); clear:
     /// the second (checked against the first chosen target). 0: no pairing.
     pub lp_pd_pair: u8,
+    /// Lane PD: one more target restriction (`Game::lppd_target_ok`, game/lp_pd.rs).
+    pub lp_pd_check: LpPdCheck,
+}
+
+/// Lane PD target restrictions (`Filter::lp_pd_check`). Spell checks apply only to spells on the
+/// stack; permanent checks only to permanents.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LpPdCheck {
+    #[default]
+    None,
+    /// "non-outlaw creature" (Assassins, Mercenaries, Pirates, Rogues and Warlocks are outlaws).
+    NonOutlaw,
+    /// "non-Angel, non-Demon, non-Devil, non-Dragon creature" (Power Word Kill).
+    NotAngelDemonDevilDragon,
+    /// "non-Vampire, non-Werewolf, non-Zombie creature" (Victim of Night).
+    NotVampireWerewolfZombie,
+    /// "creature with total power and toughness 5 or less" (Cut Down).
+    TotalPowerToughnessAtMost5,
+    /// "if its toughness is less than or equal to the number of cards in your graveyard" (Ghastly
+    /// Demise; checked as a target restriction, so on cast and on resolution).
+    ToughnessAtMostYourGraveyard,
+    /// "creature with power or toughness 4 or greater" (Repel Calamity).
+    PowerOrToughnessAtLeast4,
+    /// Also a battle (Atraxa's Fall: "artifact, battle, enchantment, or creature with flying").
+    OrBattle,
+    /// "instant spell" (Dispel; Guttural Response with `color`).
+    InstantSpell,
+    /// "creature spell with power or toughness 2 or less" (Stern Scolding).
+    CreatureSpellPowerOrToughnessAtMost2,
+    /// "instant or Aura spell" (Avoid Fate).
+    InstantOrAuraSpell,
+    /// "artifact or enchantment spell" (Annul).
+    ArtifactOrEnchantmentSpell,
+    /// "legendary spell" (Tale's End; abilities pass).
+    LegendarySpell,
+    /// "multicolored spell" (Neutralizing Blast).
+    Multicolored,
+    /// "red or green spell" (Flashfreeze).
+    RedOrGreen,
 }
 
 impl Filter {
@@ -316,6 +355,7 @@ impl Filter {
         lpu_toughness_at_most_x: false,
         mp_that_player: false,
         lp_pd_pair: 0,
+        lp_pd_check: LpPdCheck::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -6683,6 +6723,24 @@ pub enum LpPdEffect {
     /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
     /// step" (not tapped by this).
     SkipNextUntap(u8),
+    /// Planar Incision: exile the permanent in `slot`, then return it under its owner's control
+    /// with a +1/+1 counter on it (CR 610.3).
+    BlinkToOwnerWithCounter(u8),
+    /// Legions to Ashes / Echoing Calm: `exile` (else destroy) the permanent in `slot`, and every
+    /// other permanent with its name, tokens of its controller only if `tokens_of_controller`
+    /// (Legions to Ashes), else every other permanent of its types among enchantments (Echoing
+    /// Calm: all enchantments with that name).
+    AndSameName {
+        slot: u8,
+        exile: bool,
+        tokens_of_controller: bool,
+    },
+    /// Roiling Terrain: destroy the land in `slot`, then deal damage to its controller equal to
+    /// the land cards in that player's graveyard.
+    DestroyLandDamagePerGraveyardLands(u8),
+    /// Spell Stutter: counter the spell in `slot` unless its controller pays {n} plus {1} for each
+    /// permanent of `subtype` you control.
+    CounterUnlessPaysPlusPerSubtype { slot: u8, n: u8, subtype: &'static str },
     /// Gateway Plaza: "sacrifice it unless you pay {N}" (`Decision::PayUpkeep`, CR 118.12).
     SacrificeUnlessPay(u8),
     /// Keening Stone: "Target player mills X cards, where X is the number of cards in that

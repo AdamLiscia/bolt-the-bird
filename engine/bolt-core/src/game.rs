@@ -9999,6 +9999,7 @@ impl Game {
                 let kind_ok = creature_ok
                     || (ty.planeswalker && f.planeswalkers)
                     || (ty.battle && any_target)
+                    || (ty.battle && f.lp_pd_check == crate::effect::LpPdCheck::OrBattle)
                     || (ty.artifact && f.artifacts)
                     || (ty.land && f.lands)
                     || (ty.enchantment && f.enchantments)
@@ -10027,6 +10028,9 @@ impl Game {
     /// The filter restrictions lane d3 added (color, nonartifact, spell mana value and types, what a
     /// spell or ability targets). Each is off by default, so filters without them pass.
     fn filter_extras_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
+        if f.lp_pd_check != crate::effect::LpPdCheck::None && !self.lppd_target_ok(f, controller, id) {
+            return false; // lane PD (game/lp_pd.rs)
+        }
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
         }

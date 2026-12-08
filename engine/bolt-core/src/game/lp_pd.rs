@@ -272,6 +272,89 @@ impl Game {
                     self.lose_game_now(p);
                 }
             }
+            LpPdEffect::BlinkToOwnerWithCounter(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    if self.obj(x).zone == Zone::Battlefield {
+                        self.move_to(x, Zone::Exile);
+                        let owner = self.obj(x).owner;
+                        self.move_to_under(x, owner);
+                        if self.obj(x).zone == Zone::Battlefield {
+                            self.add_counters(x, 1);
+                        }
+                    }
+                }
+            }
+            LpPdEffect::AndSameName {
+                slot,
+                exile,
+                tokens_of_controller,
+            } => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let name = self.name_of(x).to_string();
+                    let q = self.obj(x).controller;
+                    let others: Vec<ObjId> = self
+                        .battlefield
+                        .iter()
+                        .copied()
+                        .filter(|&y| y != x && self.name_of(y) == name)
+                        .filter(|&y| {
+                            if tokens_of_controller {
+                                self.is_token(y) && self.obj(y).controller == q
+                            } else {
+                                self.types_of(y).enchantment
+                            }
+                        })
+                        .collect();
+                    for y in std::iter::once(x).chain(others) {
+                        if self.obj(y).zone != Zone::Battlefield {
+                            continue;
+                        }
+                        if exile {
+                            self.move_to(y, Zone::Exile);
+                        } else {
+                            self.destroy(y);
+                        }
+                    }
+                }
+            }
+            LpPdEffect::DestroyLandDamagePerGraveyardLands(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(x).controller;
+                    self.destroy(x);
+                    let n = self.players[q]
+                        .graveyard
+                        .iter()
+                        .filter(|&&c| self.def_of(c).types.land)
+                        .count() as i32;
+                    if n > 0 {
+                        self.deal_damage(src, Target::Player(q), n);
+                    }
+                }
+            }
+            LpPdEffect::CounterUnlessPaysPlusPerSubtype { slot, n, subtype } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    let spell = self
+                        .items
+                        .iter()
+                        .rev()
+                        .find(|i| i.kind == StackKind::Spell && i.source == id)
+                        .map(|i| i.controller);
+                    if let Some(payer) = spell {
+                        if self.uncounterable(id) {
+                            return;
+                        }
+                        let k = self
+                            .permanents(p)
+                            .filter(|&y| self.has_subtype(y, subtype))
+                            .count();
+                        let cost = crate::mana::ManaCost {
+                            generic: n.saturating_add(k.min(255) as u8),
+                            ..crate::mana::ManaCost::default()
+                        };
+                        self.ask(payer, Decision::PayOrCountered { cost, against: id });
+                    }
+                }
+            }
             LpPdEffect::SacrificeUnlessPay(n) => {
                 // CR 118.12: the controller may pay; if they don't, sacrifice the source.
                 if self.obj(src).zone == Zone::Battlefield {
@@ -557,6 +640,38 @@ impl Game {
         match self.def_of(x).lp_pd.creature_spell_discount_color {
             Some(k) if creature && self.def_of(c).colors[k as usize] => 1,
             _ => 0,
+        }
+    }
+
+    /// `Filter::lp_pd_check` for `x`, chosen by `p` (see `LpPdCheck`).
+    pub(super) fn lppd_target_ok(&self, f: &Filter, p: PlayerId, x: ObjId) -> bool {
+        use crate::effect::LpPdCheck as C;
+        let on_stack = self.obj(x).zone == Zone::Stack;
+        let none_of = |subs: &[&str]| !subs.iter().any(|s| self.has_subtype(x, s));
+        let ty = self.types_of(x);
+        let creature_here = !on_stack && ty.creature;
+        match f.lp_pd_check {
+            C::None | C::OrBattle => true,
+            C::NonOutlaw => none_of(&["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]),
+            C::NotAngelDemonDevilDragon => none_of(&["Angel", "Demon", "Devil", "Dragon"]),
+            C::NotVampireWerewolfZombie => none_of(&["Vampire", "Werewolf", "Zombie"]),
+            C::TotalPowerToughnessAtMost5 => !creature_here || self.power(x) + self.toughness(x) <= 5,
+            C::ToughnessAtMostYourGraveyard => {
+                !creature_here || self.toughness(x) <= self.players[p].graveyard.len() as i32
+            }
+            C::PowerOrToughnessAtLeast4 => !creature_here || self.power(x) >= 4 || self.toughness(x) >= 4,
+            C::InstantSpell => on_stack && ty.instant,
+            C::CreatureSpellPowerOrToughnessAtMost2 => {
+                on_stack && ty.creature && (self.def_of(x).power <= 2 || self.def_of(x).toughness <= 2)
+            }
+            C::InstantOrAuraSpell => on_stack && (ty.instant || self.has_subtype(x, "Aura")),
+            C::ArtifactOrEnchantmentSpell => on_stack && (ty.artifact || ty.enchantment),
+            C::LegendarySpell => !on_stack || ty.legendary,
+            C::Multicolored => self.colors_of(x).iter().filter(|&&c| c).count() >= 2,
+            C::RedOrGreen => {
+                let c = self.colors_of(x);
+                c[3] || c[4]
+            }
         }
     }
 }

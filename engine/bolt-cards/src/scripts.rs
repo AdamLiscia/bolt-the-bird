@@ -1964,6 +1964,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_lp_pd::script(name))
         .or_else(|| pg_p3_lands::script(name))
         .or_else(|| pg_p3_rocks::script(name))
+        .or_else(|| pg_p3_interact::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2104,6 +2105,8 @@ mod pg_p3_lands;
 pub use pg_p3_lands::PG_P3_LANDS_SCRIPTED;
 mod pg_p3_rocks;
 pub use pg_p3_rocks::PG_P3_ROCKS_SCRIPTED;
+mod pg_p3_interact;
+pub use pg_p3_interact::PG_P3_INTERACT_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5835,6 +5838,7 @@ mod one_script_per_card {
             ("pg_lp_pd", PG_LP_PD_SCRIPTED),
             ("pg_p3_lands", PG_P3_LANDS_SCRIPTED),
             ("pg_p3_rocks", PG_P3_ROCKS_SCRIPTED),
+            ("pg_p3_interact", PG_P3_INTERACT_SCRIPTED),
         ]
     }
 
