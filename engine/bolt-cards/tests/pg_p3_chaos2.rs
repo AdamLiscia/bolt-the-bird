@@ -829,3 +829,27 @@ fn warp_world_reshuffles_every_players_permanents() {
     }
     assert!(hit, "no seed revealed the Armor with a creature");
 }
+
+#[test]
+fn collision_of_realms_trades_each_creature_for_the_next_one_revealed() {
+    let mut g = table();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let lib = [g.players[0].library.len(), g.players[1].library.len()];
+    let c = hand(&mut g, 0, "Collision of Realms");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g, &mut first);
+    // Libraries are Plains, so the one creature card each shuffled in comes straight back.
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(lions).zone, Zone::Battlefield);
+    assert_eq!((g.obj(bears).controller, g.obj(lions).controller), (0, 1));
+    assert_eq!([g.players[0].library.len(), g.players[1].library.len()], lib);
+    // Seat 1 shuffled in no creature: it still shuffles (CR 701.24c) but reveals nothing.
+    let mut g = table();
+    put(&mut g, 0, "Grizzly Bears");
+    let before = (g.players[1].library.len(), g.permanents(1).count());
+    let c = hand(&mut g, 0, "Collision of Realms");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g, &mut first);
+    assert_eq!((g.players[1].library.len(), g.permanents(1).count()), before);
+}

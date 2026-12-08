@@ -148,4 +148,64 @@ impl Game {
             self.continue_resolving();
         }
     }
+
+    /// Collision of Realms: each player, APNAP (CR 101.4), shuffles the creatures they own into
+    /// their library (a token ceases to exist, CR 111.7; a library is shuffled even with none, CR
+    /// 701.24c). Each who shuffled in a nontoken creature
+    /// reveals until a creature card (CR 701.20); those cards enter together (CR 603.6a) and the
+    /// rest go to the bottom in a random order.
+    pub(super) fn lpl_collision(&mut self) {
+        let a = self.active;
+        let players: Vec<PlayerId> = std::iter::once(a).chain(self.opponents(a)).collect();
+        let mut reveal = Vec::new();
+        for &p in &players {
+            let mine: Vec<ObjId> = self
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&x| self.obj(x).owner == p && self.types_of(x).creature)
+                .collect();
+            let mut nontoken = false;
+            for x in mine {
+                if self.obj(x).zone != Zone::Battlefield {
+                    continue;
+                }
+                let token = self.is_token(x) || self.obj(x).card_copy;
+                self.move_to(x, Zone::Library);
+                if self.obj(x).zone == Zone::Library {
+                    if token {
+                        self.move_to(x, Zone::Gone);
+                    } else {
+                        nontoken = true;
+                    }
+                }
+            }
+            self.shuffle_library(p);
+            if nontoken {
+                reveal.push(p);
+            }
+        }
+        let mut hits = Vec::new();
+        for p in reveal {
+            let mut rest = Vec::new();
+            let mut hit = None;
+            for &c in self.players[p].library.iter().rev() {
+                if self.def_of(c).types.creature {
+                    hit = Some(c);
+                    break;
+                }
+                rest.push(c);
+            }
+            if let Some(c) = hit {
+                hits.push((p, c));
+            }
+            self.put_among_rest(p, rest, false);
+        }
+        let mut entered = Vec::new();
+        for (p, c) in hits {
+            self.move_to_under(c, p);
+            entered.push(c);
+        }
+        self.entered_together(&entered);
+    }
 }

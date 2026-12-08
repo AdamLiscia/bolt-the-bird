@@ -182,6 +182,10 @@ pub fn script(name: &str) -> Option<Script> {
             &["Each player shuffles all permanents they own into their library, then reveals that many cards from the top of their library. Each player puts all artifact, creature, and land cards revealed this way onto the battlefield, then does the same for enchantment cards, then puts all cards revealed this way that weren't put onto the battlefield on the bottom of their library."],
             |d, _| spell(d, vec![], vec![lane(LpPcEffect::WarpWorld)]),
         ),
+        "Collision of Realms" => s(
+            &["Each player shuffles all creatures they own into their library. Each player who shuffled a nontoken creature into their library this way reveals cards from the top of their library until they reveal a creature card, then puts that card onto the battlefield and the rest on the bottom of their library in a random order."],
+            |d, _| spell(d, vec![], vec![lane(LpPcEffect::CollisionOfRealms)]),
+        ),
         _ => None,
     }
 }
@@ -204,4 +208,5 @@ pub const PG_P3_CHAOS2_SCRIPTED: &[&str] = &[
     "Aeon Engine",
     "Struggle for Project Purity",
     "Warp World",
+    "Collision of Realms",
 ];

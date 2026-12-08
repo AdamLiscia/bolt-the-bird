@@ -6700,4 +6700,8 @@ pub enum LpPcEffect {
     WarpWorld,
     /// Warp World's next step: an Aura's host, the enchantments entering, a bottom order.
     WarpWorldNext,
+    /// Collision of Realms: each player shuffles the creatures they own into their library; each
+    /// who shuffled in a nontoken creature reveals until a creature card, which enters, the rest
+    /// to the bottom in a random order.
+    CollisionOfRealms,
 }

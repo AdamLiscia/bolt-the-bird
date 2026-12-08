@@ -371,6 +371,7 @@ impl Game {
             }
             LpPcEffect::WarpWorld => self.lpl_warp_world(),
             LpPcEffect::WarpWorldNext => self.lpl_warp_next(),
+            LpPcEffect::CollisionOfRealms => self.lpl_collision(),
             LpPcEffect::ReverseTurnOrder => self.lppc.reversed = !self.lppc.reversed,
             LpPcEffect::PossibilityStormExile => {
                 let (Some(spell), Some(q)) = (item.extra, item.about) else {
