@@ -1,5 +1,5 @@
 {
-"version": 1,
+"version": 2,
 "set": "CMD",
 "tags": [
 "removal",
@@ -6535,7 +6535,9 @@
 {
 "name": "Breena, the Demagogue",
 "source": "script",
-"tags": []
+"tags": [
+"draw"
+]
 },
 {
 "name": "Briarbridge Patrol",
@@ -10891,9 +10893,7 @@
 {
 "name": "It That Betrays",
 "source": "script",
-"tags": [
-"removal"
-]
+"tags": []
 },
 {
 "name": "It That Heralds the End",
@@ -11194,7 +11194,10 @@
 {
 "name": "Kediss, Emberclaw Familiar",
 "source": "script",
-"tags": []
+"tags": [
+"damage",
+"targets_yours"
+]
 },
 {
 "name": "Keeper of Secrets",
@@ -23700,7 +23703,6 @@
 "name": "Stalking Leonin",
 "source": "script",
 "tags": [
-"removal",
 "targets_opponents"
 ]
 },

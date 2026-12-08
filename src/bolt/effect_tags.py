@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2
 TAGS = ["removal", "wipe", "damage", "draw", "ramp", "counterspell", "tutor", "targets_yours", "targets_opponents"]
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -154,19 +154,9 @@ def text_tags(oracle_text: str) -> set[str]:
     return tags
 
 
-# Pinned rows (2026-12-08): cards in the farm's 68-deck pool whose scripts the phase-2 multiplayer lanes rewrote, so
-# their derived tags moved. The running multiplayer run (cmd_mp_2) was trained on these frozen tags, so they stay
-# until a deliberate tag-version bump (VERSION + rebuilt file), which is on the Thursday pool-batch list.
-# The new derivations, for that bump: Breena [draw]; It That Betrays []; Kediss [damage, targets_yours];
-# Stalking Leonin [targets_opponents].
-PINNED: dict[str, dict[str, list[str]]] = {
-    "CMD": {
-        "Breena, the Demagogue": [],
-        "It That Betrays": ["removal"],
-        "Kediss, Emberclaw Familiar": [],
-        "Stalking Leonin": ["removal", "targets_opponents"],
-    },
-}
+# Pinned rows: none. Version 2 (2026-12-08, Adam: unpin at the next farm switch) dropped the four pins the phase-2
+# multiplayer lanes needed (Breena, It That Betrays, Kediss, Stalking Leonin), so their rows now follow their scripts.
+PINNED: dict[str, dict[str, list[str]]] = {"CMD": {}}
 
 
 def derive(set_name: str) -> list[dict]:
