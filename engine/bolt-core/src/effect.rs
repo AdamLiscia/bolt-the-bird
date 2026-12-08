@@ -216,6 +216,8 @@ pub struct Filter {
     pub lpo_attacking_or_blocking: bool,
     /// "Target creature it's blocking" (Tinder Wall; game/gr_pc.rs).
     pub grpc_blocked_by_source: bool,
+    /// Pool-grow round 6 (Agonasaur Rex): "target creature or Vehicle" (with `artifacts`).
+    pub grpc_creature_or_vehicle: bool,
     /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
     pub lppb_enchantment_cards: bool,
     /// Lane PB: with `graveyard`, artifact and/or non-Aura enchantment cards only (Dance of the
@@ -414,6 +416,7 @@ impl Filter {
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
         grpc_blocked_by_source: false,
+        grpc_creature_or_vehicle: false,
         lppb_enchantment_cards: false,
         lppb_artifact_or_nonaura_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
@@ -4505,6 +4508,11 @@ pub enum SearchFor {
     PermanentMvAtMost(u32),
     /// A permanent card (Planar Bridge).
     Permanent,
+    /// Pool-grow round 6 (Recruiter of the Guard): a creature card with toughness at most this.
+    GrPcCreatureToughnessAtMost(i32),
+    /// Pool-grow round 6 (Skyshroud Poacher): a permanent card with this subtype ("an Elf permanent
+    /// card").
+    GrPcPermanentSubtype(&'static str),
     /// A nonlegendary creature card of this color (WUBRG index) with mana value at most this
     /// (Woodland Bellower: green, 3).
     NonlegendaryColoredCreatureMvAtMost(u8, u32),
@@ -7694,6 +7702,44 @@ pub enum GrowPcEffect {
     /// in turn order); then each player sacrifices all other creatures they control that don't share
     /// a creature type with their chosen one.
     Winnowing,
+    // ---- round 6 (game/gr_pc6.rs) ----
+    /// Add {G} for each creature you control (Evendo's 12+ ability, Itlimoc).
+    AddGreenPerCreatureYouControl,
+    /// Pit of Offerings: exile the target cards (up to three), remembered by the source for its
+    /// mana ability.
+    PitExile,
+    /// Rite of Flame: add {R} for each card named like the source in each graveyard.
+    RedPerNamesakeInGraveyards,
+    /// "Add an amount of {B} equal to the sacrificed creature's mana value" (Sacrifice); with
+    /// `red_too`, "X mana in any combination of {B} and/or {R}" (Burnt Offering). The sacrificed
+    /// creature is the stack entry's `extra`.
+    ManaPerSacrificedMv { red_too: bool },
+    /// Twitching Doll: a `def` token for each counter on the source, every kind, as it last existed.
+    TokensPerCounterOnSource { def: usize },
+    /// "Target creature loses [keywords] until end of turn." (Emerald Charm: flying)
+    LoseKeywordsEot { slot: u8, keywords: Keywords },
+    /// "You may sacrifice a permanent. If you do, ..." (Witherbloom Charm): the rest only if one is
+    /// sacrificed.
+    MaySacrificePermanent,
+    /// Shallow Grave: the top creature card of your graveyard onto the battlefield; it gains haste
+    /// and is exiled at the beginning of the next end step.
+    ShallowGrave,
+    /// Stinging Study: draw X and lose X life, X the mana value of a commander you own on the
+    /// battlefield or in the command zone (you choose one if there are two).
+    StingingStudy,
+    /// Animist's Awakening: reveal the top X; lands onto the battlefield tapped, the rest on the
+    /// bottom in a random order; with spell mastery, untap those lands.
+    AnimistsAwakening,
+    /// Anticausal Vestige: you may put a permanent card with mana value at most the number of lands
+    /// you control from your hand onto the battlefield tapped.
+    PermanentFromHandMvAtMostLandsTapped,
+    /// Norwood Priestess: you may put a green creature card from your hand onto the battlefield.
+    GreenCreatureFromHand,
+    /// Ouroboroid: X +1/+1 counters on each creature you control, X the source's power.
+    CountersOnYourCreaturesSourcePower,
+    /// Cavalier of Flame: X damage to each opponent and each planeswalker they control, X the land
+    /// cards in your graveyard.
+    DamageOpponentsAndTheirPlaneswalkersPerLandCard,
 }
 
 /// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.

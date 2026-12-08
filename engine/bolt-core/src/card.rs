@@ -4177,6 +4177,23 @@ pub struct GrowPcExt {
     pub room_untap_on_others_untap: bool,
     /// Everything Comes to Dust: the creatures that convoked it are remembered as it's cast.
     pub remembers_convokers: bool,
+    // ---- round 6 (game/gr_pc6.rs) ----
+    /// "This land enters tapped unless your opponents control N or more lands." (the Turbulent
+    /// lands: 8, counted together)
+    pub enters_tapped_unless_opponents_lands: u8,
+    /// Pit of Offerings: "{T}: Add one mana of any of the exiled cards' colors" (the cards its
+    /// enters trigger exiled).
+    pub mana_of_exiled_colors: bool,
+    /// Archmage of Echoes: its `When::YouCast` trigger only for a Faerie or Wizard permanent spell.
+    pub copies_faerie_or_wizard_permanent_spells: bool,
+    /// Eladamri, Lord of Leaves: "Other Elf creatures have forestwalk" and "Other Elves have
+    /// shroud."
+    pub other_elves_forestwalk_shroud: bool,
+    /// Norwood Priestess: its activated abilities only before attackers are declared this turn.
+    pub activate_before_attackers: bool,
+    /// Thundermane Dragon: "You may cast creature spells with power 4 or greater from the top of
+    /// your library. If you cast a creature spell this way, it gains haste until end of turn."
+    pub top_creatures_power_four_haste: bool,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

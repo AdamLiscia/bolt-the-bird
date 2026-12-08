@@ -25,6 +25,27 @@ pub struct GrowPcState {
     pub waterbend: Option<(ManaCost, ObjId)>,
     /// Winnowing mid-resolution: the players still to choose for, and the creatures chosen.
     pub winnow: Option<Winnow>,
+    // ---- round 6 (game/gr_pc6.rs) ----
+    /// Pit of Offerings' exiled cards: (the Pit, its zcc, the card, the card's zcc in exile).
+    pub pit: Vec<(ObjId, u32, ObjId, u32)>,
+    /// Keywords lost until end of turn: (the object, its zcc, the turn, the keywords).
+    pub lost: Vec<(ObjId, u32, u32, Keywords)>,
+    /// Haste until end of turn for a creature spell cast with Thundermane Dragon's permission:
+    /// (the spell, its zcc on the stack, the turn), granted as it enters.
+    pub haste_cast: Vec<(ObjId, u32, u32)>,
+    /// Haste until end of turn: (the permanent, its zcc, the turn).
+    pub haste: Vec<(ObjId, u32, u32)>,
+    /// `Decision::PermanentsFromHandUpTo` for Anticausal Vestige: the mana value cap (it enters
+    /// tapped).
+    pub hand_mv_cap: Option<u32>,
+    /// `Decision::MayCreatureFromHand` for Norwood Priestess: green only.
+    pub green_only: bool,
+    /// `Decision::SacrificeNonland` for Witherbloom Charm: any permanent.
+    pub sacrifice_any: bool,
+    /// `Decision::PickOneOf` for Stinging Study: the commander whose mana value is X.
+    pub study: bool,
+    /// The turn attackers were last declared (Norwood Priestess: "before attackers are declared").
+    pub attackers_declared_turn: u32,
 }
 
 /// Winnowing's choices so far (see `GrowPcEffect::Winnowing`).
@@ -311,6 +332,22 @@ impl Game {
                 });
                 self.grpc_winnow_next();
             }
+            e @ (GrowPcEffect::AddGreenPerCreatureYouControl
+            | GrowPcEffect::PitExile
+            | GrowPcEffect::RedPerNamesakeInGraveyards
+            | GrowPcEffect::ManaPerSacrificedMv { .. }
+            | GrowPcEffect::TokensPerCounterOnSource { .. }
+            | GrowPcEffect::LoseKeywordsEot { .. }
+            | GrowPcEffect::MaySacrificePermanent
+            | GrowPcEffect::ShallowGrave
+            | GrowPcEffect::StingingStudy
+            | GrowPcEffect::AnimistsAwakening
+            | GrowPcEffect::PermanentFromHandMvAtMostLandsTapped
+            | GrowPcEffect::GreenCreatureFromHand
+            | GrowPcEffect::CountersOnYourCreaturesSourcePower
+            | GrowPcEffect::DamageOpponentsAndTheirPlaneswalkersPerLandCard) => {
+                self.grpc6_effect(item, legal, e)
+            }
             GrowPcEffect::FightReflexiveOnExcess(n) => {
                 let (Some(a), Some(b)) = (
                     Game::slot_object(item, legal, 0),
@@ -419,6 +456,7 @@ impl Game {
                 o.tapped = true;
             }
         }
+        self.grpc6_entered(id); // Thundermane Dragon's haste (game/gr_pc6.rs)
     }
 
     /// Tinder Wall: "target creature it's blocking" — `x` is blocked by `source` this combat.

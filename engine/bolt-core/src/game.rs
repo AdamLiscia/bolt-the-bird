@@ -140,6 +140,7 @@ pub mod pd_vote;
 pub mod mp_pc;
 // Pool-grow round 2 (lane PC): the new cards' pieces, behind the per-game `GrowPcState::on` gate.
 pub mod gr_pc;
+pub mod gr_pc6;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -5354,6 +5355,11 @@ impl Game {
             k
         };
         let k = self.lppc_keywords(id, k); // Woolly Razorback's defender (game/lp_pc.rs)
+        let k = if self.grpc.on {
+            self.grpc_keywords(id, k)
+        } else {
+            k
+        }; // game/gr_pc6.rs
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -10795,6 +10801,9 @@ impl Game {
         if f.grpc_blocked_by_source && !self.grpc_blocked_by(item.source, x) {
             return false; // Tinder Wall (game/gr_pc.rs)
         }
+        if f.grpc_creature_or_vehicle && !(self.types_of(x).creature || self.has_subtype(x, "Vehicle")) {
+            return false; // Agonasaur Rex: "creature or Vehicle" (game/gr_pc6.rs)
+        }
         if !self.lpo_target_ok(f, item.controller, x) {
             return false; // Labyrinth of Skophos, Otherworldly Escort (game/lp_o.rs)
         }
@@ -11031,6 +11040,7 @@ impl Game {
                         || s.top_spells_subtype
                             .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
                         || (s.top_spells_creatures && d.types.creature)
+                        || (s.gr_pc.top_creatures_power_four_haste && d.types.creature && d.power >= 4)
                         || (s.zones.top_spells_artifact_or_colorless
                             && (d.types.artifact || !d.colors.iter().any(|&k| k)))
                         || (s.zones.top_spells_flash_or_flying
@@ -14266,6 +14276,7 @@ impl Game {
                                 >= a.opponent_min_lands as usize
                         }))
                     || (a.your_turn_only && p != self.active)
+                    || (self.grpc.on && !self.grpc_activation_window_ok(id)) // Norwood Priestess
                     || (a.not_your_turn_only && p == self.active)
                     || (a.needs_delirium && self.graveyard_card_types(p) < 4)
                     || (a.needs_threshold && self.players[p].graveyard.len() < 7)
@@ -15761,6 +15772,9 @@ impl Game {
                 if self.grpc.on && self.grpc_mana_blocked(id) {
                     return None; // Mox Opal's metalcraft (game/gr_pc.rs)
                 }
+                if self.grpc.on && d.gr_pc.mana_of_exiled_colors {
+                    return Some((id, self.grpc_pit_mana(id))); // Pit of Offerings (game/gr_pc6.rs)
+                }
                 if d.mana_only_if_you_control
                     .is_some_and(|sub| !self.permanents(p).any(|x| self.has_subtype(x, sub)))
                 {
@@ -16741,6 +16755,9 @@ impl Game {
         if self.types_of(id).land && self.lands_enter_tapped_turn[p] == self.turn && self.turn > 0 {
             return true; // Nahiri's Lithoforming: "Lands you control enter tapped this turn."
         }
+        if self.grpc.on && self.grpc_enters_tapped(id, p) {
+            return true; // the Turbulent lands (game/gr_pc6.rs)
+        }
         let e = &self.def_of(id).mana_ext;
         let other_lands = self
             .permanents(p)
@@ -17641,7 +17658,10 @@ impl Game {
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
-                                                   // Fighter Class (game/lp_cl.rs).
+                    if self.grpc.on {
+                        self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
+                    }
+                    // Fighter Class (game/lp_cl.rs).
                     self.lpcl_attackers_declared();
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
@@ -18410,6 +18430,9 @@ impl Game {
         self.obj_mut(card).from_hand = self.obj(card).zone == Zone::Hand;
         self.obj_mut(card).from_exile = self.obj(card).zone == Zone::Exile;
         self.obj_mut(card).graveyard_origin = self.obj(card).zone == Zone::Graveyard;
+        if self.grpc.on && self.obj(card).zone == Zone::Library {
+            self.grpc_cast_from_library(p, card); // Thundermane Dragon (game/gr_pc6.rs)
+        }
         let citadel = self.citadel_top(p, card);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
@@ -19057,6 +19080,9 @@ impl Game {
         }
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
+        }
+        if self.grpc.on {
+            self.grpc_cast_triggers(before, card); // Archmage of Echoes (game/gr_pc6.rs)
         }
         let ty = self.types_of(card);
         if ty.artifact || ty.instant || ty.sorcery {
@@ -20823,6 +20849,10 @@ impl Game {
                     SearchFor::PermanentMvAtMostX => false, // resolved first
                     SearchFor::PermanentMvAtMost(mv) => d.types.is_permanent() && d.cost.mana_value() <= mv,
                     SearchFor::Permanent => d.types.is_permanent(),
+                    SearchFor::GrPcCreatureToughnessAtMost(n) => d.types.creature && d.toughness <= n,
+                    SearchFor::GrPcPermanentSubtype(sub) => {
+                        d.types.is_permanent() && d.subtypes.iter().any(|s| s == sub)
+                    }
                     SearchFor::NonlegendaryColoredCreatureMvAtMost(c, mv) => {
                         d.types.creature
                             && !d.types.legendary
@@ -21346,6 +21376,7 @@ impl Game {
                             .vial_mv
                             .is_none_or(|mv| self.def_of(x).cost.mana_value() == mv)
                     })
+                    .filter(|&x| !self.grpc.green_only || self.def_of(x).colors[4]) // Norwood Priestess
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -21592,6 +21623,11 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|&c| self.def_of(c).types.is_permanent())
+                    .filter(|&c| {
+                        self.grpc
+                            .hand_mv_cap
+                            .is_none_or(|m| self.def_of(c).cost.mana_value() <= m)
+                    })
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -21722,7 +21758,7 @@ impl Game {
             Decision::SacrificeNonland => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
-                    .filter(|&c| !self.types_of(c).land)
+                    .filter(|&c| !self.types_of(c).land || self.grpc.sacrifice_any) // Witherbloom Charm
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -22512,6 +22548,9 @@ impl Game {
         }
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (&self.grpc.winnow, &d, a) {
             return self.grpc_winnow_picked(c); // Winnowing (game/gr_pc.rs)
+        }
+        if let (true, Decision::PickOneOf { .. }, Action::Pick(c)) = (self.grpc.study, &d, a) {
+            return self.grpc_study_picked(p, c); // Stinging Study (game/gr_pc6.rs)
         }
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (self.lppc.risky_pick, &d, a) {
             return self.lppc_risky_picked(p, c); // Risky Move (game/lp_pc.rs)
@@ -23531,6 +23570,7 @@ impl Game {
             (Decision::PayWardDiscard { .. }, Action::Discard(c)) => self.move_to(c, Zone::Graveyard),
             (Decision::PayWardDiscard { against }, Action::No) => self.counter_from(against),
             (Decision::SacrificeNonland, Action::Pick(c)) => {
+                self.grpc.sacrifice_any = false;
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
             }
@@ -23565,6 +23605,7 @@ impl Game {
                 self.next_dragon_color(p, color + 1, placed);
             }
             (Decision::SacrificeNonland, Action::No) => {
+                self.grpc.sacrifice_any = false;
                 self.resolving.as_mut().expect("resolving").remaining.clear();
             }
             (Decision::SacrificeAnother { .. }, Action::No) => {
@@ -24315,9 +24356,13 @@ impl Game {
             }
             (Decision::MayCreatureFromHand, Action::Pick(c)) => {
                 self.lppa.vial_mv = None; // Aether Vial (game/lp_pa.rs)
+                self.grpc.green_only = false; // Norwood Priestess (game/gr_pc6.rs)
                 self.move_to(c, Zone::Battlefield)
             }
-            (Decision::MayCreatureFromHand, Action::No) => self.lppa.vial_mv = None,
+            (Decision::MayCreatureFromHand, Action::No) => {
+                self.lppa.vial_mv = None;
+                self.grpc.green_only = false;
+            }
             (Decision::HideawayPick { source, cards }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
                 self.obj_mut(source).hideaway = Some(c);
@@ -24841,7 +24886,11 @@ impl Game {
             }
             (Decision::CreaturesFromHandUpTo { .. }, _) => {}
             (Decision::PermanentsFromHandUpTo { left }, Action::Pick(c)) => {
+                let tapped = self.grpc.hand_mv_cap.take().is_some(); // Anticausal Vestige (game/gr_pc6.rs)
                 self.move_to(c, Zone::Battlefield);
+                if tapped && self.obj(c).zone == Zone::Battlefield {
+                    self.obj_mut(c).tapped = true;
+                }
                 let more = self.players[p]
                     .hand
                     .iter()
@@ -24850,7 +24899,7 @@ impl Game {
                     self.ask(p, Decision::PermanentsFromHandUpTo { left: left - 1 });
                 }
             }
-            (Decision::PermanentsFromHandUpTo { .. }, _) => {}
+            (Decision::PermanentsFromHandUpTo { .. }, _) => self.grpc.hand_mv_cap = None,
             (Decision::MayShuffle, Action::Yes) => self.shuffle_library(p),
             (Decision::MayShuffle, _) => {}
             (Decision::ReturnOwnPermanent { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),

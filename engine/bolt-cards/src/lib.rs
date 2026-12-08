@@ -1234,6 +1234,7 @@ mod tests {
             scripts::PG_P3_FINAL_SCRIPTED,
             scripts::PG_P3_CTL_PA_SCRIPTED,
             scripts::PG_GROW_R2_PC_SCRIPTED,
+            scripts::PG_GROW_R6_PC_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t

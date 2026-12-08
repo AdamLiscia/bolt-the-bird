@@ -1711,6 +1711,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "fractal",
     "mutant",
     "wurm_5_no_trample",
+    // Round 6 (lane PC): Twitching Doll.
+    "spider_2_2_reach",
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -1757,6 +1759,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             5,
             5,
             Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Twitching Doll's "2/2 green Spider creature token with reach".
+        "spider_2_2_reach" => Some(token(
+            "Spider",
+            "Spider",
+            2,
+            2,
+            Keywords::REACH,
             [false, false, false, false, true],
         )),
         _ => None,
@@ -2277,6 +2288,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_ctl_pa::script(name))
         .or_else(|| pg_grow_r1_pa::script(name))
         .or_else(|| pg_grow_r2_pc::script(name))
+        .or_else(|| pg_grow_r6_pc::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2480,6 +2492,9 @@ pub use pg_grow_r1_pa::PG_GROW_R1_PA_SCRIPTED;
 // Pool-grow round 2, lane PC (game/gr_pc.rs).
 mod pg_grow_r2_pc;
 pub use pg_grow_r2_pc::PG_GROW_R2_PC_SCRIPTED;
+// Pool-grow round 6, lane PC (game/gr_pc.rs, game/gr_pc6.rs).
+mod pg_grow_r6_pc;
+pub use pg_grow_r6_pc::PG_GROW_R6_PC_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6238,6 +6253,7 @@ mod one_script_per_card {
             ("pg_p3_final", PG_P3_FINAL_SCRIPTED),
             ("pg_p3_ctl_pa", PG_P3_CTL_PA_SCRIPTED),
             ("pg_grow_r2_pc", PG_GROW_R2_PC_SCRIPTED),
+            ("pg_grow_r6_pc", PG_GROW_R6_PC_SCRIPTED),
         ]
     }
 
