@@ -115,6 +115,8 @@ pub mod lp_hz;
 pub mod lp_gu;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
+// Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
+pub mod mp_pc;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3209,6 +3211,8 @@ pub struct Game {
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
+    /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
+    pub mppc: mp_pc::MpPcState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3676,6 +3680,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             lpgu: lp_gu::LpGuState::default(),
+            mppc: mp_pc::MpPcState::default(),
         }
     }
 
@@ -8844,6 +8849,9 @@ impl Game {
                     self.opponent_then_later(controller, AfterChoice::Protector(id, zcc));
                 }
             }
+            if self.n_players() > 2 {
+                self.mppc_entered(id); // Sower of Discord's two players (game/mp_pc.rs)
+            }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
                 self.obj_mut(id).counters -= def.mana_ext.enters_with_minus_counters as i32;
@@ -10278,6 +10286,9 @@ impl Game {
         let Target::Object(x) = t else { return true };
         if self.protected_from(x, item.source) {
             return false; // CR 702.16c
+        }
+        if self.n_players() > 2 && !self.mppc_slot_ok(item, x) {
+            return false; // "that player"'s, by the card (game/mp_pc.rs)
         }
         if self.hexproof_from_colors_blocks(x, item) {
             return false; // Veil of Summer
@@ -15331,6 +15342,7 @@ impl Game {
                 && !declared.iter().any(|&a| self.def_of(a).mana_ext.attacks_only_alone)
                 && !(self.def_of(id).cant_attack_twice_per_turn
                     && self.attacked_creatures_this_turn.contains(&id))
+                && !(self.n_players() > 2 && self.mppc_cant_attack_defender(id)) // Illusionist's Gambit
                 && (self.def_of(id).attacks_only_with_artifacts == 0
                     || self.permanents(p).filter(|&x| self.types_of(x).artifact).count()
                         >= self.def_of(id).attacks_only_with_artifacts as usize)
@@ -16803,6 +16815,9 @@ impl Game {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
+                    if self.n_players() > 2 {
+                        self.mppc_you_attacked(before); // Echoing Assault (game/mp_pc.rs)
+                    }
                     // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire_opponents_of(self.active, When::PlayerAttacks, None);
@@ -21505,7 +21520,11 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             Decision::ChooseOpponent { .. } => self.opponents(p).map(Action::ChoosePlayer).collect(),
-            Decision::ChoosePlayer { .. } => self.apnap().map(Action::ChoosePlayer).collect(),
+            Decision::ChoosePlayer { .. } => self
+                .apnap()
+                .filter(|&q| self.mppc_player_offered(q)) // Sower of Discord's second player
+                .map(Action::ChoosePlayer)
+                .collect(),
         }
     }
 
@@ -23464,6 +23483,9 @@ impl Game {
                 },
                 a,
             ) => {
+                if self.n_players() > 2 {
+                    return self.mppc_expropriate_voted(voter, next, time, money, a == Action::Yes);
+                }
                 // The asked player is the voter; the spell's controller is the one who asked first.
                 let caster = if next.is_some() {
                     voter
@@ -25450,6 +25472,9 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
+            return; // lane PC's cards at more than two players (game/mp_pc.rs)
+        }
         if self.n_players() > 2 && self.split_each_opponent(item.controller, e) {
             return; // queued once per opponent (game/seats.rs)
         }
@@ -26523,6 +26548,9 @@ impl Game {
                 }
             }
             Effect::CopyLinkedExileAttacking => {
+                if self.n_players() > 2 && self.mppc_siegebreaker(item) {
+                    return; // one copy attacking each opponent (game/mp_pc.rs)
+                }
                 let zcc = self.obj(src).zcc;
                 let linked: Vec<ObjId> = self
                     .links
@@ -28816,6 +28844,9 @@ impl Game {
                     c.blocks.clear();
                     c.at_planeswalker.clear();
                 }
+                if self.n_players() > 2 && self.mppc_gambit(item, &attackers) {
+                    return; // they can't attack you (game/mp_pc.rs)
+                }
                 for a in attackers {
                     if self.obj(a).zone == Zone::Battlefield {
                         self.untap_by_effect(a);
@@ -28981,6 +29012,9 @@ impl Game {
                 }
             }
             Effect::PumpOtherAttackersIfYouAttack { power, toughness } => {
+                if self.n_players() > 2 {
+                    return self.mppc_martial_impetus(item, power, toughness); // game/mp_pc.rs
+                }
                 if self.active == item.controller {
                     let enchanted = self.obj(src).attached_to.map(|(x, _)| x);
                     let attackers = self
@@ -29140,6 +29174,9 @@ impl Game {
             }
             Effect::Expropriate => {
                 let p = item.controller;
+                if self.n_players() > 2 {
+                    return self.mppc_expropriate_begin(p); // every player votes (game/mp_pc.rs)
+                }
                 self.ask(
                     p,
                     Decision::ExpropriateVote {
@@ -36603,9 +36640,15 @@ impl Game {
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
         if !self.choices_due.is_empty() && !self.is_over() {
             let (chooser, k) = self.choices_due.remove(0);
+            let any = Game::mppc_any_player(&k); // Sower of Discord: "choose two players"
             self.after_choice = Some((k, p));
-            let purpose = PlayerPurpose::Opponent;
-            self.ask(chooser, Decision::ChooseOpponent { purpose });
+            if any {
+                let purpose = PlayerPurpose::Player;
+                self.ask(chooser, Decision::ChoosePlayer { purpose });
+            } else {
+                let purpose = PlayerPurpose::Opponent;
+                self.ask(chooser, Decision::ChooseOpponent { purpose });
+            }
             if self.decision.is_some() {
                 return;
             }
@@ -37934,6 +37977,21 @@ impl Game {
             self.lpv_combat_damage_to_player(a); // Stensia Masquerade (lane V)
         }
         for p in self.seats() {
+            if self.n_players() > 2 {
+                // Quartzwood Crasher: once for each player hit (game/mp_pc.rs).
+                let mut hits: Vec<(PlayerId, i32)> = Vec::new();
+                for &(a, n) in &hit_player {
+                    if self.obj(a).controller == p && self.keywords(a).has(Keywords::TRAMPLE) {
+                        let q = self.defending_player(a);
+                        match hits.iter_mut().find(|h| h.0 == q) {
+                            Some(h) => h.1 += n,
+                            None => hits.push((q, n)),
+                        }
+                    }
+                }
+                self.mppc_tramplers_hit(p, &hits);
+                continue;
+            }
             let tramplers: i32 = hit_player
                 .iter()
                 .filter(|&&(a, _)| self.obj(a).controller == p && self.keywords(a).has(Keywords::TRAMPLE))
@@ -38407,11 +38465,19 @@ impl Game {
                 .collect();
             for (x, n) in sowers {
                 let controller = self.obj(x).controller;
+                // The other chosen player (two players: both are chosen). More: the two chosen as it
+                // entered (game/mp_pc.rs); nothing when the damaged player isn't one of them.
+                let other = if self.n_players() > 2 {
+                    match self.mppc_sower_other(x, p) {
+                        Some(o) => o,
+                        None => continue,
+                    }
+                } else {
+                    self.next_seat(p)
+                };
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
-                    // The other chosen player. MULTIPLAYER APPROXIMATION (Sower of Discord): the two
-                    // players aren't chosen as it enters; the next seat after the damaged one.
-                    targets: vec![Chosen::Player(self.next_seat(p))],
+                    targets: vec![Chosen::Player(other)],
                     amount,
                     ..Game::casting(x, controller)
                 });
@@ -38462,7 +38528,13 @@ impl Game {
                     // Dragonborn Champion
                 }
                 if amount >= 6 && controller != p {
+                    let before = self.triggered.len();
                     self.fire_source(source, When::DealsSixOrMoreToOpponent); // Deus of Calamity
+                    if self.n_players() > 2 {
+                        for t in &mut self.triggered[before..] {
+                            t.about = Some(p); // "that player" (game/mp_pc.rs)
+                        }
+                    }
                 }
                 if !self.in_combat_damage && controller != p {
                     let before = self.triggered.len();

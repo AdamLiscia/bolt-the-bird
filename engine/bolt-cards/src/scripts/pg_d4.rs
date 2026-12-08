@@ -318,6 +318,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you attack a player, choose target nontoken creature that's attacking that player. Create a token that's a copy of that creature, except it's 1/1. The token enters tapped and attacking that player. Sacrifice it at the beginning of the next end step.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::EachPlayerAttacked; // multiplayer: game/mp_pc.rs
                 // Menace only matters while a token attacks, so attacking tokens have it.
                 static_on(d, Scope::YourAttackingTokens, false, Keywords::MENACE);
                 let attacker = Filter {
@@ -443,6 +444,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
                 d.activated[n].min_instants_sorceries_this_turn = 3;
                 let b = d.back.as_mut().expect("The Great Work");
+                b.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // "they": the target opponent (game/mp_pc.rs)
                 // "they" is the target opponent: the one opponent in 1v1.
                 let three = vec![
                     Effect::Damage { amount: 3, kicked: None, to: Recipient::Target(0) },

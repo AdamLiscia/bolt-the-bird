@@ -420,7 +420,10 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Cut a Deal" => s(
             &["Each opponent draws a card, then you draw a card for each opponent who drew a card this way."],
-            |d, _| spell(d, vec![], vec![Effect::Draw { who: Who::EachOpponent, n: 1 }, draw(1)]),
+            |d, _| {
+                spell(d, vec![], vec![Effect::Draw { who: Who::EachOpponent, n: 1 }, draw(1)]);
+                d.mp_pc.role = bolt_core::MpPcRole::DrawPerOpponentWhoDrew; // multiplayer: game/mp_pc.rs
+            },
         ),
         "Pull from Tomorrow" => s(&["Draw X cards, then discard a card."], |d, _| {
             spell(d, vec![], vec![Effect::DrawX, discard(1)])
@@ -970,6 +973,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Return target permanent card from your graveyard to your hand. If the gift was promised, instead return two target permanent cards from your graveyard to your hand.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::GiftOpponent; // multiplayer: game/mp_pc.rs
                 // Gift: an optional free additional cost, cast with `Action::CastKicked`.
                 d.kicker = ManaCost::parse("{0}");
                 let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
@@ -986,6 +990,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "At the beginning of each end step, create a token that's a copy of target creature token that entered the battlefield this turn.",
             ],
             |d, t| {
+                d.mp_pc.role = bolt_core::MpPcRole::GiftOpponent; // multiplayer: game/mp_pc.rs
                 d.kicker = ManaCost::parse("{0}"); // the gift, cast with `Action::CastKicked`
                 conditional(
                     d,
@@ -1217,6 +1222,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Remove all attacking creatures from combat and untap them. After this phase, there is an additional combat phase. Each of those creatures attacks that combat if able. They can't attack you or planeswalkers you control that combat.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::CantAttackCasterNextCombat; // multiplayer: game/mp_pc.rs
                 // Two players: "you or planeswalkers you control" is everything they could attack.
                 d.cast_only_during_opponents_declare_blockers = true;
                 spell(d, vec![], vec![Effect::RemoveAttackersFromCombatUntapNoAttack, Effect::AdditionalCombatAfterThisPhase]);
@@ -1473,6 +1479,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever an opponent sacrifices a noncreature token, that player gets two poison counters.",
             ],
             |d, t| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 d.toxic = 2;
                 let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
                 let treasures = vec![
