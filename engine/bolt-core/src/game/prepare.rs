@@ -100,7 +100,7 @@ impl Game {
 
     /// Stensian Sanguinist: `creature` in slot `slot` — when it deals combat damage to a player
     /// this combat, `source` becomes prepared.
-    pub(super) fn prepare_mark_on_hit(&mut self, creature: ObjId, source: ObjId) {
+    pub fn prepare_mark_on_hit(&mut self, creature: ObjId, source: ObjId) {
         let entry = (
             creature,
             self.obj(creature).zcc,

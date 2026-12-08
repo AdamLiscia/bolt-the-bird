@@ -9201,11 +9201,11 @@ impl Game {
                 self.mppc_entered(id); // Sower of Discord's two players (game/mp_pc.rs)
             }
             self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
-            if self.grpc.on {
-                self.grpc_entered(id); // Slumbering Trudge (game/gr_pc.rs)
-            }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
+            }
+            if self.grpc.on {
+                self.grpc_entered(id); // Slumbering Trudge (game/gr_pc.rs)
             }
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
@@ -19149,18 +19149,18 @@ impl Game {
             self.cast_snapshots.push(item.clone());
         }
         if finale {
-            // Finale of Promise with X 10 or more: two copies (keeping its targets).
+            // Finale of Promise with X 10 or more: two copies, put onto the stack as its free-cast
+            // window closes, each choosing new targets (CR 707.10c; game/gr_pc6.rs).
             self.grpc.finale_copy.retain(|&c| c != card);
             let copy = StackItem {
                 kind: StackKind::SpellCopy,
                 ..item.clone()
             };
-            self.push_item(item);
-            self.push_item(copy.clone());
-            self.push_item(copy);
-        } else {
-            self.push_item(item);
+            self.pending_copies.push(copy.clone());
+            self.pending_copies.push(copy);
+            self.grpc.finale_copies = true;
         }
+        self.push_item(item);
         if casts_this {
             // Storm counts the spells cast before this one, as it's cast (CR 702.40a).
             let before = self.triggered.len();
@@ -19552,6 +19552,9 @@ impl Game {
                 self.put_among_rest(owner, vec![c], false);
             }
         }
+        if self.grpc.on && self.grpc.finale_copies {
+            return self.put_pending_copies(self.active); // Finale of Promise's copies (game/gr_pc6.rs)
+        }
         self.give_priority(self.active);
     }
 
@@ -19627,6 +19630,11 @@ impl Game {
             self.ward_check(&c.item);
             self.crime_check(&c.item);
             self.push_item(c.item);
+            if self.grpc.on && self.grpc.finale_copies {
+                // Finale of Promise: the next copy chooses its targets (game/gr_pc6.rs).
+                self.grpc.finale_copies = !self.pending_copies.is_empty();
+                return self.put_pending_copies(c.then);
+            }
             self.give_priority(c.then);
         }
     }
@@ -20400,7 +20408,12 @@ impl Game {
             self.open_free_casts();
             return;
         }
-        // Spell copies: onto the stack, choosing new targets if it has any (CR 707.10c).
+        self.put_pending_copies(then);
+    }
+
+    /// The pending spell copies onto the stack, each choosing new targets if it has any (CR
+    /// 707.10c), then priority to `then`.
+    fn put_pending_copies(&mut self, then: PlayerId) {
         while !self.pending_copies.is_empty() {
             let copy = self.pending_copies.remove(0);
             // CR 707.10: "This spell can't be copied." (See Double)
@@ -20435,6 +20448,7 @@ impl Game {
             self.ward_check(&copy);
             self.push_item(copy);
         }
+        self.grpc.finale_copies = false; // all placed (game/gr_pc6.rs)
         self.give_priority(then);
     }
 
@@ -39352,11 +39366,11 @@ impl Game {
             let before = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayerIt, None);
             self.fill_triggering(before, a); // "that creature"
+            if self.prepare.on {
+                self.prepare_combat_hit(a); // "becomes prepared" on combat damage (game/prepare.rs)
+            }
             if self.grpc.on {
                 self.grpc_combat_hit(before, a); // Fynn (game/gr_pc.rs)
-            }
-            if self.prepare.on {
-                self.prepare_combat_hit(a); // Stensian Sanguinist (game/prepare.rs)
             }
             for t in &mut self.triggered[before..] {
                 t.amount = amount; // "that many" (Necropolis Regent)

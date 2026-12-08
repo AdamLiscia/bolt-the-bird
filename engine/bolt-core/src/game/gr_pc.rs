@@ -54,6 +54,8 @@ pub struct GrowPcState {
     pub finale_copy: Vec<ObjId>,
     /// Finale of Promise's free-cast window: its cards are cast from the graveyard (both of them).
     pub finale_window: bool,
+    /// Finale of Promise's copies are in `Game::pending_copies`, choosing targets one at a time.
+    pub finale_copies: bool,
 }
 
 /// Winnowing's choices so far (see `GrowPcEffect::Winnowing`).

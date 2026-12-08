@@ -1097,3 +1097,59 @@ fn free_cast(g: &mut Game, cards: &[ObjId]) {
     }
     run(g, first);
 }
+
+#[test]
+fn finale_of_promises_copies_choose_new_targets() {
+    let mut g = game2();
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let finale = hand(&mut g, 0, "Finale of Promise");
+    act(&mut g, Action::CastX(finale, 10));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(bolt))) {
+            return Action::Target(Target::Object(bolt));
+        }
+        no_or_first(g)
+    });
+    // Cast Lightning Bolt at the opponent; each copy is then aimed at its caster (CR 707.10c).
+    let mut asked = 0;
+    assert!(matches!(g.pending, Pending::FreeCast(0)));
+    act(&mut g, Action::Cast(bolt));
+    let mut guard = 0;
+    loop {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        match g.pending {
+            Pending::ChooseTarget(_) => {
+                let t = if g.items.is_empty() {
+                    1
+                } else {
+                    asked += 1;
+                    0
+                };
+                let t = if g.items.iter().any(|i| i.source == bolt) {
+                    0
+                } else {
+                    t
+                };
+                act(&mut g, Action::Target(Target::Player(t)));
+            }
+            Pending::FreeCast(_) => {
+                act(&mut g, Action::PassPriority);
+            }
+            Pending::Priority(_) if !g.items.is_empty() || !g.triggered.is_empty() => {
+                act(&mut g, Action::PassPriority);
+            }
+            Pending::Decide(_) => {
+                let a = first(&g);
+                act(&mut g, a);
+            }
+            _ => break,
+        }
+    }
+    assert_eq!(asked, 2, "each copy chose its target");
+    let l = life(&g);
+    assert_eq!(l[1], 37, "the spell");
+    assert_eq!(l[0], 34, "two copies, new targets");
+    assert_eq!(g.obj(bolt).zone, Zone::Exile);
+}
