@@ -285,6 +285,7 @@ pub fn script(name: &str) -> Option<Script> {
             ], |d, _| {
             d.enters_tapped = true;
             d.choose_color = true;
+            d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
             d.mana_of_chosen_color = true;
             cycling(d, "{3}");
         }),
@@ -383,6 +384,7 @@ pub fn script(name: &str) -> Option<Script> {
             ], |d, _| {
             d.enters_tapped = true;
             d.choose_color = true;
+            d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
             d.thriving_color = Some(Color::Green);
         }),
         "Sea Gate" => s(&[
@@ -392,6 +394,7 @@ pub fn script(name: &str) -> Option<Script> {
             ], |d, _| {
             d.enters_tapped = true;
             d.choose_color = true;
+            d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
             d.thriving_color = Some(Color::Blue);
         }),
         "Cliffgate" => s(&[
@@ -401,6 +404,7 @@ pub fn script(name: &str) -> Option<Script> {
             ], |d, _| {
             d.enters_tapped = true;
             d.choose_color = true;
+            d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
             d.thriving_color = Some(Color::Red);
         }),
         "Citadel Gate" => s(&[
@@ -410,6 +414,7 @@ pub fn script(name: &str) -> Option<Script> {
             ], |d, _| {
             d.enters_tapped = true;
             d.choose_color = true;
+            d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
             d.thriving_color = Some(Color::White);
         }),
         "Black Dragon Gate" => s(&[
@@ -419,6 +424,7 @@ pub fn script(name: &str) -> Option<Script> {
             ], |d, _| {
             d.enters_tapped = true;
             d.choose_color = true;
+            d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
             d.thriving_color = Some(Color::Black);
         }),
         // ---- other utility lands ----

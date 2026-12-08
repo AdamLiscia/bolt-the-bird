@@ -932,7 +932,8 @@ impl Game {
                     .filter(|&w| g.types_of(w).planeswalker)
                     .filter(|&w| !g.lpcl_cant_be_attacked(w))
                     .collect();
-                let battles = g.battles_protected_by(p, q);
+                let mut battles = g.battles_protected_by(p, q);
+                battles.retain(|&b| !g.lppd_battle_barred(p, b)); // lane PD (game/lp_pd.rs)
                 let (at_player, at_walker) = (g.attack_tax_payable(p, false), g.attack_tax_payable(p, true));
                 for c in g.attack_candidates(p) {
                     // CR 701.15b: a goaded creature that can attack another player must.

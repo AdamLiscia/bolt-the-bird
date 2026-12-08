@@ -140,8 +140,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Havoc Eater" => s(
             &["When this creature enters, for each opponent, goad up to one target creature that opponent controls. Put X +1/+1 counters on this creature, where X is the total power of creatures goaded this way."],
             |d, _| {
-                let eat = lane(LpOEffect::GoadSlotCountersEqualPower(0));
-                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![OPP_CREATURE], vec![eat]) });
+                // Per opponent, up to one target (lane PD's per-player slots; one in a 1v1 game).
+                let eat = per_slot(OPP_CREATURE, |k| lane(LpOEffect::GoadSlotCountersEqualPower(k)));
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(per_player(OPP_CREATURE, bolt_core::LpPdSlot::EachUpTo), eat) });
             },
         ),
         "Hot Pursuit" => s(

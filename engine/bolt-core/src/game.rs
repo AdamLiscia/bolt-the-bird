@@ -2344,6 +2344,17 @@ pub enum Decision {
         player: PlayerId,
         amount: i32,
     },
+    /// Cultural Exchange (lane PD, game/lp_pd.rs): "Choose any number of creatures target player
+    /// controls. Choose the same number of creatures another target player controls." First
+    /// (`second` false) `Pick` creatures `a` controls one at a time, or `No` to stop; then `Pick`
+    /// as many creatures `b` controls (no `No`). Then `a` and `b` exchange control of them.
+    ExchangeCreaturesPick {
+        a: PlayerId,
+        b: PlayerId,
+        picked_a: Vec<ObjId>,
+        picked_b: Vec<ObjId>,
+        second: bool,
+    },
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3935,6 +3946,7 @@ impl Game {
         }
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
+            self.lppd_note_entering(def); // lane PD (game/lp_pd.rs)
         }
         self.note_def_gates(def); // the lanes' O(1) gates
         let id = ObjId(self.objects.len() as u32);
@@ -5229,7 +5241,7 @@ impl Game {
 
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
-        let k = self.keywords_lost_to_effects(id, self.keywords_inner(id));
+        let k = self.keywords_lost_to_effects(id, self.lppd_keywords(id, self.keywords_inner(id)));
         // Lane O: a suspected creature has menace (CR 701.60c; game/lp_o.rs).
         let k = if self.lpo_suspected(id) {
             k.with(Keywords::MENACE)
@@ -7762,6 +7774,7 @@ impl Game {
         }
         if to == Zone::Battlefield {
             self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
+            self.lppd_note_entering(self.obj(id).def); // lane PD (game/lp_pd.rs)
         }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
             if self.obj(id).zone == Zone::Exile {
@@ -7774,6 +7787,10 @@ impl Game {
         // `move_to_under`'s controller, consumed here so a nested move (an Aura's creature being
         // sacrificed) never sees it.
         let enter_under = self.enter_under.take().filter(|_| to == Zone::Battlefield);
+        // Soulless Jailer: a permanent card in a graveyard can't enter (game/lp_pd.rs).
+        if to == Zone::Battlefield && self.lppd_jailed(id) {
+            return;
+        }
         // A phased-out permanent is treated as though it doesn't exist (CR 702.26b): nothing moves
         // it (Reveillark's evoke sacrifice after Teferi, Master of Time phased it out). Anything else
         // not where it says it is would be an engine bug: logged, and left alone.
@@ -9620,6 +9637,7 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|&b| self.battle_protector(b).is_some_and(|q| q != p))
+                    .filter(|&b| !self.lppd_battle_barred(p, b)) // lane PD (game/lp_pd.rs)
                     .collect();
                 let mut v: Vec<Action> = Vec::new();
                 let (at_player, at_walker) = (
@@ -9698,6 +9716,10 @@ impl Game {
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
+                // Lane PD: per-player slots, one target per player (game/lp_pd.rs).
+                if filter.lp_pd_slot != crate::effect::LpPdSlot::None {
+                    options.retain(|&t| self.lppd_slot_open(&c.item, &filter, t));
+                }
                 // Each target of a divided amount gets at least 1, so no more targets than the total.
                 if ability.divide_lands && c.item.targets.len() >= self.divide_total(&c.item) as usize {
                     options.clear();
@@ -9716,6 +9738,7 @@ impl Game {
                     options.clear();
                 }
                 let can_stop = c.item.targets.len() >= ability.min_targets.unwrap_or(usize::MAX)
+                    && !self.lppd_must_continue(&c.item, !options.is_empty())
                     && (!ability.targets_exactly_x || c.item.targets.len() == c.item.x as usize)
                     && kick_targets.is_none_or(|n| c.item.targets.len() == n);
                 // Dragonfire Blade's equip: only targets whose discount makes it affordable.
@@ -11071,6 +11094,7 @@ impl Game {
                 !self.cast_zone_blocked(p, self.obj(c).zone)
                     && !self.legendary_sorcery_blocked(p, c)
                     && !self.creature_walker_spell_locked(c)
+                    && !self.lppd_jailer_blocks_cast(c) // Soulless Jailer (game/lp_pd.rs)
             }
             _ => true,
         });
@@ -13793,6 +13817,7 @@ impl Game {
                 if (a.tap && !self.can_tap(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
+                    || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
@@ -14768,6 +14793,9 @@ impl Game {
         if a.once {
             self.obj_mut(id).used_once = true;
         }
+        if a.exhaust {
+            self.lppd_exhaust(id, n); // lane PD (game/lp_pd.rs)
+        }
         if a.once_each_turn {
             self.obj_mut(id).activated_turn = Some(self.turn);
         }
@@ -15478,10 +15506,12 @@ impl Game {
             .map(|c| c.attackers.clone())
             .unwrap_or_default();
         let arbiter = self.silent_arbiter();
+        let barred = self.lppd_attack_barred(p, self.defender()); // Pramikon, The Second Doctor
         self.creatures(p).filter(move |&id| {
             let o = self.obj(id);
             let k = self.keywords(id);
             !o.tapped
+                && !barred
                 && (!k.has(Keywords::DEFENDER) || o.defender_ignored_turn == self.turn)
                 && (o.since_turn < self.turn || k.has(Keywords::HASTE) || self.attacks_as_though_haste(id))
                 && !declared.contains(&id)
@@ -17520,6 +17550,7 @@ impl Game {
         self.resync_static_source(id); // the copied statics (CR 707.2)
         if self.obj(id).zone == Zone::Battlefield {
             self.lpdk_note_entering(of); // a copy of Dream Devourer (lane DK)
+            self.lppd_note_entering(of); // lane PD (game/lp_pd.rs)
         }
     }
 
@@ -18764,6 +18795,8 @@ impl Game {
                 || self.cast_zone_blocked(p, self.obj(c).zone)
                 || self.legendary_sorcery_blocked(p, c)
                 || self.creature_walker_spell_locked(c)
+                || self.lppd_jailer_blocks_cast(c)
+            // Soulless Jailer (game/lp_pd.rs)
             {
                 continue;
             }
@@ -18836,6 +18869,8 @@ impl Game {
         let c = self.choosing.as_ref().expect("choosing targets");
         let exact = self.ability_of(&c.item).targets_exactly_x && c.item.targets.len() >= c.item.x as usize;
         let done = c.item.targets.len() >= self.ability_of(&c.item).targets.len() || exact;
+        // Lane PD: per-player slots end once no player is left with a legal target (game/lp_pd.rs).
+        let done = self.lppd_target_chosen() || done;
         if done {
             self.finish_choosing();
         }
@@ -18930,6 +18965,7 @@ impl Game {
             }
             Chosen::Object(id, zcc) => {
                 self.obj(id).zcc == zcc
+                    && self.lppd_slot_still_ok(item, slot, id) // lane PD (game/lp_pd.rs)
                     && self.slot_ok(item, f, Target::Object(id))
                     && self.target_ok(f, item.controller, Target::Object(id))
             }
@@ -20784,6 +20820,7 @@ impl Game {
             }
             Decision::MayDrawGainOne { .. } => vec![Action::Yes, Action::No],
             Decision::MyriadCopy { .. } => vec![Action::Yes, Action::No],
+            d @ Decision::ExchangeCreaturesPick { .. } => self.lppd_exchange_pick_actions(d), // game/lp_pd.rs
             Decision::SylvanDraw => vec![Action::Yes, Action::No],
             Decision::SylvanPick { chosen, .. } => self
                 .drawn_in_hand(p)
@@ -21709,7 +21746,12 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ Decision::LpPbPlayerOrPlaneswalker { .. } => self.lppb_legal(d),
-            Decision::ChooseOpponent { .. } => self.opponents(p).map(Action::ChoosePlayer).collect(),
+            Decision::ChooseOpponent { purpose } => self
+                .opponents(p)
+                // Pramikon, The Second Doctor: not a player who can't be attacked (game/lp_pd.rs).
+                .filter(|&q| *purpose != PlayerPurpose::AttackTarget || !self.lppd_attack_barred(p, q))
+                .map(Action::ChoosePlayer)
+                .collect(),
             Decision::ChoosePlayer { .. } => self
                 .apnap()
                 .filter(|&q| self.mppc_player_offered(q)) // Sower of Discord's second player
@@ -22384,10 +22426,11 @@ impl Game {
             if m == 0 && self.mppd_enter_mode_opponent(*card) {
                 return; // which opponent, more than two players (game/mp_pd.rs)
             }
+            let then = self.lppd.enter_then.take(); // lane PD: asked before priority (game/lp_pd.rs)
             if self.end_turn {
                 self.end_the_turn();
             } else {
-                self.give_priority(self.active);
+                self.give_priority(then.unwrap_or(self.active));
             }
             return;
         }
@@ -22417,10 +22460,11 @@ impl Game {
         }
         if let (Decision::ChooseColor { card }, Action::Mode(c)) = (&d, a) {
             self.obj_mut(*card).chosen_color = Some(c);
+            let then = self.lppd.enter_then.take(); // lane PD: asked before priority (game/lp_pd.rs)
             if self.end_turn {
                 self.end_the_turn();
             } else {
-                self.give_priority(self.active);
+                self.give_priority(then.unwrap_or(self.active));
             }
             return;
         }
@@ -23834,6 +23878,16 @@ impl Game {
                 },
                 a,
             ) => self.vastlands_answer(p, cards, land, spell, next, a),
+            (
+                Decision::ExchangeCreaturesPick {
+                    a: first,
+                    b,
+                    picked_a,
+                    picked_b,
+                    second,
+                },
+                a,
+            ) => self.lppd_exchange_pick(p, first, b, picked_a, picked_b, second, a), // game/lp_pd.rs
             (Decision::MyriadCopy { source, to, mut rest }, a) => {
                 if a == Action::Yes {
                     self.myriad_copy(p, source, to);
@@ -23904,6 +23958,7 @@ impl Game {
                         Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                     };
                     self.items[item].targets[slot as usize] = chosen;
+                    self.lppd_target_changed(item, slot as usize); // lane PD (game/lp_pd.rs)
                 }
                 self.ask_new_target(p, item, slot as usize + 1);
             }
@@ -36957,6 +37012,9 @@ impl Game {
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
         }
+        if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
+            return; // "as this enters, choose" however it entered (game/lp_pd.rs)
+        }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
         if !self.is_over() {
@@ -37381,9 +37439,10 @@ impl Game {
                 }
                 // Combat-lite (more than two players): the active player first chooses the one
                 // opponent to attack this combat (CR 506.2, 508.1b: here one defending player).
+                self.lppd_open_attack_target(a); // Pramikon, The Second Doctor (game/lp_pd.rs)
                 if self.n_players() > 2 && self.attack_candidates(a).next().is_some() {
-                    self.attack_target = self.next_seat(a);
-                    if self.opponents(a).len() > 1 {
+                    self.attack_target = self.lppd_default_attack_target(a);
+                    if self.lppd_open_opponents(a) > 1 {
                         let purpose = PlayerPurpose::AttackTarget;
                         self.ask(a, Decision::ChooseOpponent { purpose });
                         return;
@@ -37456,6 +37515,7 @@ impl Game {
                 if self.players[a].hand.len() > self.max_hand(a)
                     && !self.permanents(a).any(|c| self.def_of(c).no_max_hand_size)
                     && !self.lppb_players_no_max_hand_size() // Folio of Fancies (game/lp_pb.rs)
+                    && !self.lppd_no_max_hand() // The Second Doctor (game/lp_pd.rs)
                     && !self
                         .emblems
                         .iter()
@@ -38642,6 +38702,9 @@ impl Game {
                 }
             }
             if let Target::Player(p) = target {
+                if amount > 0 && self.in_combat_damage && self.lppd_sokratic(source, p, amount) {
+                    return self.lpns_damage_prevented(target, amount); // Sokrates (game/lp_pd.rs)
+                }
                 if self.damage_to_player_prevented_turn[p] == Some(self.turn) {
                     // Riot Control, Selfless Squire
                     return self.lpns_damage_prevented(target, amount);
@@ -38659,6 +38722,9 @@ impl Game {
             }
         }
         if let (false, Target::Object(id)) = (unpreventable, target) {
+            if amount > 0 && self.lppd_betrayed(id) {
+                return; // Khârn the Betrayer (game/lp_pd.rs)
+            }
             if self.protected_from(id, source) {
                 return; // CR 702.16e: damage from a source of that color is prevented
             }
@@ -39053,7 +39119,8 @@ impl Game {
         }
         self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
         self.lpq_state_triggers(); // Darksteel Reactor (game/lp_q.rs)
-                                   // Shield Broker: control while it has a shield counter.
+        self.lppd_betrayer_watch(); // Khârn the Betrayer (game/lp_pd.rs)
+                                    // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {
             let mut keep = Vec::new();
             for e in std::mem::take(&mut self.control_while_shielded) {

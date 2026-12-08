@@ -2316,8 +2316,12 @@ pub fn script(name: &str) -> Option<Script> {
         "Vaevictis Asmadi, the Dire" => s(
             &["Whenever Vaevictis Asmadi attacks, for each player, choose target permanent that player controls. Those players sacrifice those permanents. Each player who sacrificed a permanent this way reveals the top card of their library, then puts it onto the battlefield if it's a permanent card."],
             |d, _| {
-                let targets = vec![PERMANENT.controlled_by(Controller::You), PERMANENT.controlled_by(Controller::Opponent)];
-                on(d, When::Attacks, targets, vec![Effect::SacrificeTargetsRevealTopPermanent(2)]);
+                // Yours, then one per opponent who has one (lane PD's per-player slots).
+                let mut targets = vec![PERMANENT.controlled_by(Controller::You)];
+                targets.extend(per_player(PERMANENT.controlled_by(Controller::Opponent), bolt_core::LpPdSlot::Each));
+                let n = targets.len() as u8;
+                on(d, When::Attacks, targets, vec![Effect::SacrificeTargetsRevealTopPermanent(n)]);
+                d.triggers.last_mut().expect("just added").ability.min_targets = Some(2);
             },
         ),
         "Kindred Summons" => s(
@@ -3108,9 +3112,11 @@ pub fn script(name: &str) -> Option<Script> {
         "Blatant Thievery" => s(
             &["For each opponent, gain control of target permanent that player controls."],
             |d, _| {
-                // One opponent: one target. Control for as long as it stays (no subtypes added).
+                // One per opponent who has one (lane PD's per-player slots). Control for as long as it
+                // stays (no subtypes added).
                 let f = Filter { controller: Controller::Opponent, ..PERMANENT };
-                spell(d, vec![f], vec![Effect::GainControlBecomesSubtypes(0, &[])]);
+                spell(d, per_player(f, bolt_core::LpPdSlot::Each), per_slot(f, |k| Effect::GainControlBecomesSubtypes(k, &[])));
+                d.spell.as_mut().expect("just added").min_targets = Some(1);
             },
         ),
         "Treachery" => s(

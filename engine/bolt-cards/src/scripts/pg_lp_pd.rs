@@ -299,6 +299,51 @@ pub fn script(name: &str) -> Option<Script> {
             let pump = lane(LpPdEffect::PumpUntapYourSubtypes(&["Bird", "Frog", "Otter", "Rat"]));
             on(d, When::YouCastNoncreature, vec![], vec![pump]);
         }),
+        "Soulless Jailer" => s(&[
+                "Permanent cards in graveyards can't enter the battlefield.",
+                "Players can't cast noncreature spells from graveyards or exile.",
+            ], |d, _| d.lp_pd.jailer = true),
+        "Pramikon, Sky Rampart" => s(&[
+                "As Pramikon enters, choose left or right.",
+                "Each player may attack only the nearest opponent in the chosen direction and planeswalkers controlled by that opponent.",
+            ], |d, _| {
+            // Mode 0 left (the next player in turn order), 1 right.
+            d.enter_modes = true;
+            d.lp_pd.as_enters_any_way = true; // CR 614.12: however it enters
+            d.lp_pd.attack_nearest_only = true;
+        }),
+        "The Second Doctor" => s(&[
+                "Players have no maximum hand size.",
+                "How Civil of You \u{2014} At the beginning of your end step, each player may draw a card. Each opponent who does can't attack you or permanents you control during their next turn.",
+            ], |d, _| {
+            d.lp_pd.players_no_max_hand_size = true;
+            let ask = (0..=bolt_core::game::MAX_SEATS as u8).map(|k| lane(LpPdEffect::DoctorMayDraw(k))).collect();
+            on(d, When::EndStep { your_turn_only: true }, vec![], ask);
+        }),
+        "Sokrates, Athenian Teacher" => s(&[
+                "Sokrates has hexproof as long as it's untapped.",
+                "Sokratic Dialogue \u{2014} {T}: Until end of turn, target creature gains \"If this creature would deal combat damage to a player, prevent that damage. This creature's controller and that player each draw half that many cards, rounded down.\"",
+            ], |d, _| {
+            d.lp_pd.hexproof_while_untapped = true;
+            activated(d, "", true, vec![CREATURE], vec![lane(LpPdEffect::SokraticDialogue(0))]);
+        }),
+        "Khârn the Betrayer" => s(&[
+                "Berzerker \u{2014} Khârn the Betrayer attacks or blocks each combat if able.",
+                "Sigil of Corruption \u{2014} When you lose control of Khârn the Betrayer, draw two cards.",
+                "The Betrayer \u{2014} If damage would be dealt to Khârn the Betrayer, prevent that damage and an opponent of your choice gains control of it.",
+            ], |d, _| {
+            d.must_attack = true;
+            d.lp_pd.betrayer = true;
+            // "When you lose control of [this]": put on the stack by `Game::lppd_betrayer_watch`.
+            on(d, When::Never, vec![], vec![draw(2)]);
+        }),
+        "Cultural Exchange" => s(&[
+                "Choose any number of creatures target player controls. Choose the same number of creatures another target player controls. Those players exchange control of those creatures.",
+            ], |d, _| {
+            // Two different target players (lane PD's per-player slots), then the choices.
+            let player = Filter { lp_pd_slot: bolt_core::LpPdSlot::Each, ..Filter::PLAYER };
+            d.spell = Some(Ability::new(vec![player, player], vec![lane(LpPdEffect::CulturalExchange)]));
+        }),
         _ => None,
     }
 }
@@ -333,4 +378,10 @@ pub const PG_LP_PD_SCRIPTED: &[&str] = &[
     "Valley Floodcaller",
     "Nine Lives",
     "Pumpkin Bombs",
+    "Soulless Jailer",
+    "Pramikon, Sky Rampart",
+    "The Second Doctor",
+    "Sokrates, Athenian Teacher",
+    "Khârn the Betrayer",
+    "Cultural Exchange",
 ];

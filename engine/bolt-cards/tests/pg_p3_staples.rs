@@ -6,7 +6,8 @@
 //! Staples parked (see phase2/progress_pd.md): Kutzil, Malamet Exemplar; Wear // Tear; Tamiyo,
 //! Field Researcher; Teysa Karlov; Sanctum of All; Reflections of Littjara; Kaya's Ghostform;
 //! Avatar's Wrath; Ripples of Potential; Sarkhan, Soul Aflame; Solphim, Mayhem Dominus; Brudiclad,
-//! Telchor Engineer.
+//! Telchor Engineer. Pain lands parked: Tomb of Urami (pain unless you control an Ogre;
+//! "Sacrifice all lands you control" cost; the Urami token).
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -247,4 +248,118 @@ fn aurelia_draws_on_three_attackers_and_burns_on_five() {
         assert_eq!(g.players[0].hand.len(), cards + drew, "{n} attackers");
         assert_eq!(g.players[1].life, life - 2 * n - burn, "{n} attackers");
     }
+}
+
+// ---- simple burn ----
+
+#[test]
+fn burn_spells_deal_their_damage_to_what_they_may_target() {
+    let mut g = table(2);
+    let tribe = put(&mut g, 1, "Llanowar Tribe");
+    let life = g.players[1].life;
+    play(&mut g, "Lightning Strike", &[Target::Player(1)]);
+    play(&mut g, "Shock", &[Target::Player(1)]);
+    play(&mut g, "Gut Shot", &[Target::Player(1)]);
+    assert_eq!(g.players[1].life, life - 6);
+    for card in [
+        "Flame Slash",
+        "Scorching Shot",
+        "Repulsor Rays",
+        "Bathe in Dragonfire",
+    ] {
+        let d = &set("CMD").unwrap().defs[cid(card)];
+        let f = d.spell.as_ref().unwrap().targets[0];
+        assert!(!g.target_ok(&f, 0, Target::Player(1)), "{card}: creatures only");
+        assert!(g.target_ok(&f, 0, Target::Object(tribe)), "{card}");
+    }
+    play(&mut g, "Repulsor Rays", &[Target::Object(tribe)]);
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(tribe).zone, Zone::Graveyard);
+}
+
+#[test]
+fn last_kiss_gains_two_and_judgment_bolt_hits_the_controller_per_equipment() {
+    let mut g = table(2);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let life = g.players[0].life;
+    play(&mut g, "Last Kiss", &[Target::Object(bear)]);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].life, life + 2);
+    for _ in 0..2 {
+        put(&mut g, 0, "Swiftfoot Boots");
+    }
+    let tribe = put(&mut g, 1, "Llanowar Tribe");
+    let theirs = g.players[1].life;
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[l.0 as usize].tapped = false;
+    }
+    play(&mut g, "Judgment Bolt", &[Target::Object(tribe)]);
+    assert_eq!(g.obj(tribe).zone, Zone::Graveyard);
+    assert_eq!(g.players[1].life, theirs - 2, "two Equipment");
+}
+
+#[test]
+fn conduct_electricity_needs_a_token_for_its_second_target() {
+    let mut g = table(2);
+    let tribe = put(&mut g, 1, "Llanowar Tribe");
+    let c = hand(&mut g, 0, "Conduct Electricity");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(tribe)));
+    // No creature token: the second target is skipped (up to one).
+    settle(&mut g, &mut first);
+    assert_eq!(g.obj(tribe).zone, Zone::Graveyard);
+}
+
+// ---- simple draw ----
+
+#[test]
+fn draw_spells_draw_and_ancient_craving_costs_three_life() {
+    let mut g = table(2);
+    for (card, n) in [
+        ("Concentrate", 3),
+        ("Brilliant Plan", 3),
+        ("Reach Through Mists", 1),
+        ("Quick Study", 2),
+        ("Divination", 2),
+    ] {
+        for l in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[l.0 as usize].tapped = false;
+        }
+        let before = g.players[0].hand.len();
+        play(&mut g, card, &[]);
+        assert_eq!(g.players[0].hand.len(), before + n, "{card}");
+    }
+    for l in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[l.0 as usize].tapped = false;
+    }
+    let (before, life) = (g.players[0].hand.len(), g.players[0].life);
+    play(&mut g, "Ancient Craving", &[]);
+    assert_eq!(g.players[0].hand.len(), before + 3);
+    assert_eq!(g.players[0].life, life - 3);
+}
+
+// ---- pain / horizon lands ----
+
+#[test]
+fn horizon_lands_enter_tapped_and_centaur_garden_needs_threshold() {
+    for land in ["Skyshroud Forest", "Pine Barrens", "Caldera Lake"] {
+        let d = &set("CMD").unwrap().defs[cid(land)];
+        assert!(d.enters_tapped && d.pain_colored, "{land}");
+        assert!(d.mana.as_ref().unwrap().colorless, "{land}");
+    }
+    let mut g = table(2);
+    let garden = put(&mut g, 0, "Centaur Garden");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Activate(x, _) if *x == garden)),
+        "no threshold"
+    );
+    for _ in 0..7 {
+        g.add_card(0, cid("Plains"), Zone::Graveyard);
+    }
+    activate(&mut g, garden, 0, &[Target::Object(bear)]);
+    assert_eq!(g.obj(garden).zone, Zone::Graveyard);
+    assert_eq!(g.power(bear), 5);
 }

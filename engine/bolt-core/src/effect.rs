@@ -233,6 +233,26 @@ pub struct Filter {
     pub lp_pd_pair: u8,
     /// Lane PD: one more target restriction (`Game::lppd_target_ok`, game/lp_pd.rs).
     pub lp_pd_check: LpPdCheck,
+    /// Lane PD: a per-player target slot (game/lp_pd.rs, "Per-player target slots"). The script
+    /// repeats the filter once per possible player (`MAX_SEATS`, or one fewer for opponents) as
+    /// the ability's last target slots.
+    pub lp_pd_slot: LpPdSlot,
+}
+
+/// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
+/// player controls" (or "from that player's graveyard"), and "any number of target opponents /
+/// players". The filter's `controller` names whose (opponents, or any player); every chosen target
+/// belongs to a different player (its controller; a card's owner; a player itself). A player
+/// chooses each target in turn (CR 601.2c) and may stop with `Action::No` once the slots allow it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LpPdSlot {
+    #[default]
+    None,
+    /// "up to one target ... for each" / "any number of target ...": every slot optional.
+    EachUpTo,
+    /// "for each [player], target ...": choosing can't stop while another player still has a
+    /// legal target (one target for each player who has one).
+    Each,
 }
 
 /// Lane PD target restrictions (`Filter::lp_pd_check`). Spell checks apply only to spells on the
@@ -366,6 +386,7 @@ impl Filter {
         mp_that_player: false,
         lp_pd_pair: 0,
         lp_pd_check: LpPdCheck::None,
+        lp_pd_slot: LpPdSlot::None,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -6977,6 +6998,23 @@ pub enum LpPdEffect {
     /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
     /// step" (not tapped by this).
     SkipNextUntap(u8),
+    /// Communal Brewing: put a kind counter on the source, then each target player draws a card
+    /// and the source gets another kind counter for each card drawn this way.
+    KindCounterSelfThenEachTargetDraws,
+    /// The Second Doctor: "each player may draw a card. Each opponent who does can't attack you or
+    /// permanents you control during their next turn." Step `k` (0..=MAX_SEATS) first settles
+    /// step k-1's player, then asks the k-th player in turn order from you
+    /// (`Decision::MayDrawCard`).
+    DoctorMayDraw(u8),
+    /// Sokrates, Athenian Teacher: until end of turn, the creature in this slot gains "If this
+    /// creature would deal combat damage to a player, prevent that damage. This creature's
+    /// controller and that player each draw half that many cards, rounded down."
+    SokraticDialogue(u8),
+    /// Cultural Exchange: the players in slots 0 and 1; `Decision::ExchangeCreaturesPick`.
+    CulturalExchange,
+    /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
+    /// the permanents with `subtype` you control (Equipment).
+    DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },
     /// Aurelia, the Law Above: stop here unless at least `n` creatures are attacking ("whenever a
     /// player attacks with N or more creatures", from `When::PlayerAttacks`).
     GateAttackersAtLeast(u8),

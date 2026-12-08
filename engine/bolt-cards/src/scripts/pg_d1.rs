@@ -1218,7 +1218,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Adamant — If at least three colorless mana was spent to cast this spell, return a permanent card with an odd mana value from your graveyard to the battlefield.",
             ],
             |d, _| {
-                // One opponent in a 1v1 game: up to one target.
+                // Per opponent, up to one target (lane PD's per-player slots; one in a 1v1 game).
                 let even = Filter {
                     players: false,
                     planeswalkers: false,
@@ -1228,10 +1228,9 @@ pub fn script(name: &str) -> Option<Script> {
                     controller: Controller::Opponent,
                     ..Filter::ANY
                 };
-                let mut a = up_to(
-                    vec![even],
-                    vec![Effect::Exile(0), Effect::StopUnlessCondition, Effect::ReturnOddManaValuePermanentToBattlefield],
-                );
+                let mut effects = per_slot(even, Effect::Exile);
+                effects.extend([Effect::StopUnlessCondition, Effect::ReturnOddManaValuePermanentToBattlefield]);
+                let mut a = up_to(per_player(even, bolt_core::LpPdSlot::EachUpTo), effects);
                 a.condition = Some(Condition::ColorlessSpentAtLeast(3));
                 d.spell = Some(a);
             },

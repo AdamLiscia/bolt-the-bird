@@ -262,6 +262,11 @@ pub struct Activated {
     pub life: i32,
     /// "Activate only once."
     pub once: bool,
+    /// Exhaust (CR 702.177a): "Exhaust — [cost]: [effect]" means "[cost]: [effect]. Activate this
+    /// ability only once." Each exhaust ability counts on its own (reminder text: "Activate each
+    /// exhaust ability only once"), per object: a permanent that leaves and returns is a new object
+    /// (CR 400.7). Lane PD (game/lp_pd.rs).
+    pub exhaust: bool,
     /// "Tap N untapped [subtype] you control" (other than the source) as a cost.
     pub tap_untapped: Option<(&'static str, u8)>,
     /// Tap the creature this is attached to as part of the cost (Fishing Pole).
@@ -3693,6 +3698,26 @@ pub struct LpPdExt {
     /// "[Color] creature spells you cast cost {1} less to cast." (Kefnet's, Hazoret's and Rhonas's
     /// Monuments): the color's WUBRG index.
     pub creature_spell_discount_color: Option<u8>,
+    /// Soulless Jailer: "Permanent cards in graveyards can't enter the battlefield." and "Players
+    /// can't cast noncreature spells from graveyards or exile." (`Game::lppd_jailed`)
+    pub jailer: bool,
+    /// Pramikon, Sky Rampart: "Each player may attack only the nearest opponent in the chosen
+    /// direction and planeswalkers controlled by that opponent." The direction is its enter mode
+    /// (`enter_modes`; 0 left, 1 right). (`Game::lppd_attack_barred`)
+    pub attack_nearest_only: bool,
+    /// The Second Doctor: "Players have no maximum hand size."
+    pub players_no_max_hand_size: bool,
+    /// Sokrates, Athenian Teacher: "[This] has hexproof as long as it's untapped."
+    pub hexproof_while_untapped: bool,
+    /// Khârn the Betrayer: "If damage would be dealt to [this], prevent that damage and an opponent
+    /// of your choice gains control of it." and "[This] attacks or blocks each combat if able."
+    /// (with `must_attack`), and its `When::Never` trigger is "When you lose control of [this]"
+    /// (`Game::lppd_kharn_watch`).
+    pub betrayer: bool,
+    /// Its "as this enters, choose" (`enter_modes`, `choose_color`) is a replacement (CR 614.12)
+    /// asked however it enters: put onto the battlefield by an effect too, before the next
+    /// priority (`Game::lppd_ask_enter_choice`), when the cast or land-play path didn't ask.
+    pub as_enters_any_way: bool,
 }
 
 /// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.

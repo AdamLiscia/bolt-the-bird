@@ -1069,6 +1069,7 @@ mod tests {
             .chain(scripts::PG_P3_GAINLANDS_SCRIPTED)
             .chain(scripts::PG_P3_REANIMATE_SCRIPTED)
             .chain(scripts::PG_P3_STAPLES_SCRIPTED)
+            .chain(scripts::PG_P3_EXHAUST_SCRIPTED)
         {
             let i = t
                 .index_of(name)

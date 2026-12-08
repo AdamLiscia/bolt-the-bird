@@ -467,3 +467,25 @@ fn maestros_theater_sacrifices_itself_for_a_tapped_island_swamp_or_mountain() {
     assert!(g.obj(island).tapped);
     assert_eq!(g.players[0].life, life + 1);
 }
+
+/// CR 614.12: a land that chooses a color "as it enters" chooses however it enters, here moved
+/// onto the battlefield by an effect, before anyone gets priority again; and only once when played.
+#[test]
+fn a_chosen_color_land_put_onto_the_battlefield_still_chooses() {
+    let mut g = bare(&FIVE);
+    let c = g.add_card(0, cid("Night Market"), Zone::Library);
+    g.move_card(c, Zone::Battlefield);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.decision, Some(Decision::ChooseColor { card: c }));
+    let m = g.legal_actions()[0];
+    act(&mut g, m);
+    assert!(g.obj(c).chosen_color.is_some());
+    // Played: asked once (the land-play path), not again before priority.
+    let mut g = bare(&FIVE);
+    let c = g.add_card(0, cid("Night Market"), Zone::Hand);
+    act(&mut g, Action::PlayLand(c));
+    let m = g.legal_actions()[0];
+    act(&mut g, m);
+    assert!(g.obj(c).chosen_color.is_some());
+    assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.decision);
+}

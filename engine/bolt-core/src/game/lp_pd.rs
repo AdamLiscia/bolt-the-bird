@@ -43,13 +43,46 @@ pub struct LpPdState {
     /// The same gate for the per-player statics [`Game::lppd_has`] scans for (Aggressive Mining,
     /// Grid Monitor, Valley Floodcaller).
     pub has_seen: bool,
+    /// Exhaust abilities activated (CR 702.177): object, zone-change count, ability number.
+    pub exhausted: Vec<(ObjId, u32, usize)>,
+    /// Statics this game has seen on the battlefield (`SEEN_*` bits): until one has, its checks
+    /// cost nothing.
+    pub seen: u8,
+    /// "Can't attack [player] or permanents they control during their next turn": attacker,
+    /// protected player, that turn's number (The Second Doctor).
+    pub cant_attack: Vec<(PlayerId, PlayerId, u32)>,
+    /// The Second Doctor's question in progress: the player asked and their draws this turn before.
+    pub doctor_asked: Option<(PlayerId, u32)>,
+    /// Creatures with Sokrates's granted replacement: object, zone-change count, the turn.
+    pub sokratic: Vec<(ObjId, u32, u32)>,
+    /// Khârn the Betrayer's last known controller: object, zone-change count, controller.
+    pub betrayer_controller: Vec<(ObjId, u32, PlayerId)>,
+    /// Entered with an "as this enters, choose" still to ask (`LpPdExt::as_enters_any_way`):
+    /// object, zone-change count.
+    pub enter_choices: Vec<(ObjId, u32)>,
+    /// Who gets priority once that choice is made.
+    pub enter_then: Option<PlayerId>,
 }
+
+/// `LpPdState::seen`: a Soulless Jailer.
+pub(super) const SEEN_JAILER: u8 = 1;
+/// `LpPdState::seen`: a Pramikon, Sky Rampart.
+pub(super) const SEEN_PRAMIKON: u8 = 2;
+/// `LpPdState::seen`: "Players have no maximum hand size." (The Second Doctor)
+pub(super) const SEEN_NO_MAX_HAND: u8 = 4;
+/// `LpPdState::seen`: "has hexproof as long as it's untapped" (Sokrates).
+pub(super) const SEEN_HEXPROOF_UNTAPPED: u8 = 8;
+/// `LpPdState::seen`: Khârn the Betrayer.
+pub(super) const SEEN_BETRAYER: u8 = 16;
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LpPdChoice {
     /// Pendant of Prosperity entered (object, zone-change count): the opponent who controls it.
     EntersUnder(ObjId, u32),
+    /// Damage to Khârn the Betrayer was prevented (object, zone-change count): the opponent who
+    /// gains control of it.
+    Betrayed(ObjId, u32),
 }
 
 impl Game {
@@ -274,6 +307,69 @@ impl Game {
                 let protected = self.permanents(p).any(|c| self.cant_lose_from(c));
                 if !protected && !self.players[p].lost && !self.has_left(p) {
                     self.lose_game_now(p);
+                }
+            }
+            LpPdEffect::KindCounterSelfThenEachTargetDraws => {
+                let mut n = 1;
+                for (i, &c) in item.targets.iter().enumerate() {
+                    if let (Chosen::Player(q), true) = (c, legal[i]) {
+                        let before = self.players[q].hand.len();
+                        self.t9.no_defer += 1; // counts the card drawn right away
+                        self.draw(q);
+                        self.t9.no_defer -= 1;
+                        n += self.players[q].hand.len().saturating_sub(before) as i32;
+                    }
+                }
+                if self.obj(src).zone == Zone::Battlefield {
+                    let n = n * self.doubling(self.obj(src).controller);
+                    self.obj_mut(src).kind_counters += n;
+                    self.counters_placed(item.controller, n);
+                }
+            }
+            LpPdEffect::DoctorMayDraw(k) => {
+                let me = item.controller;
+                if let Some((q, before)) = self.lppd.doctor_asked.take() {
+                    if q != me && self.draws_this_turn[q] > before {
+                        let until = self.next_turn_of(q);
+                        let turn = self.turn;
+                        self.lppd.cant_attack.retain(|e| e.2 >= turn);
+                        self.lppd.cant_attack.push((q, me, until));
+                    }
+                }
+                let seats: Vec<PlayerId> = std::iter::once(me).chain(self.opponents(me)).collect();
+                if let Some(&q) = seats.get(k as usize) {
+                    if !self.players[q].lost {
+                        self.lppd.doctor_asked = Some((q, self.draws_this_turn[q]));
+                        self.ask(q, Decision::MayDrawCard { source: src });
+                    }
+                }
+            }
+            LpPdEffect::SokraticDialogue(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let (zcc, turn) = (self.obj(x).zcc, self.turn);
+                    self.lppd.sokratic.retain(|e| e.2 == turn);
+                    self.lppd.sokratic.push((x, zcc, turn));
+                }
+            }
+            LpPdEffect::CulturalExchange => {
+                let (Some(x), Some(y)) = (
+                    Game::lppd_slot_player(item, legal, 0),
+                    Game::lppd_slot_player(item, legal, 1),
+                ) else {
+                    return;
+                };
+                self.lppd_exchange_ask(p, x, y, Vec::new(), Vec::new(), false);
+            }
+            LpPdEffect::DamageSlotControllerPerYourSubtype { slot, subtype } => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(x).controller;
+                    let n = self
+                        .permanents(p)
+                        .filter(|&y| self.has_subtype(y, subtype))
+                        .count() as i32;
+                    if n > 0 {
+                        self.deal_damage(src, Target::Player(q), n);
+                    }
                 }
             }
             LpPdEffect::GateAttackersAtLeast(n) => {
@@ -584,6 +680,10 @@ impl Game {
     /// Pendant of Prosperity entered: under an opponent of its controller's choice (two players: the
     /// opponent, at once; more: asked before the next priority, `Game::opponent_then_later`).
     pub(super) fn lppd_entered(&mut self, id: ObjId) {
+        if self.def_of(id).lp_pd.as_enters_any_way {
+            let zcc = self.obj(id).zcc;
+            self.lppd.enter_choices.push((id, zcc));
+        }
         if !self.def_of(id).lp_pd.enters_under_chosen_opponent {
             return;
         }
@@ -593,6 +693,11 @@ impl Game {
 
     pub(super) fn lppd_after_choice(&mut self, q: PlayerId, c: LpPdChoice) {
         match c {
+            LpPdChoice::Betrayed(id, zcc) => {
+                if self.obj(id).zcc == zcc {
+                    self.lppd_give_control(id, q);
+                }
+            }
             LpPdChoice::EntersUnder(id, zcc) => {
                 if self.obj(id).zcc == zcc {
                     let turn = self.turn;
@@ -698,5 +803,539 @@ impl Game {
                 c[3] || c[4]
             }
         }
+    }
+
+    // ---- per-player target slots (`Filter::lp_pd_slot`, CR 115.1, 601.2c, 608.2b) ----
+
+    /// The player a slot target belongs to: a player itself, a permanent's or spell's controller,
+    /// any other card's owner (a card in a graveyard: "from that player's graveyard").
+    fn lppd_slot_player_of(&self, t: Target) -> PlayerId {
+        match t {
+            Target::Player(q) => q,
+            Target::Object(x) => {
+                let o = self.obj(x);
+                match o.zone {
+                    Zone::Battlefield | Zone::Stack => o.controller,
+                    _ => o.owner,
+                }
+            }
+        }
+    }
+
+    /// Whether `item`'s ability has per-player slots.
+    fn lppd_has_slots(&self, item: &StackItem) -> bool {
+        self.ability_of(item)
+            .targets
+            .iter()
+            .any(|f| f.lp_pd_slot != crate::effect::LpPdSlot::None)
+    }
+
+    /// While choosing: whether `t` may fill the next slot of `item` (filter `f`): a player no
+    /// earlier slot target belongs to (CR 115.3 for one word's targets; one per player).
+    pub(super) fn lppd_slot_open(&self, item: &StackItem, f: &Filter, t: Target) -> bool {
+        if f.lp_pd_slot == crate::effect::LpPdSlot::None {
+            return true;
+        }
+        let q = self.lppd_slot_player_of(t);
+        let filters = &self.ability_of(item).targets;
+        !item.targets.iter().enumerate().any(|(i, &c)| {
+            let slot = filters
+                .get(i)
+                .is_some_and(|g| g.lp_pd_slot != crate::effect::LpPdSlot::None);
+            let t = match c {
+                Chosen::Player(p) => Target::Player(p),
+                Chosen::Object(x, _) => Target::Object(x),
+            };
+            slot && self.lppd_slot_player_of(t) == q
+        })
+    }
+
+    /// The legal choices for the next slot of `item`, if it's a per-player slot: `None` otherwise.
+    fn lppd_next_slot_options(&self, item: &StackItem) -> Option<usize> {
+        let ability = self.ability_of(item);
+        let &f = ability.targets.get(item.targets.len())?;
+        if f.lp_pd_slot == crate::effect::LpPdSlot::None {
+            return None;
+        }
+        let n = self
+            .candidates(&f, item.controller)
+            .into_iter()
+            .filter(|&t| match t {
+                Target::Object(x) => {
+                    self.slot_ok(item, &f, t) && !item.targets.contains(&Chosen::Object(x, self.obj(x).zcc))
+                }
+                Target::Player(q) => !item.targets.contains(&Chosen::Player(q)),
+            })
+            .filter(|&t| self.lppd_slot_open(item, &f, t))
+            .count();
+        Some(n)
+    }
+
+    /// "for each [player], target ...": choosing can't stop while the next slot still has a legal
+    /// choice (`LpPdSlot::Each`).
+    pub(super) fn lppd_must_continue(&self, item: &StackItem, options_left: bool) -> bool {
+        let f = self.ability_of(item).targets.get(item.targets.len());
+        options_left && f.is_some_and(|f| f.lp_pd_slot == crate::effect::LpPdSlot::Each)
+    }
+
+    /// After a target is chosen: in a game of more than two players, remember whose it is
+    /// (`StackItem::division`, unused by these never-divided abilities; 255 for other slots), so
+    /// a target that changes hands to another player is illegal on resolution (CR 608.2b). Then
+    /// whether choosing is over because the next per-player slot has no legal choice left.
+    pub(super) fn lppd_target_chosen(&mut self) -> bool {
+        let Some(c) = self.choosing.as_ref() else {
+            return false;
+        };
+        if !self.lppd_has_slots(&c.item) {
+            return false;
+        }
+        if self.n_players() > 2 {
+            let i = c.item.targets.len() - 1;
+            let filters = &self.ability_of(&c.item).targets;
+            let slot = filters
+                .get(i)
+                .is_some_and(|g| g.lp_pd_slot != crate::effect::LpPdSlot::None);
+            let who = match (slot, c.item.targets[i]) {
+                (true, Chosen::Object(x, _)) => self.lppd_slot_player_of(Target::Object(x)) as u8,
+                _ => 255,
+            };
+            self.choosing.as_mut().expect("choosing").item.division.push(who);
+        }
+        let c = self.choosing.as_ref().expect("choosing");
+        self.lppd_next_slot_options(&c.item) == Some(0)
+    }
+
+    /// A target changed (CR 115.7): remember its new player.
+    pub(super) fn lppd_target_changed(&mut self, n: usize, slot: usize) {
+        let it = &self.items[n];
+        if !self.lppd_has_slots(it) || it.division.len() <= slot || it.division[slot] == 255 {
+            return;
+        }
+        if let Chosen::Object(x, _) = it.targets[slot] {
+            let q = self.lppd_slot_player_of(Target::Object(x)) as u8;
+            self.items[n].division[slot] = q;
+        }
+    }
+
+    /// CR 608.2b: a per-player slot's object is still legal only while it belongs to the player it
+    /// was chosen for ("that player controls").
+    pub(super) fn lppd_slot_still_ok(&self, item: &StackItem, slot: usize, x: ObjId) -> bool {
+        match item.division.get(slot) {
+            Some(&q) if q != 255 && self.lppd_has_slots(item) => {
+                self.lppd_slot_player_of(Target::Object(x)) == q as PlayerId
+            }
+            _ => true,
+        }
+    }
+
+    // ---- exhaust (`Activated::exhaust`, CR 702.177) ----
+
+    /// Whether exhaust ability `n` of `id` was already activated (by this object, CR 400.7).
+    pub(super) fn lppd_exhausted(&self, id: ObjId, n: usize) -> bool {
+        let zcc = self.obj(id).zcc;
+        self.lppd.exhausted.contains(&(id, zcc, n))
+    }
+
+    /// Exhaust ability `n` of `id` is being activated: it can't be again (CR 702.177a).
+    pub(super) fn lppd_exhaust(&mut self, id: ObjId, n: usize) {
+        let zcc = self.obj(id).zcc;
+        self.lppd.exhausted.retain(|&(x, z, _)| x != id || z == zcc);
+        self.lppd.exhausted.push((id, zcc, n));
+    }
+
+    // ---- statics noted as they enter (`LpPdState::seen`) ----
+
+    /// A card with definition `def` is entering the battlefield (either face).
+    pub(super) fn lppd_note_entering(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let faces = std::iter::once(d).chain(d.back.as_deref());
+        let mut seen = 0;
+        for f in faces {
+            if f.lp_pd.jailer {
+                seen |= SEEN_JAILER;
+            }
+            if f.lp_pd.attack_nearest_only {
+                seen |= SEEN_PRAMIKON;
+            }
+            if f.lp_pd.players_no_max_hand_size {
+                seen |= SEEN_NO_MAX_HAND;
+            }
+            if f.lp_pd.hexproof_while_untapped {
+                seen |= SEEN_HEXPROOF_UNTAPPED;
+            }
+            if f.lp_pd.betrayer {
+                seen |= SEEN_BETRAYER;
+            }
+        }
+        self.lppd.seen |= seen;
+    }
+
+    // ---- Soulless Jailer ----
+
+    fn lppd_jailer_out(&self) -> bool {
+        self.lppd.seen & SEEN_JAILER != 0
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_pd.jailer && !self.lost_abilities(x) && !self.phased_out_now(x))
+    }
+
+    /// "Permanent cards in graveyards can't enter the battlefield": `id`, about to move from a
+    /// graveyard to the battlefield, stays where it is (CR 614.17a: nothing happens instead).
+    pub(super) fn lppd_jailed(&self, id: ObjId) -> bool {
+        self.lppd.seen & SEEN_JAILER != 0
+            && self.obj(id).zone == Zone::Graveyard
+            && self.def_of(id).types.is_permanent()
+            && self.lppd_jailer_out()
+    }
+
+    /// "Players can't cast noncreature spells from graveyards or exile."
+    pub(super) fn lppd_jailer_blocks_cast(&self, c: ObjId) -> bool {
+        self.lppd.seen & SEEN_JAILER != 0
+            && matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile)
+            && !self.def_of(c).types.creature
+            && self.lppd_jailer_out()
+    }
+
+    // ---- per-player attack restrictions (Pramikon, Sky Rampart; The Second Doctor) ----
+
+    /// The nearest opponent of `p` still in the game, to the left (next in turn order, CR 101.4)
+    /// or to the right (previous).
+    fn lppd_nearest_opponent(&self, p: PlayerId, right: bool) -> Option<PlayerId> {
+        let mut opps = self.opponents(p);
+        if right {
+            opps.last()
+        } else {
+            opps.next()
+        }
+    }
+
+    /// Whether `p`'s creatures can't attack `q` or `q`'s planeswalkers now (CR 508.1c: a
+    /// restriction on attacking). A bit test and an empty-list check when nothing applies.
+    pub(super) fn lppd_attack_barred(&self, p: PlayerId, q: PlayerId) -> bool {
+        if !self.lppd.cant_attack.is_empty()
+            && self
+                .lppd
+                .cant_attack
+                .iter()
+                .any(|&(a, d, t)| a == p && d == q && t == self.turn)
+        {
+            return true;
+        }
+        if self.lppd.seen & SEEN_PRAMIKON == 0 {
+            return false;
+        }
+        self.battlefield.iter().any(|&x| {
+            let o = self.obj(x);
+            self.def_of(x).lp_pd.attack_nearest_only
+                && !self.lost_abilities(x)
+                && !self.phased_out_now(x)
+                && o.chosen_mode
+                    .is_some_and(|m| self.lppd_nearest_opponent(p, m == 1) != Some(q))
+        })
+    }
+
+    /// Whether `p`'s creatures can't attack battle `b`: Pramikon allows only a player and their
+    /// planeswalkers; The Second Doctor's "permanents you control" includes a battle.
+    pub(super) fn lppd_battle_barred(&self, p: PlayerId, b: ObjId) -> bool {
+        if self.lppd.cant_attack.is_empty() && self.lppd.seen & SEEN_PRAMIKON == 0 {
+            return false;
+        }
+        let c = self.obj(b).controller;
+        if self
+            .lppd
+            .cant_attack
+            .iter()
+            .any(|&(a, d, t)| a == p && d == c && t == self.turn)
+        {
+            return true;
+        }
+        self.lppd.seen & SEEN_PRAMIKON != 0
+            && self.battlefield.iter().any(|&x| {
+                self.def_of(x).lp_pd.attack_nearest_only
+                    && !self.lost_abilities(x)
+                    && !self.phased_out_now(x)
+                    && self.obj(x).chosen_mode.is_some()
+            })
+    }
+
+    /// The Second Doctor: "Players have no maximum hand size."
+    pub(super) fn lppd_no_max_hand(&self) -> bool {
+        self.lppd.seen & SEEN_NO_MAX_HAND != 0
+            && self
+                .battlefield
+                .iter()
+                .any(|&x| self.def_of(x).lp_pd.players_no_max_hand_size && !self.lost_abilities(x))
+    }
+
+    /// Whether any per-player attack restriction can apply (else every check below is free).
+    fn lppd_attack_limits_live(&self) -> bool {
+        !self.lppd.cant_attack.is_empty() || self.lppd.seen & SEEN_PRAMIKON != 0
+    }
+
+    /// Combat-lite (more than two players): the opponent attacked by default, the next one in
+    /// turn order that `a` may attack (just the next one while no restriction applies).
+    pub(super) fn lppd_default_attack_target(&self, a: PlayerId) -> PlayerId {
+        let next = self.next_seat(a);
+        if !self.lppd_attack_limits_live() || self.n_players() == 2 {
+            return next;
+        }
+        self.opponents(a)
+            .find(|&q| !self.lppd_attack_barred(a, q))
+            .unwrap_or(next)
+    }
+
+    /// Combat-lite: point the defending player at one `a` may attack before asking whether `a`
+    /// can attack at all (a no-op while no restriction applies).
+    pub(super) fn lppd_open_attack_target(&mut self, a: PlayerId) {
+        if self.lppd_attack_limits_live() && self.n_players() > 2 {
+            self.attack_target = self.lppd_default_attack_target(a);
+        }
+    }
+
+    /// Combat-lite: how many opponents `a` may attack (all of them while no restriction applies).
+    pub(super) fn lppd_open_opponents(&self, a: PlayerId) -> usize {
+        if !self.lppd_attack_limits_live() {
+            return self.opponents(a).len();
+        }
+        self.opponents(a)
+            .filter(|&q| !self.lppd_attack_barred(a, q))
+            .count()
+    }
+
+    // ---- Sokrates, Athenian Teacher ----
+
+    /// `k` plus hexproof while `id` (Sokrates) is untapped (layer 6). A bit test otherwise.
+    pub(super) fn lppd_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        if self.lppd.seen & SEEN_HEXPROOF_UNTAPPED == 0 {
+            return k;
+        }
+        let o = self.obj(id);
+        if o.zone == Zone::Battlefield
+            && !o.tapped
+            && self.def_of(id).lp_pd.hexproof_while_untapped
+            && !self.lost_abilities(id)
+        {
+            return k.with(Keywords::HEXPROOF);
+        }
+        k
+    }
+
+    /// Combat damage from `source` to player `p` (CR 615: a replacement): with Sokrates's granted
+    /// ability it's prevented, and the source's controller and `p` each draw half, rounded down.
+    pub(super) fn lppd_sokratic(&mut self, source: ObjId, p: PlayerId, amount: i32) -> bool {
+        if self.lppd.sokratic.is_empty() {
+            return false;
+        }
+        let (zcc, turn) = (self.obj(source).zcc, self.turn);
+        if !self.lppd.sokratic.contains(&(source, zcc, turn)) {
+            return false;
+        }
+        let n = (amount / 2) as usize;
+        let me = self.obj(source).controller;
+        for q in [me, p] {
+            for _ in 0..n {
+                self.draw(q);
+            }
+        }
+        true
+    }
+
+    // ---- Khârn the Betrayer ----
+
+    fn lppd_betrayer(&self, id: ObjId) -> bool {
+        self.lppd.seen & SEEN_BETRAYER != 0
+            && self.obj(id).zone == Zone::Battlefield
+            && self.def_of(id).lp_pd.betrayer
+            && !self.lost_abilities(id)
+    }
+
+    /// "If damage would be dealt to [this], prevent that damage and an opponent of your choice
+    /// gains control of it." (CR 615): true if `id` is such a permanent; its controller chooses
+    /// the opponent (two players: at once; more: before the next priority).
+    pub(super) fn lppd_betrayed(&mut self, id: ObjId) -> bool {
+        if !self.lppd_betrayer(id) {
+            return false;
+        }
+        let (p, zcc) = (self.obj(id).controller, self.obj(id).zcc);
+        self.opponent_then_later(p, AfterChoice::LpPd(LpPdChoice::Betrayed(id, zcc)));
+        true
+    }
+
+    /// State check (before a player gets priority, CR 603.3): "When you lose control of [this]"
+    /// triggers for the player who controlled it, once per change of controller while it stays
+    /// on the battlefield.
+    pub(super) fn lppd_betrayer_watch(&mut self) {
+        if self.lppd.seen & SEEN_BETRAYER == 0 {
+            return;
+        }
+        let mut seen = Vec::new();
+        for &x in &self.battlefield {
+            if self.def_of(x).lp_pd.betrayer {
+                seen.push((x, self.obj(x).zcc, self.obj(x).controller));
+            }
+        }
+        for &(x, zcc, now) in &seen {
+            let before = self
+                .lppd
+                .betrayer_controller
+                .iter()
+                .find(|e| e.0 == x && e.1 == zcc)
+                .map(|e| e.2);
+            if let Some(was) = before.filter(|&was| was != now) {
+                let n = self.def_of(x).triggers.iter().position(|t| t.when == When::Never);
+                if let (Some(n), false) = (n, self.lost_abilities(x) || self.has_left(was)) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, was)
+                    });
+                }
+            }
+        }
+        self.lppd.betrayer_controller = seen;
+    }
+
+    /// "[This] attacks or blocks each combat if able": the blocking half, as "blocks [an
+    /// attacker] if able" requirements (CR 509.1c) for each attacker it could block.
+    pub(super) fn lppd_block_requirements(&self, combat: &Combat) -> Vec<(ObjId, ObjId)> {
+        if self.lppd.seen & SEEN_BETRAYER == 0 {
+            return Vec::new();
+        }
+        let defender = self.defender();
+        let mut v = Vec::new();
+        for &b in &self.battlefield {
+            if self.lppd_betrayer(b) && self.obj(b).controller == defender && !self.obj(b).tapped {
+                v.extend(combat.attackers.iter().map(|&a| (b, a)));
+            }
+        }
+        v
+    }
+
+    // ---- Cultural Exchange ----
+
+    fn lppd_exchange_options(
+        &self,
+        a: PlayerId,
+        b: PlayerId,
+        pa: &[ObjId],
+        pb: &[ObjId],
+        second: bool,
+    ) -> Vec<ObjId> {
+        if second {
+            self.creatures(b).filter(|c| !pb.contains(c)).collect()
+        } else if pa.len() < self.creatures(b).count() {
+            self.creatures(a).filter(|c| !pa.contains(c)).collect()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Asks `p` for the next creature, or exchanges once both sides are chosen (CR 701.12a: the
+    /// players exchange control of them, all at once).
+    fn lppd_exchange_ask(
+        &mut self,
+        p: PlayerId,
+        a: PlayerId,
+        b: PlayerId,
+        pa: Vec<ObjId>,
+        pb: Vec<ObjId>,
+        second: bool,
+    ) {
+        // First side: stop by itself once no more can be matched (or none are left to choose).
+        let second =
+            second || (!pa.is_empty() && self.lppd_exchange_options(a, b, &pa, &pb, false).is_empty());
+        if pa.is_empty() && self.lppd_exchange_options(a, b, &pa, &pb, false).is_empty() {
+            return; // nothing to exchange
+        }
+        if second && pb.len() >= pa.len() {
+            for &x in &pa {
+                self.lppd_give_control(x, b);
+            }
+            for &y in &pb {
+                self.lppd_give_control(y, a);
+            }
+            return;
+        }
+        let d = Decision::ExchangeCreaturesPick {
+            a,
+            b,
+            picked_a: pa,
+            picked_b: pb,
+            second,
+        };
+        self.ask(p, d);
+    }
+
+    pub(super) fn lppd_exchange_pick_actions(&self, d: &Decision) -> Vec<Action> {
+        let Decision::ExchangeCreaturesPick {
+            a,
+            b,
+            picked_a,
+            picked_b,
+            second,
+        } = d
+        else {
+            return Vec::new();
+        };
+        let mut v: Vec<Action> = self
+            .lppd_exchange_options(*a, *b, picked_a, picked_b, *second)
+            .into_iter()
+            .map(Action::Pick)
+            .collect();
+        if !*second {
+            v.push(Action::No);
+        }
+        v
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn lppd_exchange_pick(
+        &mut self,
+        p: PlayerId,
+        a: PlayerId,
+        b: PlayerId,
+        mut pa: Vec<ObjId>,
+        mut pb: Vec<ObjId>,
+        second: bool,
+        act: Action,
+    ) {
+        match (act, second) {
+            (Action::Pick(c), false) => pa.push(c),
+            (Action::Pick(c), true) => pb.push(c),
+            _ => {
+                if pa.is_empty() {
+                    return; // chose none
+                }
+                return self.lppd_exchange_ask(p, a, b, pa, pb, true);
+            }
+        }
+        self.lppd_exchange_ask(p, a, b, pa, pb, second);
+    }
+
+    // ---- "as this enters, choose" however it enters (CR 614.12) ----
+
+    /// Before `p` gets priority: asks the next pending "as this enters" choice that no other path
+    /// asked (an empty-list check otherwise). True if a decision is now pending.
+    pub(super) fn lppd_ask_enter_choice(&mut self, p: PlayerId) -> bool {
+        while let Some((x, zcc)) =
+            (!self.lppd.enter_choices.is_empty()).then(|| self.lppd.enter_choices.remove(0))
+        {
+            let o = self.obj(x);
+            if o.zcc != zcc || o.zone != Zone::Battlefield {
+                continue;
+            }
+            let (d, q) = (self.def_of(x), o.controller);
+            let ask = if d.enter_modes && o.chosen_mode.is_none() {
+                Decision::ChooseEnterMode { card: x }
+            } else if d.choose_color && o.chosen_color.is_none() {
+                Decision::ChooseColor { card: x }
+            } else {
+                continue;
+            };
+            self.lppd.enter_then = Some(p);
+            self.ask(q, ask);
+            return true;
+        }
+        false
     }
 }

@@ -1721,6 +1721,31 @@ const fn graveyard_cards(creatures_only: bool, controller: Controller) -> Filter
     }
 }
 
+/// Lane PD: per-player target slots (`Filter::lp_pd_slot`, game/lp_pd.rs): `f` once per possible
+/// player (one fewer for opponents). In a two-player game they offer exactly what one target `f`
+/// did: the slots after the first have nothing left to choose.
+fn per_player(f: Filter, slot: bolt_core::LpPdSlot) -> Vec<Filter> {
+    let n = if f.controller == Controller::Opponent {
+        bolt_core::game::MAX_SEATS - 1
+    } else {
+        bolt_core::game::MAX_SEATS
+    };
+    vec![
+        Filter {
+            lp_pd_slot: slot,
+            ..f
+        };
+        n
+    ]
+}
+
+/// `effect(k)` for each per-player slot `k` of `per_player(f, _)`.
+fn per_slot(f: Filter, effect: impl Fn(u8) -> Effect) -> Vec<Effect> {
+    (0..per_player(f, bolt_core::LpPdSlot::EachUpTo).len() as u8)
+        .map(effect)
+        .collect()
+}
+
 fn up_to(targets: Vec<Filter>, effects: Vec<Effect>) -> Ability {
     let mut a = Ability::new(targets, effects);
     a.min_targets = Some(0);
@@ -2072,6 +2097,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_gainlands::script(name))
         .or_else(|| pg_p3_reanimate::script(name))
         .or_else(|| pg_p3_staples::script(name))
+        .or_else(|| pg_p3_exhaust::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2233,6 +2259,8 @@ mod pg_p3_reanimate;
 pub use pg_p3_reanimate::PG_P3_REANIMATE_SCRIPTED;
 mod pg_p3_staples;
 pub use pg_p3_staples::PG_P3_STAPLES_SCRIPTED;
+mod pg_p3_exhaust;
+pub use pg_p3_exhaust::PG_P3_EXHAUST_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5973,6 +6001,7 @@ mod one_script_per_card {
             ("pg_p3_gainlands", PG_P3_GAINLANDS_SCRIPTED),
             ("pg_p3_reanimate", PG_P3_REANIMATE_SCRIPTED),
             ("pg_p3_staples", PG_P3_STAPLES_SCRIPTED),
+            ("pg_p3_exhaust", PG_P3_EXHAUST_SCRIPTED),
         ]
     }
 

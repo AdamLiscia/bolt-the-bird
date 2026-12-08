@@ -1,9 +1,5 @@
 //! Mac lane PD: the missing cards of DonSpider's The Goat (NL 55). Engine pieces in
 //! game/lp_pd.rs. Two-player tests unless named "four seats" (seat 0 active; 1, 2, 3 follow).
-//!
-//! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange, Khârn the Betrayer,
-//! Pramikon, Sky Rampart, Sokrates, Athenian Teacher, Soulless Jailer, The Second
-//! Doctor.
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -726,4 +722,393 @@ fn pumpkin_bombs_discards_two_draws_three_burns_and_moves() {
     assert_eq!(g.players[2].life, life - 1, "one fuse counter");
     assert_eq!(controller(&g, b), 2);
     assert_eq!(g.obj(b).kind_counters, 1);
+}
+
+// ---- Soulless Jailer ----
+
+#[test]
+fn soulless_jailer_keeps_permanent_cards_in_graveyards() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let bears = g.add_card(1, cid("Grizzly Bears"), Zone::Graveyard);
+        let jailer = put(&mut g, 0, "Soulless Jailer");
+        g.move_card(bears, Zone::Battlefield);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard, "can't enter");
+        // A real return: Reanimate targets it and does nothing; the next permanent enters
+        // normally, under its own controller.
+        let r = hand(&mut g, 0, "Reanimate");
+        cast(&mut g, r, &[Target::Object(bears)]);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        let ring = hand(&mut g, 0, "Sol Ring");
+        cast(&mut g, ring, &[]);
+        assert_eq!((g.obj(ring).zone, controller(&g, ring)), (Zone::Battlefield, 0));
+        // Gone: it returns.
+        g.move_card(jailer, Zone::Graveyard);
+        g.move_card(bears, Zone::Battlefield);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn soulless_jailer_stops_noncreature_casts_from_graveyards() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let tt = g.add_card(0, cid("Think Twice"), Zone::Graveyard);
+        let casts_it = |g: &Game| {
+            g.legal_actions()
+                .iter()
+                .any(|a| matches!(a, Action::CastFlashback(c) if *c == tt))
+        };
+        assert!(casts_it(&g));
+        put(&mut g, 1, "Soulless Jailer"); // anyone's
+        assert!(!casts_it(&g));
+    }
+}
+
+// ---- per-player attack restrictions: Pramikon, Sky Rampart; The Second Doctor ----
+
+/// Casts Pramikon for seat 0, choosing direction `mode` (0 left, 1 right) as it enters.
+fn pramikon(g: &mut Game, mode: u8) {
+    let c = hand(g, 0, "Pramikon, Sky Rampart");
+    act(g, Action::Cast(c));
+    settle(g, &mut |g| {
+        if g.legal_actions().contains(&Action::Mode(mode)) {
+            Action::Mode(mode)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.obj(c).chosen_mode, Some(mode));
+}
+
+#[test]
+fn pramikon_four_seats_attack_only_the_nearest_opponent_in_the_chosen_direction() {
+    for multi in [false, true] {
+        for (mode, only) in [(0, 1), (1, 3)] {
+            let mut g = table(4);
+            g.multi_combat = multi;
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            pramikon(&mut g, mode);
+            advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+            let legal = g.legal_actions();
+            if multi {
+                for q in 1..4 {
+                    let ok = legal.contains(&Action::AttackPlayer(bears, q));
+                    assert_eq!(ok, q == only, "mode {mode}, seat {q}");
+                }
+            } else {
+                // Combat-lite: one opponent can be attacked, so no choice is asked.
+                assert_eq!(g.defender(), only, "mode {mode}");
+                assert!(legal.contains(&Action::Attack(bears)));
+            }
+        }
+    }
+}
+
+#[test]
+fn pramikon_two_seats_changes_nothing_for_the_one_opponent() {
+    let mut g = table(2);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    pramikon(&mut g, 1);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    assert!(g.legal_actions().contains(&Action::Attack(bears)));
+}
+
+/// Plays to seat 0's end step and answers The Second Doctor's "may draw" for each seat
+/// (`yes[q]`), checking they're asked in turn order from seat 0.
+fn doctor_round(g: &mut Game, yes: &[bool]) {
+    advance(g, |g| matches!(g.decision, Some(Decision::MayDrawCard { .. })));
+    let mut asked = Vec::new();
+    while let (Pending::Decide(q), Some(Decision::MayDrawCard { .. })) = (g.pending, g.decision.clone()) {
+        asked.push(q);
+        act(g, if yes[q] { Action::Yes } else { Action::No });
+    }
+    assert_eq!(
+        asked,
+        (0..yes.len()).collect::<Vec<_>>(),
+        "each player, in turn order from you"
+    );
+}
+
+#[test]
+fn the_second_doctor_four_seats_an_opponent_who_drew_cant_attack_you() {
+    for multi in [false, true] {
+        let mut g = table(4);
+        g.multi_combat = multi;
+        put(&mut g, 0, "The Second Doctor");
+        let b1 = put(&mut g, 1, "Grizzly Bears");
+        let hands: Vec<usize> = (0..4).map(|q| g.players[q].hand.len()).collect();
+        doctor_round(&mut g, &[true, true, false, true]);
+        assert_eq!(g.players[2].hand.len(), hands[2], "seat 2 declined");
+        assert_eq!(g.players[1].hand.len(), hands[1] + 1);
+        if multi {
+            advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+            let legal = g.legal_actions();
+            assert!(
+                !legal.contains(&Action::AttackPlayer(b1, 0)),
+                "seat 1 drew: not you"
+            );
+            assert!(legal.contains(&Action::AttackPlayer(b1, 2)));
+        } else {
+            advance(&mut g, |g| {
+                matches!(g.decision, Some(Decision::ChooseOpponent { .. }))
+            });
+            assert_eq!(g.active, 1);
+            let legal = g.legal_actions();
+            assert!(!legal.contains(&Action::ChoosePlayer(0)), "{legal:?}");
+            assert!(legal.contains(&Action::ChoosePlayer(2)) && legal.contains(&Action::ChoosePlayer(3)));
+        }
+    }
+}
+
+#[test]
+fn the_second_doctor_two_seats_no_attack_after_drawing_and_no_maximum_hand_size() {
+    for drew in [true, false] {
+        let mut g = table(2);
+        put(&mut g, 0, "The Second Doctor");
+        let b1 = put(&mut g, 1, "Grizzly Bears");
+        for _ in 0..6 {
+            g.add_card(1, cid("Plains"), Zone::Hand);
+        }
+        doctor_round(&mut g, &[true, drew]);
+        let can_attack = |g: &mut Game| {
+            advance(g, |g| {
+                g.active == 1 && (g.pending == Pending::DeclareAttackers(1) || g.step == Step::Main2)
+            });
+            g.pending == Pending::DeclareAttackers(1) && g.legal_actions().contains(&Action::Attack(b1))
+        };
+        assert_eq!(can_attack(&mut g), !drew);
+        let n = g.players[1].hand.len();
+        assert!(n > 7);
+        advance(&mut g, |g| g.active == 0);
+        assert!(g.players[1].hand.len() >= n, "no discard to hand size");
+        // Seat 1 declines the next time: their following turn is free.
+        doctor_round(&mut g, &[true, false]);
+        assert!(can_attack(&mut g));
+    }
+}
+
+// ---- Sokrates, Athenian Teacher ----
+
+#[test]
+fn sokrates_has_hexproof_while_untapped() {
+    let mut g = table(2);
+    let s = put(&mut g, 0, "Sokrates, Athenian Teacher");
+    assert!(g.keywords(s).has(Keywords::HEXPROOF));
+    g.objects[s.0 as usize].tapped = true;
+    assert!(!g.keywords(s).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn sokratic_dialogue_turns_combat_damage_to_a_player_into_cards() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        g.multi_combat = seats > 2;
+        for c in g.battlefield.clone() {
+            if g.types_of(c).creature {
+                g.objects[c.0 as usize].tapped = true;
+            }
+        }
+        let s = put(&mut g, 0, "Sokrates, Athenian Teacher");
+        g.objects[s.0 as usize].since_turn = 0;
+        let tribe = put(&mut g, 0, "Llanowar Tribe"); // 3/3: one card each
+        activate(&mut g, s, 0, &[obj(tribe)]);
+        let target = if seats > 2 { 2 } else { 1 };
+        let (life, mine, theirs) = (
+            g.players[target].life,
+            g.players[0].hand.len(),
+            g.players[target].hand.len(),
+        );
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+        let attack = if g.multi_combat {
+            Action::AttackPlayer(tribe, target)
+        } else {
+            Action::Attack(tribe)
+        };
+        act(&mut g, attack);
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.players[target].life, life, "prevented");
+        assert_eq!(
+            (g.players[0].hand.len(), g.players[target].hand.len()),
+            (mine + 1, theirs + 1)
+        );
+    }
+}
+
+// ---- Khârn the Betrayer ----
+
+fn tap_creatures(g: &mut Game) {
+    for c in g.battlefield.clone() {
+        if g.types_of(c).creature {
+            g.objects[c.0 as usize].tapped = true;
+        }
+    }
+}
+
+#[test]
+fn kharn_two_seats_damage_hands_it_over_and_you_draw_two() {
+    let mut g = table(2);
+    let k = put(&mut g, 0, "Khârn the Betrayer");
+    let hand0 = g.players[0].hand.len();
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    cast(&mut g, b, &[obj(k)]);
+    assert_eq!(g.obj(k).zone, Zone::Battlefield, "prevented");
+    assert_eq!(controller(&g, k), 1);
+    assert_eq!(g.players[0].hand.len(), hand0 + 2, "Bolt cast, two drawn");
+}
+
+#[test]
+fn kharn_four_seats_an_opponent_of_your_choice_gains_control() {
+    let mut g = table(4);
+    let k = put(&mut g, 0, "Khârn the Betrayer");
+    let hand0 = g.players[0].hand.len();
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(obj(k)));
+    let mut asked = false;
+    settle(&mut g, &mut |g| match g.decision {
+        Some(Decision::ChooseOpponent { .. }) if g.pending == Pending::Decide(0) => {
+            asked = true;
+            Action::ChoosePlayer(2)
+        }
+        _ => first(g),
+    });
+    assert!(asked, "you choose the opponent");
+    assert_eq!(controller(&g, k), 2);
+    assert_eq!(g.players[0].hand.len(), hand0 + 2);
+    assert_eq!(
+        g.players[2].hand.len(),
+        7,
+        "only the player who lost control draws"
+    );
+}
+
+#[test]
+fn kharn_attacks_or_blocks_each_combat_if_able() {
+    // Attacks: its controller can't finish declaring without it.
+    let mut g = table(2);
+    tap_creatures(&mut g);
+    let k = put(&mut g, 0, "Khârn the Betrayer");
+    g.objects[k.0 as usize].since_turn = 0;
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    assert!(!g.legal_actions().contains(&Action::FinishAttacks));
+    // Blocks: the defending player must block with it if able.
+    let mut g = table(2);
+    tap_creatures(&mut g);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let k = put(&mut g, 1, "Khârn the Betrayer");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.pending == Pending::DeclareBlockers(1));
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::FinishBlocks), "{legal:?}");
+    assert!(legal.iter().any(|a| matches!(a, Action::Block { .. })));
+    let _ = k;
+}
+
+// ---- Cultural Exchange ----
+
+/// Casts Cultural Exchange for seat 0 targeting `a` then `b`, picking `from_a` (then `No` if
+/// that's short of the limit) and `from_b`.
+fn exchange(g: &mut Game, a: usize, b: usize, from_a: &[ObjId], from_b: &[ObjId]) -> Vec<Vec<Action>> {
+    let c = hand(g, 0, "Cultural Exchange");
+    act(g, Action::Cast(c));
+    act(g, Action::Target(Target::Player(a)));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(Target::Player(a))),
+        "another target player"
+    );
+    act(g, Action::Target(Target::Player(b)));
+    let (mut ia, mut ib) = (from_a.iter(), from_b.iter());
+    let mut seen = Vec::new();
+    settle(g, &mut |g| match &g.decision {
+        Some(Decision::ExchangeCreaturesPick { second, .. }) => {
+            seen.push(g.legal_actions());
+            let next = if *second { ib.next() } else { ia.next() };
+            next.map_or(Action::No, |&x| Action::Pick(x))
+        }
+        _ => first(g),
+    });
+    seen
+}
+
+#[test]
+fn cultural_exchange_two_seats_swaps_the_same_number() {
+    let mut g = table(2);
+    tap_creatures(&mut g);
+    let mine = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Llanowar Tribe")];
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let n_theirs = g.creatures(1).count();
+    let asked = exchange(&mut g, 0, 1, &[mine[1]], &[theirs]);
+    // First side: any of yours, or stop; second side: theirs only, no stopping.
+    assert!(asked[0].contains(&Action::No) && asked[0].contains(&Action::Pick(mine[0])));
+    let last = asked.last().unwrap();
+    assert!(!last.contains(&Action::No) && last.contains(&Action::Pick(theirs)));
+    if n_theirs == 1 {
+        assert_eq!(asked.len(), 2, "one of theirs: the first side stops by itself");
+    }
+    assert_eq!((controller(&g, mine[1]), controller(&g, theirs)), (1, 0));
+    assert_eq!(controller(&g, mine[0]), 0);
+}
+
+#[test]
+fn cultural_exchange_choosing_none_exchanges_nothing() {
+    let mut g = table(2);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    exchange(&mut g, 0, 1, &[], &[]);
+    assert_eq!((controller(&g, mine), controller(&g, theirs)), (0, 1));
+}
+
+#[test]
+fn cultural_exchange_four_seats_between_two_other_players() {
+    let mut g = table(4);
+    let one = put(&mut g, 1, "Grizzly Bears");
+    let three = [put(&mut g, 3, "Grizzly Bears"), put(&mut g, 3, "Llanowar Tribe")];
+    exchange(&mut g, 3, 1, &three, &[one]);
+    // Seat 1 has one creature (plus whatever it started with): the second side takes as many.
+    let ones = g.creatures(1).filter(|&c| g.obj(c).owner == 3).count();
+    let threes = g.creatures(3).filter(|&c| g.obj(c).owner == 1).count();
+    assert_eq!(ones, threes);
+    assert_eq!(controller(&g, one), 3);
+    assert_eq!(controller(&g, three[0]), 1);
+}
+
+/// CR 614.12: "As Pramikon enters, choose left or right" however it enters (here, Reanimate).
+#[test]
+fn pramikon_put_onto_the_battlefield_still_chooses_a_direction() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        g.multi_combat = seats > 2;
+        let pk = g.add_card(0, cid("Pramikon, Sky Rampart"), Zone::Graveyard);
+        let r = hand(&mut g, 0, "Reanimate");
+        act(&mut g, Action::Cast(r));
+        act(&mut g, Action::Target(obj(pk)));
+        let mut asked = 0;
+        settle(&mut g, &mut |g| match g.decision {
+            Some(Decision::ChooseEnterMode { card }) if card == pk => {
+                asked += 1;
+                Action::Mode(1)
+            }
+            _ => first(g),
+        });
+        assert_eq!(asked, 1, "asked once, by its controller");
+        assert_eq!(g.obj(pk).chosen_mode, Some(1));
+        assert_eq!(
+            g.pending,
+            Pending::Priority(0),
+            "priority back to the active player"
+        );
+        if seats > 2 {
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+            let legal = g.legal_actions();
+            assert!(
+                legal.contains(&Action::AttackPlayer(bears, 3))
+                    && !legal.contains(&Action::AttackPlayer(bears, 1))
+            );
+        }
+    }
 }

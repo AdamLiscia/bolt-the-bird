@@ -115,9 +115,10 @@ pub fn script(name: &str) -> Option<Script> {
         "Sepulchral Primordial" => s(
             &["When this creature enters, for each opponent, you may put up to one target creature card from that player's graveyard onto the battlefield under your control."],
             |d, _| {
-                // One opponent: up to one target creature card from their graveyard.
+                // Per opponent, up to one target (lane PD's per-player slots; one in a 1v1 game).
                 let card = graveyard_cards(true, Controller::Opponent);
-                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![card], vec![Effect::Reanimate(0)]) });
+                let ability = up_to(per_player(card, bolt_core::LpPdSlot::EachUpTo), per_slot(card, Effect::Reanimate));
+                d.triggers.push(Trigger { when: When::Enters, ability });
             },
         ),
         "Sewer Nemesis" => s(

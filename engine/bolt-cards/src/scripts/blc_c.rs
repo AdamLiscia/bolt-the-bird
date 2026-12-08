@@ -259,8 +259,8 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Windgrace's Judgment" => s(
             &["For any number of opponents, destroy target nonland permanent that player controls."],
-            // One opponent in a 1v1 game: up to one target.
-            |d, _| d.spell = Some(up_to(vec![OPP_NONLAND], vec![Effect::Destroy(0)])),
+            // Per opponent, up to one target (lane PD's per-player slots; one in a 1v1 game).
+            |d, _| d.spell = Some(up_to(per_player(OPP_NONLAND, bolt_core::LpPdSlot::EachUpTo), per_slot(OPP_NONLAND, Effect::Destroy))),
         ),
         "Psychosis Crawler" => s(
             &[
