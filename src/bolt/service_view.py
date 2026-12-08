@@ -956,7 +956,7 @@ def secret_masked(out: dict, e: dict, seat: int) -> dict:
     """A log entry `out` (made from `e`) as `seat` sees it: another seat's secret choice shows only that they
     chose (`_secret`'s label); what they chose comes in the SecretChoiceRevealed entries after the last one."""
     if e.get("_secret") and seat not in (e.get("seat"), e.get("by")):
-        out["label"] = e["_secret"]
+        out["label"], out["move"] = e["_secret"], "Secret"  # the raw answer (Yes/No, a seat) stays off the wire
         out["objects"], out["cards"] = [], []
         for k in ("player", "number", "mode_text", "color"):
             out.pop(k, None)

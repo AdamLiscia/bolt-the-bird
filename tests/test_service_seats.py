@@ -693,6 +693,7 @@ def test_a_secret_vote_stays_secret_until_revealed(kit, decks, monkeypatch, card
                 secret = [e for e in other_entries(log, q) if e["label"] in ("Votes secretly", "Chooses secretly")]
                 assert len(secret) == len([p for p in voted if p != q]), "each other voter's vote, masked"
                 assert all("player" not in e and e["objects"] == [] for e in secret)
+                assert all(e["move"] == "Secret" for e in secret), "the raw answer is masked too"
                 text = json.dumps(other_entries(log, q)).lower()
                 assert not any(w in text for w in words), f"seat {q} sees no earlier vote in /log"
                 frames = json.dumps(get(f"/frames?seat={q}&since=0")).lower()

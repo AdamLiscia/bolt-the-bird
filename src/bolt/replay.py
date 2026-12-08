@@ -208,7 +208,7 @@ def seat_event(e: dict, seat: int) -> dict:
         out["label"] = HIDDEN_MOVES[e["move"]]
         out["objects"], out["cards"] = [], []
     if e.get("_secret") and seat not in (e.get("seat"), e.get("by")):  # a secret choice (service_view.secret_masked)
-        out["label"] = e["_secret"]
+        out["label"], out["move"] = e["_secret"], "Secret"  # the raw answer (Yes/No, a seat) stays off the wire
         out["objects"], out["cards"] = [], []
         for k in ("player", "number", "mode_text", "color"):
             out.pop(k, None)

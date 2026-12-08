@@ -368,7 +368,7 @@ Shipwright, Wheel of Misfortune, Malik, Grim Manipulator and Stalking Leonin hav
   usual `pending` and legal moves. `view.vote` is absent otherwise (and in every view without a secret choice
   open, so 1v1 responses are unchanged).
 - In the log, another seat's secret move reads `"Votes secretly"` (Mob Verdict, Círdan) or
-  `"Chooses secretly"` (the others), with empty `objects`/`cards` and no `player`/`number`. Your own move keeps
+  `"Chooses secretly"` (the others), with `"move": "Secret"`, empty `objects`/`cards` and no `player`/`number`. Your own move keeps
   its label. These entries stay masked after the reveal: the choices are in the reveal entries.
 - After the last choice the log has one `SecretChoiceRevealed` per voter, in voting order, before the card's
   results (its damage, draws, discards or sacrifices). Stalking Leonin's choice is revealed when its exile
