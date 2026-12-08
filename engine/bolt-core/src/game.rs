@@ -131,6 +131,8 @@ pub mod mp_pb;
 // Lane PB (DonSpider's The Lich King, NL 138; Spr3adsh33t's Wheel of Snakes, NL 82):
 // game/lp_pb.rs.
 pub mod lp_pb;
+// Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
+pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
 pub mod mp_pc;
 use crate::effect::Dungeon;
@@ -2391,6 +2393,12 @@ pub enum LpPbWhy {
     /// Nine-Fingers Keene: `Pick` a Gate card from among the looked-at cards to put onto the
     /// battlefield, or `No`.
     KeeneGate,
+    /// Council's dilemma (CR 701.38), Travel Through Caradhras: `player` votes, `Yes` for Redhorn
+    /// Pass, `No` for Mines of Moria (game/pd_vote.rs).
+    VoteRedhornOrMoria,
+    /// Secret council (CR 701.38), Círdan the Shipwright: `player` secretly votes for a player,
+    /// `ChoosePlayer` any player in the game, themselves included (game/pd_vote.rs).
+    SecretVotePlayer,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
