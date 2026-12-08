@@ -4153,6 +4153,13 @@ pub enum LpPaEffect {
     /// you may choose new targets for the spell." (Perplexing Chimera; the may is the trigger's
     /// `optional`; new targets with `Decision::ChooseNewTarget`, CR 115.7)
     ExchangeControlWithSpell,
+    /// Ripples of Potential, before its `Effect::Proliferate`: start noting the permanents its
+    /// controller controls that get counters this way.
+    NoteProliferated,
+    /// Ripples of Potential, after it: "choose any number of permanents you control that had a
+    /// counter put on them this way. Those permanents phase out." (CR 702.26; picked with
+    /// `Decision::Proliferate`, `Yes` when done)
+    PhaseOutChosenProliferated,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

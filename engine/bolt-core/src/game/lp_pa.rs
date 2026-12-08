@@ -103,6 +103,11 @@ pub struct LpPaState {
     pub copy_tokens_ask: bool,
     /// Brudiclad: `Decision::PickOneOf` names the token the others become copies of.
     pub copy_tokens_pick: bool,
+    /// Ripples of Potential: (its controller, the permanents they control that got counters from
+    /// its proliferate) while it resolves.
+    pub proliferated: Option<(PlayerId, Vec<ObjId>)>,
+    /// Ripples of Potential: `Decision::Proliferate` is asking which of those phase out.
+    pub phase_out_choosing: bool,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -730,6 +735,24 @@ impl Game {
                 }
             }
             LpPaEffect::ExchangeControlWithSpell => self.lppa_exchange_with_spell(item),
+            LpPaEffect::NoteProliferated => self.lppa.proliferated = Some((p, Vec::new())),
+            LpPaEffect::PhaseOutChosenProliferated => {
+                if self.lppa_phase_out_options(&[]).is_empty() {
+                    self.lppa.proliferated = None;
+                    return;
+                }
+                self.lppa.phase_out_choosing = true;
+                let d = Decision::Proliferate {
+                    picked: Vec::new(),
+                    players: [false; MAX_SEATS],
+                    rounds: 0,
+                };
+                self.ask(p, d);
+                if self.decision.is_none() {
+                    self.lppa.phase_out_choosing = false; // the player left the game
+                    self.lppa.proliferated = None;
+                }
+            }
             LpPaEffect::ChargeCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     self.obj_mut(c).kind_counters += 1;
@@ -2305,5 +2328,49 @@ impl Game {
         self.obj_mut(spell).controller = me;
         self.lppa_set_controller(src, them);
         self.ask_new_target(me, k, 0);
+    }
+}
+
+impl Game {
+    /// Ripples of Potential: `x` got counters from its proliferate.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_note_proliferated(&mut self, x: ObjId) {
+        let controller = self.obj(x).controller;
+        if let Some((p, v)) = self.lppa.proliferated.as_mut() {
+            if *p == controller && !v.contains(&x) {
+                v.push(x);
+            }
+        }
+    }
+
+    /// Ripples of Potential: the noted permanents still on the battlefield under its controller,
+    /// not yet picked.
+    pub(super) fn lppa_phase_out_options(&self, picked: &[ObjId]) -> Vec<ObjId> {
+        let Some((p, v)) = &self.lppa.proliferated else {
+            return Vec::new();
+        };
+        v.iter()
+            .copied()
+            .filter(|x| !picked.contains(x))
+            .filter(|&x| self.obj(x).zone == Zone::Battlefield && self.obj(x).controller == *p)
+            .filter(|x| self.battlefield.contains(x)) // not already phased out
+            .collect()
+    }
+
+    /// Ripples of Potential: the picked permanents phase out (CR 702.26) until their controller's
+    /// next untap step.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_phase_out_picked(&mut self, picked: Vec<ObjId>) {
+        self.lppa.phase_out_choosing = false;
+        let ok = self.lppa_phase_out_options(&[]);
+        self.lppa.proliferated = None;
+        for x in picked {
+            if ok.contains(&x) && self.battlefield.contains(&x) {
+                let q = self.obj(x).controller;
+                self.phase_out(x, q);
+            }
+        }
     }
 }

@@ -21608,6 +21608,16 @@ impl Game {
                 .into_iter()
                 .map(Action::Pick)
                 .collect(),
+            Decision::Proliferate { picked, .. } if self.lppa.phase_out_choosing => {
+                // Ripples of Potential: which of them phase out (game/lp_pa.rs).
+                let mut v: Vec<Action> = self
+                    .lppa_phase_out_options(picked)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::Yes);
+                v
+            }
             Decision::Proliferate { picked, players, .. } => {
                 let mut v: Vec<Action> = self
                     .battlefield
@@ -24373,7 +24383,7 @@ impl Game {
                 },
                 Action::Mode(q),
             ) => {
-                players[q as usize % 2] = true;
+                players[q as usize % MAX_SEATS] = true;
                 self.ask(
                     p,
                     Decision::Proliferate {
@@ -24501,6 +24511,9 @@ impl Game {
                     self.counter_put_on(target);
                 }
             }
+            (Decision::Proliferate { picked, .. }, _) if self.lppa.phase_out_choosing => {
+                self.lppa_phase_out_picked(picked); // Ripples of Potential (game/lp_pa.rs)
+            }
             (
                 Decision::Proliferate {
                     picked,
@@ -24512,6 +24525,9 @@ impl Game {
                 for x in picked {
                     if self.obj(x).zone == Zone::Battlefield {
                         self.proliferate_one(p, x);
+                        if self.lppa.proliferated.is_some() {
+                            self.lppa_note_proliferated(x); // Ripples of Potential (game/lp_pa.rs)
+                        }
                     }
                 }
                 let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
