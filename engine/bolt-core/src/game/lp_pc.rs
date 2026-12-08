@@ -58,7 +58,8 @@ impl Game {
     /// for either face.
     pub(super) fn lppc_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
-        self.lppc.chaos_game |= d.lp_pc.grip_of_chaos || d.back.as_deref().is_some_and(|b| b.lp_pc.grip_of_chaos);
+        self.lppc.chaos_game |=
+            d.lp_pc.grip_of_chaos || d.back.as_deref().is_some_and(|b| b.lp_pc.grip_of_chaos);
     }
 
     /// Regal Behemoth: how many additional mana of any color a land `p` taps for mana adds (one per
