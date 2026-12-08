@@ -966,11 +966,14 @@ def state(game, seat: int, version: int, game_id: str, spectate: bool = False) -
     chooser = None if over else chooser_of(game)
     owner = None if over else game.to_act()
     acting = controlled is not None and chooser == seat and owner == controlled
+    # Opposition Agent: `seat` answers another seat's search of their own library (CR 722.2): from that
+    # seat's view of the choice, as a controlled turn's, but their hand stays hidden.
+    searching = controlled is None and not over and chooser == seat and owner is not None and owner != seat
     # The controller decides from the controlled seat's own view of the choice (CR 722.2), as Bolt does.
     act_obs = game.observation(controlled) if controlled is not None else obs
     if controlled is not None:
         players[controlled]["hand"] = [_obj(x) for x in act_obs["players"][controlled]["hand"]]
-    dec_obs = act_obs if acting else obs
+    dec_obs = act_obs if acting else game.observation(owner) if searching else obs
     kind, who = obs["pending"]
     out = {
         "game_id": game_id, "version": version, "seat": seat, "turn": obs["turn"], "step": obs["step"],
@@ -992,6 +995,8 @@ def state(game, seat: int, version: int, game_id: str, spectate: bool = False) -
     }  # fmt: skip
     if controlled is not None:
         out["view"]["controlling"] = {"seat": controlled, "until": "end of turn", "acting": acting}
+    if searching:
+        out["view"]["controlling_search"] = {"seat": owner}
     controller = None if over or not hasattr(game, "controlled_by") else game.controlled_by(seat)
     if controller is not None:  # this seat's turn is controlled (spectate too: no hand comes with it)
         out["view"]["controlled_by"] = {"seat": controller, "until": "end of turn"}

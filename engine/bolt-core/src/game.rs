@@ -159,6 +159,8 @@ pub mod gr_pc11;
 pub mod gr_pd12;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
+// Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
+pub mod oa;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -739,6 +741,13 @@ impl Game {
     #[inline]
     pub fn chooser(&self) -> Option<PlayerId> {
         let p = self.pending.player()?;
+        if self.oa.control.is_some() {
+            if let Some(k) = self.oa_chooser_for(p) {
+                // Opposition Agent: its controller answers the search (game/oa.rs); if a Cruel
+                // Entertainment controls that player's turn, their controller does (CR 722.2).
+                return Some(self.lpl_chooser_for(k));
+            }
+        }
         if self.lppc.turn_controlled.is_none() {
             return Some(p);
         }
@@ -3514,6 +3523,8 @@ pub struct Game {
     pub mppc: mp_pc::MpPcState,
     /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
     pub mpmb: mp_mb::MpMbState,
+    /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
+    pub oa: oa::OaState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4014,6 +4025,7 @@ impl Game {
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
+            oa: oa::OaState::default(),
         }
     }
 
@@ -8307,6 +8319,9 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        if (self.oa.exiling.is_some() || !self.oa.found.is_empty()) && self.oa_redirect(id, to) {
+            return; // Opposition Agent: a found card is exiled instead (game/oa.rs)
+        }
         // Containment Priest (lane B): a nontoken creature that would enter without being cast is
         // exiled instead, decided before anything reads where it's headed (one already in exile
         // stays there).
@@ -18102,8 +18117,11 @@ impl Game {
                     self.obj_mut(c).transformed = true; // its land face (CR 712.12)
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
-                if self.lpd_land_played_under_you(p, c) {
-                    self.move_to_under(c, p); // lane D: an opponent's card (Expensive Taste)
+                if self.lpd_land_played_under_you(p, c) || self.oa_land_played_under_you(p, c) {
+                    // lane D: an opponent's card (Expensive Taste); Opposition Agent's finds and
+                    // other exiled cards `p` may play: the player who plays a land controls it
+                    // (CR 110.2a, 305.1).
+                    self.move_to_under(c, p);
                 } else {
                     self.move_to(c, Zone::Battlefield);
                 }
@@ -18666,7 +18684,9 @@ impl Game {
                         .as_ref()
                         .is_some_and(|d| self.lppb_censor_search(p, d));
                 self.lppb.censor_continuing = searching;
+                let oa = self.oa_begin_answer(p, a); // Opposition Agent (game/oa.rs)
                 self.decide(p, a);
+                self.oa_end_answer(oa);
                 if searching {
                     self.lppb.censor_continuing = false;
                 }
@@ -22026,6 +22046,7 @@ impl Game {
         }
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
+        self.oa_note_ask(p); // Opposition Agent (game/oa.rs)
     }
 
     fn library_matches(&self, p: PlayerId, what: SearchFor) -> Vec<ObjId> {
@@ -25532,11 +25553,8 @@ impl Game {
                 }
             }
             (Decision::Search { what, to, left }, Action::Pick(c)) => {
-                let agent = self
-                    .opponents_permanents(p)
-                    .find(|&x| self.def_of(x).opponents_searches_exiled_for_you && !self.lost_abilities(x));
-                let agent_owner = agent.map(|x| self.obj(x).controller);
-                let agent = agent.is_some();
+                let agent_owner = self.oa_controller_for(p); // the latest Agent's (game/oa.rs)
+                let agent = agent_owner.is_some();
                 let to = if agent { SearchTo::ExiledForOpponent } else { to };
                 match to {
                     SearchTo::TappedIfLandElseHand => {

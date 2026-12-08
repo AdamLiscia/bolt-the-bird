@@ -2134,8 +2134,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "You control your opponents while they're searching their libraries.",
                 "While an opponent is searching their library, they exile each card they find. You may play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast them.",
             ],
-            // Known gap: "you control your opponents while they're searching" isn't modeled (1v1:
-            // the searcher still chooses what to find); only the exile-and-play half is.
+            // The Agent's controller answers an opponent's library searches (`Game::chooser`) and
+            // what they find is exiled for it to play (game/oa.rs).
             |d, _| d.opponents_searches_exiled_for_you = true,
         ),
         "Ram Through" => s(
