@@ -14183,6 +14183,12 @@ impl Game {
                 | Effect::AddColorless { .. }
                 | Effect::AddManaEither { .. }
                 | Effect::AddManaAnyColorsX
+                // Restricted mana is still mana (CR 605.1a, 106.6): game/restricted_mana.rs.
+                | Effect::AddRestrictedMana { .. }
+                // Pool-grow r5: Helga, Skittish Seer (game/grow5.rs).
+                | Effect::LaneLpPb(crate::effect::LpPbEffect::G5(
+                    crate::effect::G5Effect::AddSourcePowerRestricted(..)
+                ))
                 | Effect::AddAnyColorsGreatestPower
                 | Effect::AddRedOrGreenPerCreature
                 | Effect::AddManaDevotion(_)
