@@ -172,6 +172,24 @@ impl Game {
                 }
             }
             MpPbEffect::MobVerdict => self.mppb_mob_verdict(p, src),
+            MpPbEffect::ExtortDrain => {
+                if self.n_players() <= 2 {
+                    return;
+                }
+                if let Some(r) = self.resolving.as_mut() {
+                    // The two-player "each opponent loses 1, you gain 1" that follows.
+                    r.remaining.drain(..r.remaining.len().min(2));
+                }
+                let mut lost = 0;
+                for q in self.opponents(p).collect::<Vec<_>>() {
+                    let before = self.players[q].life;
+                    self.lose_life(q, 1);
+                    lost += (before - self.players[q].life).max(0);
+                }
+                if lost > 0 {
+                    self.gain_life(p, lost);
+                }
+            }
         }
     }
 
