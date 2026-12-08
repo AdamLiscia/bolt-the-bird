@@ -38131,6 +38131,7 @@ impl Game {
         // who would have been next (an opponent's gifted turn doesn't replace their own).
         self.lpo_skip_extra_turns(); // Trouble in Pairs (game/lp_o.rs)
         self.in_extra_turn = !self.extra_turns.is_empty();
+        let before = self.active;
         self.active = match self.extra_turns.pop() {
             Some(q) => {
                 let normal = self.next_seat(self.active);
@@ -38145,6 +38146,9 @@ impl Game {
         let active = self.active;
         if self.n_players() > 2 {
             self.attack_target = self.next_seat(active); // combat-lite: until chosen at attacks
+            if !self.in_extra_turn {
+                self.mpmc_passed_left_seats(before, active); // CR 800.4m (game/seats.rs)
+            }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
         if !self.lppc.hand_only.is_empty() {

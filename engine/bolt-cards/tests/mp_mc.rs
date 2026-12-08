@@ -336,3 +336,39 @@ fn concede_after_attacking_3_seats() {
 fn concede_after_attacking_4_seats_multi_combat() {
     concede_after_attacking(4, true);
 }
+
+/// CR 800.4m: an "until your next turn" effect of a player who left lasts until their turn would
+/// have begun: seat 2 leaves on seat 0's turn, so the flying seat 2 gave seat 1's bear lasts
+/// through seat 1's turn and ends as the next turn (seat 3's) begins. Kept per player in
+/// `until_your_next_turn` (For the Common Good, Elspeth, Storm Slayer's 0), set here directly.
+fn until_next_turn_of_left_player(n: usize) {
+    let mut g = game(n, false);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let zcc = g.obj(bear).zcc;
+    g.until_your_next_turn
+        .push((bear, zcc, bolt_core::Keywords::FLYING, 2));
+    assert!(g.keywords(bear).has(bolt_core::Keywords::FLYING));
+    g.concede(2);
+    run_to_turn(&mut g, 4);
+    assert_eq!(g.active, 1);
+    assert!(
+        g.keywords(bear).has(bolt_core::Keywords::FLYING),
+        "seat 2's turn hasn't come yet"
+    );
+    run_to_turn(&mut g, 5);
+    assert_eq!(g.active, 3 % n);
+    assert!(
+        !g.keywords(bear).has(bolt_core::Keywords::FLYING),
+        "ended where seat 2's turn would have begun"
+    );
+}
+
+#[test]
+fn until_next_turn_of_left_player_3_seats() {
+    until_next_turn_of_left_player(3);
+}
+
+#[test]
+fn until_next_turn_of_left_player_4_seats() {
+    until_next_turn_of_left_player(4);
+}
