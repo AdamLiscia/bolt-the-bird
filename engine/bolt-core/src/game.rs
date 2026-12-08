@@ -38395,6 +38395,9 @@ impl Game {
             }
         }
         if let (false, Target::Object(id)) = (unpreventable, target) {
+            if amount > 0 && self.lppd_betrayed(id) {
+                return; // Khârn the Betrayer (game/lp_pd.rs)
+            }
             if self.protected_from(id, source) {
                 return; // CR 702.16e: damage from a source of that color is prevented
             }
@@ -38771,7 +38774,8 @@ impl Game {
         }
         self.lph_protean_watch(); // Protean Hydra (game/lp_h.rs)
         self.lpq_state_triggers(); // Darksteel Reactor (game/lp_q.rs)
-                                   // Shield Broker: control while it has a shield counter.
+        self.lppd_betrayer_watch(); // Khârn the Betrayer (game/lp_pd.rs)
+                                    // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {
             let mut keep = Vec::new();
             for e in std::mem::take(&mut self.control_while_shielded) {

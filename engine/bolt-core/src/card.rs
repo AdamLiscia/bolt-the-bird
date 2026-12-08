@@ -3611,4 +3611,9 @@ pub struct LpPdExt {
     pub players_no_max_hand_size: bool,
     /// Sokrates, Athenian Teacher: "[This] has hexproof as long as it's untapped."
     pub hexproof_while_untapped: bool,
+    /// Khârn the Betrayer: "If damage would be dealt to [this], prevent that damage and an opponent
+    /// of your choice gains control of it." and "[This] attacks or blocks each combat if able."
+    /// (with `must_attack`), and its `When::Never` trigger is "When you lose control of [this]"
+    /// (`Game::lppd_kharn_watch`).
+    pub betrayer: bool,
 }

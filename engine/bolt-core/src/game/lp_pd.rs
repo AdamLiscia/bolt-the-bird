@@ -51,6 +51,8 @@ pub struct LpPdState {
     pub doctor_asked: Option<(PlayerId, u32)>,
     /// Creatures with Sokrates's granted replacement: object, zone-change count, the turn.
     pub sokratic: Vec<(ObjId, u32, u32)>,
+    /// Khârn the Betrayer's last known controller: object, zone-change count, controller.
+    pub betrayer_controller: Vec<(ObjId, u32, PlayerId)>,
 }
 
 /// `LpPdState::seen`: a Soulless Jailer.
@@ -61,12 +63,17 @@ pub(super) const SEEN_PRAMIKON: u8 = 2;
 pub(super) const SEEN_NO_MAX_HAND: u8 = 4;
 /// `LpPdState::seen`: "has hexproof as long as it's untapped" (Sokrates).
 pub(super) const SEEN_HEXPROOF_UNTAPPED: u8 = 8;
+/// `LpPdState::seen`: Khârn the Betrayer.
+pub(super) const SEEN_BETRAYER: u8 = 16;
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LpPdChoice {
     /// Pendant of Prosperity entered (object, zone-change count): the opponent who controls it.
     EntersUnder(ObjId, u32),
+    /// Damage to Khârn the Betrayer was prevented (object, zone-change count): the opponent who
+    /// gains control of it.
+    Betrayed(ObjId, u32),
 }
 
 impl Game {
@@ -649,6 +656,11 @@ impl Game {
 
     pub(super) fn lppd_after_choice(&mut self, q: PlayerId, c: LpPdChoice) {
         match c {
+            LpPdChoice::Betrayed(id, zcc) => {
+                if self.obj(id).zcc == zcc {
+                    self.lppd_give_control(id, q);
+                }
+            }
             LpPdChoice::EntersUnder(id, zcc) => {
                 if self.obj(id).zcc == zcc {
                     let turn = self.turn;
@@ -914,6 +926,9 @@ impl Game {
             if f.lp_pd.hexproof_while_untapped {
                 seen |= SEEN_HEXPROOF_UNTAPPED;
             }
+            if f.lp_pd.betrayer {
+                seen |= SEEN_BETRAYER;
+            }
         }
         self.lppd.seen |= seen;
     }
@@ -1087,5 +1102,75 @@ impl Game {
             }
         }
         true
+    }
+
+    // ---- Khârn the Betrayer ----
+
+    fn lppd_betrayer(&self, id: ObjId) -> bool {
+        self.lppd.seen & SEEN_BETRAYER != 0
+            && self.obj(id).zone == Zone::Battlefield
+            && self.def_of(id).lp_pd.betrayer
+            && !self.lost_abilities(id)
+    }
+
+    /// "If damage would be dealt to [this], prevent that damage and an opponent of your choice
+    /// gains control of it." (CR 615): true if `id` is such a permanent; its controller chooses
+    /// the opponent (two players: at once; more: before the next priority).
+    pub(super) fn lppd_betrayed(&mut self, id: ObjId) -> bool {
+        if !self.lppd_betrayer(id) {
+            return false;
+        }
+        let (p, zcc) = (self.obj(id).controller, self.obj(id).zcc);
+        self.opponent_then_later(p, AfterChoice::LpPd(LpPdChoice::Betrayed(id, zcc)));
+        true
+    }
+
+    /// State check (before a player gets priority, CR 603.3): "When you lose control of [this]"
+    /// triggers for the player who controlled it, once per change of controller while it stays
+    /// on the battlefield.
+    pub(super) fn lppd_betrayer_watch(&mut self) {
+        if self.lppd.seen & SEEN_BETRAYER == 0 {
+            return;
+        }
+        let mut seen = Vec::new();
+        for &x in &self.battlefield {
+            if self.def_of(x).lp_pd.betrayer {
+                seen.push((x, self.obj(x).zcc, self.obj(x).controller));
+            }
+        }
+        for &(x, zcc, now) in &seen {
+            let before = self
+                .lppd
+                .betrayer_controller
+                .iter()
+                .find(|e| e.0 == x && e.1 == zcc)
+                .map(|e| e.2);
+            if let Some(was) = before.filter(|&was| was != now) {
+                let n = self.def_of(x).triggers.iter().position(|t| t.when == When::Never);
+                if let (Some(n), false) = (n, self.lost_abilities(x) || self.has_left(was)) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, was)
+                    });
+                }
+            }
+        }
+        self.lppd.betrayer_controller = seen;
+    }
+
+    /// "[This] attacks or blocks each combat if able": the blocking half, as "blocks [an
+    /// attacker] if able" requirements (CR 509.1c) for each attacker it could block.
+    pub(super) fn lppd_block_requirements(&self, combat: &Combat) -> Vec<(ObjId, ObjId)> {
+        if self.lppd.seen & SEEN_BETRAYER == 0 {
+            return Vec::new();
+        }
+        let defender = self.defender();
+        let mut v = Vec::new();
+        for &b in &self.battlefield {
+            if self.lppd_betrayer(b) && self.obj(b).controller == defender && !self.obj(b).tapped {
+                v.extend(combat.attackers.iter().map(|&a| (b, a)));
+            }
+        }
+        v
     }
 }
