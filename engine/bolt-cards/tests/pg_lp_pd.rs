@@ -1,8 +1,7 @@
 //! Mac lane PD: the missing cards of DonSpider's The Goat (NL 55). Engine pieces in
 //! game/lp_pd.rs. Two-player tests unless named "four seats" (seat 0 active; 1, 2, 3 follow).
 //!
-//! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange, Khârn the Betrayer,
-//! Sokrates, Athenian Teacher.
+//! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange, Khârn the Betrayer.
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -888,5 +887,53 @@ fn the_second_doctor_two_seats_no_attack_after_drawing_and_no_maximum_hand_size(
         // Seat 1 declines the next time: their following turn is free.
         doctor_round(&mut g, &[true, false]);
         assert!(can_attack(&mut g));
+    }
+}
+
+// ---- Sokrates, Athenian Teacher ----
+
+#[test]
+fn sokrates_has_hexproof_while_untapped() {
+    let mut g = table(2);
+    let s = put(&mut g, 0, "Sokrates, Athenian Teacher");
+    assert!(g.keywords(s).has(Keywords::HEXPROOF));
+    g.objects[s.0 as usize].tapped = true;
+    assert!(!g.keywords(s).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn sokratic_dialogue_turns_combat_damage_to_a_player_into_cards() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        g.multi_combat = seats > 2;
+        for c in g.battlefield.clone() {
+            if g.types_of(c).creature {
+                g.objects[c.0 as usize].tapped = true;
+            }
+        }
+        let s = put(&mut g, 0, "Sokrates, Athenian Teacher");
+        g.objects[s.0 as usize].since_turn = 0;
+        let tribe = put(&mut g, 0, "Llanowar Tribe"); // 3/3: one card each
+        activate(&mut g, s, 0, &[obj(tribe)]);
+        let target = if seats > 2 { 2 } else { 1 };
+        let (life, mine, theirs) = (
+            g.players[target].life,
+            g.players[0].hand.len(),
+            g.players[target].hand.len(),
+        );
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+        let attack = if g.multi_combat {
+            Action::AttackPlayer(tribe, target)
+        } else {
+            Action::Attack(tribe)
+        };
+        act(&mut g, attack);
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.players[target].life, life, "prevented");
+        assert_eq!(
+            (g.players[0].hand.len(), g.players[target].hand.len()),
+            (mine + 1, theirs + 1)
+        );
     }
 }

@@ -319,6 +319,13 @@ pub fn script(name: &str) -> Option<Script> {
             let ask = (0..=bolt_core::game::MAX_SEATS as u8).map(|k| lane(LpPdEffect::DoctorMayDraw(k))).collect();
             on(d, When::EndStep { your_turn_only: true }, vec![], ask);
         }),
+        "Sokrates, Athenian Teacher" => s(&[
+                "Sokrates has hexproof as long as it's untapped.",
+                "Sokratic Dialogue \u{2014} {T}: Until end of turn, target creature gains \"If this creature would deal combat damage to a player, prevent that damage. This creature's controller and that player each draw half that many cards, rounded down.\"",
+            ], |d, _| {
+            d.lp_pd.hexproof_while_untapped = true;
+            activated(d, "", true, vec![CREATURE], vec![lane(LpPdEffect::SokraticDialogue(0))]);
+        }),
         _ => None,
     }
 }
@@ -356,4 +363,5 @@ pub const PG_LP_PD_SCRIPTED: &[&str] = &[
     "Soulless Jailer",
     "Pramikon, Sky Rampart",
     "The Second Doctor",
+    "Sokrates, Athenian Teacher",
 ];
