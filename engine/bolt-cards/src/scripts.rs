@@ -1707,21 +1707,31 @@ pub const MAX_GROWN_TOKENS: usize = 64;
 /// card number there; scripts name it with `Tokens::grown`.
 pub const GROWN_TOKENS: &[&str] = &[
     "ape_3_3_green", // Pongify: "a 3/3 green Ape creature token"
+    // Round 2 (lane PC): Additive Evolution, Slash, Reptile Rampager, Sandwurm Convergence.
+    "fractal",
+    "mutant",
+    "wurm_5_no_trample",
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
 pub fn grown_token_def(key: &str) -> Option<CardDef> {
-    let token = |name: &str, sub: &str, p, t, k| {
+    let token = |name: &str, sub: &str, p, t, k, colors: [bool; 5]| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
         d.subtypes = sub.split(' ').map(String::from).collect();
+        d.colors = colors;
         d
     };
+    // Colors WUBRG.
     match key {
-        "ape_3_3_green" => {
-            let mut t = token("Ape", "Ape", 3, 3, Keywords::NONE);
-            t.colors = [false, false, false, false, true];
-            Some(t)
+        "ape_3_3_green" => Some(token("Ape", "Ape", 3, 3, Keywords::NONE, [false, false, false, false, true])),
+        // Additive Evolution's 0/0 green and blue Fractal (it enters with three +1/+1 counters).
+        "fractal" => Some(token("Fractal", "Fractal", 0, 0, Keywords::NONE, [false, true, false, false, true])),
+        // Slash, Reptile Rampager's 2/2 red Mutant.
+        "mutant" => Some(token("Mutant", "Mutant", 2, 2, Keywords::NONE, [false, false, false, true, false])),
+        // Sandwurm Convergence's 5/5 green Wurm, without trample (`Tokens::wurm_5` has it).
+        "wurm_5_no_trample" => {
+            Some(token("Wurm", "Wurm", 5, 5, Keywords::NONE, [false, false, false, false, true]))
         }
         _ => None,
     }
