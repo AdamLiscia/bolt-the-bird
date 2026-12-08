@@ -1049,3 +1049,24 @@ def test_season_of_gathering_and_scavengers_talent_choices():
     assert label(sac, "No", 0) == "Don't sacrifice (return nothing)"
     back = {**ask, "why": "GrowTalentReturn"}
     assert sv._decision_label(back, "Pick", 0, "Grizzly Bears") == "Return (with a finality counter): Grizzly Bears"
+
+
+
+
+def test_pool_grow_pd_round_three():
+    money = {"kind": "LpPbAsk", "why": "GrPdMoney", "player": 1}  # Master of Ceremonies
+    assert label(money, "Yes", 0).startswith("Choose money")
+    friends = {"kind": "LpPbAsk", "why": "GrPdFriends", "player": 1}
+    assert label(friends, "No", 0).startswith("Choose secrets")
+    vote = {"kind": "LpPbAsk", "why": "GrPdEvidence", "player": 0}  # Tivit
+    assert label(vote, "Yes", 0) == "Vote evidence (a Clue)"
+    assert label(vote, "No", 0) == "Vote bribery (a Treasure)"
+    gluntch = {"kind": "LpPbAsk", "why": "GrPdGluntchDraw", "player": 0}
+    assert label(gluntch, "ChoosePlayer", 2) == "Player 3 draws a card"
+    elspeth = {"kind": "LpPbAsk", "why": "GrPdElspethPick", "player": 0}
+    assert label(elspeth, "No", 0) == "Put nothing onto the battlefield"
+    pay = {"kind": "LpPbAsk", "why": "GrPdTransmutePay", "player": 0}  # Transmute Artifact
+    assert label(pay, "No", 0) == "Don't pay (it goes to the graveyard)"
+    k = sv.PARAGON_CAST  # Serra Paragon
+    paragon = sv._label("CastFromGraveyardAs", ["Grizzly Bears"], (k,), 0, (0, k, -1))
+    assert paragon == "Cast Grizzly Bears from your graveyard (Serra Paragon)"

@@ -1466,6 +1466,8 @@ pub struct CardDef {
     pub lp_pc: LpPcExt,
     /// Pool-grow round 2's pieces (lane PC), read in game/gr_pc.rs.
     pub gr_pc: GrowPcExt,
+    /// Pool-grow round 3's pieces (lane PD), read in game/gr_pd.rs.
+    pub gr_pd: GrowPdExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2383,6 +2385,7 @@ impl CardDef {
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
             gr_pc: GrowPcExt::default(),
+            gr_pd: GrowPdExt::default(),
         }
     }
 
@@ -2741,6 +2744,7 @@ impl CardDef {
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
             gr_pc: GrowPcExt::default(),
+            gr_pd: GrowPdExt::default(),
         }
     }
 
@@ -3099,6 +3103,7 @@ impl CardDef {
             mp_pc: MpPcExt::default(),
             lp_pc: LpPcExt::default(),
             gr_pc: GrowPcExt::default(),
+            gr_pd: GrowPdExt::default(),
         }
     }
 }
@@ -4145,6 +4150,60 @@ pub enum ChaosHook {
     /// Cruel Entertainment: one player controls another during that player's next turn (CR 722;
     /// only turns the gate on, and "another target player" in the target list).
     TurnControl,
+}
+
+/// A card's pool-grow round 3 pieces (lane PD; see [`CardDef::gr_pd`]), read in game/gr_pd.rs. Any
+/// card with one in a game turns on the per-game `GrowPdState::on` gate the hooks sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GrowPdExt {
+    /// "You have protection from each of your opponents." (Absolute Virtue, CR 702.16k)
+    pub you_protection_from_opponents: bool,
+    /// "Spells your opponents cast cost {N} more to cast." (Grand Arbiter Augustin IV: 1)
+    pub opponents_spells_cost_more: u8,
+    /// "[Color] spells you cast cost {1} less to cast.", per color WUBRG (Grand Arbiter Augustin IV:
+    /// white and blue; a white and blue spell costs {2} less).
+    pub color_discounts: [u8; 5],
+    /// "Angel spells and Human spells you cast cost {1} less to cast for each +1/+1 counter on this
+    /// creature." (Herald of War)
+    pub subtypes_discount_per_counter: Option<(&'static str, &'static str)>,
+    /// "Whenever this Equipment becomes unattached from a permanent, sacrifice that permanent."
+    /// (Grafted Exoskeleton): the trigger's index on the card.
+    pub sacrifice_when_unattached: Option<u8>,
+    /// "The Tarrasque has haste and ward {N} as long as it was cast." (N = 10)
+    pub haste_ward_if_cast: u8,
+    /// "Legendary creatures you control get +N/+0." (Rising of the Day: 1)
+    pub legendary_creatures_power: i32,
+    /// "Enchanted land has '{T}: Add one mana of any color.'" (Urban Utopia)
+    pub enchanted_land_any_color: bool,
+    /// A Vivid land: its "{T}: Add {color}." (WUBRG index) doesn't remove a charge counter; the
+    /// other colors do (`ManaExt::colored_removes_kind_counter`).
+    pub charge_free_color: Option<u8>,
+    /// "Whenever a creature you control with toxic deals combat damage to a player, that player gets
+    /// an additional poison counter." (Necrogen Rotpriest): the trigger's index on the card.
+    pub toxic_hit_trigger: Option<u8>,
+    /// "If an opponent cast three or more spells this turn, you may pay {0} rather than pay this
+    /// spell's mana cost." (Mindbreak Trap): the alternative cost needs it.
+    pub alt_cost_if_opponent_cast_three: bool,
+    /// "Whenever another player attacks with two or more creatures, they draw a card if none of
+    /// those creatures attacked you." (Firemane Commando): the trigger's index on the card.
+    pub other_player_attacks_two_trigger: Option<u8>,
+    /// "Whenever a player casts a noncreature spell, each of that player's opponents may draw a
+    /// card." (Heartwood Storyteller): the trigger's index on the card for an opponent's spell (your
+    /// own fire `When::YouCastNoncreature`).
+    pub noncreature_cast_by_opponent_trigger: Option<u8>,
+    /// "Each legendary spell you cast that's one or more colors has web-slinging {G}{W}{U}."
+    /// (Amazing Spider-Man, CR 702.188a)
+    pub legendary_web_slinging: bool,
+    /// "{1}, {T}: Add one mana of any color in your commander's color identity. If you spend this
+    /// mana to cast your commander, it enters with a number of additional +1/+1 counters on it equal
+    /// to the number of times it's been cast from the command zone this game." (Opal Palace: its
+    /// `paid_mana` outputs are narrowed to the identity, CR 903.4)
+    pub commander_identity_mana: bool,
+    /// "Once during each of your turns, you may play a land from your graveyard or cast a permanent
+    /// spell with mana value 3 or less from your graveyard. If you do, it gains 'When this permanent
+    /// is put into a graveyard from the battlefield, exile it and you gain 2 life.'" (Serra
+    /// Paragon): the granted trigger's index on the card.
+    pub graveyard_play_once: Option<u8>,
 }
 
 /// A card's pool-grow round 2 pieces (lane PC; see [`CardDef::gr_pc`]), read in game/gr_pc.rs. Any

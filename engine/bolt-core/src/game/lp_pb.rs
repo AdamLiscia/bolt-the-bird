@@ -1062,7 +1062,23 @@ impl Game {
     /// player.
     pub(super) fn lppb_decide(&mut self, _p: PlayerId, d: Decision, a: Action) {
         if let Decision::LpPbAsk { source, player, why } = d {
+            if Game::grpd_why(why) {
+                return self.grpd_answer(source, player, why, a); // pool-grow round 3 (game/gr_pd.rs)
+            }
             match why {
+                LpPbWhy::GrPdMayDraw
+                | LpPbWhy::GrPdGluntchCounters
+                | LpPbWhy::GrPdGluntchDraw
+                | LpPbWhy::GrPdGluntchTreasures
+                | LpPbWhy::GrPdGluntchCreature
+                | LpPbWhy::GrPdMoney
+                | LpPbWhy::GrPdFriends
+                | LpPbWhy::GrPdEvidence
+                | LpPbWhy::GrPdVoteAgain
+                | LpPbWhy::GrPdElspethPick
+                | LpPbWhy::GrPdTransmuteSacrifice
+                | LpPbWhy::GrPdTransmuteSearch
+                | LpPbWhy::GrPdTransmutePay => {} // answered above
                 LpPbWhy::FriendOrFoe => {
                     if a == Action::No {
                         if let Some((_, foes)) = self.lppb.fury.as_mut() {
@@ -1266,7 +1282,23 @@ impl Game {
     /// The legal answers to lane PB's decisions.
     pub(super) fn lppb_legal(&self, d: &Decision) -> Vec<Action> {
         match d {
+            Decision::LpPbAsk { player, why, .. } if Game::grpd_why(*why) => {
+                self.grpd_legal(*player, *why) // pool-grow round 3 (game/gr_pd.rs)
+            }
             Decision::LpPbAsk { player, why, .. } => match why {
+                LpPbWhy::GrPdMayDraw
+                | LpPbWhy::GrPdGluntchCounters
+                | LpPbWhy::GrPdGluntchDraw
+                | LpPbWhy::GrPdGluntchTreasures
+                | LpPbWhy::GrPdGluntchCreature
+                | LpPbWhy::GrPdMoney
+                | LpPbWhy::GrPdFriends
+                | LpPbWhy::GrPdEvidence
+                | LpPbWhy::GrPdVoteAgain
+                | LpPbWhy::GrPdElspethPick
+                | LpPbWhy::GrPdTransmuteSacrifice
+                | LpPbWhy::GrPdTransmuteSearch
+                | LpPbWhy::GrPdTransmutePay => Vec::new(), // above
                 LpPbWhy::SacrificeOrDamage => self
                     .creatures(*player)
                     .map(Action::Pick)

@@ -219,6 +219,8 @@ pub struct Filter {
     pub lpo_attacking_or_blocking: bool,
     /// "Target creature it's blocking" (Tinder Wall; game/gr_pc.rs).
     pub grpc_blocked_by_source: bool,
+    /// Creatures with toxic only (Necrogen Rotpriest; game/gr_pd.rs).
+    pub grpd_with_toxic: bool,
     /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
     pub lppb_enchantment_cards: bool,
     /// Lane PB: with `graveyard`, artifact and/or non-Aura enchantment cards only (Dance of the
@@ -418,6 +420,7 @@ impl Filter {
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
         grpc_blocked_by_source: false,
+        grpd_with_toxic: false,
         lppb_enchantment_cards: false,
         lppb_artifact_or_nonaura_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
@@ -4056,6 +4059,8 @@ pub enum Effect {
     LaneLpPc(LpPcEffect),
     /// Pool-grow round 2's effects (lane PC): game/gr_pc.rs.
     GrowPc(GrowPcEffect),
+    /// Pool-grow round 3's effects (lane PD): game/gr_pd.rs.
+    GrowPd(GrowPdEffect),
     /// Multiplayer, core only (never scripted): after every opponent answered a tempting offer
     /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
     /// (game/seats.rs).
@@ -4545,6 +4550,8 @@ pub enum SearchFor {
     LpPaArtifactOrSubtype(&'static str),
     /// pool-grow r1: a legendary card (Thalia's Lancers).
     GrowLegendary,
+    /// Pool-grow round 3 (lane PD): a legendary card (Captain Sisay).
+    GrPdLegendary,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -7683,6 +7690,58 @@ pub enum LpPbEffect {
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
 pub const LPPB_JOIN_FORCES_DRAW: usize = usize::MAX;
+
+/// Pool-grow round 3's effects ([`Effect::GrowPd`], lane PD), resolved in game/gr_pd.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowPdEffect {
+    /// Exponential Growth: double the power of the creature in `slot` X times, until end of turn.
+    DoublePowerXTimes(u8),
+    /// Mindbreak Trap: exile the spell in `slot` (not a counter: an uncounterable spell goes too).
+    ExileSpell(u8),
+    /// Reject Imperfection: counter the spell in `slot`; if its mana value was at most `mv`,
+    /// proliferate.
+    CounterProliferateIfMvAtMost(u8, u32),
+    /// Hunter's Insight: "Whenever [the creature in `slot`] deals combat damage to a player ... this
+    /// turn, draw that many cards": trigger `trigger` (a `When::Never` one) of the source.
+    SlotCombatDamageTrigger { slot: u8, trigger: usize },
+    /// Leafkin Avenger: add {G} for each creature you control with power at least this.
+    AddGreenPerCreaturePowerAtLeast(i32),
+    /// Obscuring Haze: prevent all damage dealt this turn by creatures your opponents control.
+    PreventDamageByOpponentsCreaturesThisTurn,
+    /// Firemane Commando's second trigger: the attacking player (`StackItem::about`) draws a card if
+    /// none of their attackers attacked you.
+    AttackerDrawsIfNoneAttackedYou,
+    /// Heartwood Storyteller: each opponent of the caster (`StackItem::about`, else you) may draw a
+    /// card, in turn order.
+    OpponentsOfCasterMayDraw,
+    /// Elspeth Resplendent's −3: look at the top seven; you may put a permanent card with mana value
+    /// 3 or less onto the battlefield with a shield counter; the rest on the bottom in a random order.
+    ElspethLook,
+    /// Grafted Exoskeleton's trigger: sacrifice the permanent it was unattached from
+    /// (`StackItem::extra`, its zone-change count in `amount`).
+    SacrificeUnattached,
+    /// Necrogen Rotpriest: the player a toxic creature hit (`StackItem::about`) gets a poison counter.
+    PoisonAboutPlayer,
+    /// Gluntch, the Bestower: choose a player to put two +1/+1 counters on a creature they control, a
+    /// second to draw a card, a third to create two Treasures (`def`).
+    Gluntch { treasure: usize },
+    /// Master of Ceremonies: each opponent chooses money, friends or secrets.
+    Ceremonies { treasure: usize, citizen: usize },
+    /// Tivit's council's dilemma: starting with you, each player votes evidence or bribery (you may
+    /// vote an additional time); investigate per evidence vote, a Treasure per bribery vote.
+    TivitVote { clue: usize, treasure: usize },
+    /// Mnemonic Betrayal: "Exile all opponents' graveyards. You may cast spells from among those
+    /// cards this turn, and mana of any type can be spent to cast them. At the beginning of the next
+    /// end step, if any of those cards remain exiled, return them to their owners' graveyards."
+    ExileOpponentsGraveyardsCastThisTurn,
+    /// Serra Paragon's granted trigger: exile the card (`StackItem::extra`, still the card that went
+    /// to the graveyard: zcc `amount`) and its controller gains 2 life.
+    ParagonExileGainTwo,
+    /// Transmute Artifact: sacrifice an artifact; if you do, search for an artifact card, put onto
+    /// the battlefield if its mana value is at most the sacrificed one's, else you may pay {X} (the
+    /// difference) to put it there, or it goes to the graveyard; then shuffle.
+    TransmuteArtifact,
+}
 
 /// Pool-grow round 2's effects ([`Effect::GrowPc`], lane PC), resolved in game/gr_pc.rs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
