@@ -861,6 +861,9 @@ fn angel_of_destiny_each_player_it_attacked_loses() {
 // "Target opponent" / "target player": every live opponent (or player) is offered; only the one
 // chosen is hit.
 
+/// Makes a card's trigger happen.
+type Setup = Box<dyn Fn(&mut Game)>;
+
 /// The players offered as targets now.
 fn player_targets(g: &Game) -> Vec<usize> {
     let mut v: Vec<usize> = g
@@ -901,7 +904,7 @@ fn target_opponent_triggers_offer_every_opponent() {
         act(g, Action::Cast(s));
         act(g, Action::Target(obj(lions)));
     };
-    let cases: Vec<(&str, i32, Box<dyn Fn(&mut Game)>)> = vec![
+    let cases: Vec<(&str, i32, Setup)> = vec![
         (
             "Al Bhed Salvagers",
             1,
@@ -1530,4 +1533,627 @@ fn lieutenant_and_initiative_at_four_seats() {
     let mut g = game4();
     cast_settle(&mut g, "Seasoned Dungeoneer");
     assert_eq!(g.initiative.map(|e| e.0), Some(0));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The rest: choices offered across every opponent, each-opponent choices in turn order.
+
+#[test]
+fn tempt_with_bunnies_each_opponent_may_accept() {
+    let mut g = game4();
+    let h = hands(&g);
+    let c = hand(&mut g, 0, "Tempt with Bunnies");
+    act(&mut g, Action::Cast(c));
+    let mut asked = Vec::new();
+    run(&mut g, |g| {
+        let Pending::Decide(q) = g.pending else { panic!() };
+        asked.push(q);
+        if q == 2 {
+            Action::No
+        } else {
+            Action::Yes
+        }
+    });
+    assert_eq!(asked, vec![1, 2, 3], "each opponent in turn");
+    assert_eq!(tokens(&g, 0, "Rabbit"), 3, "yours, and one for each who accepted");
+    assert_eq!(
+        (
+            tokens(&g, 1, "Rabbit"),
+            tokens(&g, 2, "Rabbit"),
+            tokens(&g, 3, "Rabbit")
+        ),
+        (1, 0, 1)
+    );
+    assert_eq!(hands(&g), vec![h[0] + 3, h[1] + 1, h[2], h[3] + 1]);
+}
+
+#[test]
+fn henrika_each_player_sacrifices_in_turn_order() {
+    let mut g = game4();
+    let hk = put(&mut g, 0, "Henrika Domnathi // Henrika, Infernal Seer");
+    let _ = hk;
+    let ls: Vec<ObjId> = (0..4).map(|q| put(&mut g, q, "Savannah Lions")).collect();
+    for q in 1..4 {
+        put(&mut g, q, "Serra Angel"); // two creatures each: a real choice
+    }
+    let mut asked = Vec::new();
+    g.multi_combat = true;
+    g.start_turn(5, 0);
+    while g.step != Step::BeginCombat
+        || !(g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_)))
+        || asked.is_empty()
+    {
+        let a = match g.pending {
+            Pending::Decide(q) => {
+                if matches!(g.decision, Some(Decision::ChooseMode))
+                    || g.legal_actions().contains(&Action::Mode(0))
+                {
+                    Action::Mode(0)
+                } else {
+                    asked.push(q);
+                    first(&g)
+                }
+            }
+            Pending::ChooseTarget(_) => first(&g),
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+        if g.step == Step::DeclareAttackers {
+            break;
+        }
+    }
+    asked.dedup();
+    assert_eq!(asked, vec![0, 1, 2, 3], "APNAP: you, then each opponent in turn");
+    let gone = ls.iter().filter(|&&x| g.obj(x).zone == Zone::Graveyard).count();
+    assert!(gone >= 3, "each sacrificed one");
+}
+
+#[test]
+fn kynaios_and_tiro_each_opponent_lands_or_draws() {
+    let mut g = game4();
+    put(&mut g, 0, "Kynaios and Tiro of Meletis");
+    let h = hands(&g);
+    let mut asked = Vec::new();
+    to_end_of_turn(&mut g, |g| {
+        let Pending::Decide(q) = g.pending else {
+            return first(g);
+        };
+        asked.push(q);
+        // Player 2 draws instead.
+        let l = g.legal_actions();
+        if q == 2 {
+            *l.iter()
+                .find(|a| matches!(a, Action::No))
+                .unwrap_or(&l[l.len() - 1])
+        } else {
+            l[0]
+        }
+    });
+    assert!(
+        asked.contains(&1) && asked.contains(&2) && asked.contains(&3),
+        "{asked:?}"
+    );
+    let now = hands(&g);
+    assert_eq!(now[2], h[2] + 1, "the opponent who didn't put a land draws");
+    assert_eq!(now[1], h[1] - 1);
+    assert_eq!(now[3], h[3] - 1);
+}
+
+#[test]
+fn junji_witch_and_fandaniel_ask_each_opponent() {
+    // Junji (mode 0): each opponent discards two and loses 2. Witch of the Moors (you gained
+    // life): each opponent sacrifices a creature. Fandaniel: each opponent may sacrifice a nontoken
+    // creature; each who doesn't loses 2 for each instant and sorcery in your graveyard.
+    let mut g = game4();
+    let j = put(&mut g, 0, "Junji, the Midnight Sky");
+    let h = hands(&g);
+    let mut asked = Vec::new();
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+    }
+    let d = hand(&mut g, 0, "Hero's Downfall");
+    act(&mut g, Action::Cast(d));
+    act(&mut g, Action::Target(obj(j)));
+    run(&mut g, |g| match g.pending {
+        Pending::Decide(q) if q != 0 => {
+            asked.push(q);
+            first(g)
+        }
+        _ => {
+            let l = g.legal_actions();
+            if l.contains(&Action::Mode(0)) {
+                Action::Mode(0)
+            } else {
+                l[0]
+            }
+        }
+    });
+    asked.dedup();
+    assert_eq!(asked, vec![1, 2, 3]);
+    assert_eq!(&hands(&g)[1..], &[h[1] - 2, h[2] - 2, h[3] - 2]);
+    assert_eq!(&life(&g)[1..], &[38, 38, 38]);
+
+    let mut g = game4();
+    put(&mut g, 0, "Witch of the Moors");
+    let ls: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Savannah Lions")).collect();
+    let mine = put(&mut g, 0, "Savannah Lions");
+    let s = hand(&mut g, 0, "Tamiyo's Safekeeping");
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::Target(obj(mine)));
+    settle(&mut g);
+    to_end_of_turn(&mut g, first);
+    assert!(
+        ls.iter().all(|&x| g.obj(x).zone == Zone::Graveyard),
+        "Witch of the Moors"
+    );
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+
+    let mut g = game4();
+    put(&mut g, 0, "Fandaniel, Telophoroi Ascian");
+    let l1 = put(&mut g, 1, "Savannah Lions");
+    cast_settle(&mut g, "Dark Ritual");
+    let mut asked = Vec::new();
+    to_end_of_turn(&mut g, |g| {
+        if let Pending::Decide(q) = g.pending {
+            if q != 0 {
+                asked.push(q);
+            }
+        }
+        first(g)
+    });
+    assert_eq!(asked, vec![1], "only player 1 can sacrifice");
+    assert_eq!(g.obj(l1).zone, Zone::Graveyard);
+    assert_eq!(&life(&g)[1..], &[40, 38, 38]);
+}
+
+#[test]
+fn sieges_ask_for_their_protector() {
+    for name in [
+        "Invasion of Arcavios // Invocation of the Founders",
+        "Invasion of Ikoria // Zilortha, Apex of Ikoria",
+        "Invasion of Theros // Ephara, Ever-Sheltering",
+    ] {
+        let mut g = game4();
+        let c = hand(&mut g, 0, name);
+        let x = matches!(name, n if n.contains("Ikoria"));
+        act(&mut g, if x { Action::CastX(c, 1) } else { Action::Cast(c) });
+        let mut asked = false;
+        run(&mut g, |g| {
+            if matches!(g.decision, Some(Decision::ChooseOpponent { .. })) {
+                assert!(asked_opponent(g, 0, &[1, 2, 3]), "{name}");
+                asked = true;
+                return Action::ChoosePlayer(3);
+            }
+            let l = g.legal_actions();
+            *l.iter().find(|a| **a == Action::No).unwrap_or(&l[0])
+        });
+        settle(&mut g);
+        assert!(asked, "{name}: the protector is chosen");
+        assert_eq!(g.battle_protector(c), Some(3), "{name}");
+    }
+}
+
+#[test]
+fn ajani_venerated_rotpriest_and_passionate_archaeologist_target_any_opponent() {
+    // Ajani's emblem (creature spell: target opponent gets two poison), Venerated Rotpriest (a
+    // creature of yours becomes the target of a spell: target opponent gets poison; Tyvar's Stand
+    // is the spell), Ral (an instant: 1 damage to target opponent or planeswalker).
+    let mut g = game4();
+    let a = put(&mut g, 0, "Ajani, Sleeper Agent");
+    g.objects[a.0 as usize].loyalty = 6;
+    act(&mut g, Action::Loyalty(a, 2));
+    settle(&mut g);
+    let l = hand(&mut g, 0, "Savannah Lions");
+    act(&mut g, Action::Cast(l));
+    assert_eq!(settle_targeting(&mut g, &[1, 2, 3], 2), 1);
+    assert_eq!(g.players[2].poison, 2, "Ajani's emblem");
+
+    let mut g = game4();
+    let r = put(&mut g, 0, "Venerated Rotpriest");
+    let t = hand(&mut g, 0, "Tyvar's Stand");
+    act(&mut g, Action::CastX(t, 1));
+    act(&mut g, Action::Target(obj(r)));
+    assert_eq!(settle_targeting(&mut g, &[1, 2, 3], 3), 1);
+    assert_eq!(g.players[3].poison, 1, "Venerated Rotpriest");
+    assert_eq!(g.power(r), 2, "Tyvar's Stand: +1/+1");
+
+    let mut g = game4();
+    let ral = put(&mut g, 0, "Ral, Storm Conduit");
+    g.objects[ral.0 as usize].loyalty = 4;
+    let rit = hand(&mut g, 0, "Dark Ritual");
+    act(&mut g, Action::Cast(rit));
+    settle_targeting(&mut g, &[1, 2, 3], 1);
+    assert_eq!(life(&g), vec![40, 39, 40, 40], "Ral");
+}
+
+#[test]
+fn counters_and_damage_sources_hit_the_right_player() {
+    // All Will Be One (counters put: that much damage to target opponent; Chasm Skulker draws and
+    // gets a counter), Ghyrson Starn (exactly 1 damage to a player: 2 more to that player; Lobber
+    // Crew's 1 to each opponent).
+    let mut g = game4();
+    put(&mut g, 0, "All Will Be One");
+    let sk = put(&mut g, 0, "Chasm Skulker");
+    cast_settle_targeting(&mut g, "Opt", &[1, 2, 3], 3);
+    assert_eq!(g.obj(sk).counters, 1, "Chasm Skulker");
+    assert_eq!(life(&g), vec![40, 40, 40, 39], "All Will Be One");
+
+    let mut g = game4();
+    put(&mut g, 0, "Ghyrson Starn, Kelermorph");
+    let lc = put(&mut g, 0, "Lobber Crew");
+    ready(&mut g, lc);
+    activate(&mut g, lc, 0, &[], &[]);
+    assert_eq!(
+        life(&g),
+        vec![40, 37, 37, 37],
+        "Ghyrson: 2 more to each player dealt 1"
+    );
+}
+
+fn cast_settle_targeting(g: &mut Game, name: &str, offered: &[usize], pick: usize) {
+    let c = hand(g, 0, name);
+    act(g, Action::Cast(c));
+    settle_targeting(g, offered, pick);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn removal_targets_any_opponents_permanent() {
+    // Feed the Swarm, Voracious Hydra (fight mode), Domri (-2: fight), Junk Winder (a token
+    // enters: tap), Skyclave Apparition (exile; the owner gets the Illusion), Hullbreaker Horror
+    // (bounce): each offers every opponent's permanents.
+    let mut g = game4();
+    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Savannah Lions")).collect();
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+    }
+    let f = hand(&mut g, 0, "Feed the Swarm");
+    act(&mut g, Action::Cast(f));
+    let t = object_targets(&g);
+    assert!(theirs.iter().all(|x| t.contains(x)), "Feed the Swarm");
+    act(&mut g, Action::Target(obj(theirs[2])));
+    settle(&mut g);
+    assert_eq!(g.obj(theirs[2]).zone, Zone::Graveyard);
+
+    let mut g = game4();
+    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Savannah Lions")).collect();
+    let d = put(&mut g, 0, "Domri, Anarch of Bolas");
+    g.objects[d.0 as usize].loyalty = 3;
+    let mine = put(&mut g, 0, "Serra Angel");
+    act(&mut g, Action::Loyalty(d, 1));
+    act(&mut g, Action::Target(obj(mine)));
+    let t = object_targets(&g);
+    assert!(theirs.iter().all(|x| t.contains(x)), "Domri");
+    act(&mut g, Action::Target(obj(theirs[1])));
+    settle(&mut g);
+    assert_eq!(g.obj(theirs[1]).zone, Zone::Graveyard);
+
+    let mut g = game4();
+    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Sol Ring")).collect();
+    let c = hand(&mut g, 0, "Skyclave Apparition");
+    act(&mut g, Action::Cast(c));
+    let mut seen = Vec::new();
+    run(&mut g, |g| {
+        seen = object_targets(g);
+        Action::Target(obj(theirs[2]))
+    });
+    assert!(theirs.iter().all(|x| seen.contains(x)), "Skyclave");
+    destroy(&mut g, c);
+    assert_eq!(tokens(&g, 3, "Illusion"), 1, "the exiled card's owner");
+
+    let mut g = game4();
+    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Sol Ring")).collect();
+    put(&mut g, 0, "Hullbreaker Horror");
+    let r = hand(&mut g, 0, "Dark Ritual");
+    act(&mut g, Action::Cast(r));
+    let mut seen = Vec::new();
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Mode(1)) {
+            return Action::Mode(1);
+        }
+        seen = object_targets(g);
+        if seen.contains(&theirs[0]) {
+            Action::Target(obj(theirs[0]))
+        } else {
+            l[0]
+        }
+    });
+    assert!(theirs.iter().all(|x| seen.contains(x)), "Hullbreaker Horror");
+    assert_eq!(g.obj(theirs[0]).zone, Zone::Hand);
+
+    let mut g = game4();
+    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Savannah Lions")).collect();
+    let h = hand(&mut g, 0, "Voracious Hydra");
+    act(&mut g, Action::CastX(h, 2));
+    let mut seen = Vec::new();
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Mode(1)) {
+            return Action::Mode(1);
+        }
+        seen = object_targets(g);
+        Action::Target(obj(theirs[2]))
+    });
+    assert!(theirs.iter().all(|x| seen.contains(x)), "Voracious Hydra");
+    assert_eq!(g.obj(theirs[2]).zone, Zone::Graveyard);
+
+    let mut g = game4();
+    let theirs: Vec<ObjId> = (1..4).map(|q| put(&mut g, q, "Sol Ring")).collect();
+    put(&mut g, 0, "Junk Winder");
+    let mut seen = Vec::new();
+    treasure_then(&mut g, |g| {
+        if seen.is_empty() {
+            seen = object_targets(g);
+        }
+        Action::Target(obj(theirs[1]))
+    });
+    assert!(theirs.iter().all(|x| seen.contains(x)), "Junk Winder");
+    assert!(g.obj(theirs[1]).tapped);
+}
+
+/// Treasure for player 0 (Pitiless Plunderer sees Savannah Lions die), answering with `f`.
+fn treasure_then(g: &mut Game, f: impl FnMut(&Game) -> Action) {
+    put(g, 0, "Pitiless Plunderer");
+    let lions = put(g, 0, "Savannah Lions");
+    for _ in 0..3 {
+        put(g, 0, "Swamp");
+    }
+    let d = hand(g, 0, "Hero's Downfall");
+    act(g, Action::Cast(d));
+    act(g, Action::Target(obj(lions)));
+    run(g, f);
+}
+
+#[test]
+fn gifts_ask_which_opponent() {
+    // Long River's Pull and Wear Down, gift promised: the caster chooses the opponent who draws.
+    let mut g = game4();
+    let ring = put(&mut g, 2, "Sol Ring");
+    let h = hands(&g);
+    let w = hand(&mut g, 0, "Wear Down");
+    let ring2 = put(&mut g, 3, "Sol Ring");
+    act(&mut g, Action::CastKicked(w));
+    act(&mut g, Action::Target(obj(ring)));
+    act(&mut g, Action::Target(obj(ring2)));
+    let mut asked = false;
+    run(&mut g, |g| {
+        assert!(asked_opponent(g, 0, &[1, 2, 3]));
+        asked = true;
+        Action::ChoosePlayer(1)
+    });
+    assert!(asked);
+    assert_eq!(hands(&g)[1], h[1] + 1, "Wear Down: the gift");
+    assert_eq!(
+        (g.obj(ring).zone, g.obj(ring2).zone),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+
+    let mut g = game4();
+    let h = hands(&g);
+    let s = hand(&mut g, 2, "Savannah Lions");
+    let _ = s;
+    let pull = hand(&mut g, 0, "Long River's Pull");
+    let b = hand(&mut g, 3, "Lightning Bolt");
+    cast_by(&mut g, 3, b, &[Target::Player(0)]);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::CastKicked(pull));
+    let spell = object_targets(&g)[0];
+    act(&mut g, Action::Target(obj(spell)));
+    run(&mut g, |g| {
+        assert!(asked_opponent(g, 0, &[1, 2, 3]));
+        Action::ChoosePlayer(2)
+    });
+    assert_eq!(
+        hands(&g)[2],
+        h[2] + 2,
+        "Long River's Pull: the gift (and the Lions)"
+    );
+    assert_eq!(g.players[0].life, 40, "countered");
+}
+
+#[test]
+fn opponents_counts_and_poison_totals() {
+    // Smaug (Treasures for every opponent's artifacts), Beza (an opponent with more life / lands),
+    // Phyrexian Swarmlord (Insects for every opponent's poison), Skrelv's Hive (an opponent with
+    // three poison: lifelink), Vorinclex (yours doubled, theirs halved).
+    let mut g = game4();
+    put(&mut g, 1, "Sol Ring");
+    put(&mut g, 3, "Sol Ring");
+    put(&mut g, 3, "Mind Stone");
+    cast_settle(&mut g, "Smaug, Wicked Worm");
+    assert_eq!(tokens(&g, 0, "Treasure"), 3, "Smaug");
+
+    let mut g = game4();
+    g.players[3].life = 50;
+    put(&mut g, 2, "Plains");
+    cast_settle(&mut g, "Beza, the Bounding Spring");
+    assert_eq!(g.players[0].life, 44, "Beza: life");
+    assert_eq!(tokens(&g, 0, "Treasure"), 1, "Beza: lands");
+
+    let mut g = game4();
+    put(&mut g, 0, "Phyrexian Swarmlord");
+    put(&mut g, 0, "Skrelv's Hive");
+    g.players[1].poison = 1;
+    g.players[3].poison = 3;
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(tokens(&g, 0, "Phyrexian Insect"), 4, "Swarmlord: 1 + 3");
+    let mite = g
+        .permanents(0)
+        .find(|&x| g.def_of(x).name == "Phyrexian Mite")
+        .expect("a Mite");
+    assert!(
+        g.keywords(mite).has(Keywords::LIFELINK),
+        "Skrelv's Hive: player 3 has three"
+    );
+
+    let mut g = game4();
+    put(&mut g, 0, "Vorinclex, Monstrous Raider");
+    assert_eq!(g.vorinclex_scale(0, 2), 4);
+    for q in 1..4 {
+        assert_eq!(g.vorinclex_scale(q, 2), 1, "{q}");
+    }
+}
+
+#[test]
+fn upkeep_and_crime_each_opponent() {
+    // Twilight Prophet (city's blessing: each opponent loses the revealed card's mana value),
+    // Deepmuck Desperado (a crime: each opponent mills three).
+    let mut g = game4();
+    put(&mut g, 0, "Twilight Prophet");
+    g.add_card(0, cid("Mind Stone"), Zone::Library); // the top card: mana value 2
+    g.start_turn(5, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(life(&g), vec![42, 38, 38, 38], "Twilight Prophet");
+
+    let mut g = game4();
+    put(&mut g, 0, "Deepmuck Desperado");
+    let l = libs(&g);
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    assert_eq!(
+        &libs(&g)[1..],
+        &[l[1] - 3, l[2] - 3, l[3] - 3],
+        "Deepmuck Desperado"
+    );
+}
+
+#[test]
+fn player_targets_and_target_player_mills() {
+    // The Ancient One (target player mills the discarded card's mana value), Ukkima (leaves:
+    // X damage to target player), Arcum Dagsson (the artifact creature's controller sacrifices
+    // and may search), Nuclear Fallout (each player gets X rad counters).
+    let mut g = game4();
+    let u = put(&mut g, 0, "Ukkima, Stalking Shadow");
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+    }
+    let d = hand(&mut g, 0, "Hero's Downfall");
+    act(&mut g, Action::Cast(d));
+    act(&mut g, Action::Target(obj(u)));
+    settle_targeting(&mut g, &[0, 1, 2, 3], 3);
+    assert_eq!(g.players[3].life, 40 - g.def_of(u).power, "Ukkima");
+
+    let mut g = game4();
+    let a = put(&mut g, 0, "The Ancient One");
+    let l = libs(&g);
+    hand(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::Activate(a, 0));
+    let mut offered = Vec::new();
+    run(&mut g, |g| match g.pending {
+        Pending::ChooseTarget(_) => {
+            offered = player_targets(g);
+            Action::Target(Target::Player(1))
+        }
+        _ => {
+            let ring = g.players[0]
+                .hand
+                .iter()
+                .copied()
+                .find(|&c| g.def_of(c).name == "Sol Ring");
+            let l = g.legal_actions();
+            match ring {
+                Some(r) if l.contains(&Action::Discard(r)) => Action::Discard(r),
+                Some(r) if l.contains(&Action::Pick(r)) => Action::Pick(r),
+                _ => l[0],
+            }
+        }
+    });
+    assert_eq!(offered, vec![0, 1, 2, 3], "The Ancient One");
+    assert_eq!(libs(&g)[1], l[1] - 1);
+
+    let mut g = game4();
+    let arc = put(&mut g, 0, "Arcum Dagsson");
+    ready(&mut g, arc);
+    let o = put(&mut g, 2, "Ornithopter");
+    act(&mut g, Action::Activate(arc, 0));
+    act(&mut g, Action::Target(obj(o)));
+    run(&mut g, |g| {
+        assert_eq!(g.pending, Pending::Decide(2), "that player may search");
+        Action::No
+    });
+    assert_eq!(g.obj(o).zone, Zone::Graveyard, "Arcum: player 2 sacrifices");
+
+    let mut g = game4();
+    let f = hand(&mut g, 0, "Nuclear Fallout");
+    act(&mut g, Action::CastX(f, 1));
+    settle(&mut g);
+    for q in 0..4 {
+        assert_eq!(g.t8.rad[q].0, 1, "Nuclear Fallout: {q}");
+    }
+}
+
+#[test]
+fn artifact_and_island_protection_against_every_opponent() {
+    // Shimmer Dragon (four artifacts: hexproof), Bronze Guardian (power = artifacts; ward 2 on
+    // your other artifacts), Charix (opponents' spells targeting it cost {2} more), Lazav (a
+    // creature card to any opponent's graveyard: may become a copy).
+    let mut g = game4();
+    let sd = put(&mut g, 0, "Shimmer Dragon");
+    for _ in 0..4 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let bg = put(&mut g, 0, "Bronze Guardian");
+    assert_eq!(g.power(bg), 5, "Bronze Guardian: five artifacts");
+    let b = hand(&mut g, 3, "Lightning Bolt");
+    while g.pending != Pending::Priority(3) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(b));
+    assert!(
+        !object_targets(&g).contains(&sd),
+        "Shimmer Dragon: hexproof from player 3"
+    );
+
+    let mut g = game4();
+    let ch = put(&mut g, 0, "Charix, the Raging Isle");
+    let untapped = |g: &Game| {
+        g.permanents(3)
+            .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+            .count()
+    };
+    let n = untapped(&g);
+    let b = hand(&mut g, 3, "Lightning Bolt");
+    cast_by(&mut g, 3, b, &[obj(ch)]);
+    assert_eq!(untapped(&g), n - 3, "Charix: {{R}} and {{2}} more");
+
+    let mut g = game4();
+    let lz = put(&mut g, 0, "Lazav, Dimir Mastermind");
+    let l = put(&mut g, 2, "Serra Angel");
+    destroy(&mut g, l);
+    assert_eq!(g.power(lz), 4, "Lazav: a copy of player 2's Serra Angel");
+}
+
+#[test]
+fn passionate_archaeologist_targets_any_opponent() {
+    let mut g = game4();
+    let c = put(&mut g, 0, "Savannah Lions");
+    g.commanders[0] = Some(c);
+    put(&mut g, 0, "Passionate Archaeologist");
+    let s = g.add_card(0, cid("Lightning Bolt"), Zone::Exile);
+    g.objects[s.0 as usize].playable = Some((0, 3));
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert_eq!(settle_targeting(&mut g, &[1, 2, 3], 2), 1);
+    assert_eq!(life(&g), vec![40, 37, 39, 40]);
 }
