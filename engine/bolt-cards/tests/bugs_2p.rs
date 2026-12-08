@@ -785,3 +785,59 @@ fn item3b_rat_tokens_are_black() {
     assert_eq!(rats.len(), 1);
     assert_eq!(g.def_of(rats[0]).colors, [false, false, true, false, false]);
 }
+
+// ---- 4 (lane BX). Lithoform Engine targets only an ability you control (CR 115.1, 601.2c) ----
+
+/// Player `p` activates their Ravenous Squirrel (sacrificing `fodder`) on player 0's turn, and
+/// priority comes back to player 0 with the ability on the stack.
+fn squirrel_ability_on_stack(g: &mut Game, p: usize, squirrel: ObjId, fodder: ObjId) {
+    while g.pending != Pending::Priority(p) {
+        act(g, Action::PassPriority);
+    }
+    act(g, Action::ActivateWith(squirrel, 0, fodder));
+    while g.pending != Pending::Priority(0) {
+        act(g, Action::PassPriority);
+    }
+    assert!(g.items.iter().any(|i| i.source == squirrel && i.controller == p));
+}
+
+/// The targets Lithoform Engine's first ability may choose now (none if it can't be activated).
+fn lithoform_targets(g: &Game, engine: ObjId) -> Vec<Action> {
+    if !g.legal_actions().contains(&Action::Activate(engine, 0)) {
+        return Vec::new();
+    }
+    let mut h = g.clone();
+    act(&mut h, Action::Activate(engine, 0));
+    h.legal_actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::Target(_)))
+        .collect()
+}
+
+#[test]
+fn item4b_lithoform_engine_cant_target_an_opponents_ability() {
+    for n in [2, 4] {
+        let mut g = table_seats(n);
+        let engine = put(&mut g, 0, "Lithoform Engine");
+        let theirs = put(&mut g, 1, "Ravenous Squirrel");
+        let fodder = put(&mut g, 1, "Grizzly Bears");
+        act(&mut g, Action::PassPriority);
+        squirrel_ability_on_stack(&mut g, 1, theirs, fodder);
+        assert_eq!(
+            lithoform_targets(&g, engine),
+            Vec::new(),
+            "{n} seats: an opponent's ability"
+        );
+        // Its controller's own ability can be.
+        let mut g = table_seats(n);
+        let engine = put(&mut g, 0, "Lithoform Engine");
+        let mine = put(&mut g, 0, "Ravenous Squirrel");
+        let fodder = put(&mut g, 0, "Grizzly Bears");
+        squirrel_ability_on_stack(&mut g, 0, mine, fodder);
+        let t = lithoform_targets(&g, engine);
+        assert!(
+            t.contains(&Action::Target(Target::Object(mine))),
+            "{n} seats: {t:?}"
+        );
+    }
+}

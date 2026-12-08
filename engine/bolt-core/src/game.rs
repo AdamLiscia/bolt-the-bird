@@ -9900,8 +9900,13 @@ impl Game {
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
                 }
-                if f.abilities && self.ability_on_stack(id).is_some() && o.zone != Zone::Stack {
-                    return true; // "target ... ability": an ability of this source on the stack
+                if let Some(n) = self
+                    .ability_on_stack(id)
+                    .filter(|_| f.abilities && o.zone != Zone::Stack)
+                {
+                    // "target ... ability": an ability of this source on the stack; "you control"
+                    // (Lithoform Engine) is its controller, checked as it's targeted (CR 115.1, 601.2c).
+                    return Game::controller_ok(f.controller, controller, self.items[n].controller);
                 }
                 if !Game::controller_ok(f.controller, controller, o.controller) {
                     return false;

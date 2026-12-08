@@ -2141,8 +2141,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "{4}, {T}: Copy target permanent spell you control.",
             ],
             |d, _| {
-                // "you control" for an ability is checked as it resolves (`Filter::abilities` has
-                // no controller check), and "permanent spell" too (no filter for it yet).
+                // "you control" for an ability: the ability's controller, checked as it's targeted
+                // (`Game::target_ok`) and as it resolves; "permanent spell" as it resolves (no
+                // filter for it yet).
                 let ability = Filter { spells: false, abilities: true, controller: Controller::You, ..SPELL };
                 activated(d, "{2}", true, vec![ability], vec![Effect::CopyTargetAbilityYouControl(0)]);
                 let instant = Filter { spell_instant_or_sorcery: true, controller: Controller::You, ..SPELL };
