@@ -326,6 +326,16 @@ pub fn script(name: &str) -> Option<Script> {
             d.lp_pd.hexproof_while_untapped = true;
             activated(d, "", true, vec![CREATURE], vec![lane(LpPdEffect::SokraticDialogue(0))]);
         }),
+        "Khârn the Betrayer" => s(&[
+                "Berzerker \u{2014} Khârn the Betrayer attacks or blocks each combat if able.",
+                "Sigil of Corruption \u{2014} When you lose control of Khârn the Betrayer, draw two cards.",
+                "The Betrayer \u{2014} If damage would be dealt to Khârn the Betrayer, prevent that damage and an opponent of your choice gains control of it.",
+            ], |d, _| {
+            d.must_attack = true;
+            d.lp_pd.betrayer = true;
+            // "When you lose control of [this]": put on the stack by `Game::lppd_betrayer_watch`.
+            on(d, When::Never, vec![], vec![draw(2)]);
+        }),
         _ => None,
     }
 }
@@ -364,4 +374,5 @@ pub const PG_LP_PD_SCRIPTED: &[&str] = &[
     "Pramikon, Sky Rampart",
     "The Second Doctor",
     "Sokrates, Athenian Teacher",
+    "Khârn the Betrayer",
 ];

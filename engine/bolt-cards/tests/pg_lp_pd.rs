@@ -1,7 +1,7 @@
 //! Mac lane PD: the missing cards of DonSpider's The Goat (NL 55). Engine pieces in
 //! game/lp_pd.rs. Two-player tests unless named "four seats" (seat 0 active; 1, 2, 3 follow).
 //!
-//! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange, Khârn the Betrayer.
+//! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange.
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -936,4 +936,76 @@ fn sokratic_dialogue_turns_combat_damage_to_a_player_into_cards() {
             (mine + 1, theirs + 1)
         );
     }
+}
+
+// ---- Khârn the Betrayer ----
+
+fn tap_creatures(g: &mut Game) {
+    for c in g.battlefield.clone() {
+        if g.types_of(c).creature {
+            g.objects[c.0 as usize].tapped = true;
+        }
+    }
+}
+
+#[test]
+fn kharn_two_seats_damage_hands_it_over_and_you_draw_two() {
+    let mut g = table(2);
+    let k = put(&mut g, 0, "Khârn the Betrayer");
+    let hand0 = g.players[0].hand.len();
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    cast(&mut g, b, &[obj(k)]);
+    assert_eq!(g.obj(k).zone, Zone::Battlefield, "prevented");
+    assert_eq!(controller(&g, k), 1);
+    assert_eq!(g.players[0].hand.len(), hand0 + 2, "Bolt cast, two drawn");
+}
+
+#[test]
+fn kharn_four_seats_an_opponent_of_your_choice_gains_control() {
+    let mut g = table(4);
+    let k = put(&mut g, 0, "Khârn the Betrayer");
+    let hand0 = g.players[0].hand.len();
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(obj(k)));
+    let mut asked = false;
+    settle(&mut g, &mut |g| match g.decision {
+        Some(Decision::ChooseOpponent { .. }) if g.pending == Pending::Decide(0) => {
+            asked = true;
+            Action::ChoosePlayer(2)
+        }
+        _ => first(g),
+    });
+    assert!(asked, "you choose the opponent");
+    assert_eq!(controller(&g, k), 2);
+    assert_eq!(g.players[0].hand.len(), hand0 + 2);
+    assert_eq!(
+        g.players[2].hand.len(),
+        7,
+        "only the player who lost control draws"
+    );
+}
+
+#[test]
+fn kharn_attacks_or_blocks_each_combat_if_able() {
+    // Attacks: its controller can't finish declaring without it.
+    let mut g = table(2);
+    tap_creatures(&mut g);
+    let k = put(&mut g, 0, "Khârn the Betrayer");
+    g.objects[k.0 as usize].since_turn = 0;
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    assert!(!g.legal_actions().contains(&Action::FinishAttacks));
+    // Blocks: the defending player must block with it if able.
+    let mut g = table(2);
+    tap_creatures(&mut g);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let k = put(&mut g, 1, "Khârn the Betrayer");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.pending == Pending::DeclareBlockers(1));
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::FinishBlocks), "{legal:?}");
+    assert!(legal.iter().any(|a| matches!(a, Action::Block { .. })));
+    let _ = k;
 }
