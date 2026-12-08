@@ -1073,8 +1073,6 @@ def test_pool_grow_pd_round_three():
     assert paragon == "Cast Grizzly Bears from your graveyard (Serra Paragon)"
 
 
-
-
 def test_pool_grow_round_five_picks():
     ask = {"kind": "LpPbAsk", "player": 0, "why": "G5Pick"}
     pick = lambda d, n: sv._decision_label(d, "Pick", 0, n)  # noqa: E731
@@ -1092,8 +1090,6 @@ def test_pool_grow_round_five_picks():
     assert label(bidding, "Mode", 1) == "Choose Dragon (Patriarch's Bidding)"
 
 
-
-
 def test_pool_grow_pd_round_eight():
     aura = {"kind": "LpPbAsk", "why": "GrPdAttachAura", "player": 0}  # Ajani's Chosen
     assert label(aura, "Yes", 0) == "Attach the Aura to the Cat"
@@ -1109,3 +1105,11 @@ def test_pool_grow_pd_round_eight():
     assert k != sv.PARAGON_CAST
     tomb = sv._label("CastFromGraveyardAs", ["Grizzly Bears"], (k,), 0, (0, k, -1))
     assert tomb == "Cast Grizzly Bears from your graveyard (The Tomb of Aclazotz, with a finality counter)"
+
+
+def test_pool_grow_cast_ids_differ():
+    # cast_ids.md: KESS 9, PARAGON 10, RIVAZ 11, TOMB 12 (bolt-core game.rs has the same numbers).
+    assert (sv.PARAGON_CAST, sv.RIVAZ_CAST, sv.TOMB_CAST) == (10, 11, 12)
+    k = sv.RIVAZ_CAST  # Rivaz of the Claw
+    rivaz = sv._label("CastFromGraveyardAs", ["Shivan Dragon"], (k,), 0, (0, k, -1))
+    assert rivaz == "Cast Shivan Dragon from your graveyard (Rivaz of the Claw)"

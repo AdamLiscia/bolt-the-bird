@@ -25,6 +25,8 @@ FACE_DOWN = -2  # the engine's card number for a face-down permanent the viewer 
 PARAGON_CAST = 10
 # ... and The Tomb of Aclazotz's (`TOMB_CAST`, same registry).
 TOMB_CAST = 12
+# ... and Rivaz of the Claw's (`RIVAZ_CAST`, same registry).
+RIVAZ_CAST = 11
 
 
 def name(card_index: int) -> str:
@@ -83,6 +85,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c} from your graveyard (Serra Paragon)"
     if kind == "CastFromGraveyardAs" and n == TOMB_CAST:  # The Tomb of Aclazotz's creature spell
         return f"Cast {c} from your graveyard (The Tomb of Aclazotz, with a finality counter)"
+    if kind == "CastFromGraveyardAs" and n == RIVAZ_CAST:  # Rivaz of the Claw's once-each-turn Dragon
+        return f"Cast {c} from your graveyard (Rivaz of the Claw)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",
