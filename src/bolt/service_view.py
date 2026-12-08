@@ -220,6 +220,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"{card}: attack player {value + 1} instead" if card else f"Attack player {value + 1} instead"
     if d == "LpPbAsk" and kind == "ChoosePlayer" and dec.get("why") == "SecretVotePlayer":
         return f"Vote for player {value + 1}"  # secret council (Círdan the Shipwright, lane PD)
+    if d == "LpPdVerdantPlace" and kind == "ChoosePlayer":  # Verdant Mastery (lane PD), seats 0-based
+        return f"Give {card} to player {value + 1}" if card else f"Give it to player {value + 1}"
     if d == "LpPbAsk" and kind == "ChoosePlayer":  # assist (Game Plan): the helper
         return f"Ask player {value + 1} to help pay (assist)"
     if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
@@ -450,6 +452,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         verb = verb or {"LpGuArtifactFromHand": "Put onto the battlefield:"}.get(d)
         verb = verb or {"LpPbPlayerOrPlaneswalker": "Deal the damage to"}.get(d)  # Vial Smasher
         verb = verb or {"LpPaReselectAttack": "Attack instead:"}.get(d)
+        if d == "LpPdVerdantPlace":  # Verdant Mastery (lane PD)
+            verb = {0: "Put onto the battlefield tapped under an opponent's control:"}.get(
+                dec.get("stage"), "Put onto the battlefield tapped under your control:"
+            )
         if d == "LpPbAsk":  # Mogis: the creature to sacrifice; cipher: the creature to encode on
             verb = {
                 "CipherOnto": "Encode the card on",
@@ -461,6 +467,10 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             verb = "Sacrifice" if dec.get("sacrifice") else "Discard"
         return f"{verb} {card_name}" if verb else None
     yes = kind == "Yes"
+    if d == "LpPdColorsOfChoice" and 0 <= dec.get("x", -1) < 5:  # Scuttlemutt (lane PD), WUBRG
+        color = COLORS[dec["x"]]
+        who = card or "It"
+        return f"{who} becomes {color}" if yes else f"{who} isn't {color}"
     labels = {
         "Surveil": (f"Put {subject} into your graveyard", f"Keep {subject} on top"),
         "Scry": (f"Put {subject} on the bottom", f"Keep {subject} on top"),

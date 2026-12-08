@@ -1016,3 +1016,19 @@ def test_lane_pb_search_library_too():
     dec = {"kind": "LpPbAsk", "why": "SearchLibraryToo", "player": 0}  # Sanctum of All
     assert label(dec, "Yes", 0) == "Search your library and graveyard (then shuffle)"
     assert label(dec, "No", 0) == "Search only your graveyard"
+
+
+def test_lane_pd_round_6_decisions():
+    # Scuttlemutt: Yes or No for each color (x, WUBRG) of the creature ("card").
+    dec = {"kind": "LpPdColorsOfChoice", "card": [7, 1], "x": 3}
+    assert label(dec, "Yes", 0) == "Thriving Heath becomes Red"
+    assert label(dec, "No", 0) == "Thriving Heath isn't Red"
+    # Verdant Mastery: stage 0 the opponent's card, 1 which opponent, 2 your own.
+    theirs = {"kind": "LpPdVerdantPlace", "stage": 0}
+    assert sv._decision_label(theirs, "Pick", 0, "Forest") == (
+        "Put onto the battlefield tapped under an opponent's control: Forest"
+    )
+    who = {"kind": "LpPdVerdantPlace", "stage": 1, "card": [7, 2]}
+    assert label(who, "ChoosePlayer", 2) == "Give Secluded Courtyard to player 3"
+    mine = {"kind": "LpPdVerdantPlace", "stage": 2}
+    assert sv._decision_label(mine, "Pick", 0, "Island") == "Put onto the battlefield tapped under your control: Island"

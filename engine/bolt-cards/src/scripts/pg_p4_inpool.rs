@@ -295,6 +295,40 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![find, lane(LpPdEffect::FoundLandBecomesFractal)]);
             },
         ),
+        // ---- round 6 ----
+        "Verdant Mastery" => s(
+            &[
+                "You may pay {3}{G} rather than pay this spell's mana cost.",
+                "Search your library for up to four basic land cards and reveal them. Put one of them onto the battlefield tapped under an opponent's control if the {3}{G} cost was paid. Put two of them onto the battlefield tapped under your control and the rest into your hand. Then shuffle.",
+            ],
+            |d, _| {
+                d.mana_ext.alt_cost_ext = Some(bolt_core::card::AltCostExt {
+                    mana: ManaCost::parse("{3}{G}").expect("cost"),
+                    ..Default::default()
+                });
+                let four = Effect::Search { what: SearchFor::BasicLand, to: SearchTo::LpPdHold, n: 4, kicked_n: None };
+                // The player places each card (`Decision::LpPdVerdantPlace`, game/lp_pd.rs).
+                spell(d, vec![], vec![four, lane(LpPdEffect::VerdantPlace)]);
+            },
+        ),
+        "Scuttlemutt" => s(
+            &["{T}: Add one mana of any color.", "{T}: Target creature becomes the color or colors of your choice until end of turn."],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                activated(d, "", true, vec![CREATURE], vec![lane(LpPdEffect::ColorsOfChoiceEot(0))]);
+            },
+        ),
+        "Dark Sphere" => s(
+            &["{T}, Sacrifice this artifact: The next time a source of your choice would deal damage to you this turn, prevent half that damage, rounded down."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![lane(LpPdEffect::PreventHalfNextFromChosenSource)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Toxicrene" => s(
+            &["Hypertoxic Miasma \u{2014} All lands have \"{T}: Add one mana of any color\" and lose all other abilities."],
+            |d, _| d.lp_pd.toxicrene = true, // game/lp_pd.rs, behind SEEN2_TOXICRENE
+        ),
         _ => None,
     }
 }
@@ -324,4 +358,8 @@ pub const PG_P4_INPOOL_SCRIPTED: &[&str] = &[
     "Catalyst Stone",
     "Bring to Light",
     "Emergent Sequence",
+    "Verdant Mastery",
+    "Scuttlemutt",
+    "Dark Sphere",
+    "Toxicrene",
 ];

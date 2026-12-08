@@ -961,3 +961,234 @@ fn emergent_sequence_animates_the_land_it_finds() {
         }
     }
 }
+
+const ROUND_6: [&str; 4] = ["Verdant Mastery", "Scuttlemutt", "Dark Sphere", "Toxicrene"];
+
+#[test]
+fn round_6_is_supported() {
+    let missing: Vec<&str> = ROUND_6
+        .iter()
+        .copied()
+        .filter(|n| !set("CMD").unwrap().supported[cid(n)])
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+#[test]
+fn alena_doesnt_count_a_creature_only_gained_this_turn() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let alena = put(&mut g, 0, "Alena, Kessig Trapper");
+        let dragon = put(&mut g, 1, "Shivan Dragon");
+        g.objects[dragon.0 as usize].entered_turn = 0; // entered on an earlier turn
+                                                       // Control of it changes this turn (as Threaten would): it didn't enter.
+        let turn = g.turn;
+        g.objects[dragon.0 as usize].controller = 0;
+        g.objects[dragon.0 as usize].since_turn = turn;
+        assert_eq!(mana_from(&g, 0, alena), 0, "{seats} seats");
+    }
+}
+
+/// Answers a search with the cards named, in order, then `No`.
+fn search_for(names: &'static [&'static str]) -> impl FnMut(&Game) -> Option<Action> {
+    let mut i = 0;
+    move |g: &Game| {
+        let legal = g.legal_actions();
+        let want = names.get(i)?;
+        let a = legal
+            .iter()
+            .find(|a| matches!(a, Action::Pick(c) if g.def_of(*c).name == *want))
+            .copied();
+        i += 1;
+        a.or(Some(Action::No))
+    }
+}
+
+#[test]
+fn verdant_mastery_the_player_places_every_land() {
+    for seats in [2, 4] {
+        for alt in [true, false] {
+            let mut g = table(seats);
+            for n in ["Forest", "Island", "Swamp", "Mountain"] {
+                g.add_card(0, cid(n), Zone::Library);
+            }
+            let vm = hand(&mut g, 0, "Verdant Mastery");
+            let before = tapped_lands(&g, 0);
+            act(
+                &mut g,
+                if alt {
+                    Action::CastAlternative(vm)
+                } else {
+                    Action::Cast(vm)
+                },
+            );
+            let mut search = search_for(&["Forest", "Island", "Swamp", "Mountain"]);
+            let mut asked_player = false;
+            settle(&mut g, &mut |g: &Game| {
+                let legal = g.legal_actions();
+                let pick = |n: &str| {
+                    *legal
+                        .iter()
+                        .find(|a| matches!(a, Action::Pick(c) if g.def_of(*c).name == n))
+                        .unwrap()
+                };
+                match &g.decision {
+                    Some(Decision::Search { .. }) => search(g).unwrap(),
+                    Some(Decision::LpPdVerdantPlace { stage: 0, .. }) => pick("Forest"),
+                    Some(Decision::LpPdVerdantPlace { stage: 1, .. }) => {
+                        asked_player = true;
+                        Action::ChoosePlayer(seats - 1)
+                    }
+                    Some(Decision::LpPdVerdantPlace { cards, .. }) => {
+                        let names: Vec<&str> = cards.iter().map(|&c| g.def_of(c).name.as_str()).collect();
+                        if names.contains(&"Island") {
+                            pick("Island")
+                        } else {
+                            pick("Swamp")
+                        }
+                    }
+                    _ => legal[0],
+                }
+            });
+            let placed = |g: &Game, n: &str, zone: Zone| {
+                g.objects
+                    .iter()
+                    .filter(|o| o.zone == zone && g.def_of(o.id).name == n)
+                    .filter(|o| zone != Zone::Battlefield || o.tapped && o.since_turn == g.turn)
+                    .map(|o| o.controller)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                tapped_lands(&g, 0) - before - 2,
+                if alt { 4 } else { 6 },
+                "{seats} seats, alt {alt}"
+            );
+            if alt {
+                assert_eq!(
+                    placed(&g, "Forest", Zone::Battlefield),
+                    vec![seats - 1],
+                    "{seats} seats: the opponent's"
+                );
+                assert_eq!(asked_player, seats > 2, "which opponent, only with a choice");
+            } else {
+                assert!(
+                    placed(&g, "Forest", Zone::Hand).len() == 1
+                        || placed(&g, "Forest", Zone::Battlefield) == vec![0]
+                );
+            }
+            assert_eq!(placed(&g, "Island", Zone::Battlefield), vec![0]);
+            assert_eq!(placed(&g, "Swamp", Zone::Battlefield), vec![0]);
+            assert_eq!(placed(&g, "Mountain", Zone::Hand).len(), 1, "the rest to hand");
+        }
+    }
+}
+
+#[test]
+fn scuttlemutt_makes_a_creature_the_chosen_colors() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let sm = put(&mut g, 0, "Scuttlemutt");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Activate(sm, 0));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        settle(&mut g, &mut |g: &Game| match &g.decision {
+            Some(Decision::LpPdColorsOfChoice { next, .. }) => {
+                if *next == 1 || *next == 3 {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            _ => first(g),
+        });
+        assert_eq!(
+            g.colors_of(bears),
+            [false, true, false, true, false],
+            "{seats} seats: blue and red"
+        );
+        advance(&mut g, |g| g.active != 0);
+        assert_eq!(
+            g.colors_of(bears),
+            [false, false, false, false, true],
+            "until end of turn"
+        );
+        // At least one color: with none chosen, the last is Yes only.
+        let mut g = table(seats);
+        let sm = put(&mut g, 0, "Scuttlemutt");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Activate(sm, 0));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        let mut last = Vec::new();
+        settle(&mut g, &mut |g: &Game| match &g.decision {
+            Some(Decision::LpPdColorsOfChoice { next: 4, .. }) => {
+                last = g.legal_actions();
+                Action::Yes
+            }
+            Some(Decision::LpPdColorsOfChoice { .. }) => Action::No,
+            _ => first(g),
+        });
+        assert_eq!(last, vec![Action::Yes]);
+        assert_eq!(g.colors_of(bears), [false, false, false, false, true]);
+    }
+}
+
+#[test]
+fn dark_sphere_prevents_half_rounded_down() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let sphere = put(&mut g, 0, "Dark Sphere");
+        let dragon = put(&mut g, 1, "Shivan Dragon"); // 5/5 flying
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+        if seats == 2 {
+            act(&mut g, Action::Attack(dragon));
+        } else {
+            act(&mut g, Action::AttackPlayer(dragon, 0));
+        }
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        act(&mut g, Action::Activate(sphere, 0));
+        settle(&mut g, &mut |g: &Game| {
+            if matches!(g.decision, Some(Decision::ChooseDamageSource { .. })) {
+                Action::Pick(dragon)
+            } else {
+                first(g)
+            }
+        });
+        let life = g.players[0].life;
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(
+            life - g.players[0].life,
+            3,
+            "{seats} seats: 5 damage, 2 prevented"
+        );
+    }
+}
+
+#[test]
+fn toxicrene_lands_tap_for_any_color_and_lose_other_abilities() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let koh = put(&mut g, 0, "Realm of Koh");
+        assert!(
+            g.legal_actions().contains(&Action::Activate(koh, 0)),
+            "{seats} seats"
+        );
+        let theirs = put(&mut g, 1, "Realm of Koh");
+        put(&mut g, 1, "Toxicrene"); // anyone's: "All lands"
+        assert!(
+            !g.legal_actions().contains(&Action::Activate(koh, 0)),
+            "lost its other ability"
+        );
+        for (p, land) in [(0, koh), (1, theirs)] {
+            let m: Vec<_> = g.mana_sources(p).into_iter().filter(|e| e.0 == land).collect();
+            assert_eq!(m.len(), 1);
+            assert!(m[0].1.colors.iter().all(|&c| c), "any color");
+        }
+        let plains = g.permanents(0).find(|&x| g.def_of(x).name == "Plains").unwrap();
+        let m: Vec<_> = g.mana_sources(0).into_iter().filter(|e| e.0 == plains).collect();
+        assert!(
+            m.len() == 1 && m[0].1.colors.iter().all(|&c| c),
+            "a basic too (its intrinsic ability is gone)"
+        );
+    }
+}
