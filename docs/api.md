@@ -613,7 +613,7 @@ table answer while it thinks.
 | Field | Meaning |
 |---|---|
 | `seats` | the number of seats |
-| `mp_note` | always `"Multiplayer preview: about 160 cards still play as in a 2-player game."`: show it on the table |
+| `mp_note` | the table's preview note (today `"Multiplayer preview: secret votes (Prisoner's Dilemma, Mob Verdict) are open votes for now."`): show it on the table |
 | `view.players` | N entries, by seat. Each seat sees only its own `hand`; the others are `null` with `hand_size` as usual. Spectating (`?seat=N&spectate=true`) takes any seat `0..N-1` |
 | `view.players[n].left` | `true` once that player has left the game (lost, or conceded) |
 | `view.players[n].placement` | `null` while still in; the place once out (with 4 seats the first out is 4th; the winner is 1st) |
