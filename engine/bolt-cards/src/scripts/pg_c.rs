@@ -388,15 +388,14 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Return target creature card from your graveyard to the battlefield.",
             ],
             |d, _| {
-                // One opponent in a two-player game.
+                // One opponent in a two-player game: "any number of target opponents" is that
+                // opponent or none (CR 601.2c), so the opponent slot is optional and comes last.
                 let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
                 let card = graveyard_cards(true, Controller::You);
-                let punish = [Effect::SacrificeGreatestPower(Who::TargetPlayer(0)), Effect::LoseLife { who: Who::TargetPlayer(0), n: 3 }];
-                d.modes = vec![
-                    Ability::new(vec![opp], punish.to_vec()),
-                    Ability::new(vec![card], vec![Effect::Reanimate(0)]),
-                    Ability::new(vec![opp, card], [punish[0], punish[1], Effect::Reanimate(1)].to_vec()),
-                ];
+                let punish = |n| [Effect::SacrificeGreatestPower(Who::TargetPlayer(n)), Effect::LoseLife { who: Who::TargetPlayer(n), n: 3 }];
+                let mut both = Ability::new(vec![card, opp], [Effect::Reanimate(0), punish(1)[0], punish(1)[1]].to_vec());
+                both.min_targets = Some(1);
+                d.modes = vec![up_to(vec![opp], punish(0).to_vec()), Ability::new(vec![card], vec![Effect::Reanimate(0)]), both];
                 d.last_mode_needs_commander = true;
             },
         ),

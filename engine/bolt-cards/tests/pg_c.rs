@@ -996,7 +996,7 @@ fn will_of_the_abzan_chooses_both_only_with_a_commander() {
     act(&mut g, Action::CastModal(will, 2));
     resolve_all(
         &mut g,
-        &[Action::Target(Target::Player(1)), Action::Target(obj(back))],
+        &[Action::Target(obj(back)), Action::Target(Target::Player(1))],
     );
     assert_eq!(g.obj(ghoul).zone, Zone::Graveyard, "the greatest power");
     assert_eq!(g.obj(turtle).zone, Zone::Battlefield);
