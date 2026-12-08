@@ -146,6 +146,7 @@ impl Game {
         o.commander_choice_pending = false;
         o.playable = None;
         let host_def = self.obj(host).def;
+        self.note_def_gates(def); // the lanes' O(1) gates
         let o = self.obj_mut(host);
         o.commander_choice_pending = false;
         o.def = def;

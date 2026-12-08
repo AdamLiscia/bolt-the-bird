@@ -187,6 +187,7 @@ impl Game {
     /// effect did to it stays; its copiable values and copy exceptions are the new token's).
     fn lpjn_become(&mut self, id: ObjId, def: usize) {
         self.riot_pending.retain(|r| r.0 != id);
+        self.note_def_gates(def); // the lanes' O(1) gates
         let o = self.obj_mut(id);
         o.def = def;
         o.printed_def = None;

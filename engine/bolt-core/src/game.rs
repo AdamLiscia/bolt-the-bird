@@ -3377,10 +3377,6 @@ impl Game {
     /// A game with no cards, for building test positions with [`Game::add_card`] and
     /// [`Game::start_turn`].
     pub fn empty(defs: Arc<Vec<CardDef>>, seed: u64, first: PlayerId) -> Game {
-        let lppd = lp_pd::LpPdState {
-            godhead: defs.iter().any(|d| d.lp_pd.other_creatures_base_one_one),
-            ..Default::default()
-        };
         Game {
             defs,
             objects: Vec::new(),
@@ -3714,7 +3710,7 @@ impl Game {
             lppb: lp_pb::LpPbState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
-            lppd,
+            lppd: lp_pd::LpPdState::default(),
             lpq: lp_q::LpQState::default(),
             lpv: lp_v::LpVState::default(),
             lphs: lp_hs::LpHsState::default(),
@@ -3911,6 +3907,16 @@ impl Game {
                 .any(|&(s, z, k)| s == source && z == zcc && k == m)
     }
 
+    /// An object is now card `def` (created, or a copy, meld or "becomes"): sets the lanes'
+    /// "some object has been such a card" gates, which let per-call hooks skip their battlefield
+    /// scans in games without those cards. Every object is created by [`Game::add_card`], and every
+    /// other card definition an object takes on goes through here too, so a gate that's false
+    /// means no object has that card's abilities. Gates are never cleared.
+    fn note_def_gates(&mut self, def: usize) {
+        self.lppb_note_def(def); // game/lp_pb.rs
+        self.lppd_note_def(def); // game/lp_pd.rs
+    }
+
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
     /// battlefield have been there since before turn 1, so they can attack.
     pub fn add_card(&mut self, owner: PlayerId, def: usize, zone: Zone) -> ObjId {
@@ -3930,6 +3936,7 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
         }
+        self.note_def_gates(def); // the lanes' O(1) gates
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
             id,
@@ -4088,19 +4095,28 @@ impl Game {
         &mut self.objects[id.0 as usize]
     }
 
+    #[inline]
     pub fn def_of(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
         if o.face_down {
-            if !self.lppa.forests.is_empty() && self.lppa.forests.contains(&id) {
-                return lp_pa::face_down_forest_def(); // Yedora (game/lp_pa.rs)
-            }
-            return face_down_def();
+            return self.face_down_def_of(id);
         }
         let d = &self.defs[o.def];
         match &d.back {
             Some(back) if o.transformed => back,
             _ => d,
         }
+    }
+
+    /// `def_of` for a face-down permanent, kept out of line so the hot face-up path stays small
+    /// enough to inline at its many call sites.
+    #[cold]
+    #[inline(never)]
+    fn face_down_def_of(&self, id: ObjId) -> &'static CardDef {
+        if !self.lppa.forests.is_empty() && self.lppa.forests.contains(&id) {
+            return lp_pa::face_down_forest_def(); // Yedora (game/lp_pa.rs)
+        }
+        face_down_def()
     }
 
     /// A battle's protector (CR 310): a Siege's is the opponent its controller chose as it entered,
@@ -17500,6 +17516,7 @@ impl Game {
             o.printed_def = Some(o.def);
         }
         o.def = of;
+        self.note_def_gates(of); // the lanes' O(1) gates
         self.resync_static_source(id); // the copied statics (CR 707.2)
         if self.obj(id).zone == Zone::Battlefield {
             self.lpdk_note_entering(of); // a copy of Dream Devourer (lane DK)

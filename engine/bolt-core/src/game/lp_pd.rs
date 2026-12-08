@@ -37,8 +37,12 @@ pub struct LpPdState {
     pub quest: Vec<(ObjId, i32)>,
     /// Tataru Taru's last trigger: object, zone-change count, turn ("only once each turn").
     pub triggered_turn: Vec<(ObjId, u32, u32)>,
-    /// Some card in the pool has Godhead of Awe's static (so base power and toughness look for it).
+    /// Some object of this game has been a card with Godhead of Awe's static (so base power and
+    /// toughness look for it). Set by [`Game::lppd_note_def`]; never cleared.
     pub godhead: bool,
+    /// The same gate for the per-player statics [`Game::lppd_has`] scans for (Aggressive Mining,
+    /// Grid Monitor, Valley Floodcaller).
+    pub has_seen: bool,
 }
 
 /// A choice lane PD asks for with `Game::opponent_then` (`AfterChoice::LpPd`).
@@ -473,9 +477,24 @@ impl Game {
         self.kind_counters_reached(src, before);
     }
 
+    /// An object is now card `def` (created, or a copy/meld/become): notes it for the
+    /// [`LpPdState`] gates.
+    pub(super) fn lppd_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let (mut godhead, mut has) = (false, false);
+        for e in std::iter::once(&d.lp_pd).chain(d.back.as_deref().map(|b| &b.lp_pd)) {
+            godhead |= e.other_creatures_base_one_one;
+            has |= e.cant_play_lands || e.cant_cast_creature_spells || e.noncreature_flash;
+        }
+        self.lppd.godhead |= godhead;
+        self.lppd.has_seen |= has;
+    }
+
     fn lppd_has(&self, p: PlayerId, f: impl Fn(&LpPdExt) -> bool) -> bool {
-        self.permanents(p)
-            .any(|x| f(&self.def_of(x).lp_pd) && !self.lost_abilities(x))
+        self.lppd.has_seen
+            && self
+                .permanents(p)
+                .any(|x| f(&self.def_of(x).lp_pd) && !self.lost_abilities(x))
     }
 
     /// Aggressive Mining: "You can't play lands."

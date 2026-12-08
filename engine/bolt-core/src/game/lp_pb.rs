@@ -32,6 +32,12 @@ pub struct LpPbState {
     /// Sosuke's delayed triggers waiting for the end of combat: (Sosuke, its trigger index, the
     /// creature, its zcc).
     pub destroy_at_end_of_combat: Vec<(ObjId, usize, ObjId, u32)>,
+    /// Whether any object of this game has been a card with [`LpPbExt::grants_mana`] (either
+    /// face): the O(1) gate on the per-source grant scans. Set by [`Game::lppb_note_def`] as
+    /// objects are created or take on another card's definition; never cleared.
+    pub grants_seen: bool,
+    /// The same gate for [`LpPbExt::blue_red_spell_discount`] (Nightscape Familiar).
+    pub discount_seen: bool,
 }
 
 impl Game {
@@ -486,8 +492,8 @@ impl Game {
 
     /// Nightscape Familiar: the discount for a blue or red spell `p` casts.
     pub(super) fn lppb_spell_discount(&self, p: PlayerId, def: &CardDef) -> u8 {
-        if !(def.colors[1] || def.colors[3]) {
-            return 0;
+        if !self.lppb.discount_seen || !(def.colors[1] || def.colors[3]) {
+            return 0; // no Nightscape Familiar in this game, or not a blue or red spell
         }
         self.permanents(p)
             .filter(|&x| !self.lost_abilities(x))
@@ -620,8 +626,24 @@ impl Game {
         }
     }
 
+    /// An object is now card `def` (created, or a copy/meld/become): notes it for the
+    /// [`LpPbState`] gates.
+    pub(super) fn lppb_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let (mut grants, mut discount) = (false, false);
+        for e in std::iter::once(&d.lp_pb).chain(d.back.as_deref().map(|b| &b.lp_pb)) {
+            grants |= e.grants_mana.is_some();
+            discount |= e.blue_red_spell_discount != 0;
+        }
+        self.lppb.grants_seen |= grants;
+        self.lppb.discount_seen |= discount;
+    }
+
     /// The mana ability a lane-PB grant gives `id` (no mana ability of its own), if any.
     pub(super) fn lppb_granted_mana(&self, p: PlayerId, id: ObjId) -> Option<ManaSource> {
+        if !self.lppb.grants_seen {
+            return None; // no grant card in this game
+        }
         let creature = self.types_of(id).creature;
         let granted = |x: ObjId, g: LpPbGrant| -> bool {
             match g {
@@ -655,11 +677,12 @@ impl Game {
 
     /// Great Divide Guide: `p`'s lands have "{T}: Add one mana of any color."
     pub(super) fn lppb_lands_any_color(&self, p: PlayerId) -> bool {
-        self.permanents(p).any(|x| {
-            matches!(
-                self.def_of(x).lp_pb.grants_mana,
-                Some(LpPbGrant::YourLandsAndSubtypeAnyColor(_))
-            ) && !self.lost_abilities(x)
-        })
+        self.lppb.grants_seen
+            && self.permanents(p).any(|x| {
+                matches!(
+                    self.def_of(x).lp_pb.grants_mana,
+                    Some(LpPbGrant::YourLandsAndSubtypeAnyColor(_))
+                ) && !self.lost_abilities(x)
+            })
     }
 }
