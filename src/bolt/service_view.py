@@ -761,6 +761,19 @@ def _pending(kind: str, who: int, dec: dict | None, choosing: dict | None = None
     return out
 
 
+def _emblems(game, p: int) -> list[dict]:
+    """Player `p`'s emblems (CR 114, public): what made each, the engine's kind, and the emblem's text from
+    that card's rules text ("... an emblem with \"...\""), or None. Empty on an engine without them."""
+    if not hasattr(game, "emblems"):
+        return []
+    out = []
+    for card, kind in game.emblems(p):
+        n = name(card)
+        m = re.search(r'emblem with "(.*)"', ORACLE.get(n, ""))
+        out.append({"source": n, "card_id": card, "kind": kind, "text": m.group(1) if m else None})
+    return out
+
+
 def chooser_of(game) -> int | None:
     """Who answers now: the engine's `chooser()` (CR 722.2: the controller, during a turn one player
     controls for another; Cruel Entertainment), else the seat the choice belongs to."""
@@ -790,7 +803,7 @@ def state(game, seat: int, version: int, game_id: str, spectate: bool = False) -
             "seat": p, "life": pl["life"], "poison": poison[p], "corrupted": poison[1 - p] >= 3, "hand_size": pl["hand_size"], "library": pl["library"],
             "lands_played": pl["lands_played"], "pool": pl["pool"], "pool_colors": pl.get("pool_colors"),
             "hand": None if pl["hand"] is None else [_obj(x) for x in pl["hand"]],
-            "graveyard": [_obj(x) for x in pl["graveyard"]],
+            "graveyard": [_obj(x) for x in pl["graveyard"]], "emblems": _emblems(game, p),
         })  # fmt: skip
     battlefield = []
     for e in obs["battlefield"]:
