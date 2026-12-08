@@ -42,8 +42,13 @@ impl Game {
     /// The `Action::ActivateWith`s for ability `n` of `id`, a named forage: each Food `p` could
     /// sacrifice, and each graveyard card if there are three to exile.
     pub(super) fn lphz_forage_actions(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<Action> {
-        let mut v: Vec<Action> = self
-            .forage_foods(p, id)
+        // Mines of Moria (lane PD): only the graveyard cards.
+        let foods = if self.def_of(id).lp_pd.forage_cards_only {
+            Vec::new()
+        } else {
+            self.forage_foods(p, id)
+        };
+        let mut v: Vec<Action> = foods
             .into_iter()
             .map(|f| Action::ActivateWith(id, n, f))
             .collect();

@@ -95,6 +95,13 @@ pub(super) const SEEN2_RATADRABIK: u32 = 4;
 pub(super) const SEEN2_GANDALF: u32 = 8;
 /// `LpPdState::seen2`: a Tenuous Truce.
 pub(super) const SEEN2_TRUCE: u32 = 16;
+/// `LpPdState::seen2`: a permanent that can't block or be blocked by non-Spirits (Realm of Koh's
+/// token).
+pub(super) const SEEN2_SPIRIT_ONLY: u32 = 32;
+/// `LpPdState::seen2`: Teysa Karlov.
+pub(super) const SEEN2_TEYSA: u32 = 64;
+/// `LpPdState::seen2`: Catalyst Stone.
+pub(super) const SEEN2_CATALYST: u32 = 128;
 
 /// `LpPdState::seen`: a Soulless Jailer.
 pub(super) const SEEN_JAILER: u8 = 1;
@@ -629,6 +636,98 @@ impl Game {
                     self.lppd_ratadrabik_copy(p, dead);
                 }
             }
+            LpPdEffect::ReanimateWithCounters {
+                slot,
+                n,
+                only_subtype,
+            } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Graveyard {
+                        // "enters with" (CR 122.6): counted as it enters, for the object it becomes.
+                        if only_subtype.is_none_or(|s| self.has_subtype(id, s)) {
+                            let zcc = self.obj(id).zcc + 1;
+                            self.sacrifice_enter_counters.push((id, zcc, 0, n));
+                        }
+                        self.move_to_under(id, p);
+                    }
+                }
+            }
+            LpPdEffect::ReanimateThenOneOneCopyIfNonlegendary(slot) => {
+                let Some(id) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                if self.obj(id).zone != Zone::Graveyard {
+                    return;
+                }
+                self.move_to_under(id, p);
+                if self.obj(id).zone == Zone::Battlefield && !self.types_of(id).legendary {
+                    self.lppd_one_one_copy(p, id);
+                }
+            }
+            LpPdEffect::MayCastFromHandFreeIfFullParty(max_mv) => {
+                if self.lppd_party_size(p) == 4 {
+                    self.run_effect(item, legal, Effect::MayCastFromHandFree { max_mv });
+                }
+            }
+            LpPdEffect::ReanimateHasteReturnAtEnd(slot) => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Graveyard && self.def_of(id).types.creature {
+                        self.move_to_under(id, p);
+                        if self.obj(id).zone == Zone::Battlefield {
+                            let o = self.obj_mut(id);
+                            o.granted = o.granted.with(Keywords::HASTE);
+                            let zcc = o.zcc;
+                            self.return_to_hand_at_end.push((id, zcc));
+                        }
+                    }
+                }
+            }
+            LpPdEffect::ConvergeSearchCreatureInstantSorcery => {
+                let n = self.lppd_converge(src) as u32;
+                let what = SearchFor::LpPdCreatureInstantSorceryMvAtMost(n);
+                self.lppd_searching(p);
+                self.ask(
+                    p,
+                    Decision::Search {
+                        what,
+                        to: SearchTo::LpPaHold,
+                        left: 1,
+                    },
+                );
+            }
+            LpPdEffect::ExileFoundMayCastFree => {
+                if let Some(c) = self.lppa.found.take() {
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone == Zone::Exile {
+                        self.obj_mut(c).cast_free = true;
+                        self.free_casts.push(c);
+                        self.free_caster = p;
+                        self.free_casts_one = true;
+                    }
+                }
+            }
+            LpPdEffect::FoundLandBecomesFractal => {
+                if let Some(c) = self.lppa.found.take() {
+                    self.move_to(c, Zone::Battlefield);
+                    if self.obj(c).zone == Zone::Battlefield {
+                        let zcc = self.obj(c).zcc;
+                        let o = self.obj_mut(c);
+                        o.tapped = true;
+                        o.type_changes.push(TypeChange {
+                            zcc,
+                            turn: u32::MAX,
+                            creature: true,
+                            base_pt: Some((0, 0)),
+                            colors: Some([false, true, false, false, true]), // green and blue (WUBRG)
+                            subtypes: &["Fractal"],
+                            ..TypeChange::default()
+                        });
+                        let (t, n) = self.lpo.lands_entered[p];
+                        let n = if t == self.turn { n as i32 } else { 1 };
+                        self.add_counters(c, n);
+                    }
+                }
+            }
             LpPdEffect::YouAndEnchantedPlayerDraw => {
                 self.draw(p);
                 if let Some(q) = self.obj(src).enchanted_player.filter(|&q| !self.has_left(q)) {
@@ -850,6 +949,111 @@ impl Game {
                 });
             }
         }
+    }
+
+    /// Coiling Rebirth: a token copy of `of` (its card, CR 707.2), except it's 1/1 (CR 707.9b: set
+    /// as it's created).
+    fn lppd_one_one_copy(&mut self, p: PlayerId, of: ObjId) {
+        let def = self.obj(of).def;
+        for _ in 0..self.token_doubling(p) {
+            let id = self.add_card(p, def, Zone::Hand);
+            let zcc = self.obj(id).zcc + 1;
+            let o = self.obj_mut(id);
+            o.copy_token = true;
+            o.type_changes.push(TypeChange {
+                zcc,
+                turn: u32::MAX,
+                base_pt: Some((1, 1)),
+                ..TypeChange::default()
+            });
+            self.move_to(id, Zone::Battlefield);
+        }
+    }
+
+    /// Converge (Bring to Light): the most different colors the sources that paid for `card` could
+    /// have spent, its colored pips included (each source one mana; `Game::spent_could_include`).
+    pub(super) fn lppd_converge(&self, card: ObjId) -> u8 {
+        let Some(pips) = self.spent_sources.iter().find(|e| e.0 == card).map(|e| e.2) else {
+            return 0;
+        };
+        let mut best = 0;
+        for mask in 0u8..32 {
+            let mut extra = [0u8; 5];
+            let mut n = 0;
+            for c in 0..5 {
+                if pips[c] > 0 {
+                    n += 1;
+                } else if mask >> c & 1 == 1 {
+                    extra[c] = 1;
+                    n += 1;
+                }
+            }
+            if n > best && self.spent_could_include(card, extra) {
+                best = n;
+            }
+        }
+        best
+    }
+
+    /// Teysa Karlov: `id`, a creature, died, so the triggers it caused (`before..end`) of
+    /// permanents a Teysa's controller controls trigger an additional time each (the dying
+    /// creature's own included, CR 603.10a; one more per Teysa).
+    pub(super) fn lppd_teysa_dying(&mut self, before: usize, end: usize, id: ObjId) {
+        if !(self.types_of(id).creature || self.def_of(id).types.creature) || end == before {
+            return;
+        }
+        let mut teysas: Vec<PlayerId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pd.teysa && !self.lost_abilities(x))
+            .map(|x| self.obj(x).controller)
+            .collect();
+        if self.def_of(id).lp_pd.teysa {
+            teysas.push(self.obj(id).controller); // Teysa herself dying (look back, CR 603.10a)
+        }
+        let new: Vec<StackItem> = self.triggered[before..end].to_vec();
+        for p in teysas {
+            for t in &new {
+                let src = self.obj(t.source);
+                if t.controller == p
+                    && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)
+                {
+                    self.triggered.push(t.clone());
+                }
+            }
+        }
+    }
+
+    /// Catalyst Stone: how much a flashback cost `p` pays changes ({2} less per Stone they control,
+    /// {2} more per Stone an opponent controls).
+    pub(super) fn lppd_flashback_delta(&self, p: PlayerId) -> i32 {
+        self.battlefield
+            .iter()
+            .filter(|&&x| self.def_of(x).lp_pd.catalyst_stone && !self.lost_abilities(x))
+            .map(|&x| if self.obj(x).controller == p { -2 } else { 2 })
+            .sum()
+    }
+
+    /// Orochi Merge-Keeper: modified (CR 700.9): a counter on it, or an Equipment or Aura its
+    /// controller controls attached to it.
+    pub(super) fn lppd_modified(&self, id: ObjId) -> bool {
+        let p = self.obj(id).controller;
+        self.obj(id).counters != 0
+            || self.obj(id).kind_counters != 0
+            || self.permanents(p).any(|x| {
+                self.obj(x).attached_to.is_some_and(|a| a.0 == id)
+                    && (self.has_subtype(x, "Equipment") || self.has_subtype(x, "Aura"))
+            })
+    }
+
+    /// Graveyard Shift: how many different mana values are among cards in `p`'s graveyard.
+    pub(super) fn lppd_graveyard_mana_values(&self, p: PlayerId) -> u8 {
+        let mut seen: u64 = 0;
+        for &c in &self.players[p].graveyard {
+            seen |= 1 << self.def_of(c).cost.mana_value().min(63);
+        }
+        seen.count_ones() as u8
     }
 
     /// Ratadrabik's token: a copy of `dead`'s card (CR 707.2), not legendary, a 2/2 black Zombie
@@ -1164,10 +1368,75 @@ impl Game {
 
     /// "This land enters tapped unless you control a planeswalker." for `id` entering under `p`.
     pub(super) fn lppd_enters_tapped(&self, id: ObjId, p: PlayerId) -> bool {
-        self.def_of(id).lp_pd.enters_tapped_unless_planeswalker
+        let e = &self.def_of(id).lp_pd;
+        if let Some(sub) = e.enters_tapped_unless_reveal_or_control {
+            // Temple of the Dragon Queen: revealed from hand, or one controlled.
+            let revealed = self.players[p]
+                .hand
+                .iter()
+                .any(|&x| x != id && self.def_of(x).subtypes.iter().any(|s| s == sub));
+            let controlled = self.permanents(p).any(|x| x != id && self.has_subtype(x, sub));
+            return !(revealed || controlled);
+        }
+        e.enters_tapped_unless_planeswalker
             && !self
                 .permanents(p)
                 .any(|x| x != id && self.types_of(x).planeswalker)
+    }
+
+    /// CR 700.8: how many creatures are in `p`'s party (up to one each of Cleric, Rogue, Warrior
+    /// and Wizard, each a different creature; the largest such group).
+    pub(super) fn lppd_party_size(&self, p: PlayerId) -> u8 {
+        const ROLES: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
+        let masks: Vec<u8> = self
+            .creatures(p)
+            .map(|c| {
+                ROLES
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| self.has_subtype(c, r))
+                    .fold(0u8, |m, (i, _)| m | 1 << i)
+            })
+            .filter(|&m| m != 0)
+            .collect();
+        fn best(role: usize, masks: &mut Vec<u8>) -> u8 {
+            if role == 4 {
+                return 0;
+            }
+            let mut top = best(role + 1, masks); // the role left empty
+            for i in 0..masks.len() {
+                if masks[i] & (1 << role) != 0 {
+                    let m = masks.remove(i);
+                    top = top.max(1 + best(role + 1, masks));
+                    masks.insert(i, m);
+                }
+            }
+            top
+        }
+        let mut masks = masks;
+        best(0, &mut masks)
+    }
+
+    /// Whether a creature is attacking `p` now (Heroic Return).
+    pub(super) fn lppd_attacked_now(&self, p: PlayerId) -> bool {
+        let Some(c) = self.combat.as_ref() else {
+            return false;
+        };
+        if c.attackers.is_empty() || self.active == p {
+            return false;
+        }
+        if self.multi_combat_now() {
+            c.attacked.iter().any(|e| e.1 == p)
+        } else {
+            self.defender() == p
+        }
+    }
+
+    /// Realm of Koh's Spirit: it can't block a non-Spirit, and a non-Spirit can't block it.
+    pub(super) fn lppd_spirit_only_blocks(&self, blocker: ObjId, attacker: ObjId) -> bool {
+        let only = |x: ObjId| self.def_of(x).lp_pd.spirit_only_combat && !self.lost_abilities(x);
+        (only(blocker) && !self.has_subtype(attacker, "Spirit"))
+            || (only(attacker) && !self.has_subtype(blocker, "Spirit"))
     }
 
     /// Kefnet's, Hazoret's and Rhonas's Monuments: {1} off a creature spell `c` of their color for
@@ -1208,6 +1477,11 @@ impl Game {
             C::RedOrGreen => {
                 let c = self.colors_of(x);
                 c[3] || c[4]
+            }
+            C::HasTapActivatedAbility => {
+                let d = self.def_of(x);
+                d.activated.iter().any(|a| a.tap) || (ty.creature && d.mana.is_some())
+                // a dork's {T}: Add
             }
         }
     }
@@ -1384,6 +1658,9 @@ impl Game {
                 (e.ratadrabik, SEEN2_RATADRABIK),
                 (e.gandalf, SEEN2_GANDALF),
                 (e.tenuous_truce, SEEN2_TRUCE),
+                (e.spirit_only_combat, SEEN2_SPIRIT_ONLY),
+                (e.teysa, SEEN2_TEYSA),
+                (e.catalyst_stone, SEEN2_CATALYST),
             ] {
                 if on {
                     seen2 |= bit;

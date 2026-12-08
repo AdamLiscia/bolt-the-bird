@@ -8369,9 +8369,13 @@ impl Game {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
         self.suppress_zone_triggers(before, id, from, to);
+        let end = self.triggered.len();
         if from == Zone::Battlefield && to != Zone::Battlefield && self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0
         {
             self.lppd_gandalf_leaving(before, id); // Gandalf the White (game/lp_pd.rs)
+        }
+        if from == Zone::Battlefield && to == Zone::Graveyard && self.lppd.seen2 & lp_pd::SEEN2_TEYSA != 0 {
+            self.lppd_teysa_dying(before, end, id); // Teysa Karlov (game/lp_pd.rs)
         }
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
@@ -11082,8 +11086,10 @@ impl Game {
                 || self.colorless_or_artifact_flash(p, c)
                 || self.lps_flash(p, c) // Sigarda's Aid, Timely Ward (game/lp_s.rs)
                 || (!def.types.creature && self.lppd_noncreature_flash(p)) // Valley Floodcaller
-                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)); // Gandalf
-                                                                                                   // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
+                || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)) // Gandalf
+                || (def.lp_pd.flash_if_graveyard_mana_values > 0
+                    && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values); // Graveyard Shift
+                                                                                                        // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
@@ -11104,6 +11110,9 @@ impl Game {
             }
             if def.lp_o.cast_only_during_opponents_combat && !(p != self.active && in_combat) {
                 continue; // Take the Bait
+            }
+            if def.lp_pd.cast_only_during_combat && !in_combat {
+                continue; // Cauldron Dance
             }
             if def.cast_only_during_your_end_step && !(p == self.active && self.step == Step::End) {
                 continue; // Necrologia
@@ -12035,7 +12044,8 @@ impl Game {
     /// another such card in hand.
     fn can_behold(&self, p: PlayerId, c: ObjId) -> bool {
         let sub = self.def_of(c).mana_ext.behold_subtype.unwrap_or("Dragon");
-        self.permanents(p).any(|x| self.has_subtype(x, sub))
+        let reveal_only = self.def_of(c).lp_pd.behold_reveal_only; // Thunderherd Migration
+        (!reveal_only && self.permanents(p).any(|x| self.has_subtype(x, sub)))
             || self.players[p]
                 .hand
                 .iter()
@@ -12176,6 +12186,11 @@ impl Game {
             0
         };
         cost.generic = cost.generic.saturating_add(tax);
+        if mode.flashback && self.lppd.seen2 & lp_pd::SEEN2_CATALYST != 0 {
+            // Catalyst Stone (game/lp_pd.rs): CR 601.2f, increases then reductions.
+            let d = self.lppd_flashback_delta(p);
+            cost.generic = (cost.generic as i32 + d).clamp(0, 255) as u8;
+        }
         if let (
             Some(
                 ExtraCost::SacrificeCreatureOrPay(m)
@@ -12361,6 +12376,14 @@ impl Game {
             // Urza, Chief Artificer (lane GU, game/lp_gu.rs)
             Some(Reduction::LpGuPerArtifactCreatureYouControl) => self.lpgu_artifact_creatures(p),
             Some(Reduction::PaPerCardTypeInYourGraveyard) => self.graveyard_card_types(p) as u8, // Emrakul
+            Some(Reduction::LpPdPerPartyMember) => self.lppd_party_size(p), // Coveted Prize (game/lp_pd.rs)
+            Some(Reduction::LpPdIfCreatureAttackingYou(n)) => {
+                if self.lppd_attacked_now(p) {
+                    *n
+                } else {
+                    0
+                }
+            }
             None => 0,
         };
         let discount: u8 = if def.types.instant || def.types.sorcery {
@@ -15446,6 +15469,16 @@ impl Game {
             // "an amount of {G} equal to this creature's power"
             let n = if self.def_of(id).mana_equal_power {
                 self.power(id).max(0) as usize
+            } else if self.def_of(id).lp_pd.mana_greatest_power_entered_this_turn {
+                // Alena, Kessig Trapper (game/lp_pd.rs)
+                let turn = self.turn;
+                self.creatures(p)
+                    .filter(|&x| self.obj(x).since_turn == turn)
+                    .map(|x| self.power(x).max(0) as usize)
+                    .max()
+                    .unwrap_or(0)
+            } else if self.def_of(id).lp_pd.mana_two_if_modified && self.lppd_modified(id) {
+                2 // Orochi Merge-Keeper's "{T}: Add {G}{G}." while modified
             } else if self.def_of(id).mana_per_creature {
                 self.creatures(p).count() // Circle of Dreams Druid
             } else {
@@ -16170,6 +16203,10 @@ impl Game {
 
     /// Whether `blocker` may block `attacker`, ignoring menace (CR 509.1b, 702.9b, 702.17b).
     fn can_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
+        if self.lppd.seen2 & lp_pd::SEEN2_SPIRIT_ONLY != 0 && self.lppd_spirit_only_blocks(blocker, attacker)
+        {
+            return false; // Realm of Koh's Spirit (game/lp_pd.rs)
+        }
         if (!self.lppa.one_blocker.is_empty() || !self.lppa.watch.is_empty())
             && self.lppa_cant_block(blocker, attacker)
         {
@@ -16289,6 +16326,7 @@ impl Game {
             && alt
                 .if_you_control
                 .is_none_or(|sub| self.permanents(p).any(|x| self.has_subtype(x, sub)))
+            && !(alt.no_land_cards_in_hand && self.players[p].hand.iter().any(|&x| self.def_of(x).types.land))
     }
 
     /// The permanents an [`crate::card::AltCostExt`] returns to hand, as the engine picks them:
@@ -20765,6 +20803,13 @@ impl Game {
                         false // resolved first
                     }
                     SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
+                    SearchFor::LpPdCreatureInstantSorceryMvAtMost(n) => {
+                        (d.types.creature || d.types.instant || d.types.sorcery) && d.cost.mana_value() <= n
+                    }
+                    SearchFor::LpPdBasicOrTownNot(name) => {
+                        ((d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Town"))
+                            && name != Some(self.obj(c).def)
+                    }
                 }
             })
             .collect()
@@ -23982,6 +24027,12 @@ impl Game {
                     SearchTo::LpPaThirdFromTop => {} // placed after the shuffle
                     SearchTo::LpPaHold => self.lppa.found = Some(c), // Dina's Guidance (game/lp_pa.rs)
                 }
+                // Reach the Horizon: the rest have a different name from the first found.
+                let what = if let SearchFor::LpPdBasicOrTownNot(None) = what {
+                    SearchFor::LpPdBasicOrTownNot(Some(self.obj(c).def))
+                } else {
+                    what
+                };
                 // Myriad Landscape: the rest share a basic land type with the first found.
                 let what = if what == SearchFor::BasicLandSharingType {
                     const NAMES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
