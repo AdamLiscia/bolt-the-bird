@@ -55,6 +55,7 @@ Multiplayer (phase 3b; off unless --seat-mix is given, and then 2-seat games pla
   "won_by_seat" {n: win rate per absolute seat, over the network's seats}; 2-seat labels are unchanged.
 - --max-objects stays the 2-seat cap; --max-objects-mp (default 512) caps 3+ seat positions.
 - The lookahead (--search-frac) is 2-player only and refused with 3+ seats. Evaluations stay 1v1.
+- --multi-combat: 3+ seat games use the engine's per-attacker combat (AttackPlayer moves, phase 1c).
 """
 
 import argparse
@@ -366,6 +367,9 @@ def parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--seat-mix", default=None,
                     help='multiplayer: games per seat count, e.g. "2:0.4,3:0.2,4:0.4" (Commander only; off: 1v1 only)')  # fmt: skip
+    ap.add_argument("--multi-combat", action="store_true",
+                    help="with --seat-mix: 3+ seat games use per-attacker combat (commander_seats multi_combat, phase "
+                         "1c: AttackPlayer moves); off: combat-lite. 2-seat games and evaluations are unaffected")  # fmt: skip
     ap.add_argument("--max-objects-mp", type=int, default=512,
                     help="with --seat-mix: --max-objects for positions of 3+ seat games (0 keeps all)")  # fmt: skip
     ap.add_argument("--resume", action="store_true")
@@ -605,6 +609,8 @@ def main():
             chunk = max(1, -(-len(jobs) // (4 * a.workers))) if COMMANDER else 20
             smart = (1, 2, a.smart_ms) if a.smart_ms else (1, 2)
             source = {} if net_source is None else {"net_source": net_source}
+            if a.multi_combat and n_seats > 2:
+                source["multi_combat"] = True
             if xi is not None:
                 source["search_train"] = xi
             r = run_parallel(net if net_source is None else None, jobs, workers=a.workers, chunk=chunk, seats=seats,

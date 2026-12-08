@@ -472,3 +472,39 @@ def test_a_checkpoint_from_the_first_multiplayer_layout_loads_and_plays_identica
     with torch.no_grad():
         (la, va), (lb, vb) = net.eval()(x), loaded(x)
     assert torch.equal(la, lb) and torch.equal(va, vb)
+
+
+def test_multi_combat_reaches_three_plus_seat_games_only(monkeypatch):
+    monkeypatch.setattr(pr, "PLAY_FORMAT", "commander")
+    made = []
+
+    def seats_game(decks, s, f, multi_combat=False):
+        made.append(("seats", len(decks), multi_combat))
+        return SeatGame(len(decks), moves=4)
+
+    def two_game(a, b, s, f):
+        made.append(("two", 2, None))
+        return SeatGame(2, moves=4)
+
+    monkeypatch.setattr(pr, "new_game_seats", seats_game)
+    monkeypatch.setattr(pr, "new_game", two_game)
+    pr.run_games(None, [("a", "b", "c", "d", 1, 0)], seats=("rules",) * 4, game_s=0, multi_combat=True)
+    pr.run_games(None, [("a", "b", "c", "d", 1, 0)], seats=("rules",) * 4, game_s=0)
+    pr.run_games(None, [("a", "b", 1, 0)], seats=("rules",) * 2, game_s=0, multi_combat=True)
+    assert made == [("seats", 4, True), ("seats", 4, False), ("two", 2, None)]
+
+
+def test_the_multi_combat_job_parses_and_keeps_cmd_mp_1s_settings():
+    import json
+    from pathlib import Path
+
+    jobs = Path(__file__).resolve().parents[1] / "jobs"
+    one = json.loads((jobs / "cmd_mp_1.json").read_text())["cmd"]
+    two = json.loads((jobs / "cmd_mp_2.json").read_text())["cmd"]
+    assert "--multi-combat" in two and "--multi-combat" not in one
+    strip = {"--name", "--init-state"}
+
+    def flags(cmd):
+        return [x for i, x in enumerate(cmd) if x not in strip and (i == 0 or cmd[i - 1] not in strip)]
+
+    assert [x for x in flags(two) if x != "--multi-combat"] == flags(one)

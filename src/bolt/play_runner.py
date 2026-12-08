@@ -43,13 +43,17 @@ def new_game(a, b, seed, first):
     return be.Game(a, b, seed=seed, first=first, **SET_KW)
 
 
-def new_game_seats(decks, seed, first):
-    """A 3-6 seat Commander game (be.Game.commander_seats), each deck a (commanders, cards) pair."""
+def new_game_seats(decks, seed, first, multi_combat=False):
+    """A 3-6 seat Commander game (be.Game.commander_seats), each deck a (commanders, cards) pair. multi_combat
+    (phase 1c): each attacker picks its own defending player (AttackPlayer moves) instead of combat-lite's one
+    ChooseOpponent per combat."""
     if PLAY_FORMAT != "commander":
         raise ValueError(f"{len(decks)}-seat games are Commander only (BOLT_PLAY_FORMAT=commander)")
     if not hasattr(be.Game, "commander_seats"):
         raise RuntimeError("this engine has no multiplayer games (bolt_engine.Game.commander_seats)")
-    return be.Game.commander_seats([d[1] for d in decks], [d[0] for d in decks], seed, first=first, set=PLAY_SET)
+    kw = {"multi_combat": True} if multi_combat else {}
+    return be.Game.commander_seats([d[1] for d in decks], [d[0] for d in decks], seed, first=first, set=PLAY_SET,
+                                   **kw)  # fmt: skip
 
 
 def job_decks(job) -> list:
@@ -61,11 +65,13 @@ def job_seed(job) -> int:
     return job[-2]
 
 
-def start_game(job):
+def start_game(job, multi_combat=False):
     """The engine game for a job: new_game for 2 decks (unchanged), new_game_seats for more."""
     decks = job_decks(job)
     if len(decks) == 2:
         return new_game(decks[0], decks[1], job[-2], job[-1])
+    if multi_combat:
+        return new_game_seats(decks, job[-2], job[-1], multi_combat=True)
     return new_game_seats(decks, job[-2], job[-1])
 
 
@@ -346,7 +352,7 @@ def _forward(net, encs, chunk=256):
 
 def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 2), record=None,
               max_turns=None, game_offset=0, max_moves=None, label_with=None, opp_net=None, progress=0,
-              skip=(), game_s=None, search=None, search_train=None):  # fmt: skip
+              skip=(), game_s=None, search=None, search_train=None, multi_combat=False):  # fmt: skip
     """jobs: (deck_a, deck_b, seed, first), a Commander deck being (commanders, cards), or with 3-6 seats
     (deck, ..., seed, first) and one seat per deck (every job the same count). Returns
     {"results": [{"result", "turn"[, "placements"]}], "steps": [...]}. smart=(rollouts, candidates[, ms]): the smart seat's
@@ -365,6 +371,9 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     default SearchConfig(): about a second a decision), seeded per move like the smart seat. It is never recorded unless named in
     `record`. Each game's result carries "search_ms": the milliseconds of each searched decision; search time
     is allowed on top of game_s, like smart moves'.
+
+    multi_combat (train_ppo_play --multi-combat): 3+ seat games use the engine's per-attacker combat (phase 1c).
+    2-player jobs ignore it.
 
     search_train (training with lookahead, train_ppo_play --search-frac; None = off, and then nothing here changes):
     a SearchTrain. At each recorded "net" decision with more than one legal move and at most its max_objects
@@ -405,7 +414,7 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     games = []
     for gi, job in enumerate(jobs):
         _beat(gi)
-        games.append(None if gi in skip else start_game(job))
+        games.append(None if gi in skip else start_game(job, multi_combat))
     # what each game did, for the game log: [[turn, card], ...] cast or played per player, and the rest
     n = n_seats
     track = [{"n": n, "cards": [[] for _ in range(n)], "kinds": [[] for _ in range(n)], "cmd_turn": [None] * n,
@@ -768,6 +777,7 @@ def _hang_record(job, seats, kw, index):
             # the smart player's settings only where it played (a smart seat) or labelled (label_with)
             **({"smart": list(kw.get("smart", (1, 2)))} if "smart" in seats else {}),
             **({"label_with": list(kw["label_with"])} if kw.get("label_with") else {}),
+            **({"multi_combat": True} if kw.get("multi_combat") and len(job_decks(job)) > 2 else {}),
             "deck_a": a, "deck_b": b, **more}  # fmt: skip
 
 

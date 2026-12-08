@@ -178,3 +178,21 @@ def test_the_farm_network_plays_multi_combat_four_seat_games_without_errors(monk
     assert [r["result"] for r in out["results"] if r["result"] in ("error", "timeout")] == []
     assert {s["seat"] for s in out["steps"]} == {0, 1, 2, 3}
     assert any(KINDS_ATTACK in s["enc"]["act_kind"] for s in out["steps"])
+
+
+@needs_multi_combat
+def test_a_multi_combat_job_offers_attack_player_moves(monkeypatch):
+    monkeypatch.setattr(pr, "PLAY_FORMAT", "commander")
+    monkeypatch.setattr(pr, "PLAY_SET", "CMD")
+    decks = read(DECKS)
+    seen = {True: 0, False: 0}
+    for mc in (True, False):
+        for s in range(2):
+            g = pr.start_game((*(decks[(5 * s + k) % len(decks)] for k in range(4)), 40 + s, 0), multi_combat=mc)
+            for _ in range(20_000):
+                if g.is_over():
+                    break
+                o = g.observation(g.to_act())
+                seen[mc] += sum(a[0] == "AttackPlayer" for a in o["legal_actions"])
+                g.step(g.baseline())
+    assert seen[True] > 0 and seen[False] == 0
