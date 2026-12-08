@@ -336,6 +336,13 @@ pub fn script(name: &str) -> Option<Script> {
             // "When you lose control of [this]": put on the stack by `Game::lppd_betrayer_watch`.
             on(d, When::Never, vec![], vec![draw(2)]);
         }),
+        "Cultural Exchange" => s(&[
+                "Choose any number of creatures target player controls. Choose the same number of creatures another target player controls. Those players exchange control of those creatures.",
+            ], |d, _| {
+            // Two different target players (lane PD's per-player slots), then the choices.
+            let player = Filter { lp_pd_slot: bolt_core::LpPdSlot::Each, ..Filter::PLAYER };
+            d.spell = Some(Ability::new(vec![player, player], vec![lane(LpPdEffect::CulturalExchange)]));
+        }),
         _ => None,
     }
 }
@@ -375,4 +382,5 @@ pub const PG_LP_PD_SCRIPTED: &[&str] = &[
     "The Second Doctor",
     "Sokrates, Athenian Teacher",
     "Khârn the Betrayer",
+    "Cultural Exchange",
 ];

@@ -1,7 +1,5 @@
 //! Mac lane PD: the missing cards of DonSpider's The Goat (NL 55). Engine pieces in
 //! game/lp_pd.rs. Two-player tests unless named "four seats" (seat 0 active; 1, 2, 3 follow).
-//!
-//! Parked (not scripted, see phase2/progress_pd.md): Cultural Exchange.
 #![allow(dead_code, unused_imports)]
 
 mod common;
@@ -1008,4 +1006,72 @@ fn kharn_attacks_or_blocks_each_combat_if_able() {
     assert!(!legal.contains(&Action::FinishBlocks), "{legal:?}");
     assert!(legal.iter().any(|a| matches!(a, Action::Block { .. })));
     let _ = k;
+}
+
+// ---- Cultural Exchange ----
+
+/// Casts Cultural Exchange for seat 0 targeting `a` then `b`, picking `from_a` (then `No` if
+/// that's short of the limit) and `from_b`.
+fn exchange(g: &mut Game, a: usize, b: usize, from_a: &[ObjId], from_b: &[ObjId]) -> Vec<Vec<Action>> {
+    let c = hand(g, 0, "Cultural Exchange");
+    act(g, Action::Cast(c));
+    act(g, Action::Target(Target::Player(a)));
+    assert!(
+        !g.legal_actions().contains(&Action::Target(Target::Player(a))),
+        "another target player"
+    );
+    act(g, Action::Target(Target::Player(b)));
+    let (mut ia, mut ib) = (from_a.iter(), from_b.iter());
+    let mut seen = Vec::new();
+    settle(g, &mut |g| match &g.decision {
+        Some(Decision::ExchangeCreaturesPick { second, .. }) => {
+            seen.push(g.legal_actions());
+            let next = if *second { ib.next() } else { ia.next() };
+            next.map_or(Action::No, |&x| Action::Pick(x))
+        }
+        _ => first(g),
+    });
+    seen
+}
+
+#[test]
+fn cultural_exchange_two_seats_swaps_the_same_number() {
+    let mut g = table(2);
+    tap_creatures(&mut g);
+    let mine = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Llanowar Tribe")];
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let n_theirs = g.creatures(1).count();
+    let asked = exchange(&mut g, 0, 1, &[mine[1]], &[theirs]);
+    // First side: any of yours, or stop; second side: theirs only, no stopping.
+    assert!(asked[0].contains(&Action::No) && asked[0].contains(&Action::Pick(mine[0])));
+    let last = asked.last().unwrap();
+    assert!(!last.contains(&Action::No) && last.contains(&Action::Pick(theirs)));
+    if n_theirs == 1 {
+        assert_eq!(asked.len(), 2, "one of theirs: the first side stops by itself");
+    }
+    assert_eq!((controller(&g, mine[1]), controller(&g, theirs)), (1, 0));
+    assert_eq!(controller(&g, mine[0]), 0);
+}
+
+#[test]
+fn cultural_exchange_choosing_none_exchanges_nothing() {
+    let mut g = table(2);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    exchange(&mut g, 0, 1, &[], &[]);
+    assert_eq!((controller(&g, mine), controller(&g, theirs)), (0, 1));
+}
+
+#[test]
+fn cultural_exchange_four_seats_between_two_other_players() {
+    let mut g = table(4);
+    let one = put(&mut g, 1, "Grizzly Bears");
+    let three = [put(&mut g, 3, "Grizzly Bears"), put(&mut g, 3, "Llanowar Tribe")];
+    exchange(&mut g, 3, 1, &three, &[one]);
+    // Seat 1 has one creature (plus whatever it started with): the second side takes as many.
+    let ones = g.creatures(1).filter(|&c| g.obj(c).owner == 3).count();
+    let threes = g.creatures(3).filter(|&c| g.obj(c).owner == 1).count();
+    assert_eq!(ones, threes);
+    assert_eq!(controller(&g, one), 3);
+    assert_eq!(controller(&g, three[0]), 1);
 }
