@@ -14394,7 +14394,6 @@ impl Game {
                         })
                         // "Sacrifice another creature or artifact" (Bartolomé del Presidio)
                         .filter(|&c| !a.sacrifice_another || c != id)
-                        .filter(|&c| !(a.sacrifice_another && c == id))
                         .collect();
                     v.extend(
                         victims
@@ -15688,6 +15687,7 @@ impl Game {
             .unwrap_or_default();
         let arbiter = self.silent_arbiter();
         let barred = self.lppd_attack_barred(p, self.defender()); // Pramikon, The Second Doctor
+        let mirri = self.lppa_attack_capped(&declared); // Mirri (game/lp_pa.rs)
         self.creatures(p).filter(move |&id| {
             let o = self.obj(id);
             let k = self.keywords(id);
@@ -17222,9 +17222,8 @@ impl Game {
                     if self.n_players() > 2 {
                         self.mppc_you_attacked(before); // Echoing Assault (game/mp_pc.rs)
                     }
-                    // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.lppa_attacks_declared(); // Gahiji (game/lp_pa.rs)
-                                                  // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
+                    // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
                     self.fire(self.active, When::PlayerAttacks, None);
                     self.fire_opponents_of(self.active, When::PlayerAttacks, None);
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
@@ -21051,11 +21050,8 @@ impl Game {
             }
             Decision::MayDrawGainOne { .. } => vec![Action::Yes, Action::No],
             Decision::MyriadCopy { .. } => vec![Action::Yes, Action::No],
-                    if self.n_players() > 2 {
-                        self.mppc_you_attacked(before); // Echoing Assault (game/mp_pc.rs)
-                    }
-                    self.lppa_attacks_declared(); // Gahiji (game/lp_pa.rs)
-                    // Lane T: "Whenever a player attacks" (Norn's Decree), both players' permanents.
+            d @ Decision::ExchangeCreaturesPick { .. } => self.lppd_exchange_pick_actions(d), // game/lp_pd.rs
+            Decision::LpPaReselectAttack { attacker } => self.lppa_reselect_actions(*attacker),
             Decision::SylvanDraw => vec![Action::Yes, Action::No],
             Decision::SylvanPick { chosen, .. } => self
                 .drawn_in_hand(p)

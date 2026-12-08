@@ -1640,10 +1640,7 @@ impl Tokens {
             kraken_8: base + 194,
             human_wizard_blue: base + 195,
             necron_warrior: base + 196,
-            insect_ur_flying_haste: base + 186,
-            snake_green: base + 187,
-            kraken_8: base + 188,
-            shrine_enchantment: base + 189,
+            shrine_enchantment: base + 197,
         }
     }
 }
@@ -2134,7 +2131,9 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_ycomb::script(name))
         .or_else(|| pg_p3_marisi::script(name))
         .or_else(|| pg_p3_reconfig::script(name))
-            shrine_enchantment: base + 197,
+        .or_else(|| pg_p3_chaos::script(name))
+        .or_else(|| pg_p3_church::script(name))
+        .or_else(|| pg_p3_mech::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
