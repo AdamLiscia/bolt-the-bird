@@ -3912,6 +3912,18 @@ pub struct LpPdExt {
     pub flash_if_graveyard_mana_values: u8,
     /// "Cast this spell only during combat." (Cauldron Dance; either player's turn)
     pub cast_only_during_combat: bool,
+    /// Teysa Karlov: "If a creature dying causes a triggered ability of a permanent you control to
+    /// trigger, that ability triggers an additional time." (`SEEN2_TEYSA`)
+    pub teysa: bool,
+    /// Alena, Kessig Trapper: "{T}: Add an amount of {R} equal to the greatest power among creatures
+    /// you control that entered this turn."
+    pub mana_greatest_power_entered_this_turn: bool,
+    /// Orochi Merge-Keeper: "As long as this creature is modified, it has \"{T}: Add {G}{G}.\""
+    /// (CR 700.9: an Equipment or Aura its controller controls attached, or a counter on it)
+    pub mana_two_if_modified: bool,
+    /// Catalyst Stone: "Flashback costs you pay cost {2} less. Flashback costs your opponents pay
+    /// cost {2} more." (`SEEN2_CATALYST`)
+    pub catalyst_stone: bool,
 }
 
 /// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.

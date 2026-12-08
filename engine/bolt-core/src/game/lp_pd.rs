@@ -98,6 +98,10 @@ pub(super) const SEEN2_TRUCE: u32 = 16;
 /// `LpPdState::seen2`: a permanent that can't block or be blocked by non-Spirits (Realm of Koh's
 /// token).
 pub(super) const SEEN2_SPIRIT_ONLY: u32 = 32;
+/// `LpPdState::seen2`: Teysa Karlov.
+pub(super) const SEEN2_TEYSA: u32 = 64;
+/// `LpPdState::seen2`: Catalyst Stone.
+pub(super) const SEEN2_CATALYST: u32 = 128;
 
 /// `LpPdState::seen`: a Soulless Jailer.
 pub(super) const SEEN_JAILER: u8 = 1;
@@ -678,6 +682,52 @@ impl Game {
                     }
                 }
             }
+            LpPdEffect::ConvergeSearchCreatureInstantSorcery => {
+                let n = self.lppd_converge(src) as u32;
+                let what = SearchFor::LpPdCreatureInstantSorceryMvAtMost(n);
+                self.lppd_searching(p);
+                self.ask(
+                    p,
+                    Decision::Search {
+                        what,
+                        to: SearchTo::LpPaHold,
+                        left: 1,
+                    },
+                );
+            }
+            LpPdEffect::ExileFoundMayCastFree => {
+                if let Some(c) = self.lppa.found.take() {
+                    self.move_to(c, Zone::Exile);
+                    if self.obj(c).zone == Zone::Exile {
+                        self.obj_mut(c).cast_free = true;
+                        self.free_casts.push(c);
+                        self.free_caster = p;
+                        self.free_casts_one = true;
+                    }
+                }
+            }
+            LpPdEffect::FoundLandBecomesFractal => {
+                if let Some(c) = self.lppa.found.take() {
+                    self.move_to(c, Zone::Battlefield);
+                    if self.obj(c).zone == Zone::Battlefield {
+                        let zcc = self.obj(c).zcc;
+                        let o = self.obj_mut(c);
+                        o.tapped = true;
+                        o.type_changes.push(TypeChange {
+                            zcc,
+                            turn: u32::MAX,
+                            creature: true,
+                            base_pt: Some((0, 0)),
+                            colors: Some([false, true, false, false, true]), // green and blue (WUBRG)
+                            subtypes: &["Fractal"],
+                            ..TypeChange::default()
+                        });
+                        let (t, n) = self.lpo.lands_entered[p];
+                        let n = if t == self.turn { n as i32 } else { 1 };
+                        self.add_counters(c, n);
+                    }
+                }
+            }
             LpPdEffect::YouAndEnchantedPlayerDraw => {
                 self.draw(p);
                 if let Some(q) = self.obj(src).enchanted_player.filter(|&q| !self.has_left(q)) {
@@ -918,6 +968,83 @@ impl Game {
             });
             self.move_to(id, Zone::Battlefield);
         }
+    }
+
+    /// Converge (Bring to Light): the most different colors the sources that paid for `card` could
+    /// have spent, its colored pips included (each source one mana; `Game::spent_could_include`).
+    pub(super) fn lppd_converge(&self, card: ObjId) -> u8 {
+        let Some(pips) = self.spent_sources.iter().find(|e| e.0 == card).map(|e| e.2) else {
+            return 0;
+        };
+        let mut best = 0;
+        for mask in 0u8..32 {
+            let mut extra = [0u8; 5];
+            let mut n = 0;
+            for c in 0..5 {
+                if pips[c] > 0 {
+                    n += 1;
+                } else if mask >> c & 1 == 1 {
+                    extra[c] = 1;
+                    n += 1;
+                }
+            }
+            if n > best && self.spent_could_include(card, extra) {
+                best = n;
+            }
+        }
+        best
+    }
+
+    /// Teysa Karlov: `id`, a creature, died, so the triggers it caused (`before..end`) of
+    /// permanents a Teysa's controller controls trigger an additional time each (the dying
+    /// creature's own included, CR 603.10a; one more per Teysa).
+    pub(super) fn lppd_teysa_dying(&mut self, before: usize, end: usize, id: ObjId) {
+        if !(self.types_of(id).creature || self.def_of(id).types.creature) || end == before {
+            return;
+        }
+        let mut teysas: Vec<PlayerId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pd.teysa && !self.lost_abilities(x))
+            .map(|x| self.obj(x).controller)
+            .collect();
+        if self.def_of(id).lp_pd.teysa {
+            teysas.push(self.obj(id).controller); // Teysa herself dying (look back, CR 603.10a)
+        }
+        let new: Vec<StackItem> = self.triggered[before..end].to_vec();
+        for p in teysas {
+            for t in &new {
+                let src = self.obj(t.source);
+                if t.controller == p
+                    && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)
+                {
+                    self.triggered.push(t.clone());
+                }
+            }
+        }
+    }
+
+    /// Catalyst Stone: how much a flashback cost `p` pays changes ({2} less per Stone they control,
+    /// {2} more per Stone an opponent controls).
+    pub(super) fn lppd_flashback_delta(&self, p: PlayerId) -> i32 {
+        self.battlefield
+            .iter()
+            .filter(|&&x| self.def_of(x).lp_pd.catalyst_stone && !self.lost_abilities(x))
+            .map(|&x| if self.obj(x).controller == p { -2 } else { 2 })
+            .sum()
+    }
+
+    /// Orochi Merge-Keeper: modified (CR 700.9): a counter on it, or an Equipment or Aura its
+    /// controller controls attached to it.
+    pub(super) fn lppd_modified(&self, id: ObjId) -> bool {
+        let p = self.obj(id).controller;
+        self.obj(id).counters != 0
+            || self.obj(id).kind_counters != 0
+            || self.permanents(p).any(|x| {
+                self.obj(x).attached_to.is_some_and(|a| a.0 == id)
+                    && (self.has_subtype(x, "Equipment") || self.has_subtype(x, "Aura"))
+            })
     }
 
     /// Graveyard Shift: how many different mana values are among cards in `p`'s graveyard.
@@ -1532,6 +1659,8 @@ impl Game {
                 (e.gandalf, SEEN2_GANDALF),
                 (e.tenuous_truce, SEEN2_TRUCE),
                 (e.spirit_only_combat, SEEN2_SPIRIT_ONLY),
+                (e.teysa, SEEN2_TEYSA),
+                (e.catalyst_stone, SEEN2_CATALYST),
             ] {
                 if on {
                     seen2 |= bit;

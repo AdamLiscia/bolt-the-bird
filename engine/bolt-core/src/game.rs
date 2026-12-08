@@ -8369,9 +8369,13 @@ impl Game {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
         self.suppress_zone_triggers(before, id, from, to);
+        let end = self.triggered.len();
         if from == Zone::Battlefield && to != Zone::Battlefield && self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0
         {
             self.lppd_gandalf_leaving(before, id); // Gandalf the White (game/lp_pd.rs)
+        }
+        if from == Zone::Battlefield && to == Zone::Graveyard && self.lppd.seen2 & lp_pd::SEEN2_TEYSA != 0 {
+            self.lppd_teysa_dying(before, end, id); // Teysa Karlov (game/lp_pd.rs)
         }
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
@@ -12182,6 +12186,11 @@ impl Game {
             0
         };
         cost.generic = cost.generic.saturating_add(tax);
+        if mode.flashback && self.lppd.seen2 & lp_pd::SEEN2_CATALYST != 0 {
+            // Catalyst Stone (game/lp_pd.rs): CR 601.2f, increases then reductions.
+            let d = self.lppd_flashback_delta(p);
+            cost.generic = (cost.generic as i32 + d).clamp(0, 255) as u8;
+        }
         if let (
             Some(
                 ExtraCost::SacrificeCreatureOrPay(m)
@@ -15460,6 +15469,16 @@ impl Game {
             // "an amount of {G} equal to this creature's power"
             let n = if self.def_of(id).mana_equal_power {
                 self.power(id).max(0) as usize
+            } else if self.def_of(id).lp_pd.mana_greatest_power_entered_this_turn {
+                // Alena, Kessig Trapper (game/lp_pd.rs)
+                let turn = self.turn;
+                self.creatures(p)
+                    .filter(|&x| self.obj(x).since_turn == turn)
+                    .map(|x| self.power(x).max(0) as usize)
+                    .max()
+                    .unwrap_or(0)
+            } else if self.def_of(id).lp_pd.mana_two_if_modified && self.lppd_modified(id) {
+                2 // Orochi Merge-Keeper's "{T}: Add {G}{G}." while modified
             } else if self.def_of(id).mana_per_creature {
                 self.creatures(p).count() // Circle of Dreams Druid
             } else {
@@ -20784,6 +20803,9 @@ impl Game {
                         false // resolved first
                     }
                     SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
+                    SearchFor::LpPdCreatureInstantSorceryMvAtMost(n) => {
+                        (d.types.creature || d.types.instant || d.types.sorcery) && d.cost.mana_value() <= n
+                    }
                     SearchFor::LpPdBasicOrTownNot(name) => {
                         ((d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Town"))
                             && name != Some(self.obj(c).def)

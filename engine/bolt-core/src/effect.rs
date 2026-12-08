@@ -4514,6 +4514,8 @@ pub enum SearchFor {
     LpPaSameNameAs(crate::ObjId),
     /// Lane PD: a legendary creature card (War of the Last Alliance).
     LpPdLegendaryCreature,
+    /// Lane PD: a creature, instant, or sorcery card with mana value at most N (Bring to Light).
+    LpPdCreatureInstantSorceryMvAtMost(u32),
     /// Lane PD: a basic land card or a Town card, not the card definition named (Reach the
     /// Horizon: "with different names"; narrowed to the first card's name after it's found).
     LpPdBasicOrTownNot(Option<usize>),
@@ -7369,6 +7371,18 @@ pub enum LpPdEffect {
     /// "Return target creature card [slot] from your graveyard to the battlefield. That creature
     /// gains haste. Return it to your hand at the beginning of the next end step." (Cauldron Dance)
     ReanimateHasteReturnAtEnd(u8),
+    /// "Converge — Search your library for a creature, instant, or sorcery card with mana value
+    /// less than or equal to the number of colors of mana spent to cast this spell" (converge is
+    /// an ability word, CR 207.2c; the mana is spent as costs are paid, CR 601.2h), held as `LpPaState::found` (Bring to Light).
+    ConvergeSearchCreatureInstantSorcery,
+    /// "exile that card, then shuffle. You may cast that card without paying its mana cost." The
+    /// held card (`LpPaState::found`) is exiled and offered in a one-spell free-cast window
+    /// (CR 608.2g).
+    ExileFoundMayCastFree,
+    /// Emergent Sequence: the held land (`LpPaState::found`) enters tapped, becomes a 0/0 green and
+    /// blue Fractal creature that's still a land, with a +1/+1 counter for each land that entered
+    /// under your control this turn (itself included).
+    FoundLandBecomesFractal,
 }
 
 /// Lane PB's multiplayer effects ([`Effect::MpPb`]), resolved in game/mp_pb.rs. Each is reached
