@@ -2392,8 +2392,9 @@ pub enum Decision {
         why: LpPbWhy,
     },
     /// Winter Moon (pool-grow, game/lp_pb.rs): in the active player's untap step, `Pick` the one
-    /// of `lands` (their tapped nonbasic lands that would untap) to untap (CR 502.3). Asked only
-    /// with two or more; the upkeep begins once it's answered.
+    /// of `lands` (their tapped nonbasic lands that would untap; with an untapped Winter Orb, any
+    /// tapped lands) to untap (CR 502.3). Asked only with two or more; the upkeep begins once it's
+    /// answered.
     GrowUntapOneNonbasic { lands: Vec<ObjId> },
     /// Ruthless Technomancer (pool-grow)'s cost: `Pick` an artifact to sacrifice (`chosen` so far,
     /// `x` in all) for `source`'s ability `n`, or `No` to cancel (as `SacrificeCreaturesForCost`).
@@ -38538,6 +38539,7 @@ impl Game {
                 // CR 502.3: untap everything the active player controls. No priority (CR 502.4).
                 // Winter Moon (pool-grow): its tapped nonbasic lands wait for the one choice.
                 let moon = self.lppb.moon_seen && self.grow_moon_on();
+                let orb = self.lppa_winter_orb(); // Winter Orb: any land (game/lp_pa.rs)
                 let mut moon_lands: Vec<ObjId> = Vec::new();
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if std::mem::take(&mut self.obj_mut(id).skip_untap) {
@@ -38548,9 +38550,9 @@ impl Game {
                         && !self.enchanted_doesnt_untap(id)
                         && !self.lpc_nonbasic_land_stays_tapped(id)
                     {
-                        if moon && self.obj(id).tapped && {
+                        if (moon || orb) && self.obj(id).tapped && {
                             let t = self.types_of(id);
-                            t.land && !t.basic
+                            t.land && (orb || !t.basic)
                         } {
                             moon_lands.push(id);
                             continue;
@@ -38576,7 +38578,7 @@ impl Game {
                 }
                 self.players[a].lands_played = 0;
                 if moon_lands.len() > 1 {
-                    // Winter Moon: the player picks the one to untap (CR 502.3); then the upkeep.
+                    // Winter Moon / Winter Orb: the player picks the one to untap (CR 502.3); then the upkeep.
                     self.ask(a, Decision::GrowUntapOneNonbasic { lands: moon_lands });
                     return;
                 }

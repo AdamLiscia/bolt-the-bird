@@ -3846,6 +3846,9 @@ pub struct LpPaExt {
     /// hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's
     /// green." (`Game::lppa_keywords`)
     pub color_keywords: bool,
+    /// pool-grow round 4 (Winter Orb): "As long as this artifact is untapped, players can't untap
+    /// more than one land during their untap steps." (Winter Moon's `Decision::GrowUntapOneNonbasic`)
+    pub untap_one_land_while_untapped: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

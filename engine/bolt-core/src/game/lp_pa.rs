@@ -2355,6 +2355,7 @@ impl Game {
                 || e.tracks_excess_damage
                 || e.lands_any_color_with_six_lands
                 || e.color_keywords
+                || e.untap_one_land_while_untapped
         };
         let d = &self.defs[self.obj(id).def];
         let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
@@ -3502,6 +3503,15 @@ impl Game {
             }
         }
         m
+    }
+
+    /// Winter Orb: an untapped one on the battlefield (read as the untap step begins).
+    pub(super) fn lppa_winter_orb(&self) -> bool {
+        !self.lppa.watch.is_empty()
+            && self
+                .lppa_watched()
+                .into_iter()
+                .any(|x| self.def_of(x).lp_pa.untap_one_land_while_untapped && !self.obj(x).tapped)
     }
 
     /// The World Tree: `p` controls one with six or more lands.
