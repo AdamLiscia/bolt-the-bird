@@ -1707,6 +1707,7 @@ pub const MAX_GROWN_TOKENS: usize = 64;
 /// card number there; scripts name it with `Tokens::grown`.
 pub const GROWN_TOKENS: &[&str] = &[
     "ape_3_3_green", // Pongify: "a 3/3 green Ape creature token"
+    "elemental_4_4_blue_red", // Resculpt: "a 4/4 blue and red Elemental creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -1721,6 +1722,11 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
         "ape_3_3_green" => {
             let mut t = token("Ape", "Ape", 3, 3, Keywords::NONE);
             t.colors = [false, false, false, false, true];
+            Some(t)
+        }
+        "elemental_4_4_blue_red" => {
+            let mut t = token("Elemental", "Elemental", 4, 4, Keywords::NONE);
+            t.colors = [false, true, false, true, false];
             Some(t)
         }
         _ => None,
