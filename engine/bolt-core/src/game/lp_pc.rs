@@ -41,6 +41,28 @@ pub struct LpPcState {
 }
 
 impl Game {
+    /// Strionic Resonator, Weaver of Harmony: `id`'s topmost ability on the stack (what a "target
+    /// ability" chooses here, `Game::ability_on_stack`) is controlled by `controller` (CR 113.8),
+    /// triggered with `lppc_triggered_only` (CR 113.3c; not activated or loyalty), and from an
+    /// enchantment source with `lppc_enchantment_source` (its source's current or last known types,
+    /// CR 113.7a). Mana abilities never use the stack (CR 605.3b), so they're never candidates.
+    pub(super) fn lppc_ability_target_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
+        if self.obj(id).zone == Zone::Stack {
+            return false; // a spell, not an ability
+        }
+        let Some(n) = self.ability_on_stack(id) else {
+            return false;
+        };
+        let item = &self.items[n];
+        if item.controller != controller {
+            return false;
+        }
+        if f.lppc_triggered_only && matches!(item.kind, StackKind::Activated(_) | StackKind::Loyalty(_)) {
+            return false;
+        }
+        !f.lppc_enchantment_source || self.types_of(id).enchantment
+    }
+
     pub(super) fn lppc_effect(&mut self, item: &StackItem, _legal: &[bool], e: LpPcEffect) {
         let p = item.controller;
         let src = item.source;

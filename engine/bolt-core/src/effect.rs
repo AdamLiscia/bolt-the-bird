@@ -191,6 +191,13 @@ pub struct Filter {
     /// Lane W: "target loyalty ability of a planeswalker" (Verdant Command, with `abilities`): the
     /// source's topmost ability on the stack must be a loyalty ability (game/lp_w.rs).
     pub loyalty_ability: bool,
+    /// Lane PC: with `abilities`, the source's topmost ability on the stack must be one its
+    /// controller controls (CR 113.8) and, with `lppc_triggered_only`, a triggered ability (Strionic
+    /// Resonator), with `lppc_enchantment_source`, from an enchantment source (Weaver of Harmony).
+    /// Checked in `Game::lppc_ability_target_ok` (game/lp_pc.rs).
+    pub lppc_ability_you_control: bool,
+    pub lppc_triggered_only: bool,
+    pub lppc_enchantment_source: bool,
     /// Lane R: artifact or creature cards only (Geth, Lord of the Vault's graveyard target), in
     /// `Game::slot_ok`.
     pub artifact_or_creature_card: bool,
@@ -297,6 +304,9 @@ impl Filter {
         commander_unless_sorcery_timing: false,
         different_mana_value: false,
         loyalty_ability: false,
+        lppc_ability_you_control: false,
+        lppc_triggered_only: false,
+        lppc_enchantment_source: false,
         artifact_or_creature_card: false,
         milled_artifact_or_creature_this_turn: false,
         lpf_attached_to_your_creature: false,

@@ -10021,6 +10021,9 @@ impl Game {
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
         }
+        if f.lppc_ability_you_control && !self.lppc_ability_target_ok(f, controller, id) {
+            return false; // Strionic Resonator, Weaver of Harmony (game/lp_pc.rs)
+        }
         if f.land_cards && !self.types_of(id).land {
             return false; // Deathrite Shaman
         }

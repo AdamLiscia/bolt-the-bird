@@ -397,3 +397,79 @@ fn avatars_wrath_airbends_the_rest_and_locks_opponents_to_their_hands() {
     turn_of(&mut g, 8, 1);
     assert!(g.legal_actions().contains(&Action::Cast(theirs[0])));
 }
+
+// ---- copy a triggered or activated ability ----
+
+/// Player 0 plays a Forest with Courser of Kruphix and Iridescent Vinelasher out: both landfall
+/// triggers wait on the stack with player 0 holding priority.
+/// Answers with player 1 as the target when it's offered, else the first legal action.
+fn at_them(g: &Game) -> Action {
+    let them = Action::Target(Target::Player(1));
+    if g.legal_actions().contains(&them) {
+        them
+    } else {
+        first(g)
+    }
+}
+
+fn landfall_on_stack(g: &mut Game) -> (ObjId, ObjId) {
+    let courser = put(g, 0, "Courser of Kruphix");
+    let lasher = put(g, 0, "Iridescent Vinelasher");
+    let forest = hand(g, 0, "Forest");
+    act(g, Action::PlayLand(forest));
+    while g.pending != Pending::Priority(0) {
+        let at_them = Action::Target(Target::Player(1));
+        let a = if g.legal_actions().contains(&at_them) {
+            at_them
+        } else {
+            first(g)
+        };
+        act(g, a);
+    }
+    assert_eq!(g.items.len(), 2);
+    (courser, lasher)
+}
+
+#[test]
+fn strionic_resonator_copies_only_a_triggered_ability_you_control() {
+    let mut g = table();
+    let res = put(&mut g, 0, "Strionic Resonator");
+    let stone = put(&mut g, 0, "Mind Stone");
+    // An activated ability isn't a target.
+    act(&mut g, Action::Activate(stone, 0));
+    while g.pending != Pending::Priority(0) {
+        let a = first(&g);
+        act(&mut g, a);
+    }
+    assert!(!g.legal_actions().contains(&Action::Activate(res, 0)));
+    settle(&mut g, &mut first);
+    let (courser, lasher) = landfall_on_stack(&mut g);
+    act(&mut g, Action::Activate(res, 0));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(Target::Object(courser))));
+    assert!(legal.contains(&Action::Target(Target::Object(lasher))));
+    act(&mut g, Action::Target(Target::Object(lasher)));
+    settle(&mut g, &mut at_them);
+    assert_eq!(g.players[1].life, 38, "the trigger and its copy");
+}
+
+#[test]
+fn weaver_of_harmony_pumps_enchantment_creatures_and_copies_their_abilities() {
+    let mut g = table();
+    let weaver = put(&mut g, 0, "Weaver of Harmony");
+    assert_eq!((g.power(weaver), g.toughness(weaver)), (2, 2), "\"other\"");
+    let (courser, lasher) = landfall_on_stack(&mut g);
+    assert_eq!((g.power(courser), g.toughness(courser)), (3, 5));
+    assert_eq!(g.power(lasher), 1, "not an enchantment");
+    let life = g.players[0].life;
+    act(&mut g, Action::Activate(weaver, 0));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(Target::Object(courser))));
+    assert!(
+        !legal.contains(&Action::Target(Target::Object(lasher))),
+        "not an enchantment source"
+    );
+    act(&mut g, Action::Target(Target::Object(courser)));
+    settle(&mut g, &mut first);
+    assert_eq!(g.players[0].life, life + 2, "Courser's trigger and its copy");
+}

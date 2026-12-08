@@ -126,11 +126,35 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(up_to(vec![CREATURE], effects));
             },
         ),
+        // ---- copy a triggered or activated ability (CR 707.10) ----
+        "Strionic Resonator" => s(
+            &["{2}, {T}: Copy target triggered ability you control. You may choose new targets for the copy."],
+            |d, _| {
+                let ability = Filter { spells: false, abilities: true, lppc_ability_you_control: true, lppc_triggered_only: true, ..SPELL };
+                activated(d, "{2}", true, vec![ability], vec![Effect::CopyTargetAbilityYouControl(0)]);
+            },
+        ),
+        "Weaver of Harmony" => s(
+            &[
+                "Other enchantment creatures you control get +1/+1.",
+                "{G}, {T}: Copy target activated or triggered ability you control from an enchantment source. You may choose new targets for the copy.",
+            ],
+            |d, _| {
+                // +1/+1 on a noncreature enchantment does nothing, so "your other enchantments".
+                static_on(d, Scope::OtherYourEnchantments, false, Keywords::NONE);
+                let anthem = d.statics.last_mut().expect("just added");
+                (anthem.power, anthem.toughness) = (1, 1);
+                let ability = Filter { spells: false, abilities: true, lppc_ability_you_control: true, lppc_enchantment_source: true, ..SPELL };
+                activated(d, "{G}", true, vec![ability], vec![Effect::CopyTargetAbilityYouControl(0)]);
+            },
+        ),
         _ => None,
     }
 }
 
 pub const PG_P3_MISC_SCRIPTED: &[&str] = &[
+    "Strionic Resonator",
+    "Weaver of Harmony",
     "Relic of Legends",
     "The Celestus",
     "Naya Charm",
