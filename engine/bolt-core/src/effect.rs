@@ -4113,6 +4113,8 @@ pub enum SearchFor {
     LpASnowLegendaryOrSaga,
     /// Lane GU: a noncreature artifact card (Arcum Dagsson).
     LpGuNoncreatureArtifact,
+    /// Lane PD: a legendary creature card (War of the Last Alliance).
+    LpPdLegendaryCreature,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4736,6 +4738,9 @@ pub enum Condition {
     /// Lane PD: you control a legendary creature (Rivendell: "Activate only if you control a
     /// legendary creature.").
     LpPdControlLegendaryCreature,
+    /// Lane PD: it's the enchanted player's turn (Tenuous Truce: "At the beginning of enchanted
+    /// opponent's end step").
+    LpPdEnchantedPlayersTurn,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6826,4 +6831,15 @@ pub enum LpPdEffect {
     /// Tataru Taru: "create a tapped Treasure token" (the intervening "if it isn't that player's
     /// turn" and "only once each turn" are checked as it triggers).
     CreateTapped { def: usize },
+    /// Kataki, War's Wage: the active player's artifacts each ask "sacrifice this artifact unless
+    /// you pay {1}" (`Decision::PayUpkeep`, one at a time).
+    KatakiUpkeep,
+    /// Shield Sphere: "put a -0/-1 counter on it" (CR 122.1a; `LpPdState::toughness_counters`).
+    MinusToughnessCounterSelf,
+    /// Ratadrabik of Urborg: "create a token that's a copy of that creature [the item's `extra`,
+    /// as it last existed: CR 608.2h], except it's not legendary and it's a 2/2 black Zombie in
+    /// addition to its other colors and types." (CR 707.9b)
+    RatadrabikCopy,
+    /// Tenuous Truce: "you and that player [the enchanted player] each draw a card."
+    YouAndEnchantedPlayerDraw,
 }

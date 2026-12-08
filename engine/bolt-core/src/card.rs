@@ -1893,6 +1893,8 @@ pub enum Suppression {
     /// "Permanents entering don't cause abilities of permanents your opponents control to
     /// trigger." (Elesh Norn, Mother of Machines)
     PermanentsEnteringForOpponents,
+    /// "Creatures entering don't cause abilities to trigger." (Torpor Orb; CR 603.2g)
+    CreaturesEntering,
 }
 
 /// Whose triggered abilities trigger an additional time (see [`CardDef::doubles_triggers_of`]).
@@ -1925,6 +1927,9 @@ pub enum EntryDoubler {
     LandOrSubtype(&'static str),
     /// An artifact or a creature, anyone's (Panharmonicon).
     ArtifactOrCreature,
+    /// A legendary permanent or an artifact, anyone's (Gandalf the White; its leaving half is
+    /// `LpPdExt::gandalf` in game/lp_pd.rs).
+    LegendaryOrArtifact,
 }
 
 /// An Omen spell half: its name, cost, whether it's an instant, and what it does.
@@ -3626,4 +3631,21 @@ pub struct LpPdExt {
     /// permanent, slot 1 the target) is put on the stack by `Game::lppd_entered`; the entering
     /// permanent's controller chooses the target (`Game::lppd_target_chooser`).
     pub confusion_in_the_ranks: bool,
+    /// Leonin Arbiter: "Players can't search libraries. Any player may pay {2} for that player to
+    /// ignore this effect until end of turn." (`Game::lppd_arbiter_stashes`)
+    pub leonin_arbiter: bool,
+    /// Sanctum Prelate: "Noncreature spells with mana value equal to the chosen number can't be
+    /// cast." (the number: `Obj::chosen_number`)
+    pub sanctum_prelate: bool,
+    /// Ratadrabik of Urborg: "Other legendary creatures ... dies" copies (its `When::Never`
+    /// trigger, put on the stack by `Game::lppd_legend_died`), and "Other Zombies you control have
+    /// vigilance" through its lord static.
+    pub ratadrabik: bool,
+    /// Gandalf the White: legendary and artifact spells as though they had flash, and a legendary
+    /// permanent or artifact leaving the battlefield doubles your permanents' triggers (entering:
+    /// `EntryDoubler::LegendaryOrArtifact`).
+    pub gandalf: bool,
+    /// Tenuous Truce: "When you attack enchanted opponent ... or when they attack you ..." (its
+    /// `When::Never` trigger, put on the stack by `Game::lppd_truce_attacks`).
+    pub tenuous_truce: bool,
 }
