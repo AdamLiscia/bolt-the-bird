@@ -23,6 +23,8 @@ FACE_DOWN = -2  # the engine's card number for a face-down permanent the viewer 
 # `Action::CastFromGraveyardAs`'s number for Serra Paragon's permission: bolt-core game.rs
 # `PARAGON_CAST` (pool-grow cast id registry: ~/bolt-handoff/merger/pool_grow/cast_ids.md).
 PARAGON_CAST = 10
+# ... and The Tomb of Aclazotz's (`TOMB_CAST`, same registry).
+TOMB_CAST = 12
 
 def name(card_index: int) -> str:
     if card_index == FACE_DOWN:
@@ -76,6 +78,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c.split(' // ', 1)[-1]} from your graveyard with disturb"
     if kind == "CastFromGraveyardAs" and n == PARAGON_CAST:  # Serra Paragon's once-each-turn spell
         return f"Cast {c} from your graveyard (Serra Paragon)"
+    if kind == "CastFromGraveyardAs" and n == TOMB_CAST:  # The Tomb of Aclazotz's creature spell
+        return f"Cast {c} from your graveyard (The Tomb of Aclazotz, with a finality counter)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",
@@ -645,6 +649,12 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             "GrPdElspethPick": (None, "Put nothing onto the battlefield"),  # Elspeth Resplendent
             "GrPdTransmuteSearch": (None, "Find nothing"),  # Transmute Artifact
             "GrPdTransmutePay": ("Pay the difference (put it onto the battlefield)", "Don't pay (it goes to the graveyard)"),  # fmt: skip
+            # pool-grow round 8 (lane PD)
+            "GrPdAttachAura": ("Attach the Aura to the Cat", "Leave the Aura where it is"),  # Ajani's Chosen
+            "GrPdDuneblastKeep": (None, "Keep no creature (destroy them all)"),  # Duneblast
+            "GrPdKarnExiled": (None, "Put nothing into your hand"),  # Karn, the Great Creator
+            "GrPdVivienSacrifice": (None, "Don't sacrifice (no search)"),  # Vivien on the Hunt
+            "GrPdVivienMilled": (None, "Done (leave the rest in the graveyard)"),
         }
         if why in grpd and grpd[why][0 if yes else 1]:
             return grpd[why][0 if yes else 1]

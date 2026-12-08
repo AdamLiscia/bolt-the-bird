@@ -1035,3 +1035,20 @@ def test_pool_grow_pd_round_three():
     k = sv.PARAGON_CAST  # Serra Paragon
     paragon = sv._label("CastFromGraveyardAs", ["Grizzly Bears"], (k,), 0, (0, k, -1))
     assert paragon == "Cast Grizzly Bears from your graveyard (Serra Paragon)"
+
+
+def test_pool_grow_pd_round_eight():
+    aura = {"kind": "LpPbAsk", "why": "GrPdAttachAura", "player": 0}  # Ajani's Chosen
+    assert label(aura, "Yes", 0) == "Attach the Aura to the Cat"
+    keep = {"kind": "LpPbAsk", "why": "GrPdDuneblastKeep", "player": 0}  # Duneblast
+    assert label(keep, "No", 0) == "Keep no creature (destroy them all)"
+    karn = {"kind": "LpPbAsk", "why": "GrPdKarnExiled", "player": 0}
+    assert label(karn, "No", 0) == "Put nothing into your hand"
+    viv = {"kind": "LpPbAsk", "why": "GrPdVivienSacrifice", "player": 0}
+    assert label(viv, "No", 0) == "Don't sacrifice (no search)"
+    milled = {"kind": "LpPbAsk", "why": "GrPdVivienMilled", "player": 0}
+    assert label(milled, "No", 0) == "Done (leave the rest in the graveyard)"
+    k = sv.TOMB_CAST  # The Tomb of Aclazotz
+    assert k != sv.PARAGON_CAST
+    tomb = sv._label("CastFromGraveyardAs", ["Grizzly Bears"], (k,), 0, (0, k, -1))
+    assert tomb == "Cast Grizzly Bears from your graveyard (The Tomb of Aclazotz, with a finality counter)"
