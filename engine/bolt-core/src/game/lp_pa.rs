@@ -111,6 +111,17 @@ pub struct LpPaState {
     /// Earthbent lands: (land, its zone-change count, the source whose `earthbend_return_trigger`
     /// returns it, that source's controller).
     pub earthbent: Vec<(ObjId, u32, ObjId, PlayerId)>,
+    /// Gift of Immortality: (Aura card, its zone-change count, creature, its zone-change count, the
+    /// first turn it may return) returned attached at the beginning of the next end step.
+    pub end_attach: Vec<(ObjId, u32, ObjId, u32, u32)>,
+    /// Tevesh Szat: `Decision::MaySacrificeArtifactOrCreature` offers other creatures and
+    /// planeswalkers (the source in the decision).
+    pub sac_creature_or_walker: bool,
+    /// Tevesh Szat: the permanent sacrificed was a commander.
+    pub sacrificed_commander: bool,
+    /// Gathering Stone: the top card `Decision::May` asks about, and whether the question is the
+    /// hand (`true`) or the graveyard.
+    pub top_look: Option<(ObjId, bool)>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -761,6 +772,99 @@ impl Game {
                             self.obj_mut(c).tapped = true;
                         }
                     }
+                }
+            }
+            LpPaEffect::ReturnExtraThenAuraAtEndStep => {
+                let Some((c, zcc)) = item.extra.map(|c| (c, item.amount as u32)) else {
+                    return;
+                };
+                if !(matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile) && self.obj(c).zcc == zcc) {
+                    return;
+                }
+                let owner = self.obj(c).owner;
+                self.move_to_under(c, owner);
+                if self.obj(c).zone == Zone::Battlefield && self.obj(src).zone == Zone::Graveyard {
+                    let from = if matches!(self.step, Step::End | Step::Cleanup) {
+                        self.turn + 1
+                    } else {
+                        self.turn
+                    };
+                    let (az, cz) = (self.obj(src).zcc, self.obj(c).zcc);
+                    self.lppa.end_attach.push((src, az, c, cz, from));
+                }
+            }
+            LpPaEffect::ReturnWithAttachments => self.lppa_return_with_attachments(item, legal),
+            LpPaEffect::ExileFoundMayCastIfBargained { mv } => {
+                let Some(c) = self.lppa.found.take() else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Library {
+                    return;
+                }
+                self.move_to(c, Zone::Exile);
+                self.shuffle_library(p);
+                let castable = item.extra.is_some() && self.def_of(c).cost.mana_value() <= mv;
+                if castable {
+                    self.obj_mut(c).cast_free = true;
+                    self.free_casts.push(c);
+                    self.free_caster = p;
+                    self.free_casts_to_hand = true; // "Put the exiled card into your hand if it wasn't cast"
+                } else {
+                    self.move_to(c, Zone::Hand);
+                }
+            }
+            LpPaEffect::MaySacrificeAnotherCreatureOrPlaneswalker => {
+                self.lppa.sacrificed_commander = false;
+                if self.lppa_creature_or_walker_options(p, src).is_empty() {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
+                    return;
+                }
+                self.lppa.sac_creature_or_walker = true;
+                self.ask(p, Decision::MaySacrificeArtifactOrCreature { source: src });
+                if self.decision.is_none() {
+                    self.lppa.sac_creature_or_walker = false;
+                }
+            }
+            LpPaEffect::DrawIfSacrificedCommander => {
+                if std::mem::take(&mut self.lppa.sacrificed_commander) {
+                    self.draw(p);
+                }
+            }
+            LpPaEffect::GainAllCommanders => {
+                let on: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.is_commander(x))
+                    .collect();
+                for x in on {
+                    self.lppa_set_controller(x, p);
+                }
+                let waiting: Vec<ObjId> = self
+                    .command
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.is_commander(x) && self.def_of(x).types.is_permanent())
+                    .collect();
+                for x in waiting {
+                    self.move_to_under(x, p);
+                }
+            }
+            LpPaEffect::LookTopChosenTypeToHandElseGraveyard => {
+                let Some(&c) = self.players[p].library.last() else {
+                    return;
+                };
+                let of_type = self
+                    .obj(src)
+                    .chosen_type
+                    .clone()
+                    .is_some_and(|t| self.has_subtype(c, &t));
+                self.lppa.top_look = Some((c, of_type));
+                self.ask(p, Decision::May);
+                if self.decision.is_none() {
+                    self.lppa.top_look = None;
                 }
             }
             LpPaEffect::NoteProliferated => self.lppa.proliferated = Some((p, Vec::new())),
@@ -1968,6 +2072,20 @@ impl Game {
                 self.move_to_under(c, p);
             }
         }
+        if !self.lppa.end_attach.is_empty() {
+            // Gift of Immortality: the Aura card returns attached (it stays if it can't, CR 303.4g).
+            let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lppa.end_attach)
+                .into_iter()
+                .partition(|e| e.4 <= turn);
+            self.lppa.end_attach = later;
+            for (aura, az, c, cz, _) in due {
+                let (a, o) = (self.obj(aura), self.obj(c));
+                if a.zcc == az && a.zone == Zone::Graveyard && o.zcc == cz && o.zone == Zone::Battlefield {
+                    let owner = a.owner;
+                    self.put_aura_attached(aura, c, cz, owner);
+                }
+            }
+        }
     }
 
     /// Portal Mage: where `a` could attack instead (its controller's opponents under multi_combat,
@@ -2477,5 +2595,90 @@ impl Game {
             .watch
             .iter()
             .any(|&x| self.obj(x).controller != q && self.def_of(x).lp_pa.melira && !self.lost_abilities(x))
+    }
+}
+
+impl Game {
+    /// Unfinished Business: the creature card in slot 0 returns under your control, then the Aura
+    /// and Equipment cards in the other slots return attached to it.
+    fn lppa_return_with_attachments(&mut self, item: &StackItem, legal: &[bool]) {
+        let p = item.controller;
+        let creature = Game::slot_object(item, legal, 0).filter(|&c| self.obj(c).zone == Zone::Graveyard);
+        if let Some(c) = creature {
+            self.move_to_under(c, p);
+        }
+        let host = creature.filter(|&c| self.obj(c).zone == Zone::Battlefield);
+        for slot in 1..item.targets.len() as u8 {
+            let Some(a) = Game::slot_object(item, legal, slot) else {
+                continue;
+            };
+            if self.obj(a).zone != Zone::Graveyard {
+                continue;
+            }
+            if self.def_of(a).aura {
+                if let Some(h) = host {
+                    let zcc = self.obj(h).zcc;
+                    self.put_aura_attached(a, h, zcc, p); // stays if it can't enchant it
+                }
+            } else {
+                self.move_to_under(a, p);
+                if let (Some(h), Zone::Battlefield) = (host, self.obj(a).zone) {
+                    // An Equipment that can't be attached enters unattached (CR 301.5c).
+                    if self.types_of(h).creature && !self.protected_from(h, a) {
+                        let zcc = self.obj(h).zcc;
+                        self.obj_mut(a).attached_to = Some((h, zcc));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Tevesh Szat's +1: the other creatures and planeswalkers `p` could sacrifice.
+    pub(super) fn lppa_creature_or_walker_options(&self, p: PlayerId, source: ObjId) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| x != source && !self.cant_be_sacrificed(x))
+            .filter(|&x| {
+                let t = self.types_of(x);
+                t.creature || t.planeswalker
+            })
+            .collect()
+    }
+
+    /// Tevesh Szat's +1 answered: `Pick` sacrifices it (noting a commander), `No` skips the rest.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_sacrifice_creature_or_walker(&mut self, p: PlayerId, a: Action) {
+        self.lppa.sac_creature_or_walker = false;
+        if let Action::Pick(c) = a {
+            self.lppa.sacrificed_commander = self.is_commander(c);
+            self.move_to(c, Zone::Graveyard);
+            self.sacrificed(c, p);
+        } else if let Some(r) = self.resolving.as_mut() {
+            r.remaining.clear();
+        }
+    }
+
+    /// Gathering Stone's `Decision::May`: to the hand (a card of the chosen type), else to the
+    /// graveyard.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn lppa_top_look_answer(&mut self, p: PlayerId, a: Action) {
+        let Some((c, hand)) = self.lppa.top_look.take() else {
+            return;
+        };
+        if self.obj(c).zone != Zone::Library {
+            return;
+        }
+        if hand && a == Action::Yes {
+            self.move_to(c, Zone::Hand);
+        } else if hand {
+            self.lppa.top_look = Some((c, false));
+            self.ask(p, Decision::May);
+            if self.decision.is_none() {
+                self.lppa.top_look = None;
+            }
+        } else if a == Action::Yes {
+            self.move_to(c, Zone::Graveyard);
+        }
     }
 }

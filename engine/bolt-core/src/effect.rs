@@ -4167,6 +4167,31 @@ pub enum LpPaEffect {
     /// Return the card in `extra` from a graveyard or exile to the battlefield tapped under its
     /// owner's control (earthbend's return).
     ReturnExtraTapped,
+    /// Gift of Immortality's trigger: return the dead card in `extra` (zone-change count in
+    /// `amount`, as `ReturnExtraUnderYourControl`) under its owner's control; then return the
+    /// source Aura card to the battlefield attached to it at the beginning of the next end step.
+    ReturnExtraThenAuraAtEndStep,
+    /// "Return target creature card [slot 0] ... to the battlefield, then return up to two target
+    /// Aura and/or Equipment cards [the other slots] ... attached to that creature" (Unfinished
+    /// Business; an Aura that can't enchant it stays, CR 303.4g).
+    ReturnWithAttachments,
+    /// Beseech the Mirror, after its `SearchTo::LpPaHold` search: exile the found card; if the
+    /// spell was bargained (`extra`) and its mana value is at most `mv`, you may cast it without
+    /// paying its mana cost; it goes to your hand if it isn't cast that way.
+    ExileFoundMayCastIfBargained { mv: u32 },
+    /// "You may sacrifice another creature or planeswalker." (Tevesh Szat's +1): asked with
+    /// `Decision::MaySacrificeArtifactOrCreature` (its options switched by
+    /// `LpPaState::sac_creature_or_walker`); `No` skips the rest of the ability.
+    MaySacrificeAnotherCreatureOrPlaneswalker,
+    /// "... then draw another card if the sacrificed permanent was a commander."
+    DrawIfSacrificedCommander,
+    /// "Gain control of all commanders. Put all commanders from the command zone onto the
+    /// battlefield under your control." (Tevesh Szat's -10)
+    GainAllCommanders,
+    /// Gathering Stone: "look at the top card of your library. If it's a card of the chosen type,
+    /// you may reveal it and put it into your hand. If you don't put the card into your hand, you
+    /// may put it into your graveyard." (`Decision::May`, twice at most)
+    LookTopChosenTypeToHandElseGraveyard,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

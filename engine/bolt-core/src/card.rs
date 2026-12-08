@@ -183,6 +183,10 @@ pub enum ExtraCost {
     /// Lane PA: "Kicker—Sacrifice a creature." (Primal Growth): `Action::Cast` unkicked, or
     /// `Action::CastWith` naming the creature, which casts it kicked (CR 702.33a).
     LpPaKickerSacrificeCreature,
+    /// Lane PA: bargain (CR 702.166): "You may sacrifice an artifact, enchantment, or token as you
+    /// cast this spell." `Action::Cast` doesn't, `Action::CastWith` names the permanent (the
+    /// spell's `extra`: bargained).
+    LpPaBargain,
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).

@@ -11370,6 +11370,17 @@ impl Game {
                 .collect(),
             Some(ExtraCost::TapUntappedSubtype(sub)) => self.lpjn_tap_subtype_options(p, c, sub),
             Some(ExtraCost::LpPaBeholdAndExile(sub)) => self.lppa_behold_options(p, c, sub), // game/lp_pa.rs
+            // Bargain (Beseech the Mirror): not bargained, or bargained by naming the permanent.
+            Some(ExtraCost::LpPaBargain) => std::iter::once((Action::Cast(c), CastMode::default()))
+                .chain(
+                    self.permanents(p)
+                        .filter(|&x| {
+                            let t = self.types_of(x);
+                            (t.artifact || t.enchantment || self.is_token(x)) && !self.cant_be_sacrificed(x)
+                        })
+                        .map(|x| (Action::CastWith(c, x), CastMode::with(x))),
+                )
+                .collect(),
             // Primal Growth: unkicked, or kicked by naming the creature to sacrifice.
             Some(ExtraCost::LpPaKickerSacrificeCreature) => {
                 std::iter::once((Action::Cast(c), CastMode::default()))
@@ -21069,6 +21080,16 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::MaySacrificeArtifactOrCreature { source } if self.lppa.sac_creature_or_walker => {
+                // Tevesh Szat (game/lp_pa.rs): another creature or planeswalker.
+                let mut v: Vec<Action> = self
+                    .lppa_creature_or_walker_options(p, *source)
+                    .into_iter()
+                    .map(Action::Pick)
+                    .collect();
+                v.push(Action::No);
+                v
+            }
             Decision::MaySacrificeArtifactOrCreature { .. } => {
                 let mut v: Vec<Action> = self
                     .permanents(p)
@@ -22303,6 +22324,13 @@ impl Game {
             self.give_priority(then);
             return;
         }
+        if let (Decision::May, true) = (&d, self.lppa.top_look.is_some()) {
+            self.lppa_top_look_answer(p, a); // Gathering Stone (game/lp_pa.rs)
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
         if let (Decision::May, true) = (&d, self.lppa.copy_tokens_ask) {
             self.lppa_copy_tokens_may(p, a); // Brudiclad (game/lp_pa.rs)
             if self.decision.is_none() {
@@ -22538,6 +22566,9 @@ impl Game {
             ) => {
                 chosen.push(c);
                 self.split_found_next(p, owner, cards, chosen, left.saturating_sub(1), to_hand);
+            }
+            (Decision::MaySacrificeArtifactOrCreature { .. }, a) if self.lppa.sac_creature_or_walker => {
+                self.lppa_sacrifice_creature_or_walker(p, a); // Tevesh Szat (game/lp_pa.rs)
             }
             (Decision::MaySacrificeLand { .. }, Action::Pick(c))
             | (Decision::MaySacrificeArtifactOrCreature { .. }, Action::Pick(c)) => {
@@ -37651,8 +37682,8 @@ impl Game {
                 self.lpt_flickerform_returns(); // Flickerform (game/lp_t.rs)
                 self.lph_end_step_counters(); // Protean Hydra (game/lp_h.rs)
                 self.lpr_end_step_returns(); // Grave Betrayal (game/lp_r.rs)
-                if !self.lppa.end_returns.is_empty() {
-                    self.lppa_end_step_returns(); // Marchesa (game/lp_pa.rs)
+                if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
+                    self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
