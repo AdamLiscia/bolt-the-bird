@@ -1055,6 +1055,7 @@ mod tests {
             .chain(scripts::PG_P3_ROCKS_SCRIPTED)
             .chain(scripts::PG_P3_INTERACT_SCRIPTED)
             .chain(scripts::PG_P3_STAPLES_SCRIPTED)
+            .chain(scripts::PG_P3_EXHAUST_SCRIPTED)
         {
             let i = t
                 .index_of(name)

@@ -2,7 +2,7 @@
 //! scripts/pg_p3_rocks.rs. Two-player tests.
 //!
 //! Parked (see phase2/progress_pd.md): The Soul Stone, The Mind Stone, Oblivion Stone, Thrumming
-//! Stone, Gathering Stone, Riverchurn Monument, Loreseeker's Stone, Chromatic Sphere, Shield
+//! Stone, Gathering Stone, Loreseeker's Stone, Chromatic Sphere, Shield
 //! Sphere, Magewright's Stone, Dark Sphere, Catalyst Stone.
 #![allow(dead_code, unused_imports)]
 
