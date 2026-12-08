@@ -217,6 +217,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return "Don't put a land: draw a card"
     if d == "LpPaReselectAttack" and kind == "ChoosePlayer":  # Portal Mage (lane PA), seats 0-based
         return f"{card}: attack player {value + 1} instead" if card else f"Attack player {value + 1} instead"
+    if d == "LpPbAsk" and kind == "ChoosePlayer" and dec.get("why") == "SecretVotePlayer":
+        return f"Vote for player {value + 1}"  # secret council (Círdan the Shipwright, lane PD)
     if d == "LpPbAsk" and kind == "ChoosePlayer":  # assist (Game Plan): the helper
         return f"Ask player {value + 1} to help pay (assist)"
     if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
@@ -617,6 +619,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return "Pay it all yourself (no assist)"
         if why == "SacrificeOrDamage" and not yes:
             return "Don't sacrifice (take 2 damage)"
+        if why == "VoteRedhornOrMoria":  # council's dilemma (Travel Through Caradhras, lane PD)
+            return "Vote Redhorn Pass" if yes else "Vote Mines of Moria"
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:

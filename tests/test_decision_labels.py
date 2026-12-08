@@ -986,6 +986,17 @@ def test_lane_pb_cipher():
     assert label(dec, "No", 0) == "Don't encode it (cipher)"
 
 
+def test_lane_pd_votes():
+    dilemma = {"kind": "LpPbAsk", "why": "VoteRedhornOrMoria", "player": 1}  # Travel Through Caradhras
+    assert label(dilemma, "Yes", 0) == "Vote Redhorn Pass"
+    assert label(dilemma, "No", 0) == "Vote Mines of Moria"
+    secret = {"kind": "LpPbAsk", "why": "SecretVotePlayer", "player": 2}  # Círdan the Shipwright
+    assert label(secret, "ChoosePlayer", 0) == "Vote for player 1"
+    assert label(secret, "ChoosePlayer", 2) == "Vote for player 3"
+    assist = {"kind": "LpPbAsk", "why": "AssistWho", "player": 0}
+    assert label(assist, "ChoosePlayer", 2) == "Ask player 3 to help pay (assist)"
+
+
 def test_lane_pb_gates():
     tap = {"kind": "LpPbAsk", "why": "TapToDraw", "player": 0}  # Guild Summit
     assert sv._decision_label(tap, "Pick", 0, "Izzet Guildgate") == "Tap (draw a card): Izzet Guildgate"
