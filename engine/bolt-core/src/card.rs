@@ -4037,6 +4037,11 @@ pub struct LpPbExt {
     pub g5_hook: Option<(G5Hook, usize)>,
     /// Zurgo and Ojutai (pool-grow r5): hexproof as long as it entered this turn.
     pub g5_hexproof_entered_turn: bool,
+    /// Leyline of the Guildpact (pool-grow r5): "Each nonland permanent you control is all colors."
+    pub g5_nonland_all_colors: bool,
+    /// Lorehold (pool-grow r5): "Each instant and sorcery card in your hand has miracle {2}." The
+    /// index of its `When::Never` trigger that opens a revealed card's cast window.
+    pub g5_miracle_grant: Option<usize>,
 }
 
 /// What a [`LpPbExt::g5_hook`] trigger waits for (game/grow5.rs).

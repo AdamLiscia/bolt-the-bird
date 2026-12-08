@@ -978,3 +978,214 @@ fn zurgo_and_ojutai_digs_and_may_return_a_dragon() {
         assert_eq!((g.obj(top).zone, g.obj(shivan).zone), (Zone::Hand, Zone::Hand));
     }
 }
+
+#[test]
+fn angels_grace_keeps_you_at_one_and_in_the_game() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        g.players[0].life = 3;
+        let grace = hand(&mut g, 0, "Angel's Grace");
+        play(&mut g, Action::Cast(grace), &[]);
+        for _ in 0..2 {
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            play(&mut g, Action::Cast(bolt), &[player(0)]);
+            assert_eq!(g.players[0].life, 1, "{seats} seats: reduced to 1 instead");
+        }
+        g.players[0].life = 0;
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        play(&mut g, Action::Cast(bolt), &[player(1)]);
+        assert!(!g.players[0].lost, "can't lose this turn");
+        let mut g = game(seats);
+        g.players[0].life = 3;
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        play(&mut g, Action::Cast(bolt), &[player(0)]);
+        assert_eq!(g.players[0].life, 0, "without it");
+    }
+}
+
+#[test]
+fn flare_of_fortitude_locks_life_and_protects_permanents() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let knight = put(&mut g, 0, "Savannah Lions"); // nontoken white
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let flare = hand(&mut g, 0, "Flare of Fortitude");
+        act(&mut g, Action::CastWith(flare, knight));
+        settle(&mut g);
+        assert_eq!(
+            g.obj(knight).zone,
+            Zone::Graveyard,
+            "{seats} seats: the alternative cost"
+        );
+        assert!(has(&g, bears, Keywords::HEXPROOF) && has(&g, bears, Keywords::INDESTRUCTIBLE));
+        let before = g.players[0].life;
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        play(&mut g, Action::Cast(bolt), &[player(0)]);
+        assert_eq!(g.players[0].life, before, "life can't change");
+    }
+}
+
+#[test]
+fn archangel_of_strife_war_and_peace() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let bears: Vec<ObjId> = (0..seats).map(|q| put(&mut g, q, "Grizzly Bears")).collect();
+        let angel = hand(&mut g, 0, "Archangel of Strife");
+        act(&mut g, Action::Cast(angel));
+        let asked = settle_with(&mut g, |g, p| {
+            (why(g) == "G5Pick").then(|| if p % 2 == 0 { Action::Yes } else { Action::No })
+        });
+        assert_eq!(
+            asked,
+            (0..seats).collect::<Vec<_>>(),
+            "{seats} seats: each player, APNAP"
+        );
+        for (q, &b) in bears.iter().enumerate() {
+            let want = if q % 2 == 0 { (5, 2) } else { (2, 5) };
+            assert_eq!((g.power(b), g.toughness(b)), want, "seat {q}");
+        }
+        assert_eq!((g.power(angel), g.toughness(angel)), (9, 6), "its own too");
+    }
+}
+
+#[test]
+fn patriarchs_bidding_returns_every_chosen_type_for_everyone() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let my_bears = g.add_card(0, cid("Grizzly Bears"), Zone::Graveyard);
+        let my_dragon = g.add_card(0, cid("Shivan Dragon"), Zone::Graveyard);
+        let their_dragon = g.add_card(1, cid("Shivan Dragon"), Zone::Graveyard);
+        let their_bears = g.add_card(1, cid("Grizzly Bears"), Zone::Graveyard);
+        let pb = hand(&mut g, 0, "Patriarch's Bidding");
+        act(&mut g, Action::Cast(pb));
+        settle_with(&mut g, |g, p| {
+            (why(g) == "G5Pick").then(|| {
+                let options = &g.lppb.g5.pick.as_ref().unwrap().options;
+                let want = if p == 0 { "Bear" } else { "Dragon" };
+                let i = options.iter().position(|t| t == want).unwrap_or(0);
+                Action::Mode(i as u8)
+            })
+        });
+        for c in [my_bears, my_dragon, their_dragon, their_bears] {
+            assert_eq!(g.obj(c).zone, Zone::Battlefield, "{seats} seats");
+        }
+        assert_eq!(g.obj(their_bears).controller, 1);
+    }
+}
+
+#[test]
+fn crucible_and_desolation_mana_only_for_dragons() {
+    let mut g = game(2);
+    let cr = put(&mut g, 0, "Crucible of the Spirit Dragon");
+    g.objects[cr.0 as usize].kind_counters = 3;
+    tap_lands(&mut g, 0, &["Mountain", "Mountain", "Mountain", "Mountain"]);
+    g.objects[cr.0 as usize].tapped = false;
+    let shivan = hand(&mut g, 0, "Shivan Dragon");
+    let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+    assert!(!can(&g, Action::Cast(shivan)));
+    play(&mut g, Action::Activate(cr, 2), &[]); // X = 2
+    assert_eq!(g.obj(cr).kind_counters, 1);
+    assert!(can(&g, Action::Cast(shivan)), "Dragon spell");
+    assert!(!can(&g, Action::Cast(maw)), "not for other spells");
+    play(&mut g, Action::Cast(shivan), &[]);
+    assert_eq!(g.obj(shivan).zone, Zone::Battlefield);
+
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let dragon = put(&mut g, 1, "Shivan Dragon");
+        let d = hand(&mut g, 0, "Desolation of Smaug");
+        tap_lands(&mut g, 0, &["Mountain", "Mountain", "Mountain", "Mountain"]);
+        play(&mut g, Action::Cast(d), &[]);
+        assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "{seats} seats");
+        assert_eq!(g.obj(dragon).zone, Zone::Battlefield, "Dragons spared");
+        let hellkite = hand(&mut g, 0, "Magmatic Hellkite");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        assert!(!can(&g, Action::Cast(bears)), "only Dragon spells");
+        play(&mut g, Action::Cast(hellkite), &[]);
+        assert_eq!(g.obj(hellkite).zone, Zone::Battlefield, "four mana, any colors");
+    }
+}
+
+#[test]
+fn helga_draws_for_big_creatures_and_makes_big_creature_mana() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        let helga = put(&mut g, 0, "Helga, Skittish Seer");
+        let (h, life) = (g.players[0].hand.len(), g.players[0].life);
+        let shivan = hand(&mut g, 0, "Shivan Dragon");
+        play(&mut g, Action::Cast(shivan), &[]);
+        assert_eq!(g.players[0].hand.len(), h + 1, "{seats} seats");
+        assert_eq!((g.players[0].life, g.power(helga)), (life + 1, 2));
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        play(&mut g, Action::Cast(bears), &[]);
+        assert_eq!(g.players[0].hand.len(), h + 1, "mana value 2: no trigger");
+        tap_lands(&mut g, 0, &["Forest", "Forest"]);
+        play(&mut g, Action::Activate(helga, 4), &[]); // {G}{G}
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        let _ = bears;
+        assert!(!can(&g, Action::Cast(maw)), "six needed, four there");
+        tap_lands(&mut g, 0, &[]);
+        assert!(!can(&g, Action::Cast(bears)), "not for a small creature");
+    }
+}
+
+#[test]
+fn leyline_of_the_guildpact_colors_and_land_types() {
+    let mut g = game(2);
+    put(&mut g, 0, "Leyline of the Guildpact");
+    let (mine, theirs) = (put(&mut g, 0, "Mind Stone"), put(&mut g, 1, "Mind Stone"));
+    let wastes = put(&mut g, 0, "Wastes");
+    assert_eq!(g.colors_of(mine), [true; 5]);
+    assert_eq!(g.colors_of(theirs), [false; 5]);
+    assert_eq!(g.colors_of(wastes), [false; 5], "lands aren't");
+    assert!(g.has_subtype(wastes, "Island") && g.has_subtype(wastes, "Forest"));
+}
+
+#[test]
+fn lorehold_grants_miracle_and_rummages_on_their_upkeep() {
+    for seats in [2, 4] {
+        let mut g = game(seats);
+        put(&mut g, 0, "Lorehold, the Historian");
+        through_end(&mut g);
+        let bolt = on_top(&mut g, 0, "Lightning Bolt");
+        let target = seats - 1;
+        let before = g.players[target].life;
+        g.start_turn(4 + seats as u32, 0);
+        let mut revealed = false;
+        let mut cast = false;
+        for _ in 0..400 {
+            if g.step == Step::Main1 && g.items.is_empty() {
+                break;
+            }
+            let legal = g.legal_actions();
+            if kind(&g) == "LpNsMiracleReveal" {
+                revealed = true;
+                act(&mut g, Action::Yes);
+            } else if legal.contains(&Action::CastAlternative(bolt)) {
+                cast = true;
+                let lands = untapped_lands(&g, 0);
+                act(&mut g, Action::CastAlternative(bolt));
+                act(&mut g, Action::Target(player(target)));
+                assert_eq!(untapped_lands(&g, 0), lands - 2, "miracle {{2}}");
+            } else {
+                step(&mut g);
+            }
+        }
+        assert!(revealed && cast, "{seats} seats");
+        assert_eq!(g.players[target].life, before - 3);
+    }
+    let mut g = game(2);
+    put(&mut g, 0, "Lorehold, the Historian");
+    through_end(&mut g);
+    g.start_turn(4, 1);
+    let mut rummaged = false;
+    while g.step != Step::Main1 {
+        if matches!(g.pending, Pending::Decide(0)) {
+            rummaged = true;
+        }
+        step(&mut g);
+    }
+    assert!(rummaged, "asked on the opponent's upkeep");
+}

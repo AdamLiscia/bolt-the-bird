@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::card::G5Hook;
-use crate::effect::G5Effect;
+use crate::effect::{G5Effect, G5ManaUse};
 use crate::game::LpPbWhy;
 
 /// Round 5's state, in [`LpPbState`].
@@ -29,6 +29,16 @@ pub struct G5State {
     /// Kyodai: (permanent, its zcc, source, its zcc, controller) indestructible while the
     /// controller controls the source.
     pub held: Vec<(ObjId, u32, ObjId, u32, PlayerId)>,
+    /// Angel's Grace: (player, turn).
+    pub grace: Vec<(PlayerId, u32)>,
+    /// Archangel of Strife: (source, its zcc, player, chose war).
+    pub strife: Vec<(ObjId, u32, PlayerId, bool)>,
+    /// Restricted mana: (player, use, colors it may be, amount, turn, step).
+    pub pool: Vec<(PlayerId, G5ManaUse, [bool; 5], u32, u32, Step)>,
+    /// A Leyline of the Guildpact was ever in this game (gates `Game::colors_of`'s hook).
+    pub guildpact_seen: bool,
+    /// A Lorehold was ever in this game (gates the miracle hooks).
+    pub miracle_seen: bool,
 }
 
 /// A run of `Pick`s from `cards` (each at most once), up to `max`, with `No` to stop when
@@ -51,6 +61,10 @@ pub struct G5Pick {
     pub bottom: Vec<ObjId>,
     /// Intuition: the opponent who chooses.
     pub other: PlayerId,
+    /// Patriarch's Bidding: the creature types the player asked may name (`Mode(i)`).
+    pub options: Vec<String>,
+    /// Patriarch's Bidding: the types chosen so far.
+    pub types: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +84,10 @@ pub enum G5PickKind {
     IntuitionSearch,
     /// Intuition: `other` picks the one that goes to the hand.
     IntuitionGive,
+    /// Archangel of Strife: each player in turn answers `Yes` (war) or `No` (peace).
+    WarOrPeace,
+    /// Patriarch's Bidding: each player in turn names a creature type (`Mode(i)` of `options`).
+    ChooseType,
 }
 
 impl Game {
@@ -260,6 +278,8 @@ impl Game {
                     next: self.apnap().into_iter().collect(),
                     bottom: Vec::new(),
                     other: p,
+                    options: Vec::new(),
+                    types: Vec::new(),
                 });
                 self.g5_show_advance();
             }
@@ -273,6 +293,93 @@ impl Game {
                 if let Some(k) = self.lppb.g5.pick.as_mut() {
                     k.other = other;
                 }
+            }
+            G5Effect::AngelsGrace => {
+                let turn = self.turn;
+                self.lppb.g5.grace.retain(|e| e.1 == turn);
+                self.lppb.g5.grace.push((p, turn));
+            }
+            G5Effect::LifeLockedThisTurn => {
+                let until = self.turn + 1;
+                let l = &mut self.life_locked_until[p];
+                *l = Some(l.map_or(until, |t| t.max(until)));
+            }
+            G5Effect::WarOrPeace => {
+                self.lppb.g5.strife.retain(|e| e.0 != src);
+                self.lppb.g5.pick = Some(G5Pick {
+                    kind: G5PickKind::WarOrPeace,
+                    src,
+                    controller: p,
+                    player: p,
+                    cards: Vec::new(),
+                    chosen: Vec::new(),
+                    max: 0,
+                    may_stop: false,
+                    next: self.apnap().into_iter().collect(),
+                    bottom: Vec::new(),
+                    other: p,
+                    options: Vec::new(),
+                    types: Vec::new(),
+                });
+                self.g5_round_advance();
+            }
+            G5Effect::PatriarchsBidding => {
+                self.lppb.g5.pick = Some(G5Pick {
+                    kind: G5PickKind::ChooseType,
+                    src,
+                    controller: p,
+                    player: p,
+                    cards: Vec::new(),
+                    chosen: Vec::new(),
+                    max: 0,
+                    may_stop: false,
+                    next: self.apnap().into_iter().collect(),
+                    bottom: Vec::new(),
+                    other: p,
+                    options: Vec::new(),
+                    types: Vec::new(),
+                });
+                self.g5_round_advance();
+            }
+            G5Effect::AddRestrictedAnyColors(n, use_) => self.g5_add_mana(p, use_, [true; 5], n as u32),
+            G5Effect::AddSourcePowerRestricted(color, use_) => {
+                let n = self.power(src).max(0) as u32;
+                let mut mask = [false; 5];
+                mask[color as usize] = true;
+                self.g5_add_mana(p, use_, mask, n);
+            }
+            G5Effect::DamageEachCreatureExceptSubtype(n, sub) => {
+                let hit: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.types_of(c).creature && !self.has_subtype(c, sub))
+                    .collect();
+                for c in hit {
+                    self.deal_damage(src, Target::Object(c), n as i32);
+                }
+            }
+            G5Effect::MiracleCastWindowExtra => {
+                let Some(c) = item.extra else {
+                    return;
+                };
+                let o = self.obj(c);
+                let (zone, zcc, owner) = (o.zone, o.zcc, o.owner);
+                let revealed = self
+                    .lpns
+                    .miracle_revealed
+                    .iter()
+                    .position(|e| e.0 == c && e.1 == zcc);
+                if let Some(i) = revealed {
+                    self.lpns.miracle_revealed.remove(i);
+                }
+                if zone != Zone::Hand || revealed.is_none() || !self.g5_miracle_granted(c) {
+                    return; // it left the hand (or lost the grant): nothing to cast
+                }
+                self.lpns.miracle_casts.push(c);
+                self.free_casts.push(c);
+                self.free_caster = owner;
+                self.free_casts_one = true;
             }
         }
     }
@@ -301,6 +408,8 @@ impl Game {
             next: Vec::new(),
             bottom: Vec::new(),
             other: controller,
+            options: Vec::new(),
+            types: Vec::new(),
         });
         self.g5_pick_next();
     }
@@ -438,6 +547,26 @@ impl Game {
                 });
                 self.g5_pick_next();
             }
+            G5PickKind::WarOrPeace => {}
+            G5PickKind::ChooseType => {
+                // Everyone's cards return at once (CR 603.6a).
+                let mut all = Vec::new();
+                for q in self.apnap() {
+                    let cards: Vec<ObjId> = self.players[q]
+                        .graveyard
+                        .iter()
+                        .copied()
+                        .filter(|&c| {
+                            self.def_of(c).types.creature && k.types.iter().any(|t| self.has_subtype(c, t))
+                        })
+                        .collect();
+                    for &c in &cards {
+                        self.move_to_under(c, q);
+                    }
+                    all.extend(cards);
+                }
+                self.entered_together(&all);
+            }
             G5PickKind::IntuitionGive => {
                 for &c in &k.cards {
                     if self.obj(c).zone == Zone::Library {
@@ -459,8 +588,15 @@ impl Game {
         let Some(k) = self.lppb.g5.pick.as_ref() else {
             return vec![Action::No];
         };
-        if k.kind == G5PickKind::TopOrBottom {
-            return vec![Action::Yes, Action::No]; // top, bottom
+        match k.kind {
+            G5PickKind::TopOrBottom => return vec![Action::Yes, Action::No], // top, bottom
+            G5PickKind::WarOrPeace => return vec![Action::Yes, Action::No],  // war, peace
+            G5PickKind::ChooseType => {
+                return (0..k.options.len().min(256) as u16)
+                    .map(|i| Action::Mode(i as u8))
+                    .collect()
+            }
+            _ => {}
         }
         let mut v: Vec<Action> = k
             .cards
@@ -490,6 +626,22 @@ impl Game {
                     }
                 }
                 self.g5_pick_next();
+            }
+            (G5PickKind::WarOrPeace, a) => {
+                if let Some(k) = self.lppb.g5.pick.as_ref() {
+                    let (src, q) = (k.src, k.player);
+                    let zcc = self.obj(src).zcc;
+                    self.lppb.g5.strife.push((src, zcc, q, a == Action::Yes));
+                }
+                self.g5_round_advance();
+            }
+            (G5PickKind::ChooseType, a) => {
+                if let (Action::Mode(i), Some(k)) = (a, self.lppb.g5.pick.as_mut()) {
+                    if let Some(t) = k.options.get(i as usize).cloned() {
+                        k.types.push(t);
+                    }
+                }
+                self.g5_round_advance();
             }
             (G5PickKind::ShowAndTell, a) => {
                 if let (Action::Pick(c), Some(k)) = (a, self.lppb.g5.pick.as_mut()) {
@@ -624,5 +776,173 @@ impl Game {
                 });
             }
         }
+    }
+
+    /// Whether `p` can't lose the game: Platinum Angel and its kin, or Angel's Grace this turn.
+    /// "Your opponents can't win" is the same check on the losing side (CR 104.3e, 104.3f).
+    pub(super) fn g5_cant_lose(&self, p: PlayerId) -> bool {
+        self.permanents(p).any(|c| self.cant_lose_from(c))
+            || self.lppb.g5.grace.iter().any(|&(q, t)| q == p && t == self.turn)
+    }
+
+    /// The life `p` loses to `amount` damage: under Angel's Grace, not below 1 (CR 615 is not
+    /// involved: it's a replacement of the life change, CR 614.1).
+    pub(super) fn g5_grace_loss(&self, p: PlayerId, amount: i32) -> i32 {
+        let graced = self.lppb.g5.grace.iter().any(|&(q, t)| q == p && t == self.turn);
+        let life = self.players[p].life;
+        if graced && amount > 0 && life - amount < 1 {
+            (life - 1).max(0)
+        } else {
+            amount
+        }
+    }
+
+    /// Archangel of Strife: the P/T change on `id` (+3/+0 for war, +0/+3 for peace).
+    pub(super) fn g5_strife(&self, id: ObjId) -> (i32, i32) {
+        if self.lppb.g5.strife.is_empty() {
+            return (0, 0);
+        }
+        let o = self.obj(id);
+        if o.zone != Zone::Battlefield || !self.types_of(id).creature {
+            return (0, 0);
+        }
+        self.lppb
+            .g5
+            .strife
+            .iter()
+            .filter(|e| {
+                let s = self.obj(e.0);
+                e.2 == o.controller && s.zone == Zone::Battlefield && s.zcc == e.1
+            })
+            .fold((0, 0), |(a, b), e| if e.3 { (a + 3, b) } else { (a, b + 3) })
+    }
+
+    /// Leyline of the Guildpact: whether `id` is all colors.
+    pub(super) fn g5_all_colors(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield
+            && !self.def_of(id).types.land
+            && self
+                .permanents(o.controller)
+                .any(|x| self.def_of(x).lp_pb.g5_nonland_all_colors && !self.lost_abilities(x))
+    }
+
+    /// Lorehold: whether the card `c` (an instant or sorcery in its owner's hand) has miracle {2}.
+    pub(super) fn g5_miracle_granted(&self, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let o = self.obj(c);
+        self.lppb.g5.miracle_seen
+            && d.lp_ns.miracle.is_none()
+            && (d.types.instant || d.types.sorcery)
+            && o.zone == Zone::Hand
+            && self.g5_lorehold(o.owner).is_some()
+    }
+
+    /// A Lorehold `p` controls and its window trigger's index.
+    pub(super) fn g5_lorehold(&self, p: PlayerId) -> Option<(ObjId, usize)> {
+        self.permanents(p)
+            .filter(|&x| !self.lost_abilities(x))
+            .find_map(|x| self.def_of(x).lp_pb.g5_miracle_grant.map(|n| (x, n)))
+    }
+
+    /// Restricted mana: `n` mana of the colors in `mask` (any one of them for each) for `p`.
+    fn g5_add_mana(&mut self, p: PlayerId, use_: G5ManaUse, mask: [bool; 5], n: u32) {
+        if n == 0 {
+            return;
+        }
+        let (turn, step) = (self.turn, self.step);
+        self.lppb.g5.pool.retain(|e| e.4 == turn && e.5 == step); // CR 106.4: it empties
+        self.lppb.g5.pool.push((p, use_, mask, n, turn, step));
+    }
+
+    /// Whether `use_` restricted mana may pay for `spell`.
+    fn g5_mana_ok(&self, use_: G5ManaUse, spell: PayFor) -> bool {
+        match (use_, spell) {
+            (G5ManaUse::DragonSpellOrAbility | G5ManaUse::DragonSpell, PayFor::Spell(c)) => {
+                self.has_subtype(c, "Dragon")
+            }
+            (G5ManaUse::DragonSpellOrAbility, PayFor::Ability(s)) => self.has_subtype(s, "Dragon"),
+            (G5ManaUse::CreatureMvFourOrX, PayFor::Spell(c)) => {
+                let d = self.def_of(c);
+                d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
+            }
+            _ => false,
+        }
+    }
+
+    /// The restricted mana `p` could spend on `spell` now, applied to `cost`: what's left of the
+    /// cost, and how much was used from each pool entry (`G5State::pool`'s order).
+    pub(super) fn g5_apply_pool(&self, p: PlayerId, cost: &mut ManaCost, spell: PayFor) -> Vec<u32> {
+        let (turn, step) = (self.turn, self.step);
+        let mut used = vec![0; self.lppb.g5.pool.len()];
+        for (i, e) in self.lppb.g5.pool.iter().enumerate() {
+            if e.0 != p || e.4 != turn || e.5 != step || !self.g5_mana_ok(e.1, spell) {
+                continue;
+            }
+            let mut left = e.3;
+            let mask = e.2;
+            for (k, pips) in cost.colored.iter_mut().enumerate() {
+                if mask[k] {
+                    let n = (*pips as u32).min(left);
+                    *pips -= n as u8;
+                    left -= n;
+                }
+            }
+            for (j, &(a, b)) in crate::mana::PAIRS.iter().enumerate() {
+                if mask[a] || mask[b] {
+                    let n = (cost.hybrid[j] as u32).min(left);
+                    cost.hybrid[j] -= n as u8;
+                    left -= n;
+                }
+            }
+            for (k, pips) in cost.twobrid.iter_mut().enumerate() {
+                if mask[k] {
+                    let n = (*pips as u32).min(left);
+                    *pips -= n as u8;
+                    left -= n;
+                }
+            }
+            let n = (cost.generic as u32).min(left);
+            cost.generic -= n as u8;
+            left -= n;
+            used[i] = e.3 - left;
+        }
+        used
+    }
+
+    /// Spends what `g5_apply_pool` said was used.
+    pub(super) fn g5_spend_pool(&mut self, used: &[u32]) {
+        for (e, &n) in self.lppb.g5.pool.iter_mut().zip(used) {
+            e.3 -= n;
+        }
+    }
+
+    /// The next player of a round (Archangel of Strife, Patriarch's Bidding), else the end.
+    fn g5_round_advance(&mut self) {
+        let next = self
+            .lppb
+            .g5
+            .pick
+            .as_mut()
+            .and_then(|k| (!k.next.is_empty()).then(|| k.next.remove(0)));
+        let Some(q) = next else {
+            return self.g5_pick_done();
+        };
+        if self
+            .lppb
+            .g5
+            .pick
+            .as_ref()
+            .is_some_and(|k| k.kind == G5PickKind::ChooseType)
+        {
+            let options = self.creature_types_known_to(q);
+            if options.is_empty() {
+                return self.g5_round_advance();
+            }
+            if let Some(k) = self.lppb.g5.pick.as_mut() {
+                k.options = options;
+            }
+        }
+        self.g5_ask(q);
     }
 }

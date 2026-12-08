@@ -1929,6 +1929,8 @@ impl Game {
             st.wedding_seen |= x.wedding_ring;
             st.g5.traitors_seen |= x.g5_on_other_land_played.is_some();
             st.g5.kw_seen |= x.g5_hexproof_entered_turn;
+            st.g5.guildpact_seen |= x.g5_nonland_all_colors;
+            st.g5.miracle_seen |= x.g5_miracle_grant.is_some();
             match x.g5_hook {
                 Some((crate::card::G5Hook::NoncombatDamaged, _)) => st.g5.damage_seen = true,
                 Some(_) => st.g5.cast_seen = true,

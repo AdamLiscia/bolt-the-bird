@@ -338,7 +338,7 @@ impl Game {
                 }
             }
             LpPdEffect::YouLoseTheGame => {
-                let protected = self.permanents(p).any(|c| self.cant_lose_from(c));
+                let protected = self.g5_cant_lose(p);
                 if !protected && !self.players[p].lost && !self.has_left(p) {
                     self.lose_game_now(p);
                 }

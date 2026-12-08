@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{G5Effect, G5Hook, LpPbEffect, S13Effect};
+use bolt_core::{G5Effect, G5Hook, G5ManaUse, LpPbEffect, S13Effect};
 
 fn g5(e: G5Effect) -> Effect {
     Effect::LaneLpPb(LpPbEffect::G5(e))
@@ -416,6 +416,119 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![look, g5(G5Effect::MayBounceDragonThatHit)]);
             },
         ),
+        "Angel's Grace" => s(
+            &[
+                "Split second",
+                "You can't lose the game this turn and your opponents can't win the game this turn. Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead.",
+            ],
+            |d, _| {
+                d.split_second = true; // CR 702.61
+                spell(d, vec![], vec![g5(G5Effect::AngelsGrace)]);
+            },
+        ),
+        "Archangel of Strife" => s(
+            &[
+                "As this creature enters, each player chooses war or peace.",
+                "Creatures controlled by players who chose war get +3/+0.",
+                "Creatures controlled by players who chose peace get +0/+3.",
+            ],
+            |d, _| {
+                // The choices (CR 614.12) are made as it enters, in APNAP order, before anyone gets
+                // priority; the bonuses are `Game::g5_strife` (game/grow5.rs).
+                on(d, When::Enters, vec![], vec![g5(G5Effect::WarOrPeace)]);
+            },
+        ),
+        "Crucible of the Spirit Dragon" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}: Put a storage counter on this land.",
+                "{T}, Remove X storage counters from this land: Add X mana in any combination of colors. Spend this mana only to cast Dragon spells or activate abilities of Dragons.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource {
+                    colorless: true,
+                    ..ManaSource::default()
+                });
+                // Storage counters are the land's own kind (`kind_counters`), as Mage-Ring Network.
+                activated(d, "{1}", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                // X from 1 to 8: one ability each, offered while that many counters are there.
+                for x in 1..=8u8 {
+                    let add = g5(G5Effect::AddRestrictedAnyColors(x, G5ManaUse::DragonSpellOrAbility));
+                    let n = activated(d, "", true, vec![], vec![add]);
+                    d.activated[n].remove_kind_counters = x as i32;
+                }
+            },
+        ),
+        "Desolation of Smaug" => s(
+            &[
+                "Desolation of Smaug deals 3 damage to each non-Dragon creature.",
+                "Add four mana in any combination of colors. Spend this mana only to cast Dragon spells.",
+            ],
+            |d, _| {
+                let burn = g5(G5Effect::DamageEachCreatureExceptSubtype(3, "Dragon"));
+                let mana = g5(G5Effect::AddRestrictedAnyColors(4, G5ManaUse::DragonSpell));
+                spell(d, vec![], vec![burn, mana]);
+            },
+        ),
+        "Flare of Fortitude" => s(
+            &[
+                "You may sacrifice a nontoken white creature rather than pay this spell's mana cost.",
+                "Until end of turn, your life total can't change, and permanents you control gain hexproof and indestructible.",
+            ],
+            |d, _| {
+                d.mana_ext.alt_sacrifice_nontoken_color = Some(0); // as Flare of Malice
+                let grant = Effect::GrantAllPermanentsYouControl(Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE));
+                spell(d, vec![], vec![g5(G5Effect::LifeLockedThisTurn), grant]);
+            },
+        ),
+        "Helga, Skittish Seer" => s(
+            &[
+                "Whenever you cast a creature spell with mana value 4 or greater, you draw a card, gain 1 life, and put a +1/+1 counter on Helga.",
+                "{T}: Add X mana of any one color, where X is Helga's power. Spend this mana only to cast creature spells with mana value 4 or greater or creature spells with {X} in their mana costs.",
+            ],
+            |d, _| {
+                // Trigger 0, put on the stack by `Game::g5_spell_cast` (game/grow5.rs).
+                let gain = Effect::GainLife { who: Who::You, n: 1 };
+                on(d, When::Never, vec![], vec![draw(1), gain, Effect::CountersSelf { n: 1 }]);
+                d.lp_pb.g5_hook = Some((G5Hook::YouCastCreatureMvFour, 0));
+                // One ability per color, as Somberwald Sage's.
+                for k in 0..5u8 {
+                    let add = g5(G5Effect::AddSourcePowerRestricted(k, G5ManaUse::CreatureMvFourOrX));
+                    activated(d, "", true, vec![], vec![add]);
+                }
+            },
+        ),
+        "Leyline of the Guildpact" => s(
+            &[
+                "If this card is in your opening hand, you may begin the game with it on the battlefield.",
+                "Each nonland permanent you control is all colors.",
+                "Lands you control are every basic land type in addition to their other types.",
+            ],
+            |d, _| {
+                d.leyline = true;
+                d.lp_pb.g5_nonland_all_colors = true; // `Game::colors_of` (game/grow5.rs)
+                d.lands_every_basic_type = true;
+            },
+        ),
+        "Lorehold, the Historian" => s(
+            &[
+                "Each instant and sorcery card in your hand has miracle {2}.",
+                "At the beginning of each opponent's upkeep, you may discard a card. If you do, draw a card.",
+            ],
+            |d, _| {
+                // Trigger 0: a revealed card's miracle trigger (CR 702.94a), the card as `extra`,
+                // put on the stack by `Game::lpns_miracle_answer` (game/lp_ns.rs).
+                on(d, When::Never, vec![], vec![g5(G5Effect::MiracleCastWindowExtra)]);
+                d.lp_pb.g5_miracle_grant = Some(0);
+                // An opponent's upkeep is one that isn't yours.
+                let upkeep = When::Upkeep { your_turn_only: false };
+                conditional(d, upkeep, Condition::NotYourTurn, vec![], vec![Effect::MayDiscardToDraw]);
+            },
+        ),
+        "Patriarch's Bidding" => s(
+            &["Each player chooses a creature type. Each player returns all creature cards of a type chosen this way from their graveyard to the battlefield."],
+            |d, _| spell(d, vec![], vec![g5(G5Effect::PatriarchsBidding)]),
+        ),
         _ => None,
     }
 }
@@ -424,15 +537,21 @@ pub fn script(name: &str) -> Option<Script> {
 pub const PG_GROW_R5_PB_SCRIPTED: &[&str] = &[
     "Aetherspouts",
     "Alrund's Epiphany",
+    "Angel's Grace",
     "Angelic Skirmisher",
+    "Archangel of Strife",
     "Battle Angels of Tyr",
     "Capture of Jingzhou",
     "City of Traitors",
+    "Crucible of the Spirit Dragon",
+    "Desolation of Smaug",
     "Dragon Arch",
     "Dragonlord Kolaghan",
     "Emergence Zone",
     "Erode",
+    "Flare of Fortitude",
     "Gandalf the Grey",
+    "Helga, Skittish Seer",
     "Horizon of Progress",
     "Imoti, Celebrant of Bounty",
     "Intuition",
@@ -440,10 +559,13 @@ pub const PG_GROW_R5_PB_SCRIPTED: &[&str] = &[
     "Klauth's Will",
     "Kyodai, Soul of Kamigawa",
     "Lay Down Arms",
+    "Leyline of the Guildpact",
+    "Lorehold, the Historian",
     "Majestic Genesis",
     "Merchant Scroll",
     "Nexus of Fate",
     "Orim's Chant",
+    "Patriarch's Bidding",
     "Primevals' Glorious Rebirth",
     "Resculpt",
     "Sarkhan Unbroken",

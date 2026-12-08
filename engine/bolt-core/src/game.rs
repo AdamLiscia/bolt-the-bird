@@ -4698,6 +4698,9 @@ impl Game {
             None => printed,
         };
         let printed = self.attached_colors(id).unwrap_or(printed);
+        if self.lppb.g5.guildpact_seen && self.g5_all_colors(id) {
+            return [true; 5]; // Leyline of the Guildpact (game/grow5.rs)
+        }
         self.attached_static(id)
             .and_then(|s| s.set_colors)
             .unwrap_or(printed)
@@ -6141,7 +6144,8 @@ impl Game {
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
-            + self.next_turn_pt(id).0 as i64;
+            + self.next_turn_pt(id).0 as i64
+            + self.g5_strife(id).0 as i64; // Archangel of Strife (game/grow5.rs)
         total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
@@ -6167,6 +6171,7 @@ impl Game {
             + self.modifiers(id).map(|m| m.toughness as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
+            + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
             + if self.lppd.toughness_counters.is_empty() {
                 0
             } else {
@@ -12182,6 +12187,12 @@ impl Game {
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
         let mut cost = if free || pitched || energized {
             ManaCost::default()
+        } else if mode.alt
+            && self.lppb.g5.miracle_seen
+            && self.lpns.miracle_casts.contains(&c)
+            && def.lp_ns.miracle.is_none()
+        {
+            ManaCost::parse("{2}").expect("miracle {2}") // Lorehold's granted miracle (game/grow5.rs)
         } else if mode.alt {
             match def.alt_cost {
                 Some((c, _)) => c,
@@ -12944,7 +12955,12 @@ impl Game {
     /// Pays `cost`, for casting `spell` if given (restricted mana can then help).
     fn pay_mana_for(&mut self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) {
         // Food Chain: its mana pays for a creature spell first.
-        let (after_chain, used, used_colors, klauth, nest) = self.after_creature_mana(p, cost, spell);
+        let (mut after_chain, used, used_colors, klauth, nest) = self.after_creature_mana(p, cost, spell);
+        if !self.lppb.g5.pool.is_empty() {
+            // Crucible, Desolation of Smaug, Helga: restricted mana (game/grow5.rs).
+            let g5 = self.g5_apply_pool(p, &mut after_chain, spell);
+            self.g5_spend_pool(&g5);
+        }
         if used > 0 {
             self.creature_spell_mana[p].0 -= used;
         }
@@ -13742,7 +13758,10 @@ impl Game {
 
     fn can_pay_for(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) -> bool {
         // Food Chain: its mana pays for a creature spell first.
-        let (after_chain, _, _, _, _) = self.after_creature_mana(p, cost, spell);
+        let (mut after_chain, _, _, _, _) = self.after_creature_mana(p, cost, spell);
+        if !self.lppb.g5.pool.is_empty() {
+            self.g5_apply_pool(p, &mut after_chain, spell); // game/grow5.rs
+        }
         let cost = &after_chain;
         self.can_pay_mana(p, cost, exclude, spell)
             || self.black_pips_as_life(p, cost, exclude, spell).is_some()
@@ -18718,6 +18737,9 @@ impl Game {
             }
             self.lp_ec.alt_chosen = None; // used up (game/lp_ec.rs)
         } else if item.alt
+            && !(self.lppb.g5.miracle_seen // Lorehold's granted miracle (game/grow5.rs)
+                && self.def_of(card).lp_ns.miracle.is_none()
+                && self.lpns.miracle_casts.contains(&card))
             && self.def_of(card).alt_cost.is_none()
             && self.def_of(card).warp.is_none()
             && self.def_of(card).morph.is_none()
@@ -23538,7 +23560,7 @@ impl Game {
             (Decision::PayOrLoseGame { cost }, Action::Yes) => self.pay_mana(p, &cost, None),
             (Decision::PayOrLoseGame { .. }, _) => {
                 // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
-                if !self.permanents(p).any(|c| self.cant_lose_from(c)) {
+                if !self.g5_cant_lose(p) {
                     self.players[p].lost = true;
                 }
             }
@@ -31964,7 +31986,7 @@ impl Game {
                 if let Some(them) = self.mppa_attacked_by(src) {
                     // multi_combat: each player it attacked this turn (game/mp_pa.rs).
                     for opp in them {
-                        let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
+                        let protected = self.g5_cant_lose(opp);
                         if !protected && !self.players[opp].lost && !self.has_left(opp) {
                             self.lose_game_now(opp);
                         }
@@ -31973,7 +31995,7 @@ impl Game {
                 }
                 let opp = self.defender_of(p);
                 let attacked = self.attacked_creatures_this_turn.contains(&src);
-                let protected = self.permanents(opp).any(|c| self.cant_lose_from(c));
+                let protected = self.g5_cant_lose(opp);
                 if attacked && !protected && !self.players[opp].lost {
                     self.lose_game_now(opp);
                 }
@@ -39972,7 +39994,13 @@ impl Game {
                     self.noncombat_damage_to_player_turn[p] =
                         (turn, if t == turn { total } else { 0 } + amount);
                 }
-                self.lose_life(p, amount);
+                // Angel's Grace: not below 1 (game/grow5.rs).
+                let loss = if self.lppb.g5.grace.is_empty() {
+                    amount
+                } else {
+                    self.g5_grace_loss(p, amount)
+                };
+                self.lose_life(p, loss);
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
                 }
@@ -40403,7 +40431,7 @@ impl Game {
             for p in self.seats() {
                 let pl = &self.players[p];
                 // "You can't lose the game" (Herald of Eternal Dawn).
-                let protected = self.permanents(p).any(|c| self.cant_lose_from(c));
+                let protected = self.g5_cant_lose(p);
                 // CR 704.6c: 21 combat damage from one commander. `commander_damage` is the total from
                 // the opponent's commanders: the same thing when they have only one.
                 let one_commander = self.n_players() == 2 && self.partners[self.the_opponent(p)].is_none();

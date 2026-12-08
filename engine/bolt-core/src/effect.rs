@@ -7734,6 +7734,37 @@ pub enum G5Effect {
     /// Intuition: search for three cards; the opponent in `slot` chooses one for your hand, the
     /// rest go to your graveyard; then shuffle.
     Intuition(u8),
+    /// Angel's Grace: this turn you can't lose and your opponents can't win; damage that would
+    /// reduce your life total below 1 reduces it to 1 instead.
+    AngelsGrace,
+    /// Flare of Fortitude: your life total can't change this turn (the hexproof and indestructible
+    /// are `Effect::GrantAllPermanentsYouControl`).
+    LifeLockedThisTurn,
+    /// Archangel of Strife: each player chooses war (`Yes`) or peace (`No`), in APNAP order.
+    WarOrPeace,
+    /// Patriarch's Bidding: each player chooses a creature type; each player returns all creature
+    /// cards of a chosen type from their graveyard to the battlefield.
+    PatriarchsBidding,
+    /// Add `.0` mana in any combination of colors, spendable only as `.1` allows.
+    AddRestrictedAnyColors(u8, G5ManaUse),
+    /// Helga: add X mana of color `.0` (X: the source's power), spendable only as `.1` allows.
+    AddSourcePowerRestricted(u8, G5ManaUse),
+    /// Lorehold: the miracle cast window (`LpNsEffect::MiracleCastWindow`) for the card in
+    /// `extra`, which has miracle only by the source's grant.
+    MiracleCastWindowExtra,
+    /// Desolation of Smaug: `.0` damage from the source to each creature without subtype `.1`.
+    DamageEachCreatureExceptSubtype(u8, &'static str),
+}
+
+/// What a pool-grow r5 restricted mana may pay for (`G5Effect::AddRestrictedAnyColors`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G5ManaUse {
+    /// Crucible of the Spirit Dragon: Dragon spells and abilities of Dragons.
+    DragonSpellOrAbility,
+    /// Desolation of Smaug: Dragon spells.
+    DragonSpell,
+    /// Helga: creature spells with mana value 4 or greater or with {X} in their mana costs.
+    CreatureMvFourOrX,
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
