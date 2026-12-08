@@ -12150,6 +12150,7 @@ impl Game {
             }
             n += self.lpa_spell_discount_from(x, c, creature); // Oketra's Monument (game/lp_a.rs)
             n += self.lpgu_spell_discount_from(p, x, c, creature); // Etherium Sculptor (game/lp_gu.rs)
+            n += self.lppd_spell_discount_from(x, c, creature); // the Monuments (game/lp_pd.rs)
             if creature && def.colors[2] {
                 n += e.black_creature_spell_discount as usize;
             }

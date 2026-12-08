@@ -6680,6 +6680,12 @@ pub enum LpPdEffect {
     /// Nine Lives: "When this enchantment leaves the battlefield, you lose the game." (its controller
     /// as it left, unless they can't lose)
     YouLoseTheGame,
+    /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
+    /// step" (not tapped by this).
+    SkipNextUntap(u8),
+    /// Keening Stone: "Target player mills X cards, where X is the number of cards in that
+    /// player's graveyard."
+    MillPerGraveyard(u8),
     /// Contested War Zone: "Attacking creatures get +N/+0 until end of turn." (anyone's)
     PumpAllAttackers(i32),
     /// "Target opponent may [do the rest]" (Tataru Taru's draw): `Decision::May` for the player in

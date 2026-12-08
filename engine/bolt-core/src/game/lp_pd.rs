@@ -272,6 +272,17 @@ impl Game {
                     self.lose_game_now(p);
                 }
             }
+            LpPdEffect::SkipNextUntap(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    self.obj_mut(x).skip_untap = true;
+                }
+            }
+            LpPdEffect::MillPerGraveyard(slot) => {
+                if let Some(q) = Game::lppd_slot_player(item, legal, slot) {
+                    let n = self.players[q].graveyard.len();
+                    self.mill(q, n);
+                }
+            }
             LpPdEffect::TargetMay(slot) => match Game::lppd_slot_player(item, legal, slot) {
                 Some(q) => self.ask(q, Decision::May),
                 None => {
@@ -528,5 +539,14 @@ impl Game {
             && !self
                 .permanents(p)
                 .any(|x| x != id && self.types_of(x).planeswalker)
+    }
+
+    /// Kefnet's, Hazoret's and Rhonas's Monuments: {1} off a creature spell `c` of their color for
+    /// the permanent `x`'s controller.
+    pub(super) fn lppd_spell_discount_from(&self, x: ObjId, c: ObjId, creature: bool) -> usize {
+        match self.def_of(x).lp_pd.creature_spell_discount_color {
+            Some(k) if creature && self.def_of(c).colors[k as usize] => 1,
+            _ => 0,
+        }
     }
 }

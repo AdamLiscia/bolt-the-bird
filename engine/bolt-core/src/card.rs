@@ -3592,4 +3592,7 @@ pub struct LpPdExt {
     /// "This land enters tapped unless you control a planeswalker." (the Strixhaven Annexes and
     /// Commons, CR 614.1d)
     pub enters_tapped_unless_planeswalker: bool,
+    /// "[Color] creature spells you cast cost {1} less to cast." (Kefnet's, Hazoret's and Rhonas's
+    /// Monuments): the color's WUBRG index.
+    pub creature_spell_discount_color: Option<u8>,
 }
