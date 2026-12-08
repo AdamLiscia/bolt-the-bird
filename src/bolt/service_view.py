@@ -222,6 +222,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"{card}: attack player {value + 1} instead" if card else f"Attack player {value + 1} instead"
     if d == "LpPbAsk" and kind == "ChoosePlayer" and dec.get("why") == "SecretVotePlayer":
         return f"Vote for player {value + 1}"  # secret council (Círdan the Shipwright, lane PD)
+    if d == "LpPbAsk" and kind == "ChoosePlayer" and dec.get("why") in _GLUNTCH:  # Gluntch (pool-grow PD)
+        return f"Player {value + 1} {_GLUNTCH[dec['why']]}"
     if d == "LpPbAsk" and kind == "ChoosePlayer":  # assist (Game Plan): the helper
         return f"Ask player {value + 1} to help pay (assist)"
     if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
@@ -628,6 +630,16 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             return "Vote Redhorn Pass" if yes else "Vote Mines of Moria"
         if why == "LeftOrRight":  # Order of Succession (lane PC)
             return "Left (next seat)" if yes else "Right"
+        grpd = {  # pool-grow round 3 (lane PD)
+            "GrPdMayDraw": ("Draw a card", "Don't draw"),  # Heartwood Storyteller
+            "GrPdMoney": ("Choose money (you and they each create a Treasure)", "Don't choose money"),
+            "GrPdFriends": ("Choose friends (you and they each create a Citizen)", "Choose secrets (you and they each draw)"),  # fmt: skip
+            "GrPdEvidence": ("Vote evidence (a Clue)", "Vote bribery (a Treasure)"),  # Tivit
+            "GrPdVoteAgain": ("Vote an additional time", "Don't vote again"),
+            "GrPdElspethPick": (None, "Put nothing onto the battlefield"),  # Elspeth Resplendent
+        }
+        if why in grpd and grpd[why][0 if yes else 1]:
+            return grpd[why][0 if yes else 1]
     if not yes and d in d3_no:
         return d3_no[d]
     if d in ("DiscardOrLoseLife", "LoseUnless") and not yes:
@@ -652,6 +664,13 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
                 "RemoveCountersForCast": "Don't cast it"}.get(d)  # fmt: skip
     return None
 
+
+# Gluntch, the Bestower: what each ChoosePlayer gives (pool-grow round 3, lane PD).
+_GLUNTCH = {
+    "GrPdGluntchCounters": "puts two +1/+1 counters on a creature they control",
+    "GrPdGluntchDraw": "draws a card",
+    "GrPdGluntchTreasures": "creates two Treasure tokens",
+}
 
 def _viewer_side(label: str, kind: str, a: int, me: int, viewer: int) -> str:
     """A label written for seat `me`, rewritten for `viewer`, who answers for `me` during a turn it controls
