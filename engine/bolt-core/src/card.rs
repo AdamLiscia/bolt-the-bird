@@ -3628,6 +3628,10 @@ pub struct LpPcExt {
     /// split spell has both halves' characteristics (CR 702.102c): its mana cost on the stack is
     /// the whole card's (`Game::stack_mana_cost`). (Wear // Tear)
     pub fuse: bool,
+    /// Grip of Chaos: "Whenever a spell or ability is put onto the stack, if it has a single
+    /// target, reselect its target at random." Any card with it in a game turns on the
+    /// per-game `LpPcState::chaos_game` check in `Game::push_item`.
+    pub grip_of_chaos: bool,
     /// "Whenever you tap a land for mana while you're the monarch, add an additional one mana of
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)

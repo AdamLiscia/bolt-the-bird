@@ -1053,6 +1053,7 @@ mod tests {
             .chain(scripts::PG_LP_GU_SCRIPTED)
             .chain(scripts::PG_LP_PC_SCRIPTED)
             .chain(scripts::PG_P3_MISC_SCRIPTED)
+            .chain(scripts::PG_P3_CHAOS2_SCRIPTED)
         {
             let i = t
                 .index_of(name)

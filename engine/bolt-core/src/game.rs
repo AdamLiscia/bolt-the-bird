@@ -3890,6 +3890,7 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
         }
+        self.lppc.chaos_game |= self.defs[def].lp_pc.grip_of_chaos; // per-game gate (game/lp_pc.rs)
         let id = ObjId(self.objects.len() as u32);
         self.objects.push(Object {
             id,
@@ -9558,8 +9559,14 @@ impl Game {
             Pending::DeclareBlockers(p) => self.block_actions(p),
             Pending::Decide(p) => self.decision_actions(p),
             Pending::FreeCast(p) => {
-                let mut v = vec![Action::PassPriority];
-                v.extend(self.free_cast_actions(p));
+                let casts = self.free_cast_actions(p);
+                // Wild Evocation: "casts it ... if able": no pass while it can be cast.
+                let mut v = if self.lppc.must_free_cast && !casts.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![Action::PassPriority]
+                };
+                v.extend(casts);
                 v
             }
             Pending::RemoveCounters(p) => self
@@ -10436,6 +10443,9 @@ impl Game {
             }
         }
         self.items.push(item);
+        if self.lppc.chaos_game {
+            self.lppc_put_on_stack(self.items.len() - 1); // Grip of Chaos (game/lp_pc.rs)
+        }
     }
 
     /// Whether the entry's source is still the object it was as the entry went on the stack: a
@@ -18661,6 +18671,7 @@ impl Game {
         let to_hand = std::mem::take(&mut self.free_casts_to_hand);
         let to_bottom = std::mem::take(&mut self.free_casts_to_bottom);
         self.free_casts_one = false;
+        self.lppc.must_free_cast = false;
         self.free_casts_from_hand = false;
         self.free_casts_lands = false;
         self.free_casts_max = 0;
@@ -21575,6 +21586,9 @@ impl Game {
         ) = (&d, a)
         {
             return self.player_chosen(p, *purpose, q); // game/seats.rs
+        }
+        if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (self.lppc.risky_pick, &d, a) {
+            return self.lppc_risky_picked(p, c); // Risky Move (game/lp_pc.rs)
         }
         if let (Decision::LpEcPipsAsLife { card, phyrexian, .. }, Action::Amount(k)) = (&d, a) {
             let (card, phyrexian) = (*card, *phyrexian);

@@ -45,6 +45,12 @@ pub struct LpPcState {
     /// Arena of Glory's {R}{R} still in a pool: (player, turn, step, how many). Mana empties from
     /// pools as each step ends (CR 500.4), so only the current step's entry counts.
     pub haste_red: Vec<(PlayerId, u32, Step, u8)>,
+    /// A Grip of Chaos is in this game (any zone): `push_item` looks for one on the battlefield.
+    pub chaos_game: bool,
+    /// The open free-cast window's spell must be cast if able (Wild Evocation): no pass.
+    pub must_free_cast: bool,
+    /// Risky Move asked its controller to pick a creature (`Decision::PickOneOf`): the source.
+    pub risky_pick: Option<ObjId>,
 }
 
 impl Game {
@@ -280,6 +286,54 @@ impl Game {
                     None => self.lppc.haste_red.push((p, turn, step, 2)),
                 }
             }
+            LpPcEffect::GripReselect => self.lppc_grip_reselect(item),
+            LpPcEffect::RiskyMoveUpkeep => {
+                let a = self.active;
+                if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller != a {
+                    let turn = self.turn;
+                    let o = self.obj_mut(src);
+                    o.controller = a;
+                    o.since_turn = turn;
+                    // "When you gain control of this enchantment from another player" (index 1).
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(1),
+                        ..Game::casting(src, a)
+                    });
+                }
+            }
+            LpPcEffect::RiskyMoveFlip => {
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                if mine.is_empty() {
+                    self.flip_coin(); // the flip still happens; nothing to give
+                } else {
+                    self.lppc.risky_pick = Some(src);
+                    self.ask(
+                        p,
+                        Decision::PickOneOf {
+                            cards: mine,
+                            to_hand: false,
+                        },
+                    );
+                }
+            }
+            LpPcEffect::WildEvocationReveal => {
+                let q = self.active;
+                let n = self.players[q].hand.len();
+                if n > 0 {
+                    let c = self.players[q].hand[self.rng.below(n)];
+                    if self.types_of(c).land {
+                        self.move_to(c, Zone::Battlefield);
+                    } else {
+                        // "casts it without paying its mana cost if able" (CR 608.2g): a one-spell
+                        // window with no pass while it can be cast.
+                        self.obj_mut(c).cast_free = true;
+                        self.free_casts.push(c);
+                        self.free_caster = q;
+                        self.free_casts_one = true;
+                        self.lppc.must_free_cast = true;
+                    }
+                }
+            }
             LpPcEffect::RemoveKindCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).kind_counters > 0 {
                     self.obj_mut(src).kind_counters -= 1;
@@ -338,6 +392,87 @@ impl Game {
             let zcc = self.obj(card).zcc + 1;
             self.lpu.eot_haste_from_mana.retain(|e| e.0 != card);
             self.lpu.eot_haste_from_mana.push((card, zcc));
+        }
+    }
+
+    /// Grip of Chaos: entry `items[i]` was just put on the stack. With a single target, each Grip
+    /// of Chaos on the battlefield triggers (an intervening "if", CR 603.4: checked again on
+    /// resolution).
+    pub(super) fn lppc_put_on_stack(&mut self, i: usize) {
+        if self.items[i].targets.len() != 1 {
+            return;
+        }
+        let source = self.items[i].source;
+        let grips: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).lp_pc.grip_of_chaos && !self.lost_abilities(x))
+            .collect();
+        for g in grips {
+            let controller = self.obj(g).controller;
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(0),
+                extra: Some(source),
+                amount: i as i32,
+                ..Game::casting(g, controller)
+            });
+        }
+    }
+
+    /// Grip of Chaos resolves: the entry it triggered on, if it's still there with a single target,
+    /// gets a target chosen at random from among all its legal targets (the same one may come up).
+    fn lppc_grip_reselect(&mut self, grip: &StackItem) {
+        let i = grip.amount as usize;
+        let Some(item) = self.items.get(i).filter(|it| Some(it.source) == grip.extra) else {
+            return;
+        };
+        if item.targets.len() != 1 {
+            return;
+        }
+        let item = item.clone();
+        let Some(&filter) = self.ability_of(&item).targets.first() else {
+            return;
+        };
+        let options: Vec<Target> = self
+            .candidates(&filter, item.controller)
+            .into_iter()
+            .filter(|&t| self.slot_ok(&item, &filter, t))
+            .collect();
+        if options.is_empty() {
+            return;
+        }
+        let t = options[self.rng.below(options.len())];
+        let chosen = match t {
+            Target::Player(q) => Chosen::Player(q),
+            Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+        };
+        if chosen != item.targets[0] {
+            self.items[i].targets[0] = chosen;
+            let changed = self.items[i].clone();
+            self.ward_check(&changed); // it became the target (CR 702.21a)
+        }
+    }
+
+    /// Risky Move: its controller picked `c`; now an opponent (asked above two players), then the
+    /// flip.
+    pub(super) fn lppc_risky_picked(&mut self, p: PlayerId, c: ObjId) {
+        self.lppc.risky_pick = None;
+        let zcc = self.obj(c).zcc;
+        let k = AfterChoice::MpPc(super::mp_pc::MpPcChoice::RiskyMoveFlip(c, zcc));
+        self.opponent_then(p, k);
+        if self.decision.is_none() && !self.is_over() {
+            self.continue_resolving();
+        }
+    }
+
+    /// Risky Move's flip (CR 705): lost, opponent `q` gains control of `c` if it's still there.
+    pub(super) fn lppc_risky_flip(&mut self, c: ObjId, zcc: u32, q: PlayerId) {
+        if !self.flip_coin() && self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Battlefield {
+            let turn = self.turn;
+            let o = self.obj_mut(c);
+            o.controller = q;
+            o.since_turn = turn; // CR 302.6
         }
     }
 

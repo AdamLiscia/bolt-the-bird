@@ -6642,4 +6642,17 @@ pub enum LpPcEffect {
     /// ability's cost, CR 605.1a) and remembers the two {R} (`LpPcState::haste_red`). Runs after
     /// the ability's `AddMana`.
     ExertSelfHasteRed,
+    /// Grip of Chaos's trigger: reselect the single target of the stack entry it triggered on (at
+    /// `StackItem::amount`, its source in `extra`) at random among all legal targets (CR 115.7).
+    GripReselect,
+    /// Risky Move: "At the beginning of each player's upkeep, that player gains control of this
+    /// enchantment." Then its "When you gain control of this enchantment from another player"
+    /// trigger.
+    RiskyMoveUpkeep,
+    /// Risky Move's "choose a creature you control and an opponent. Flip a coin. If you lose the
+    /// flip, that opponent gains control of that creature." (CR 705)
+    RiskyMoveFlip,
+    /// Wild Evocation: the active player reveals a card at random from their hand: a land onto the
+    /// battlefield, otherwise cast without paying its mana cost if able.
+    WildEvocationReveal,
 }

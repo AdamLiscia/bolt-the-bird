@@ -42,6 +42,9 @@ pub enum MpPcChoice {
     SowerSecond(ObjId, u32, PlayerId),
     /// Nyxathid's "choose an opponent" (lane PC, game/lp_pc.rs): the Nyxathid and its zcc.
     ChosenOpponent(ObjId, u32),
+    /// Risky Move (lane PC, game/lp_pc.rs): the creature, its zcc; the opponent is chosen before
+    /// the flip.
+    RiskyMoveFlip(ObjId, u32),
 }
 
 impl Game {
@@ -508,6 +511,7 @@ impl Game {
                 self.mppc.sower.push((id, zcc, first, q));
             }
             MpPcChoice::ChosenOpponent(id, zcc) => self.lppc_choose_opponent(id, zcc, q),
+            MpPcChoice::RiskyMoveFlip(c, zcc) => self.lppc_risky_flip(c, zcc, q),
         }
     }
 
