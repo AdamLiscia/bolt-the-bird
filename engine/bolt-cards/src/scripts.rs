@@ -28,7 +28,13 @@ pub fn token_defs() -> Vec<CardDef> {
         token("Cat", "Cat", 1, 1, Keywords::NONE),
         token("Dragon", "Dragon", 4, 4, Keywords::FLYING),
         token("Soldier", "Soldier", 1, 1, Keywords::NONE),
-        token("Elf Warrior", "Elf Warrior", 1, 1, Keywords::NONE),
+        {
+            // "1/1 green Elf Warrior creature token" (Elfsworn Giant, Wolverine Riders, Lathril).
+            // Rhys the Redeemed's is green and white: it shares this one (known gap).
+            let mut t = token("Elf Warrior", "Elf Warrior", 1, 1, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
         token("Human", "Human", 1, 1, Keywords::NONE),
         token("Rabbit", "Rabbit", 1, 1, Keywords::NONE),
         food(),

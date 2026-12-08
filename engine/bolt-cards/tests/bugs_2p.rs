@@ -422,3 +422,20 @@ fn item12_dawns_truce_and_peerless_recycling_give_gifts() {
     assert_eq!(g.players[1].hand.len(), theirs + 1);
     assert_eq!(g.players[0].hand.len(), mine - 1 + 2 + 1, "two cards back and the Gerbils' draw");
 }
+
+// ---- 13. The Elf Warrior token is green (CR 111.4, 105.2) ----
+
+#[test]
+fn item13_elf_warrior_tokens_are_green() {
+    let mut g = table();
+    put(&mut g, 0, "Elfsworn Giant");
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g, &mut first);
+    let elf = *g
+        .battlefield
+        .iter()
+        .find(|&&x| g.def_of(x).name == "Elf Warrior")
+        .expect("an Elf Warrior token");
+    assert_eq!(g.colors_of(elf), [false, false, false, false, true]);
+}
