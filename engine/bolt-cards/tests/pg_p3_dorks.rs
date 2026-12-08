@@ -1,0 +1,387 @@
+//! Part 3, family "Mana dorks" (lane PB): each dork's mana as the payer sees it (`mana_sources`), a
+//! spell paid with it, and its other abilities. Scripts in src/scripts/pg_p3_dorks.rs.
+#![allow(dead_code, unused_imports, clippy::needless_range_loop)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::{
+    Action, CommanderOptions, Decision, Game, Keywords, ManaSource, ObjId, Pending, Step, Target, Zone,
+};
+use common::{act, obj};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+#[test]
+fn every_lane_lp_pb_card_is_supported() {
+    for &name in bolt_cards::scripts::PG_LP_PB_SCRIPTED {
+        assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+    }
+}
+
+/// A Commander game on the CMD pool (99 Plains each, 40 life) with `seats` seats, at seat 0's
+/// first main phase on turn 3. Every seat has 5 of each basic land.
+fn game_lands(seats: usize, lands: bool) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = vec![&plains; seats];
+    let (a, b) = ([cid("Bello, Bard of the Brambles")], [cid("Ms. Bumbleflower")]);
+    let cms: Vec<&[usize]> = (0..seats)
+        .map(|i| if i % 2 == 0 { &a[..] } else { &b[..] })
+        .collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; bolt_core::game::MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cms, options, 7, 0);
+    g.auto_pass = false;
+    g.multi_combat = seats > 2;
+    for p in 0..seats {
+        if !lands {
+            continue;
+        }
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..5 {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    to_main1(&mut g, 3, 0);
+    g
+}
+
+fn game(seats: usize) -> Game {
+    game_lands(seats, true)
+}
+
+/// No lands: only the permanents a test puts in make mana.
+fn bare(seats: usize) -> Game {
+    game_lands(seats, false)
+}
+
+fn game4() -> Game {
+    game(4)
+}
+
+fn to_main1(g: &mut Game, turn: u32, active: usize) {
+    g.start_turn(turn, active);
+    while g.step != Step::Main1 || !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        step(g);
+    }
+}
+
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Battlefield)
+}
+
+fn ready(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let c = put(g, p, name);
+    g.objects[c.0 as usize].since_turn = 0;
+    c
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    g.players.iter().take(g.n_players()).map(|p| p.life).collect()
+}
+
+fn hands(g: &Game) -> Vec<usize> {
+    g.players
+        .iter()
+        .take(g.n_players())
+        .map(|p| p.hand.len())
+        .collect()
+}
+
+fn named(g: &Game, q: usize, name: &str) -> usize {
+    g.permanents(q).filter(|&x| g.def_of(x).name == name).count()
+}
+
+fn player(q: usize) -> Target {
+    Target::Player(q)
+}
+
+fn untapped_lands(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .count()
+}
+
+/// One step with no choice of ours: pass, no attacks, no blocks, the first legal answer.
+fn step(g: &mut Game) {
+    let a = match g.pending {
+        Pending::Priority(_) => Action::PassPriority,
+        Pending::DeclareAttackers(_) => Action::FinishAttacks,
+        Pending::DeclareBlockers(_) => Action::FinishBlocks,
+        _ => *g
+            .legal_actions()
+            .first()
+            .unwrap_or_else(|| panic!("nothing legal at {:?} {:?} {:?}", g.pending, g.step, g.decision)),
+    };
+    act(g, a);
+}
+
+/// Resolves everything; each decision or target answered by `answer(seat, legal)` (None: the first
+/// legal answer). Returns the seats asked, in order.
+fn settle_with(g: &mut Game, mut answer: impl FnMut(&Game, usize) -> Option<Action>) -> Vec<usize> {
+    let mut asked = Vec::new();
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_))
+    {
+        match g.pending {
+            Pending::Decide(p) | Pending::ChooseTarget(p) => {
+                asked.push(p);
+                let a = answer(g, p).unwrap_or_else(|| g.legal_actions()[0]);
+                act(g, a);
+            }
+            _ => step(g),
+        }
+    }
+    asked
+}
+
+fn settle(g: &mut Game) -> Vec<usize> {
+    settle_with(g, |_, _| None)
+}
+
+/// Acts with `a` and `targets`, then resolves everything (first legal answers).
+fn play(g: &mut Game, a: Action, targets: &[Target]) -> Vec<usize> {
+    act(g, a);
+    for &t in targets {
+        act(g, Action::Target(t));
+    }
+    settle(g)
+}
+
+fn priority_to(g: &mut Game, p: usize) {
+    while g.pending != Pending::Priority(p) || !g.items.is_empty() {
+        step(g);
+    }
+}
+
+/// Seat `q`'s permanent named `name`.
+fn find(g: &Game, q: usize, name: &str) -> ObjId {
+    g.permanents(q)
+        .find(|&x| g.def_of(x).name == name)
+        .unwrap_or_else(|| panic!("seat {q} has no {name}"))
+}
+
+#[test]
+fn every_p3_dork_is_supported() {
+    for &name in bolt_cards::scripts::PG_P3_DORKS_SCRIPTED {
+        assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+    }
+}
+
+/// The mana `id` offers the payer: one entry per mana.
+fn mana_of(g: &Game, id: ObjId) -> Vec<ManaSource> {
+    g.mana_sources(g.obj(id).controller)
+        .into_iter()
+        .filter(|&(x, _)| x == id)
+        .map(|(_, m)| m)
+        .collect()
+}
+
+fn of(colors: &[usize]) -> ManaSource {
+    let mut m = ManaSource::default();
+    for &c in colors {
+        m.colors[c] = true;
+    }
+    m
+}
+
+const W: usize = 0;
+const U: usize = 1;
+const B: usize = 2;
+const R: usize = 3;
+const G: usize = 4;
+const C: ManaSource = ManaSource {
+    colors: [false; 5],
+    colorless: true,
+};
+const ANY: ManaSource = ManaSource {
+    colors: [true; 5],
+    colorless: false,
+};
+
+#[test]
+fn fixed_and_choice_dorks_make_their_mana() {
+    let cases: &[(&str, Vec<ManaSource>)] = &[
+        ("Iron Myr", vec![of(&[R])]),
+        ("Silver Myr", vec![of(&[U])]),
+        ("Gold Myr", vec![of(&[W])]),
+        ("Llanowar Dead", vec![of(&[B])]),
+        ("Wirewood Elf", vec![of(&[G])]),
+        ("Goobbue Gardener", vec![of(&[G])]),
+        ("Vine Trellis", vec![of(&[G])]),
+        ("Noxious Newt", vec![of(&[G])]),
+        ("Llanowar Visionary", vec![of(&[G])]),
+        ("Greenhouse Propagator", vec![of(&[G])]),
+        ("Fyndhorn Elder", vec![of(&[G]); 2]),
+        ("Greenweaver Druid", vec![of(&[G]); 2]),
+        ("Llanowar Tribe", vec![of(&[G]); 3]),
+        ("Canopy Tactician", vec![of(&[G]); 3]),
+        ("Elvish Aberration", vec![of(&[G]); 3]),
+        ("Hedron Crawler", vec![C]),
+        ("Manakin", vec![C]),
+        ("Plague Myr", vec![C]),
+        ("Urborg Elf", vec![of(&[U, B, G])]),
+        ("Maraleaf Pixie", vec![of(&[U, G])]),
+        (
+            "Nightshade Dryad",
+            vec![ManaSource {
+                colors: [true; 5],
+                colorless: true,
+            }],
+        ),
+        ("Three Tree Rootweaver", vec![ANY]),
+        ("Deathbloom Gardener", vec![ANY]),
+        ("Leyline Prowler", vec![ANY]),
+        ("Oasis Gardener", vec![ANY]),
+        ("Poison Dart Frog", vec![ANY]),
+        ("Frog Butler", vec![ANY]),
+        ("Humble Naturalist", vec![ANY]),
+    ];
+    for (name, want) in cases {
+        let mut g = bare(2);
+        let d = ready(&mut g, 0, name);
+        assert_eq!(&mana_of(&g, d), want, "{name}");
+    }
+}
+
+#[test]
+fn a_dork_pays_for_a_spell() {
+    let mut g = bare(2);
+    ready(&mut g, 0, "Iron Myr");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let before = g.players[1].life;
+    play(&mut g, Action::Cast(bolt), &[player(1)]);
+    assert_eq!(g.players[1].life, before - 3);
+    let shock = hand(&mut g, 0, "Shock");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(shock)),
+        "the Myr is tapped"
+    );
+}
+
+#[test]
+fn keyword_lines_and_infect() {
+    let mut g = bare(2);
+    for (name, k) in [
+        ("Vine Trellis", Keywords::DEFENDER),
+        ("Noxious Newt", Keywords::DEATHTOUCH),
+        ("Maraleaf Pixie", Keywords::FLYING),
+        ("Leyline Prowler", Keywords::LIFELINK),
+        ("Poison Dart Frog", Keywords::REACH),
+        ("Frog Butler", Keywords::DEATHTOUCH),
+    ] {
+        let c = put(&mut g, 0, name);
+        assert!(g.keywords(c).has(k), "{name}");
+    }
+    let myr = ready(&mut g, 0, "Plague Myr");
+    assert!(g.def_of(myr).infect);
+}
+
+#[test]
+fn frogs_buy_a_keyword_until_end_of_turn() {
+    let mut g = game(2);
+    let frog = put(&mut g, 0, "Poison Dart Frog");
+    let butler = put(&mut g, 0, "Frog Butler");
+    play(&mut g, Action::Activate(frog, 0), &[]);
+    play(&mut g, Action::Activate(butler, 0), &[]);
+    assert!(g.keywords(frog).has(Keywords::DEATHTOUCH));
+    assert!(g.keywords(butler).has(Keywords::REACH));
+    let turn = g.turn;
+    while g.turn == turn {
+        step(&mut g);
+    }
+    assert!(!g.keywords(frog).has(Keywords::DEATHTOUCH));
+    assert!(!g.keywords(butler).has(Keywords::REACH));
+}
+
+#[test]
+fn canopy_tactician_pumps_other_elves() {
+    let mut g = bare(2);
+    let t = put(&mut g, 0, "Canopy Tactician");
+    let elf = put(&mut g, 0, "Wirewood Elf");
+    let theirs = put(&mut g, 1, "Wirewood Elf");
+    assert_eq!((g.power(elf), g.toughness(elf)), (2, 3));
+    assert_eq!(g.power(t), 3);
+    assert_eq!(g.power(theirs), 1);
+}
+
+#[test]
+fn enters_triggers_draw_and_gain() {
+    let mut g = game(2);
+    let h = g.players[0].hand.len();
+    let v = hand(&mut g, 0, "Llanowar Visionary");
+    play(&mut g, Action::Cast(v), &[]);
+    assert_eq!(g.players[0].hand.len(), h + 1, "cast it, drew one");
+    let life = g.players[0].life;
+    let o = hand(&mut g, 0, "Oasis Gardener");
+    play(&mut g, Action::Cast(o), &[]);
+    assert_eq!(g.players[0].life, life + 2);
+    put(&mut g, 0, "Greenhouse Propagator");
+    let life = g.players[0].life;
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    play(&mut g, Action::Cast(bear), &[]);
+    assert_eq!(g.players[0].life, life + 1);
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let _ = theirs;
+    settle(&mut g);
+    assert_eq!(g.players[0].life, life + 1, "only creatures you control");
+}
+
+#[test]
+fn elvish_aberration_forestcycles() {
+    let mut g = game(2);
+    g.add_card(0, cid("Forest"), Zone::Library);
+    let a = hand(&mut g, 0, "Elvish Aberration");
+    let h = g.players[0].hand.len();
+    play(&mut g, Action::Activate(a, 0), &[]);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), h);
+    let last = *g.players[0].hand.last().unwrap();
+    assert_eq!(g.def_of(last).name, "Forest");
+}
+
+#[test]
+fn humble_naturalist_pays_only_for_creature_spells() {
+    let mut g = bare(2);
+    ready(&mut g, 0, "Humble Naturalist");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    assert!(!g.legal_actions().contains(&Action::Cast(bolt)));
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    assert!(g.legal_actions().contains(&Action::Cast(elf)));
+}
+
+#[test]
+fn explorers_make_the_colors_of_any_opponents_lands_at_four_seats() {
+    let mut g = bare(4);
+    let s = ready(&mut g, 0, "Sylvok Explorer");
+    let q = ready(&mut g, 0, "Quirion Explorer");
+    assert!(mana_of(&g, s).is_empty(), "no opponent lands: no mana");
+    put(&mut g, 2, "Mountain");
+    put(&mut g, 3, "Island");
+    put(&mut g, 0, "Plains"); // yours doesn't count
+    assert_eq!(mana_of(&g, s), vec![of(&[U, R])]);
+    assert_eq!(mana_of(&g, q), vec![of(&[U, R])]);
+}
+
+#[test]
+fn joiner_adept_gives_your_lands_any_color() {
+    let mut g = bare(2);
+    put(&mut g, 0, "Joiner Adept");
+    let p = put(&mut g, 0, "Plains");
+    let theirs = put(&mut g, 1, "Plains");
+    assert_eq!(mana_of(&g, p), vec![ANY]);
+    assert_eq!(mana_of(&g, theirs), vec![of(&[W])]);
+}
