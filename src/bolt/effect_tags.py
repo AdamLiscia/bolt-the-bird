@@ -71,7 +71,9 @@ def script_tags(effects: list[str], targets: list[str], debug: str, names: list[
             and (ws & {"Creature", "Creatures"})
         ):
             tags.add("removal")
-        if base.startswith("Sacrifice") and re.search(r"who: (EachOpponent|EachPlayer|Target|Opponent|NonActivePlayers)", e):
+        if base.startswith("Sacrifice") and re.search(
+            r"who: (EachOpponent|EachPlayer|Target|Opponent|NonActivePlayers)", e
+        ):
             tags.add("removal")
         if ws & {"Minus", "Shrink"} and ws & {"All", "Each"} and ws & {"Creatures", "Creature"}:
             tags.update(("wipe", "removal"))
