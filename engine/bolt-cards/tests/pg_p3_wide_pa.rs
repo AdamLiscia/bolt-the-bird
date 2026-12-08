@@ -610,3 +610,130 @@ fn gathering_stone_discounts_and_digs_for_the_chosen_type() {
     act(&mut g, Action::Yes);
     assert_eq!(g.obj(plains).zone, Zone::Graveyard);
 }
+
+// ---- Batch C ----
+
+#[test]
+fn thrumming_stone_ripples_into_free_copies_of_the_same_name() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Thrumming Stone");
+        let islands = [top(&mut g, 0, "Island"), top(&mut g, 0, "Island")];
+        let bolts = [top(&mut g, 0, "Lightning Bolt"), top(&mut g, 0, "Lightning Bolt")];
+        let c = hand(&mut g, 0, "Lightning Bolt");
+        let q = n - 1;
+        let life0 = g.players[q].life;
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(Target::Player(q)));
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::May)));
+        act(&mut g, Action::Yes);
+        advance(&mut g, |g| g.pending == Pending::FreeCast(0));
+        for b in bolts {
+            assert!(g.legal_actions().contains(&Action::Cast(b)));
+        }
+        act(&mut g, Action::Cast(bolts[0]));
+        act(&mut g, Action::Target(Target::Player(q)));
+        assert_eq!(g.pending, Pending::FreeCast(0), "the other Bolt is still offered");
+        act(&mut g, Action::Cast(bolts[1]));
+        act(&mut g, Action::Target(Target::Player(q)));
+        // Each free Bolt ripples too: decline those.
+        run(&mut g, no_or_first);
+        settle(&mut g);
+        assert_eq!(g.players[q].life, life0 - 9);
+        let lib = &g.players[0].library;
+        for i in islands {
+            assert!(lib[..2].contains(&i), "the rest go to the bottom");
+        }
+    }
+}
+
+#[test]
+fn thrumming_stone_reveal_is_optional() {
+    let mut g = game2();
+    put(&mut g, 0, "Thrumming Stone");
+    let b = top(&mut g, 0, "Lightning Bolt");
+    let c = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Player(1)));
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::May)));
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(g.players[0].library.last(), Some(&b));
+}
+
+#[test]
+fn mycosynth_lattice_makes_everything_colorless_artifacts_and_mana_any_color() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let lattice = put(&mut g, 0, "Mycosynth Lattice");
+        let q = n - 1;
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let land = g.permanents(q).find(|&x| g.types_of(x).land).expect("a land");
+        let elves = hand(&mut g, 0, "Llanowar Elves");
+        assert!(g.types_of(bears).artifact && g.types_of(bears).creature);
+        assert!(g.types_of(land).artifact && g.types_of(land).land);
+        assert!(!g.types_of(elves).artifact, "only permanents");
+        assert_eq!(g.colors_of(bears), [false; 5]);
+        assert_eq!(g.colors_of(elves), [false; 5]);
+        // Every Forest tapped: Plains pay for {G}.
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            if g.def_of(x).name == "Forest" {
+                g.objects[x.0 as usize].tapped = true;
+            }
+        }
+        assert!(g.legal_actions().contains(&Action::Cast(elves)));
+        g.move_card(lattice, Zone::Graveyard);
+        assert!(!g.types_of(bears).artifact);
+        assert_eq!(g.colors_of(bears), [false, false, false, false, true]);
+        assert!(!g.legal_actions().contains(&Action::Cast(elves)));
+    }
+}
+
+#[test]
+fn tamiyo_draws_on_combat_damage_freezes_and_frees_your_hand() {
+    for n in [2, 4] {
+        let q = n - 1;
+        // +1: the chosen creature's combat damage draws a card.
+        let mut g = multi(n);
+        let tamiyo = put(&mut g, 0, "Tamiyo, Field Researcher");
+        g.objects[tamiyo.0 as usize].loyalty = 4;
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Loyalty(tamiyo, 0));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        act(&mut g, Action::No);
+        settle(&mut g);
+        let hand0 = g.players[0].hand.len();
+        attack(&mut g, &[(bears, q)]);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.players[0].hand.len(), hand0 + 1);
+        assert_eq!(g.lppa.combat_damage_draws.len(), 1, "until your next turn");
+        advance(&mut g, |g| g.active == 0 && g.step == Step::Upkeep);
+        assert!(g.lppa.combat_damage_draws.is_empty());
+        // -2: two of their permanents stay tapped.
+        let mut g = game_n(n);
+        let tamiyo = put(&mut g, 0, "Tamiyo, Field Researcher");
+        g.objects[tamiyo.0 as usize].loyalty = 4;
+        let a = put(&mut g, q, "Grizzly Bears");
+        let b = put(&mut g, q, "Sol Ring");
+        let land = g.permanents(q).find(|&x| g.types_of(x).land).expect("a land");
+        act(&mut g, Action::Loyalty(tamiyo, 1));
+        assert!(!g.legal_actions().contains(&Action::Target(Target::Object(land))));
+        act(&mut g, Action::Target(Target::Object(a)));
+        act(&mut g, Action::Target(Target::Object(b)));
+        settle(&mut g);
+        assert!(g.obj(a).tapped && g.obj(b).tapped && g.obj(a).skip_untap && g.obj(b).skip_untap);
+        // -7: three cards and free spells from hand.
+        let mut g = game_n(n);
+        let tamiyo = put(&mut g, 0, "Tamiyo, Field Researcher");
+        g.objects[tamiyo.0 as usize].loyalty = 7;
+        let dragon = hand(&mut g, 0, "Shivan Dragon");
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        let hand0 = g.players[0].hand.len();
+        act(&mut g, Action::Loyalty(tamiyo, 2));
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), hand0 + 3);
+        assert!(g.legal_actions().contains(&Action::Cast(dragon)));
+    }
+}
