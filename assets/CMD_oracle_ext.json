@@ -2907,5 +2907,1055 @@
  },
  {
   "token": "sculpture_treasure_1_1"
+ },
+ {
+  "name": "Ashcoat of the Shadow Swarm",
+  "mana_cost": "{3}{B}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Rat Warlock",
+  "oracle_text": "Whenever Ashcoat attacks or blocks, other Rats you control get +X/+X until end of turn, where X is the number of Rats you control.\nAt the beginning of your end step, you may mill four cards. If you do, return up to two Rat creature cards from your graveyard to your hand. (To mill a card, put the top card of your library into your graveyard.)",
+  "power": "3",
+  "toughness": "4",
+  "keywords": [
+   "Mill"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "19"
+ },
+ {
+  "name": "Ayula's Influence",
+  "mana_cost": "{G}{G}{G}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Discard a land card: Create a 2/2 green Bear creature token.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "156"
+ },
+ {
+  "name": "Bard the Bowman",
+  "mana_cost": "{1}{W}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Human Archer",
+  "oracle_text": "Reach\nWhenever you draw your second card each turn, put a +1/+1 counter on target creature. It gains lifelink until end of turn.",
+  "power": "1",
+  "toughness": "3",
+  "keywords": [
+   "Reach"
+  ],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "145"
+ },
+ {
+  "name": "Bard, Heir of Girion",
+  "mana_cost": "{2}{W}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Archer",
+  "oracle_text": "Reach, vigilance\nOther creatures you control get +1/+1.\nWhenever you attack, draw a card.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Reach",
+   "Vigilance"
+  ],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "101"
+ },
+ {
+  "name": "Big Apple, 3 a.m.",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{5}, {T}: Create a 1/1 black Rat creature token for each opponent you have.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "collector_number": "42"
+ },
+ {
+  "name": "Blast Zone",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "This land enters with a charge counter on it.\n{T}: Add {C}.\n{X}{X}, {T}: Put X charge counters on this land.\n{3}, {T}, Sacrifice this land: Destroy each nonland permanent with mana value equal to the number of charge counters on this land.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "987"
+ },
+ {
+  "name": "Bloodbond March",
+  "mana_cost": "{2}{B}{G}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever a player casts a creature spell, each player returns all cards with the same name as that spell from their graveyard to the battlefield.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "192"
+ },
+ {
+  "name": "Chronicle of Victory",
+  "mana_cost": "{6}",
+  "cmc": 6.0,
+  "type_line": "Legendary Artifact",
+  "oracle_text": "As Chronicle of Victory enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2 and have first strike and trample.\nWhenever you cast a spell of the chosen type, draw a card.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "253"
+ },
+ {
+  "name": "Cover of Darkness",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Enchantment",
+  "oracle_text": "As this enchantment enters, choose a creature type.\nCreatures of the chosen type have fear. (They can't be blocked except by artifact creatures and/or black creatures.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "133"
+ },
+ {
+  "name": "Dollmaker's Shop // Porcelain Gallery",
+  "mana_cost": "{1}{W}",
+  "cmc": 8.0,
+  "type_line": "Enchantment \u2014 Room",
+  "oracle_text": "Whenever one or more non-Toy creatures you control attack a player, create a 1/1 white Toy artifact creature token.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "split",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "4",
+  "split": {
+   "name": "Porcelain Gallery",
+   "mana_cost": "{4}{W}{W}",
+   "type_line": "Enchantment \u2014 Room",
+   "oracle_text": "Creatures you control have base power and toughness each equal to the number of creatures you control.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+  }
+ },
+ {
+  "name": "Doran, Besieged by Time",
+  "mana_cost": "{1}{W}{B}{G}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Treefolk Druid",
+  "oracle_text": "Each creature spell you cast with toughness greater than its power costs {1} less to cast.\nWhenever a creature you control attacks or blocks, it gets +X/+X until end of turn, where X is the difference between its power and toughness.",
+  "power": "0",
+  "toughness": "5",
+  "keywords": [],
+  "colors": [
+   "B",
+   "G",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "215"
+ },
+ {
+  "name": "Doubling Chant",
+  "mana_cost": "{5}{G}",
+  "cmc": 6.0,
+  "type_line": "Sorcery",
+  "oracle_text": "For each creature you control, you may search your library for a creature card with the same name as that creature. Put those cards onto the battlefield, then shuffle.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "170"
+ },
+ {
+  "name": "Drownyard Temple",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{3}: Return this card from your graveyard to the battlefield tapped.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "359"
+ },
+ {
+  "name": "Echoing Deeps",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land \u2014 Cave",
+  "oracle_text": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "271"
+ },
+ {
+  "name": "Echoing Return",
+  "mana_cost": "{B}",
+  "cmc": 1.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Return target creature card and all other cards with the same name as that card from your graveyard to your hand.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "83"
+ },
+ {
+  "name": "Edge of Autumn",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Sorcery",
+  "oracle_text": "If you control four or fewer lands, search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nCycling\u2014Sacrifice a land. (Sacrifice a land, Discard this card: Draw a card.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Cycling"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "201"
+ },
+ {
+  "name": "Emrakul, the Exigent Doom",
+  "mana_cost": "{10}",
+  "cmc": 10.0,
+  "type_line": "Legendary Creature \u2014 Eldrazi",
+  "oracle_text": "When you cast this spell, untap all lands you control.\nFlying, trample\nWard\u2014Sacrifice three permanents.\n{3}, Exile this card from your hand: Target land gains \"{T}: Add {C}{C}\" until this card is cast from exile. You may cast this card for as long as it remains exiled.",
+  "power": "12",
+  "toughness": "12",
+  "keywords": [
+   "Flying",
+   "Trample",
+   "Ward"
+  ],
+  "colors": [],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "1"
+ },
+ {
+  "name": "Eviscerator's Insight",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nDraw two cards.\nFlashback {4}{B} (You may cast this card from your graveyard for its flashback cost and any additional costs. Then exile it.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Flashback"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "93"
+ },
+ {
+  "name": "Excavation",
+  "mana_cost": "{1}{U}",
+  "cmc": 2.0,
+  "type_line": "Enchantment",
+  "oracle_text": "{1}, Sacrifice a land: Draw a card. Any player may activate this ability.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "33"
+ },
+ {
+  "name": "Fatehold Charm",
+  "mana_cost": "{W}{U}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Choose one \u2014\n\u2022 Draw a card. Empower Jace 2.\n\u2022 Return target spell or creature to its owner's hand.\n\u2022 Creatures you control get +1/+2 until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Empower Jace"
+  ],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "132"
+ },
+ {
+  "name": "Fix What's Broken",
+  "mana_cost": "{2}{W}{B}",
+  "cmc": 4.0,
+  "type_line": "Sorcery",
+  "oracle_text": "As an additional cost to cast this spell, pay X life.\nReturn each artifact and creature card with mana value X from your graveyard to the battlefield.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "188"
+ },
+ {
+  "name": "Great Gilded Boat",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Artifact \u2014 Vehicle",
+  "oracle_text": "Whenever you attack, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Crew",
+   "Recruit"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "42"
+ },
+ {
+  "name": "Hall of Echoes",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{5}: This land becomes a copy of target creature you control until end of turn. The \"legend rule\" doesn't apply to permanents you control this turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "179"
+ },
+ {
+  "name": "Horn of Gondor",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Legendary Artifact",
+  "oracle_text": "When Horn of Gondor enters, create a 1/1 white Human Soldier creature token.\n{3}, {T}: Create X 1/1 white Human Soldier creature tokens, where X is the number of Humans you control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "240"
+ },
+ {
+  "name": "Ink-Eyes, Servant of Oni",
+  "mana_cost": "{4}{B}{B}",
+  "cmc": 6.0,
+  "type_line": "Legendary Creature \u2014 Rat Ninja",
+  "oracle_text": "Ninjutsu {3}{B}{B} ({3}{B}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhenever Ink-Eyes deals combat damage to a player, you may put target creature card from that player's graveyard onto the battlefield under your control.\n{1}{B}: Regenerate Ink-Eyes.",
+  "power": "5",
+  "toughness": "4",
+  "keywords": [
+   "Regenerate",
+   "Ninjutsu"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "33"
+ },
+ {
+  "name": "Jaws of Defeat",
+  "mana_cost": "{3}{B}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever a creature you control enters, target opponent loses life equal to the difference between that creature's power and its toughness.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "27"
+ },
+ {
+  "name": "Karumonix, the Rat King",
+  "mana_cost": "{1}{B}{B}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Phyrexian Rat",
+  "oracle_text": "Toxic 1 (Players dealt combat damage by this creature also get a poison counter.)\nOther Rats you control have toxic 1.\nWhen Karumonix enters, look at the top five cards of your library. You may reveal any number of Rat cards from among them and put the revealed cards into your hand. Put the rest on the bottom of your library in a random order.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Toxic"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "98"
+ },
+ {
+  "name": "Kindred Dominance",
+  "mana_cost": "{5}{B}{B}",
+  "cmc": 7.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Choose a creature type. Destroy all creatures that aren't of the chosen type.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "156"
+ },
+ {
+  "name": "Lord Skitter, Sewer King",
+  "mana_cost": "{2}{B}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Rat Noble",
+  "oracle_text": "Whenever another Rat you control enters, exile up to one target card from an opponent's graveyard.\nAt the beginning of combat on your turn, create a 1/1 black Rat creature token with \"This token can't block.\"",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "97"
+ },
+ {
+  "name": "Lush Oasis",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land \u2014 Desert",
+  "oracle_text": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {G} or {U}.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "G",
+   "U"
+  ],
+  "collector_number": "261"
+ },
+ {
+  "name": "Marrow-Gnawer",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Rat Rogue",
+  "oracle_text": "All Rats have fear.\n{T}, Sacrifice a Rat: Create X 1/1 black Rat creature tokens, where X is the number of Rats you control.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "124"
+ },
+ {
+  "name": "Minn, Wily Illusionist",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Gnome Wizard",
+  "oracle_text": "Whenever you draw your second card each turn, create a 1/1 blue Illusion creature token with \"This token gets +1/+0 for each other Illusion you control.\"\nWhenever an Illusion you control dies, you may put a permanent card with mana value less than or equal to that creature's power from your hand onto the battlefield.",
+  "power": "1",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "16"
+ },
+ {
+  "name": "Mirror Box",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact",
+  "oracle_text": "The \"legend rule\" doesn't apply to permanents you control.\nEach legendary creature you control gets +1/+1.\nEach nontoken creature you control gets +1/+1 for each other creature you control with the same name as that creature.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "250"
+ },
+ {
+  "name": "Mudflat Village",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{T}: Add {B}. Spend this mana only to cast a creature spell.\n{1}{B}, {T}, Sacrifice this land: Return target Bat, Lizard, Rat, or Squirrel card from your graveyard to your hand.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "C"
+  ],
+  "collector_number": "257"
+ },
+ {
+  "name": "Oboro, Palace in the Clouds",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Legendary Land",
+  "oracle_text": "{T}: Add {U}.\n{1}: Return Oboro to its owner's hand.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "U"
+  ],
+  "collector_number": "164"
+ },
+ {
+  "name": "Pack Rat",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Rat",
+  "oracle_text": "Pack Rat's power and toughness are each equal to the number of Rats you control.\n{2}{B}, Discard a card: Create a token that's a copy of this creature.",
+  "power": "*",
+  "toughness": "*",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "73"
+ },
+ {
+  "name": "Pair o' Dice Lost",
+  "mana_cost": "{3}{G}{G}",
+  "cmc": 5.0,
+  "type_line": "Instant",
+  "oracle_text": "Roll two six-sided dice. Return any number of cards with total mana value X or less from your graveyard to your hand, where X is the total of those results. Exile Pair o' Dice Lost.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "149"
+ },
+ {
+  "name": "Persistent Marshstalker",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Rat Berserker",
+  "oracle_text": "This creature gets +1/+0 for each other Rat you control.\nThreshold \u2014 Whenever you attack with one or more Rats, if there are seven or more cards in your graveyard, you may pay {2}{B}. If you do, return this card from your graveyard to the battlefield tapped and attacking.",
+  "power": "3",
+  "toughness": "1",
+  "keywords": [
+   "Threshold"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "104"
+ },
+ {
+  "name": "Piper of the Swarm",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Warlock",
+  "oracle_text": "Rats you control have menace.\n{1}{B}, {T}: Create a 1/1 black Rat creature token.\n{2}{B}{B}, {T}, Sacrifice three Rats: Gain control of target creature.",
+  "power": "1",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "106"
+ },
+ {
+  "name": "Plague of Vermin",
+  "mana_cost": "{6}{B}",
+  "cmc": 7.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Starting with you, each player may pay any amount of life. Repeat this process until no one pays life. Each player creates a 1/1 black Rat creature token for each 1 life they paid this way.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "73"
+ },
+ {
+  "name": "Primal Rage",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Creatures you control have trample. (A creature with trample can deal excess combat damage to the player or planeswalker it's attacking.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "286"
+ },
+ {
+  "name": "Rat Colony",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Rat",
+  "oracle_text": "This creature gets +1/+0 for each other Rat you control.\nA deck can have any number of cards named Rat Colony.",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "101"
+ },
+ {
+  "name": "Rat King, Pale Piper",
+  "mana_cost": "{3}{B}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Rat Avatar",
+  "oracle_text": "Menace\nWhenever Rat King or another nontoken creature you control leaves the battlefield, create a 1/1 black Rat creature token.\n{2}, Sacrifice a token: Draw a card.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Menace"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "19"
+ },
+ {
+  "name": "Rat King, Verminister",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Legendary Creature \u2014 Rat Avatar",
+  "oracle_text": "Disappear \u2014 At the beginning of your end step, if a permanent left the battlefield under your control this turn, create a 1/1 black Rat creature token and put a +1/+1 counter on Rat King.\n{T}, Sacrifice three Rats: Return target creature card and all other cards with the same name as that card from your graveyard to the battlefield tapped.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Disappear"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "71"
+ },
+ {
+  "name": "Ratcatcher",
+  "mana_cost": "{4}{B}{B}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Ogre Rogue",
+  "oracle_text": "Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)\nAt the beginning of your upkeep, you may search your library for a Rat card, reveal it, put it into your hand, then shuffle.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Fear"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "103"
+ },
+ {
+  "name": "Realmwalker",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nAs this creature enters, choose a creature type.\nYou may look at the top card of your library any time.\nYou may cast creature spells of the chosen type from the top of your library.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "114"
+ },
+ {
+  "name": "Remembrance",
+  "mana_cost": "{3}{W}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever a nontoken creature you control dies, you may search your library for a card with the same name as that creature, reveal it, put it into your hand, then shuffle.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "34"
+ },
+ {
+  "name": "Shadowy Backstreet",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land \u2014 Plains Swamp",
+  "oracle_text": "({T}: Add {W} or {B}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Surveil"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "W"
+  ],
+  "collector_number": "268"
+ },
+ {
+  "name": "Shorikai, Genesis Engine",
+  "mana_cost": "{2}{W}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Artifact \u2014 Vehicle",
+  "oracle_text": "{1}, {T}: Draw two cards, then discard a card. Create a 1/1 colorless Pilot creature token with \"This token crews Vehicles as though its power were 2 greater.\"\nCrew 8 (Tap any number of creatures you control with total power 8 or more: This Vehicle becomes an artifact creature until end of turn.)",
+  "power": "8",
+  "toughness": "8",
+  "keywords": [
+   "Crew"
+  ],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "4"
+ },
+ {
+  "name": "Slogurk, the Overslime",
+  "mana_cost": "{1}{G}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Ooze",
+  "oracle_text": "Trample\nWhenever a land card is put into your graveyard from anywhere, put a +1/+1 counter on Slogurk.\nRemove three +1/+1 counters from Slogurk: Return it to its owner's hand.\nWhen Slogurk leaves the battlefield, return up to three target land cards from your graveyard to your hand.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Trample"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "242"
+ },
+ {
+  "name": "Spelunking",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, draw a card, then you may put a land card from your hand onto the battlefield. If you put a Cave onto the battlefield this way, you gain 4 life.\nLands you control enter untapped.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "213"
+ },
+ {
+  "name": "Talon Gates of Madara",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land \u2014 Gate",
+  "oracle_text": "When this land enters, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Put this card from your hand onto the battlefield.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "C",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "collector_number": "28"
+ },
+ {
+  "name": "The Arkenstone // Seek the Heart",
+  "mana_cost": "{5}",
+  "cmc": 5.0,
+  "type_line": "Legendary Artifact",
+  "oracle_text": "Creatures you control get +1/+1.\nAt the beginning of your end step, draw a card.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "mythic",
+  "layout": "adventure",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "170",
+  "omen": {
+   "name": "Seek the Heart",
+   "mana_cost": "{2}{W}",
+   "type_line": "Sorcery \u2014 Adventure",
+   "oracle_text": "Search your library for a legendary creature card, reveal it, put it into your hand, then shuffle. (Then exile this card. You may cast the artifact later from exile.)"
+  }
+ },
+ {
+  "name": "The Theorist, Jace Beleren",
+  "mana_cost": "{2}{U}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Planeswalker \u2014 Jace",
+  "oracle_text": "At the beginning of each opponent's draw step, you draw a card.\n+1: Create a 1/1 blue Illusion creature token.\n\u22122: For each opponent, return up to one target artifact or creature that player controls to its owner's hand.\n\u22126: Draw three cards. Then put X +1/+1 counters on each creature you control, where X is the number of cards in your hand.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": "3",
+  "produced_mana": null,
+  "collector_number": "43"
+ },
+ {
+  "token": "illusion_1_1_blue"
+ },
+ {
+  "token": "illusion_minn"
+ },
+ {
+  "token": "toy_1_1_white"
+ },
+ {
+  "token": "jace_empower"
  }
 ]

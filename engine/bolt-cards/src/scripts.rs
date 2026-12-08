@@ -1709,6 +1709,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     "ape_3_3_green",          // Pongify: "a 3/3 green Ape creature token"
     "elemental_4_4_blue_red", // Resculpt: "a 4/4 blue and red Elemental creature token"
     "sculpture_treasure_1_1", // Vraska, Soul of Stone: "a 1/1 colorless Sculpture Treasure artifact creature token"
+    "illusion_1_1_blue",      // The Theorist, Jace Beleren: "a 1/1 blue Illusion creature token"
+    "illusion_minn",          // Minn, Wily Illusionist: a 1/1 blue Illusion, +1/+0 for each other Illusion you control
+    "toy_1_1_white",          // Dollmaker's Shop: "a 1/1 white Toy artifact creature token"
+    "jace_empower",           // Empower Jace (Fatehold Charm): the blue Jace planeswalker token
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -1736,6 +1740,40 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.types.artifact = true;
             t.mana = Some(ManaSource::of(&Color::ALL));
             t.sac_for_mana = true;
+            Some(t)
+        }
+        "illusion_1_1_blue" => {
+            let mut t = token("Illusion", "Illusion", 1, 1, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
+            Some(t)
+        }
+        "illusion_minn" => {
+            // '... with "This token gets +1/+0 for each other Illusion you control."': a 0/1 that
+            // gets +1/+0 for each Illusion you control, itself included.
+            let mut t = token("Illusion", "Illusion", 0, 1, Keywords::NONE);
+            t.colors = [false, true, false, false, false];
+            static_on(&mut t, Scope::This, false, Keywords::NONE);
+            let st = t.statics.last_mut().expect("just added");
+            st.power = 1;
+            st.scale = Some(Scale::PerYouControlSubtype("Illusion"));
+            Some(t)
+        }
+        "toy_1_1_white" => {
+            let mut t = token("Toy", "Toy", 1, 1, Keywords::NONE);
+            t.types.artifact = true;
+            t.colors = [true, false, false, false, false];
+            Some(t)
+        }
+        "jace_empower" => {
+            // Empower Jace's token: "a blue Jace planeswalker token with 0 loyalty and
+            // '−1: Surveil 1.' and '−3: Draw a card.'" (Reality Fracture). Not legendary.
+            let mut t = token("Jace", "Jace", 0, 0, Keywords::NONE);
+            t.types.creature = false;
+            t.types.planeswalker = true;
+            t.colors = [false, true, false, false, false];
+            t.loyalty = Some(0);
+            loyalty(&mut t, -1, Ability::new(vec![], vec![Effect::Surveil { n: 1 }]));
+            loyalty(&mut t, -3, Ability::new(vec![], vec![draw(1)]));
             Some(t)
         }
         _ => None,
