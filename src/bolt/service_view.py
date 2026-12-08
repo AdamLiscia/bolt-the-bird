@@ -243,6 +243,14 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         return f"Give {card} to player {value + 1}" if card else f"Give it to player {value + 1}"
     if d == "LpPbAsk" and kind == "ChoosePlayer" and dec.get("why") in _GLUNTCH:  # Gluntch (pool-grow PD)
         return f"Player {value + 1} {_GLUNTCH[dec['why']]}"
+    if d == "MaMyriadAttack" and kind == "ChoosePlayer":  # lane MA: the player, not a planeswalker
+        return (
+            f"{src}: the myriad copy attacks player {value + 1}"
+            if src
+            else f"The myriad copy attacks player {value + 1}"
+        )
+    if d == "MaNotionThief" and kind == "ChoosePlayer":  # lane MA: whose Notion Thief draws instead
+        return f"Player {value + 1}'s Notion Thief draws instead"
     if d == "LpPbAsk" and kind == "ChoosePlayer":  # assist (Game Plan): the helper
         return f"Ask player {value + 1} to help pay (assist)"
     if d in ("ChooseOpponent", "ChoosePlayer") and kind == "ChoosePlayer":  # multiplayer, seats 0-based
@@ -494,6 +502,7 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             verb = {0: "Put onto the battlefield tapped under an opponent's control:"}.get(
                 dec.get("stage"), "Put onto the battlefield tapped under your control:"
             )
+        verb = verb or {"MaMyriadAttack": "The myriad copy attacks"}.get(d)  # lane MA: a planeswalker
         if d == "LpPbAsk":  # Mogis: the creature to sacrifice; cipher: the creature to encode on
             verb = {
                 "CipherOnto": "Encode the card on",
