@@ -138,6 +138,8 @@ pub mod lp_pb;
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
 pub mod mp_pc;
+// Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
+pub mod mp_mb;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3328,6 +3330,8 @@ pub struct Game {
     pub lppc: lp_pc::LpPcState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
+    /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
+    pub mpmb: mp_mb::MpMbState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3803,6 +3807,7 @@ impl Game {
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
             mppc: mp_pc::MpPcState::default(),
+            mpmb: mp_mb::MpMbState::default(),
         }
     }
 
@@ -9881,9 +9886,13 @@ impl Game {
                 // CR 508.1d: with Crawlspace full, a requirement only asks what's still possible.
                 let can_still = !crawl || !walkers.is_empty() || !battles.is_empty();
                 if !self.lptax_attack_free(p, &walkers, &battles)
-                    || !self
-                        .attack_candidates(p)
-                        .any(|c| (self.def_of(c).must_attack || forced || self.is_goaded(c)) && can_still)
+                    || !self.attack_candidates(p).any(|c| {
+                        (self.def_of(c).must_attack
+                            || forced
+                            || self.is_goaded(c)
+                            || self.mpmb_must_attack(c))
+                            && can_still
+                    })
                 {
                     v.push(Action::FinishAttacks);
                 }
@@ -16267,6 +16276,9 @@ impl Game {
         if self.lppd_cant_block(blocker) {
             return false; // Taunt from the Rampart (game/lp_pd.rs)
         }
+        if !self.mpmb.unblockable_by.is_empty() && self.mpmb_cant_block(blocker, attacker) {
+            return false; // The Black Gate (game/mp_mb.rs)
+        }
         if self.lpo_cant_block(blocker, attacker) {
             return false; // suspected; Immortal Obligation's duty counter (game/lp_o.rs)
         }
@@ -22452,6 +22464,7 @@ impl Game {
             Decision::ChoosePlayer { .. } => self
                 .apnap()
                 .filter(|&q| self.mppc_player_offered(q)) // Sower of Discord's second player
+                .filter(|&q| self.mpmb_player_offered(q)) // The Black Gate (game/mp_mb.rs)
                 .map(Action::ChoosePlayer)
                 .collect(),
         }
@@ -35935,6 +35948,9 @@ impl Game {
                 }
             }
             Effect::GrantUnblockableIfBlockersMostLife(slot) => {
+                if self.n_players() > 2 {
+                    return self.mpmb_black_gate(item, legal, slot); // game/mp_mb.rs
+                }
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let c = self.obj(id).controller;
                     // "if defending player has the most life or is tied": combat-lite's defender.
@@ -37613,8 +37629,15 @@ impl Game {
         }
         let first = self.triggered.len();
         self.fire(c, When::OpponentDestroysYourNoncreature, None);
+        // More than two players: "that opponent" is the destroyer (lane MB, game/mp_mb.rs).
+        let about = (self.n_players() > 2)
+            .then(|| self.resolving.as_ref().map(|r| r.item.controller))
+            .flatten();
         for t in &mut self.triggered[first..] {
             t.extra = Some(id);
+            if about.is_some() {
+                t.about = about;
+            }
         }
     }
 
