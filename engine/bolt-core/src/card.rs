@@ -254,6 +254,11 @@ pub enum Reduction {
     /// Lane PA: "{1} less to cast for each card type among cards in your graveyard." (Emrakul, the
     /// Promised End)
     PaPerCardTypeInYourGraveyard,
+    /// Lane PD: "{1} less to cast for each creature in your party." (CR 700.8; Coveted Prize,
+    /// Thwart the Grave)
+    LpPdPerPartyMember,
+    /// Lane PD: "This spell costs {N} less to cast if a creature is attacking you." (Heroic Return)
+    LpPdIfCreatureAttackingYou(u8),
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -3888,6 +3893,18 @@ pub struct LpPdExt {
     /// Tenuous Truce: "When you attack enchanted opponent ... or when they attack you ..." (its
     /// `When::Never` trigger, put on the stack by `Game::lppd_truce_attacks`).
     pub tenuous_truce: bool,
+    /// Mines of Moria: its named "exile three cards from your graveyard" cost (the forage machinery
+    /// of `LpHzExt::forage_named` with `Activated::forage`, but no Food may be sacrificed).
+    pub forage_cards_only: bool,
+    /// Temple of the Dragon Queen: "As this land enters, you may reveal a [subtype] card from your
+    /// hand. This land enters tapped unless you revealed a [subtype] card this way or you control
+    /// a [subtype]." (revealed whenever there is one)
+    pub enters_tapped_unless_reveal_or_control: Option<&'static str>,
+    /// Thunderherd Migration: its behold (`mana_ext.behold_subtype`) is "reveal a [subtype] card
+    /// from your hand" only, not a permanent you control.
+    pub behold_reveal_only: bool,
+    /// Realm of Koh's Spirit token: "This token can't block or be blocked by non-Spirit creatures."
+    pub spirit_only_combat: bool,
 }
 
 /// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.

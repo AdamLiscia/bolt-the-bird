@@ -95,6 +95,9 @@ pub(super) const SEEN2_RATADRABIK: u32 = 4;
 pub(super) const SEEN2_GANDALF: u32 = 8;
 /// `LpPdState::seen2`: a Tenuous Truce.
 pub(super) const SEEN2_TRUCE: u32 = 16;
+/// `LpPdState::seen2`: a permanent that can't block or be blocked by non-Spirits (Realm of Koh's
+/// token).
+pub(super) const SEEN2_SPIRIT_ONLY: u32 = 32;
 
 /// `LpPdState::seen`: a Soulless Jailer.
 pub(super) const SEEN_JAILER: u8 = 1;
@@ -627,6 +630,22 @@ impl Game {
             LpPdEffect::RatadrabikCopy => {
                 if let Some(dead) = item.extra {
                     self.lppd_ratadrabik_copy(p, dead);
+                }
+            }
+            LpPdEffect::ReanimateWithCounters {
+                slot,
+                n,
+                only_subtype,
+            } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Graveyard {
+                        // "enters with" (CR 122.6): counted as it enters, for the object it becomes.
+                        if only_subtype.is_none_or(|s| self.has_subtype(id, s)) {
+                            let zcc = self.obj(id).zcc + 1;
+                            self.sacrifice_enter_counters.push((id, zcc, 0, n));
+                        }
+                        self.move_to_under(id, p);
+                    }
                 }
             }
             LpPdEffect::YouAndEnchantedPlayerDraw => {
@@ -1164,10 +1183,75 @@ impl Game {
 
     /// "This land enters tapped unless you control a planeswalker." for `id` entering under `p`.
     pub(super) fn lppd_enters_tapped(&self, id: ObjId, p: PlayerId) -> bool {
-        self.def_of(id).lp_pd.enters_tapped_unless_planeswalker
+        let e = &self.def_of(id).lp_pd;
+        if let Some(sub) = e.enters_tapped_unless_reveal_or_control {
+            // Temple of the Dragon Queen: revealed from hand, or one controlled.
+            let revealed = self.players[p]
+                .hand
+                .iter()
+                .any(|&x| x != id && self.def_of(x).subtypes.iter().any(|s| s == sub));
+            let controlled = self.permanents(p).any(|x| x != id && self.has_subtype(x, sub));
+            return !(revealed || controlled);
+        }
+        e.enters_tapped_unless_planeswalker
             && !self
                 .permanents(p)
                 .any(|x| x != id && self.types_of(x).planeswalker)
+    }
+
+    /// CR 700.8: how many creatures are in `p`'s party (up to one each of Cleric, Rogue, Warrior
+    /// and Wizard, each a different creature; the largest such group).
+    pub(super) fn lppd_party_size(&self, p: PlayerId) -> u8 {
+        const ROLES: [&str; 4] = ["Cleric", "Rogue", "Warrior", "Wizard"];
+        let masks: Vec<u8> = self
+            .creatures(p)
+            .map(|c| {
+                ROLES
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| self.has_subtype(c, r))
+                    .fold(0u8, |m, (i, _)| m | 1 << i)
+            })
+            .filter(|&m| m != 0)
+            .collect();
+        fn best(role: usize, masks: &mut Vec<u8>) -> u8 {
+            if role == 4 {
+                return 0;
+            }
+            let mut top = best(role + 1, masks); // the role left empty
+            for i in 0..masks.len() {
+                if masks[i] & (1 << role) != 0 {
+                    let m = masks.remove(i);
+                    top = top.max(1 + best(role + 1, masks));
+                    masks.insert(i, m);
+                }
+            }
+            top
+        }
+        let mut masks = masks;
+        best(0, &mut masks)
+    }
+
+    /// Whether a creature is attacking `p` now (Heroic Return).
+    pub(super) fn lppd_attacked_now(&self, p: PlayerId) -> bool {
+        let Some(c) = self.combat.as_ref() else {
+            return false;
+        };
+        if c.attackers.is_empty() || self.active == p {
+            return false;
+        }
+        if self.multi_combat_now() {
+            c.attacked.iter().any(|e| e.1 == p)
+        } else {
+            self.defender() == p
+        }
+    }
+
+    /// Realm of Koh's Spirit: it can't block a non-Spirit, and a non-Spirit can't block it.
+    pub(super) fn lppd_spirit_only_blocks(&self, blocker: ObjId, attacker: ObjId) -> bool {
+        let only = |x: ObjId| self.def_of(x).lp_pd.spirit_only_combat && !self.lost_abilities(x);
+        (only(blocker) && !self.has_subtype(attacker, "Spirit"))
+            || (only(attacker) && !self.has_subtype(blocker, "Spirit"))
     }
 
     /// Kefnet's, Hazoret's and Rhonas's Monuments: {1} off a creature spell `c` of their color for
@@ -1384,6 +1468,7 @@ impl Game {
                 (e.ratadrabik, SEEN2_RATADRABIK),
                 (e.gandalf, SEEN2_GANDALF),
                 (e.tenuous_truce, SEEN2_TRUCE),
+                (e.spirit_only_combat, SEEN2_SPIRIT_ONLY),
             ] {
                 if on {
                     seen2 |= bit;

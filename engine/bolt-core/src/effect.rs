@@ -7345,6 +7345,14 @@ pub enum LpPdEffect {
     RatadrabikCopy,
     /// Tenuous Truce: "you and that player [the enchanted player] each draw a card."
     YouAndEnchantedPlayerDraw,
+    /// "Return target creature card [slot] from your graveyard to the battlefield with N additional
+    /// +1/+1 counters on it" (Prison Break: 1), or only if it has `only_subtype` (Heroic Return: "If
+    /// a Hero enters this way, it enters with two additional +1/+1 counters on it.").
+    ReanimateWithCounters {
+        slot: u8,
+        n: i32,
+        only_subtype: Option<&'static str>,
+    },
 }
 
 /// Lane PB's multiplayer effects ([`Effect::MpPb`]), resolved in game/mp_pb.rs. Each is reached

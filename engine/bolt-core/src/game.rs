@@ -12035,7 +12035,8 @@ impl Game {
     /// another such card in hand.
     fn can_behold(&self, p: PlayerId, c: ObjId) -> bool {
         let sub = self.def_of(c).mana_ext.behold_subtype.unwrap_or("Dragon");
-        self.permanents(p).any(|x| self.has_subtype(x, sub))
+        let reveal_only = self.def_of(c).lp_pd.behold_reveal_only; // Thunderherd Migration
+        (!reveal_only && self.permanents(p).any(|x| self.has_subtype(x, sub)))
             || self.players[p]
                 .hand
                 .iter()
@@ -12361,6 +12362,14 @@ impl Game {
             // Urza, Chief Artificer (lane GU, game/lp_gu.rs)
             Some(Reduction::LpGuPerArtifactCreatureYouControl) => self.lpgu_artifact_creatures(p),
             Some(Reduction::PaPerCardTypeInYourGraveyard) => self.graveyard_card_types(p) as u8, // Emrakul
+            Some(Reduction::LpPdPerPartyMember) => self.lppd_party_size(p), // Coveted Prize (game/lp_pd.rs)
+            Some(Reduction::LpPdIfCreatureAttackingYou(n)) => {
+                if self.lppd_attacked_now(p) {
+                    *n
+                } else {
+                    0
+                }
+            }
             None => 0,
         };
         let discount: u8 = if def.types.instant || def.types.sorcery {
@@ -16170,6 +16179,10 @@ impl Game {
 
     /// Whether `blocker` may block `attacker`, ignoring menace (CR 509.1b, 702.9b, 702.17b).
     fn can_block(&self, blocker: ObjId, attacker: ObjId) -> bool {
+        if self.lppd.seen2 & lp_pd::SEEN2_SPIRIT_ONLY != 0 && self.lppd_spirit_only_blocks(blocker, attacker)
+        {
+            return false; // Realm of Koh's Spirit (game/lp_pd.rs)
+        }
         if (!self.lppa.one_blocker.is_empty() || !self.lppa.watch.is_empty())
             && self.lppa_cant_block(blocker, attacker)
         {
