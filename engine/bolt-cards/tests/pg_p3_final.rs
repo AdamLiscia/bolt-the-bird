@@ -45,6 +45,7 @@ fn table(seats: usize) -> Game {
         Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cm, options, 7, 0)
     };
     g.auto_pass = false;
+    g.multi_combat = seats > 2;
     for p in 0..seats {
         for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
             for _ in 0..5 {
@@ -376,4 +377,319 @@ fn samwise_returns_a_permanent_card_that_died_this_turn() {
         "only cards put there from the battlefield this turn"
     );
     assert_eq!(g.obj(bears).zone, Zone::Hand);
+}
+
+// ---- Batch 2: the statics (each behind a per-game seen bit) and the rest ----
+
+const BATCH2: [&str; 9] = [
+    "Torpor Orb",
+    "Leonin Arbiter",
+    "Sanctum Prelate",
+    "Kataki, War's Wage",
+    "Shield Sphere",
+    "Gandalf the White",
+    "Tenuous Truce",
+    "Ratadrabik of Urborg",
+    "War of the Last Alliance",
+];
+
+#[test]
+fn batch_two_is_supported() {
+    for n in BATCH2 {
+        supported(n);
+    }
+}
+
+/// Answers Yes where offered, else the first legal action.
+fn yes(g: &Game) -> Action {
+    let legal = g.legal_actions();
+    if legal.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        legal[0]
+    }
+}
+
+fn attack(g: &mut Game, seats: usize, c: ObjId, q: usize) {
+    if seats == 2 {
+        act(g, Action::Attack(c));
+    } else {
+        act(g, Action::AttackPlayer(c, q));
+    }
+}
+
+#[test]
+fn torpor_orb_stops_creatures_entering_from_triggering() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        put(&mut g, seats - 1, "Torpor Orb");
+        let life = g.players[0].life;
+        let finks = hand(&mut g, 0, "Kitchen Finks");
+        cast(&mut g, finks, &[]);
+        assert_eq!(g.obj(finks).zone, Zone::Battlefield);
+        assert_eq!(g.players[0].life, life, "{seats} seats: no enters trigger");
+        // A creature dying still triggers (persist).
+        g.move_card(finks, Zone::Graveyard);
+        settle(&mut g, &mut first);
+        let back = g.permanents(0).any(|x| g.def_of(x).name == "Kitchen Finks");
+        assert!(back, "persist still triggers");
+        assert_eq!(g.players[0].life, life, "and returning doesn't gain");
+    }
+}
+
+#[test]
+fn leonin_arbiter_asks_for_two_once_a_turn() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        put(&mut g, seats - 1, "Leonin Arbiter");
+        // Not paid: no search, the tutor still resolves.
+        let dt = hand(&mut g, 0, "Demonic Tutor");
+        let hand_before = g.players[0].hand.len();
+        let mut asked = 0;
+        let mut searched = false;
+        act(&mut g, Action::Cast(dt));
+        settle(&mut g, &mut |g: &Game| {
+            match g.decision {
+                Some(Decision::MayPay { .. }) => {
+                    asked += 1;
+                    return Action::No;
+                }
+                Some(Decision::Search { .. }) => searched = true,
+                _ => {}
+            }
+            first(g)
+        });
+        assert_eq!((asked, searched), (1, false), "{seats} seats");
+        assert_eq!(g.obj(dt).zone, Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len(), hand_before - 1);
+        // Paid: the search happens, and the rest of the turn needs no more payments.
+        for round in 0..2 {
+            let dt = hand(&mut g, 0, "Demonic Tutor");
+            let (mut asked, mut searched) = (0, false);
+            act(&mut g, Action::Cast(dt));
+            settle(&mut g, &mut |g: &Game| {
+                match g.decision {
+                    Some(Decision::MayPay { .. }) => {
+                        asked += 1;
+                        return Action::Yes;
+                    }
+                    Some(Decision::Search { .. }) => searched = true,
+                    _ => {}
+                }
+                first(g)
+            });
+            assert_eq!(
+                (asked, searched),
+                (1 - round, true),
+                "{seats} seats, round {round}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sanctum_prelate_locks_noncreature_spells_of_the_chosen_value() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        // An opponent's Prelate, already on the battlefield with 1 chosen.
+        let prelate = put(&mut g, seats - 1, "Sanctum Prelate");
+        g.objects[prelate.0 as usize].chosen_number = Some(1);
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let elves = hand(&mut g, 0, "Llanowar Elves");
+        let stone = hand(&mut g, 0, "Mind Stone");
+        let legal = g.legal_actions();
+        assert!(
+            !legal.contains(&Action::Cast(ring)),
+            "{seats} seats: mana value 1"
+        );
+        assert!(legal.contains(&Action::Cast(elves)), "creatures aren't locked");
+        assert!(legal.contains(&Action::Cast(stone)), "mana value 2 isn't");
+    }
+    // Cast, it asks for the number as it enters.
+    let mut g = table(2);
+    let pr = hand(&mut g, 0, "Sanctum Prelate");
+    let mut chose = false;
+    act(&mut g, Action::Cast(pr));
+    settle(&mut g, &mut |g: &Game| {
+        if matches!(g.decision, Some(Decision::ChooseNumber { .. })) {
+            chose = true;
+            return Action::Amount(2);
+        }
+        first(g)
+    });
+    advance(&mut g, |g| {
+        g.pending == Pending::Priority(0) && g.items.is_empty() && g.decision.is_none()
+    });
+    assert!(chose);
+    assert_eq!(g.obj(pr).chosen_number, Some(2));
+    let stone = hand(&mut g, 0, "Mind Stone");
+    assert!(!g.legal_actions().contains(&Action::Cast(stone)));
+}
+
+#[test]
+fn kataki_makes_each_artifact_ask_at_its_controllers_upkeep() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        put(&mut g, 0, "Kataki, War's Wage");
+        let ring = put(&mut g, 1, "Sol Ring");
+        let stone = put(&mut g, 1, "Mind Stone");
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::PayUpkeep { .. })));
+        assert_eq!(g.active, 1, "{seats} seats");
+        let Some(Decision::PayUpkeep { source, .. }) = g.decision else {
+            unreachable!()
+        };
+        assert_eq!(source, ring);
+        act(&mut g, Action::Yes);
+        let Some(Decision::PayUpkeep { source, .. }) = g.decision else {
+            panic!("the second artifact asks: {:?}", g.decision)
+        };
+        assert_eq!(source, stone);
+        act(&mut g, Action::No);
+        assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+        assert_eq!(g.obj(stone).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn shield_sphere_loses_toughness_each_block() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let angel = put(&mut g, 0, "Grizzly Bears"); // no flying
+        let sphere = put(&mut g, 1, "Shield Sphere");
+        assert_eq!(g.toughness(sphere), 6);
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+        attack(&mut g, seats, angel, 1);
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(1));
+        act(
+            &mut g,
+            Action::Block {
+                blocker: sphere,
+                attacker: angel,
+            },
+        );
+        act(&mut g, Action::FinishBlocks);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(
+            g.obj(sphere).zone,
+            Zone::Battlefield,
+            "{seats} seats: 2 damage, toughness 5"
+        );
+        assert_eq!(g.toughness(sphere), 5);
+    }
+}
+
+#[test]
+fn gandalf_flashes_legendary_and_artifact_spells_and_doubles_their_triggers() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let thalia = hand(&mut g, 0, "Thalia, Guardian of Thraben");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(ring)),
+            "no flash without Gandalf"
+        );
+        put(&mut g, 0, "Gandalf the White");
+        let legal = g.legal_actions();
+        assert!(legal.contains(&Action::Cast(ring)), "{seats} seats: artifact");
+        assert!(legal.contains(&Action::Cast(thalia)), "legendary");
+        assert!(!legal.contains(&Action::Cast(bears)), "neither");
+        settle(&mut g, &mut first);
+        // Solemn Simulacrum (an artifact): entering searches twice, dying draws twice.
+        let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+        let before = lands(&g);
+        let solemn = hand(&mut g, 0, "Solemn Simulacrum");
+        act(&mut g, Action::Cast(solemn));
+        settle(&mut g, &mut yes);
+        assert_eq!(lands(&g), before + 2, "{seats} seats: enters trigger twice");
+        let library = g.players[0].library.len();
+        g.move_card(solemn, Zone::Graveyard);
+        settle(&mut g, &mut yes);
+        assert_eq!(g.players[0].library.len(), library - 2, "dies trigger twice");
+        // A nonlegendary, nonartifact creature isn't doubled.
+        let before = g.players[0].life;
+        let finks = hand(&mut g, 0, "Kitchen Finks");
+        cast(&mut g, finks, &[]);
+        assert_eq!(g.players[0].life, before + 2);
+    }
+}
+
+#[test]
+fn tenuous_truce_draws_on_their_end_step_and_breaks_on_attack() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let truce = hand(&mut g, 0, "Tenuous Truce");
+        cast(&mut g, truce, &[Target::Player(1)]);
+        assert_eq!(g.obj(truce).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(g.obj(truce).enchanted_player, Some(1));
+        let libs = |g: &Game| (g.players[0].library.len(), g.players[1].library.len());
+        advance(&mut g, |g| g.active == 1 && g.step == Step::Main2);
+        let (a, b) = libs(&g);
+        advance(&mut g, |g| g.active != 1);
+        assert_eq!(
+            libs(&g),
+            (a - 1, b - 1),
+            "both draw on the enchanted player's end step"
+        );
+        // On the controller's next turn: attacking someone else is fine, the enchanted player isn't.
+        let angel = put(&mut g, 0, "Serra Angel");
+        advance(&mut g, |g| {
+            g.active == 0 && g.pending == Pending::DeclareAttackers(0)
+        });
+        if seats == 4 {
+            attack(&mut g, seats, angel, 2);
+            act(&mut g, Action::FinishAttacks);
+            settle(&mut g, &mut first);
+            assert_eq!(g.obj(truce).zone, Zone::Battlefield, "attacking another player");
+            advance(&mut g, |g| {
+                g.active == 0 && g.pending == Pending::DeclareAttackers(0)
+            });
+        }
+        attack(&mut g, seats, angel, 1);
+        act(&mut g, Action::FinishAttacks);
+        settle(&mut g, &mut first);
+        assert_eq!(
+            g.obj(truce).zone,
+            Zone::Graveyard,
+            "attacking the enchanted player"
+        );
+    }
+}
+
+#[test]
+fn ratadrabik_copies_dying_legends_as_zombies() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        put(&mut g, 0, "Ratadrabik of Urborg");
+        let thalia = put(&mut g, 0, "Thalia, Guardian of Thraben");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        g.move_card(bears, Zone::Graveyard);
+        settle(&mut g, &mut first);
+        g.move_card(thalia, Zone::Graveyard);
+        settle(&mut g, &mut first);
+        let copies: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+        assert_eq!(copies.len(), 1, "{seats} seats: only the legend is copied");
+        let t = copies[0];
+        assert_eq!(g.def_of(t).name, "Thalia, Guardian of Thraben");
+        assert!(!g.types_of(t).legendary);
+        assert!(g.has_subtype(t, "Zombie"));
+        assert!(g.colors_of(t)[2], "black");
+        assert_eq!((g.power(t), g.toughness(t)), (2, 2));
+    }
+}
+
+#[test]
+fn war_of_the_last_alliance_tutors_legends() {
+    for seats in [2, 4] {
+        let mut g = table(seats);
+        let thalia = g.add_card(0, cid("Thalia, Guardian of Thraben"), Zone::Library);
+        let war = hand(&mut g, 0, "War of the Last Alliance");
+        cast(&mut g, war, &[]);
+        assert_eq!(g.obj(thalia).zone, Zone::Hand, "{seats} seats: chapter I");
+    }
 }
