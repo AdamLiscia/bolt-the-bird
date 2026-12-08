@@ -499,8 +499,12 @@ def test_the_multi_combat_job_parses_and_keeps_cmd_mp_1s_settings():
     from pathlib import Path
 
     jobs = Path(__file__).resolve().parents[1] / "jobs"
-    one = json.loads((jobs / "cmd_mp_1.json").read_text())["cmd"]
-    two = json.loads((jobs / "cmd_mp_2.json").read_text())["cmd"]
+
+    def job(name):  # the farm moves superseded jobs to jobs/retired/ before it starts
+        path = jobs / name if (jobs / name).exists() else jobs / "retired" / name
+        return json.loads(path.read_text())["cmd"]
+
+    one, two = job("cmd_mp_1.json"), job("cmd_mp_2.json")
     assert "--multi-combat" in two and "--multi-combat" not in one
     strip = {"--name", "--init-state"}
 
