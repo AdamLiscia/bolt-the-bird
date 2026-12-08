@@ -1038,3 +1038,31 @@ fn transmute_artifact_pays_the_difference_or_bins_the_card() {
     });
     assert_eq!(g.obj(ring).zone, Zone::Battlefield);
 }
+
+#[test]
+fn elspeths_four_plus_ones_share_one_loyalty_activation_per_turn() {
+    // CR 606.3: one loyalty ability of a permanent per turn, whichever of the four +1s it was.
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let elspeth = put(&mut g, 0, "Elspeth Resplendent");
+        g.objects[elspeth.0 as usize].loyalty = 5;
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let loyalties = |g: &Game| {
+            g.legal_actions()
+                .into_iter()
+                .filter(|a| matches!(a, Action::Loyalty(x, _) if *x == elspeth))
+                .count()
+        };
+        assert_eq!(loyalties(&g), 5, "four +1s and the -3 (the -7 needs 7)");
+        act(&mut g, Action::Loyalty(elspeth, 0));
+        run(&mut g, pick(vec![Target::Object(bears)]));
+        assert_eq!(g.obj(elspeth).loyalty, 6);
+        assert_eq!(loyalties(&g), 0, "no second loyalty ability this turn");
+        // Another turn of yours: one again.
+        g.start_turn(g.turn + n as u32, 0);
+        advance(&mut g, |g| {
+            g.step == Step::Main1 && matches!(g.pending, Pending::Priority(0))
+        });
+        assert!(loyalties(&g) > 0);
+    }
+}
