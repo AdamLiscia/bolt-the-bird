@@ -65,6 +65,10 @@ pub struct LpPaState {
     /// Mirri's attack trigger: (its controller, turn): that player's opponents can't block with
     /// more than one creature this combat.
     pub one_blocker: Vec<(PlayerId, u32)>,
+    /// The permanents on the battlefield with a lane PA per-call hook (Baeloth, Quasit, Gahiji,
+    /// Mirri, Kutzil, Brimaz, Norn's Inquisitor, attached toxic), kept as they enter and leave, so
+    /// each hook costs one `is_empty` check while none is in play.
+    pub watch: Vec<ObjId>,
 }
 
 /// Yedora's face-down permanent: "a Forest land. (It has no other types or abilities.)" Its
@@ -1111,9 +1115,13 @@ impl Game {
             });
         }
         // Brimaz: "whenever you cast a Phyrexian creature spell".
-        if self.types_of(card).creature {
+        if !self.lppa.watch.is_empty() && self.types_of(card).creature {
             let brimaz: Vec<(ObjId, usize)> = self
-                .permanents(p)
+                .lppa
+                .watch
+                .clone()
+                .into_iter()
+                .filter(|&x| self.obj(x).controller == p)
                 .filter(|&x| !self.lost_abilities(x))
                 .filter_map(|x| {
                     let (n, sub) = self.def_of(x).lp_pa.cast_subtype_creature_trigger?;
@@ -1156,7 +1164,8 @@ impl Game {
     /// Communion), added in `Game::toxic_of`.
     pub(super) fn lppa_attached_toxic(&self, id: ObjId) -> i32 {
         let zcc = self.obj(id).zcc;
-        self.battlefield
+        self.lppa
+            .watch
             .iter()
             .filter(|&&a| self.obj(a).attached_to == Some((id, zcc)))
             .filter(|&&a| self.def_of(a).lp_pa.attached_toxic > 0 && !self.lost_abilities(a))
@@ -1188,13 +1197,20 @@ impl Game {
     /// `id` just transformed: Norn's Inquisitor's "whenever a permanent you control transforms into
     /// a Phyrexian, put a +1/+1 counter on it".
     pub(super) fn lppa_transformed(&mut self, id: ObjId) {
-        if self.obj(id).zone != Zone::Battlefield || !self.has_subtype(id, "Phyrexian") {
+        if self.lppa.watch.is_empty()
+            || self.obj(id).zone != Zone::Battlefield
+            || !self.has_subtype(id, "Phyrexian")
+        {
             return;
         }
         let p = self.obj(id).controller;
         let zcc = self.obj(id).zcc;
         let hits: Vec<(ObjId, usize)> = self
-            .permanents(p)
+            .lppa
+            .watch
+            .clone()
+            .into_iter()
+            .filter(|&x| self.obj(x).controller == p)
             .filter(|&x| !self.lost_abilities(x))
             .filter_map(|x| {
                 self.def_of(x)
@@ -1217,7 +1233,8 @@ impl Game {
     pub(super) fn lppa_goaders(&self, id: ObjId) -> impl Iterator<Item = PlayerId> + '_ {
         let o = self.obj(id);
         let live = o.zone == Zone::Battlefield;
-        self.battlefield
+        self.lppa
+            .watch
             .iter()
             .copied()
             .filter(move |_| live)
@@ -1232,8 +1249,12 @@ impl Game {
     /// `id` is about to die: Baeloth's "whenever a goaded attacking or blocking creature dies,
     /// you create a Treasure token" (checked as it last existed on the battlefield).
     pub(super) fn lppa_dying(&mut self, id: ObjId) {
+        if self.lppa.watch.is_empty() {
+            return;
+        }
         let baeloths: Vec<(ObjId, usize)> = self
-            .battlefield
+            .lppa
+            .watch
             .iter()
             .copied()
             .filter(|&b| !self.lost_abilities(b))
@@ -1276,22 +1297,25 @@ impl Game {
                 }
             }
         }
-        self.battlefield.iter().any(|&x| {
-            self.def_of(x).lp_pa.goaded_opponents_cant_block
-                && !self.lost_abilities(x)
-                && self.obj(x).controller != q
-        }) && self.is_goaded(blocker)
+        !self.lppa.watch.is_empty()
+            && self.lppa.watch.iter().any(|&x| {
+                self.def_of(x).lp_pa.goaded_opponents_cant_block
+                    && !self.lost_abilities(x)
+                    && self.obj(x).controller != q
+            })
+            && self.is_goaded(blocker)
     }
 
     /// Mirri: whether the defending player controls a tapped Mirri and a creature is already
     /// declared attacking them (`declared`: this combat's attackers so far).
     pub(super) fn lppa_attack_capped(&self, declared: &[ObjId]) -> bool {
-        if declared.is_empty() {
+        if declared.is_empty() || self.lppa.watch.is_empty() {
             return false;
         }
         let q = self.defender();
-        let mirri = self.permanents(q).any(|x| {
-            self.def_of(x).lp_pa.one_attacker_at_you_while_tapped
+        let mirri = self.lppa.watch.iter().any(|&x| {
+            self.obj(x).controller == q
+                && self.def_of(x).lp_pa.one_attacker_at_you_while_tapped
                 && self.obj(x).tapped
                 && !self.lost_abilities(x)
         });
@@ -1314,7 +1338,8 @@ impl Game {
     /// for each such attacker.
     pub(super) fn lppa_attacks_declared(&mut self) {
         let gahijis: Vec<(ObjId, usize)> = self
-            .battlefield
+            .lppa
+            .watch
             .iter()
             .copied()
             .filter(|&x| !self.lost_abilities(x))
@@ -1357,7 +1382,8 @@ impl Game {
     /// damage to a player, draw a card", once for each player so hit.
     pub(super) fn lppa_combat_hits(&mut self, hit: &[(ObjId, i32)]) {
         let kutzils: Vec<(ObjId, usize)> = self
-            .battlefield
+            .lppa
+            .watch
             .iter()
             .copied()
             .filter(|&x| !self.lost_abilities(x))
@@ -1387,5 +1413,26 @@ impl Game {
         self.ability_loss(id)
             .filter(|_| !self.loses_abilities_only(id))
             .map_or(self.base_pt(id).0, |pt| pt.0)
+    }
+
+    /// `id` just arrived on the battlefield: watched if it has one of lane PA's per-call hooks.
+    pub(super) fn lppa_watch_enter(&mut self, id: ObjId) {
+        let watched = |d: &CardDef| {
+            let e = &d.lp_pa;
+            e.goads_lesser_power_opponents
+                || e.goaded_combat_dies_trigger.is_some()
+                || e.goaded_opponents_cant_block
+                || e.creature_attacks_your_opponent_trigger.is_some()
+                || e.one_attacker_at_you_while_tapped
+                || e.pumped_creatures_hit_trigger.is_some()
+                || e.cast_subtype_creature_trigger.is_some()
+                || e.transforms_into_phyrexian_trigger.is_some()
+                || e.attached_toxic > 0
+        };
+        let d = &self.defs[self.obj(id).def];
+        let hit = watched(d) || d.back.as_deref().is_some_and(watched) || watched(self.def_of(id));
+        if hit && !self.lppa.watch.contains(&id) {
+            self.lppa.watch.push(id);
+        }
     }
 }

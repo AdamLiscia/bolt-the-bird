@@ -4034,6 +4034,9 @@ impl Game {
             last_chosen_type: None,
         });
         self.zone_list(owner, zone).push(id);
+        if zone == Zone::Battlefield {
+            self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
+        }
         id
     }
 
@@ -5606,6 +5609,9 @@ impl Game {
             if let Some(pos) = self.battlefield.iter().position(|&b| b == y) {
                 self.battlefield.remove(pos);
                 self.phased_out.push((y, p));
+                if !self.lppa.watch.is_empty() {
+                    self.lppa.watch.retain(|&w| w != y); // phased out (game/lp_pa.rs)
+                }
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
@@ -7888,6 +7894,12 @@ impl Game {
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
         self.zone_list(owner, to).push(id);
+        if from == Zone::Battlefield && !self.lppa.watch.is_empty() {
+            self.lppa.watch.retain(|&x| x != id); // lane PA (game/lp_pa.rs)
+        }
+        if to == Zone::Battlefield {
+            self.lppa_watch_enter(id);
+        }
         if undying_kw {
             self.triggered.push(StackItem {
                 kind: StackKind::Undying,
@@ -37131,6 +37143,7 @@ impl Game {
                 for (x, _) in back {
                     if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
                         self.battlefield.push(x);
+                        self.lppa_watch_enter(x); // phased in (game/lp_pa.rs)
                     }
                 }
                 // Savor the Moment: this turn's untap step is skipped (its permanents stay tapped).

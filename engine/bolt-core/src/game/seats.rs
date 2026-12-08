@@ -305,6 +305,7 @@ impl Game {
         for x in back {
             if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
                 self.battlefield.push(x);
+                self.lppa_watch_enter(x); // lane PA (game/lp_pa.rs)
             }
         }
         let owned: Vec<ObjId> = (0..self.objects.len())
