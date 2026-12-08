@@ -877,3 +877,31 @@ fn kess_casts_one_instant_or_sorcery_from_the_graveyard_each_turn_then_exiles_it
         assert_eq!(g.obj(bolt2).zone, Zone::Graveyard);
     }
 }
+
+#[test]
+fn magda_sees_a_dwarf_tapped_for_mana() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let t = token_defs();
+        let magda = put(&mut g, 0, "Magda, Brazen Outlaw");
+        put(&mut g, 0, "Enduring Vitality"); // creatures you control tap for any color
+        let dwarf = put(&mut g, 0, "Axgard Cavalry");
+        leave_untapped(&mut g, 0, 0); // the Dwarf is the only mana source left
+        let opt = hand(&mut g, 0, "Opt");
+        assert!(
+            g.legal_actions().contains(&Action::Cast(opt)),
+            "{:?}",
+            g.legal_actions()
+        );
+        act(&mut g, Action::Cast(opt));
+        let tapped = [dwarf, magda].iter().filter(|&&x| g.obj(x).tapped).count();
+        assert_eq!(
+            tapped, 1,
+            "paid with one Dwarf (Magda is one too): {:?}",
+            g.pending
+        );
+        settle(&mut g);
+        let treasures = g.permanents(0).filter(|&x| g.obj(x).def == t.treasure).count();
+        assert_eq!(treasures, 1);
+    }
+}
