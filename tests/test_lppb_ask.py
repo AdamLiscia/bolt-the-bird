@@ -116,7 +116,7 @@ def test_net_answers_sanctum_of_all_library_or_graveyard():
         g = sanctum_game()
     except ValueError:
         pytest.skip("this engine doesn't support Sanctum of All's deck")
-    want = lambda o, w: decision(o).get("kind") == "LpPbAsk" and decision(o).get("why") == "SearchLibraryToo"
+    want = lambda o, w: decision(o).get("kind") == "LpPbAsk" and decision(o).get("why") == "SearchLibraryToo"  # noqa: E731
     who = reach(g, want, steps=20000)
     a = net_step(g, who)
     assert a[0] in ("Yes", "No")

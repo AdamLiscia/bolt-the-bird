@@ -213,7 +213,9 @@ def play_game(deck_a, deck_b, seed: int, first: int, players, max_turns: int = 2
         if g.turn > max_turns:
             break
         who = g.to_act()
-        p = players[who]
+        # whose policy acts: the controller during a controlled turn (CR 722.2, Cruel Entertainment)
+        by = g.chooser() if hasattr(g, "chooser") else None
+        p = players[who if by is None else by]
         g.step(p.choose(g, who, first) if p is not None else g.baseline())
     for p in players:
         if p is not None:
