@@ -1711,6 +1711,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "fractal",
     "mutant",
     "wurm_5_no_trample",
+    // Round 3 (lane PD): Peter Parker.
+    "spider_2_1_green_reach",
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -1757,6 +1759,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             5,
             5,
             Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Peter Parker's 2/1 green Spider with reach.
+        "spider_2_1_green_reach" => Some(token(
+            "Spider",
+            "Spider",
+            2,
+            1,
+            Keywords::REACH,
             [false, false, false, false, true],
         )),
         _ => None,

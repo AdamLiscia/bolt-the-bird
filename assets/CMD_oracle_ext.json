@@ -3138,5 +3138,8 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "183"
+ },
+ {
+  "token": "spider_2_1_green_reach"
  }
 ]
