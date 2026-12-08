@@ -1258,7 +1258,6 @@ fn lord_of_the_void_exiles_the_damaged_players_library() {
 }
 
 #[test]
-#[ignore = "fixed by lane PD 758a7a6c (shared cant_attack_twice_per_turn check, per defending player)"]
 fn bloodthirster_may_attack_another_player_in_the_additional_combat() {
     let mut g = game4(true);
     tap_all_creatures(&mut g);
