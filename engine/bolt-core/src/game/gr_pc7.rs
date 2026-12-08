@@ -997,10 +997,11 @@ impl Game {
     }
 
     /// The Masamune: the triggers since `before` that creature `id` dying caused, of a creature
-    /// it equips (or of an emblem its controller owns), trigger an additional time per Masamune.
-    pub(super) fn grpc7_dying_triggers_again(&mut self, before: usize) {
+    /// it equips (or of an emblem its controller owns), trigger an additional time per Masamune. Only
+    /// the original instances (`before..end`) are copied, not another doubler's copies.
+    pub(super) fn grpc7_dying_triggers_again(&mut self, before: usize, end: usize) {
         let mut extra = Vec::new();
-        for t in &self.triggered[before..] {
+        for t in &self.triggered[before..end] {
             if !matches!(t.kind, StackKind::Trigger(_)) {
                 continue;
             }

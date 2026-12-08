@@ -8838,11 +8838,13 @@ impl Game {
             && to == Zone::Graveyard
             && self.def_of(id).types.creature
         {
-            self.grpc7_dying_triggers_again(before); // The Masamune (game/gr_pc7.rs)
+            self.grpc7_dying_triggers_again(before, end); // The Masamune (game/gr_pc7.rs)
         }
         if from == Zone::Battlefield && to != Zone::Battlefield && self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0
         {
-            self.lppd_gandalf_leaving(before, id); // Gandalf the White (game/lp_pd.rs)
+            // Each doubler copies only the original instances (`before..end`), not another's copies
+            // (CR 603.2d: with The Masamune too, 1 + 1 + 1, not 4).
+            self.lppd_gandalf_leaving(before, end, id); // Gandalf the White (game/lp_pd.rs)
         }
         if from == Zone::Battlefield && to == Zone::Graveyard && self.lppd.seen2 & lp_pd::SEEN2_TEYSA != 0 {
             self.lppd_teysa_dying(before, end, id); // Teysa Karlov (game/lp_pd.rs)

@@ -934,10 +934,11 @@ impl Game {
 
     /// Gandalf the White: `id` (a legendary permanent or an artifact) left the battlefield, so the
     /// triggers it caused (added since `before`) of permanents a Gandalf's controller controls
-    /// trigger an additional time each (the leaving permanent's own included: CR 603.10a).
-    pub(super) fn lppd_gandalf_leaving(&mut self, before: usize, id: ObjId) {
+    /// trigger an additional time each (the leaving permanent's own included: CR 603.10a). Only the
+    /// original instances (`before..end`) are copied, not another doubler's copies (The Masamune).
+    pub(super) fn lppd_gandalf_leaving(&mut self, before: usize, end: usize, id: ObjId) {
         let t = self.types_of(id);
-        if !(t.legendary || t.artifact || self.obj(id).left_as_artifact) || self.triggered.len() == before {
+        if !(t.legendary || t.artifact || self.obj(id).left_as_artifact) || end == before {
             return;
         }
         let gandalfs: Vec<PlayerId> = self
@@ -947,7 +948,7 @@ impl Game {
             .filter(|&x| self.def_of(x).lp_pd.gandalf && !self.lost_abilities(x))
             .map(|x| self.obj(x).controller)
             .collect();
-        let new: Vec<StackItem> = self.triggered[before..].to_vec();
+        let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in gandalfs {
             for t in &new {
                 let src = self.obj(t.source);

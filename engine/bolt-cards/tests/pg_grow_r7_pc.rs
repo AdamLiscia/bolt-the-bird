@@ -983,6 +983,48 @@ fn the_masamune_doubles_dying_triggers_and_lures() {
     assert!(g.keywords(pawn).has(Keywords::FIRST_STRIKE));
 }
 
+/// Gandalf the White and The Masamune together (lane MD): each adds one more instance of the original
+/// trigger (CR 603.2d), so a legendary creature dying with both out makes Pawn of Ulamog trigger
+/// 1 + 1 + 1 = 3 times, not 4 (Gandalf used to copy The Masamune's copy too). Each alone: 2.
+#[test]
+fn gandalf_and_the_masamune_each_copy_only_the_original_trigger() {
+    for seats in [2, 4] {
+        for (gandalf, masamune, want) in [
+            (true, true, 3),
+            (true, false, 2),
+            (false, true, 2),
+            (false, false, 1),
+        ] {
+            let mut g = game_n(seats);
+            let pawn = put(&mut g, 0, "Pawn of Ulamog");
+            if masamune {
+                let m = put(&mut g, 0, "The Masamune");
+                activate(&mut g, m, 0);
+                run(&mut g, pick(vec![Target::Object(pawn)]));
+            }
+            if gandalf {
+                put(&mut g, 0, "Gandalf the White");
+            }
+            let thalia = put(&mut g, 0, "Thalia, Guardian of Thraben");
+            let w = hand(&mut g, 0, "Withering Torment");
+            cast_with(&mut g, w, |g: &Game| {
+                let l = g.legal_actions();
+                if l.contains(&Action::Target(Target::Object(thalia))) {
+                    Action::Target(Target::Object(thalia))
+                } else {
+                    yes_or_first(g)
+                }
+            });
+            assert_eq!(g.obj(thalia).zone, Zone::Graveyard);
+            assert_eq!(
+                tokens(&g, 0, "Eldrazi Spawn"),
+                want,
+                "{seats} seats, Gandalf {gandalf}, Masamune {masamune}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_skullspore_nexus_makes_a_dinosaur_with_the_total_power() {
     let mut g = game2();
