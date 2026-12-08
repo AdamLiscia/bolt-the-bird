@@ -10027,6 +10027,9 @@ impl Game {
                         && f.creature_max_power.is_none_or(|m| d.power <= m)
                         && (!f.nonland_cards || !d.types.land)
                         && (!f.lppb_enchantment_cards || d.types.enchantment) // lane PB
+                        && (!f.lppb_artifact_or_nonaura_enchantment_cards
+                            || d.types.artifact
+                            || (d.types.enchantment && !d.subtypes.iter().any(|s| s == "Aura")))
                         // Captain N'ghathrod (lane P)
                         && (!f.milled_artifact_or_creature_this_turn || self.lpp_milled_artifact_or_creature(id));
                 }

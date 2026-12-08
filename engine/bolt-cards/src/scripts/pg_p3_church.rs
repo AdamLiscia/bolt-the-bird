@@ -334,6 +334,27 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].lppb_return_self = true;
             },
         ),
+        "Dance of the Manse" => s(
+            &["Return up to X target artifact and/or non-Aura enchantment cards each with mana value X or less from your graveyard to the battlefield. If X is 6 or more, those permanents are 4/4 creatures in addition to their other types."],
+            |d, _| {
+                // "Up to X" (as Pest Infestation): twelve slots, no more than X of them filled.
+                const UP_TO: usize = 12;
+                let what = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    graveyard: Some(false),
+                    controller: Controller::You,
+                    mana_value_at_most_x: true,
+                    up_to_x: true,
+                    lppb_artifact_or_nonaura_enchantment_cards: true,
+                    ..Filter::ANY
+                };
+                let mut a = Ability::new(vec![what; UP_TO], vec![lane(LpPbEffect::ReturnTargetsAnimatedIfX { min_x: 6 })]);
+                a.min_targets = Some(0);
+                d.spell = Some(a);
+            },
+        ),
         "Nine-Fingers Keene" => s(
             &[
                 "Ward—Pay 9 life.",
@@ -354,6 +375,7 @@ pub const PG_P3_CHURCH_SCRIPTED: &[&str] = &[
     "Guild Summit",
     "Maze's End",
     "Nine-Fingers Keene",
+    "Dance of the Manse",
     "Baldur's Gate",
     "Gond Gate",
     "Plaza of Harmony",

@@ -622,3 +622,49 @@ fn nine_fingers_keene_with_nine_gates_takes_the_rest() {
     }
     assert_eq!(hands(&g)[0], h + 8, "nine Gates: the other eight to hand");
 }
+
+fn grave(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+#[test]
+fn dance_of_the_manse_returns_up_to_x_artifacts_and_nonaura_enchantments() {
+    let mut g = game(2);
+    let ring = grave(&mut g, 0, "Sol Ring");
+    let orrery = grave(&mut g, 0, "Ghirapur Orrery");
+    let aura = grave(&mut g, 0, "Psychic Impetus");
+    let honden = grave(&mut g, 0, "Honden of Seeing Winds");
+    let theirs = grave(&mut g, 1, "Sol Ring");
+    let dance = hand(&mut g, 0, "Dance of the Manse");
+    act(&mut g, Action::CastX(dance, 4));
+    let v = g.legal_actions();
+    assert!(v.contains(&Action::Target(obj(ring))) && v.contains(&Action::Target(obj(orrery))));
+    assert!(!v.contains(&Action::Target(obj(aura))), "an Aura");
+    assert!(!v.contains(&Action::Target(obj(honden))), "mana value 5 > X");
+    assert!(!v.contains(&Action::Target(obj(theirs))), "your graveyard");
+    act(&mut g, Action::Target(obj(ring)));
+    act(&mut g, Action::Target(obj(orrery)));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::No);
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    assert_eq!(g.obj(orrery).zone, Zone::Battlefield);
+    assert!(!g.types_of(ring).creature, "X < 6");
+}
+
+#[test]
+fn dance_of_the_manse_x_six_makes_them_4_4_creatures_four_seats() {
+    let mut g = game4();
+    let honden = grave(&mut g, 0, "Honden of Seeing Winds");
+    let dance = hand(&mut g, 0, "Dance of the Manse");
+    act(&mut g, Action::CastX(dance, 6));
+    act(&mut g, Action::Target(obj(honden)));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::No);
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(honden).zone, Zone::Battlefield);
+    assert!(g.types_of(honden).creature && g.types_of(honden).enchantment);
+    assert_eq!((g.power(honden), g.toughness(honden)), (4, 4));
+}

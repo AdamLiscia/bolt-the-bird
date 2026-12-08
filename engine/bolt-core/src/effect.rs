@@ -209,6 +209,9 @@ pub struct Filter {
     pub lpo_attacking_or_blocking: bool,
     /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
     pub lppb_enchantment_cards: bool,
+    /// Lane PB: with `graveyard`, artifact and/or non-Aura enchantment cards only (Dance of the
+    /// Manse).
+    pub lppb_artifact_or_nonaura_enchantment_cards: bool,
     /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
     /// `Game::lpo_target_ok`.
     pub lpo_dealt_damage_to_you_this_turn: bool,
@@ -313,6 +316,7 @@ impl Filter {
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
         lppb_enchantment_cards: false,
+        lppb_artifact_or_nonaura_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
         mppb_active_player: false,
         mppb_attacking_you: false,
@@ -6853,6 +6857,10 @@ pub enum LpPbEffect {
     /// your hand. Otherwise, put the rest on the bottom of your library in a random order."
     /// (`Decision::LpPbAsk`, `LpPbWhy::KeeneGate`)
     KeeneLook,
+    /// Dance of the Manse: return each target card (every slot) to the battlefield together; if X
+    /// is `min_x` or more, each is a 4/4 creature in addition to its other types (for as long as it
+    /// stays, as Storm of Souls).
+    ReturnTargetsAnimatedIfX { min_x: u8 },
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

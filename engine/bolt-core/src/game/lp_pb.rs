@@ -550,6 +550,22 @@ impl Game {
                     self.lppb_keene_rest(p);
                 }
             }
+            LpPbEffect::ReturnTargetsAnimatedIfX { min_x } => {
+                let cards: Vec<ObjId> = (0..item.targets.len() as u8)
+                    .filter_map(|n| Game::slot_object(item, legal, n))
+                    .collect();
+                for &c in &cards {
+                    if self.obj(c).zone != Zone::Graveyard {
+                        continue;
+                    }
+                    self.move_to_under(c, p);
+                    if item.x >= min_x && self.obj(c).zone == Zone::Battlefield {
+                        // CR 205.1b: a 4/4 creature in addition to its other types.
+                        self.obj_mut(c).eot_creature = Some((u32::MAX, 4, 4, "", crate::Keywords::NONE));
+                    }
+                }
+                self.entered_together(&cards);
+            }
             LpPbEffect::Cipher => {
                 // CR 702.99a: only the spell card itself, while it's still on the stack.
                 let card = self.obj(src);
