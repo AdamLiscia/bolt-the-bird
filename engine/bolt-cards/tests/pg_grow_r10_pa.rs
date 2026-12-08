@@ -659,3 +659,537 @@ fn kiri_onna_bounces_and_returns_on_spirit_spells() {
         assert_eq!(g.obj(kiri).zone, Zone::Battlefield);
     }
 }
+
+#[test]
+fn every_round_ten_card_of_lane_pa_is_supported() {
+    for &name in bolt_cards::scripts::PG_GROW_R10_PA_SCRIPTED {
+        supported(name);
+        assert!(cid(name) >= set("CMD").unwrap().base, "{name} is a grown card");
+    }
+}
+
+/// Answers targets in order from `picks` (each once), else the first legal answer.
+fn picks(list: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    let mut i = 0;
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if let Some(&t) = list.get(i) {
+            if l.contains(&Action::Target(t)) {
+                i += 1;
+                return Action::Target(t);
+            }
+        }
+        if l.contains(&Action::Yes) {
+            return Action::Yes;
+        }
+        l[0]
+    }
+}
+
+#[test]
+fn banishing_knack_and_retraction_helix_grant_a_bounce_ability() {
+    for name in ["Banishing Knack", "Retraction Helix"] {
+        for n in [2, 4] {
+            let mut g = game_n(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let theirs = put(&mut g, n - 1, "Brainstone");
+            let knack = hand(&mut g, 0, name);
+            cast(&mut g, knack);
+            run(&mut g, pick_target(bears));
+            let a = g
+                .legal_actions()
+                .into_iter()
+                .find(|a| matches!(a, Action::Activate(c, _) if *c == bears))
+                .expect("the granted ability");
+            act(&mut g, a);
+            run(&mut g, pick_target(theirs));
+            assert_eq!(g.obj(theirs).zone, Zone::Hand);
+            assert!(g.obj(bears).tapped);
+            // Gone next turn.
+            advance(&mut g, |g| g.turn > 3 && g.step == Step::Main1);
+            g.objects[bears.0 as usize].tapped = false;
+            g.active = 0;
+            g.pending = Pending::Priority(0);
+            assert!(!g
+                .legal_actions()
+                .iter()
+                .any(|a| matches!(a, Action::Activate(c, _) if *c == bears)));
+        }
+    }
+}
+
+#[test]
+fn baral_discounts_and_loots_when_a_counter_lands() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Baral, Chief of Compliance");
+        let opt = hand(&mut g, n - 1, "Opt");
+        let dispute = hand(&mut g, 0, "Mystical Dispute");
+        g.active = n - 1;
+        g.pending = Pending::Priority(n - 1);
+        only_lands(&mut g, n - 1, &["Island"]);
+        act(&mut g, Action::Cast(opt));
+        run_targets_only(&mut g);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        let grave = g.players[0].graveyard.len();
+        let hand_before = g.players[0].hand.len();
+        act(&mut g, Action::Cast(dispute));
+        run(&mut g, picks(vec![Target::Object(opt)]));
+        assert_eq!(g.obj(opt).zone, Zone::Graveyard);
+        assert_eq!(
+            g.players[0].hand.len(),
+            hand_before - 1,
+            "drew one, discarded one"
+        );
+        assert_eq!(g.players[0].graveyard.len(), grave + 2, "Dispute and the discard");
+    }
+}
+
+#[test]
+fn barrin_sacrifices_any_permanent_to_bounce() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let barrin = put(&mut g, 0, "Barrin, Master Wizard");
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let land = g.permanents(0).find(|&x| g.def_of(x).name == "Plains").unwrap();
+        let a = Action::ActivateWith(barrin, 0, land);
+        assert!(g.legal_actions().contains(&a), "a land can be sacrificed");
+        act(&mut g, a);
+        run(&mut g, pick_target(bears));
+        assert_eq!(g.obj(bears).zone, Zone::Hand);
+        assert_eq!(g.obj(land).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn cavalcade_of_calamity_pings_for_small_attackers() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Cavalcade of Calamity");
+        let beetle = put(&mut g, 0, "Bond Beetle");
+        attack_to_end(&mut g, beetle);
+        let total: i32 = life(&g)[1..].iter().sum();
+        assert_eq!(total, 40 * (n as i32 - 1) - 1);
+    }
+}
+
+#[test]
+fn crackle_with_power_deals_five_x_to_up_to_x_targets() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let crackle = hand(&mut g, 0, "Crackle with Power");
+        act(&mut g, Action::CastX(crackle, 2));
+        let mut f = picks(vec![Target::Player(n - 1), Target::Object(bears)]);
+        run(&mut g, |g: &Game| {
+            let a = f(g);
+            if let Action::Target(t) = a {
+                if t != Target::Player(n - 1) && t != Target::Object(bears) {
+                    panic!("a third target offered: {:?}", g.legal_actions());
+                }
+            }
+            a
+        });
+        assert_eq!(g.players[n - 1].life, 30);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        let total: i32 = life(&g).iter().sum();
+        assert_eq!(total, 40 * n as i32 - 10, "no third target");
+    }
+}
+
+#[test]
+fn expansion_copies_a_small_spell_and_explosion_scales_with_x() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let scour = hand(&mut g, 0, "Thought Scour");
+        let exp = hand(&mut g, 0, "Expansion // Explosion");
+        let h = g.players[0].hand.len();
+        cast(&mut g, scour);
+        run_targets_only(&mut g);
+        cast(&mut g, exp);
+        run_targets_only(&mut g);
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), h, "two cast, two drawn");
+
+        let exp = hand(&mut g, 0, "Expansion // Explosion");
+        let h = g.players[0].hand.len();
+        act(&mut g, Action::CastOmen(exp));
+        let mut targets = picks(vec![Target::Player(n - 1), Target::Player(0)]);
+        run(&mut g, |g: &Game| {
+            if matches!(g.decision, Some(Decision::ChooseCastX { .. })) {
+                return Action::Amount(3);
+            }
+            targets(g)
+        });
+        assert_eq!(g.players[n - 1].life, 37);
+        assert_eq!(g.players[0].hand.len(), h - 1 + 3);
+    }
+}
+
+#[test]
+fn generous_patron_supports_and_draws_for_others_counters() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        let patron = hand(&mut g, 0, "Generous Patron");
+        let h = g.players[0].hand.len();
+        cast(&mut g, patron);
+        run(&mut g, picks(vec![Target::Object(theirs), Target::Object(mine)]));
+        assert_eq!((g.power(mine), g.power(theirs)), (3, 3));
+        assert_eq!(
+            g.players[0].hand.len(),
+            h - 1 + 1,
+            "one draw: one creature you don't control"
+        );
+    }
+}
+
+#[test]
+fn izzet_charm_modes() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let charm = hand(&mut g, 0, "Izzet Charm");
+        act(&mut g, Action::CastModal(charm, 1));
+        run(&mut g, pick_target(bears));
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        let charm = hand(&mut g, 0, "Izzet Charm");
+        let h = g.players[0].hand.len();
+        act(&mut g, Action::CastModal(charm, 2));
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), h - 1);
+    }
+}
+
+#[test]
+fn past_in_flames_gives_flashback_to_instants_and_sorceries() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let scour = graveyard(&mut g, 0, "Thought Scour");
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let flames = hand(&mut g, 0, "Past in Flames");
+        cast(&mut g, flames);
+        settle(&mut g);
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::CastFlashback(scour)));
+        assert!(!l.contains(&Action::CastFlashback(bears)));
+        act(&mut g, Action::CastFlashback(scour));
+        settle(&mut g);
+        assert_eq!(g.obj(scour).zone, Zone::Exile);
+        assert!(
+            g.legal_actions().contains(&Action::CastFlashback(flames)),
+            "its own flashback"
+        );
+    }
+}
+
+#[test]
+fn phyrexian_revoker_stops_the_named_cards_abilities() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let stone = put(&mut g, n - 1, "Brainstone");
+        let revoker = hand(&mut g, 0, "Phyrexian Revoker");
+        cast(&mut g, revoker);
+        run(&mut g, pick_target(stone));
+        g.active = n - 1;
+        g.pending = Pending::Priority(n - 1);
+        assert!(!g
+            .legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Activate(c, _) if *c == stone)));
+        // Gone with the Revoker.
+        g.active = 0;
+        g.pending = Pending::Priority(0);
+        let bolt = hand(&mut g, 0, "Izzet Charm");
+        act(&mut g, Action::CastModal(bolt, 1));
+        run(&mut g, pick_target(revoker));
+        assert_eq!(g.obj(revoker).zone, Zone::Graveyard);
+        g.active = n - 1;
+        g.pending = Pending::Priority(n - 1);
+        assert!(g
+            .legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Activate(c, _) if *c == stone)));
+    }
+}
+
+#[test]
+fn prismari_charm_pings_one_or_two_targets() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let beetle = put(&mut g, n - 1, "Bond Beetle");
+        let charm = hand(&mut g, 0, "Prismari Charm");
+        act(&mut g, Action::CastModal(charm, 1));
+        run(&mut g, picks(vec![Target::Player(n - 1), Target::Object(beetle)]));
+        assert_eq!(g.players[n - 1].life, 39);
+        assert_eq!(g.obj(beetle).zone, Zone::Graveyard);
+        let charm = hand(&mut g, 0, "Prismari Charm");
+        let h = g.players[0].hand.len();
+        act(&mut g, Action::CastModal(charm, 0));
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), h, "cast one, drew one");
+    }
+}
+
+#[test]
+fn prismari_command_does_two_things() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let stone = put(&mut g, n - 1, "Brainstone");
+        let cmd = hand(&mut g, 0, "Prismari Command");
+        // Mode 1: damage, then a Treasure.
+        act(&mut g, Action::CastModal(cmd, 1));
+        run(&mut g, picks(vec![Target::Object(bears), Target::Player(0)]));
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        assert_eq!(tokens(&g, 0, "Treasure"), 1);
+        // Mode 4: loot two, then destroy an artifact.
+        let cmd = hand(&mut g, 0, "Prismari Command");
+        let h = g.players[0].hand.len();
+        act(&mut g, Action::CastModal(cmd, 4));
+        run(&mut g, picks(vec![Target::Player(0), Target::Object(stone)]));
+        assert_eq!(g.obj(stone).zone, Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len(), h - 1);
+    }
+}
+
+#[test]
+fn prismari_the_inspiration_gives_storm() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Prismari, the Inspiration");
+        let h = g.players[0].hand.len();
+        for _ in 0..2 {
+            let scour = hand(&mut g, 0, "Thought Scour");
+            cast(&mut g, scour);
+            run(&mut g, pick_player(0));
+        }
+        // Two Scours (2 added, 2 cast), drawing 1 + (1 + one storm copy).
+        assert_eq!(g.players[0].hand.len(), h + 3);
+    }
+}
+
+#[test]
+fn ral_crackling_wit_grows_makes_otters_and_gives_a_storm_emblem() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let ral = put(&mut g, 0, "Ral, Crackling Wit");
+        g.objects[ral.0 as usize].loyalty = 4;
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast(&mut g, scour);
+        settle(&mut g);
+        assert_eq!(g.obj(ral).loyalty, 5);
+        act(&mut g, Action::Loyalty(ral, 0));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Otter"), 1);
+
+        let mut g = game_n(n);
+        let ral = put(&mut g, 0, "Ral, Crackling Wit");
+        g.objects[ral.0 as usize].loyalty = 10;
+        act(&mut g, Action::Loyalty(ral, 2));
+        settle(&mut g);
+        assert_eq!(g.obj(ral).zone, Zone::Graveyard);
+        let h = g.players[0].hand.len();
+        for _ in 0..2 {
+            let scour = hand(&mut g, 0, "Thought Scour");
+            cast(&mut g, scour);
+            run(&mut g, pick_player(0));
+        }
+        assert_eq!(
+            g.players[0].hand.len(),
+            h + 3,
+            "the emblem's storm copies the second"
+        );
+    }
+}
+
+#[test]
+fn samut_gives_instants_and_sorceries_split_second() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Samut, Tyrant of Naktamun");
+        let opt = hand(&mut g, n - 1, "Opt");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast(&mut g, scour);
+        run_targets_only(&mut g);
+        while g.pending != Pending::Priority(n - 1) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert!(!g.legal_actions().contains(&Action::Cast(opt)));
+    }
+}
+
+#[test]
+fn shark_typhoon_makes_sharks_on_casts_and_cycling() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Shark Typhoon");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast(&mut g, scour);
+        settle(&mut g);
+        let shark = g
+            .permanents(0)
+            .find(|&x| g.is_token(x) && g.def_of(x).name == "Shark")
+            .expect("a Shark");
+        assert_eq!((g.power(shark), g.toughness(shark)), (1, 1));
+        assert!(g.keywords(shark).has(Keywords::FLYING));
+
+        let typhoon = hand(&mut g, 0, "Shark Typhoon");
+        let a = Action::ActivateX {
+            id: typhoon,
+            n: 0,
+            victim: None,
+            x: 3,
+        };
+        assert!(g.legal_actions().contains(&a), "{:?}", g.legal_actions());
+        let h = g.players[0].hand.len();
+        act(&mut g, a);
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), h, "cycled one, drew one");
+        let big = g
+            .permanents(0)
+            .find(|&x| g.is_token(x) && g.def_of(x).name == "Shark" && x != shark)
+            .expect("the cycling Shark");
+        assert_eq!(g.power(big), 3);
+    }
+}
+
+#[test]
+fn sigil_of_sleep_bounces_a_creature_of_the_damaged_player() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let sigil = hand(&mut g, 0, "Sigil of Sleep");
+        cast(&mut g, sigil);
+        run(&mut g, pick_target(bears));
+        assert_eq!(g.obj(sigil).zone, Zone::Battlefield);
+        attack_to_end(&mut g, bears);
+        assert_eq!(g.players[1].life, 38);
+        assert_eq!(g.obj(theirs).zone, Zone::Hand);
+    }
+}
+
+#[test]
+fn slithermuse_evoked_draws_up_to_an_opponents_hand() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        for q in 1..n {
+            while g.players[q].hand.len() < 12 {
+                hand(&mut g, q, "Plains");
+            }
+        }
+        let muse = hand(&mut g, 0, "Slithermuse");
+        act(&mut g, Action::CastAlternative(muse));
+        settle(&mut g);
+        assert_eq!(g.obj(muse).zone, Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len(), 12);
+    }
+}
+
+#[test]
+fn sokka_pumps_allies_and_makes_more() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let sokka = put(&mut g, 0, "Sokka, Tenacious Tactician");
+        assert!(g.keywords(sokka).has(Keywords::MENACE));
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast(&mut g, scour);
+        settle(&mut g);
+        assert_eq!(g.power(sokka), 4);
+        let ally = g
+            .permanents(0)
+            .find(|&x| g.is_token(x) && g.def_of(x).name == "Ally")
+            .expect("an Ally");
+        assert!(g.keywords(ally).has(Keywords::MENACE));
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast(&mut g, scour);
+        settle(&mut g);
+        assert_eq!(g.power(ally), 2, "prowess");
+    }
+}
+
+#[test]
+fn verity_circle_draws_when_an_opponents_creature_is_tapped() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let circle = put(&mut g, 0, "Verity Circle");
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let h = g.players[0].hand.len();
+        act(&mut g, Action::Activate(circle, 0));
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            for a in [Action::Target(Target::Object(bears)), Action::Yes] {
+                if l.contains(&a) {
+                    return a;
+                }
+            }
+            l[0]
+        });
+        assert!(g.obj(bears).tapped);
+        assert_eq!(g.players[0].hand.len(), h + 1);
+    }
+}
+
+#[test]
+fn vexing_shusher_makes_spells_uncounterable() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let shusher = put(&mut g, 0, "Vexing Shusher");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast(&mut g, scour);
+        run_targets_only(&mut g);
+        act(&mut g, Action::Activate(shusher, 0));
+        run_targets_only(&mut g);
+        // The ability resolves; the Scour stays.
+        act(&mut g, Action::PassPriority);
+        while g.items.len() > 1 {
+            act(&mut g, Action::PassPriority);
+        }
+        assert!(g.obj(scour).cast_uncounterable);
+        let dispute = hand(&mut g, n - 1, "Mystical Dispute");
+        while g.pending != Pending::Priority(n - 1) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Cast(dispute));
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(Target::Object(scour))) {
+                Action::Target(Target::Object(scour))
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(g.obj(scour).zone, Zone::Graveyard, "resolved");
+    }
+}
+
+#[test]
+fn veyran_doubles_cast_triggers() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let veyran = put(&mut g, 0, "Veyran, Voice of Duality");
+        put(&mut g, 0, "Guttersnipe");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast(&mut g, scour);
+        settle(&mut g);
+        assert_eq!(g.players[n - 1].life, 36, "Guttersnipe twice");
+        assert_eq!(g.power(veyran), 4, "magecraft twice");
+    }
+}
+
+#[test]
+fn wall_of_roots_makes_green_once_each_turn() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let wall = put(&mut g, 0, "Wall of Roots");
+        assert!(g.legal_actions().contains(&Action::Activate(wall, 0)));
+        act(&mut g, Action::Activate(wall, 0));
+        settle(&mut g);
+        assert_eq!(g.toughness(wall), 4);
+        assert!(!g.legal_actions().contains(&Action::Activate(wall, 0)));
+    }
+}

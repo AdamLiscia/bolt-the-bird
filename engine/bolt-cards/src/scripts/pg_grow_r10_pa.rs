@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPaEffect;
+use bolt_core::{LpPaEffect, TriggerDoubler};
 
 fn lane(e: LpPaEffect) -> Effect {
     Effect::LaneLpPa(e)
@@ -235,6 +235,290 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::YouCastSubtype("Arcane"), vec![], vec![Effect::BounceSelf]);
             },
         ),
+        "Banishing Knack" | "Retraction Helix" => s(
+            &["Until end of turn, target creature gains \"{T}: Return target nonland permanent to its owner's hand.\""],
+            |d, _| spell(d, vec![CREATURE], vec![lane(LpPaEffect::GrantBounceAbilityEot(0))]),
+        ),
+        "Baral, Chief of Compliance" => s(
+            &[
+                "Instant and sorcery spells you cast cost {1} less to cast.",
+                "Whenever a spell or ability you control counters a spell, you may draw a card. If you do, discard a card.",
+            ],
+            |d, _| {
+                d.mana_ext.instant_sorcery_discount = 1;
+                // By number (game/lp_pa.rs: `Effect::Counter` reports each spell countered).
+                d.lp_pa.counters_a_spell_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![Effect::MayContinue, draw(1), discard(1)]);
+            },
+        ),
+        "Barrin, Master Wizard" => s(&["{2}, Sacrifice a permanent: Return target creature to its owner's hand."], |d, _| {
+            let n = activated(d, "{2}", false, vec![CREATURE], vec![Effect::Bounce(0)]);
+            d.activated[n].sacrifice_artifact_or_creature = true;
+            d.activated[n].lppa_sacrifice_any_permanent = true;
+        }),
+        "Cavalcade of Calamity" => s(
+            &["Whenever a creature you control with power 1 or less attacks, this enchantment deals 1 damage to the player or planeswalker that creature is attacking."],
+            |d, _| {
+                d.lp_pa.small_attacker_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(LpPaEffect::DamageWhatExtraAttacks(1))]);
+            },
+        ),
+        "Crackle with Power" => s(&["Crackle with Power deals five times X damage to each of up to X targets."], |d, _| {
+            // "Up to X" (as Kozilek's Command): eight slots, no more than X of them filled.
+            const UP_TO: usize = 8;
+            let any = Filter { up_to_x: true, ..Filter::ANY };
+            spell(d, vec![any; UP_TO], vec![lane(LpPaEffect::FiveXDamageToEachTarget)]);
+            d.spell.as_mut().expect("just set").min_targets = Some(0);
+        }),
+        "Expansion // Explosion" => s(
+            &[
+                "Copy target instant or sorcery spell with mana value 4 or less. You may choose new targets for the copy.",
+                "Split: Explosion deals X damage to any target. Target player draws X cards.",
+            ],
+            |d, _| {
+                let small = Filter { spell_instant_or_sorcery: true, max_mana_value: Some(4), ..SPELL };
+                spell(d, vec![small], vec![Effect::CopyTargetSpell(0)]);
+                let explosion = vec![Effect::DamageX { to: Recipient::Target(0) }, Effect::DrawXTarget(1)];
+                omen(d, Ability::new(vec![Filter::ANY, Filter::PLAYER], explosion));
+            },
+        ),
+        "Generous Patron" => s(
+            &[
+                "When this creature enters, support 2.",
+                "Whenever you put one or more counters on a creature you don't control, draw a card.",
+            ],
+            |d, _| {
+                let other = Filter { other: true, ..CREATURE };
+                let support = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other, other], support) });
+                // By number (game/lp_pa.rs).
+                d.lp_pa.counters_on_others_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![draw(1)]);
+            },
+        ),
+        "Izzet Charm" => s(
+            &[
+                "Choose one —",
+                "• Counter target noncreature spell unless its controller pays {2}.",
+                "• Izzet Charm deals 2 damage to target creature.",
+                "• Draw two cards, then discard two cards.",
+            ],
+            |d, _| {
+                let noncreature = Filter { spell_creature: Some(false), ..SPELL };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![noncreature], vec![Effect::CounterUnlessPays(0, 2, 2)]),
+                        Ability::new(vec![CREATURE], vec![damage(2, Recipient::Target(0))]),
+                        Ability::new(vec![], vec![draw(2), discard(2)]),
+                    ],
+                );
+            },
+        ),
+        "Past in Flames" => s(
+            &[
+                "Each instant and sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost.",
+                "Flashback {4}{R}",
+            ],
+            |d, _| {
+                d.flashback = ManaCost::parse("{4}{R}");
+                spell(d, vec![], vec![lane(LpPaEffect::InstantsSorceriesGainFlashback)]);
+            },
+        ),
+        "Phyrexian Revoker" => s(
+            &[
+                "As this creature enters, choose a nonland card name.",
+                "Activated abilities of sources with the chosen name can't be activated.",
+            ],
+            |d, _| {
+                // Approximation: the name is chosen by an enters trigger, among the nonland
+                // permanents and commanders in the game (game/lp_pa.rs).
+                d.lp_pa.revoker = true;
+                on(d, When::Enters, vec![], vec![lane(LpPaEffect::RevokerChooseName)]);
+            },
+        ),
+        "Prismari Charm" => s(
+            &[
+                "Choose one —",
+                "• Surveil 2, then draw a card.",
+                "• Prismari Charm deals 1 damage to each of one or two targets.",
+                "• Return target nonland permanent to its owner's hand.",
+            ],
+            |d, _| {
+                let mut ping = up_to(
+                    vec![Filter::ANY, Filter::ANY],
+                    vec![damage(1, Recipient::Target(0)), damage(1, Recipient::Target(1))],
+                );
+                ping.min_targets = Some(1);
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![Effect::Surveil { n: 2 }, draw(1)]),
+                        ping,
+                        Ability::new(vec![NONLAND_PERMANENT], vec![Effect::Bounce(0)]),
+                    ],
+                );
+            },
+        ),
+        "Prismari Command" => s(
+            &[
+                "Choose two —",
+                "• Prismari Command deals 2 damage to any target.",
+                "• Target player draws two cards, then discards two cards.",
+                "• Target player creates a Treasure token.",
+                "• Destroy target artifact.",
+            ],
+            |d, t| {
+                // The two modes chosen, as one mode for each pair (CR 700.2).
+                let treasure = t.treasure;
+                let part = |i: usize, slot: u8| -> (Filter, Vec<Effect>) {
+                    match i {
+                        0 => (Filter::ANY, vec![damage(2, Recipient::Target(slot))]),
+                        1 => (
+                            Filter::PLAYER,
+                            vec![
+                                Effect::Draw { who: Who::TargetPlayer(slot), n: 2 },
+                                Effect::Discard { who: Who::TargetPlayer(slot), n: 2 },
+                            ],
+                        ),
+                        2 => (Filter::PLAYER, vec![Effect::CreateToken { who: Who::TargetPlayer(slot), def: treasure, n: 1 }]),
+                        _ => (ARTIFACT, vec![Effect::Destroy(slot)]),
+                    }
+                };
+                let mut pairs = Vec::new();
+                for i in 0..4 {
+                    for j in i + 1..4 {
+                        let ((fa, mut ea), (fb, eb)) = (part(i, 0), part(j, 1));
+                        ea.extend(eb);
+                        pairs.push(Ability::new(vec![fa, fb], ea));
+                    }
+                }
+                modes(d, pairs);
+            },
+        ),
+        "Prismari, the Inspiration" => s(
+            &["Ward\u{2014}Pay 5 life.", "Instant and sorcery spells you cast have storm."],
+            |d, _| {
+                d.ward_life = Some(5);
+                // Storm, by number (game/lp_pa.rs): copies for each spell cast before it this turn.
+                d.lp_pa.grants_storm_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(LpPaEffect::StormCopyExtra)]);
+            },
+        ),
+        "Ral, Crackling Wit" => s(
+            &[
+                "Whenever you cast a noncreature spell, put a loyalty counter on Ral.",
+                "+1: Create a 1/1 blue and red Otter creature token with prowess.",
+                "\u{2212}3: Draw three cards, then discard two cards.",
+                "\u{2212}10: Draw three cards. You get an emblem with \"Instant and sorcery spells you cast have storm.\"",
+            ],
+            |d, t| {
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::LoyaltySelf(1)]);
+                let otter = t.grown("otter_ur_prowess");
+                loyalty(d, 1, Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: otter, n: 1 }]));
+                loyalty(d, -3, Ability::new(vec![], vec![draw(3), discard(2)]));
+                loyalty(d, -10, Ability::new(vec![], vec![draw(3), lane(LpPaEffect::StormEmblem)]));
+                // The emblem's storm, by number (game/lp_pa.rs).
+                d.lp_pa.storm_emblem_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![lane(LpPaEffect::StormCopyExtra)]);
+            },
+        ),
+        "Samut, Tyrant of Naktamun" => s(&["Instant and sorcery spells you control have split second."], |d, _| {
+            d.lp_pa.instants_sorceries_split_second = true;
+        }),
+        "Shark Typhoon" => s(
+            &[
+                "Whenever you cast a noncreature spell, create an X/X blue Shark creature token with flying, where X is that spell's mana value.",
+                "Cycling {X}{1}{U}",
+                "When you cycle this card, create an X/X blue Shark creature token with flying.",
+            ],
+            |d, t| {
+                let shark = t.grown("shark_x_flying");
+                on(d, When::YouCastNoncreatureMv, vec![], vec![Effect::CreateTokenXxAmount { def: shark }]);
+                let n = activated(d, "{X}{1}{U}", false, vec![], vec![draw(1)]);
+                d.activated[n].from_hand_discard = true;
+                on(d, When::YouCycleThis, vec![], vec![lane(LpPaEffect::CreateTokenXxX { def: shark })]);
+            },
+        ),
+        "Sigil of Sleep" => s(
+            &[
+                "Enchant creature",
+                "Whenever enchanted creature deals damage to a player, return target creature that player controls to its owner's hand.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                // By number (game/lp_pa.rs); "that player" is the trigger's `about`.
+                d.lp_pa.enchanted_damages_player_trigger = Some(d.triggers.len());
+                let theirs = Filter { lppa_about_controls: true, ..CREATURE };
+                on(d, When::Never, vec![theirs], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Slithermuse" => s(
+            &[
+                "When this creature leaves the battlefield, choose an opponent. If that player has more cards in hand than you, draw cards equal to the difference.",
+                "Evoke {3}{U}",
+            ],
+            |d, _| {
+                on(d, When::LeavesBattlefield, vec![], vec![lane(LpPaEffect::DrawUpToOpponentsHand)]);
+                d.alt_cost = Some((ManaCost::parse("{3}{U}").expect("cost"), 0));
+                d.mana_ext.evoke = true;
+                on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
+            },
+        ),
+        "Sokka, Tenacious Tactician" => s(
+            &[
+                "Menace, prowess",
+                "Other Allies you control have menace and prowess.",
+                "Whenever you cast a noncreature spell, create a 1/1 white Ally creature token.",
+            ],
+            |d, t| {
+                static_on(d, Scope::This, false, Keywords::MENACE);
+                static_on(d, Scope::OtherYourSubtype("Ally"), false, Keywords::MENACE);
+                // Approximation: Sokka's prowess and the other Allies' granted prowess as one
+                // trigger pumping each Ally you control (Sokka is an Ally).
+                // The token trigger goes on the stack first, so the pump resolves before it (the new
+                // Ally didn't see this spell).
+                let ally = t.grown("ally_1_1_white");
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::CreateToken { who: Who::You, def: ally, n: 1 }]);
+                let prowess = Effect::PumpYourSubtypeEot { sub: "Ally", power: 1, toughness: 1 };
+                on(d, When::YouCastNoncreature, vec![], vec![prowess]);
+            },
+        ),
+        "Verity Circle" => s(
+            &[
+                "Whenever a creature an opponent controls becomes tapped, if it isn't being declared as an attacker, you may draw a card.",
+                "{4}{U}: Tap target creature without flying.",
+            ],
+            |d, _| {
+                // By number (game/lp_pa.rs).
+                d.lp_pa.opponent_creature_tapped_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![Effect::MayContinue, draw(1)]);
+                let grounded = Filter { creature_without_flying: true, ..CREATURE };
+                activated(d, "{4}{U}", false, vec![grounded], vec![Effect::Tap(0)]);
+            },
+        ),
+        "Vexing Shusher" => s(&["This spell can't be countered.", "{R/G}: Target spell can't be countered."], |d, _| {
+            d.uncounterable = true;
+            activated(d, "{R/G}", false, vec![SPELL], vec![lane(LpPaEffect::SpellUncounterable(0))]);
+        }),
+        "Veyran, Voice of Duality" => s(
+            &[
+                "Magecraft \u{2014} Whenever you cast or copy an instant or sorcery spell, Veyran gets +1/+1 until end of turn.",
+                "If you casting or copying an instant or sorcery spell causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+            ],
+            |d, _| {
+                on(d, When::YouCastOrCopyInstantOrSorcery, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+                d.doubles_triggers_of = Some(TriggerDoubler::LpPaInstantSorceryCastOrCopy);
+                d.lp_pa.veyran = true;
+            },
+        ),
+        "Wall of Roots" => s(&["Put a -0/-1 counter on this creature: Add {G}. Activate only once each turn."], |d, _| {
+            // A mana ability (no target, adds mana): the counter goes on as it resolves, at once.
+            let e = vec![Effect::LaneLpPd(bolt_core::LpPdEffect::MinusToughnessCounterSelf), Effect::AddMana { color: Color::Green, n: 1 }];
+            let n = activated(d, "", false, vec![], e);
+            d.activated[n].once_each_turn = true;
+        }),
         _ => None,
     }
 }
@@ -277,4 +561,28 @@ pub const PG_GROW_R10_PA_SCRIPTED: &[&str] = &[
     "Stock Up",
     "Pieces of the Puzzle",
     "Kiri-Onna",
+    "Banishing Knack",
+    "Retraction Helix",
+    "Baral, Chief of Compliance",
+    "Barrin, Master Wizard",
+    "Cavalcade of Calamity",
+    "Crackle with Power",
+    "Expansion // Explosion",
+    "Generous Patron",
+    "Izzet Charm",
+    "Past in Flames",
+    "Phyrexian Revoker",
+    "Prismari Charm",
+    "Prismari Command",
+    "Prismari, the Inspiration",
+    "Ral, Crackling Wit",
+    "Samut, Tyrant of Naktamun",
+    "Shark Typhoon",
+    "Sigil of Sleep",
+    "Slithermuse",
+    "Sokka, Tenacious Tactician",
+    "Verity Circle",
+    "Vexing Shusher",
+    "Veyran, Voice of Duality",
+    "Wall of Roots",
 ];
