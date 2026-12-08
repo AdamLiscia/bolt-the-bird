@@ -104,7 +104,9 @@ fn item2_yawgmoths_will_offers_only_castable_targeted_spells() {
     );
     // With a creature it can.
     put(&mut g, 1, "Grizzly Bears");
-    assert!(g.legal_actions().contains(&Action::CastFromGraveyardAs(murder, cast)));
+    assert!(g
+        .legal_actions()
+        .contains(&Action::CastFromGraveyardAs(murder, cast)));
 }
 
 // ---- 3. A phased-out permanent's statics don't apply (CR 702.26b) ----
@@ -129,7 +131,11 @@ fn item3_a_phased_out_anthem_stops_applying() {
     });
     assert!(g.phased_out_now(anthem));
     assert!(!g.phased_out_now(bears));
-    assert_eq!(g.power(bears), 2, "the phased-out Anthem doesn't exist (CR 702.26b)");
+    assert_eq!(
+        g.power(bears),
+        2,
+        "the phased-out Anthem doesn't exist (CR 702.26b)"
+    );
     g.check_invariants().unwrap();
     // It phases back in at its controller's next untap step and applies again.
     g.start_turn(5, 0);
@@ -169,7 +175,10 @@ fn item4_charix_tax_is_priced_before_targets() {
     leave_untapped(&mut g, 0, &[("Swamp", 1), ("Plains", 3)]);
     let charix = put(&mut g, 1, "Charix, the Raging Isle");
     let c = hand(&mut g, 0, "Deadly Rollick");
-    assert!(!g.legal_actions().contains(&Action::Cast(c)), "no affordable target");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(c)),
+        "no affordable target"
+    );
     all_legal_apply(&g);
     // With another creature: castable, and Charix isn't offered as its target.
     let bears = put(&mut g, 1, "Grizzly Bears");
@@ -184,7 +193,9 @@ fn item4_charix_tax_is_priced_before_targets() {
     let charix = put(&mut g, 1, "Charix, the Raging Isle");
     let c = hand(&mut g, 0, "Deadly Rollick");
     act(&mut g, Action::Cast(c));
-    assert!(g.legal_actions().contains(&Action::Target(Target::Object(charix))));
+    assert!(g
+        .legal_actions()
+        .contains(&Action::Target(Target::Object(charix))));
 }
 
 // ---- 5. Bonus Round: the player who cast the spell copies it (CR 707.10) ----
@@ -199,14 +210,18 @@ fn item5_bonus_round_copy_is_the_casters() {
     act(&mut g, Action::Cast(mine));
     act(&mut g, Action::Target(Target::Player(1)));
     // Player 0's own copy trigger: resolve it, keeping the copy's targets.
-    let mut copies = |g: &Game| g.items.iter().filter(|i| i.kind == StackKind::SpellCopy).map(|i| i.controller).collect::<Vec<_>>();
+    let copies = |g: &Game| {
+        g.items
+            .iter()
+            .filter(|i| i.kind == StackKind::SpellCopy)
+            .map(|i| i.controller)
+            .collect::<Vec<_>>()
+    };
     for _ in 0..20 {
         if !copies(&g).is_empty() {
             break;
         }
-        let a = if matches!(g.pending, Pending::Priority(_)) && g.items.len() > 1 && g.items.last().unwrap().kind != StackKind::Spell {
-            Action::PassPriority
-        } else if matches!(g.pending, Pending::Priority(_)) {
+        let a = if matches!(g.pending, Pending::Priority(_)) {
             Action::PassPriority
         } else {
             first(&g)
@@ -217,7 +232,10 @@ fn item5_bonus_round_copy_is_the_casters() {
     // Player 1 answers with a Bolt of their own: their copy.
     while g.pending != Pending::Priority(1) {
         act(&mut g, Action::PassPriority);
-        assert!(!g.items.is_empty(), "player 1 never got priority with the spell on the stack");
+        assert!(
+            !g.items.is_empty(),
+            "player 1 never got priority with the spell on the stack"
+        );
     }
     let theirs = hand(&mut g, 1, "Lightning Bolt");
     act(&mut g, Action::Cast(theirs));
@@ -226,10 +244,18 @@ fn item5_bonus_round_copy_is_the_casters() {
         if copies(&g).len() > 1 {
             break;
         }
-        let a = if matches!(g.pending, Pending::Priority(_)) { Action::PassPriority } else { first(&g) };
+        let a = if matches!(g.pending, Pending::Priority(_)) {
+            Action::PassPriority
+        } else {
+            first(&g)
+        };
         act(&mut g, a);
     }
-    assert_eq!(copies(&g), vec![0, 1], "the copy of player 1's Bolt is player 1's");
+    assert_eq!(
+        copies(&g),
+        vec![0, 1],
+        "the copy of player 1's Bolt is player 1's"
+    );
 }
 
 // ---- 14. Will of the Abzan: "any number of target opponents" includes none (CR 601.2c, 115.1) ----
@@ -241,7 +267,10 @@ fn item14_will_of_the_abzan_may_target_no_opponent() {
     let will = hand(&mut g, 0, "Will of the Abzan");
     act(&mut g, Action::CastModal(will, 0));
     assert!(matches!(g.pending, Pending::ChooseTarget(_)));
-    assert!(g.legal_actions().contains(&Action::No), "zero target opponents is a choice");
+    assert!(
+        g.legal_actions().contains(&Action::No),
+        "zero target opponents is a choice"
+    );
     act(&mut g, Action::No);
     settle(&mut g, &mut first);
     assert_eq!(g.obj(will).zone, Zone::Graveyard);
@@ -290,7 +319,10 @@ fn attack(g: &mut Game, attackers: &[ObjId], at: Option<ObjId>) {
         act(g, Action::PassPriority);
     }
     for &a in attackers {
-        act(g, at.map_or(Action::Attack(a), |w| Action::AttackPlaneswalker(a, w)));
+        act(
+            g,
+            at.map_or(Action::Attack(a), |w| Action::AttackPlaneswalker(a, w)),
+        );
     }
     act(g, Action::FinishAttacks);
     settle(g, &mut first);
@@ -420,7 +452,11 @@ fn item12_dawns_truce_and_peerless_recycling_give_gifts() {
     assert_eq!(g.obj(a).zone, Zone::Hand);
     assert_eq!(g.obj(b).zone, Zone::Hand);
     assert_eq!(g.players[1].hand.len(), theirs + 1);
-    assert_eq!(g.players[0].hand.len(), mine - 1 + 2 + 1, "two cards back and the Gerbils' draw");
+    assert_eq!(
+        g.players[0].hand.len(),
+        mine - 1 + 2 + 1,
+        "two cards back and the Gerbils' draw"
+    );
 }
 
 // ---- 13. The Elf Warrior token is green (CR 111.4, 105.2) ----

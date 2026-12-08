@@ -518,7 +518,11 @@ impl Game {
     /// attacking them, not their planeswalkers (CR 506.2; the curse's ruling).
     pub(super) fn lpo_attacks_declared(&mut self) {
         let defenders: Vec<PlayerId> = match self.combat.as_ref() {
-            Some(c) => c.attackers.iter().filter_map(|&a| self.lpo_attacked_player(a)).collect(),
+            Some(c) => c
+                .attackers
+                .iter()
+                .filter_map(|&a| self.lpo_attacked_player(a))
+                .collect(),
             None => Vec::new(),
         };
         let curses: Vec<ObjId> = self

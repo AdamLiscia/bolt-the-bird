@@ -668,8 +668,18 @@ impl Game {
         use Effect as E;
         // `Who::NonActivePlayers` (Geier Reach Sanitarium's discard, APNAP: CR 101.4) splits the same
         // way, over the players other than the active one.
-        let nonactive = matches!(e, E::Discard { who: Who::NonActivePlayers, .. });
-        let each = if nonactive { Who::NonActivePlayers } else { Who::EachOpponent };
+        let nonactive = matches!(
+            e,
+            E::Discard {
+                who: Who::NonActivePlayers,
+                ..
+            }
+        );
+        let each = if nonactive {
+            Who::NonActivePlayers
+        } else {
+            Who::EachOpponent
+        };
         let for_seat = |q: PlayerId| -> Option<Effect> {
             let w = Who::Seat(q as u8);
             Some(match e {

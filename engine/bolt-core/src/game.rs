@@ -12338,7 +12338,10 @@ impl Game {
                 return true;
             };
             let casting = Game::casting(c, p);
-            let required = ability.min_targets.unwrap_or(ability.targets.len()).min(ability.targets.len());
+            let required = ability
+                .min_targets
+                .unwrap_or(ability.targets.len())
+                .min(ability.targets.len());
             return ability.targets[..required].iter().all(|f| {
                 self.candidates(f, p)
                     .into_iter()
@@ -35804,11 +35807,17 @@ impl Game {
                     .targets
                     .first()
                     .is_some_and(|t| matches!(t, Chosen::Player(_)))
-                    .then(|| self.players_for(item, legal, Who::TargetPlayer(0)).into_iter().next())
+                    .then(|| {
+                        self.players_for(item, legal, Who::TargetPlayer(0))
+                            .into_iter()
+                            .next()
+                    })
                     .flatten();
                 match target {
                     Some(q) => {
-                        if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller == item.controller {
+                        if self.obj(src).zone == Zone::Battlefield
+                            && self.obj(src).controller == item.controller
+                        {
                             let turn = self.turn;
                             let o = self.obj_mut(src);
                             o.controller = q;
