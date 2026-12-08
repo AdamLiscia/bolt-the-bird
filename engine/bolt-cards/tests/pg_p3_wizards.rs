@@ -806,3 +806,228 @@ fn destroy(g: &mut Game, c: ObjId) {
     act(g, Action::Target(obj(c)));
     run(g, yes_or_first);
 }
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// From player 0's first main phase: declares `attacks` (two players: `Attack`; more, under
+/// multi_combat: `AttackPlayer`) and finishes.
+fn attack(g: &mut Game, attacks: &[(ObjId, usize)]) {
+    advance(g, |g| g.pending == Pending::DeclareAttackers(0));
+    for &(c, q) in attacks {
+        if g.n_players() == 2 || !g.multi_combat {
+            act(g, Action::Attack(c));
+        } else {
+            act(g, Action::AttackPlayer(c, q));
+        }
+    }
+    act(g, Action::FinishAttacks);
+}
+
+#[test]
+fn beguiler_of_wills_steals_up_to_your_creature_count() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let b = put(&mut g, 0, "Beguiler of Wills");
+        put(&mut g, 0, "Savannah Lions");
+        let q = n - 1;
+        let elf = put(&mut g, q, "Llanowar Elves");
+        let angel = put(&mut g, q, "Serra Angel");
+        act(&mut g, Action::Activate(b, 0));
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Target(Target::Object(elf))));
+        assert!(
+            !l.contains(&Action::Target(Target::Object(angel))),
+            "power 4 > 2 creatures"
+        );
+        run(&mut g, targeting(vec![Action::Target(Target::Object(elf))]));
+        assert_eq!(g.obj(elf).controller, 0, "{n} seats");
+        assert!(g.creatures(0).any(|c| c == elf));
+    }
+}
+
+#[test]
+fn black_suns_twilight_shrinks_and_returns_at_five() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let q = n - 1;
+        let angel = put(&mut g, q, "Serra Angel");
+        let five = graveyard(&mut g, 0, "Serra Angel");
+        let eight = graveyard(&mut g, 0, "Craterhoof Behemoth");
+        let theirs = graveyard(&mut g, q, "Sun Titan");
+        let c = hand(&mut g, 0, "Black Sun's Twilight");
+        act(&mut g, Action::CastX(c, 5));
+        act(&mut g, Action::Target(Target::Object(angel)));
+        let mut offered_cards = Vec::new();
+        run(&mut g, |g| {
+            if let Some(Decision::PickOneOf { cards, .. }) = &g.decision {
+                offered_cards = cards.clone();
+            }
+            first(g)
+        });
+        assert_eq!(
+            offered_cards,
+            vec![five],
+            "{n} seats: your creature cards with mana value 5 or less"
+        );
+        assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+        assert_eq!(g.obj(five).zone, Zone::Battlefield);
+        assert!(g.obj(five).tapped, "tapped");
+        assert_eq!(g.obj(five).controller, 0);
+        assert_eq!(g.obj(eight).zone, Zone::Graveyard);
+        assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    }
+    // X = 4, no target: nothing returns.
+    let mut g = game2();
+    let back = graveyard(&mut g, 0, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Black Sun's Twilight");
+    act(&mut g, Action::CastX(c, 4));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::No) {
+            Action::No
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(back).zone, Zone::Graveyard);
+    assert!(!g.lppa.pick_one_tapped);
+}
+
+#[test]
+fn marchesa_dethrones_every_attacker_and_returns_countered_dead() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let m = put(&mut g, 0, "Marchesa, the Black Rose");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let other = put(&mut g, 0, "Savannah Lions");
+        let q = n - 1;
+        if n > 2 {
+            g.players[1].life = 30; // not the most life
+        }
+        let attacks = if n > 2 {
+            vec![(m, q), (lions, q), (other, 1)]
+        } else {
+            vec![(m, 1), (lions, 1), (other, 1)]
+        };
+        attack(&mut g, &attacks);
+        run(&mut g, first);
+        assert_eq!(g.obj(m).counters, 1, "{n} seats: her own dethrone");
+        assert_eq!(g.obj(lions).counters, 1, "granted dethrone");
+        assert_eq!(
+            g.obj(other).counters,
+            if n > 2 { 0 } else { 1 },
+            "attacking a player without the most life"
+        );
+        // A creature with a +1/+1 counter dies: back under your control at the next end step.
+        g.move_card(lions, Zone::Graveyard);
+        run(&mut g, first);
+        assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+        advance(&mut g, |g| g.step == Step::End);
+        settle(&mut g);
+        assert_eq!(g.obj(lions).zone, Zone::Battlefield, "{n} seats: returned");
+        assert_eq!(g.obj(lions).controller, 0);
+        // One without a counter stays dead.
+        let plain = put(&mut g, 0, "Llanowar Elves");
+        g.move_card(plain, Zone::Graveyard);
+        run(&mut g, first);
+        assert!(g.lppa.end_returns.is_empty());
+    }
+}
+
+#[test]
+fn portal_mage_reselects_the_attack() {
+    // 4 seats, multi_combat: the defender flashes it in and sends the attacker at player 2.
+    let mut g = multi(4);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let mage = hand(&mut g, 1, "Portal Mage");
+    attack(&mut g, &[(lions, 1)]);
+    advance(&mut g, |g| g.pending == Pending::Priority(1));
+    assert_eq!(g.step, Step::DeclareAttackers);
+    act(&mut g, Action::Cast(mage));
+    let mut asked = false;
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::LpPaReselectAttack { attacker }) if attacker == lions) {
+            asked = true;
+            assert!(l.contains(&Action::ChoosePlayer(1)) && l.contains(&Action::ChoosePlayer(3)));
+            assert!(!l.contains(&Action::ChoosePlayer(0)), "not its controller");
+            return Action::ChoosePlayer(2);
+        }
+        l.iter()
+            .copied()
+            .find(|a| *a == Action::Target(Target::Object(lions)))
+            .unwrap_or(l[0])
+    });
+    assert!(asked);
+    assert_eq!(g.defending_player(lions), 2);
+    // 2 seats: only the one player, so nothing to reselect; with a planeswalker, Pick it.
+    let mut g = game2();
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let mage = hand(&mut g, 1, "Portal Mage");
+    let walker = put(&mut g, 1, "Ajani, Mentor of Heroes");
+    g.objects[walker.0 as usize].loyalty = 4;
+    attack(&mut g, &[(lions, 1)]);
+    advance(&mut g, |g| g.pending == Pending::Priority(1));
+    act(&mut g, Action::Cast(mage));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::LpPaReselectAttack { .. })) {
+            assert!(l.contains(&Action::ChoosePlayer(1)) && l.contains(&Action::No));
+            return Action::Pick(walker);
+        }
+        l.iter()
+            .copied()
+            .find(|a| *a == Action::Target(Target::Object(lions)))
+            .unwrap_or(l[0])
+    });
+    assert!(g
+        .combat
+        .as_ref()
+        .unwrap()
+        .at_planeswalker
+        .contains(&(lions, walker)));
+    // Outside the declare attackers step it does nothing.
+    let mut g = game2();
+    let mage = hand(&mut g, 0, "Portal Mage");
+    act(&mut g, Action::Cast(mage));
+    run(&mut g, first);
+    assert!(g.decision.is_none());
+}
+
+#[test]
+fn spawnbroker_exchanges_with_a_lesser_opposing_creature() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let q = n - 1;
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let elf = put(&mut g, q, "Llanowar Elves");
+        let angel = put(&mut g, q, "Serra Angel");
+        let c = hand(&mut g, 0, "Spawnbroker");
+        act(&mut g, Action::Cast(c));
+        let mut saw = false;
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Target(Target::Object(lions))) {
+                return Action::Target(Target::Object(lions));
+            }
+            if l.contains(&Action::Target(Target::Object(elf))) {
+                saw = true;
+                assert!(!l.contains(&Action::Target(Target::Object(angel))), "power 4 > 2");
+                return Action::Target(Target::Object(elf));
+            }
+            if l.contains(&Action::Yes) {
+                return Action::Yes;
+            }
+            l[0]
+        });
+        assert!(saw);
+        assert_eq!(g.obj(elf).controller, 0, "{n} seats");
+        assert_eq!(g.obj(lions).controller, q);
+    }
+}

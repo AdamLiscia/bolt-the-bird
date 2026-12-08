@@ -307,17 +307,67 @@ pub fn script(name: &str) -> Option<Script> {
             d.reduction = Some(Reduction::IfYouControl("Wizard".into(), 1));
             spell(d, vec![SPELL], vec![Effect::Counter(0)]);
         }),
+        "Beguiler of Wills" => s(
+            &["{T}: Gain control of target creature with power less than or equal to the number of creatures you control."],
+            |d, _| {
+                let capped = Filter { lppa_power_at_most_your_creatures: true, ..CREATURE };
+                activated(d, "", true, vec![capped], vec![lane(LpPaEffect::GainControl(0))]);
+            },
+        ),
+        "Black Sun's Twilight" => s(
+            &["Up to one target creature gets -X/-X until end of turn. If X is 5 or more, return a creature card with mana value X or less from your graveyard to the battlefield tapped."],
+            |d, _| {
+                let effects = vec![Effect::PumpMinusXMinusX(0), lane(LpPaEffect::ReturnCreatureMvAtMostXTappedIfXAtLeast(5))];
+                d.spell = Some(up_to(vec![CREATURE], effects));
+            },
+        ),
+        "Marchesa, the Black Rose" => s(
+            &[
+                "Dethrone",
+                "Other creatures you control have dethrone.",
+                "Whenever a creature you control with a +1/+1 counter on it dies, return that card to the battlefield under your control at the beginning of the next end step.",
+            ],
+            |d, _| {
+                // Dethrone (CR 702.105a) on Marchesa and each other creature you control, pushed as
+                // attackers are declared (game/lp_pa.rs).
+                d.lp_pa.grants_dethrone_trigger = Some(d.triggers.len());
+                let attacker = Filter { triggering: true, ..CREATURE };
+                on(d, When::Never, vec![attacker], vec![Effect::Counters { slot: 0, n: 1 }]);
+                d.lp_pa.counter_creature_dies_trigger = Some(d.triggers.len());
+                let card = Filter { triggering: true, ..graveyard_cards(true, Controller::Any) };
+                on(d, When::Never, vec![card], vec![lane(LpPaEffect::ReturnAtNextEndStepUnderYou(0))]);
+            },
+        ),
+        "Portal Mage" => s(
+            &["When this creature enters during the declare attackers step, you may reselect which player or permanent target attacking creature is attacking."],
+            |d, _| {
+                let attacking = Filter { attacking: true, ..CREATURE };
+                let reselect = vec![lane(LpPaEffect::ReselectAttack(0))];
+                conditional(d, When::Enters, Condition::LpPaDuringDeclareAttackers, vec![attacking], reselect);
+            },
+        ),
+        "Spawnbroker" => s(
+            &["When this creature enters, you may exchange control of target creature you control and target creature with power less than or equal to that creature's power an opponent controls."],
+            |d, _| {
+                let theirs = Filter {
+                    lppa_power_at_most_first_target: true,
+                    ..CREATURE.controlled_by(Controller::Opponent)
+                };
+                may(d, When::Enters, vec![YOUR_CREATURE, theirs], vec![lane(LpPaEffect::ExchangeControl(0, 1))]);
+            },
+        ),
         _ => None,
     }
 }
 
-/// Every card this module scripts (checked by `tests/pg_p3_wizards.rs`). Parked: Beguiler of
-/// Wills (a target whose power limit counts your creatures), Black Sun's Twilight (an untargeted
-/// return with mana value X or less), Marchesa, the Black Rose (granted dethrone and a delayed
-/// return), Portal Mage (reselecting what an attacker attacks), Spawnbroker (exchanging control of
-/// two targets with a power limit). Covered by lane PD: Crumbling Necropolis, Maestros Theater,
+/// Every card this module scripts (checked by `tests/pg_p3_wizards.rs`). Covered by lane PD: Crumbling Necropolis, Maestros Theater,
 /// Riptide Laboratory.
 pub const PG_P3_WIZARDS_SCRIPTED: &[&str] = &[
+    "Beguiler of Wills",
+    "Black Sun's Twilight",
+    "Marchesa, the Black Rose",
+    "Portal Mage",
+    "Spawnbroker",
     "Academy Elite",
     "Aether Adept",
     "Anathemancer",
