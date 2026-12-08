@@ -430,6 +430,20 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastArtifact, vec![], vec![Effect::LoseLife { who: Who::You, n: 1 }, necron]);
             },
         ),
+        "Tomb of Urami" => s(
+            &[
+                "{T}: Add {B}. Tomb of Urami deals 1 damage to you if you don't control an Ogre.",
+                "{2}{B}{B}, {T}, Sacrifice all lands you control: Create Urami, a legendary 5/5 black Demon Spirit creature token with flying.",
+            ],
+            |d, t| {
+                d.mana = Some(ManaSource::of(&[Color::Black]));
+                d.mana_tap_damage = 1;
+                d.lp_pa.tap_damage_unless_subtype = Some("Ogre");
+                let urami = Effect::CreateToken { who: Who::You, def: t.urami, n: 1 };
+                let n = activated(d, "{2}{B}{B}", true, vec![], vec![urami]);
+                d.activated[n].lppa_sacrifice_all_lands = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -480,4 +494,5 @@ pub const PG_LP_PA_SCRIPTED: &[&str] = &[
     "Yedora, Grave Gardener",
     "Baba Lysaga, Night Witch",
     "Biotransference",
+    "Tomb of Urami",
 ];

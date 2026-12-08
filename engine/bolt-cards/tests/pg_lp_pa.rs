@@ -1245,3 +1245,62 @@ fn biotransference_makes_your_creatures_artifacts_everywhere() {
         assert!(!g.types_of(lions).artifact && !g.types_of(in_hand).artifact);
     }
 }
+
+// ---- Sacrifice as a cost (phase 2) ----
+
+#[test]
+fn tomb_of_urami_hurts_without_an_ogre() {
+    for ogre in [false, true] {
+        let mut g = game2();
+        let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
+        for x in lands {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        let tomb = put(&mut g, 0, "Tomb of Urami");
+        if ogre {
+            put(&mut g, 0, "Ogre Slumlord");
+        }
+        let ring = hand(&mut g, 0, "Sol Ring");
+        act(&mut g, Action::Cast(ring));
+        settle(&mut g);
+        assert!(g.obj(tomb).tapped);
+        assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+        assert_eq!(g.players[0].life, if ogre { 40 } else { 39 }, "ogre {ogre}");
+    }
+}
+
+#[test]
+fn tomb_of_urami_sacrifices_all_your_lands_for_urami() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let tomb = put(&mut g, 0, "Tomb of Urami");
+        let artifact = put(&mut g, 0, "Sol Ring");
+        let before: Vec<usize> = (0..n)
+            .map(|p| g.permanents(p).filter(|&x| g.types_of(x).land).count())
+            .collect();
+        assert!(g.legal_actions().contains(&Action::Activate(tomb, 0)));
+        act(&mut g, Action::Activate(tomb, 0));
+        assert!(
+            g.permanents(0).all(|x| !g.types_of(x).land),
+            "every land of yours is gone"
+        );
+        assert_eq!(g.obj(tomb).zone, Zone::Graveyard);
+        assert_eq!(g.obj(artifact).zone, Zone::Battlefield);
+        for p in 1..n {
+            let lands = g.permanents(p).filter(|&x| g.types_of(x).land).count();
+            assert_eq!(lands, before[p], "player {p} keeps their lands");
+        }
+        settle(&mut g);
+        let urami: Vec<ObjId> = g.permanents(0).filter(|&x| g.def_of(x).name == "Urami").collect();
+        assert_eq!(urami.len(), 1);
+        let u = urami[0];
+        assert!(g.is_token(u) && g.types_of(u).legendary && g.types_of(u).creature);
+        assert_eq!((g.power(u), g.toughness(u)), (5, 5));
+        assert!(g.keywords(u).has(Keywords::FLYING));
+        assert!(g.has_subtype(u, "Demon") && g.has_subtype(u, "Spirit"));
+        assert_eq!(
+            g.players[0].life, 40,
+            "the ability's mana came from the other lands"
+        );
+    }
+}

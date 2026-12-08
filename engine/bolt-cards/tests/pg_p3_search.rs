@@ -970,3 +970,95 @@ fn lively_dirge_reads_only_your_graveyard_at_four_seats() {
         assert_eq!(g.obj(t).zone, Zone::Graveyard);
     }
 }
+
+#[test]
+fn reshape_needs_an_artifact_and_the_player_picks_it_after_x() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Reshape");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::CastX(x, _) if *x == c)),
+        "no artifact: no cast"
+    );
+    let stone = put(&mut g, 0, "Mind Stone");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Coat of Arms");
+    let cheap = top(&mut g, 0, "Steel Overseer"); // 2
+    let big = top(&mut g, 0, "Gilded Lotus"); // 5
+    assert!(g.legal_actions().contains(&Action::CastX(c, 2)));
+    act(&mut g, Action::CastX(c, 2));
+    assert!(
+        matches!(g.decision, Some(Decision::PayWithObjects { .. })),
+        "{:?}",
+        g.decision
+    );
+    let o = offered(&g);
+    assert!(
+        o.contains(&stone) && o.contains(&ring) && !o.contains(&theirs),
+        "{o:?}"
+    );
+    assert!(g.legal_actions().contains(&Action::No));
+    act(&mut g, Action::Pick(stone));
+    assert_eq!(g.obj(stone).zone, Zone::Graveyard, "sacrificed as it's cast");
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::Search { .. })) {
+        guard += 1;
+        assert!(guard < 50, "no search: {:?}", g.pending);
+        step(&mut g);
+    }
+    let found = offered(&g);
+    assert!(found.contains(&cheap) && !found.contains(&big), "X 2");
+    run_picking(&mut g, &[cheap]);
+    assert_eq!(g.obj(cheap).zone, Zone::Battlefield);
+}
+
+#[test]
+fn reshape_declined_at_the_sacrifice_isnt_cast() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Reshape");
+    let stone = put(&mut g, 0, "Mind Stone");
+    act(&mut g, Action::CastX(c, 1));
+    act(&mut g, Action::No);
+    assert_eq!(g.obj(c).zone, Zone::Hand);
+    assert_eq!(g.obj(stone).zone, Zone::Battlefield);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert!(g.items.is_empty());
+}
+
+#[test]
+fn primal_growth_kicked_by_sacrificing_a_creature_finds_two_basics() {
+    for kicked in [false, true] {
+        let mut g = game2();
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let forests: Vec<ObjId> = (0..3).map(|_| top(&mut g, 0, "Forest")).collect();
+        let c = hand(&mut g, 0, "Primal Growth");
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Cast(c)) && l.contains(&Action::CastWith(c, elves)));
+        let found = cast_to_search(
+            &mut g,
+            if kicked {
+                Action::CastWith(c, elves)
+            } else {
+                Action::Cast(c)
+            },
+        );
+        assert_eq!(
+            g.obj(elves).zone,
+            if kicked {
+                Zone::Graveyard
+            } else {
+                Zone::Battlefield
+            }
+        );
+        assert!(forests.iter().all(|f| found.contains(f)));
+        run_picking(&mut g, &forests);
+        let entered = forests
+            .iter()
+            .filter(|&&f| g.obj(f).zone == Zone::Battlefield)
+            .count();
+        assert_eq!(entered, if kicked { 2 } else { 1 }, "kicked {kicked}");
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    }
+}
