@@ -1848,13 +1848,15 @@ pub fn script(name: &str) -> Option<Script> {
                 // empty set last, as Casualties of War.
                 let part = |i: usize| -> Vec<Effect> {
                     let both = [Who::You, Who::EachOpponent];
+                    // Each player's discard / sacrifice is chosen in APNAP order (CR 101.4).
+                    let apnap = [Who::ActivePlayer, Who::NonActivePlayers];
                     match i {
-                        0 => both.iter().map(|&who| Effect::Discard { who, n: 1 }).collect(),
+                        0 => apnap.iter().map(|&who| Effect::Discard { who, n: 1 }).collect(),
                         1 => both
                             .iter()
                             .flat_map(|&who| [Effect::LoseLife { who, n: 1 }, Effect::Draw { who, n: 1 }])
                             .collect(),
-                        _ => both.iter().map(|&who| Effect::SacrificeCreatures { who, n: 1 }).collect(),
+                        _ => apnap.iter().map(|&who| Effect::SacrificeCreatures { who, n: 1 }).collect(),
                     }
                 };
                 let mut sets: Vec<Ability> = (1u32..8)
@@ -2234,7 +2236,11 @@ pub fn script(name: &str) -> Option<Script> {
                     let both = [Who::You, Who::EachOpponent];
                     match i {
                         0 => both.iter().map(|&who| Effect::CreateToken { who, def: t.treasure, n: 1 }).collect(),
-                        1 => both.iter().map(|&who| Effect::SacrificeCreatures { who, n: 1 }).collect(),
+                        // Sacrifices chosen in APNAP order (CR 101.4).
+                        1 => [Who::ActivePlayer, Who::NonActivePlayers]
+                            .iter()
+                            .map(|&who| Effect::SacrificeCreatures { who, n: 1 })
+                            .collect(),
                         _ => vec![Effect::DamageToPlayersPlusTwoThisTurn],
                     }
                 };

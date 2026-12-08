@@ -666,13 +666,21 @@ impl Game {
     /// time). Returns whether it was queued (the caller then does nothing now).
     pub(crate) fn split_each_opponent(&mut self, p: PlayerId, e: Effect) -> bool {
         use Effect as E;
-        // `Who::NonActivePlayers` (Geier Reach Sanitarium's discard, APNAP: CR 101.4) splits the same
-        // way, over the players other than the active one.
+        // `Who::NonActivePlayers` (an "each player" discard or sacrifice, APNAP: CR 101.4) splits the
+        // same way, over the players other than the active one.
         let nonactive = matches!(
             e,
             E::Discard {
                 who: Who::NonActivePlayers,
                 ..
+            } | E::SacrificeCreatures {
+                who: Who::NonActivePlayers,
+                ..
+            } | E::SacrificePermanents {
+                who: Who::NonActivePlayers,
+                ..
+            } | E::SacrificeCreatureOrPlaneswalkerElseDiscard {
+                who: Who::NonActivePlayers
             }
         );
         let each = if nonactive {

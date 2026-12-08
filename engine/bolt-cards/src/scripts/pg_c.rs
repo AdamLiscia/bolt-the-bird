@@ -1607,7 +1607,11 @@ pub fn script(name: &str) -> Option<Script> {
                 d,
                 When::Enters,
                 vec![],
-                vec![Effect::SacrificeCreatures { who: Who::You, n: 1 }, Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 }],
+                // APNAP (CR 101.4): the active player chooses first.
+                vec![
+                    Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 1 },
+                    Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 1 },
+                ],
             )
         }),
         "Massacre Wurm" => s(

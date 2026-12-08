@@ -306,9 +306,11 @@ pub fn script(name: &str) -> Option<Script> {
                     d,
                     When::Enters,
                     vec![],
+                    // APNAP (CR 101.4): the active player chooses first (flashed in or blinked
+                    // on an opponent's turn, that isn't its controller).
                     vec![
-                        Effect::SacrificeCreatures { who: Who::You, n: 1 },
-                        Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 },
+                        Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 1 },
+                        Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 1 },
                     ],
                 )
             },

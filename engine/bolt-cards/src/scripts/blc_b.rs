@@ -788,14 +788,14 @@ pub fn script(name: &str) -> Option<Script> {
         "Plaguecrafter" => s(
             &["When this creature enters, each player sacrifices a creature or planeswalker of their choice. Each player who can't discards a card."],
             |d, _| {
-                // Each player in turn order (you, then your opponent).
+                // Each player in APNAP order (CR 101.4): the active player first.
                 on(
                     d,
                     When::Enters,
                     vec![],
                     vec![
-                        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: Who::You },
-                        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: Who::EachOpponent },
+                        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: Who::ActivePlayer },
+                        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: Who::NonActivePlayers },
                     ],
                 );
             },

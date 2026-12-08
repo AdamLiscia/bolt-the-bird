@@ -3762,8 +3762,9 @@ fn script_core(name: &str) -> Option<Script> {
                     d,
                     vec![],
                     vec![
-                        Effect::SacrificeCreatures { who: Who::You, n: 13 },
-                        Effect::SacrificeCreatures { who: Who::EachOpponent, n: 13 },
+                        // APNAP (CR 101.4): the active player chooses first.
+                        Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 13 },
+                        Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 13 },
                     ],
                 )
             },
@@ -4268,8 +4269,9 @@ fn script_core(name: &str) -> Option<Script> {
                     Ability::new(
                         vec![],
                         vec![
-                            Effect::SacrificeCreatures { who: Who::You, n: 2 },
-                            Effect::SacrificeCreatures { who: Who::EachOpponent, n: 2 },
+                            // APNAP (CR 101.4): the active player chooses first.
+                            Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 2 },
+                            Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 2 },
                         ],
                     ),
                 );

@@ -83,7 +83,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Back: {1}{B}{B}: Each creature you control with flying, deathtouch, and/or lifelink gets +1/+0 until end of turn.",
             ],
             |d, _| {
-                let each_sacrifices = [Who::You, Who::EachOpponent].map(|who| Effect::SacrificeCreatures { who, n: 1 });
+                let each_sacrifices = [Who::ActivePlayer, Who::NonActivePlayers].map(|who| Effect::SacrificeCreatures { who, n: 1 }); // APNAP (CR 101.4)
                 let modes = vec![
                     Ability::new(vec![], each_sacrifices.to_vec()),
                     Ability::new(vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]),
@@ -116,7 +116,7 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AnotherNontokenCreatureYouControlDies, vec![], flip);
                 let b = d.back.as_mut().expect("Liliana, Defiant Necromancer");
                 on(b, When::Never, vec![it], back);
-                let each_discards = [Who::You, Who::EachOpponent].map(|who| Effect::Discard { who, n: 1 });
+                let each_discards = [Who::ActivePlayer, Who::NonActivePlayers].map(|who| Effect::Discard { who, n: 1 }); // APNAP (CR 101.4)
                 loyalty(b, 2, Ability::new(vec![], each_discards.to_vec()));
                 let x_card = Filter { nonlegendary: true, mana_value_is_x: true, ..graveyard_cards(true, Controller::You) };
                 loyalty(b, bolt_core::card::LOYALTY_MINUS_X, Ability::new(vec![x_card], vec![Effect::Reanimate(0)]));

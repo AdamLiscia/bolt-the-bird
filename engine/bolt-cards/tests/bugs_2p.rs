@@ -475,3 +475,207 @@ fn item13_elf_warrior_tokens_are_green() {
         .expect("an Elf Warrior token");
     assert_eq!(g.colors_of(elf), [false, false, false, false, true]);
 }
+
+// ---- 11b. Every "each player sacrifices / discards" choice is made in APNAP order (CR 101.4) ----
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), player 0's first main phase on
+/// turn 3, five of each basic for every player.
+fn table_seats(n: usize) -> Game {
+    use bolt_core::game::{CommanderOptions, MAX_SEATS};
+    if n == 2 {
+        return table();
+    }
+    let plains = vec![cid("Plains"); 99];
+    let names = [
+        "Bello, Bard of the Brambles",
+        "Ms. Bumbleflower",
+        "Atraxa, Praetors' Voice",
+        "Kenrith, the Returned King",
+    ];
+    let cmd: Vec<[usize; 1]> = (0..n).map(|p| [cid(names[p % names.len()])]).collect();
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let cms: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cms, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..5 {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+/// `active`'s turn `turn`, first main phase, with priority passed round to player 0.
+fn player0_priority_on_turn_of(g: &mut Game, turn: u32, active: usize) {
+    g.start_turn(turn, active);
+    while !(g.step == Step::Main1 && g.pending == Pending::Priority(active)) {
+        act(g, Action::PassPriority);
+    }
+    while g.pending != Pending::Priority(0) {
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Resolves everything, answering with the first legal action, and returns the players asked a
+/// decision `is` accepts, in order.
+fn deciders(g: &mut Game, is: fn(&Decision) -> bool) -> Vec<usize> {
+    let mut order = Vec::new();
+    for _ in 0..300 {
+        match g.pending {
+            Pending::Decide(p) => {
+                if g.decision.as_ref().is_some_and(is) {
+                    order.push(p);
+                }
+                let a = first(g);
+                act(g, a);
+            }
+            Pending::ChooseTarget(_) => {
+                let a = first(g);
+                act(g, a);
+            }
+            Pending::Priority(_) if !g.items.is_empty() || !g.triggered.is_empty() => {
+                act(g, Action::PassPriority);
+            }
+            _ => break,
+        }
+    }
+    order
+}
+
+/// Turn order from `active` round the table.
+fn apnap(n: usize, active: usize) -> Vec<usize> {
+    (0..n).map(|i| (active + i) % n).collect()
+}
+
+/// Player 0 blinks `name` with Ephemerate on player 1's turn; every player has two Grizzly Bears.
+/// Returns who was asked a decision `is` accepts.
+fn blink_on_opponents_turn(n: usize, name: &str, is: fn(&Decision) -> bool) -> Vec<usize> {
+    let mut g = table_seats(n);
+    let it = put(&mut g, 0, name);
+    for p in 0..n {
+        for _ in 0..2 {
+            put(&mut g, p, "Grizzly Bears");
+        }
+    }
+    let eph = hand(&mut g, 0, "Ephemerate");
+    player0_priority_on_turn_of(&mut g, 4, 1);
+    act(&mut g, Action::Cast(eph));
+    act(&mut g, Action::Target(Target::Object(it)));
+    deciders(&mut g, is)
+}
+
+#[test]
+fn item11b_fleshbag_marauder_blinked_on_an_opponents_turn_sacrifices_in_apnap_order() {
+    // The explicit pair shape: Fleshbag Marauder, Merciless Executioner, Blasphemous Edict,
+    // Liliana, Dreadhorde General's -4.
+    for n in [2, 4] {
+        let order = blink_on_opponents_turn(n, "Fleshbag Marauder", |d| {
+            matches!(d, Decision::SacrificeCreatures { .. })
+        });
+        assert_eq!(order, apnap(n, 1), "{n} seats: the active player first");
+    }
+    let order = blink_on_opponents_turn(4, "Merciless Executioner", |d| {
+        matches!(d, Decision::SacrificeCreatures { .. })
+    });
+    assert_eq!(order, apnap(4, 1));
+}
+
+#[test]
+fn item11b_plaguecrafter_blinked_on_an_opponents_turn_chooses_in_apnap_order() {
+    for n in [2, 4] {
+        let order = blink_on_opponents_turn(n, "Plaguecrafter", |d| {
+            matches!(d, Decision::SacrificeCreatureOrPlaneswalker)
+        });
+        assert_eq!(order, apnap(n, 1), "{n} seats: the active player first");
+    }
+}
+
+/// `name`'s trigger 0 in mode `mode`, controlled by player 0, put on the stack on player 1's turn.
+fn trigger_on_opponents_turn(n: usize, name: &str, mode: usize, is: fn(&Decision) -> bool) -> Vec<usize> {
+    use bolt_core::game::{StackItem, StackKind};
+    let mut g = table_seats(n);
+    let src = put(&mut g, 0, name);
+    for p in 0..n {
+        for _ in 0..2 {
+            put(&mut g, p, "Grizzly Bears");
+            hand(&mut g, p, "Grizzly Bears");
+        }
+    }
+    player0_priority_on_turn_of(&mut g, 4, 1);
+    g.triggered.push(StackItem {
+        source: src,
+        controller: 0,
+        kind: StackKind::Trigger(0),
+        targets: Vec::new(),
+        kicked: false,
+        flashback: false,
+        extra: None,
+        mode: Some(mode as u8),
+        amount: 0,
+        alt: false,
+        x: 0,
+        division: Vec::new(),
+        source_zcc: None,
+        about: None,
+    });
+    deciders(&mut g, is)
+}
+
+#[test]
+fn item11b_mapped_and_modal_shapes_choose_in_apnap_order() {
+    let sac: fn(&Decision) -> bool = |d| matches!(d, Decision::SacrificeCreatures { .. });
+    let discard: fn(&Decision) -> bool = |d| matches!(d, Decision::Discard { .. });
+    for n in [2, 4] {
+        // Henrika's first mode ([ActivePlayer, NonActivePlayers].map: Liliana, Defiant
+        // Necromancer's +2 discard is the same shape).
+        let order = trigger_on_opponents_turn(n, "Henrika Domnathi // Henrika, Infernal Seer", 0, sac);
+        assert_eq!(order, apnap(n, 1), "Henrika, {n} seats");
+        // Rankle's "choose any number" sets: mode index m-1 for the bit set m (bit 0 discard, bit 2
+        // sacrifice).
+        let order = trigger_on_opponents_turn(n, "Rankle, Master of Pranks", 0, discard);
+        assert_eq!(order, apnap(n, 1), "Rankle discard, {n} seats");
+        let order = trigger_on_opponents_turn(n, "Rankle, Master of Pranks", 3, sac);
+        assert_eq!(order, apnap(n, 1), "Rankle sacrifice, {n} seats");
+        // Rankle and Torbran: bit 1 sacrifice.
+        let order = trigger_on_opponents_turn(n, "Rankle and Torbran", 1, sac);
+        assert_eq!(order, apnap(n, 1), "Rankle and Torbran, {n} seats");
+    }
+}
+
+#[test]
+fn item11b_no_each_player_choice_script_starts_with_its_controller() {
+    // Every script whose "each player" discard / sacrifice was [You, EachOpponent].
+    let cs = set("CMD").unwrap();
+    for name in [
+        "Blasphemous Edict",
+        "Liliana, Dreadhorde General",
+        "Plaguecrafter",
+        "Rankle, Master of Pranks",
+        "Rankle and Torbran",
+        "Merciless Executioner",
+        "Henrika Domnathi // Henrika, Infernal Seer",
+        "Liliana, Heretical Healer // Liliana, Defiant Necromancer",
+        "Fleshbag Marauder",
+        "Geier Reach Sanitarium",
+    ] {
+        let d = format!("{:?}", cs.defs[cid(name)]);
+        for bad in [
+            "SacrificeCreatures { who: You",
+            "Discard { who: You",
+            "ElseDiscard { who: You",
+        ] {
+            assert!(!d.contains(bad), "{name}: {bad}");
+        }
+        assert!(d.contains("who: NonActivePlayers"), "{name}");
+    }
+}
