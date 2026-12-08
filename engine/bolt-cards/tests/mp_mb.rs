@@ -353,8 +353,8 @@ fn will_of_the_abzan_any_number_of_target_opponents_at_four_seats() {
     });
     assert_eq!(
         offered_stop,
-        [false, true, true],
-        "one required, the rest optional"
+        [true, true, true],
+        "every opponent optional: zero is a choice (bugs-2p item 14)"
     );
     for q in 1..4 {
         assert_eq!(g.players[q].life, 37);
@@ -382,15 +382,15 @@ fn will_of_the_abzan_any_number_of_target_opponents_at_four_seats() {
 
 #[test]
 fn will_of_the_abzan_both_modes_at_four_seats() {
-    // Opponent, the card, then the other opponents.
+    // The card, then the opponents (bugs-2p item 14's order).
     let mut asked = Vec::new();
     let g = four(s_abzan2, &mut |g| {
         asked.push(g.legal_actions());
         None
     });
     assert!(
-        matches!(asked[1][0], Action::Target(Target::Object(_))),
-        "the card second"
+        matches!(asked[0][0], Action::Target(Target::Object(_))),
+        "the card first"
     );
     assert!((1..4).all(|q| g.players[q].life == 37));
     assert_eq!(on_field(&g, 0, "Grizzly Bears"), 1, "reanimated");
