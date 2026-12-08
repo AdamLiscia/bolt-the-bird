@@ -191,6 +191,13 @@ pub struct Filter {
     /// Lane W: "target loyalty ability of a planeswalker" (Verdant Command, with `abilities`): the
     /// source's topmost ability on the stack must be a loyalty ability (game/lp_w.rs).
     pub loyalty_ability: bool,
+    /// Lane PC: with `abilities`, the source's topmost ability on the stack must be one its
+    /// controller controls (CR 113.8) and, with `lppc_triggered_only`, a triggered ability (Strionic
+    /// Resonator), with `lppc_enchantment_source`, from an enchantment source (Weaver of Harmony).
+    /// Checked in `Game::lppc_ability_target_ok` (game/lp_pc.rs).
+    pub lppc_ability_you_control: bool,
+    pub lppc_triggered_only: bool,
+    pub lppc_enchantment_source: bool,
     /// Lane R: artifact or creature cards only (Geth, Lord of the Vault's graveyard target), in
     /// `Game::slot_ok`.
     pub artifact_or_creature_card: bool,
@@ -389,6 +396,9 @@ impl Filter {
         commander_unless_sorcery_timing: false,
         different_mana_value: false,
         loyalty_ability: false,
+        lppc_ability_you_control: false,
+        lppc_triggered_only: false,
+        lppc_enchantment_source: false,
         artifact_or_creature_card: false,
         milled_artifact_or_creature_this_turn: false,
         lpf_attached_to_your_creature: false,
@@ -4027,6 +4037,8 @@ pub enum Effect {
     LaneLpHz(LpHzEffect),
     /// Lane GU's effects (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
     LaneLpGu(LpGuEffect),
+    /// Lane PC's effects (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
+    LaneLpPc(LpPcEffect),
     /// Multiplayer, core only (never scripted): after every opponent answered a tempting offer
     /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
     /// (game/seats.rs).
@@ -6060,6 +6072,11 @@ pub enum When {
     /// Cipher: the creature a card is encoded on dealt combat damage to a player (the encoded
     /// card's trigger; lane PB).
     LpPbEncodedCreatureHit,
+    /// "Whenever you cast a historic spell" (artifact, legendary or Saga; CR 700.6): lane PC,
+    /// Traxos, Scourge of Kroog.
+    LpPcYouCastHistoric,
+    /// "Whenever day becomes night or night becomes day" (CR 726.2; lane PC, The Celestus).
+    LpPcDayNightChanges,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -7412,3 +7429,79 @@ pub enum LpPbEffect {
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
 pub const LPPB_JOIN_FORCES_DRAW: usize = usize::MAX;
+
+/// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPcEffect {
+    /// "Exile each creature you control. Return those cards to the battlefield under their owner's
+    /// control at the beginning of the next end step." (Ghostway; CR 603.7 delayed trigger, as
+    /// `Effect::Flicker`).
+    ExileYourCreaturesReturnAtEnd,
+    /// "At the beginning of each combat, any opponent may sacrifice a creature of their choice. If
+    /// a player does, tap this creature and put a +1/+1 counter on it." (Desecration Demon): the
+    /// opponents are asked `Decision::May` in turn order from the active player (CR 101.4),
+    /// starting with the `n`th, until one sacrifices.
+    AnyOpponentMaySacrifice(u8),
+    /// Desecration Demon: `player` accepted; they sacrifice a creature (`Decision::SacrificeCreatures`),
+    /// then the Demon taps and gets a +1/+1 counter.
+    OpponentSacrificesThenTapCounter(u8),
+    /// "Whenever this creature attacks, defending player may have you draw a card. If they do,
+    /// untap this creature and remove it from combat." (Shakedown Heavy; CR 506.4)
+    DefendingPlayerMayHaveYouDraw,
+    /// Shakedown Heavy: the defending player said yes.
+    DrawUntapRemoveFromCombat,
+    /// "At the beginning of your upkeep, exile two cards from your graveyard. If you can't,
+    /// sacrifice Egon and draw a card." (Egon, God of Death): the player picks the two
+    /// (`Decision::ExileFromGraveyard`, not optional).
+    ExileTwoFromGraveyardElseSacrificeDraw,
+    /// "Cumulative upkeep—Sacrifice a creature." (Phyrexian Soulgorger, CR 702.24a): an age
+    /// counter, then `Decision::May` to sacrifice that many creatures
+    /// (`Decision::SacrificeCreatures`); `No`, or too few creatures, sacrifices this.
+    CumulativeUpkeepSacrificeCreature,
+    /// Phyrexian Soulgorger's upkeep paid: sacrifice this many creatures.
+    SacrificeCreaturesForUpkeep(u8),
+    /// Phyrexian Soulgorger's upkeep not paid: sacrifice it.
+    SacrificeSelf,
+    /// "Whenever this creature blocks, remove an ice counter from it." (Woolly Razorback)
+    RemoveKindCounterSelf,
+    /// "Target player discards all the cards in their hand, then draws that many cards."
+    /// (Collective Defiance; CR 701.9 discard)
+    TargetPlayerDiscardsHandDrawsThatMany(u8),
+    /// "Tap all creatures target player controls." (Naya Charm)
+    TapAllCreaturesTargetPlayerControls(u8),
+    /// "If it's night, it becomes day. Otherwise, it becomes night." (The Celestus; CR 726.2)
+    ToggleDayNight,
+    /// "Airbend up to one target creature." (Airbender Ascension): exile it; while it remains
+    /// exiled, its owner may cast it for {2} rather than its mana cost (the keyword action's
+    /// reminder text; Avatar: The Last Airbender). A token exiled this way ceases to exist (CR
+    /// 111.7).
+    AirbendSlot(u8),
+    /// "Choose up to one target creature, then airbend all other creatures." (Avatar's Wrath)
+    AirbendAllCreaturesExceptSlot(u8),
+    /// "Until your next turn, your opponents can't cast spells from anywhere other than their
+    /// hands." (Avatar's Wrath; as Drannith Magistrate's, CR 611.2b duration)
+    OpponentsCastOnlyFromHandUntilYourNextTurn,
+    /// "Put a fate counter on target permanent." (Oblivion Stone; `LpPcState::fate`)
+    FateCounterSlot(u8),
+    /// "Destroy each nonland permanent without a fate counter on it, then remove all fate
+    /// counters from all permanents." (Oblivion Stone)
+    DestroyNonlandWithoutFateThenClear,
+    /// Arena of Glory's "{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a
+    /// creature spell, it gains haste until end of turn.": exerts the source (CR 701.43a; a mana
+    /// ability's cost, CR 605.1a) and remembers the two {R} (`LpPcState::haste_red`). Runs after
+    /// the ability's `AddMana`.
+    ExertSelfHasteRed,
+    /// Grip of Chaos's trigger: reselect the single target of the stack entry it triggered on (at
+    /// `StackItem::amount`, its source in `extra`) at random among all legal targets (CR 115.7).
+    GripReselect,
+    /// Risky Move: "At the beginning of each player's upkeep, that player gains control of this
+    /// enchantment." Then its "When you gain control of this enchantment from another player"
+    /// trigger.
+    RiskyMoveUpkeep,
+    /// Risky Move's "choose a creature you control and an opponent. Flip a coin. If you lose the
+    /// flip, that opponent gains control of that creature." (CR 705)
+    RiskyMoveFlip,
+    /// Wild Evocation: the active player reveals a card at random from their hand: a land onto the
+    /// battlefield, otherwise cast without paying its mana cost if able.
+    WildEvocationReveal,
+}

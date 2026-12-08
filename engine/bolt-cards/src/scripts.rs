@@ -1032,6 +1032,12 @@ pub fn token_defs() -> Vec<CardDef> {
             t.types.enchantment = true;
             t
         },
+        {
+            // 198, lane PC: Hunted Bonebrute's "1/1 white Dog creature tokens".
+            let mut t = token("Dog", "Dog", 1, 1, Keywords::NONE);
+            t.colors = [true, false, false, false, false];
+            t
+        },
     ]
 }
 
@@ -1438,6 +1444,8 @@ pub struct Tokens {
     pub necron_warrior: usize,
     /// 197, lane PB: Go-Shintai of Life's Origin's 1/1 colorless Shrine enchantment creature.
     pub shrine_enchantment: usize,
+    /// 198, lane PC: Hunted Bonebrute's 1/1 white Dog.
+    pub dog_white: usize,
 }
 
 impl Tokens {
@@ -1641,6 +1649,7 @@ impl Tokens {
             human_wizard_blue: base + 195,
             necron_warrior: base + 196,
             shrine_enchantment: base + 197,
+            dog_white: base + 198,
         }
     }
 }
@@ -2134,6 +2143,9 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_chaos::script(name))
         .or_else(|| pg_p3_church::script(name))
         .or_else(|| pg_p3_mech::script(name))
+        .or_else(|| pg_lp_pc::script(name))
+        .or_else(|| pg_p3_misc::script(name))
+        .or_else(|| pg_p3_chaos2::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2311,6 +2323,15 @@ mod pg_p3_church;
 pub use pg_p3_church::PG_P3_CHURCH_SCRIPTED;
 mod pg_p3_mech;
 pub use pg_p3_mech::PG_P3_MECH_SCRIPTED;
+// Lane PC (Mac): the missing cards of DonSpider's Hoo'se Turn is it? (NL 487).
+mod pg_lp_pc;
+pub use pg_lp_pc::PG_LP_PC_SCRIPTED;
+// Part 3, lane PC: other mana rocks, charms, airbend.
+mod pg_p3_misc;
+pub use pg_p3_misc::PG_P3_MISC_SCRIPTED;
+// Lane PC: Adam's Chaos deck (NL 44, Yidris), the cards lane PB parked.
+mod pg_p3_chaos2;
+pub use pg_p3_chaos2::PG_P3_CHAOS2_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6059,6 +6080,9 @@ mod one_script_per_card {
             ("pg_p3_chaos", PG_P3_CHAOS_SCRIPTED),
             ("pg_p3_church", PG_P3_CHURCH_SCRIPTED),
             ("pg_p3_mech", PG_P3_MECH_SCRIPTED),
+            ("pg_lp_pc", PG_LP_PC_SCRIPTED),
+            ("pg_p3_misc", PG_P3_MISC_SCRIPTED),
+            ("pg_p3_chaos2", PG_P3_CHAOS2_SCRIPTED),
         ]
     }
 

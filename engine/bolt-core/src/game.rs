@@ -113,6 +113,8 @@ pub mod lp_jn;
 pub mod lp_hz;
 // Lane GU (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
 pub mod lp_gu;
+// Lane PC (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
+pub mod lp_pc;
 // Multiplayer phase 1a: seat count and the opponent/turn-order helpers (game/seats.rs).
 pub mod seats;
 // Lane PD (multiplayer phase 2): "that player", per-player attacks and choices for lane PD's cards
@@ -3291,6 +3293,8 @@ pub struct Game {
     pub mppa: mp_pa::MpPaState,
     /// Lane PA's playgroup state: game/lp_pa.rs.
     pub lppa: lp_pa::LpPaState,
+    /// Lane PC's state (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
+    pub lppc: lp_pc::LpPcState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
 }
@@ -3766,6 +3770,7 @@ impl Game {
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
+            lppc: lp_pc::LpPcState::default(),
             mppc: mp_pc::MpPcState::default(),
         }
     }
@@ -5300,6 +5305,7 @@ impl Game {
         } else {
             k
         };
+        let k = self.lppc_keywords(id, k); // Woolly Razorback's defender (game/lp_pc.rs)
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -5898,6 +5904,7 @@ impl Game {
                 .count() as i32;
         }
         b += self.garruk_emblems(id);
+        b += self.lppc_pt_bonus(id); // Nyxathid (game/lp_pc.rs)
         if d.pt_opponents_graveyards {
             let c = self.obj(id).controller;
             b += self
@@ -6235,9 +6242,10 @@ impl Game {
     /// Whether Drannith Magistrate stops `p` casting the card in `zone` (anywhere but a hand).
     fn cast_zone_blocked(&self, p: PlayerId, zone: Zone) -> bool {
         zone != Zone::Hand
-            && self
+            && (self
                 .opponents_permanents(p)
                 .any(|x| self.def_of(x).opponents_cast_only_from_hand && !self.lost_abilities(x))
+                || self.lppc_cast_only_from_hand(p)) // Avatar's Wrath (game/lp_pc.rs)
     }
 
     /// Reckless Endeavor's results: `source` deals `damage` to each creature, then `p` creates
@@ -9044,6 +9052,7 @@ impl Game {
             if self.n_players() > 2 {
                 self.mppc_entered(id); // Sower of Discord's two players (game/mp_pc.rs)
             }
+            self.lppc_entered(id); // Nyxathid's chosen opponent (game/lp_pc.rs)
             if def.mana_ext.enters_with_minus_counters > 0 {
                 // Glen Elendra Guardian: -1/-1 counters, which cancel +1/+1 ones (CR 704.5q).
                 self.obj_mut(id).counters -= def.mana_ext.enters_with_minus_counters as i32;
@@ -9757,8 +9766,14 @@ impl Game {
             Pending::DeclareBlockers(p) => self.block_actions(self.block_side(p)),
             Pending::Decide(p) => self.decision_actions(p),
             Pending::FreeCast(p) => {
-                let mut v = vec![Action::PassPriority];
-                v.extend(self.free_cast_actions(p));
+                let casts = self.free_cast_actions(p);
+                // Wild Evocation: "casts it ... if able": no pass while it can be cast.
+                let mut v = if self.lppc.must_free_cast && !casts.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![Action::PassPriority]
+                };
+                v.extend(casts);
                 v
             }
             Pending::RemoveCounters(p) => self
@@ -10236,6 +10251,9 @@ impl Game {
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
         }
+        if f.lppc_ability_you_control && !self.lppc_ability_target_ok(f, controller, id) {
+            return false; // Strionic Resonator, Weaver of Harmony (game/lp_pc.rs)
+        }
         if f.land_cards && !self.types_of(id).land {
             return false; // Deathrite Shaman
         }
@@ -10665,6 +10683,9 @@ impl Game {
             }
         }
         self.items.push(item);
+        if self.lppc.chaos_game {
+            self.lppc_put_on_stack(self.items.len() - 1); // Grip of Chaos (game/lp_pc.rs)
+        }
     }
 
     /// Whether the entry's source is still the object it was as the entry went on the stack: a
@@ -11816,7 +11837,9 @@ impl Game {
                         .count()
                         >= n as usize
                 });
-                if (def.kicker.is_some() && def.buyback_sacrifice.is_none())
+                // Fuse: both halves only from hand (CR 702.102a).
+                let fuse_ok = !def.lp_pc.fuse || self.obj(c).zone == Zone::Hand;
+                if (def.kicker.is_some() && def.buyback_sacrifice.is_none() && fuse_ok)
                     || buyback
                     || (def.behold != Behold::No && self.can_behold(p, c))
                     || self.offspring_cost(p, c).is_some()
@@ -11922,6 +11945,8 @@ impl Game {
             def.omen.as_ref().expect("an Omen").cost.with_x(mode.x)
         } else if let Some(left) = def.subsystems.left_cost {
             left.with_x(mode.x) // a split card's left half
+        } else if let Some(f) = self.lppc_airbend_cost(c) {
+            f // airbent: {2} rather than its mana cost (game/lp_pc.rs)
         } else if let (Some(f), true) = (def.mana_ext.foretell, self.foretold_cast(c)) {
             f.with_x(mode.x) // foretold: its foretell cost
         } else if let Some(f) = self.lpdk_disturb_cost(c) {
@@ -15131,6 +15156,7 @@ impl Game {
             .filter(|&&x| self.def_of(x).mana_ext.basic_lands_add_extra && !self.lost_abilities(x))
             .count();
         let chosen_adders = self.chosen_color_adders(p);
+        let behemoths = self.lppc_monarch_land_extra(p);
         // Extraplanar Lens: its exiled land card.
         let lens_cards: Vec<ObjId> = self
             .battlefield
@@ -15329,6 +15355,11 @@ impl Game {
                     .filter(|&x| self.def_of(x).lands_add_same && !self.lost_abilities(x))
                     .count();
                 out.extend(std::iter::repeat_n((id, m), wakes));
+                // Regal Behemoth (game/lp_pc.rs): one more of any color while you're the monarch.
+                out.extend(std::iter::repeat_n(
+                    (id, ManaSource::of(&crate::Color::ALL)),
+                    behemoths,
+                ));
             }
             // Nissa, Who Shakes the World: a Forest tapped for mana adds an additional {G}.
             if self.has_subtype(id, "Forest") {
@@ -15712,6 +15743,7 @@ impl Game {
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
+                && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
                 && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
@@ -15971,6 +16003,7 @@ impl Game {
             || (self.def_of(blocker).fights_only_if_creature_died
                 && !self.creature_died_under[self.obj(blocker).controller])
             || !self.t8_descend_ok(blocker) // The Ancient One
+            || !self.lppc_fights_ok(blocker) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
             || self.is_decayed(blocker)
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
@@ -18194,10 +18227,14 @@ impl Game {
                 self.become_tapped(t);
             }
         }
+        let arena_red = self.lppc_red_before(p); // Arena of Glory (game/lp_pc.rs)
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the cast back
+        }
+        if let Some(before) = arena_red {
+            self.lppc_red_spent(p, card, before);
         }
         if self.def_of(card).mana_ext.pay_x_life && item.x > 0 {
             self.pay_life(p, item.x as i32); // "As an additional cost ..., pay X life."
@@ -18600,6 +18637,9 @@ impl Game {
         }
         if self.types_of(card).legendary {
             self.fire(p, When::YouCastLegendary, None);
+        }
+        if self.lppc_historic(card) {
+            self.fire(p, When::LpPcYouCastHistoric, None); // Traxos (game/lp_pc.rs)
         }
         if !self.obj(card).from_hand {
             self.fire_opponents_of(p, When::OpponentCastsNotFromHand, None);
@@ -19050,6 +19090,7 @@ impl Game {
         let to_hand = std::mem::take(&mut self.free_casts_to_hand);
         let to_bottom = std::mem::take(&mut self.free_casts_to_bottom);
         self.free_casts_one = false;
+        self.lppc.must_free_cast = false;
         self.free_casts_from_hand = false;
         self.free_casts_lands = false;
         self.free_casts_max = 0;
@@ -19418,11 +19459,13 @@ impl Game {
                     .collect();
                 let cloak = self.lpo_cloak_ward(id); // Ransom Note's cloak (game/lp_o.rs)
                 let bronze = self.lpgu_granted_ward(id); // Bronze Guardian (game/lp_gu.rs)
+                let disguise = self.lppc_disguise_ward(id); // Hunted Bonebrute (game/lp_pc.rs)
                 for cost in granted
                     .into_iter()
                     .chain(self.lpf_granted_ward(id))
                     .chain(cloak)
                     .chain(bronze)
+                    .chain(disguise)
                 {
                     // Codsworth: commanders' ward (game/lp_f.rs)
                     self.triggered.push(StackItem {
@@ -22006,6 +22049,9 @@ impl Game {
         {
             return self.player_chosen(p, *purpose, q); // game/seats.rs
         }
+        if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (self.lppc.risky_pick, &d, a) {
+            return self.lppc_risky_picked(p, c); // Risky Move (game/lp_pc.rs)
+        }
         if let (Decision::LpEcPipsAsLife { card, phyrexian, .. }, Action::Amount(k)) = (&d, a) {
             let (card, phyrexian) = (*card, *phyrexian);
             return self.lpec_pips_answered(card, phyrexian, k);
@@ -23119,9 +23165,13 @@ impl Game {
             (Decision::PayWard { against, .. } | Decision::PayOrCountered { against, .. }, Action::No) => {
                 self.counter_from(against)
             }
-            (Decision::May, Action::Yes) => {}
+            (Decision::May, Action::Yes) => {
+                self.lppc_may_answered(true); // lane PC's `No` path (game/lp_pc.rs)
+            }
             (Decision::May, Action::No) => {
-                self.resolving.as_mut().expect("resolving").remaining.clear();
+                if !self.lppc_may_answered(false) {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
+                }
             }
             (
                 Decision::Discard {
@@ -34203,6 +34253,7 @@ impl Game {
             Effect::LaneLpPd(e) => self.lppd_effect(item, legal, e), // game/lp_pd.rs
             Effect::LaneMpPa(e) => self.mppa_effect(item, legal, e),
             Effect::LaneLpPa(e) => self.lppa_effect(item, legal, e), // game/lp_pa.rs
+            Effect::LaneLpPc(e) => self.lppc_effect(item, legal, e),
             Effect::LaneLpH(e) => self.lph_effect(item, legal, e),
             Effect::LaneLpB(e) => self.lpb_effect(item, legal, e),
             Effect::LaneLpW(e) => self.lpw_effect(item, legal, e),
@@ -37509,6 +37560,10 @@ impl Game {
         self.ready_foretold();
         self.instants_sorceries_cast = [0; MAX_SEATS];
         self.spells_cast_last_turn = self.spells_cast;
+        if self.lppc.night.is_some() {
+            // Day and night (CR 726.3a; game/lp_pc.rs): the previous turn's active player's spells.
+            self.lppc_day_night_turn(self.spells_cast[self.active]);
+        }
         self.spells_cast = [0; MAX_SEATS];
         self.cast_creature_noncreature = [[false; 2]; MAX_SEATS];
         self.delayed_on_attack.clear();
@@ -37566,6 +37621,9 @@ impl Game {
             self.attack_target = self.next_seat(active); // combat-lite: until chosen at attacks
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if !self.lppc.hand_only.is_empty() {
+            self.lppc.hand_only.retain(|&c| c != active); // Avatar's Wrath ends (game/lp_pc.rs)
+        }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)

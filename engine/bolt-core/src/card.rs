@@ -1438,6 +1438,8 @@ pub struct CardDef {
     /// Lane PC's multiplayer pieces (phase 2), read only with more than two players
     /// (game/mp_pc.rs).
     pub mp_pc: MpPcExt,
+    /// Lane PC's pieces (DonSpider's Hoo'se Turn is it?, NL 487), read in game/lp_pc.rs.
+    pub lp_pc: LpPcExt,
 }
 
 /// A card's pieces from the d4 subsystems (see [`CardDef::subsystems`]).
@@ -2346,6 +2348,7 @@ impl CardDef {
             lp_pa: LpPaExt::default(),
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
+            lp_pc: LpPcExt::default(),
         }
     }
 
@@ -2702,6 +2705,7 @@ impl CardDef {
             lp_pa: LpPaExt::default(),
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
+            lp_pc: LpPcExt::default(),
         }
     }
 
@@ -3058,6 +3062,7 @@ impl CardDef {
             lp_pa: LpPaExt::default(),
             lp_pb: LpPbExt::default(),
             mp_pc: MpPcExt::default(),
+            lp_pc: LpPcExt::default(),
         }
     }
 }
@@ -3923,4 +3928,39 @@ pub enum MpPcRole {
     /// Illusionist's Gambit: the removed creatures "can't attack you or planeswalkers you control
     /// that combat", and attack another player if able.
     CantAttackCasterNextCombat,
+}
+
+/// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LpPcExt {
+    /// "This creature can't attack or block unless a player has no cards in hand." (Lupine
+    /// Prototype)
+    pub fights_only_if_a_hand_is_empty: bool,
+    /// "This creature can't attack or block unless an opponent has N or more cards in their
+    /// graveyard." (Relic Golem: 8)
+    pub fights_only_if_opponent_graveyard_at_least: u8,
+    /// Disguise (CR 702.168): cast face down for {3} (the card's `morph` cost turns it face up), and
+    /// while face down it has ward {2} (Hunted Bonebrute).
+    pub disguise: bool,
+    /// "As this creature enters, choose an opponent. This creature gets -1/-1 for each card in the
+    /// chosen player's hand." (Nyxathid)
+    pub minus_per_card_in_chosen_opponents_hand: bool,
+    /// "As long as this creature has an ice counter on it, prevent all combat damage it would deal
+    /// and it has defender." (Woolly Razorback; ice counters are `Object::kind_counters`)
+    pub defender_no_combat_damage_while_kind_counters: bool,
+    /// "If it's neither day nor night, it becomes day as this enters." (The Celestus; CR 726.2)
+    pub day_as_it_enters: bool,
+    /// Fuse (CR 702.102): a split card whose two halves may be cast together from hand, written
+    /// as its kicker (the right half's cost) with `kicked_spell` both halves' effects. A fused
+    /// split spell has both halves' characteristics (CR 702.102c): its mana cost on the stack is
+    /// the whole card's (`Game::stack_mana_cost`). (Wear // Tear)
+    pub fuse: bool,
+    /// Grip of Chaos: "Whenever a spell or ability is put onto the stack, if it has a single
+    /// target, reselect its target at random." Any card with it in a game turns on the
+    /// per-game `LpPcState::chaos_game` check in `Game::push_item`.
+    pub grip_of_chaos: bool,
+    /// "Whenever you tap a land for mana while you're the monarch, add an additional one mana of
+    /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
+    /// once, so it's one more mana from the land, as Fertile Ground's)
+    pub lands_extra_any_while_monarch: bool,
 }
