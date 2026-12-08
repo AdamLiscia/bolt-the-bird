@@ -3958,6 +3958,9 @@ pub enum LpPaEffect {
     /// (`Decision::ExileFromGraveyard`, its picks narrowed to Elf cards); if you don't, the rest of
     /// the effects don't happen.
     MayExileElfCardFromYourGraveyard,
+    /// Champions of the Perfect leaving the battlefield: return the card exiled as its cost to its
+    /// owner's hand.
+    ReturnBeheldCardToHand,
 }
 
 /// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With

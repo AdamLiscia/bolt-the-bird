@@ -11288,6 +11288,7 @@ impl Game {
                 .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect(),
             Some(ExtraCost::TapUntappedSubtype(sub)) => self.lpjn_tap_subtype_options(p, c, sub),
+            Some(ExtraCost::LpPaBeholdAndExile(sub)) => self.lppa_behold_options(p, c, sub), // game/lp_pa.rs
             Some(ExtraCost::SacrificeCreatureOrEnchantment) => self
                 .permanents(p)
                 .filter(|&x| {
@@ -12980,6 +12981,10 @@ impl Game {
                     return (id, m);
                 };
                 let allowed = match spell {
+                    // Eclipsed Realms (game/lp_pa.rs): any spell or source of the chosen type.
+                    _ if self.def_of(id).lp_pa.chosen_type_any_spell_or_source => {
+                        self.lppa_chosen_type_mana_ok(spell, t)
+                    }
                     PayFor::Spell(c) => self.def_of(c).types.creature && self.has_base_subtype(c, t),
                     PayFor::Ability(src) => {
                         !self.def_of(id).chosen_type_mana_uncounterable
@@ -16411,7 +16416,10 @@ impl Game {
                     self.close_free_casts(); // the rest stay hidden away
                 }
                 // "As this land enters, choose a creature type" (Secluded Courtyard).
-                let options = if self.def_of(c).choose_creature_type {
+                let listed = self.def_of(c).creature_type_choices;
+                let options = if self.def_of(c).choose_creature_type && !listed.is_empty() {
+                    listed.iter().map(|s| s.to_string()).collect() // Eclipsed Realms (lane PA)
+                } else if self.def_of(c).choose_creature_type {
                     self.creature_types_known_to(p)
                 } else {
                     Vec::new()
@@ -17949,6 +17957,8 @@ impl Game {
         }
         // Conspire: the two creatures were tapped as it was cast (Decision::PayWithObjects).
         let revealed = revealed || blight.is_some() || self.s16_conspires(card);
+        // Champions of the Perfect: the beheld Elf is exiled, not sacrificed (game/lp_pa.rs).
+        let revealed = revealed || self.lppa_behold_exile(card, item.extra.filter(|_| !item.flashback));
         if let Some(x) = item
             .extra
             .filter(|_| energy_by.is_none() && !foraged && !revealed)

@@ -53,6 +53,18 @@ pub fn script(name: &str) -> Option<Script> {
         "Blight Rot" => s(&["Put four -1/-1 counters on target creature."], |d, _| {
             spell(d, vec![CREATURE], vec![lane(LpPaEffect::MinusCounters { slot: 0, n: 4 })])
         }),
+        "Champions of the Perfect" => s(
+            &[
+                "As an additional cost to cast this spell, behold an Elf and exile it.",
+                "Whenever you cast a creature spell, draw a card.",
+                "When this creature leaves the battlefield, return the exiled card to its owner's hand.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::LpPaBeholdAndExile("Elf"));
+                on(d, When::YouCastCreature, vec![], vec![draw(1)]);
+                on(d, When::LeavesBattlefield, vec![], vec![lane(LpPaEffect::ReturnBeheldCardToHand)]);
+            },
+        ),
         "Chomping Changeling" => s(
             &["Changeling", "When this creature enters, destroy up to one target artifact or enchantment."],
             |d, _| {
@@ -85,6 +97,21 @@ pub fn script(name: &str) -> Option<Script> {
                     Effect::GainLife { who: Who::You, n: 2 },
                 ];
                 on(d, When::Enters, vec![], effects);
+            },
+        ),
+        "Eclipsed Realms" => s(
+            &[
+                "As this land enters, choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or Treefolk.",
+                "{T}: Add {C}.",
+                "{T}: Add one mana of any color. Spend this mana only to cast a spell of the chosen type or activate an ability of a source of the chosen type.",
+            ],
+            |d, _| {
+                d.choose_creature_type = true;
+                d.creature_type_choices =
+                    &["Elemental", "Elf", "Faerie", "Giant", "Goblin", "Kithkin", "Merfolk", "Treefolk"];
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.any_color_for_chosen_type = true;
+                d.lp_pa.chosen_type_any_spell_or_source = true;
             },
         ),
         "Harmonized Crescendo" => s(
@@ -207,16 +234,16 @@ pub fn script(name: &str) -> Option<Script> {
     }
 }
 
-/// Every card this lane scripts. Parked (not here): Champions of the Perfect (behold an Elf and
-/// exile it, then return that card: a cast-time choice and link, shared casting code), Eclipsed
-/// Realms (mana spendable only on spells or abilities of the chosen type: shared mana-spend code).
+/// Every card this lane scripts.
 pub const PG_LP_PA_SCRIPTED: &[&str] = &[
     "Assert Perfection",
     "Aurora Awakener",
     "Blight Rot",
+    "Champions of the Perfect",
     "Chomping Changeling",
     "Creakwood Safewright",
     "Dawnhand Eulogist",
+    "Eclipsed Realms",
     "Harmonized Crescendo",
     "Iron-Shield Elf",
     "Lluwen, Imperfect Naturalist",

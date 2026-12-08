@@ -171,6 +171,11 @@ pub enum ExtraCost {
     /// Blood: Vampire; lane JN, game/lp_jn.rs): cast with `Action::CastWith` naming it; it's tapped
     /// as the cost is paid and can't also tap for the spell's mana.
     TapUntappedSubtype(&'static str),
+    /// "As an additional cost to cast this spell, behold an Elf and exile it." (Champions of the
+    /// Perfect; lane PA, game/lp_pa.rs): cast with `Action::CastWith` naming a [subtype] you
+    /// control or a [subtype] card in your hand (behold); it is exiled as the cost is
+    /// paid and remembered for "return the exiled card".
+    LpPaBeholdAndExile(&'static str),
 }
 
 /// "This spell costs {N} less to cast if ..." (CR 601.2f).
@@ -3526,6 +3531,9 @@ pub struct LpPaExt {
     /// Maralen, Fae Ascendant: cards exiled with it may be cast this turn (once each turn, mana
     /// value at most the Elves and Faeries you control, without paying the mana cost).
     pub maralen: bool,
+    /// Eclipsed Realms: its chosen-type mana pays for any spell of the chosen type (a Kindred
+    /// spell too) or an ability of any source of that type, not only creatures.
+    pub chosen_type_any_spell_or_source: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

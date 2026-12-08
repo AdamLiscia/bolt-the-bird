@@ -1,7 +1,12 @@
 //! Mac lane PA: the missing cards of Grande's Maralen, Fae Ascendant (NL 553) and DonSpider's
 //! Lasagna Fritters (NL 343). Engine pieces in game/lp_pa.rs. Cards whose text mentions opponents
 //! or players are also tested at 4 seats.
-#![allow(dead_code, unused_imports, clippy::needless_range_loop, clippy::nonminimal_bool)]
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
 
 mod common;
 
@@ -168,7 +173,6 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
 
 #[test]
 fn every_lane_lp_pa_card_is_supported() {
-    // Parked, not listed: Champions of the Perfect, Eclipsed Realms (see PG_LP_PA_SCRIPTED).
     for &name in bolt_cards::scripts::PG_LP_PA_SCRIPTED {
         supported(name);
     }
@@ -685,4 +689,94 @@ fn unforgiving_aim_modes() {
     let elf = g.permanents(0).find(|&x| g.def_of(x).name == "Elf").unwrap();
     assert_eq!((g.power(elf), g.toughness(elf)), (2, 2));
     assert_eq!(g.colors_of(elf), [false, false, true, false, true]);
+}
+
+#[test]
+fn eclipsed_realms_names_one_of_eight_and_pays_for_that_type_only() {
+    let (mut g, _) = (game2(), ());
+    // Only Eclipsed Realms for mana: no other lands for player 0.
+    for x in g.permanents(0).collect::<Vec<_>>() {
+        g.move_card(x, Zone::Graveyard);
+    }
+    let r = hand(&mut g, 0, "Eclipsed Realms");
+    act(&mut g, Action::PlayLand(r));
+    let options = match decision(&g) {
+        Decision::ChooseCreatureType { options, .. } => options,
+        d => panic!("{d:?}"),
+    };
+    assert_eq!(
+        options,
+        [
+            "Elemental",
+            "Elf",
+            "Faerie",
+            "Giant",
+            "Goblin",
+            "Kithkin",
+            "Merfolk",
+            "Treefolk"
+        ]
+    );
+    act(&mut g, Action::Mode(1));
+    assert_eq!(g.obj(r).chosen_type.as_deref(), Some("Elf"));
+    // {B}: an Elf creature spell, and a Kindred Elf... but not a Cat.
+    let elf = hand(&mut g, 0, "Scarblade Scout"); // {1}{B}: two mana, one land: not castable
+    let ritual = hand(&mut g, 0, "Dark Ritual");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(ritual)),
+        "not an Elf spell"
+    );
+    let _ = elf;
+    let one = hand(&mut g, 0, "Creakwood Safewright"); // {1}{B}
+    let _ = one;
+    put(&mut g, 0, "Forest");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(one)),
+        "{{B}} from the Realms for an Elf"
+    );
+    assert!(!g.legal_actions().contains(&Action::Cast(ritual)));
+}
+
+#[test]
+fn champions_of_the_perfect_beholds_and_exiles_an_elf_and_returns_it() {
+    let mut g = game2();
+    let scout = put(&mut g, 0, "Scarblade Scout");
+    let in_hand = hand(&mut g, 0, "Iron-Shield Elf");
+    let lions = hand(&mut g, 0, "Savannah Lions");
+    let c = hand(&mut g, 0, "Champions of the Perfect");
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::Cast(c)), "the behold isn't optional");
+    assert!(l.contains(&Action::CastWith(c, scout)) && l.contains(&Action::CastWith(c, in_hand)));
+    assert!(!l.contains(&Action::CastWith(c, lions)) && !l.contains(&Action::CastWith(c, c)));
+    act(&mut g, Action::CastWith(c, in_hand));
+    assert_eq!(g.obj(in_hand).zone, Zone::Exile);
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::Cast(lions));
+    settle(&mut g);
+    assert_eq!(
+        g.players[0].hand.len(),
+        h,
+        "cast a creature spell: drew one (and the Lions left)"
+    );
+    let b = hand(&mut g, 1, "Hero's Downfall");
+    let _ = b;
+    g.move_card(c, Zone::Graveyard);
+    settle(&mut g);
+    assert_eq!(g.obj(in_hand).zone, Zone::Hand, "returned to its owner's hand");
+    // Beholding one you control exiles it from the battlefield.
+    let c2 = hand(&mut g, 0, "Champions of the Perfect");
+    act(&mut g, Action::CastWith(c2, scout));
+    assert_eq!(g.obj(scout).zone, Zone::Exile);
+}
+
+#[test]
+fn champions_isnt_castable_without_an_elf() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Champions of the Perfect");
+    assert!(!g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::Cast(x) | Action::CastWith(x, _) if *x == c)));
 }

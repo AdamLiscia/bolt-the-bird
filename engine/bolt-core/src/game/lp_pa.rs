@@ -16,6 +16,8 @@
 //!   spell with mana value less than or equal to the number of Elves and Faeries you control from
 //!   among them without paying its mana cost" (CR 601.2, 118.9), while Maralen is on the
 //!   battlefield as the same object (CR 400.7).
+//! - Eclipsed Realms: one of eight creature types as it's played, and mana of any color for any
+//!   spell or source of that type (`LpPaExt::chosen_type_any_spell_or_source`).
 //! - Trystan, Penitent Culler's "you may exile an Elf card from your graveyard"
 //!   (`Decision::ExileFromGraveyard`, narrowed to Elf cards while its trigger resolves).
 
@@ -30,6 +32,9 @@ pub struct LpPaState {
     /// (Maralen, its zone-change count, turn): a spell was cast with that Maralen's permission
     /// that turn ("once each turn").
     pub maralen_used: Vec<(ObjId, u32, u32)>,
+    /// (Champions of the Perfect, the card exiled to cast it, that card's zone-change count in
+    /// exile).
+    pub beheld: Vec<(ObjId, ObjId, u32)>,
 }
 
 impl Game {
@@ -166,6 +171,17 @@ impl Game {
                     self.lppa.maralen.push((c, src, zcc, turn));
                 }
             }
+            LpPaEffect::ReturnBeheldCardToHand => {
+                // The source card is the same card object from cast to battlefield (only its zcc
+                // changes); the record is the cast that put it there.
+                let Some(i) = self.lppa.beheld.iter().rposition(|e| e.0 == src) else {
+                    return;
+                };
+                let (_, x, zcc) = self.lppa.beheld.remove(i);
+                if self.obj(x).zone == Zone::Exile && self.obj(x).zcc == zcc {
+                    self.move_to(x, Zone::Hand);
+                }
+            }
             LpPaEffect::MayExileElfCardFromYourGraveyard => {
                 if self.lppa_elf_card_in_graveyard(p) {
                     self.ask(
@@ -239,6 +255,48 @@ impl Game {
             .as_ref()
             .is_some_and(|r| self.def_of(r.item.source).lp_pa.exile_elf_card);
         !trystan || self.has_subtype(c, "Elf")
+    }
+
+    /// Champions of the Perfect's cast options: one `CastWith` for each `sub` permanent `p` controls
+    /// and each `sub` card in `p`'s hand other than the spell itself.
+    pub(super) fn lppa_behold_options(&self, p: PlayerId, c: ObjId, sub: &str) -> Vec<(Action, CastMode)> {
+        let mine = self.permanents(p).filter(|&x| self.has_subtype(x, sub));
+        let in_hand = self.players[p]
+            .hand
+            .iter()
+            .copied()
+            .filter(|&x| x != c && self.has_subtype(x, sub));
+        mine.chain(in_hand)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|x| (Action::CastWith(c, x), CastMode::with(x)))
+            .collect()
+    }
+
+    /// As Champions of the Perfect's costs are paid: exiles the beheld card `x` and remembers it.
+    /// False (nothing done) for any other spell.
+    pub(super) fn lppa_behold_exile(&mut self, card: ObjId, x: Option<ObjId>) -> bool {
+        let (Some(ExtraCost::LpPaBeholdAndExile(_)), Some(x)) = (&self.def_of(card).extra_cost, x) else {
+            return false;
+        };
+        if matches!(self.obj(x).zone, Zone::Battlefield | Zone::Hand) {
+            self.move_to(x, Zone::Exile);
+            if self.obj(x).zone == Zone::Exile {
+                let zcc = self.obj(x).zcc;
+                self.lppa.beheld.push((card, x, zcc));
+            }
+        }
+        true
+    }
+
+    /// Eclipsed Realms: "Spend this mana only to cast a spell of the chosen type or activate an
+    /// ability of a source of the chosen type" (CR 106.6, 205.3).
+    pub(super) fn lppa_chosen_type_mana_ok(&self, spell: PayFor, t: &str) -> bool {
+        match spell {
+            PayFor::Spell(c) => self.has_subtype(c, t),
+            PayFor::Ability(src) => self.has_subtype(src, t),
+            PayFor::Other | PayFor::OmenSpell(_) => false,
+        }
     }
 
     /// Maralen's permission for exiled card `c` (true for a card it didn't exile): `p` controls
