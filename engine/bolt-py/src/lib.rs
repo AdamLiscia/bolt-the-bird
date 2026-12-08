@@ -1083,6 +1083,15 @@ impl Game {
                 )?;
                 let blocks: Vec<(i64, i64)> = c.blocks.iter().map(|&(b, a)| (id(b), id(a))).collect();
                 e.set_item("blocks", blocks)?;
+                if g.n_players() > 2 {
+                    // More than two seats: the player attacked this combat (combat-lite; under
+                    // multi_combat the next seat, see "attacked"), and each attacker's own
+                    // defending player (attacker id, seat), empty under combat-lite. Absent in
+                    // two-player games.
+                    e.set_item("defender", g.defender())?;
+                    let attacked: Vec<(i64, usize)> = c.attacked.iter().map(|&(a, q)| (id(a), q)).collect();
+                    e.set_item("attacked", attacked)?;
+                }
                 d.set_item("combat", e)?;
             }
             None => d.set_item("combat", py.None())?,
