@@ -422,3 +422,53 @@ def test_pending_kinds_name_the_multiplayer_decisions():
             encode(mp_obs(n=4), 0)["globals"], encode(mp_obs(n=2), 0)["globals"] + [0.0] * len(MP_GLOBAL_NAMES)]  # fmt: skip
     assert pending_kinds(rows) == ["ChooseOpponent", "Priority", "Priority"]
     assert pending_kinds(encode(mp_obs(n=2), 0)["globals"]) == ["Priority"]
+
+
+def test_attack_player_encodes_as_attack_plus_the_defenders_relative_seat():
+    acts = [("AttackPlayer", 20, 1, -1), ("AttackPlayer", 20, 3, -1), ("FinishAttacks", -1, -1, -1)]
+    o = mp_obs(n=4, me=0, pending=("DeclareAttackers", 0), actions=acts)
+    o["legal_cards"] = [(4, -1, -1), (4, -1, -1), (-1, -1, -1)]
+    e = encode(o, 0)
+    assert e["act_kind"][:2] == [KINDS.index("Attack")] * 2 and e["act_kind"][2] == KINDS.index("FinishAttacks")
+    assert e["act_player"] == [2, 4, 0]
+    assert e["act_num"][:2] == [[0.0, 0.0]] * 2  # the seat is a player, not a number
+    me_field = e["obj_id"].index(20)
+    assert e["act_ptr"][:2] == [[me_field, -1, -1]] * 2 and e["act_card"][0] == [5, 0, 0]
+    # exactly a 1v1 Attack's encoding but for act_player
+    two = mp_obs(n=2, pending=("DeclareAttackers", 0), actions=[("Attack", 20, -1, -1)])
+    two["legal_cards"] = [(4, -1, -1)]
+    e2 = encode(two, 0)
+    assert (e2["act_kind"][0], e2["act_num"][0], e2["act_card"][0], e2["act_player"][0]) == (
+        e["act_kind"][0], e["act_num"][0], e["act_card"][0], 0)  # fmt: skip
+    assert len(KINDS) == 34, "no kind was added: the unknown-kind index (len(KINDS)) doesn't move"
+
+
+def test_myriad_copy_goes_through_decide_with_its_player_on_yes():
+    dec = {"kind": "MyriadCopy", "source": [7, 1], "player": 2}
+    o = mp_obs(n=4, me=3, pending=("Decide", 3), decision=dec, actions=[("Yes", -1, -1, -1), ("No", -1, -1, -1)])
+    e = encode(o, 3)
+    g = g_of(e)
+    assert g["pending_Decide"] == 1 and g["pending_MyriadCopy"] == 1 and g["pending_ChooseOpponent"] == 0
+    assert e["act_kind"] == [KINDS.index("Yes"), KINDS.index("No")] and e["act_player"] == [4, 0]
+    from bolt.play_ppo import pending_kinds
+
+    assert pending_kinds(e["globals"]) == ["MyriadCopy"]
+    assert MP_GLOBAL_NAMES[-1] == "pending_MyriadCopy", "appended last: earlier multiplayer checkpoints line up"
+
+
+def test_a_checkpoint_from_the_first_multiplayer_layout_loads_and_plays_identically():
+    """mp-3b e185088e (the desktop's cmd_mp_1) saved glob_mp with one column fewer (no pending_MyriadCopy)."""
+    torch.manual_seed(5)
+    net = PlayNet(n_cards=8, dim=16, layers=1, heads=2)
+    with torch.no_grad():
+        net.glob_mp.weight.normal_()
+        net.seat.weight.normal_()
+    old = {k: v.clone() for k, v in net.state_dict().items()}
+    old["glob_mp.weight"] = old["glob_mp.weight"][:, :-1]
+    with torch.no_grad():
+        net.glob_mp.weight[:, -1] = 0
+    loaded = load_checkpoint({"config": net.config, "model": old}).eval()
+    x = collate([encode(mp_obs(n=4), 0), encode(mp_obs(n=3, me=1), 1), encode(mp_obs(n=2), 0)])
+    with torch.no_grad():
+        (la, va), (lb, vb) = net.eval()(x), loaded(x)
+    assert torch.equal(la, lb) and torch.equal(va, vb)

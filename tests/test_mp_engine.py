@@ -14,17 +14,35 @@ if not hasattr(be.Game, "commander_seats"):
 
 from bolt import play_runner as pr  # noqa: E402
 from bolt.cmd_decks import read  # noqa: E402
-from bolt.play_encoding import ALL_GLOBAL_NAMES, FEATS, MAX_SEATS, collate, encode  # noqa: E402
+from bolt.play_encoding import (  # noqa: E402
+    ALL_GLOBAL_NAMES,
+    FEATS,
+    KINDS,  # noqa: E402
+    MAX_SEATS,
+    collate,
+    encode,
+)
 from bolt.play_net import PlayNet, load_checkpoint  # noqa: E402
+
+KINDS_ATTACK = KINDS.index("Attack")
 
 DECKS = Path(__file__).resolve().parents[1] / "handoff" / "cmd" / "playable_decks.txt"
 CKPT = Path(os.environ.get("BOLT_MP_CKPT", str(Path.home() / "bolt-handoff/merger/mp/cmd_play_1_iter_3918.pt")))
 
 
-def table(n, seed):
+def table(n, seed, **kw):
     decks = read(DECKS)
     picked = [decks[(11 * seed + 5 * k) % len(decks)] for k in range(n)]
-    return be.Game.commander_seats([d[1] for d in picked], [d[0] for d in picked], seed, first=seed % n, set="CMD")
+    return be.Game.commander_seats([d[1] for d in picked], [d[0] for d in picked], seed, first=seed % n, set="CMD",
+                                   **kw)  # fmt: skip
+
+
+def multi_combat_supported() -> bool:
+    try:
+        table(3, 0, multi_combat=True)
+    except TypeError:
+        return False
+    return True
 
 
 @pytest.mark.parametrize("n", [3, 4])
@@ -108,3 +126,55 @@ def test_a_real_attack_target_choice_encodes_as_relative_seat_moves():
                 return
             g.step(g.baseline())
     pytest.skip("no ChooseOpponent decision came up")
+
+
+needs_multi_combat = pytest.mark.skipif(not multi_combat_supported(), reason="engine without multi_combat (phase 1c)")
+
+
+@needs_multi_combat
+def test_multi_combat_positions_encode_for_every_seat():
+    from bolt.play_encoding import KINDS
+
+    attack, seen = 0, set()
+    for seed in range(3):
+        g = table(4, seed, multi_combat=True)
+        for _ in range(20_000):
+            if g.is_over():
+                break
+            who = g.to_act()
+            o = g.observation(who)
+            if len(o["legal_actions"]) > 1:
+                e = encode(o, who, "CMD")
+                seen.add(who)
+                assert len(e["globals"]) == len(ALL_GLOBAL_NAMES)
+                assert len(KINDS) not in e["act_kind"] or any(a[0] == "TapForMana" for a in o["legal_actions"])
+                for (k, _a, b, _c), kind, pl, num in zip(o["legal_actions"], e["act_kind"], e["act_player"],
+                                                         e["act_num"], strict=True):  # fmt: skip
+                    if k == "AttackPlayer":
+                        attack += 1
+                        assert kind == KINDS.index("Attack") and pl == 1 + (b - who) % 4 and pl != 1
+                        assert num == [0.0, 0.0]
+            g.step(g.baseline())
+    assert seen == {0, 1, 2, 3} and attack > 0
+
+
+@needs_multi_combat
+@pytest.mark.skipif(not CKPT.exists(), reason=f"no farm checkpoint at {CKPT}")
+def test_the_farm_network_plays_multi_combat_four_seat_games_without_errors(monkeypatch):
+    monkeypatch.setattr(pr, "PLAY_FORMAT", "commander")
+    monkeypatch.setattr(pr, "PLAY_SET", "CMD")
+    real = pr.new_game_seats
+
+    def multi(decks, seed, first):
+        return be.Game.commander_seats([d[1] for d in decks], [d[0] for d in decks], seed, first=first, set="CMD",
+                                       multi_combat=True)  # fmt: skip
+
+    monkeypatch.setattr(pr, "new_game_seats", multi)
+    net = load_checkpoint(CKPT, set_name="CMD").eval()
+    decks = read(DECKS)
+    jobs = [(*(decks[(7 * s + 3 * k) % len(decks)] for k in range(4)), 900 + s, s % 4) for s in range(3)]
+    out = pr.run_games(net, jobs, seats=("net",) * 4)
+    assert real is not multi
+    assert [r["result"] for r in out["results"] if r["result"] in ("error", "timeout")] == []
+    assert {s["seat"] for s in out["steps"]} == {0, 1, 2, 3}
+    assert any(KINDS_ATTACK in s["enc"]["act_kind"] for s in out["steps"])

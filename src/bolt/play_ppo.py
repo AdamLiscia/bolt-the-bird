@@ -14,11 +14,12 @@ import numpy as np
 import torch
 
 from bolt.play_data import batch, groups
-from bolt.play_encoding import GLOBAL_NAMES, MP_GLOBAL_NAMES, MP_PENDING, PENDING
+from bolt.play_encoding import GLOBAL_NAMES, MP_DECIDE_LATE, MP_GLOBAL_NAMES, MP_PENDING, PENDING
 from bolt.rl import ppo_loss
 
 PENDING_AT = GLOBAL_NAMES.index(f"pending_{PENDING[0]}")
 MP_PENDING_AT = len(GLOBAL_NAMES) + MP_GLOBAL_NAMES.index(f"pending_{MP_PENDING[0]}")
+MP_LATE_AT = len(GLOBAL_NAMES) + MP_GLOBAL_NAMES.index(f"pending_{MP_DECIDE_LATE[0]}")
 
 
 def pending_kinds(glob) -> list[str]:
@@ -33,6 +34,10 @@ def pending_kinds(glob) -> list[str]:
         mp = glob[:, MP_PENDING_AT : MP_PENDING_AT + len(MP_PENDING)]
         for r in torch.nonzero(mp.sum(1) > 0).flatten().tolist():
             out[r] = MP_PENDING[int(mp[r].argmax())]
+    if glob.shape[1] >= MP_LATE_AT + len(MP_DECIDE_LATE):
+        late = glob[:, MP_LATE_AT : MP_LATE_AT + len(MP_DECIDE_LATE)]
+        for r in torch.nonzero(late.sum(1) > 0).flatten().tolist():
+            out[r] = MP_DECIDE_LATE[int(late[r].argmax())]
     return out
 
 

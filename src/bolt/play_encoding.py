@@ -102,12 +102,18 @@ MAX_SEATS = 6
 # sits in the middle of GLOBAL_NAMES, so a new entry would move every number after it.
 MP_PENDING = ["ChooseOpponent", "ChoosePlayer"]
 ATTACK_PURPOSES = ("AttackTarget", "Attack", "attack")
+# Multiplayer decisions added after the first multiplayer checkpoints (phase 1c): appended at the very end of
+# MP_GLOBAL_NAMES, so those checkpoints' glob_mp columns keep their meaning (pad_state adds zero columns).
+# MyriadCopy: "for each opponent other than the defending player, you may create a copy attacking them" (Yes/No per
+# opponent; decision["player"] is that opponent, and the Yes move carries their relative seat).
+MP_DECIDE_LATE = ["MyriadCopy"]
 # One block per opponent, by relative seat 1..5 (zeros past the table's seats).
 OPP_BLOCK = ["present", "in_game", "life", "hand", "library", "cmd_damage_taken_from", "cmd_damage_dealt_to",
              "cmd_tax", "poison", "monarch", "initiative"]  # fmt: skip
 MP_GLOBAL_NAMES = (["n_players", "seats_in_game"] + [f"pending_{p}" for p in MP_PENDING] + ["choosing_attack_target"]
                    + ["my_poison", "my_monarch", "my_initiative"]
-                   + [f"opp{k}_{n}" for k in range(1, MAX_SEATS) for n in OPP_BLOCK])  # fmt: skip
+                   + [f"opp{k}_{n}" for k in range(1, MAX_SEATS) for n in OPP_BLOCK]
+                   + [f"pending_{p}" for p in MP_DECIDE_LATE])  # fmt: skip
 ALL_GLOBAL_NAMES = GLOBAL_NAMES + MP_GLOBAL_NAMES
 # act_player: 0 no player, else 1 + the player's relative seat (1 me, 2 the next seat: in 2 players "the opponent",
 # as before). obj_seat: the same numbering for an object's controller (or owner), 0 when unknown (exile).
@@ -116,8 +122,12 @@ ACT_PLAYERS = 1 + MAX_SEATS
 ZONE_SEAT = [0 if z == "exile" else 1 if z.startswith("my_") else 2 for z in ZONE]
 # ChoosePlayer moves ("ChoosePlayer", seat, -1, -1) encode as TargetPlayer: a new kind would move the unknown-kind
 # index (len(KINDS)), which 1v1 games use (TapForMana), and break the 2-player identity.
-KIND_ALIAS = {"ChoosePlayer": "TargetPlayer"}
+# Likewise AttackPlayer ("AttackPlayer", creature, seat, -1; multi_combat, 3+ seats) encodes as Attack, exactly as a
+# 1v1 Attack (creature, -1, -1) does, plus the defending seat in act_player.
+KIND_ALIAS = {"ChoosePlayer": "TargetPlayer", "AttackPlayer": "Attack"}
 PLAYER_KINDS = ("TargetPlayer", "ChoosePlayer")
+# Which slot of a move names a player (a seat), by the engine's kind.
+PLAYER_SLOT = {"TargetPlayer": 0, "ChoosePlayer": 0, "AttackPlayer": 1}
 
 
 def obj_seats(e: dict) -> list[int]:
@@ -294,16 +304,22 @@ def encode(obs: dict, me: int, set_name: str | None = None) -> dict:
 
     where = {i: k for k, i in enumerate(obj_id)}
     act_kind, act_ptr, act_card, act_num, act_player = [], [], [], [], []
-    for (k, a, b, c), cards in zip(obs["legal_actions"], obs["legal_cards"], strict=True):
-        k = KIND_ALIAS.get(k, k)
+    dec = obs.get("decision") or {}
+    # MyriadCopy (3+ seats): its Yes move means "a copy attacking decision['player']"
+    myriad = dec.get("player") if multi and kind == "Decide" and dec.get("kind") == "MyriadCopy" else None
+    for (raw, a, b, c), cards in zip(obs["legal_actions"], obs["legal_cards"], strict=True):
+        k = KIND_ALIAS.get(raw, raw)
         act_kind.append(KINDS.index(k) if k in KINDS else len(KINDS))
         values = (a, b, c)
+        slot = PLAYER_SLOT.get(raw)
         act_ptr.append([where.get(v, -1) if cards[s] >= 0 else -1 for s, v in enumerate(values)])
         act_card.append([cards[s] + 1 if cards[s] >= 0 else 0 for s in range(3)])
-        nums = [v for s, v in enumerate(values) if cards[s] < 0 and v >= 0 and k not in PLAYER_KINDS]
+        # a player is not a number (TargetPlayer / ChoosePlayer: no numbers at all, as always; AttackPlayer: its seat)
+        nums = [v for s, v in enumerate(values) if cards[s] < 0 and v >= 0 and k not in PLAYER_KINDS and s != slot]
         act_num.append([(nums[0] if nums else 0) / 10, (nums[1] if len(nums) > 1 else 0) / 10])
         # 1 + the target's relative seat: 1 me, 2 the next seat (in 2 players, the opponent: as always)
-        act_player.append(1 + rel(a) if k in PLAYER_KINDS and 0 <= a < n else 0)
+        who = values[slot] if slot is not None else myriad if raw == "Yes" else None
+        act_player.append(1 + rel(who) if who is not None and 0 <= who < n else 0)
     # Every number capped at +-CAP (a power of 1,000+ from doubling, a life total in the thousands): inputs stay in
     # range for the network and for float16 storage, and acting and training see the same values.
     feats = [[_cap(v) for v in f] for f in feats]
@@ -331,7 +347,11 @@ def _mp_globals(obs: dict, me: int, opps: list, start: float, k: float, owner: d
     g = [n / MAX_SEATS, sum(not pl.get("left") for pl in p) / MAX_SEATS]
     g += [float(kind == x) for x in MP_PENDING]
     g += [float(kind == "ChooseOpponent" and dec.get("purpose") in ATTACK_PURPOSES)]
-    g += [(p[me].get("poison") or 0) / 10, float(monarch == me), float(initiative == me)]
+    g += [
+        (p[me].get("poison") or 0) / 10,
+        float(monarch is not None and monarch == me),
+        float(initiative is not None and initiative == me),
+    ]
     mine = p[me].get("commander_damage") or []
     for slot in range(1, MAX_SEATS):
         if slot > len(opps):
@@ -344,6 +364,8 @@ def _mp_globals(obs: dict, me: int, opps: list, start: float, k: float, owner: d
         g += [1.0, float(not pl.get("left")), pl["life"] / start, pl["hand_size"] / 10, pl["library"] / (40 * k),
               taken / 21, dealt / 21, sum(t for i, t in tax.items() if owner.get(i) == q) / 10,
               (pl.get("poison") or 0) / 10, float(monarch == q), float(initiative == q)]  # fmt: skip
+    decide = dec.get("kind") if obs["pending"][0] == "Decide" else None
+    g += [float(decide == x) for x in MP_DECIDE_LATE]
     return g
 
 
