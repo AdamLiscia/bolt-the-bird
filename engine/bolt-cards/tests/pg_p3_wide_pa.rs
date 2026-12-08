@@ -737,3 +737,81 @@ fn tamiyo_draws_on_combat_damage_freezes_and_frees_your_hand() {
         assert!(g.legal_actions().contains(&Action::Cast(dragon)));
     }
 }
+
+// ---- Melira at every -1/-1 site ----
+
+#[test]
+fn melira_stops_enters_with_minus_counters() {
+    for (n, melira) in [(2, true), (4, true), (2, false)] {
+        let mut g = game_n(n);
+        if melira {
+            put(&mut g, 0, "Melira, Sylvok Outcast");
+        }
+        let c = hand(&mut g, 0, "Glen Elendra Guardian");
+        act(&mut g, Action::Cast(c));
+        settle(&mut g);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+        assert_eq!(
+            g.obj(c).counters,
+            if melira { 0 } else { -1 },
+            "{n} seats, Melira {melira}"
+        );
+    }
+}
+
+#[test]
+fn melira_stops_blight_costs() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Melira, Sylvok Outcast");
+        let d = put(&mut g, 0, "Dawnhand Dissident");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::ActivateWith(d, 0, bears));
+        run(&mut g, first);
+        assert!(g.obj(d).tapped);
+        settle(&mut g);
+        assert!(g.creatures(0).all(|c| g.obj(c).counters >= 0), "{n} seats");
+    }
+}
+
+#[test]
+fn melira_stops_doubling_and_proliferating_minus_counters() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Melira, Sylvok Outcast");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        g.objects[bears.0 as usize].counters = -1; // from before Melira
+        let vorel = put(&mut g, 0, "Vorel of the Hull Clade");
+        act(&mut g, Action::Activate(vorel, 0));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        settle(&mut g);
+        assert_eq!(g.obj(bears).counters, -1, "doubling: {n} seats");
+        let gambit = hand(&mut g, 0, "Tezzeret's Gambit");
+        act(&mut g, Action::Cast(gambit));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Pick(bears)) {
+                Action::Pick(bears)
+            } else {
+                l[0]
+            }
+        });
+        settle(&mut g);
+        assert_eq!(g.obj(bears).counters, -1, "proliferate: {n} seats");
+        // An opponent's creature still gets one (and dies as a 0/0).
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        g.objects[theirs.0 as usize].counters = -1;
+        let gambit = hand(&mut g, 0, "Tezzeret's Gambit");
+        act(&mut g, Action::Cast(gambit));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Pick(theirs)) {
+                Action::Pick(theirs)
+            } else {
+                l[0]
+            }
+        });
+        settle(&mut g);
+        assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "theirs: {n} seats");
+    }
+}
