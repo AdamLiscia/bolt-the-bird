@@ -17732,7 +17732,6 @@ impl Game {
     }
 
     fn become_copy(&mut self, id: ObjId, of: usize) {
-        self.lppb_note_def(of);
         let o = self.obj_mut(id);
         if o.printed_def.is_none() {
             o.printed_def = Some(o.def);

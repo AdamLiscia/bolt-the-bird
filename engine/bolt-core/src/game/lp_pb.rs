@@ -995,19 +995,6 @@ impl Game {
         }
     }
 
-    /// An object is now card `def` (created, or a copy/meld/become): notes it for the
-    /// [`LpPbState`] gates.
-    pub(super) fn lppb_note_def(&mut self, def: usize) {
-        let d = &self.defs[def];
-        let (mut grants, mut discount) = (false, false);
-        for e in std::iter::once(&d.lp_pb).chain(d.back.as_deref().map(|b| &b.lp_pb)) {
-            grants |= e.grants_mana.is_some();
-            discount |= e.blue_red_spell_discount != 0;
-        }
-        self.lppb.grants_seen |= grants;
-        self.lppb.discount_seen |= discount;
-    }
-
     /// The mana ability a lane-PB grant gives `id` (no mana ability of its own), if any.
     pub(super) fn lppb_granted_mana(&self, p: PlayerId, id: ObjId) -> Option<ManaSource> {
         if !self.lppb.grants_seen {
@@ -1303,40 +1290,29 @@ impl Game {
         }
     }
 
-    /// Sets the O(1) gates for lane PB's per-event scans when a card with them joins the game.
-    #[inline]
+    /// An object is now card `def` (created, or a copy/meld/become, through
+    /// `Game::note_def_gates`): sets the [`LpPbState`] O(1) gates for either face.
     pub(super) fn lppb_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
-        let x = &d.lp_pb;
-        let flags = (
-            x.at_most_two_attack_you,
-            x.doubles_noncombat_damage_to_opponents,
-            x.players_cant_gain_life,
-            x.players_no_max_hand_size,
-            x.gates_enter_untapped,
-            x.warrior_hits_destroy_trigger.is_some(),
-        );
-        let ojer = x.noncombat_damage_at_least_power;
-        let cast_mv = d
-            .triggers
-            .iter()
-            .any(|t| matches!(t.when, When::LpPbYouCastMvAtLeast(_)));
         let st = &mut self.lppb;
-        st.crawl_seen |= flags.0;
-        st.doubling_seen |= flags.1;
-        st.no_gain_seen |= flags.2;
-        st.no_max_hand_seen |= flags.3;
-        st.gond_seen |= flags.4;
-        st.warrior_hits_seen |= flags.5;
-        st.cast_mv_seen |= cast_mv;
-        st.ojer_seen |= ojer;
-        if d.triggers.iter().any(|t| {
-            matches!(
-                t.when,
-                When::LpPbFirstDrawRevealedLand | When::LpPbFirstDrawRevealedNonland
-            )
-        }) {
-            self.lppb.reveal_seen = true;
+        for f in std::iter::once(d).chain(d.back.as_deref()) {
+            let x = &f.lp_pb;
+            st.grants_seen |= x.grants_mana.is_some();
+            st.discount_seen |= x.blue_red_spell_discount != 0;
+            st.crawl_seen |= x.at_most_two_attack_you;
+            st.doubling_seen |= x.doubles_noncombat_damage_to_opponents;
+            st.no_gain_seen |= x.players_cant_gain_life;
+            st.no_max_hand_seen |= x.players_no_max_hand_size;
+            st.gond_seen |= x.gates_enter_untapped;
+            st.warrior_hits_seen |= x.warrior_hits_destroy_trigger.is_some();
+            st.ojer_seen |= x.noncombat_damage_at_least_power;
+            for t in &f.triggers {
+                st.cast_mv_seen |= matches!(t.when, When::LpPbYouCastMvAtLeast(_));
+                st.reveal_seen |= matches!(
+                    t.when,
+                    When::LpPbFirstDrawRevealedLand | When::LpPbFirstDrawRevealedNonland
+                );
+            }
         }
     }
 
