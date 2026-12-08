@@ -433,7 +433,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Karmic Justice" => s(
             &["Whenever a spell or ability an opponent controls destroys a noncreature permanent you control, you may destroy target permanent that opponent controls."],
             |d, _| {
-                let theirs = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, controller: Controller::Opponent, ..Filter::ANY };
+                // "That opponent": more than two players, the trigger is about the destroying
+                // spell's or ability's controller (lane PD's `mp_that_player`).
+                let theirs = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, controller: Controller::Opponent, mp_that_player: true, ..Filter::ANY };
                 may(d, When::OpponentDestroysYourNoncreature, vec![theirs], vec![Effect::Destroy(0)]);
             },
         ),

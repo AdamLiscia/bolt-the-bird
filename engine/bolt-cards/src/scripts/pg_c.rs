@@ -388,15 +388,23 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Return target creature card from your graveyard to the battlefield.",
             ],
             |d, _| {
-                // One opponent in a two-player game.
-                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                // "Any number of target opponents": lane PD's per-player slots, one per opponent
+                // (`per_player`). At least one is still required, as the two-player script always
+                // did (bugs2p item 14: zero should be allowed). The both-modes order is opponent,
+                // card, the other opponents, so two players choose exactly [opponent, card].
+                let opps = per_player(Filter::PLAYER.controlled_by(Controller::Opponent), bolt_core::LpPdSlot::EachUpTo);
                 let card = graveyard_cards(true, Controller::You);
-                let punish = [Effect::SacrificeGreatestPower(Who::TargetPlayer(0)), Effect::LoseLife { who: Who::TargetPlayer(0), n: 3 }];
-                d.modes = vec![
-                    Ability::new(vec![opp], punish.to_vec()),
-                    Ability::new(vec![card], vec![Effect::Reanimate(0)]),
-                    Ability::new(vec![opp, card], [punish[0], punish[1], Effect::Reanimate(1)].to_vec()),
-                ];
+                let punish = |k: u8| [Effect::SacrificeGreatestPower(Who::TargetPlayer(k)), Effect::LoseLife { who: Who::TargetPlayer(k), n: 3 }];
+                let mut one = Ability::new(opps.clone(), (0..opps.len() as u8).flat_map(punish).collect());
+                one.min_targets = Some(1);
+                let mut both_targets = vec![opps[0], card];
+                both_targets.extend_from_slice(&opps[1..]);
+                let mut both_effects: Vec<Effect> = punish(0).to_vec();
+                both_effects.extend((2..=opps.len() as u8).flat_map(punish));
+                both_effects.push(Effect::Reanimate(1));
+                let mut both = Ability::new(both_targets, both_effects);
+                both.min_targets = Some(2);
+                d.modes = vec![one, Ability::new(vec![card], vec![Effect::Reanimate(0)]), both];
                 d.last_mode_needs_commander = true;
             },
         ),
