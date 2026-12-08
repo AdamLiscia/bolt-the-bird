@@ -292,11 +292,11 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // Two players: the chosen opponent is the only one, and every creature attacking
-                // you is theirs.
+                // you is theirs. "Attacking you": not your planeswalkers (CR 506.2), at every table size.
                 // More than two players: the opponent is chosen as it enters, and the target must
                 // be attacking you (game/mp_pb.rs).
                 on(d, When::MpPbEnters, vec![], vec![Effect::MpPb(MpPbEffect::ChooseOpponentForSource)]);
-                let attacker = Filter { attacking: true, mppb_attacking_you: true, ..OPP_CREATURE };
+                let attacker = Filter { attacking: true, lpo_attacking_you: true, mppb_attacking_you: true, ..OPP_CREATURE };
                 let exile = Effect::MpPb(MpPbEffect::ExileSlotIfChosenPlayers(0));
                 let n = activated(d, "", false, vec![attacker], vec![exile]);
                 d.activated[n].once = true;

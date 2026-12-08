@@ -315,6 +315,7 @@ impl Game {
             if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
                 self.battlefield.push(x);
                 self.lppa_watch_enter(x); // lane PA (game/lp_pa.rs)
+                self.resync_static_source(x);
             }
         }
         let owned: Vec<ObjId> = (0..self.objects.len())
@@ -687,7 +688,28 @@ impl Game {
     /// time). Returns whether it was queued (the caller then does nothing now).
     pub(crate) fn split_each_opponent(&mut self, p: PlayerId, e: Effect) -> bool {
         use Effect as E;
-        let each = Who::EachOpponent;
+        // `Who::NonActivePlayers` (an "each player" discard or sacrifice, APNAP: CR 101.4) splits the
+        // same way, over the players other than the active one.
+        let nonactive = matches!(
+            e,
+            E::Discard {
+                who: Who::NonActivePlayers,
+                ..
+            } | E::SacrificeCreatures {
+                who: Who::NonActivePlayers,
+                ..
+            } | E::SacrificePermanents {
+                who: Who::NonActivePlayers,
+                ..
+            } | E::SacrificeCreatureOrPlaneswalkerElseDiscard {
+                who: Who::NonActivePlayers
+            }
+        );
+        let each = if nonactive {
+            Who::NonActivePlayers
+        } else {
+            Who::EachOpponent
+        };
         let for_seat = |q: PlayerId| -> Option<Effect> {
             let w = Who::Seat(q as u8);
             Some(match e {
@@ -707,7 +729,7 @@ impl Game {
                 _ => return None,
             })
         };
-        let opps: Vec<PlayerId> = self.opponents(p).collect();
+        let opps: Vec<PlayerId> = self.opponents(if nonactive { self.active } else { p }).collect();
         let Some(first) = opps.first() else { return false };
         if for_seat(*first).is_none() || self.resolving.is_none() {
             return false;

@@ -233,6 +233,9 @@ pub struct Filter {
     /// Lane PB, more than two players: only permanents "that player" (`StackItem::about`)
     /// controls (Grenzo, Havoc Raiser), in `Game::slot_ok`. Two players: ignored.
     pub mppb_about_player: bool,
+    /// Lane O: creatures attacking the ability's controller themself, not a planeswalker or battle
+    /// (Stalking Leonin's "creature that's attacking you", CR 506.2, 508.1b), `Game::lpo_target_ok`.
+    pub lpo_attacking_you: bool,
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
@@ -420,6 +423,7 @@ impl Filter {
         mppb_active_player: false,
         mppb_attacking_you: false,
         mppb_about_player: false,
+        lpo_attacking_you: false,
         lpu_toughness_at_most_x: false,
         mp_that_player: false,
         lp_pd_pair: 0,
@@ -480,6 +484,9 @@ pub enum Who {
     /// The player chosen as the source entered ("As Saskia enters, choose a player"); two players
     /// (no player is stored): the opponent (game/mp_pa.rs).
     ChosenPlayer,
+    /// Each player other than the active player, in turn order: with `ActivePlayer` before it,
+    /// "each player" choices made in APNAP order (CR 101.4).
+    NonActivePlayers,
 }
 
 /// Where damage goes.

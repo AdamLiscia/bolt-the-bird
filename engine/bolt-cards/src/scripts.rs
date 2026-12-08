@@ -28,7 +28,13 @@ pub fn token_defs() -> Vec<CardDef> {
         token("Cat", "Cat", 1, 1, Keywords::NONE),
         token("Dragon", "Dragon", 4, 4, Keywords::FLYING),
         token("Soldier", "Soldier", 1, 1, Keywords::NONE),
-        token("Elf Warrior", "Elf Warrior", 1, 1, Keywords::NONE),
+        {
+            // "1/1 green Elf Warrior creature token" (Elfsworn Giant, Wolverine Riders, Lathril).
+            // Rhys the Redeemed's is green and white: it shares this one (known gap).
+            let mut t = token("Elf Warrior", "Elf Warrior", 1, 1, Keywords::NONE);
+            t.colors = [false, false, false, false, true];
+            t
+        },
         token("Human", "Human", 1, 1, Keywords::NONE),
         token("Rabbit", "Rabbit", 1, 1, Keywords::NONE),
         food(),
@@ -61,7 +67,7 @@ pub fn token_defs() -> Vec<CardDef> {
             t.colors = [false, true, false, false, false];
             t
         },
-        token("Rat", "Rat", 1, 1, Keywords::NONE),
+        black(token("Rat", "Rat", 1, 1, Keywords::NONE)), // "1/1 black Rat" (every maker, CR 111.4)
         black(token("Zombie", "Zombie", 2, 2, Keywords::NONE)), // "2/2 black Zombie" (every maker)
         token("Ninja", "Ninja", 2, 1, Keywords::NONE),
         token("Cat", "Cat", 2, 2, Keywords::NONE),
@@ -4073,8 +4079,9 @@ fn script_core(name: &str) -> Option<Script> {
                     d,
                     vec![],
                     vec![
-                        Effect::SacrificeCreatures { who: Who::You, n: 13 },
-                        Effect::SacrificeCreatures { who: Who::EachOpponent, n: 13 },
+                        // APNAP (CR 101.4): the active player chooses first.
+                        Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 13 },
+                        Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 13 },
                     ],
                 )
             },
@@ -4579,8 +4586,9 @@ fn script_core(name: &str) -> Option<Script> {
                     Ability::new(
                         vec![],
                         vec![
-                            Effect::SacrificeCreatures { who: Who::You, n: 2 },
-                            Effect::SacrificeCreatures { who: Who::EachOpponent, n: 2 },
+                            // APNAP (CR 101.4): the active player chooses first.
+                            Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 2 },
+                            Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 2 },
                         ],
                     ),
                 );

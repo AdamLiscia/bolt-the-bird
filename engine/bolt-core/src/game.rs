@@ -3164,6 +3164,10 @@ pub struct Game {
     /// imagined games turn it off, since a panic there is caught and the snapshot each cast or
     /// activation would slow them down.
     pub cast_guard: bool,
+    /// A permanent with a per-target cost increase (Charix's `targeted_tax`, Jubilant Skybonder's
+    /// flier tax) has been on the battlefield this game (`Game::note_target_tax`), so
+    /// `targeted_tax_possible` scans the battlefield only in games that have one.
+    target_tax_seen: bool,
     /// The game as it was before the cast or activation in progress, and the action that began it.
     cast_snapshot: Option<(Box<Game>, Action)>,
     /// Set when a guarded payment failed: what was being paid for, and the cost.
@@ -3776,6 +3780,7 @@ impl Game {
             tokens_created_count: [(0, 0); MAX_SEATS],
             attacking_battle: false,
             cast_guard: true,
+            target_tax_seen: false,
             cast_snapshot: None,
             pay_failed: None,
             failed_casts: Vec::new(),
@@ -4054,6 +4059,7 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lpdk_note_entering(def); // Dream Devourer, Katilda's Rising Dawn (lane DK)
             self.lppd_note_entering(def); // lane PD (game/lp_pd.rs)
+            self.note_target_tax(def);
         }
         self.note_def_gates(def); // the lanes' O(1) gates
         let id = ObjId(self.objects.len() as u32);
@@ -5833,6 +5839,7 @@ impl Game {
                 self.battlefield.remove(pos);
                 self.phased_out.push((y, p));
                 self.lppa_watch_leave(y); // phased out (game/lp_pa.rs)
+                self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
@@ -7960,6 +7967,7 @@ impl Game {
         if to == Zone::Battlefield {
             self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
             self.lppd_note_entering(self.obj(id).def); // lane PD (game/lp_pd.rs)
+            self.note_target_tax(self.obj(id).def);
         }
         // Grafdigger's Cage: a creature card in a graveyard or library stays there (game/lp_pb.rs).
         if to == Zone::Battlefield && self.lppb.lock_seen && self.lppb_caged(id) {
@@ -10065,7 +10073,10 @@ impl Game {
                             | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..),
                     )
                 );
-                if c.cast && reduces && c.item.targets.is_empty() {
+                // Charix, Jubilant Skybonder: "cost {2} more" per target (CR 601.2f): only targets
+                // that leave the spell affordable, with the targets chosen so far.
+                let taxed = c.cast && self.targeted_tax_possible(c.item.controller);
+                if c.cast && ((reduces && c.item.targets.is_empty()) || taxed) {
                     let it = &c.item;
                     let mode = CastMode {
                         x: it.x,
@@ -10080,9 +10091,11 @@ impl Game {
                             Target::Player(q) => Chosen::Player(q),
                             Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                         };
+                        let mut so_far = it.targets.clone();
+                        so_far.push(chosen);
                         self.can_pay_for(
                             it.controller,
-                            &self.spell_cost(it.controller, it.source, mode, &[chosen]),
+                            &self.spell_cost(it.controller, it.source, mode, &so_far),
                             self.harmonize_creature(it.source, mode),
                             pay_for_spell(it.source, mode.mode),
                         )
@@ -10298,8 +10311,13 @@ impl Game {
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
                 }
-                if f.abilities && self.ability_on_stack(id).is_some() && o.zone != Zone::Stack {
-                    return true; // "target ... ability": an ability of this source on the stack
+                if let Some(n) = self
+                    .ability_on_stack(id)
+                    .filter(|_| f.abilities && o.zone != Zone::Stack)
+                {
+                    // "target ... ability": an ability of this source on the stack; "you control"
+                    // (Lithoform Engine) is its controller, checked as it's targeted (CR 115.1, 601.2c).
+                    return Game::controller_ok(f.controller, controller, self.items[n].controller);
                 }
                 if !Game::controller_ok(f.controller, controller, o.controller) {
                     return false;
@@ -11291,14 +11309,11 @@ impl Game {
                     && def.modes.is_empty()
                     && timing
                     && self.mode_affordable(p, c, CastMode::default())
-                    // CR 601.2c: a spell with a required target needs a legal one. Checked with
-                    // more than two players only: the two-player listing keeps its pre-existing gap
-                    // (an untargetable spell is offered, then rolled back) so 1v1 stays identical.
-                    && (self.n_players() == 2
-                        || def
-                            .spell
-                            .as_ref()
-                            .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a)))
+                    // CR 601.2c: a spell with a required target needs a legal one.
+                    && def
+                        .spell
+                        .as_ref()
+                        .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a))
                 {
                     v.push(Action::CastFromGraveyardAs(c, YAWGMOTH_CAST));
                 }
@@ -12763,6 +12778,48 @@ impl Game {
     }
 
     /// Whether some legal choice of targets makes the spell affordable in `mode`.
+    /// Whether a spell `p` casts could cost more for its targets: an opponent controls Charix's
+    /// `targeted_tax` or Jubilant Skybonder's flier tax (game/lp_p.rs, game/lp_d.rs).
+    fn targeted_tax_possible(&self, p: PlayerId) -> bool {
+        self.target_tax_seen && self.targeted_tax_on_battlefield(p)
+    }
+
+    /// A permanent of `def` (either face) entered or a permanent became a copy of it: note a
+    /// per-target cost increase (`Game::target_tax_seen`).
+    fn note_target_tax(&mut self, def: usize) {
+        let d = &self.defs[def];
+        self.target_tax_seen |= std::iter::once(d)
+            .chain(d.back.as_deref())
+            .any(|f| f.lp_p.targeted_tax > 0 || f.mana_ext.your_fliers_targeted_tax > 0);
+    }
+
+    #[cold]
+    fn targeted_tax_on_battlefield(&self, p: PlayerId) -> bool {
+        self.battlefield.iter().any(|&x| {
+            let o = self.obj(x);
+            o.controller != p && {
+                let d = self.def_of(x);
+                d.lp_p.targeted_tax > 0 || d.mana_ext.your_fliers_targeted_tax > 0
+            }
+        })
+    }
+
+    /// The ability a spell is cast with in `mode`: the chosen mode's, the kicked one, or its spell.
+    fn spell_ability_for(&self, c: ObjId, mode: CastMode) -> Option<&Ability> {
+        let def = self.def_of(c);
+        if let Some(m) = mode.mode {
+            if let Some(a) = def.modes.get(m as usize) {
+                return Some(a);
+            }
+        }
+        if mode.kicked {
+            if let Some(a) = def.kicked_spell.as_ref() {
+                return Some(a);
+            }
+        }
+        def.spell.as_ref()
+    }
+
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
@@ -12864,8 +12921,41 @@ impl Game {
             self.def_of(c).reduction,
             Some(Reduction::MoreIfTargetsSubtype(..))
         );
-        if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced {
+        let taxed = self.targeted_tax_possible(p);
+        if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced && !taxed {
             return true;
+        }
+        if taxed && !target_priced {
+            // Charix, Jubilant Skybonder: each required target needs a candidate whose tax still
+            // leaves the spell affordable (CR 601.2f; the tax is per target, so each slot alone).
+            if !self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) {
+                return false;
+            }
+            let Some(ability) = self.spell_ability_for(c, mode) else {
+                return true;
+            };
+            let casting = Game::casting(c, p);
+            let required = ability
+                .min_targets
+                .unwrap_or(ability.targets.len())
+                .min(ability.targets.len());
+            return ability.targets[..required].iter().all(|f| {
+                self.candidates(f, p)
+                    .into_iter()
+                    .filter(|&t| self.slot_ok(&casting, f, t))
+                    .any(|t| {
+                        let chosen = match t {
+                            Target::Player(q) => Chosen::Player(q),
+                            Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+                        };
+                        let mut priced = self.spell_cost(p, c, mode, &[chosen]);
+                        priced.generic = priced.generic.saturating_sub(self.delve_available(p, c));
+                        priced.generic = priced
+                            .generic
+                            .saturating_sub(self.lpc_blue_discount_available(p, c));
+                        self.can_pay_for(p, &priced, exclude, pay_for_spell(c, mode.mode))
+                    })
+            });
         }
         if let Some(
             Reduction::IfTargetsTapped(_)
@@ -13027,7 +13117,11 @@ impl Game {
                         if self.def_of(id).mana_ext.counter_mana_no_tap {
                             let o = self.obj_mut(id);
                             o.kind_counters = (o.kind_counters - 1).max(0); // Druids' Repository
-                        } else if !self.def_of(id).mana_ext.sac_mana_no_tap {
+                        } else if !self.def_of(id).mana_ext.sac_mana_no_tap
+                            && self.obj(id).zone == Zone::Battlefield
+                        {
+                            // A Treasure's second unit of mana: it's already sacrificed, so not tapped
+                            // again in the graveyard.
                             self.become_tapped(id);
                         }
                         // (A Treasure making two mana is sacrificed once.)
@@ -13064,7 +13158,11 @@ impl Game {
         let paid =
             paid.filter(|_| !(self.cast_snapshot.is_some() && std::mem::take(&mut self.fail_next_payment)));
         let Some(mut paid) = paid else {
-            let what = format!("{spell:?}, cost {cost:?}");
+            let name = match spell {
+                PayFor::Spell(x) | PayFor::Ability(x) | PayFor::OmenSpell(x) => self.def_of(x).name.as_str(),
+                PayFor::Other => "-",
+            };
+            let what = format!("{spell:?} ({name}), cost {cost:?}");
             if self.cast_guard && self.cast_snapshot.is_some() {
                 self.pay_failed = Some(what); // `apply` rolls the cast back
                 return;
@@ -13158,12 +13256,15 @@ impl Game {
             if life_cost > 0 && !self.obj(id).tapped {
                 self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
             }
+            // A Treasure making two mana (a doubler) is sacrificed with its first unit: the second
+            // neither taps it in the graveyard nor counts as a new tap.
+            let gone = self.obj(id).zone != Zone::Battlefield;
             // Forbidden Orchard: once for the tap, not for each mana it makes.
-            let first_unit = !self.obj(id).tapped;
+            let first_unit = !self.obj(id).tapped && !gone;
             if self.def_of(id).mana_ext.counter_mana_no_tap {
                 let o = self.obj_mut(id);
                 o.kind_counters = (o.kind_counters - 1).max(0); // Druids' Repository
-            } else if !self.def_of(id).mana_ext.sac_mana_no_tap {
+            } else if !self.def_of(id).mana_ext.sac_mana_no_tap && !gone {
                 self.become_tapped(id);
             }
             self.land_tapped_for_mana(p, id);
@@ -17568,6 +17669,18 @@ impl Game {
                             need,
                         },
                     );
+                } else if a.sacrifice_two_others || a.sacrifice_two_artifacts_or_creatures {
+                    // Zopandrel / Mondrak: "Sacrifice two other ...": the player picks the second
+                    // as well (the costs are the player's choices, CR 601.2h / 602.2b).
+                    self.ask(
+                        p,
+                        Decision::SacrificeCreaturesForCost {
+                            source: id,
+                            n,
+                            chosen: vec![victim],
+                            need: 2,
+                        },
+                    );
                 } else if crew > 0 && self.crew_power(victim) < crew {
                     // Crew with more than one creature: pick the rest first (CR 702.122a).
                     let chosen = vec![victim];
@@ -18186,6 +18299,7 @@ impl Game {
             self.lpdk_note_entering(of); // a copy of Dream Devourer (lane DK)
             self.lppd_note_entering(of); // lane PD (game/lp_pd.rs)
             self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
+            self.note_target_tax(of); // a copy of Charix or Jubilant Skybonder
         }
     }
 
@@ -18194,7 +18308,10 @@ impl Game {
     /// the ability-loss sources (`check_invariants` checks both).
     pub(crate) fn resync_static_source(&mut self, id: ObjId) {
         let listed = self.static_sources.contains(&id);
-        let wanted = self.obj(id).zone == Zone::Battlefield && !self.def_of(id).statics.is_empty();
+        // CR 702.26b: a phased-out permanent is treated as though it doesn't exist.
+        let wanted = self.obj(id).zone == Zone::Battlefield
+            && !self.phased_out_now(id)
+            && !self.def_of(id).statics.is_empty();
         if listed && !wanted {
             self.static_sources.retain(|&x| x != id);
         } else if wanted && !listed {
@@ -21048,13 +21165,26 @@ impl Game {
                 v
             }
             Decision::SacrificeCreaturesForCost {
-                chosen, source, n, ..
+                source, n, chosen, ..
             } => {
-                let others = self.activated_of(*source, *n).lppa_sacrifice_others; // Elesh Norn
+                // Zopandrel's two "other" creatures; Mondrak's two other artifacts and/or creatures;
+                // Elesh Norn's "other creatures" (lane PA).
+                let a = self.activated_of(*source, *n);
+                let (others, artifacts) = (
+                    a.lppa_sacrifice_others
+                        || a.sacrifice_two_others
+                        || a.sacrifice_two_artifacts_or_creatures,
+                    a.sacrifice_two_artifacts_or_creatures,
+                );
                 let mut v: Vec<Action> = self
-                    .creatures(p)
-                    .filter(|&c| !self.cant_be_sacrificed(c) && !chosen.contains(&c))
-                    .filter(|&c| !(others && c == *source))
+                    .permanents(p)
+                    .filter(|&c| {
+                        let t = self.types_of(c);
+                        (t.creature || (artifacts && t.artifact))
+                            && !(others && c == *source)
+                            && !self.cant_be_sacrificed(c)
+                            && !chosen.contains(&c)
+                    })
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -26674,6 +26804,7 @@ impl Game {
             Who::Seat(q) => vec![q as PlayerId],
             Who::OpponentThatPlayer => self.mppd_that_players(item), // game/mp_pd.rs
             Who::ThatPlayer | Who::DefendingPlayer | Who::ChosenPlayer => self.mppa_players(item, who),
+            Who::NonActivePlayers => self.opponents(self.active).collect(),
         }
     }
 
@@ -37032,7 +37163,31 @@ impl Game {
                 }
             }
             Effect::HideawayAnother(n) => self.hideaway_another(src, item.controller, n),
-            Effect::OpponentGainsControlOfSource => self.give_source_to_opponent(src, item.controller),
+            Effect::OpponentGainsControlOfSource => {
+                // Humble Defector: "Target opponent gains control of this creature": the targeted
+                // opponent (CR 115.1, 608.2b: an illegal target means the ability doesn't resolve).
+                // Without a player target, "an opponent" is chosen as it resolves.
+                let target = item
+                    .targets
+                    .first()
+                    .is_some_and(|t| matches!(t, Chosen::Player(_)))
+                    .then(|| {
+                        self.players_for(item, legal, Who::TargetPlayer(0))
+                            .into_iter()
+                            .next()
+                    })
+                    .flatten();
+                match target {
+                    Some(q) => {
+                        // Through the one control setter (game/lp_pd.rs), as phase 2's control
+                        // changes are (Risky Move's "when you gain control", CR 506.4).
+                        if self.obj(src).controller == item.controller {
+                            self.lppd_give_control(src, q);
+                        }
+                    }
+                    None => self.give_source_to_opponent(src, item.controller),
+                }
+            }
             Effect::BecomeMonarch => self.monarch = Some((item.controller, src)),
             Effect::VividRevealExileByColor => self.vivid_reveal(item.controller),
             Effect::RevealTopCastFreeIfSharesCreatureType => self.descendants_path(item.controller),
@@ -38316,6 +38471,7 @@ impl Game {
                     if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
                         self.battlefield.push(x);
                         self.lppa_watch_enter(x); // phased in (game/lp_pa.rs)
+                        self.resync_static_source(x); // its statics apply again
                     }
                 }
                 if !self.lppa.combat_damage_draws.is_empty() {
@@ -39088,7 +39244,19 @@ impl Game {
                 Target::Player(d) => self.players[d].life,
                 Target::Object(_) => 0,
             };
+            let dealt_from = self.events.len();
             self.deal_damage(source, target, amount);
+            // The damage actually dealt to a player: none when it was all prevented (CR 615.1), and
+            // less when part of it was; "deals combat damage to a player" reads that (CR 120.3,
+            // 510.3a). Not more than assigned: a doubled hit counts as before.
+            let dealt_to_player = self.events[dealt_from..].iter().find_map(|e| match *e {
+                Event::Damage {
+                    source: s,
+                    target: Target::Player(q),
+                    amount: n,
+                } if s == source && n > 0 => Some((q, n.min(amount))),
+                _ => None,
+            });
             // Flitterwing Nuisance's delayed "a creature you control deals combat damage to a player
             // or planeswalker this turn".
             let at_player_or_walker = match target {
@@ -39125,12 +39293,10 @@ impl Game {
                     }
                 }
             }
-            if matches!(target, Target::Player(_)) && combat.attackers.contains(&source) {
-                hit_player.push((source, amount));
-                if let Target::Player(q) = target {
-                    if !self.hit_players_step.contains(&q) {
-                        self.hit_players_step.push(q);
-                    }
+            if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
+                hit_player.push((source, dealt));
+                if !self.hit_players_step.contains(&q) {
+                    self.hit_players_step.push(q);
                 }
             }
         }
@@ -40497,19 +40663,11 @@ impl Game {
                 self.stack
             ));
         }
-        // Phased-out permanents stay in `static_sources` and the ability-loss count (pre-existing,
-        // two-player too; CR 702.26 says they shouldn't apply, but changing it would change 1v1
-        // games): counted here as the engine does.
-        let phased_listed: Vec<ObjId> = self
-            .phased_out
-            .iter()
-            .map(|e| e.0)
-            .filter(|&id| self.obj(id).zone == Zone::Battlefield && self.static_sources.contains(&id))
-            .collect();
+        // Phased-out permanents are out of `static_sources` and the ability-loss count (CR
+        // 702.26b): only the battlefield list counts.
         let loss = self
             .battlefield
             .iter()
-            .chain(&phased_listed)
             .filter(|&&id| self.def_of(id).statics.iter().any(|s| s.lose_abilities))
             .count() as u32;
         let mut with_statics: Vec<ObjId> = self
@@ -40518,11 +40676,6 @@ impl Game {
             .copied()
             .filter(|&id| !self.def_of(id).statics.is_empty())
             .collect();
-        with_statics.extend(
-            phased_listed
-                .iter()
-                .filter(|&&id| !self.def_of(id).statics.is_empty()),
-        );
         let mut listed = self.static_sources.clone();
         with_statics.sort_unstable();
         listed.sort_unstable();

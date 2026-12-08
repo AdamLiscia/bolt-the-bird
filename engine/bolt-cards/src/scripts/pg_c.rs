@@ -388,15 +388,14 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Return target creature card from your graveyard to the battlefield.",
             ],
             |d, _| {
-                // One opponent in a two-player game.
+                // One opponent in a two-player game: "any number of target opponents" is that
+                // opponent or none (CR 601.2c), so the opponent slot is optional and comes last.
                 let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
                 let card = graveyard_cards(true, Controller::You);
-                let punish = [Effect::SacrificeGreatestPower(Who::TargetPlayer(0)), Effect::LoseLife { who: Who::TargetPlayer(0), n: 3 }];
-                d.modes = vec![
-                    Ability::new(vec![opp], punish.to_vec()),
-                    Ability::new(vec![card], vec![Effect::Reanimate(0)]),
-                    Ability::new(vec![opp, card], [punish[0], punish[1], Effect::Reanimate(1)].to_vec()),
-                ];
+                let punish = |n| [Effect::SacrificeGreatestPower(Who::TargetPlayer(n)), Effect::LoseLife { who: Who::TargetPlayer(n), n: 3 }];
+                let mut both = Ability::new(vec![card, opp], [Effect::Reanimate(0), punish(1)[0], punish(1)[1]].to_vec());
+                both.min_targets = Some(1);
+                d.modes = vec![up_to(vec![opp], punish(0).to_vec()), Ability::new(vec![card], vec![Effect::Reanimate(0)]), both];
                 d.last_mode_needs_commander = true;
             },
         ),
@@ -1611,7 +1610,11 @@ pub fn script(name: &str) -> Option<Script> {
                 d,
                 When::Enters,
                 vec![],
-                vec![Effect::SacrificeCreatures { who: Who::You, n: 1 }, Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 }],
+                // APNAP (CR 101.4): the active player chooses first.
+                vec![
+                    Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 1 },
+                    Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 1 },
+                ],
             )
         }),
         "Massacre Wurm" => s(
@@ -2141,8 +2144,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "{4}, {T}: Copy target permanent spell you control.",
             ],
             |d, _| {
-                // "you control" for an ability is checked as it resolves (`Filter::abilities` has
-                // no controller check), and "permanent spell" too (no filter for it yet).
+                // "you control" for an ability: the ability's controller, checked as it's targeted
+                // (`Game::target_ok`) and as it resolves; "permanent spell" as it resolves (no
+                // filter for it yet).
                 let ability = Filter { spells: false, abilities: true, controller: Controller::You, ..SPELL };
                 activated(d, "{2}", true, vec![ability], vec![Effect::CopyTargetAbilityYouControl(0)]);
                 let instant = Filter { spell_instant_or_sorcery: true, controller: Controller::You, ..SPELL };
@@ -2652,8 +2656,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Humble Defector" => s(
             &["{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."],
             |d, _| {
-                // One opponent: "target opponent" is that player (no target is chosen).
-                let n = activated(d, "", true, vec![], vec![draw(2), Effect::OpponentGainsControlOfSource]);
+                // "Target opponent" is targeted (CR 115.1): an opponent with hexproof can't be.
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let n = activated(d, "", true, vec![opp], vec![draw(2), Effect::OpponentGainsControlOfSource]);
                 d.activated[n].your_turn_only = true;
             },
         ),

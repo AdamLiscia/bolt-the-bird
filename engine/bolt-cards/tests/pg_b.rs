@@ -2244,13 +2244,14 @@ fn mondrak_doubles_tokens_and_gains_an_indestructible_counter() {
     assert_eq!(pegs.len(), 2);
     let ring = put(&mut g, 0, "Sol Ring");
     act(&mut g, Action::ActivateWith(mondrak, 0, ring));
+    act(&mut g, Action::Pick(pegs[0])); // the player picks the second (bugs-2p item 2)
     resolve_all(&mut g, &[Action::Amount(0)]); // lane EC: both {W/P} paid with mana
     assert!(g.keywords(mondrak).has(Keywords::INDESTRUCTIBLE));
     assert_eq!(g.obj(ring).zone, Zone::Graveyard);
     assert_eq!(
         tokens(&g, 0, "Pegasus").len(),
         1,
-        "the second sacrifice was a token"
+        "the second sacrifice was the picked token"
     );
 }
 
