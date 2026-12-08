@@ -1069,6 +1069,15 @@ pub fn token_defs() -> Vec<CardDef> {
             );
             t
         },
+        // 202, lane PD: The Lonely Mountain's "2/2 red Dwarf creature token".
+        red(token("Dwarf", "Dwarf", 2, 2, Keywords::NONE)),
+        {
+            // 203, lane PD: Realm of Koh's "1/1 colorless Spirit creature token with \"This token
+            // can't block or be blocked by non-Spirit creatures.\""
+            let mut t = token("Spirit", "Spirit", 1, 1, Keywords::NONE);
+            t.lp_pd.spirit_only_combat = true;
+            t
+        },
     ]
 }
 
@@ -1484,6 +1493,11 @@ pub struct Tokens {
     /// 201, lane PB: Chocobo Camp's 2/2 green Bird with "whenever a land you control enters, this
     /// token gets +1/+0 until end of turn".
     pub bird_landfall: usize,
+    /// 202, lane PD: The Lonely Mountain's 2/2 red Dwarf.
+    pub dwarf_red: usize,
+    /// 203, lane PD: Realm of Koh's 1/1 colorless Spirit that can't block or be blocked by
+    /// non-Spirits.
+    pub spirit_koh: usize,
 }
 
 impl Tokens {
@@ -1691,6 +1705,8 @@ impl Tokens {
             urami: base + 199,
             phyrexian_myr: base + 200,
             bird_landfall: base + 201,
+            dwarf_red: base + 202,
+            spirit_koh: base + 203,
         }
     }
 }
@@ -2192,6 +2208,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pg_p3_mana::script(name))
         .or_else(|| pg_p3_wide::script(name))
         .or_else(|| pg_p3_final::script(name))
+        .or_else(|| pg_p4_inpool::script(name))
         .or_else(|| pg_p3_ctl_pa::script(name))
 }
 
@@ -2389,6 +2406,8 @@ mod pg_p3_wide;
 pub use pg_p3_wide::PG_P3_WIDE_SCRIPTED;
 mod pg_p3_final;
 pub use pg_p3_final::PG_P3_FINAL_SCRIPTED;
+mod pg_p4_inpool;
+pub use pg_p4_inpool::PG_P4_INPOOL_SCRIPTED;
 mod pg_p3_ctl_pa;
 pub use pg_p3_ctl_pa::PG_P3_CTL_PA_SCRIPTED;
 
@@ -6147,6 +6166,7 @@ mod one_script_per_card {
             ("pg_p3_mana", PG_P3_MANA_SCRIPTED),
             ("pg_p3_wide", PG_P3_WIDE_SCRIPTED),
             ("pg_p3_final", PG_P3_FINAL_SCRIPTED),
+            ("pg_p4_inpool", PG_P4_INPOOL_SCRIPTED),
             ("pg_p3_ctl_pa", PG_P3_CTL_PA_SCRIPTED),
         ]
     }

@@ -1087,6 +1087,7 @@ mod tests {
             scripts::PG_P3_WIDE_SCRIPTED,
             scripts::PG_P3_WIDE_PA_SCRIPTED,
             scripts::PG_P3_FINAL_SCRIPTED,
+            scripts::PG_P4_INPOOL_SCRIPTED,
             scripts::PG_P3_CTL_PA_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
