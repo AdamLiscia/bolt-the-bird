@@ -906,3 +906,135 @@ fn mnemonic_betrayal_casts_from_opponents_graveyards_then_returns_the_rest() {
         assert_eq!(g.obj(shock).owner, opp);
     }
 }
+
+#[test]
+fn opal_palace_makes_commander_colors_and_counters_on_the_commander() {
+    let mut g = game2();
+    for x in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    let sisay = g.add_card(0, cid("Captain Sisay"), Zone::Command); // {2}{G}{W}
+    g.commanders[0] = Some(sisay);
+    let palace = put(&mut g, 0, "Opal Palace");
+    for land in ["Forest", "Swamp", "Swamp", "Swamp"] {
+        put(&mut g, 0, land);
+    }
+    let m = g
+        .mana_sources(0)
+        .into_iter()
+        .find(|(x, _)| *x == palace)
+        .map(|s| s.1);
+    let _ = m;
+    // No Plains: only the Palace's {1}, {T} makes the {W}.
+    assert!(g.legal_actions().contains(&Action::Cast(sisay)));
+    cast_with(&mut g, sisay, first);
+    assert!(g.obj(palace).tapped);
+    assert_eq!(g.obj(sisay).zone, Zone::Battlefield);
+    assert_eq!(g.obj(sisay).counters, 1, "cast once from the command zone");
+}
+
+#[test]
+fn opal_palace_makes_nothing_outside_the_identity() {
+    let mut g = game2();
+    for x in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    let sisay = g.add_card(0, cid("Captain Sisay"), Zone::Command); // green and white
+    g.commanders[0] = Some(sisay);
+    put(&mut g, 0, "Opal Palace");
+    put(&mut g, 0, "Swamp");
+    put(&mut g, 0, "Swamp");
+    let shock = hand(&mut g, 0, "Shock");
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(shock)),
+        "red isn't in Sisay's identity"
+    );
+}
+
+#[test]
+fn serra_paragon_casts_once_from_the_graveyard_and_exiles_it_after() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Serra Paragon");
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let angel = graveyard(&mut g, 0, "Serra Angel");
+        let forest = graveyard(&mut g, 0, "Forest");
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::CastFromGraveyardAs(bears, bolt_core::game::PARAGON_CAST)));
+        assert!(!l.contains(&Action::CastFromGraveyardAs(angel, bolt_core::game::PARAGON_CAST)));
+        assert!(l.contains(&Action::PlayLand(forest)));
+        cast_with_action(
+            &mut g,
+            Action::CastFromGraveyardAs(bears, bolt_core::game::PARAGON_CAST),
+        );
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+        assert!(
+            !g.legal_actions().contains(&Action::PlayLand(forest)),
+            "once each turn"
+        );
+        let life0 = life(&g)[0];
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![Target::Object(bears)]));
+        settle(&mut g);
+        assert_eq!(g.obj(bears).zone, Zone::Exile);
+        assert_eq!(life(&g)[0], life0 + 2);
+    }
+    // A land, on a later turn of yours.
+    let mut g = game2();
+    put(&mut g, 0, "Serra Paragon");
+    let forest = graveyard(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(forest));
+    settle(&mut g);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+}
+
+fn cast_with_action(g: &mut Game, a: Action) {
+    act(g, a);
+    run(g, first);
+}
+
+#[test]
+fn transmute_artifact_pays_the_difference_or_bins_the_card() {
+    for pay in [true, false] {
+        let mut g = game2();
+        for _ in 0..2 {
+            put(&mut g, 0, "Island");
+        }
+        let ring = put(&mut g, 0, "Sol Ring");
+        let exo = top(&mut g, 0, "Grafted Exoskeleton"); // mana value 4: {3} more
+        let transmute = hand(&mut g, 0, "Transmute Artifact");
+        act(&mut g, Action::Cast(transmute));
+        run(&mut g, |g: &Game| match ask_why(g).as_deref() {
+            Some("GrPdTransmuteSacrifice") => Action::Pick(ring),
+            Some("GrPdTransmuteSearch") => Action::Pick(exo),
+            Some("GrPdTransmutePay") => {
+                if pay {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            }
+            _ => first(g),
+        });
+        assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+        assert_eq!(
+            g.obj(exo).zone,
+            if pay { Zone::Battlefield } else { Zone::Graveyard }
+        );
+    }
+    // Mana value at most the sacrificed one's: straight onto the battlefield.
+    let mut g = game2();
+    for _ in 0..2 {
+        put(&mut g, 0, "Island");
+    }
+    let exo = put(&mut g, 0, "Grafted Exoskeleton");
+    let ring = top(&mut g, 0, "Sol Ring");
+    let transmute = hand(&mut g, 0, "Transmute Artifact");
+    act(&mut g, Action::Cast(transmute));
+    run(&mut g, |g: &Game| match ask_why(g).as_deref() {
+        Some("GrPdTransmuteSacrifice") => Action::Pick(exo),
+        Some("GrPdTransmuteSearch") => Action::Pick(ring),
+        _ => first(g),
+    });
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+}

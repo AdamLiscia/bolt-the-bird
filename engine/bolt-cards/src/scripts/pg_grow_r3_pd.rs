@@ -289,6 +289,19 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].from_hand_discard = true;
             d.activated[n].sorcery = true;
         }),
+        "Opal Palace" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}: Add one mana of any color in your commander's color identity. If you spend this mana to cast your commander, it enters with a number of additional +1/+1 counters on it equal to the number of times it's been cast from the command zone this game.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let one = ManaCost::parse("{1}").expect("a mana cost");
+                // The output is narrowed to the commander's identity as it's paid (game/gr_pd.rs).
+                d.paid_mana = Some((one, [ManaSource::of(&Color::ALL), ManaSource::default()]));
+                d.gr_pd.commander_identity_mana = true;
+            },
+        ),
         "Peter Parker // Amazing Spider-Man" => s(
             &[
                 "When Peter Parker enters, create a 2/1 green Spider creature token with reach.",
@@ -369,6 +382,14 @@ pub fn script(name: &str) -> Option<Script> {
                 d.gr_pd.legendary_creatures_power = 1;
             },
         ),
+        "Serra Paragon" => s(
+            &["Once during each of your turns, you may play a land from your graveyard or cast a permanent spell with mana value 3 or less from your graveyard. If you do, it gains \"When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life.\""],
+            |d, _| {
+                // The permission and the granted trigger's watch live in game/gr_pd.rs.
+                d.gr_pd.graveyard_play_once = Some(d.triggers.len() as u8);
+                on(d, When::Never, vec![], vec![gr(GrowPdEffect::ParagonExileGainTwo)]);
+            },
+        ),
         "Steal Enchantment" => s(&["Enchant enchantment", "You control enchanted enchantment."], |d, _| {
             d.aura = true;
             d.spell = Some(Ability::new(vec![ENCHANTMENT], vec![]));
@@ -426,6 +447,10 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![vote]);
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![vote]);
             },
+        ),
+        "Transmute Artifact" => s(
+            &["Sacrifice an artifact. If you do, search your library for an artifact card. If that card's mana value is less than or equal to the sacrificed artifact's mana value, put it onto the battlefield. If it's greater, you may pay {X}, where X is the difference. If you do, put it onto the battlefield. If you don't, put it into its owner's graveyard. Then shuffle."],
+            |d, _| spell(d, vec![], vec![gr(GrowPdEffect::TransmuteArtifact)]),
         ),
         "Urban Utopia" => s(
             &["Enchant land", "When this Aura enters, draw a card.", "Enchanted land has \"{T}: Add one mana of any color.\""],
@@ -504,17 +529,20 @@ pub const PG_GROW_R3_PD_SCRIPTED: &[&str] = &[
     "Mnemonic Betrayal",
     "Muddle the Mixture",
     "Necrogen Rotpriest",
+    "Opal Palace",
     "Peter Parker // Amazing Spider-Man",
     "Nyx Lotus",
     "Obscuring Haze",
     "Reject Imperfection",
     "Resplendent Angel",
     "Rising of the Day",
+    "Serra Paragon",
     "Steal Enchantment",
     "Stump Stomp // Burnwillow Clearing",
     "Tempting Contract",
     "The Tarrasque",
     "Time Sieve",
+    "Transmute Artifact",
     "Tivit, Seller of Secrets",
     "Urban Utopia",
     "Vexing Bauble",

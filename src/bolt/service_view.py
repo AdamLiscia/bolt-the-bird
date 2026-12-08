@@ -20,6 +20,10 @@ SACRIFICE_FOR_MANA = {"Treasure"}  # tokens whose mana ability sacrifices them
 FACE_DOWN = -2  # the engine's card number for a face-down permanent the viewer can't see (manifest dread)
 
 
+# `Action::CastFromGraveyardAs`'s number for Serra Paragon's permission: bolt-core game.rs
+# `PARAGON_CAST` (pool-grow cast id registry: ~/bolt-handoff/merger/pool_grow/cast_ids.md).
+PARAGON_CAST = 10
+
 def name(card_index: int) -> str:
     if card_index == FACE_DOWN:
         return "Face-down creature"
@@ -70,6 +74,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Cast {c} from exile (Dawnhand Dissident, removing three counters)"
     if kind == "CastFromGraveyardAs" and n == 8:  # DISTURB_CAST: its back face, for its disturb cost
         return f"Cast {c.split(' // ', 1)[-1]} from your graveyard with disturb"
+    if kind == "CastFromGraveyardAs" and n == PARAGON_CAST:  # Serra Paragon's once-each-turn spell
+        return f"Cast {c} from your graveyard (Serra Paragon)"
     return {
         "Bottom": f"Put {c} on the bottom", "PlayLand": f"Play {c}", "Cast": f"Cast {c}",
         "CastKicked": f"Cast {c} (kicked)", "CastWith": f"Cast {c} using {c2}",
@@ -637,6 +643,8 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
             "GrPdEvidence": ("Vote evidence (a Clue)", "Vote bribery (a Treasure)"),  # Tivit
             "GrPdVoteAgain": ("Vote an additional time", "Don't vote again"),
             "GrPdElspethPick": (None, "Put nothing onto the battlefield"),  # Elspeth Resplendent
+            "GrPdTransmuteSearch": (None, "Find nothing"),  # Transmute Artifact
+            "GrPdTransmutePay": ("Pay the difference (put it onto the battlefield)", "Don't pay (it goes to the graveyard)"),  # fmt: skip
         }
         if why in grpd and grpd[why][0 if yes else 1]:
             return grpd[why][0 if yes else 1]
