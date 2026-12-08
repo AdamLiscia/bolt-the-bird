@@ -178,10 +178,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Innocent Blood" => s(&["Each player sacrifices a creature of their choice."], |d, _| {
-            spell(d, vec![], vec![
-                Effect::SacrificeCreatures { who: Who::You, n: 1 },
-                Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 },
-            ]);
+            spell(d, vec![], vec![gr(GrowPdEffect::EachPlayerSacrificesCreatureTogether)]);
         }),
         "Into the Pit" => s(
             &[

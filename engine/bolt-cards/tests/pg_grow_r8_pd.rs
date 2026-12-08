@@ -733,3 +733,57 @@ fn she_hulk_deals_the_damage_once_each_turn() {
     }
     assert_eq!(life(&g)[1], before - 3, "only once each turn");
 }
+
+#[test]
+fn gerrards_pendant_returns_them_entering_tapped() {
+    // "Return ... tapped" is a replacement (CR 614.1c): it was never untapped on the battlefield.
+    let mut g = game2();
+    let pendant = put(&mut g, 0, "Gerrard's Hourglass Pendant");
+    let blast = hand(&mut g, 0, "Duneblast");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, blast, no_or_first);
+    act(&mut g, Action::Activate(pendant, 0));
+    run(&mut g, first);
+    assert!(g.obj(bears).tapped);
+    assert!(g.grpd.enter_tapped.is_empty());
+}
+
+#[test]
+fn innocent_blood_chooses_in_turn_order_then_sacrifices_together() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Midnight Reaper");
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs: Vec<(ObjId, ObjId)> = (1..n)
+            .map(|p| (put(&mut g, p, "Grizzly Bears"), put(&mut g, p, "Savannah Lions")))
+            .collect();
+        let blood = hand(&mut g, 0, "Innocent Blood");
+        act(&mut g, Action::Cast(blood));
+        let mut askers = Vec::new();
+        let mut boards = Vec::new();
+        run(&mut g, |g| {
+            if let Some(Decision::LpPbAsk { player, why, .. }) = g.decision.clone() {
+                if format!("{why:?}") == "GrPdEachSacrifice" {
+                    askers.push(player);
+                    boards.push(g.battlefield.len());
+                    return if player == 0 {
+                        Action::Pick(mine)
+                    } else {
+                        Action::Pick(theirs[player - 1].1)
+                    };
+                }
+            }
+            first(g)
+        });
+        assert_eq!(askers, (0..n).collect::<Vec<_>>(), "{n} seats: turn order");
+        assert!(
+            boards.windows(2).all(|w| w[0] == w[1]),
+            "nothing is sacrificed until all chose"
+        );
+        assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+        for &(b, l) in &theirs {
+            assert_eq!(g.obj(b).zone, Zone::Battlefield);
+            assert_eq!(g.obj(l).zone, Zone::Graveyard);
+        }
+    }
+}
