@@ -4450,6 +4450,33 @@ pub enum LpPaEffect {
     /// pool-grow round 10: you (or `each` player) put your hand away (`shuffle`: shuffled into your
     /// library, Whirlpool Rider; else discarded, Tolarian Winds), then draw that many cards.
     HandAwayDrawThatMany { shuffle: bool, each: bool },
+    /// pool-grow round 10 (Banishing Knack, Retraction Helix): until end of turn the creature in
+    /// `slot` gains "{T}: Return target nonland permanent to its owner's hand."
+    GrantBounceAbilityEot(u8),
+    /// pool-grow round 10 (storm granted by Prismari or Ral's emblem): copy the spell in `extra`
+    /// `amount` times (the spells cast before it this turn), choosing new targets.
+    StormCopyExtra,
+    /// pool-grow round 10 (Ral, Crackling Wit's −10): you get the storm emblem (its trigger is this
+    /// card's `storm_emblem_trigger`).
+    StormEmblem,
+    /// pool-grow round 10 (Slithermuse): choose an opponent; if they have more cards in hand than
+    /// you, draw the difference.
+    DrawUpToOpponentsHand,
+    /// pool-grow round 10 (Crackle with Power): 5 times X damage to each target.
+    FiveXDamageToEachTarget,
+    /// pool-grow round 10 (Shark Typhoon's cycling): a `def` token that's X/X (the ability's X).
+    CreateTokenXxX { def: usize },
+    /// pool-grow round 10 (Vexing Shusher): the spell in `slot` can't be countered.
+    SpellUncounterable(u8),
+    /// pool-grow round 10 (Cavalcade of Calamity): `n` damage to the player or planeswalker the
+    /// attacker in `extra` is attacking.
+    DamageWhatExtraAttacks(i32),
+    /// pool-grow round 10 (Past in Flames): each instant and sorcery card in your graveyard gains
+    /// flashback until end of turn (its mana cost).
+    InstantsSorceriesGainFlashback,
+    /// pool-grow round 10 (Phyrexian Revoker): choose a nonland card name (`Decision::PickOneOf`
+    /// among nonland permanents and commanders, one per name).
+    RevokerChooseName,
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

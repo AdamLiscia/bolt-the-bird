@@ -4677,6 +4677,7 @@ impl Game {
             .flat_map(move |c| self.def_of(c).activated.iter())
             .chain(unique)
             .chain(self.lpg_granted_activated(id)) // Rain of Filth (game/lp_g.rs)
+            .chain(self.lppa_granted_activated(id)) // Banishing Knack (game/lp_pa.rs)
     }
 
     /// Activated abilities its own card lends a copy that keeps them (`Activated::copy_only`).
@@ -6788,6 +6789,9 @@ impl Game {
         if self.lpb_activation_stopped(id) {
             return true; // Linvala, Keeper of Silence (lane B)
         }
+        if !self.lppa.revoked.is_empty() && self.lppa_revoked(id) {
+            return true; // Phyrexian Revoker (game/lp_pa.rs)
+        }
         let zcc = self.obj(id).zcc;
         if self.battlefield.iter().any(|&a| {
             self.obj(a).attached_to == Some((id, zcc))
@@ -7321,6 +7325,9 @@ impl Game {
         if self.lppb.events_seen {
             self.lppb_counters_put(id); // The Great Goblin (game/lp_pb.rs)
         }
+        if !self.lppa.watch.is_empty() {
+            self.lppa_counters_put(id); // Generous Patron (game/lp_pa.rs)
+        }
         let p = self.obj(id).controller;
         let turn = self.turn;
         if self.obj(id).counters_put_turn != turn {
@@ -7428,6 +7435,10 @@ impl Game {
         self.fire(p, When::YouCastOrCopyInstantOrSorcery, None);
         for t in &mut self.triggered[before..] {
             t.extra = Some(card);
+        }
+        if !self.lppa.watch.is_empty() {
+            let to = self.triggered.len();
+            self.lppa.veyran.push((before, to, p)); // Veyran (game/lp_pa.rs)
         }
     }
 
@@ -10067,9 +10078,14 @@ impl Game {
                         let another = self.lppc.chaos_game && self.lpl_another_player_taken(&c.item, p);
                         let lppa = (filter.lppa_not_about || filter.lppa_not_commander)
                             && !self.lppa_slot_ok(&c.item, &filter, Target::Player(p)); // The Lord of Pain
+                                                                                        // Crackle with Power's "up to X targets": no more than X, each once.
+                        let up_to_x = filter.up_to_x
+                            && (c.item.targets.contains(&Chosen::Player(p))
+                                || !self.slot_ok(&c.item, &filter, Target::Player(p)));
                         !pro && !taken
                             && !another
                             && !lppa
+                            && !up_to_x
                             && (self.divide_total(&c.item) == 0
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
@@ -10772,6 +10788,25 @@ impl Game {
     /// Target legality that depends on the stack entry itself: "other" and "mana value at most the
     /// source's power".
     fn slot_ok(&self, item: &StackItem, f: &Filter, t: Target) -> bool {
+        if f.up_to_x {
+            // While choosing, `t` isn't among the targets yet; on resolution it is.
+            // Only the "up to X" word's own targets count (Kozilek's Command pairs it with another
+            // mode's target). Players too (Crackle with Power: "up to X targets").
+            let me = match t {
+                Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+                Target::Player(q) => Chosen::Player(q),
+            };
+            let filters = &self.ability_of(item).targets;
+            let others = item
+                .targets
+                .iter()
+                .enumerate()
+                .filter(|&(i, &c)| filters.get(i).is_some_and(|g| g.up_to_x) && c != me)
+                .count();
+            if others >= item.x as usize {
+                return false;
+            }
+        }
         if (f.lppa_not_about || f.lppa_not_commander) && !self.lppa_slot_ok(item, f, t) {
             return false; // The Lord of Pain, Lozhan (game/lp_pa.rs)
         }
@@ -10914,23 +10949,6 @@ impl Game {
         if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
             return false; // Agadeem's Awakening (game/lp_w.rs)
         }
-        if f.up_to_x {
-            // While choosing, `t` isn't among the targets yet; on resolution it is.
-            // Only the "up to X" word's own targets count (Kozilek's Command pairs it with another
-            // mode's target).
-            let filters = &self.ability_of(item).targets;
-            let others = item
-                .targets
-                .iter()
-                .enumerate()
-                .filter(|&(i, &c)| {
-                    filters.get(i).is_some_and(|g| g.up_to_x) && c != Chosen::Object(x, self.obj(x).zcc)
-                })
-                .count();
-            if others >= item.x as usize {
-                return false;
-            }
-        }
         true
     }
 
@@ -11040,11 +11058,9 @@ impl Game {
 
     fn priority_actions(&self, p: PlayerId) -> Vec<Action> {
         // Split second: only mana abilities (added by the caller) while it's on the stack.
-        if self
-            .items
-            .iter()
-            .any(|i| i.kind == StackKind::Spell && self.def_of(i.source).split_second)
-        {
+        if self.items.iter().any(|i| {
+            i.kind == StackKind::Spell && (self.def_of(i.source).split_second || self.lppa_split_second(i))
+        }) {
             return vec![Action::PassPriority];
         }
         let mut v = vec![Action::PassPriority];
@@ -14855,7 +14871,9 @@ impl Game {
                         .permanents(p)
                         .filter(|&c| {
                             let t = self.types_of(c);
-                            (t.artifact || t.creature) && !self.cant_be_sacrificed(c)
+                            // Barrin (pool-grow round 10): "Sacrifice a permanent".
+                            (t.artifact || t.creature || a.lppa_sacrifice_any_permanent)
+                                && !self.cant_be_sacrificed(c)
                         })
                         // "Sacrifice another creature or artifact" (Bartolomé del Presidio)
                         .filter(|&c| !a.sacrifice_another || c != id)
@@ -15478,7 +15496,13 @@ impl Game {
         }
         if a.from_hand_discard && self.obj(id).zone == Zone::Hand {
             self.move_to(id, Zone::Graveyard); // cycling: "Discard this card"
+            let before = self.triggered.len();
             self.fire_source(id, When::YouCycleThis);
+            if x > 0 {
+                for t in &mut self.triggered[before..] {
+                    t.x = x; // Shark Typhoon: "an X/X Shark", the cycling cost's X
+                }
+            }
         }
         if a.plot && self.obj(id).zone == Zone::Hand {
             self.move_to(id, Zone::Exile); // plot: exiled from your hand
@@ -18273,6 +18297,7 @@ impl Game {
         }
         self.triggered.clear();
         self.triggered_scanned = 0;
+        self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
         self.turn = 0;
         self.active = self.prev_seat(self.first);
         self.begin_next_turn();
@@ -18869,6 +18894,7 @@ impl Game {
         if item.alt && self.def_of(card).warp.is_some() && self.def_of(card).mana_ext.warp_life > 0 {
             self.pay_life(p, self.def_of(card).mana_ext.warp_life); // Timeline Culler's warp
         }
+        let veyran_from = self.triggered.len(); // Veyran (game/lp_pa.rs)
         if self.types_of(card).is_permanent() && self.def_of(card).colors[4] {
             self.fire(p, When::YouCastGreenPermanent, None);
         }
@@ -19459,6 +19485,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if instant_or_sorcery && (!self.lppa.watch.is_empty() || !self.lppa.storm_emblems.is_empty()) {
+            self.lppa_instant_sorcery_cast(p, card, veyran_from); // Prismari, Ral, Veyran (game/lp_pa.rs)
         }
         self.passes = 0;
         let sacrifice = self.def_of(card).flashback_sacrifice;
@@ -20097,6 +20126,12 @@ impl Game {
             let countered = self.items.remove(pos);
             if countered.kind == StackKind::Spell {
                 self.leave_stack(source, countered.flashback);
+                if !self.lppa.watch.is_empty() {
+                    // Baral (game/lp_pa.rs): the counterspell or ward resolving now.
+                    if let Some(k) = self.resolving.as_ref().map(|r| r.item.controller) {
+                        self.lppa_countered(k);
+                    }
+                }
             }
             self.events.push(Event::Fizzled { source });
         }
@@ -20598,6 +20633,7 @@ impl Game {
         }
         self.triggered.clear();
         self.triggered_scanned = 0;
+        self.lppa.veyran.clear(); // Veyran's ranges index `triggered`
         self.combat = None;
         self.enter(Step::Cleanup);
     }
@@ -24591,6 +24627,9 @@ impl Game {
                 self.push_item(copy);
             }
             (Decision::ChainCopy { .. }, Action::No) => {}
+            (Decision::PickOneOf { .. }, Action::Pick(c)) if self.lppa.revoker_pick.is_some() => {
+                self.lppa_revoker_named(c); // Phyrexian Revoker (game/lp_pa.rs)
+            }
             (Decision::PickOneOf { .. }, Action::Pick(c)) if self.lppa.copy_tokens_pick => {
                 self.lppa_tokens_become_copy(p, c); // Brudiclad (game/lp_pa.rs)
             }
@@ -27385,6 +27424,9 @@ impl Game {
                         }
                         let countered = self.items.remove(pos);
                         self.leave_stack(id, countered.flashback);
+                        if !self.lppa.watch.is_empty() {
+                            self.lppa_countered(item.controller); // Baral (game/lp_pa.rs)
+                        }
                     }
                 }
             }
@@ -38109,6 +38151,15 @@ impl Game {
                                 self.lpf_equipped(d)
                                     && (s == d || self.obj(s).attached_to.is_some_and(|(a, _)| a == d))
                             }
+                            // Veyran (pool-grow round 10, game/lp_pa.rs)
+                            TriggerDoubler::LpPaInstantSorceryCastOrCopy => {
+                                self.obj(s).zone == Zone::Battlefield
+                                    && self
+                                        .lppa
+                                        .veyran
+                                        .iter()
+                                        .any(|&(f, t, q)| f <= i && i < t && q == c)
+                            }
                         }
                 })
                 .count();
@@ -38136,6 +38187,7 @@ impl Game {
         );
         self.double_for_thrones();
         self.double_for_trigger_doublers(scan_from, scan_to);
+        self.lppa.veyran.clear();
         // CR 603.3b: APNAP order, the active player's first, then each other player's in turn order.
         let active = self.active;
         let (n, back) = (self.n_players(), self.lppc.reversed); // Aeon Engine reverses it
@@ -40313,6 +40365,9 @@ impl Game {
                         .collect();
                     for a in auras {
                         self.fire_source(a, When::EnchantedDealsDamageToOpponent);
+                    }
+                    if !self.lppa.watch.is_empty() {
+                        self.lppa_enchanted_damaged_player(source, zcc, p); // Sigil of Sleep (game/lp_pa.rs)
                     }
                     // Helm of the Ghastlord: the creature's granted ability (by its colors), so
                     // the creature's controller controls the trigger.

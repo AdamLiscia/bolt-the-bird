@@ -587,6 +587,9 @@ pub struct Activated {
     /// pool-grow round 4 (Demon of Dark Schemes): "Pay {E}{E}{E}{E}" in the cost: this many energy
     /// counters (CR 122.1).
     pub lppa_energy: u8,
+    /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
+    /// a permanent": any permanent you control.
+    pub lppa_sacrifice_any_permanent: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2001,6 +2004,9 @@ pub enum TriggerDoubler {
     /// Lane PB: "If a triggered ability of another [subtype] you control triggers while you control
     /// `n` or more [subtype]s, that ability triggers an additional time." (Sanctum of All)
     LpPbOtherSubtypeWhileAtLeast(&'static str, u8),
+    /// pool-grow round 10 (Veyran, Voice of Duality): a trigger of a permanent you control caused by
+    /// your casting or copying an instant or sorcery spell (game/lp_pa.rs).
+    LpPaInstantSorceryCastOrCopy,
 }
 
 /// What entering makes triggers happen again (see [`CardDef::entering_triggers_again`]).
@@ -3858,6 +3864,35 @@ pub struct LpPaExt {
     /// Dragon creature spell from your graveyard." (`RIVAZ_CAST`) and, for spells cast that way,
     /// "it gains 'When this creature dies, exile it.'" (this card's trigger number, `When::Never`).
     pub rivaz: Option<usize>,
+    /// pool-grow round 10 (Baral): "Whenever a spell or ability you control counters a spell" (this
+    /// card's trigger number).
+    pub counters_a_spell_trigger: Option<usize>,
+    /// pool-grow round 10 (Prismari, the Inspiration): "Instant and sorcery spells you cast have
+    /// storm." (this card's storm trigger number: `LpPaEffect::StormCopyExtra`).
+    pub grants_storm_trigger: Option<usize>,
+    /// pool-grow round 10 (Samut, Tyrant of Naktamun): "Instant and sorcery spells you control have
+    /// split second."
+    pub instants_sorceries_split_second: bool,
+    /// pool-grow round 10 (Sigil of Sleep): "Whenever enchanted creature deals damage to a player"
+    /// (this card's trigger number; that player is the trigger's `about`).
+    pub enchanted_damages_player_trigger: Option<usize>,
+    /// pool-grow round 10 (Verity Circle): "Whenever a creature an opponent controls becomes tapped,
+    /// if it isn't being declared as an attacker" (this card's trigger number).
+    pub opponent_creature_tapped_trigger: Option<usize>,
+    /// pool-grow round 10 (Generous Patron): "Whenever you put one or more counters on a creature
+    /// you don't control" (this card's trigger number).
+    pub counters_on_others_trigger: Option<usize>,
+    /// pool-grow round 10 (Cavalcade of Calamity): "Whenever a creature you control with power 1 or
+    /// less attacks" (this card's trigger number; the attacker as `extra`).
+    pub small_attacker_trigger: Option<usize>,
+    /// pool-grow round 10 (Phyrexian Revoker): "As this creature enters, choose a nonland card name."
+    pub revoker: bool,
+    /// pool-grow round 10 (Ral, Crackling Wit): the storm trigger its emblem uses (this card's
+    /// trigger number; not a static of Ral itself).
+    pub storm_emblem_trigger: Option<usize>,
+    /// pool-grow round 10 (Veyran, Voice of Duality): records which triggers casting or copying an
+    /// instant or sorcery caused (`TriggerDoubler::LpPaInstantSorceryCastOrCopy`).
+    pub veyran: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in
