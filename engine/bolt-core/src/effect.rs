@@ -4436,6 +4436,8 @@ pub enum Pick {
     Permanent,
     /// Lane GU: an artifact card (Muzzio, Visionary Architect).
     LpGuArtifact,
+    /// Lane PB: a historic card (artifact, legendary or Saga; CR 700.6) (Monumental Henge).
+    LpPbHistoric,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5656,6 +5658,9 @@ pub enum When {
     /// Cipher: the creature a card is encoded on dealt combat damage to a player (the encoded
     /// card's trigger; lane PB).
     LpPbEncodedCreatureHit,
+    /// Lane PB: never fires by itself; a trigger another creature is granted
+    /// (`Effect::GrantAttackTrigger`: Fire Nation Palace's firebending).
+    LpPbGrantedOnly,
     /// "When you spend this mana to cast ..." (lane PB): the source's mana paid for a qualifying
     /// spell (the spell as `extra`).
     LpPbManaSpent,
@@ -6866,6 +6871,13 @@ pub enum LpPbEffect {
     ReturnTargetsAnimatedIfX { min_x: u8 },
     /// Shuffle the controller's library (after a search that included it).
     ShuffleYourLibrary,
+    /// Exile the top card of your library; you may play it until the end of your next turn
+    /// (CR 611.2c), or, with `creature_subtype`, cast it only if it's a creature card of that
+    /// subtype (Rundvelt Hordemaster, The Great Goblin).
+    ExileTopPlayableUntilYourNextTurn { creature_subtype: Option<&'static str> },
+    /// Scouring Swarm: a tapped token copy of the source if seven or more land cards are in your
+    /// graveyard, else a tapped `insect` token.
+    SwarmToken { insect: usize },
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

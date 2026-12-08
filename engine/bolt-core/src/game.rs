@@ -6149,6 +6149,9 @@ impl Game {
 
     /// Whether Drannith Magistrate stops `p` casting the card in `zone` (anywhere but a hand).
     fn cast_zone_blocked(&self, p: PlayerId, zone: Zone) -> bool {
+        if matches!(zone, Zone::Graveyard | Zone::Library) && self.lppb.lock_seen && self.lppb_cage_on() {
+            return true; // Grafdigger's Cage (game/lp_pb.rs)
+        }
         zone != Zone::Hand
             && self
                 .opponents_permanents(p)
@@ -7743,6 +7746,10 @@ impl Game {
         }
         if to == Zone::Battlefield {
             self.lpdk_note_entering(self.obj(id).def); // lane DK: either face (game/lp_dk.rs)
+        }
+        // Grafdigger's Cage: a creature card in a graveyard or library stays there (game/lp_pb.rs).
+        if to == Zone::Battlefield && self.lppb.lock_seen && self.lppb_caged(id) {
+            return;
         }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
             if self.obj(id).zone == Zone::Exile {
@@ -19864,6 +19871,9 @@ impl Game {
             }),
             Pick::Permanent => d.types.is_permanent(),
             Pick::LpGuArtifact => d.types.artifact, // Muzzio (lane GU)
+            Pick::LpPbHistoric => {
+                d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
+            }
         }
     }
 

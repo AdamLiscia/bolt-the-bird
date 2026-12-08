@@ -517,6 +517,33 @@ impl Game {
                 );
             }
             LpPbEffect::ShuffleYourLibrary => self.shuffle_library(p),
+            LpPbEffect::ExileTopPlayableUntilYourNextTurn { creature_subtype } => {
+                if let Some(&c) = self.players[p].library.last() {
+                    self.move_to(c, Zone::Exile);
+                    let ok = creature_subtype
+                        .is_none_or(|sub| self.def_of(c).types.creature && self.has_subtype(c, sub));
+                    if ok && self.obj(c).zone == Zone::Exile {
+                        let until = self.next_turn_of(p);
+                        self.obj_mut(c).playable = Some((p, until));
+                    }
+                }
+            }
+            LpPbEffect::SwarmToken { insect } => {
+                let lands = self.players[p]
+                    .graveyard
+                    .iter()
+                    .filter(|&&c| self.def_of(c).types.land)
+                    .count();
+                if lands >= 7 && self.obj(src).zone == Zone::Battlefield {
+                    let zcc = self.obj(src).zcc;
+                    self.tapped_token_copies(p, vec![(src, zcc)]);
+                } else {
+                    self.create_token(p, insect);
+                    for t in self.last_created.clone() {
+                        self.obj_mut(t).tapped = true;
+                    }
+                }
+            }
             LpPbEffect::TapAnyNumberOfSubtypeDraw(sub) => {
                 self.lppb.tapping = Some((sub, 0));
                 self.lppb_tap_next(src, p);
@@ -1484,7 +1511,8 @@ impl Game {
             || x.opponents_cards_exiled
             || x.one_spell_each_turn
             || x.one_noncreature_spell_each_turn
-            || x.opponents_nonbasics_enter_tapped;
+            || x.opponents_nonbasics_enter_tapped
+            || x.graveyard_library_cage;
         let cast_mv = d
             .triggers
             .iter()
@@ -1990,5 +2018,17 @@ impl Game {
             && self
                 .lppb_locks(|x| x.opponents_nonbasics_enter_tapped)
                 .any(|(_, q)| q != controller)
+    }
+
+    /// Grafdigger's Cage is on the battlefield.
+    pub(super) fn lppb_cage_on(&self) -> bool {
+        self.lppb_locks(|x| x.graveyard_library_cage).next().is_some()
+    }
+
+    /// Grafdigger's Cage: `id` is a creature card in a graveyard or library.
+    pub(super) fn lppb_caged(&self, id: ObjId) -> bool {
+        matches!(self.obj(id).zone, Zone::Graveyard | Zone::Library)
+            && self.def_of(id).types.creature
+            && self.lppb_cage_on()
     }
 }

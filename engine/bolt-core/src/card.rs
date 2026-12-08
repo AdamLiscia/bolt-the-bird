@@ -3664,6 +3664,9 @@ pub struct LpPbExt {
     pub one_noncreature_spell_each_turn: bool,
     /// Archon of Emeria: "Nonbasic lands your opponents control enter tapped." (CR 614.1c)
     pub opponents_nonbasics_enter_tapped: bool,
+    /// Grafdigger's Cage: "Creature cards in graveyards and libraries can't enter the battlefield.
+    /// Players can't cast spells from graveyards or libraries."
+    pub graveyard_library_cage: bool,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).
