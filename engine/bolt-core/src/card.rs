@@ -394,6 +394,10 @@ pub struct Activated {
     /// how many you control; the engine picks which (tokens first, then the lowest mana value,
     /// the source last).
     pub sacrifice_x_of_subtype: Option<&'static str>,
+    /// pool-grow: "Sacrifice X artifacts" in the cost, X at least 1 (Ruthless Technomancer):
+    /// `Action::ActivateX`, then the player picks the artifacts
+    /// (`Decision::GrowSacrificeArtifactsForCost`) before the ability is activated.
+    pub grow_sacrifice_x_artifacts: bool,
     /// "Forage" in the cost (Camellia): exile three cards from your graveyard or sacrifice a Food.
     /// The engine picks: a Food if you have one, else three graveyard cards (as for delve).
     pub forage: bool,
@@ -3993,6 +3997,20 @@ pub struct LpPbExt {
     /// Winter, Misanthropic Guide (pool-grow): with delirium, "each opponent's maximum hand size
     /// is equal to seven minus the number of those card types" (CR 402.2).
     pub opponents_hand_seven_minus_types: bool,
+    /// Winter Moon (pool-grow): "Players can't untap more than one nonbasic land during their
+    /// untap steps." (`Decision::GrowUntapOneNonbasic`)
+    pub untap_one_nonbasic_land: bool,
+    /// Scavenger's Talent (pool-grow): its "Whenever one or more creatures you control die" trigger
+    /// (`When::CreatureYouControlDies`) triggers only once each turn (`Object::once_each_turn`).
+    pub dies_once_each_turn: bool,
+    /// Tifa, Martial Artist (pool-grow): "Whenever one or more creatures you control with power 7
+    /// or greater deal combat damage to a player": this trigger (a `When::Never` one), once per
+    /// player dealt damage (CR 603.2c).
+    pub power7_hits_trigger: Option<usize>,
+    /// Wedding Ring (pool-grow): its two mirror triggers (`When::Never`, numbers 1 and 2): an
+    /// opponent who controls an artifact named Wedding Ring draws a card, or gains life (the
+    /// amount), during their turn.
+    pub wedding_ring: bool,
 }
 
 /// Which spells a lane-PB "when you spend this mana" trigger wants ([`LpPbExt::spend_trigger`]).

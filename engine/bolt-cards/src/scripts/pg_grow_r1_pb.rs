@@ -103,6 +103,24 @@ pub fn script(name: &str) -> Option<Script> {
         "Rograkh, Son of Rohgahh" => s(&["Partner"], |_, _| {
             // "Partner" is deck building only (CR 702.124).
         }),
+        "Ruthless Technomancer" => s(
+            &[
+                "When this creature enters, you may sacrifice another creature you control. If you do, create a number of Treasure tokens equal to that creature's power.",
+                "{2}{B}, Sacrifice X artifacts: Return target creature card with power X or less from your graveyard to the battlefield. X can't be 0.",
+            ],
+            |d, t| {
+                let treasures = lane(LpPbEffect::GrowTokensPerSacrificedPower { def: t.treasure });
+                on(d, When::Enters, vec![], vec![Effect::MaySacrificeAnother, treasures]);
+                let card = Filter {
+                    grow_power_at_most_x: true,
+                    ..graveyard_cards(true, Controller::You)
+                };
+                // X from 1 (`Activated::grow_sacrifice_x_artifacts`): the player picks X, then the
+                // artifacts (CR 601.2b, 601.2h).
+                let n = activated(d, "{2}{B}", false, vec![card], vec![Effect::Reanimate(0)]);
+                d.activated[n].grow_sacrifice_x_artifacts = true;
+            },
+        ),
         "Sarevok, Deathbringer" => s(
             &[
                 "At the beginning of each player's end step, if no permanents left the battlefield this turn, that player loses X life, where X is Sarevok's power.",
@@ -115,6 +133,75 @@ pub fn script(name: &str) -> Option<Script> {
                 let each = When::EndStep { your_turn_only: false };
                 let lose = vec![Effect::LoseLifeSourcePower(Who::ActivePlayer)];
                 conditional(d, each, Condition::GrowNoPermanentLeftThisTurn, vec![], lose);
+            },
+        ),
+        "Scavenger's Talent" => s(
+            &[
+                "Whenever one or more creatures you control die, create a Food token. This ability triggers only once each turn.",
+                "{1}{B}: Level 2",
+                "Whenever you sacrifice a permanent, target player mills two cards.",
+                "{2}{B}: Level 3",
+                "At the beginning of your end step, you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard to the battlefield with a finality counter on it.",
+            ],
+            |d, t| {
+                // A Class (CR 716): levels gained as a sorcery, as Warlock Class's.
+                let food = Effect::CreateToken {
+                    who: Who::You,
+                    def: t.food,
+                    n: 1,
+                };
+                on(d, When::CreatureYouControlDies, vec![], vec![food]);
+                d.lp_pb.dies_once_each_turn = true; // "only once each turn" (game/lp_pb.rs)
+                let n = activated(d, "{1}{B}", false, vec![], vec![Effect::ClassLevelUp(2)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 2;
+                let mill = vec![Effect::Mill {
+                    who: Who::TargetPlayer(0),
+                    n: 2,
+                }];
+                conditional(d, When::YouSacrifice, Condition::ClassLevelAtLeast(2), vec![Filter::PLAYER], mill);
+                let n = activated(d, "{2}{B}", false, vec![], vec![Effect::ClassLevelUp(3)]);
+                d.activated[n].sorcery = true;
+                d.activated[n].level_up_to = 3;
+                let end = When::EndStep { your_turn_only: true };
+                let back = vec![lane(LpPbEffect::GrowTalentSacrificeThreeReturn)];
+                conditional(d, end, Condition::ClassLevelAtLeast(3), vec![], back);
+            },
+        ),
+        "Season of Gathering" => s(
+            &[
+                "Choose up to five {P} worth of modes. You may choose the same mode more than once.",
+                "{P} \u{2014} Put a +1/+1 counter on a creature you control. It gains vigilance and trample until end of turn.",
+                "{P}{P} \u{2014} Choose artifact or enchantment. Destroy all permanents of the chosen type.",
+                "{P}{P}{P} \u{2014} Draw cards equal to the greatest power among creatures you control.",
+            ],
+            |d, _| {
+                // As Season of the Burrow: every multiset of modes worth one to five {P} is one mode
+                // (15), each instance done in printed order (CR 700.2); nothing is targeted, so
+                // the creature and the card type are chosen as it resolves.
+                let mut sets = Vec::new();
+                for draws in 0..=1u8 {
+                    for destroys in 0..=2u8 {
+                        for counters in 0..=5u8 {
+                            let pips = counters + 2 * destroys + 3 * draws;
+                            if pips == 0 || pips > 5 {
+                                continue;
+                            }
+                            let mut effects = Vec::new();
+                            for _ in 0..counters {
+                                effects.push(lane(LpPbEffect::GrowCounterOntoVigilanceTrample));
+                            }
+                            for _ in 0..destroys {
+                                effects.push(lane(LpPbEffect::GrowDestroyAllChosenArtifactOrEnchantment));
+                            }
+                            for _ in 0..draws {
+                                effects.push(lane(LpPbEffect::GrowDrawGreatestPower));
+                            }
+                            sets.push(Ability::new(vec![], effects));
+                        }
+                    }
+                }
+                modes(d, sets);
             },
         ),
         "Sazh's Chocobo" => s(
@@ -175,6 +262,20 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{2}");
             },
         ),
+        "Tifa, Martial Artist" => s(
+            &[
+                "Melee",
+                "Whenever one or more creatures you control with power 7 or greater deal combat damage to a player, untap all creatures you control. If it's the first combat phase of your turn, there is an additional combat phase after this phase.",
+            ],
+            |d, _| {
+                // Melee (CR 702.121a): a "whenever this creature attacks" trigger.
+                on(d, When::Attacks, vec![], vec![lane(LpPbEffect::GrowMelee)]);
+                // Trigger 1, put on the stack by `Game::grow_power7_hits` (game/lp_pb.rs).
+                let untap = lane(LpPbEffect::GrowUntapCreaturesExtraCombatIfFirst);
+                on(d, When::Never, vec![], vec![untap]);
+                d.lp_pb.power7_hits_trigger = Some(1);
+            },
+        ),
         "Thalia's Lancers" => s(
             &["When this creature enters, you may search your library for a legendary card, reveal it, put it into your hand, then shuffle."],
             |d, _| may(d, When::Enters, vec![], vec![search(SearchFor::GrowLegendary, SearchTo::Hand)]),
@@ -197,6 +298,23 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AnotherYouControlEntersWithAnySubtype(KIN), vec![], vec![Effect::CountersSelf { n: 1 }]);
             },
         ),
+        "Wedding Ring" => s(
+            &[
+                "When this artifact enters, if it was cast, target opponent creates a token that's a copy of it.",
+                "Whenever an opponent who controls an artifact named Wedding Ring draws a card during their turn, you draw a card.",
+                "Whenever an opponent who controls an artifact named Wedding Ring gains life during their turn, you gain that much life.",
+            ],
+            |d, _| {
+                // CR 603.4: "if it was cast" is an intervening if. Triggers 1 and 2 are put on the
+                // stack by `Game::grow_wedding` (game/lp_pb.rs), the life trigger's amount the gain.
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let copy = vec![lane(LpPbEffect::GrowTargetPlayerCopiesSource(0))];
+                conditional(d, When::Enters, Condition::CastIt, vec![opponent], copy);
+                on(d, When::Never, vec![], vec![draw(1)]);
+                on(d, When::Never, vec![], vec![Effect::GainLifeAmount]);
+                d.lp_pb.wedding_ring = true;
+            },
+        ),
         "Winter, Misanthropic Guide" => s(
             &[
                 "Ward {2}",
@@ -216,6 +334,10 @@ pub fn script(name: &str) -> Option<Script> {
                 // Read at cleanup (`Game::max_hand`, CR 514.1).
                 d.lp_pb.opponents_hand_seven_minus_types = true;
             },
+        ),
+        "Winter Moon" => s(
+            &["Players can't untap more than one nonbasic land during their untap steps."],
+            |d, _| d.lp_pb.untap_one_nonbasic_land = true, // game.rs untap step, game/lp_pb.rs
         ),
         "Ziatora, the Incinerator" => s(
             &["At the beginning of your end step, you may sacrifice another creature. When you do, Ziatora deals damage equal to that creature's power to any target and you create three Treasure tokens."],
@@ -246,15 +368,21 @@ pub const PG_GROW_R1_PB_SCRIPTED: &[&str] = &[
     "Razorkin Needlehead",
     "Retreat to Kazandu",
     "Rograkh, Son of Rohgahh",
+    "Ruthless Technomancer",
     "Sarevok, Deathbringer",
     "Sazh's Chocobo",
+    "Scavenger's Talent",
+    "Season of Gathering",
     "Squirrel Sanctuary",
     "Stormfist Crusader",
     "Sunblast Angel",
     "Sword of Fire and Ice",
     "Thalia's Lancers",
     "Thrasios, Triton Hero",
+    "Tifa, Martial Artist",
     "Valley Mightcaller",
+    "Wedding Ring",
+    "Winter Moon",
     "Winter, Misanthropic Guide",
     "Ziatora, the Incinerator",
 ];

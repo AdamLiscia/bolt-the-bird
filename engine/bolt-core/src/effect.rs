@@ -138,6 +138,9 @@ pub struct Filter {
     /// Cards or permanents with mana value at most the ability's X (Kozilek's Command: "target
     /// creature with mana value X or less").
     pub mana_value_at_most_x: bool,
+    /// pool-grow: cards or permanents with power at most the ability's X (Ruthless
+    /// Technomancer: "target creature card with power X or less").
+    pub grow_power_at_most_x: bool,
     /// One of "up to X targets" (Kozilek's Command: "up to X target cards from graveyards"): repeat
     /// the filter in as many slots as X can reach, with `min_targets: Some(0)`; a slot is only
     /// legal while fewer than X other targets are chosen, so no more than X are.
@@ -385,6 +388,7 @@ impl Filter {
         spell_sorcery: false,
         mana_value_even: false,
         mana_value_at_most_x: false,
+        grow_power_at_most_x: false,
         up_to_x: false,
         tapped_only: false,
         subtypes_any: &[],
@@ -7620,6 +7624,31 @@ pub enum LpPbEffect {
     /// pool-grow r1 (Ziatora): after `MaySacrificeAnother`, the reflexive trigger `n` ("when you
     /// do", CR 603.12) with the sacrificed creature's last-known power as its amount.
     GrowReflexiveSacrificedPower(u8),
+    /// pool-grow r1 (Ruthless Technomancer): after `MaySacrificeAnother`, create `def` tokens
+    /// equal to the sacrificed creature's last-known power ("If you do").
+    GrowTokensPerSacrificedPower { def: usize },
+    /// Season of Gathering's {P}: put a +1/+1 counter on a creature you control (chosen as it
+    /// resolves, `LpPbWhy::GrowCounterOnto`); it gains vigilance and trample until end of turn.
+    GrowCounterOntoVigilanceTrample,
+    /// Season of Gathering's {P}{P}: choose artifact or enchantment
+    /// (`LpPbWhy::GrowArtifactOrEnchantment`), then destroy all permanents of that type.
+    GrowDestroyAllChosenArtifactOrEnchantment,
+    /// Season of Gathering's {P}{P}{P}: draw cards equal to the greatest power among creatures you
+    /// control.
+    GrowDrawGreatestPower,
+    /// Scavenger's Talent level 3: you may sacrifice three other nonland permanents
+    /// (`LpPbWhy::GrowTalentSacrifice`); if you do, return a creature card from your graveyard to
+    /// the battlefield with a finality counter (`LpPbWhy::GrowTalentReturn`).
+    GrowTalentSacrificeThreeReturn,
+    /// Melee (CR 702.121a): the source gets +1/+1 until end of turn for each opponent you attacked
+    /// this combat.
+    GrowMelee,
+    /// Tifa, Martial Artist: untap all creatures you control; if it's the first combat phase of your
+    /// turn, there is an additional combat phase after this phase (CR 500.8).
+    GrowUntapCreaturesExtraCombatIfFirst,
+    /// Wedding Ring: the player in target slot `n` creates a token that's a copy of the source
+    /// (CR 707.2; last known information if it left).
+    GrowTargetPlayerCopiesSource(u8),
 }
 
 /// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).

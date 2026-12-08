@@ -903,6 +903,9 @@ impl Game {
                         e.set_item("left", *need as usize - chosen.len())?;
                     }
                     D::SacrificeCreatures { left } => e.set_item("left", *left)?,
+                    D::GrowSacrificeArtifactsForCost { chosen, x, .. } => {
+                        e.set_item("left", *x as usize - chosen.len())?;
+                    }
                     D::Search { what, .. } => e.set_item("what", format!("{what:?}"))?,
                     D::PutPicksOntoBattlefield { cards, left, .. } => {
                         e.set_item("cards", objs(cards))?;
