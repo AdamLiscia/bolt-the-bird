@@ -411,7 +411,19 @@ def attribute(rep, a, b, c, python, tmp):
         for i, (x, y) in enumerate(zip(eb["encs"], ec["encs"], strict=True)):
             fields = [k for k in sorted(set(x) | set(y)) if _canon(x.get(k)) != _canon(y.get(k))]
             if fields:
-                diffs.append((i, fields, sorted(names[q] for q in set(x.get("card", [])) & moved)))
+                # encode() stores card id + 1 (0 = padding); name each object row whose feats differ, say whether its
+                # tag row moved, and which feature columns differ
+                rows, cards = [], x.get("card", [])
+                fx, fy = x.get("feats") or [], y.get("feats") or []
+                for r, (u, v) in enumerate(zip(fx, fy, strict=False)):
+                    if _canon(u) != _canon(v):
+                        q = cards[r] - 1 if r < len(cards) else -1
+                        cols = [j for j, (p1, p2) in enumerate(zip(u, v, strict=False)) if p1 != p2]
+                        rows.append(
+                            f"{names[q] if 0 <= q < len(names) else q}{' [moved tag]' if q in moved else ''} cols {cols}"
+                        )
+                tagged = sorted(names[q - 1] for q in set(cards) if q - 1 in moved)
+                diffs.append((i, fields + rows, tagged))
         for path in a.ckpts:
             lb, lc = b["ckpts"][path].get("logits", {}).get(n), c["ckpts"][path].get("logits", {}).get(n)
             if not lb or not lc:
