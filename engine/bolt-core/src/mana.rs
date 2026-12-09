@@ -243,6 +243,63 @@ fn match_pips(
     false
 }
 
+/// The colors (WUBRG bits) of mana spent when `units`, exactly the mana that paid, paid for
+/// `cost` (CR 601.2h): converge (an ability word, CR 207.2c: "the number of colors of mana spent").
+///
+/// The payment fixed which sources paid, not which color a flexible one made: a basic land or a
+/// pip of one color settles its unit's color, but Command Tower paying a generic or hybrid pip, or
+/// a hybrid pip that two units could each pay, leaves the color to the player as the mana is
+/// made (CR 106.1, 601.2g). This is the most colors those same units can make while still
+/// paying the cost; mana that is only colorless adds none.
+pub fn spent_colors(cost: &ManaCost, units: &[ManaSource]) -> u8 {
+    let any: u8 = units
+        .iter()
+        .flat_map(|u| (0..5).filter(move |&c| u.colors[c]))
+        .fold(0, |m, c| m | 1 << c);
+    let mut masks: Vec<u8> = (0u8..32).filter(|m| m & !any == 0).collect();
+    masks.sort_by_key(|m| std::cmp::Reverse(m.count_ones()));
+    for want in masks {
+        if cost
+            .twobrid_options()
+            .iter()
+            .any(|c| witnesses_fit(c, units, want, 0))
+        {
+            return want;
+        }
+    }
+    0
+}
+
+/// Whether `units` pay `cost` with each color in `want` (from color `from` on) made by some unit:
+/// one of the cost's own pips of that color, else a generic or hybrid pip paid in that color.
+fn witnesses_fit(cost: &ManaCost, units: &[ManaSource], want: u8, from: usize) -> bool {
+    let Some(c) = (from..5).find(|&c| want >> c & 1 == 1) else {
+        return pay(cost, units).is_some();
+    };
+    if cost.colored[c] > 0 {
+        return witnesses_fit(cost, units, want, c + 1);
+    }
+    if cost.generic > 0 {
+        let mut k = *cost;
+        k.generic -= 1;
+        k.colored[c] += 1;
+        if witnesses_fit(&k, units, want, c + 1) {
+            return true;
+        }
+    }
+    for (i, &(a, b)) in PAIRS.iter().enumerate() {
+        if cost.hybrid[i] > 0 && (a == c || b == c) {
+            let mut k = *cost;
+            k.hybrid[i] -= 1;
+            k.colored[c] += 1;
+            if witnesses_fit(&k, units, want, c + 1) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,5 +382,36 @@ mod tests {
         let mut got = pay(&ManaCost::parse("{W}{U}").unwrap(), &[dual, plains]).unwrap();
         got.sort();
         assert_eq!(got, vec![0, 1]);
+    }
+
+    #[test]
+    fn spent_colors_counts_what_the_payers_could_make() {
+        let plains = ManaSource::of(&[White]);
+        let island = ManaSource::of(&[Blue]);
+        let swamp = ManaSource::of(&[Black]);
+        let forest = ManaSource::of(&[Green]);
+        let wastes = ManaSource {
+            colorless: true,
+            ..ManaSource::default()
+        };
+        let tower = ManaSource::of(&Color::ALL);
+        let cost = |s| ManaCost::parse(s).unwrap();
+        // One colored pip from a five-color source, the rest colorless: one color.
+        assert_eq!(spent_colors(&cost("{1}{G}"), &[tower, wastes]), 0b10000);
+        assert_eq!(
+            spent_colors(&cost("{W}{U}{B}"), &[plains, island, swamp]),
+            0b00111
+        );
+        // Command Tower paying generic makes the color the player picks: a new one.
+        assert_eq!(spent_colors(&cost("{1}{G}"), &[tower, forest]).count_ones(), 2);
+        assert_eq!(spent_colors(&cost("{2}"), &[forest, forest]), 0b10000);
+        // Hybrid, paid each way.
+        assert_eq!(spent_colors(&cost("{B/G}"), &[swamp]), 0b00100);
+        assert_eq!(spent_colors(&cost("{B/G}"), &[forest]), 0b10000);
+        // X fixed to 2: {2}{R} from a Mountain, a Plains and an Island.
+        let mountain = ManaSource::of(&[Red]);
+        let x = cost("{X}{R}").with_x(2);
+        assert_eq!(spent_colors(&x, &[mountain, plains, island]), 0b01011);
+        assert_eq!(spent_colors(&cost("{C}"), &[wastes]), 0);
     }
 }

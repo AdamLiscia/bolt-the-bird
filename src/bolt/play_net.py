@@ -164,7 +164,10 @@ def legacy_names(
         import bolt_engine as be
 
         n_tokens_now = len(be.token_info() if s == "FDN" else be.token_info(s))
-    cards_now = len(now) - n_tokens_now
+    from bolt.cards import n_grown
+
+    # Grown cards (pool-grow) come after the tokens, so the tokens start after the base cards.
+    cards_now = len(now) - n_tokens_now - n_grown(s)
     cards = LEGACY_CARDS.get(s, cards_now)
     tokens = n_cards - cards
     if not 0 <= tokens <= n_tokens_now or cards > cards_now:

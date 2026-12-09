@@ -420,7 +420,10 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Cut a Deal" => s(
             &["Each opponent draws a card, then you draw a card for each opponent who drew a card this way."],
-            |d, _| spell(d, vec![], vec![Effect::Draw { who: Who::EachOpponent, n: 1 }, draw(1)]),
+            |d, _| {
+                spell(d, vec![], vec![Effect::Draw { who: Who::EachOpponent, n: 1 }, draw(1)]);
+                d.mp_pc.role = bolt_core::MpPcRole::DrawPerOpponentWhoDrew; // multiplayer: game/mp_pc.rs
+            },
         ),
         "Pull from Tomorrow" => s(&["Draw X cards, then discard a card."], |d, _| {
             spell(d, vec![], vec![Effect::DrawX, discard(1)])
@@ -788,14 +791,14 @@ pub fn script(name: &str) -> Option<Script> {
         "Plaguecrafter" => s(
             &["When this creature enters, each player sacrifices a creature or planeswalker of their choice. Each player who can't discards a card."],
             |d, _| {
-                // Each player in turn order (you, then your opponent).
+                // Each player in APNAP order (CR 101.4): the active player first.
                 on(
                     d,
                     When::Enters,
                     vec![],
                     vec![
-                        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: Who::You },
-                        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: Who::EachOpponent },
+                        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: Who::ActivePlayer },
+                        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: Who::NonActivePlayers },
                     ],
                 );
             },
@@ -970,13 +973,14 @@ pub fn script(name: &str) -> Option<Script> {
                 "Return target permanent card from your graveyard to your hand. If the gift was promised, instead return two target permanent cards from your graveyard to your hand.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::GiftOpponent; // multiplayer: game/mp_pc.rs
                 // Gift: an optional free additional cost, cast with `Action::CastKicked`.
                 d.kicker = ManaCost::parse("{0}");
                 let card = Filter { permanent_cards: true, ..graveyard_cards(false, Controller::You) };
                 spell(d, vec![card], vec![Effect::Bounce(0)]);
                 d.kicked_spell = Some(Ability::new(
                     vec![card, card],
-                    vec![Effect::Draw { who: Who::EachOpponent, n: 1 }, Effect::Bounce(0), Effect::Bounce(1)],
+                    vec![Effect::GiftCard, Effect::Bounce(0), Effect::Bounce(1)], // the gift (CR 702.174)
                 ));
             },
         ),
@@ -986,6 +990,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "At the beginning of each end step, create a token that's a copy of target creature token that entered the battlefield this turn.",
             ],
             |d, t| {
+                d.mp_pc.role = bolt_core::MpPcRole::GiftOpponent; // multiplayer: game/mp_pc.rs
                 d.kicker = ManaCost::parse("{0}"); // the gift, cast with `Action::CastKicked`
                 conditional(
                     d,
@@ -1217,6 +1222,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Remove all attacking creatures from combat and untap them. After this phase, there is an additional combat phase. Each of those creatures attacks that combat if able. They can't attack you or planeswalkers you control that combat.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::CantAttackCasterNextCombat; // multiplayer: game/mp_pc.rs
                 // Two players: "you or planeswalkers you control" is everything they could attack.
                 d.cast_only_during_opponents_declare_blockers = true;
                 spell(d, vec![], vec![Effect::RemoveAttackersFromCombatUntapNoAttack, Effect::AdditionalCombatAfterThisPhase]);
@@ -1395,10 +1401,11 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you cast a creature spell, that creature enters with X additional +1/+1 counters on it, where X is the number of ingredient counters on this enchantment.",
             ],
             |d, _| {
-                // Two players: "any number of target opponents" is up to one. Ingredient counters are
-                // its own kind (`Object::kind_counters`).
+                // "Any number of target opponents": lane PD's per-player slots (up to one in a 1v1
+                // game). Ingredient counters are its own kind (`Object::kind_counters`).
                 let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
-                let brew = up_to(vec![opp], vec![Effect::KindCounterSelfThenPerTargetDraw(0)]);
+                let each = Effect::LaneLpPd(bolt_core::LpPdEffect::KindCounterSelfThenEachTargetDraws);
+                let brew = up_to(per_player(opp, bolt_core::LpPdSlot::EachUpTo), vec![each]);
                 d.triggers.push(Trigger { when: When::Enters, ability: brew });
                 on(d, When::YouCastCreature, vec![], vec![Effect::CastSpellEntersWithCountersPerKindCounter]);
             },
@@ -1473,6 +1480,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever an opponent sacrifices a noncreature token, that player gets two poison counters.",
             ],
             |d, t| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 d.toxic = 2;
                 let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
                 let treasures = vec![

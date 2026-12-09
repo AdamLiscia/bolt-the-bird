@@ -51,7 +51,9 @@ impl Game {
     /// Whether `p`'s next draw faces a replacement that needs `p`'s choice (or Out of the Tombs'
     /// loss): dredge, or Out of the Tombs.
     pub(super) fn t9_draw_needs_choice(&self, p: PlayerId) -> bool {
-        self.t9_out_of_the_tombs(p) || !self.dredge_options(p).is_empty()
+        self.t9_out_of_the_tombs(p)
+            || !self.dredge_options(p).is_empty()
+            || !self.mpma_thief_options(p, false).is_empty() // Notion Thieves (game/mp_ma.rs)
     }
 
     /// `Game::draw`'s hook: queue this draw (returns true) when it's during a resolution and either
@@ -73,7 +75,9 @@ impl Game {
         if self.t9.deferred.is_empty()
             || matches!(
                 d,
-                Decision::Dredge { .. } | Decision::ReturnCreatureInsteadOfDraw { .. }
+                Decision::Dredge { .. }
+                    | Decision::ReturnCreatureInsteadOfDraw { .. }
+                    | Decision::MaNotionThief { .. }
             )
         {
             return false;
@@ -114,7 +118,7 @@ impl Game {
         draw_step: bool,
     ) -> bool {
         if self.t9_returnable_creatures(p).is_empty() {
-            if !self.permanents(p).any(|c| self.cant_lose_from(c)) {
+            if !self.g5_cant_lose(p) {
                 self.players[p].lost = true;
             }
             return false;

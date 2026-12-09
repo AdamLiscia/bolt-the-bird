@@ -115,6 +115,9 @@ impl Game {
     /// The combat damage creature `a` assigns (CR 510.1a): its power, or its toughness while Solid
     /// Footing enchants it and it has vigilance.
     pub(super) fn combat_damage_amount(&self, a: ObjId) -> i32 {
+        if self.lppc_no_combat_damage(a) {
+            return 0; // Woolly Razorback's ice (game/lp_pc.rs)
+        }
         let zcc = self.obj(a).zcc;
         let by_toughness = self.battlefield.iter().any(|&x| {
             self.obj(x).attached_to == Some((a, zcc))

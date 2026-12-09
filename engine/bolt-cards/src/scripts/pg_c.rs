@@ -388,15 +388,20 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Return target creature card from your graveyard to the battlefield.",
             ],
             |d, _| {
-                // One opponent in a two-player game.
-                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                // "Any number of target opponents": lane PD's per-player slots, one per opponent
+                // (`per_player`, lane MB), every one optional: zero opponents is a choice (CR 601.2c,
+                // bugs-2p item 14). Both modes: the card first (required), then the opponents.
+                let opps = per_player(Filter::PLAYER.controlled_by(Controller::Opponent), bolt_core::LpPdSlot::EachUpTo);
                 let card = graveyard_cards(true, Controller::You);
-                let punish = [Effect::SacrificeGreatestPower(Who::TargetPlayer(0)), Effect::LoseLife { who: Who::TargetPlayer(0), n: 3 }];
-                d.modes = vec![
-                    Ability::new(vec![opp], punish.to_vec()),
-                    Ability::new(vec![card], vec![Effect::Reanimate(0)]),
-                    Ability::new(vec![opp, card], [punish[0], punish[1], Effect::Reanimate(1)].to_vec()),
-                ];
+                let punish = |k: u8| [Effect::SacrificeGreatestPower(Who::TargetPlayer(k)), Effect::LoseLife { who: Who::TargetPlayer(k), n: 3 }];
+                let one = up_to(opps.clone(), (0..opps.len() as u8).flat_map(punish).collect());
+                let mut both_targets = vec![card];
+                both_targets.extend_from_slice(&opps);
+                let mut both_effects = vec![Effect::Reanimate(0)];
+                both_effects.extend((1..=opps.len() as u8).flat_map(punish));
+                let mut both = Ability::new(both_targets, both_effects);
+                both.min_targets = Some(1);
+                d.modes = vec![one, Ability::new(vec![card], vec![Effect::Reanimate(0)]), both];
                 d.last_mode_needs_commander = true;
             },
         ),
@@ -802,7 +807,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
                 on(d, When::CastThisSpell, vec![any], vec![Effect::Destroy(0)]);
-                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 4 }]);
+                // Annihilator 4: the defending player (game/mp_pd.rs).
+                on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::OpponentThatPlayer, n: 4 }]);
                 on(d, When::PutIntoGraveyardFromAnywhere, vec![], vec![Effect::OwnerShufflesGraveyardIntoLibrary]);
             },
         ),
@@ -852,7 +858,9 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 d.reduction = Some(Reduction::GreatestArtifactsAnOpponentControls);
-                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::TreasuresPerOpponentArtifact { def: t.treasure }]);
+                // "That player": the damaged player (more than two players: game/mp_pd.rs).
+                let treasures = bolt_core::MpPdEffect::TreasuresPerThatPlayersArtifact { def: t.treasure };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::LaneMpPd(treasures)]);
             },
         ),
         "Displaced Dinosaurs" => s(
@@ -1608,7 +1616,11 @@ pub fn script(name: &str) -> Option<Script> {
                 d,
                 When::Enters,
                 vec![],
-                vec![Effect::SacrificeCreatures { who: Who::You, n: 1 }, Effect::SacrificeCreatures { who: Who::EachOpponent, n: 1 }],
+                // APNAP (CR 101.4): the active player chooses first.
+                vec![
+                    Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 1 },
+                    Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 1 },
+                ],
             )
         }),
         "Massacre Wurm" => s(
@@ -1618,8 +1630,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 on(d, When::Enters, vec![], vec![Effect::PumpAll { who: Who::EachOpponent, power: -2, toughness: -2 }]);
-                // "That player": the one opponent.
-                on(d, When::OpponentCreatureDies, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }]);
+                // "That player": the creature's controller (more than two players: game/mp_pd.rs).
+                on(d, When::OpponentCreatureDies, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 2 }]);
             },
         ),
         "Butcher of Malakir" => s(
@@ -2005,7 +2017,7 @@ pub fn script(name: &str) -> Option<Script> {
                 attached(d, false, 10, 10, Keywords::TRAMPLE);
                 // Annihilator 2 (CR 702.86a), granted: "Whenever this creature attacks, defending
                 // player sacrifices two permanents of their choice."
-                on(d, When::EquippedAttacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 2 }]);
+                on(d, When::EquippedAttacks, vec![], vec![Effect::SacrificePermanents { who: Who::OpponentThatPlayer, n: 2 }]);
             },
         ),
         // ---- Malik: Gisa, on lane B's die-to-exile replacement ----
@@ -2138,8 +2150,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "{4}, {T}: Copy target permanent spell you control.",
             ],
             |d, _| {
-                // "you control" for an ability is checked as it resolves (`Filter::abilities` has
-                // no controller check), and "permanent spell" too (no filter for it yet).
+                // "you control" for an ability: the ability's controller, checked as it's targeted
+                // (`Game::target_ok`) and as it resolves; "permanent spell" as it resolves (no
+                // filter for it yet).
                 let ability = Filter { spells: false, abilities: true, controller: Controller::You, ..SPELL };
                 activated(d, "{2}", true, vec![ability], vec![Effect::CopyTargetAbilityYouControl(0)]);
                 let instant = Filter { spell_instant_or_sorcery: true, controller: Controller::You, ..SPELL };
@@ -2649,8 +2662,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Humble Defector" => s(
             &["{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn."],
             |d, _| {
-                // One opponent: "target opponent" is that player (no target is chosen).
-                let n = activated(d, "", true, vec![], vec![draw(2), Effect::OpponentGainsControlOfSource]);
+                // "Target opponent" is targeted (CR 115.1): an opponent with hexproof can't be.
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let n = activated(d, "", true, vec![opp], vec![draw(2), Effect::OpponentGainsControlOfSource]);
                 d.activated[n].your_turn_only = true;
             },
         ),

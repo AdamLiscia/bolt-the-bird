@@ -72,7 +72,8 @@ fn fillers(n: usize) -> Vec<&'static str> {
     s.oracle
         .iter()
         .enumerate()
-        .filter(|(i, o)| s.supported[*i] && !s.defs[*i].types.land && !skip.contains(&o.name.as_str()))
+        .map(|(k, o)| (s.card_number(k), o))
+        .filter(|(i, o)| s.is_supported(*i) && !s.defs[*i].types.land && !skip.contains(&o.name.as_str()))
         .map(|(_, o)| o.name.as_str())
         .take(n)
         .collect()

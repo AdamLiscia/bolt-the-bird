@@ -139,9 +139,10 @@ impl Game {
                 let q = if so.chosen_mode == Some(1) {
                     so.controller
                 } else {
-                    // MULTIPLAYER APPROXIMATION (Sewer Nemesis): "choose a player" is you or the
-                    // next opponent in turn order, not any opponent.
-                    self.next_seat(so.controller)
+                    // Sewer Nemesis: the opponent chosen as it entered (more than two players,
+                    // game/mp_pd.rs); two players, or none chosen yet: the next opponent.
+                    self.mppd_chosen_opponent(src)
+                        .unwrap_or_else(|| self.next_seat(so.controller))
                 };
                 self.players[q].graveyard.len()
             }
@@ -219,8 +220,10 @@ impl Game {
                 n,
                 trigger,
             } => {
-                let players = if each_player {
+                let players = if each_player && self.n_players() == 2 {
                     vec![0, 1]
+                } else if each_player {
+                    self.apnap().collect() // each player at the table
                 } else {
                     self.players_for(item, legal, who)
                 };

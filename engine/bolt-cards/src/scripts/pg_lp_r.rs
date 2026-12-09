@@ -151,6 +151,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever a card is put into an opponent's graveyard from anywhere, put a +1/+1 counter on The Haunt of Hightower.",
             ],
             |d, _| {
+                d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
                 // Two players: the defending player is the opponent.
                 on(d, When::Attacks, vec![], vec![Effect::Discard { who: Who::EachOpponent, n: 1 }]);
                 on(d, When::CardToOpponentsGraveyard, vec![], vec![Effect::CountersSelf { n: 1 }]);

@@ -5,7 +5,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpJEffect, LpOEffect, LpOExt};
+use bolt_core::{LpJEffect, LpOEffect, LpOExt, MpPbEffect};
 
 fn lane(e: LpOEffect) -> Effect {
     Effect::LaneLpO(e)
@@ -48,12 +48,14 @@ pub fn script(name: &str) -> Option<Script> {
                 "As long as an opponent's life total is less than half their starting life total, Anya has indestructible.",
             ],
             |d, _| {
-                // Two players: one opponent, so +3/+3 and indestructible under the same condition.
+                // +3/+3 for each such opponent (two players: one, under the same condition as the
+                // indestructible).
                 static_on(d, Scope::This, false, Keywords::INDESTRUCTIBLE);
                 let st = d.statics.last_mut().expect("just added");
                 st.power = 3;
                 st.toughness = 3;
                 st.condition = Some(StaticCondition::LpOOpponentBelowHalfStartingLife);
+                st.scale = Some(Scale::MpPbOpponentsBelowHalfStartingLife);
             },
         ),
         "Bloodthirsty Blade" => s(
@@ -126,6 +128,9 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 // Two players: only your creatures can attack your opponent and theirs.
                 on(d, When::YouAttack, vec![], vec![lane(LpOEffect::GrantYourAttackersEot(Keywords::MENACE))]);
+                // More than two players: another player's creatures attacking your opponents.
+                let theirs = Effect::MpPb(MpPbEffect::MenaceAttackersAtYourOpponents);
+                on(d, When::MpPbOtherPlayerAttacksYourOpponent, vec![], vec![theirs]);
             },
         ),
         "Gideon's Sacrifice" => s(
@@ -135,8 +140,9 @@ pub fn script(name: &str) -> Option<Script> {
         "Havoc Eater" => s(
             &["When this creature enters, for each opponent, goad up to one target creature that opponent controls. Put X +1/+1 counters on this creature, where X is the total power of creatures goaded this way."],
             |d, _| {
-                let eat = lane(LpOEffect::GoadSlotCountersEqualPower(0));
-                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![OPP_CREATURE], vec![eat]) });
+                // Per opponent, up to one target (lane PD's per-player slots; one in a 1v1 game).
+                let eat = per_slot(OPP_CREATURE, |k| lane(LpOEffect::GoadSlotCountersEqualPower(k)));
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(per_player(OPP_CREATURE, bolt_core::LpPdSlot::EachUpTo), eat) });
             },
         ),
         "Hot Pursuit" => s(
@@ -147,7 +153,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 on(d, When::Enters, vec![OPP_CREATURE], vec![lane(LpOEffect::SuspectAndGoadWhileSource(0))]);
                 // Two players: once two players have lost, the game is over, so the second ability
-                // never does anything.
+                // exists only with more than two players (game/mp_pb.rs).
+                on(d, When::MpPbBeginCombatYourTurn, vec![], vec![Effect::MpPb(MpPbEffect::HotPursuitSteal)]);
             },
         ),
         "Immortal Obligation" => s(
@@ -177,7 +184,10 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 on(d, When::Attacks, vec![CREATURE], vec![lane(LpOEffect::Suspect(0)), lane(LpOEffect::GoadAllSuspected)]);
                 // Two players: your only opponent controls those creatures, and a creature can't
-                // attack its own controller, so the second ability never triggers.
+                // attack its own controller, so the second ability triggers only with more than two
+                // players (game/mp_pb.rs).
+                let both = Effect::MpPb(MpPbEffect::YouAndThatPlayerDraw);
+                on(d, When::MpPbOtherPlayerHitsYourOpponent, vec![], vec![both]);
             },
         ),
         "Orzhov Advokist" => s(
@@ -282,9 +292,13 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // Two players: the chosen opponent is the only one, and every creature attacking
-                // you is theirs.
-                let attacker = Filter { attacking: true, ..OPP_CREATURE };
-                let n = activated(d, "", false, vec![attacker], vec![Effect::Exile(0)]);
+                // you is theirs. "Attacking you": not your planeswalkers (CR 506.2), at every table size.
+                // More than two players: the opponent is chosen as it enters, and the target must
+                // be attacking you (game/mp_pb.rs).
+                on(d, When::MpPbEnters, vec![], vec![Effect::MpPb(MpPbEffect::ChooseOpponentForSource)]);
+                let attacker = Filter { attacking: true, lpo_attacking_you: true, mppb_attacking_you: true, ..OPP_CREATURE };
+                let exile = Effect::MpPb(MpPbEffect::ExileSlotIfChosenPlayers(0));
+                let n = activated(d, "", false, vec![attacker], vec![exile]);
                 d.activated[n].once = true;
             },
         ),
@@ -334,8 +348,8 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![], vec![lane(LpOEffect::DestroyAllUnenchantedNoRegen)]);
         }),
         "Disrupt Decorum" => s(&["Goad all creatures you don't control."], |d, _| {
-            // Two players: the creatures you don't control are the opponent's (Marisi's goad).
-            spell(d, vec![], vec![Effect::LaneLpJ(LpJEffect::GoadEachCreatureOpponentControls)]);
+            // Every opponent's creatures (Marisi's effect now goads only the damaged player's).
+            spell(d, vec![], vec![Effect::LaneLpJ(LpJEffect::GoadEachCreatureOpponentsControl)]);
         }),
         "Furycalm Snarl" => s(
             &[
@@ -352,8 +366,9 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 // Two players: each must vote for the other, so the opponent gets one vote and you
                 // get one.
+                // More than two players: the votes (game/mp_pb.rs), which replace the rest.
                 let verdict = Effect::DamageEachOpponentAndTheirs { amount: 2, player: true, planeswalkers: false };
-                spell(d, vec![], vec![verdict, draw(1)]);
+                spell(d, vec![], vec![Effect::MpPb(MpPbEffect::MobVerdict), verdict, draw(1)]);
             },
         ),
         "Needle Spires" => s(

@@ -2451,6 +2451,8 @@ fn humble_defector_draws_two_then_changes_sides() {
     to_main1(&mut g, 5, 0);
     let cards = g.players[0].hand.len();
     act(&mut g, Action::Activate(defector, 0));
+    // "Target opponent gains control" (bugs-2p item 6, 5eb98ef3): the opponent is targeted.
+    act(&mut g, Action::Target(Target::Player(1)));
     resolve_all(&mut g, &[]);
     assert_eq!(g.players[0].hand.len(), cards + 2);
     assert_eq!(g.obj(defector).controller, 1);

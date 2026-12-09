@@ -187,6 +187,10 @@ impl Game {
     /// effect did to it stays; its copiable values and copy exceptions are the new token's).
     fn lpjn_become(&mut self, id: ObjId, def: usize) {
         self.riot_pending.retain(|r| r.0 != id);
+        self.note_def_gates(def); // the lanes' O(1) gates
+        if self.obj(id).zone == Zone::Battlefield {
+            self.lppd_note_entering(def); // lane PD's on-the-battlefield gates (game/lp_pd.rs)
+        }
         let o = self.obj_mut(id);
         o.def = def;
         o.printed_def = None;
@@ -199,6 +203,9 @@ impl Game {
         o.upkeep_copy_token = None;
         o.shock_pending = false;
         o.land_copy_pending = false;
+        if self.obj(id).zone == Zone::Battlefield {
+            self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
+        }
     }
 
     /// New Blood: the creature named to tap for `card`'s additional cost (`extra`), which the

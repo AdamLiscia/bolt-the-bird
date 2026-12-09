@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-VERSION = 1
+VERSION = 3
 TAGS = ["removal", "wipe", "damage", "draw", "ramp", "counterspell", "tutor", "targets_yours", "targets_opponents"]
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -71,7 +71,9 @@ def script_tags(effects: list[str], targets: list[str], debug: str, names: list[
             and (ws & {"Creature", "Creatures"})
         ):
             tags.add("removal")
-        if base.startswith("Sacrifice") and re.search(r"who: (EachOpponent|EachPlayer|Target|Opponent)", e):
+        if base.startswith("Sacrifice") and re.search(
+            r"who: (EachOpponent|EachPlayer|Target|Opponent|NonActivePlayers)", e
+        ):
             tags.add("removal")
         if ws & {"Minus", "Shrink"} and ws & {"All", "Each"} and ws & {"Creatures", "Creature"}:
             tags.update(("wipe", "removal"))
@@ -154,6 +156,11 @@ def text_tags(oracle_text: str) -> set[str]:
     return tags
 
 
+# Pinned rows: none. Version 2 (2026-12-08, Adam: unpin at the next farm switch) dropped the four pins the phase-2
+# multiplayer lanes needed (Breena, It That Betrays, Kediss, Stalking Leonin), so their rows now follow their scripts.
+PINNED: dict[str, dict[str, list[str]]] = {"CMD": {}}
+
+
 def derive(set_name: str) -> list[dict]:
     """Each card's tags by card number (cards, then tokens): {"name", "source", "tags"}; source "script",
     "text" (unsupported card, oracle regexes) or "none" (a token with no effects)."""
@@ -161,7 +168,9 @@ def derive(set_name: str) -> list[dict]:
 
     s = set_name.upper()
     names = list(be.card_names(s))
-    oracle = json.loads((ROOT / "assets" / f"{s}_oracle.json").read_text())
+    from .cards import oracle_rows
+
+    oracle = oracle_rows(s)  # with grown cards (pool-grow); matched by name
     text = {o["name"]: o.get("oracle_text") or "" for o in oracle}
     out = []
     for i, (name, supported, effects, targets, debug) in enumerate(be.card_effects(s)):
@@ -169,8 +178,10 @@ def derive(set_name: str) -> list[dict]:
             tags = script_tags(effects, targets, debug, names)
             source = "script"
         else:
-            tags = text_tags(text.get(name, oracle[i].get("oracle_text") or ""))
+            tags = text_tags(text.get(name, ""))
             source = "text"
+        if name in PINNED.get(s, {}):
+            tags = set(PINNED[s][name])
         out.append({"name": name, "source": source, "tags": sorted(tags, key=TAGS.index)})
     return out
 

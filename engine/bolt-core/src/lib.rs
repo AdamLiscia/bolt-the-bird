@@ -12,6 +12,9 @@ pub mod mana;
 pub mod rng;
 pub mod rollout;
 
+pub use card::G13Hook;
+pub use card::G5Hook;
+pub use card::G9Hook;
 pub use card::LpAExt;
 pub use card::LpBExt;
 pub use card::LpClExt;
@@ -23,20 +26,29 @@ pub use card::LpMillExt;
 pub use card::LpNsExt;
 pub use card::LpOExt;
 pub use card::LpPExt;
+pub use card::LpPaExt;
 pub use card::LpQExt;
 pub use card::LpRExt;
 pub use card::LpTaxExt;
 pub use card::LpUExt;
 pub use card::LpXExt;
+pub use card::MpPbExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
 pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
-pub use card::{LpGuCost, LpGuExt};
+pub use card::{ChaosHook, GrowPcExt, GrowPdExt, LpPcExt, MpMbExt, MpPcExt, MpPcRole};
+pub use card::{LpGuCost, LpGuExt, LpPdExt};
+pub use card::{LpPbExt, LpPbGrant, LpPbManaUse};
 pub use card::{LpVActivated, LpVExt};
 pub use card::{Suppression, TriggerDoubler};
+pub use effect::G13Effect;
+pub use effect::G5Effect;
+pub use effect::G9Effect;
+pub use effect::GrowPcEffect;
+pub use effect::GrowPdEffect;
 pub use effect::LpAEffect;
 pub use effect::LpBEffect;
 pub use effect::LpCEffect;
@@ -53,6 +65,11 @@ pub use effect::LpNEffect;
 pub use effect::LpNsEffect;
 pub use effect::LpOEffect;
 pub use effect::LpPEffect;
+pub use effect::LpPbEffect;
+pub use effect::LpPcEffect;
+pub use effect::LpPdCheck;
+pub use effect::LpPdEffect;
+pub use effect::LpPdSlot;
 pub use effect::LpQEffect;
 pub use effect::LpREffect;
 pub use effect::LpTEffect;
@@ -60,19 +77,23 @@ pub use effect::LpUEffect;
 pub use effect::LpVEffect;
 pub use effect::LpWEffect;
 pub use effect::LpXEffect;
+pub use effect::MpPbEffect;
+pub use effect::MpPdEffect;
+pub use effect::RestrictedManaUse;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,
 };
 pub use effect::{Dungeon, SubsystemEffect};
 pub use effect::{EmblemKind, LookRest, LookTo, Pick, StaticCondition};
-pub use effect::{LpEEffect, LpSEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
+pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
+pub use effect::{LpPaCount, LpPaEffect};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
-    Action, Chosen, Decision, Event, FaceDownSlot, Game, Modifier, ObjId, Outcome, Pending, PlayerId,
-    PlayerPurpose, Resolving, RulesError, StackItem, StackKind, Step, Target, Zone, COMMANDER_DAMAGE_LOSS,
-    COMMANDER_LIFE,
+    Action, Chosen, Decision, Event, FaceDownSlot, Game, LpPbWhy, Modifier, ObjId, Outcome, Pending,
+    PlayerId, PlayerPurpose, Resolving, RulesError, StackItem, StackKind, Step, Target, Zone,
+    COMMANDER_DAMAGE_LOSS, COMMANDER_LIFE,
 };
 pub use mana::{ManaCost, ManaSource};
 

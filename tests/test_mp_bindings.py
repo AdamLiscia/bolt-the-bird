@@ -104,3 +104,31 @@ def test_seat_checks():
         [x[1] for x in d], [x[0] for x in d], 1, starting_life=30, auto_command_zone=[True, False, True]
     )
     assert [p["life"] for p in g.observation(0)["players"]] == [30, 30, 30]
+
+
+def _to_combat(g, limit=20000):
+    for _ in range(limit):
+        o = g.observation(g.to_act())
+        if o["combat"] and o["combat"]["attackers"]:
+            return o
+        g.step(g.baseline())
+    pytest.fail("no attack in the game")
+
+
+def test_four_seat_combat_names_the_defending_players():
+    for multi in (False, True):
+        g = seats(4, multi_combat=multi)
+        assert g.multi_combat is multi
+        c = _to_combat(g)["combat"]
+        active = g.observation(0)["active"]
+        assert c["defender"] != active and 0 <= c["defender"] < 4
+        if multi:
+            assert {a for a, _ in c["attacked"]} == set(c["attackers"])
+            assert all(q != active for _, q in c["attacked"])
+        else:
+            assert c["attacked"] == []
+
+
+def test_two_seat_combat_has_no_seat_keys():
+    c = _to_combat(seats(2))["combat"]
+    assert "defender" not in c and "attacked" not in c

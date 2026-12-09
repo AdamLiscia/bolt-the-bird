@@ -180,10 +180,39 @@ def test_cmd_image_files_are_direct_links_for_every_card_and_back_face():
     from pathlib import Path
 
     assets = Path(__file__).resolve().parents[1] / "assets"
-    rows = json.loads((assets / "CMD_oracle.json").read_text())
+    from bolt.cards import oracle_rows
+
+    rows = oracle_rows("CMD")  # the base cards, then any grown into the pool (pool-grow); tokens have no image row
     images = json.loads((assets / "CMD_card_images.json").read_text())
     backs = json.loads((assets / "CMD_back_images.json").read_text())
     assert set(images) == {r["name"] for r in rows}
     assert set(backs) == {r["name"] for r in rows if r.get("back")}
     for url in [*images.values(), *backs.values()]:
         assert url.startswith("https://cards.scryfall.io/normal/"), url
+
+
+def test_the_view_lists_each_players_emblems(monkeypatch):
+    # Emblems come from Game.emblems (CR 114: public), not the observation; Tamiyo's is one of them.
+    import bolt.service_view as sv
+
+    g, _, _ = states(n=1)[0]
+    if not hasattr(g, "emblems"):
+        pytest.skip("this engine has no emblems()")
+    assert g.emblems(0) == [] and "emblems" not in g.observation(0)["players"][0]
+
+    class WithEmblem:
+        def __getattr__(self, k):
+            return getattr(g, k)
+
+        def emblems(self, p):
+            return [(7, "CastFromHandFree")] if p == 1 else []
+
+    monkeypatch.setattr(sv, "name", lambda i: "Tamiyo, Field Researcher" if i == 7 else "x")
+    text = '−7: Draw three cards. You get an emblem with "You may cast spells from your hand without paying their mana costs."'
+    monkeypatch.setattr(sv, "ORACLE", {"Tamiyo, Field Researcher": text})
+    s = state(WithEmblem(), 0, version=0, game_id="t")
+    assert s["view"]["players"][0]["emblems"] == []
+    assert s["view"]["players"][1]["emblems"] == [
+        {"source": "Tamiyo, Field Researcher", "card_id": 7, "kind": "CastFromHandFree",
+         "text": "You may cast spells from your hand without paying their mana costs."}
+    ]  # fmt: skip

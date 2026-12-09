@@ -29,6 +29,12 @@ pub enum ObjectsCost {
     LpEcAltTap,
     /// Lane EC: the permanents to return to hand for it (Gush, Thwart, Ensnare: Islands).
     LpEcAltReturn,
+    /// Lane PA: the artifact to sacrifice as the source spell's additional cost, cast with this X
+    /// (Reshape, game/lp_pa.rs).
+    LpPaSacrificeForX(u8),
+    /// Pool-grow round 2 (lane PC): the artifacts and creatures tapped to help pay the Unagi's
+    /// ward—waterbend, each paying {1} (game/gr_pc.rs).
+    GrPcWaterbend,
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -146,6 +152,12 @@ impl Game {
     ) -> Vec<ObjId> {
         match cost {
             ObjectsCost::Activate(n) => {
+                if self.grpc.on && self.grpc7_is_craft(source, n) {
+                    return self.grpc7_craft_materials(p, source, chosen); // craft (game/gr_pc7.rs)
+                }
+                if let Some(v) = self.lppa_cost_objects(p, source, n, chosen) {
+                    return v; // Baba Lysaga (game/lp_pa.rs)
+                }
                 if let Some(v) = self.lphz_cost_objects(p, source, n, chosen) {
                     return v; // Thornvault Forager's forage (game/lp_hz.rs)
                 }
@@ -185,6 +197,8 @@ impl Game {
             ObjectsCost::LpEcAltSacrifice => self.lpec_alt_options(p, source, 0, chosen),
             ObjectsCost::LpEcAltTap => self.lpec_alt_options(p, source, 1, chosen),
             ObjectsCost::LpEcAltReturn => self.lpec_alt_options(p, source, 2, chosen),
+            ObjectsCost::LpPaSacrificeForX(x) => self.lppa_x_sacrifice_options(p, source, x), // Reshape
+            ObjectsCost::GrPcWaterbend => self.grpc_waterbend_options(p, chosen),             // the Unagi
         }
     }
 
@@ -238,6 +252,16 @@ impl Game {
         need: u8,
         a: Action,
     ) {
+        if a == Action::Yes
+            && (self.lppa_up_to_cost(source, cost) || (self.grpc.on && self.grpc7_craft_cost(source, cost)))
+        {
+            // Baba Lysaga: "up to three", paid with the ones picked (game/lp_pa.rs).
+            if let ObjectsCost::Activate(n) = cost {
+                self.s16.cost_extra = chosen[1..].to_vec();
+                self.activate(p, source, n, Some(chosen[0]));
+            }
+            return;
+        }
         let Action::Pick(x) = a else {
             self.lp_ec.alt_chosen = None; // lane EC: an alternative cost's picks are dropped too
             self.give_priority(p); // not paid: nothing happened
@@ -270,6 +294,8 @@ impl Game {
             ObjectsCost::LpEcAltSacrifice => self.lpec_alt_picked(p, source, 0, chosen),
             ObjectsCost::LpEcAltTap => self.lpec_alt_picked(p, source, 1, chosen),
             ObjectsCost::LpEcAltReturn => self.lpec_alt_picked(p, source, 2, chosen),
+            ObjectsCost::LpPaSacrificeForX(x) => self.lppa_cast_x_with(p, source, x, chosen[0]),
+            ObjectsCost::GrPcWaterbend => {} // answered in game/gr_pc.rs
         }
     }
 

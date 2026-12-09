@@ -667,6 +667,9 @@ impl Game {
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }
+                        if self.n_players() > 2 {
+                            self.mppc_attacking_token(item, id); // "attacking that player"
+                        }
                     }
                 }
             }
@@ -783,6 +786,9 @@ impl Game {
     pub(super) fn cast_mana_cost(&self, item: &StackItem) -> ManaCost {
         let def = self.def_of(item.source);
         if def.subsystems.split_card {
+            if item.kicked && def.lp_pc.fuse {
+                return def.cost; // fused: both halves (CR 702.102c)
+            }
             if let Some(half) = self.split_half_cost_by_mode(item.source, item.mode) {
                 return half;
             }
@@ -799,6 +805,9 @@ impl Game {
             .chain(self.resolving.as_ref().map(|r| &r.item))
             .chain(self.choosing.as_ref().map(|c| &c.item))
             .find(|i| i.source == id && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))?;
+        if item.kicked && self.def_of(id).lp_pc.fuse {
+            return Some(self.def_of(id).cost); // fused: both halves (CR 702.102c)
+        }
         self.split_half_cost_by_mode(id, item.mode)
     }
 

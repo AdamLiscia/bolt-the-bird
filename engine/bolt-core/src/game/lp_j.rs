@@ -79,6 +79,21 @@ impl Game {
             }
             LpJEffect::GoadEachCreatureOpponentControls => {
                 let until = self.next_turn_of(p);
+                // "Each creature that player controls": the player dealt combat damage (1v1: the
+                // opponent).
+                let theirs: Vec<ObjId> = if self.n_players() > 2 {
+                    let q = self.damaged_player(item);
+                    self.creatures(q).collect()
+                } else {
+                    self.opponents_creatures(p).collect()
+                };
+                for c in theirs {
+                    let zcc = self.obj(c).zcc;
+                    self.goaded.push((c, zcc, until, p));
+                }
+            }
+            LpJEffect::GoadEachCreatureOpponentsControl => {
+                let until = self.next_turn_of(p);
                 let theirs: Vec<ObjId> = self.opponents_creatures(p).collect();
                 for c in theirs {
                     let zcc = self.obj(c).zcc;

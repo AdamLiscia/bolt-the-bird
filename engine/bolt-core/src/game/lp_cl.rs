@@ -188,12 +188,13 @@ impl Game {
     /// (blocker, attacker): each blocker still the same object on the battlefield under the
     /// defending player's control, each attacker still attacking.
     fn lpcl_requirements(&self, combat: &Combat) -> Vec<(ObjId, ObjId)> {
+        // Lane PD: Khârn the Betrayer blocks each combat if able (game/lp_pd.rs).
+        let mut v: Vec<(ObjId, ObjId)> = self.lppd_block_requirements(combat);
         if self.lpcl.must_block.is_empty() {
-            return Vec::new();
+            return v;
         }
         let (turn, n) = (self.turn, self.combats_this_turn);
         let defender = self.defender();
-        let mut v: Vec<(ObjId, ObjId)> = Vec::new();
         for &(b, bz, a, az, t, k) in &self.lpcl.must_block {
             let (ob, oa) = (self.obj(b), self.obj(a));
             if t == turn

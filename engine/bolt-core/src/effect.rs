@@ -116,6 +116,14 @@ pub struct Filter {
     pub spell_artifact_creature_or_planeswalker: bool,
     /// Spells or abilities that target you or a creature you control (Siren Stormtamer).
     pub targets_you_or_your_creature: bool,
+    /// Pool-grow round 12 (lane PD): spells that target you (Psychic Rebuttal).
+    pub grpd_targets_you: bool,
+    /// Pool-grow round 12 (lane PD): a creature card with power at most the source's (Body
+    /// Launderer; its last-known power off the battlefield).
+    pub grpd_power_at_most_source_power: bool,
+    /// Pool-grow round 12 (lane PD): a card with mana value at most your energy (Chthonian
+    /// Nightmare's X).
+    pub grpd_mana_value_at_most_energy: bool,
     /// Spells with a single target only (Imp's Mischief).
     pub single_target: bool,
     /// Only while it's your main phase (Return to Dust's second target: "If you cast this spell
@@ -138,6 +146,11 @@ pub struct Filter {
     /// Cards or permanents with mana value at most the ability's X (Kozilek's Command: "target
     /// creature with mana value X or less").
     pub mana_value_at_most_x: bool,
+    /// pool-grow: cards or permanents with power at most the ability's X (Ruthless
+    /// Technomancer: "target creature card with power X or less").
+    pub grow_power_at_most_x: bool,
+    /// pool-grow round 5 (Lay Down Arms): mana value at most the number of Plains you control.
+    pub g5_mv_at_most_plains: bool,
     /// One of "up to X targets" (Kozilek's Command: "up to X target cards from graveyards"): repeat
     /// the filter in as many slots as X can reach, with `min_targets: Some(0)`; a slot is only
     /// legal while fewer than X other targets are chosen, so no more than X are.
@@ -191,6 +204,13 @@ pub struct Filter {
     /// Lane W: "target loyalty ability of a planeswalker" (Verdant Command, with `abilities`): the
     /// source's topmost ability on the stack must be a loyalty ability (game/lp_w.rs).
     pub loyalty_ability: bool,
+    /// Lane PC: with `abilities`, the source's topmost ability on the stack must be one its
+    /// controller controls (CR 113.8) and, with `lppc_triggered_only`, a triggered ability (Strionic
+    /// Resonator), with `lppc_enchantment_source`, from an enchantment source (Weaver of Harmony).
+    /// Checked in `Game::lppc_ability_target_ok` (game/lp_pc.rs).
+    pub lppc_ability_you_control: bool,
+    pub lppc_triggered_only: bool,
+    pub lppc_enchantment_source: bool,
     /// Lane R: artifact or creature cards only (Geth, Lord of the Vault's graveyard target), in
     /// `Game::slot_ok`.
     pub artifact_or_creature_card: bool,
@@ -207,12 +227,139 @@ pub struct Filter {
     pub lpa_or_battlefield_creature: bool,
     /// Lane O: attacking or blocking creatures only (Labyrinth of Skophos), `Game::lpo_target_ok`.
     pub lpo_attacking_or_blocking: bool,
+    /// "Target creature it's blocking" (Tinder Wall; game/gr_pc.rs).
+    pub grpc_blocked_by_source: bool,
+    /// Creatures with toxic only (Necrogen Rotpriest; game/gr_pd.rs).
+    pub grpd_with_toxic: bool,
+    /// Pool-grow round 6 (Agonasaur Rex): "target creature or Vehicle" (with `artifacts`).
+    pub grpc_creature_or_vehicle: bool,
+    /// Pool-grow round 6 (Finale of Promise): an instant or sorcery card of a different card type
+    /// than the object in the first target slot, if one is chosen ("up to one target instant card
+    /// and/or up to one target sorcery card").
+    pub grpc_other_spell_type: bool,
+    /// Pool-grow round 8 (lane PD): a historic card (artifact, legendary or Saga; CR 700.6)
+    /// (Samwise Gamgee).
+    pub grpd_historic_cards: bool,
+    /// Pool-grow round 8 (lane PD): a permanent that doesn't have the same name as another
+    /// permanent its controller controls (Yenna, Redtooth Regent).
+    pub grpd_unique_name: bool,
+    /// Lane PB: with `graveyard`, enchantment cards only (Go-Shintai of Life's Origin).
+    pub lppb_enchantment_cards: bool,
+    /// Lane PB: with `graveyard`, artifact and/or non-Aura enchantment cards only (Dance of the
+    /// Manse).
+    pub lppb_artifact_or_nonaura_enchantment_cards: bool,
     /// Lane O: creatures that dealt damage to you this turn only (Otherworldly Escort),
     /// `Game::lpo_target_ok`.
     pub lpo_dealt_damage_to_you_this_turn: bool,
+    /// Lane PB, more than two players: only permanents the active player controls ("target
+    /// creature that player controls" in an each-opponent's-turn trigger: Citadel Siege), in
+    /// `Game::slot_ok`. Two players: ignored.
+    pub mppb_active_player: bool,
+    /// Lane PB, more than two players: only creatures attacking the ability's controller
+    /// themselves, not another player or a planeswalker (Stalking Leonin), in `Game::slot_ok`.
+    /// Two players: ignored.
+    pub mppb_attacking_you: bool,
+    /// Lane PB, more than two players: only permanents "that player" (`StackItem::about`)
+    /// controls (Grenzo, Havoc Raiser), in `Game::slot_ok`. Two players: ignored.
+    pub mppb_about_player: bool,
+    /// Lane O: creatures attacking the ability's controller themself, not a planeswalker or battle
+    /// (Stalking Leonin's "creature that's attacking you", CR 506.2, 508.1b), `Game::lpo_target_ok`.
+    pub lpo_attacking_you: bool,
     /// Lane U: creatures with toughness at most the ability's X (Finale of Eternity), in
     /// `Game::slot_ok`.
     pub lpu_toughness_at_most_x: bool,
+    /// Lane PD (multiplayer): a permanent "that player" / "defending player" controls (the
+    /// trigger's player, as `Who::OpponentThatPlayer`), in `Game::slot_ok`. Two players: no extra check
+    /// (the filter's `Controller::Opponent` is that player).
+    pub mp_that_player: bool,
+    /// Lane PD: a target that must pair with another target of the same ability (game/lp_pd.rs,
+    /// `Game::lppd_pair_ok`). Low bits, the relation: 1 shares a permanent type (CR 110.4), 2 shares
+    /// artifact or creature with an artifact or creature, 3 controlled by a different player, 4 mana
+    /// value at most the first's (Puca's Mischief), 5 shares a card type and is controlled by
+    /// another player (Confusion in the Ranks). 0x10
+    /// set: the first of the pair (it needs a partner among the second slot's candidates); clear:
+    /// the second (checked against the first chosen target). 0: no pairing.
+    pub lp_pd_pair: u8,
+    /// Lane PD: one more target restriction (`Game::lppd_target_ok`, game/lp_pd.rs).
+    pub lp_pd_check: LpPdCheck,
+    /// Lane PD: a per-player target slot (game/lp_pd.rs, "Per-player target slots"). The script
+    /// repeats the filter once per possible player (`MAX_SEATS`, or one fewer for opponents) as
+    /// the ability's last target slots.
+    pub lp_pd_slot: LpPdSlot,
+    /// Lane PA: a 1/1 creature only (The Seedcore), in `Game::target_ok`.
+    pub lppa_one_one: bool,
+    /// Lane PA: only objects "that player" controls, the trigger's `about` player when it has one
+    /// (Soltari Visionary, more than two players), in `Game::slot_ok`.
+    pub lppa_about_controls: bool,
+    /// Lane PA: creatures with power at most the number of creatures the ability's controller
+    /// controls (Beguiler of Wills), in `Game::slot_ok`.
+    pub lppa_power_at_most_your_creatures: bool,
+    /// Lane PA: creatures with power at most the first target's (Spawnbroker), in `Game::slot_ok`.
+    pub lppa_power_at_most_first_target: bool,
+    /// pool-grow round 4 (The Lord of Pain): "another target player", a player other than the
+    /// trigger's `about` player (the caster), in `Game::slot_ok`.
+    pub lppa_not_about: bool,
+    /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
+    /// `Game::slot_ok`.
+    pub lppa_not_commander: bool,
+}
+
+/// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
+/// player controls" (or "from that player's graveyard"), and "any number of target opponents /
+/// players". The filter's `controller` names whose (opponents, or any player); every chosen target
+/// belongs to a different player (its controller; a card's owner; a player itself). A player
+/// chooses each target in turn (CR 601.2c) and may stop with `Action::No` once the slots allow it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LpPdSlot {
+    #[default]
+    None,
+    /// "up to one target ... for each" / "any number of target ...": every slot optional.
+    EachUpTo,
+    /// "for each [player], target ...": choosing can't stop while another player still has a
+    /// legal target (one target for each player who has one).
+    Each,
+}
+
+/// Lane PD target restrictions (`Filter::lp_pd_check`). Spell checks apply only to spells on the
+/// stack; permanent checks only to permanents.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LpPdCheck {
+    #[default]
+    None,
+    /// "non-outlaw creature" (Assassins, Mercenaries, Pirates, Rogues and Warlocks are outlaws).
+    NonOutlaw,
+    /// "non-Angel, non-Demon, non-Devil, non-Dragon creature" (Power Word Kill).
+    NotAngelDemonDevilDragon,
+    /// "non-Vampire, non-Werewolf, non-Zombie creature" (Victim of Night).
+    NotVampireWerewolfZombie,
+    /// "creature with total power and toughness 5 or less" (Cut Down).
+    TotalPowerToughnessAtMost5,
+    /// "if its toughness is less than or equal to the number of cards in your graveyard" (Ghastly
+    /// Demise; checked as a target restriction, so on cast and on resolution).
+    ToughnessAtMostYourGraveyard,
+    /// "creature with power or toughness 4 or greater" (Repel Calamity).
+    PowerOrToughnessAtLeast4,
+    /// Also a battle (Atraxa's Fall: "artifact, battle, enchantment, or creature with flying").
+    OrBattle,
+    /// "instant spell" (Dispel; Guttural Response with `color`).
+    InstantSpell,
+    /// "creature spell with power or toughness 2 or less" (Stern Scolding).
+    CreatureSpellPowerOrToughnessAtMost2,
+    /// "instant or Aura spell" (Avoid Fate).
+    InstantOrAuraSpell,
+    /// "artifact or enchantment spell" (Annul).
+    ArtifactOrEnchantmentSpell,
+    /// "legendary spell" (Tale's End; abilities pass).
+    LegendarySpell,
+    /// "multicolored spell" (Neutralizing Blast).
+    Multicolored,
+    /// "red or green spell" (Flashfreeze).
+    RedOrGreen,
+    /// "permanent you neither own nor control" (Conjured Currency).
+    NeitherOwnNorControl,
+    /// "creature that has an activated ability with {T} in its cost" (Magewright's Stone): its
+    /// printed activated abilities, mana abilities included.
+    HasTapActivatedAbility,
 }
 
 impl Filter {
@@ -269,6 +416,9 @@ impl Filter {
         spell_min_mana_value: None,
         spell_artifact_creature_or_planeswalker: false,
         targets_you_or_your_creature: false,
+        grpd_targets_you: false,
+        grpd_power_at_most_source_power: false,
+        grpd_mana_value_at_most_energy: false,
         single_target: false,
         only_in_your_main_phase: false,
         attacking: false,
@@ -279,6 +429,8 @@ impl Filter {
         spell_sorcery: false,
         mana_value_even: false,
         mana_value_at_most_x: false,
+        grow_power_at_most_x: false,
+        g5_mv_at_most_plains: false,
         up_to_x: false,
         tapped_only: false,
         subtypes_any: &[],
@@ -297,13 +449,38 @@ impl Filter {
         commander_unless_sorcery_timing: false,
         different_mana_value: false,
         loyalty_ability: false,
+        lppc_ability_you_control: false,
+        lppc_triggered_only: false,
+        lppc_enchantment_source: false,
         artifact_or_creature_card: false,
         milled_artifact_or_creature_this_turn: false,
         lpf_attached_to_your_creature: false,
         lpa_or_battlefield_creature: false,
         lpo_attacking_or_blocking: false,
+        grpc_blocked_by_source: false,
+        grpd_with_toxic: false,
+        grpc_creature_or_vehicle: false,
+        grpc_other_spell_type: false,
+        grpd_historic_cards: false,
+        grpd_unique_name: false,
+        lppb_enchantment_cards: false,
+        lppb_artifact_or_nonaura_enchantment_cards: false,
         lpo_dealt_damage_to_you_this_turn: false,
+        mppb_active_player: false,
+        mppb_attacking_you: false,
+        mppb_about_player: false,
+        lpo_attacking_you: false,
         lpu_toughness_at_most_x: false,
+        mp_that_player: false,
+        lp_pd_pair: 0,
+        lp_pd_check: LpPdCheck::None,
+        lp_pd_slot: LpPdSlot::None,
+        lppa_one_one: false,
+        lppa_about_controls: false,
+        lppa_power_at_most_your_creatures: false,
+        lppa_power_at_most_first_target: false,
+        lppa_not_about: false,
+        lppa_not_commander: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -340,6 +517,24 @@ pub enum Who {
     /// Multiplayer, core only (never scripted): this one seat. An "each opponent" effect that asks
     /// each of them something is run once per opponent with it (game/seats.rs).
     Seat(u8),
+    /// "That player" / "defending player" of a triggered ability (lane PD, game/mp_pd.rs): the
+    /// player the trigger is about (`StackItem::about`), else the defending player of the
+    /// attacking source (or of the creature it's attached to). Two players: exactly
+    /// `Who::EachOpponent` (the one opponent). (Named so the frozen effect tags read it as an
+    /// opponent, as they read `EachOpponent`.)
+    OpponentThatPlayer,
+    /// "That player" of a trigger about an opponent's action ("whenever an opponent casts / draws
+    /// / ..., that player ..."): `StackItem::about`; two players: the opponent (game/mp_pa.rs).
+    ThatPlayer,
+    /// The defending player of the attacking source, or the player a combat damage trigger is
+    /// about (annihilator's "defending player"); two players: the opponent (game/mp_pa.rs).
+    DefendingPlayer,
+    /// The player chosen as the source entered ("As Saskia enters, choose a player"); two players
+    /// (no player is stored): the opponent (game/mp_pa.rs).
+    ChosenPlayer,
+    /// Each player other than the active player, in turn order: with `ActivePlayer` before it,
+    /// "each player" choices made in APNAP order (CR 101.4).
+    NonActivePlayers,
 }
 
 /// Where damage goes.
@@ -358,6 +553,11 @@ pub enum Recipient {
     You,
     /// Each creature with flying and each player (Squall Line).
     FliersAndEachPlayer,
+    /// "That player" of a triggered ability, as `Who::OpponentThatPlayer` (lane PD, game/mp_pd.rs). Two
+    /// players: exactly `Recipient::EachOpponent`.
+    OpponentThatPlayer,
+    /// Multiplayer, core only (never scripted): this one seat ("that player", game/mp_pb.rs).
+    Seat(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3903,6 +4103,12 @@ pub enum Effect {
     LaneLpHz(LpHzEffect),
     /// Lane GU's effects (Adam's Gears of Urza, NL 5): game/lp_gu.rs.
     LaneLpGu(LpGuEffect),
+    /// Lane PC's effects (DonSpider's Hoo'se Turn is it?, NL 487): game/lp_pc.rs.
+    LaneLpPc(LpPcEffect),
+    /// Pool-grow round 2's effects (lane PC): game/gr_pc.rs.
+    GrowPc(GrowPcEffect),
+    /// Pool-grow round 3's effects (lane PD): game/gr_pd.rs.
+    GrowPd(GrowPdEffect),
     /// Multiplayer, core only (never scripted): after every opponent answered a tempting offer
     /// (`Effect::OpponentMay`), the rest of the spell runs once for each who accepted
     /// (game/seats.rs).
@@ -3911,6 +4117,451 @@ pub enum Effect {
     /// attacking each opponent other than the defending player (`StackItem::about`), exiled at end
     /// of combat.
     MyriadCopies,
+    /// Lane PD's multiplayer effects (phase 2): game/mp_pd.rs. Each runs its card's original
+    /// two-player effect unchanged when two players are in the game.
+    LaneMpPd(MpPdEffect),
+    /// Lane PD's playgroup deck (DonSpider's The Goat), resolved in game/lp_pd.rs.
+    LaneLpPd(LpPdEffect),
+    /// Multiplayer phase 2, lane PA's effects: game/mp_pa.rs.
+    LaneMpPa(MpPaEffect),
+    /// Lane PA's playgroup cards (Grande's Maralen, NL 553; DonSpider's Lasagna Fritters, NL 343):
+    /// game/lp_pa.rs.
+    LaneLpPa(LpPaEffect),
+    /// Lane PB's multiplayer effects (phase 2): game/mp_pb.rs.
+    MpPb(MpPbEffect),
+    /// Lane PB's playgroup effects (DonSpider's The Lich King, Spr3adsh33t's Wheel of Snakes):
+    /// game/lp_pb.rs.
+    LaneLpPb(LpPbEffect),
+    /// "Add `n` mana in any combination of colors. Spend this mana only to ..." (`use_`): kept
+    /// apart from the pool (game/restricted_mana.rs).
+    AddRestrictedMana {
+        n: u8,
+        use_: RestrictedManaUse,
+    },
+}
+
+/// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestrictedManaUse {
+    /// Dragon spells (Desolation of Smaug).
+    DragonSpell,
+    /// Dragon creature spells (Rivaz of the Claw).
+    DragonCreatureSpell,
+    /// Dragon spells and abilities of Dragons (Crucible of the Spirit Dragon).
+    DragonSpellOrAbility,
+    /// Creature spells with mana value 4 or greater or with {X} in their mana costs (Helga).
+    CreatureMvFourOrX,
+    /// Pool-grow r13: {B} for creature spells (Mudflat Village).
+    G13BlackCreatureSpell,
+}
+
+/// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPaEffect {
+    /// Blight Rot: `n` -1/-1 counters on the creature in `slot` (CR 122.1a), as one event.
+    MinusCounters { slot: u8, n: u8 },
+    /// "Then if there is an Elf card in your graveyard, ...": the rest of the effects happen only
+    /// if there is (Dawnhand Eulogist, Trystan); checked as it resolves (CR 608.2c).
+    StopUnlessElfCardInYourGraveyard,
+    /// Creakwood Safewright: remove a -1/-1 counter from the source, if it has one.
+    RemoveMinusCounterSelf,
+    /// Aurora Awakener's vivid reveal: reveal from the top until X permanent cards (X the colors
+    /// among permanents you control), put any number of those onto the battlefield, the rest of
+    /// the revealed cards on the bottom in a random order.
+    VividRevealPermanents,
+    /// Harmonized Crescendo: choose a creature type (`Decision::ChooseCreatureType`), then draw a
+    /// card for each permanent you control of that type.
+    ChooseTypeDrawPerPermanent,
+    /// Lluwen: mill `n`, then you may put a creature or land card from among the milled cards on
+    /// top of your library (`Decision::LookPick`).
+    MillMayTopCreatureOrLand(u8),
+    /// Lluwen: a token `def` for each land card in your graveyard.
+    TokensPerLandCardInYourGraveyard(usize),
+    /// Morcant's Eyes: a token `def` for each card with this subtype in your graveyard.
+    TokensPerSubtypeCardInYourGraveyard(&'static str, usize),
+    /// Maralen: exile the top two cards of the target opponent's library (target `slot`); you may
+    /// cast one of them this turn as Maralen allows (game/lp_pa.rs, `LpPaState::maralen`).
+    MaralenExileTopTwo { slot: u8 },
+    /// Trystan, Penitent Culler: you may exile an Elf card from your graveyard
+    /// (`Decision::ExileFromGraveyard`, its picks narrowed to Elf cards); if you don't, the rest of
+    /// the effects don't happen.
+    MayExileElfCardFromYourGraveyard,
+    /// Champions of the Perfect leaving the battlefield: return the card exiled as its cost to its
+    /// owner's hand.
+    ReturnBeheldCardToHand,
+    /// Liquimetal Coating, Liquimetal Torque: the permanent in `slot` becomes an artifact in
+    /// addition to its other types until end of turn (layer 4, CR 613.1d).
+    SlotBecomesArtifactEot(u8),
+    /// Canoptek Scarab Swarm: exile the target player's graveyard (`slot`); a token `def` for each
+    /// artifact or land card exiled this way.
+    ExileGraveyardTokensPerArtifactOrLand { slot: u8, def: usize },
+    /// Thornbite Staff's granted "{2}, {T}: This creature deals 1 damage to any target": the
+    /// equipped creature (`StackItem::extra`) deals `n` damage to the target in `slot`.
+    ExtraDealsDamageToSlot { slot: u8, n: i32 },
+    /// Kaya's Ghostform: return the card that was the enchanted permanent (`StackItem::extra`) to
+    /// the battlefield under your control, if it's still in the graveyard or exile it went to.
+    ReturnExtraUnderYourControl,
+    /// Not Dead After All: until end of turn, the creature in `slot` has "When this creature dies,
+    /// return it ...": recorded in `LpPaState::not_dead`.
+    GrantReturnWithWickedRole(u8),
+    /// Not Dead After All's granted trigger: return the creature (`StackItem::extra`) to the
+    /// battlefield tapped under its owner's control, then a Wicked Role (`def`) attached to it.
+    ReturnExtraTappedWithRole(usize),
+    /// Rendmaw: each player creates a tapped token `def`, goaded for the rest of the game (by you).
+    EachPlayerTappedTokenGoadedForever(usize),
+    /// Impending's "remove a time counter from it" (CR 702.176a).
+    RemoveTimeCounterSelf,
+    /// Create a token `def` tapped (Overlord of the Hauntwoods' Everywhere).
+    TokenTapped(usize),
+    /// Yedora: you may return the card in `slot` (a creature card that died) to the battlefield
+    /// face down under its owner's control; it's a Forest land with no other types or abilities.
+    ReturnSlotFaceDownForest(u8),
+    /// Spell mastery: if there are two or more instant and/or sorcery cards in your graveyard, add
+    /// `n` mana of `color` (Dark Petition).
+    AddManaIfSpellMastery(crate::Color, u8),
+    /// Increasing Ambition: search for a card to your hand, or two if this spell was cast from a
+    /// graveyard (flashback).
+    SearchAnyToHandTwoIfFlashback,
+    /// Dina's Guidance: the card `SearchTo::LpPaHold` found goes into your hand or graveyard, as
+    /// you choose (`Decision::May`: `Yes` the graveyard, `No` the hand).
+    FoundToHandOrGraveyard,
+    /// Search for up to N basic land cards, put them onto the battlefield tapped (Harvest Season,
+    /// Traverse the Outlands, Celebrate the Harvest, Boundless Realms).
+    BasicsTappedPerCount(LpPaCount),
+    /// "Then if there are N or more basic land types among lands you control, scry `scry`." (Path
+    /// to the Festival)
+    ScryIfBasicLandTypes { types: u8, scry: u8 },
+    /// A reflexive trigger: put the source's trigger `n` (a `When::Never` one) on the stack (Prishe's
+    /// Wanderings: "When you search your library this way").
+    Reflexive(usize),
+    /// Traverse the Ulvenwald: a basic land card to your hand; with delirium, a creature or land card
+    /// instead.
+    BasicOrDeliriumCreatureOrLandToHand,
+    /// Far Wanderings: a basic land onto the battlefield tapped; with threshold, up to three.
+    BasicTappedThresholdThree,
+    /// "Then if you control N or more [subtype]s, create `n` `def` tokens." (Hour of Promise)
+    TokensIfControlSubtype {
+        sub: &'static str,
+        at_least: u8,
+        def: usize,
+        n: u8,
+    },
+    /// "Then if you control N or more lands and/or [subtype]s, create a `def` token." (Tend the
+    /// Sprigs)
+    TokenIfLandsOrSubtype {
+        sub: &'static str,
+        at_least: u8,
+        def: usize,
+    },
+    /// Secret Salvage: exile the card in `slot` from your graveyard, then search for any number of
+    /// cards with its name, to your hand.
+    ExileSlotSearchSameName(u8),
+    /// Damage to the player in `slot` equal to the number of nonbasic lands they control
+    /// (Anathemancer).
+    DamageSlotPerNonbasicLands(u8),
+    /// Return the creature card in `slot` from your graveyard to the battlefield; it gains haste,
+    /// and you sacrifice it at the beginning of the next end step (Apprentice Necromancer).
+    ReanimateHasteSacrificeAtEnd(u8),
+    /// Damage to `slot` equal to the greatest number of creatures you control that have a creature
+    /// type in common (Basalt Ravager).
+    DamageSlotGreatestSharedType(u8),
+    /// Each player loses a third of their life, rounded up (Dire Fleet Ravager).
+    EachPlayerLosesThirdRoundedUp,
+    /// Damage to `slot` equal to the number of `sub`s you control (Firefist Adept).
+    DamageSlotPerSubtypeYouControl { slot: u8, sub: &'static str },
+    /// Stop here unless you control `n` or more `sub`s (Docent of Perfection).
+    StopUnlessControlSubtype { sub: &'static str, n: u8 },
+    /// A token copy of the creature in `slot`; it gains haste and is exiled at the beginning of
+    /// the next end step (Inalla).
+    CopyTokenHasteExileAtEnd(u8),
+    /// "The player whose turn it is may end the turn." (Obeka): `Decision::May` to the active
+    /// player.
+    ActivePlayerMayEndTurn,
+    /// Tap all creatures the player in `slot` controls (Tempest Caller).
+    TapAllCreaturesOfSlotPlayer(u8),
+    /// Put the card exiled with the source's hideaway into its owner's hand (Watcher for
+    /// Tomorrow).
+    HideawayToHand,
+    /// Gain control of the creature in `slot` for as long as the source remains on the battlefield
+    /// (Sower of Temptation; not "as long as you control it").
+    GainControlWhileSourceOnBattlefield(u8),
+    /// Incubate `n` (CR 701.53): create the Incubator token `def` with `n` +1/+1 counters.
+    IncubateN { def: usize, n: i32 },
+    /// Incubate X, X the number of creature cards in your graveyard (Blight Titan).
+    IncubateCreatureCardsInGraveyard(usize),
+    /// Incubate X, X the source's power, as it last existed if it left (Bloated Processor).
+    IncubateSourcePower(usize),
+    /// Incubate `n` X times, X the source's X (Progenitor Exarch).
+    IncubateNXTimes { def: usize, n: i32 },
+    /// Transform the permanent in `slot` (an Incubator token: Progenitor Exarch, Attentive
+    /// Skywarden).
+    TransformSlot(u8),
+    /// Create a `def` token for each opponent you have (Darksteel Splicer).
+    CreateTokenPerOpponent(usize),
+    /// You gain X life, X the spell's X (White Sun's Twilight).
+    GainLifeX,
+    /// Exile all creatures, then incubate X, X the number exiled this way (Sunfall).
+    ExileAllCreaturesIncubate(usize),
+    /// Goad each creature the player in `slot` controls, until your next turn (Geode Rager).
+    GoadAllOfSlotPlayer(u8),
+    /// "Each opponent can't block with more than one creature this combat." (Mirri, Weatherlight
+    /// Duelist)
+    OpponentsBlockWithOneThisCombat,
+    /// Stop resolving unless the item's `amount` is at least `n` (Baba Lysaga: three card types
+    /// among the sacrificed permanents).
+    StopUnlessAmountAtLeast(i32),
+    /// Reconfigure's "Attach to target creature you control" (CR 702.151a): attaches the source
+    /// to the creature in `slot`, like `Effect::Attach`, but isn't an equip ability (CR 702.6).
+    ReconfigureAttach(u8),
+    /// Reconfigure's "unattach from a creature" (CR 702.151a): the source becomes unattached.
+    ReconfigureUnattach,
+    /// "Goad each creature that player controls" of a combat damage trigger (`Who::DefendingPlayer`:
+    /// Komainu Battle Armor), until your next turn.
+    GoadAllOfDamagedPlayer,
+    /// "You choose which creatures block this combat and how those creatures block" (Odric,
+    /// Master Tactician): its controller declares every defending player's blockers this combat.
+    YouChooseBlocksThisCombat,
+    /// "Gain control of" the creature in the slot (Beguiler of Wills), for as long as the game
+    /// lasts (CR 613.1b).
+    GainControl(u8),
+    /// "Exchange control of" the two slots' permanents (CR 701.12b: neither changes unless both are
+    /// still legal targets): Spawnbroker.
+    ExchangeControl(u8, u8),
+    /// Black Sun's Twilight: "If X is 5 or more, return a creature card with mana value X or less
+    /// from your graveyard to the battlefield tapped" (`Decision::PickOneOf`, the card chosen on
+    /// resolution).
+    ReturnCreatureMvAtMostXTappedIfXAtLeast(u8),
+    /// "Return that card to the battlefield under your control at the beginning of the next end
+    /// step" (Marchesa, the Black Rose): the card in the slot.
+    ReturnAtNextEndStepUnderYou(u8),
+    /// Portal Mage: "you may reselect which player or permanent target attacking creature is
+    /// attacking" (`Decision::LpPaReselectAttack`).
+    ReselectAttack(u8),
+    /// Battle cry (CR 702.91a): each other attacking creature gets +1/+0 until end of turn.
+    BattleCry,
+    /// Ria Ivor: "the next time [the creature in `slot`] would deal combat damage to one or more
+    /// players this combat, prevent that damage. If damage is prevented this way, create that many"
+    /// `mite` tokens.
+    PreventNextCombatDamageToPlayersForTokens { slot: u8, mite: usize },
+    /// A charge counter (the object's own kind, `Object::kind_counters`) on the permanent in `slot`
+    /// (Filigree Vector).
+    ChargeCounter(u8),
+    /// "Transform all Incubator tokens you control" (The Argent Etchings).
+    TransformYourIncubators,
+    /// "Destroy all other permanents except for artifacts, lands, and Phyrexians" (The Argent
+    /// Etchings).
+    DestroyOthersExceptArtifactsLandsPhyrexians,
+    /// "Return up to `n` creature cards with total mana value `mv` or less from your graveyard to
+    /// the battlefield" (Lively Dirge): chosen on resolution one at a time with
+    /// `Decision::ReanimateTotalManaValue` (your graveyard only, `No` to stop), then they enter
+    /// together.
+    ReturnUpToCreaturesTotalMv { n: u8, mv: u32 },
+    /// "You may choose a token you control. If you do, each other token you control becomes a copy
+    /// of that token." (Brudiclad, Telchor Engineer; CR 707.2): `Decision::May`, then
+    /// `Decision::PickOneOf` names the token. Asked only with two or more tokens.
+    OtherTokensMayBecomeCopyOfChosen,
+    /// The source becomes a copy of the permanent in `slot` until end of turn, except it keeps its
+    /// own name and is legendary (`CardDef::copy_keeps_name`; Sarkhan, Soul Aflame).
+    BecomeCopyOfSlotUntilEotKeepName(u8),
+    /// "You may exchange control of this creature and that spell [`StackItem::extra`]. If you do,
+    /// you may choose new targets for the spell." (Perplexing Chimera; the may is the trigger's
+    /// `optional`; new targets with `Decision::ChooseNewTarget`, CR 115.7)
+    ExchangeControlWithSpell,
+    /// Ripples of Potential, before its `Effect::Proliferate`: start noting the permanents its
+    /// controller controls that get counters this way.
+    NoteProliferated,
+    /// Ripples of Potential, after it: "choose any number of permanents you control that had a
+    /// counter put on them this way. Those permanents phase out." (CR 702.26; picked with
+    /// `Decision::Proliferate`, `Yes` when done)
+    PhaseOutChosenProliferated,
+    /// Earthbend N (the land in `slot`, a land you control): it becomes a 0/0 creature with haste
+    /// that's still a land, gets N +1/+1 counters, and "When it dies or is exiled, return it to the
+    /// battlefield tapped" (the source card's `LpPaExt::earthbend_return_trigger`).
+    Earthbend { slot: u8, n: u8 },
+    /// Return the card in `extra` from a graveyard or exile to the battlefield tapped under its
+    /// owner's control (earthbend's return).
+    ReturnExtraTapped,
+    /// Gift of Immortality's trigger: return the dead card in `extra` (zone-change count in
+    /// `amount`, as `ReturnExtraUnderYourControl`) under its owner's control; then return the
+    /// source Aura card to the battlefield attached to it at the beginning of the next end step.
+    ReturnExtraThenAuraAtEndStep,
+    /// "Return target creature card [slot 0] ... to the battlefield, then return up to two target
+    /// Aura and/or Equipment cards [the other slots] ... attached to that creature" (Unfinished
+    /// Business; an Aura that can't enchant it stays, CR 303.4g).
+    ReturnWithAttachments,
+    /// Beseech the Mirror, after its `SearchTo::LpPaHold` search: exile the found card; if the
+    /// spell was bargained (`extra`) and its mana value is at most `mv`, you may cast it without
+    /// paying its mana cost; it goes to your hand if it isn't cast that way.
+    ExileFoundMayCastIfBargained { mv: u32 },
+    /// "You may sacrifice another creature or planeswalker." (Tevesh Szat's +1): asked with
+    /// `Decision::MaySacrificeArtifactOrCreature` (its options switched by
+    /// `LpPaState::sac_creature_or_walker`); `No` skips the rest of the ability.
+    MaySacrificeAnotherCreatureOrPlaneswalker,
+    /// "... then draw another card if the sacrificed permanent was a commander."
+    DrawIfSacrificedCommander,
+    /// "Gain control of all commanders. Put all commanders from the command zone onto the
+    /// battlefield under your control." (Tevesh Szat's -10)
+    GainAllCommanders,
+    /// Gathering Stone: "look at the top card of your library. If it's a card of the chosen type,
+    /// you may reveal it and put it into your hand. If you don't put the card into your hand, you
+    /// may put it into your graveyard." (`Decision::May`, twice at most)
+    LookTopChosenTypeToHandElseGraveyard,
+    /// Ripple N (CR 702.60) for the spell in `extra` (Thrumming Stone: "Spells you cast have
+    /// ripple 4"): you may (`Decision::May`) reveal the top N cards; those with the spell's name
+    /// may be cast free (a free-cast window), the rest go to the bottom.
+    Ripple(u8),
+    /// Tamiyo, Field Researcher's +1: until your next turn, whenever a creature in slots 0 and 1
+    /// deals combat damage, its card's trigger number `trigger` (written with `When::Never`)
+    /// happens for you.
+    WatchCombatDamage { trigger: usize },
+    /// Tamiyo's emblem: "You may cast spells from your hand without paying their mana costs."
+    EmblemCastFromHandFree,
+    /// pool-grow (Alchemist's Refuge): "You may cast spells this turn as though they had flash."
+    FlashThisTurn,
+    /// pool-grow (Nin, the Pain Artist): the controller of the creature in `slot` draws X cards.
+    SlotControllerDrawsX(u8),
+    /// pool-grow (Dockside Extortionist): a `def` token for each artifact and enchantment your
+    /// opponents control.
+    TokensPerOpponentArtifactOrEnchantment(usize),
+    /// pool-grow (Acolyte Hybrid): destroy the permanent in `slot`; if it's destroyed this way, its
+    /// controller draws a card.
+    DestroySlotControllerDrawsIfDestroyed(u8),
+    /// pool-grow (Juri, Master of the Revue): the source deals damage equal to its power (its last
+    /// known power once it has left the battlefield, CR 608.2h) to the creature, planeswalker or
+    /// player in `slot`.
+    DamageSourcePowerAnyTarget(u8),
+    /// pool-grow (Chandra's Ignition): the creature in `slot` deals damage equal to its power to
+    /// each other creature and each opponent.
+    SlotPowerToEachOtherCreatureAndOpponent(u8),
+    /// pool-grow (Aether Vial): you may put a creature card with mana value equal to the number of
+    /// charge counters on the source from your hand onto the battlefield
+    /// (`Decision::MayCreatureFromHand`, narrowed by `LpPaState::vial_mv`).
+    MayPutCreatureFromHandMvChargeCounters,
+    /// pool-grow round 4 (Ancient Silver Dragon): roll a d`sides` (CR 706) and draw cards equal to
+    /// the result.
+    RollDieDraw(u32),
+    /// pool-grow round 4 (Painful Truths): converge, "you draw X cards and lose X life, where X is
+    /// the number of colors of mana spent to cast this spell" (CR 207.2c; `Game::lppa_converge`).
+    ConvergeDrawLose,
+    /// pool-grow round 4 (Thrakkus the Butcher): each permanent of this subtype you control gets
+    /// +X/+0 until end of turn, X its power ("double the power").
+    DoublePowerOfYourSubtype(&'static str),
+    /// pool-grow round 4 (Demon of Dark Schemes): all other creatures get +P/+T until end of turn.
+    OtherCreaturesGetUntilEot(i32, i32),
+    /// pool-grow round 4 (Wrathful Red Dragon): the trigger's `extra` permanent (the damaged
+    /// Dragon) deals the trigger's amount to the creature, planeswalker or player in `slot`.
+    ExtraDealsAmountToSlot(u8),
+    /// pool-grow round 4 (Liesa, Forgotten Archangel): return the card in `slot` from its graveyard to
+    /// its owner's hand at the beginning of the next end step.
+    ReturnSlotToHandAtNextEnd(u8),
+    /// pool-grow round 4 (Perplex): counter the spell in `slot` unless its controller discards their
+    /// hand (`Decision::May`, asked of that player; `LpPaState::perplex`).
+    CounterUnlessControllerDiscardsHand(u8),
+    /// pool-grow round 4 (Victimize): "Sacrifice a creature. If you do, ..." (required; the rest of
+    /// the effects only if one is sacrificed).
+    SacrificeCreatureIfYouDo,
+    /// pool-grow round 4 (Entropic Battlecruiser): each opponent with no cards in hand loses `n`
+    /// life ("each opponent who can't [discard] loses 3 life", checked before they discard).
+    EachOpponentWithEmptyHandLoses(i32),
+    /// pool-grow round 4 (Stasis): "sacrifice this unless you pay {cost}" (`Decision::PayUpkeep`).
+    SacrificeSourceUnlessPay(crate::mana::ManaCost),
+    /// pool-grow round 4 (Random Encounter): shuffle your library, mill four, put each creature card
+    /// milled this way onto the battlefield with haste until end of turn, and return those creatures
+    /// to their owner's hand at the beginning of the next end step.
+    RandomEncounter,
+    /// pool-grow round 4 (The World Tree): search your library for any number of cards with this
+    /// subtype and put them onto the battlefield (one search per such card, each may find nothing).
+    SearchSubtypeAnyNumberToBattlefield(&'static str),
+    /// pool-grow round 4 (Dragon's Fire): 3 damage to the creature or planeswalker in `slot`, or, if
+    /// a Dragon was beheld (`extra`: the card in hand, or the Dragon you control), damage equal to its
+    /// power instead.
+    DamageEqualToBeheldPower(u8),
+    /// pool-grow round 4 (Legion's Initiative): exile all creatures you control; at the beginning of
+    /// the next combat they return under their owners' control with haste until end of turn
+    /// (`LpPaState::legion`).
+    ExileYourCreaturesUntilNextCombat,
+    /// pool-grow round 4 (Rivaz of the Claw): exile the card in `extra` if it's still in a
+    /// graveyard as the object it was (`amount`: its zcc there).
+    ExileExtraFromGraveyard,
+    /// pool-grow round 4 (Naktamun Lorespinner): the source becomes prepared (`Game::become_prepared`).
+    BecomePrepared,
+    /// pool-grow round 10 (Temur Battle Rage's ferocious): the creature in `slot` gains `keywords`
+    /// until end of turn if you control a creature with at least `power` power.
+    GrantIfControlPowerAtLeast {
+        slot: u8,
+        power: i32,
+        keywords: Keywords,
+    },
+    /// pool-grow round 10 (Sokenzan): `n` tokens `def` for you; they gain haste until end of turn.
+    TokensWithHasteEot { def: usize, n: u8 },
+    /// pool-grow round 10: you (or `each` player) put your hand away (`shuffle`: shuffled into your
+    /// library, Whirlpool Rider; else discarded, Tolarian Winds), then draw that many cards.
+    HandAwayDrawThatMany { shuffle: bool, each: bool },
+    /// pool-grow round 10 (Banishing Knack, Retraction Helix): until end of turn the creature in
+    /// `slot` gains "{T}: Return target nonland permanent to its owner's hand."
+    GrantBounceAbilityEot(u8),
+    /// pool-grow round 10 (storm granted by Prismari or Ral's emblem): copy the spell in `extra`
+    /// `amount` times (the spells cast before it this turn), choosing new targets.
+    StormCopyExtra,
+    /// pool-grow round 10 (Ral, Crackling Wit's −10): you get the storm emblem (its trigger is this
+    /// card's `storm_emblem_trigger`).
+    StormEmblem,
+    /// pool-grow round 10 (Slithermuse): choose an opponent; if they have more cards in hand than
+    /// you, draw the difference.
+    DrawUpToOpponentsHand,
+    /// pool-grow round 10 (Crackle with Power): 5 times X damage to each target.
+    FiveXDamageToEachTarget,
+    /// pool-grow round 10 (Shark Typhoon's cycling): a `def` token that's X/X (the ability's X).
+    CreateTokenXxX { def: usize },
+    /// pool-grow round 10 (Vexing Shusher): the spell in `slot` can't be countered.
+    SpellUncounterable(u8),
+    /// pool-grow round 10 (Cavalcade of Calamity): `n` damage to the player or planeswalker the
+    /// attacker in `extra` is attacking.
+    DamageWhatExtraAttacks(i32),
+    /// pool-grow round 10 (Past in Flames): each instant and sorcery card in your graveyard gains
+    /// flashback until end of turn (its mana cost).
+    InstantsSorceriesGainFlashback,
+    /// pool-grow round 10 (Phyrexian Revoker): choose a nonland card name (`Decision::PickOneOf`
+    /// among nonland permanents and commanders, one per name).
+    RevokerChooseName,
+}
+
+/// Lane PA: what "up to X basic land cards" counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPaCount {
+    /// The number of tapped creatures you control.
+    TappedCreatures,
+    /// The greatest power among creatures you control.
+    GreatestPower,
+    /// The number of different powers among creatures you control.
+    DifferentPowers,
+    /// The number of lands you control.
+    Lands,
+}
+
+/// Multiplayer phase 2, lane PA's effects ([`Effect::LaneMpPa`]), resolved in game/mp_pa.rs. With
+/// two players each does exactly what the effects it replaced did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPaEffect {
+    /// "You gain life equal to the life lost this way" after each opponent lost `n` (Kokusho):
+    /// `n` for each opponent who lost it.
+    GainLifeLostByEachOpponent(i32),
+    /// "Choose an opponent. You and that player each draw N cards." (Intellectual Offering): the
+    /// chosen opponent draws (yours is a separate `Draw`).
+    ChosenOpponentDraws(u8),
+    /// "Choose an opponent. Untap all nonland permanents you control and all nonland permanents
+    /// that player controls." (Intellectual Offering)
+    UntapNonlandYoursAndChosenOpponents,
+    /// "For each opponent, create a [def] token that's tapped and attacking that player"
+    /// (Adeline, Resplendent Cathar).
+    TokenAttackingEachOpponent(usize),
+    /// "It deals that much damage to each other opponent" (Kediss): the creature in the slot deals
+    /// the trigger's amount to each opponent other than the one it's about.
+    SlotDealsAmountToEachOtherOpponent(u8),
+    /// Breena, the Demagogue: if the attacked opponent (`StackItem::about`) still has more life
+    /// than another of your opponents, the attacking (active) player draws a card and you put two
+    /// +1/+1 counters on a creature you control (`Decision::LpOPutTwoCounters`, without its `No`).
+    BreenaDrawAndCounters,
 }
 
 /// What an [`Effect::AddManaPerCount`] counts.
@@ -3926,6 +4577,14 @@ pub enum ManaCount {
     CreatureCardsOfColorInYourGraveyard(u8),
     /// The +1/+1 counters on the source (Gyre Sage).
     PlusCountersOnSource,
+    /// Creature cards in your graveyard (Deathbloom Ritualist; lane PB).
+    LpPbCreatureCardsInYourGraveyard,
+    /// Creatures you control with defender (Overgrown Battlement, Axebane Guardian; lane PB).
+    LpPbYourCreaturesWithDefender,
+    /// Cards you've drawn this turn (Kydele; lane PB).
+    LpPbCardsDrawnThisTurn,
+    /// Lane PB: other permanents you control with this subtype (Baldur's Gate: "other Gates").
+    LpPbOtherYouControlSubtype(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4022,6 +4681,56 @@ pub enum SearchFor {
     LpASnowLegendaryOrSaga,
     /// Lane GU: a noncreature artifact card (Arcum Dagsson).
     LpGuNoncreatureArtifact,
+    /// Lane PA (Personal Tutor): a sorcery card.
+    LpPaSorcery,
+    /// Lane PA (Firemind's Foresight): an instant card with this mana value.
+    LpPaInstantMv(u32),
+    /// Lane PA (Whir of Invention): an artifact card with mana value X or less; resolved
+    /// to `LpPaArtifactMvAtMost` as the search starts.
+    LpPaArtifactMvAtMostX,
+    LpPaArtifactMvAtMost(u32),
+    /// Lane PA (Ringsight): a card that shares a color with a legendary creature you control;
+    /// resolved to `LpPaColors` (those creatures' colors) as the search starts.
+    LpPaSharesColorWithYourLegendaryCreature,
+    LpPaColors([bool; 5]),
+    /// Lane PA (Map the Frontier, Prishe's Wanderings): a basic land card or a card with this
+    /// subtype.
+    LpPaBasicLandOr(&'static str),
+    /// Lane PA (Into the North): a snow land card.
+    LpPaSnowLand,
+    /// Lane PA (Secret Salvage): a card with the same name as this card.
+    LpPaSameNameAs(crate::ObjId),
+    /// Lane PD: a legendary creature card (War of the Last Alliance).
+    LpPdLegendaryCreature,
+    /// Lane PD: a creature, instant, or sorcery card with mana value at most N (Bring to Light).
+    LpPdCreatureInstantSorceryMvAtMost(u32),
+    /// Lane PD: a basic land card or a Town card, not the card definition named (Reach the
+    /// Horizon: "with different names"; narrowed to the first card's name after it's found).
+    LpPdBasicOrTownNot(Option<usize>),
+    /// pool-grow (Magda, Brazen Outlaw): an artifact card or a card with this subtype.
+    LpPaArtifactOrSubtype(&'static str),
+    /// pool-grow r1: a legendary card (Thalia's Lancers).
+    GrowLegendary,
+    /// Pool-grow round 3 (lane PD): a legendary card (Captain Sisay).
+    GrPdLegendary,
+    /// pool-grow round 4 (Sarkhan's Triumph): a creature card with this subtype.
+    LpPaSubtypeCreature(&'static str),
+    /// pool-grow round 5 (Merchant Scroll): a blue instant card.
+    G5BlueInstant,
+    /// Pool-grow round 6 (Recruiter of the Guard): a creature card with toughness at most this.
+    GrPcCreatureToughnessAtMost(i32),
+    /// Pool-grow round 6 (Skyshroud Poacher): a permanent card with this subtype ("an Elf permanent
+    /// card").
+    GrPcPermanentSubtype(&'static str),
+    /// Pool-grow round 7 (Dragon's Approach): a creature card with this subtype ("a Dragon
+    /// creature card").
+    GrPcCreatureSubtype(&'static str),
+    /// Pool-grow round 8 (lane PD): a basic Plains card or a creature card with mana value 1 or
+    /// less (Starfield Shepherd).
+    GrPdBasicPlainsOrCreatureMvAtMostOne,
+    /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
+    /// Fiddlebender).
+    GrPdArtifactMvExactly(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4057,6 +4766,14 @@ pub enum SearchTo {
     /// Exiled face down; the searcher may play it for as long as it remains exiled (Hoarding
     /// Broodlord).
     ExileFaceDownPlayable,
+    /// Lane PA (Long-Term Plans): shuffle, then put the card third from the top.
+    LpPaThirdFromTop,
+    /// Lane PA (Dina's Guidance): reveal it and leave it in the library until the next effect
+    /// puts it where its controller chooses (`LpPaEffect::FoundToHandOrGraveyard`).
+    LpPaHold,
+    /// Lane PD: the card stays in the library, held in `LpPdState::held` for the effect after the
+    /// search (Verdant Mastery); held cards aren't offered again.
+    LpPdHold,
 }
 
 /// What a static ability affects.
@@ -4148,6 +4865,17 @@ pub enum Scope {
     LpVEachCreature,
     /// Lane GU: artifacts you control, of any type (Darksteel Forge, Indomitable Archangel).
     LpGuYourArtifacts,
+    /// Lane PD: planeswalkers you control (Shalai, Voice of Plenty).
+    LpPdYourPlaneswalkers,
+    /// pool-grow round 4 (Legion's Initiative): creatures you control of this color (WUBRG index).
+    LpPaYourCreaturesOfColor(u8),
+    /// Pool-grow r5: every creature of the source's chosen creature type, anyone's (Steely
+    /// Resolve).
+    G5CreaturesOfChosenType,
+    /// Pool-grow r9: other untapped creatures you control (Saryth, the Viper's Fang).
+    G9OtherYourUntappedCreatures,
+    /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
+    G9OtherYourArtifacts,
 }
 
 /// What a scaled static ability counts.
@@ -4227,6 +4955,14 @@ pub enum Scale {
     /// Lane DK: permanents you control that are Spirits and/or enchantments, this one included
     /// (Katilda, Dawnhart Martyr and Katilda's Rising Dawn; `Game::lpdk_spirits_or_enchantments`).
     LpDkSpiritsOrEnchantmentsYouControl,
+    /// Lane PB: opponents whose life total is less than half their starting life total (Anya,
+    /// Merciless Angel), `Game::mppb_scale`.
+    MpPbOpponentsBelowHalfStartingLife,
+    /// Pool-grow round 8 (lane PD): creatures and/or enchantments you control, each counted once
+    /// (Strength of the Harvest).
+    GrPdCreatureOrEnchantmentYouControl,
+    /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
+    LpPaInstantSorceryInYourGraveyard,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -4303,6 +5039,17 @@ pub enum StaticCondition {
     LpVLifeAtLeastOpponentAtMost(i32, i32),
     /// Lane V: the top card of its controller's library is black (Vampire Nocturnus).
     LpVTopOfLibraryBlack,
+    /// Lane PA: the creature the source is attached to is blocking or blocked by a creature with
+    /// one of these creature types (Sting, the Glinting Dagger: a Goblin or Orc).
+    LpPaAttachedBlockingOrBlockedBySubtype(&'static [&'static str]),
+    /// "as long as you control a [subtype]" (Drover of the Mighty: Dinosaur; lane PB).
+    LpPbControlSubtype(&'static str),
+    /// Delirium: four or more card types among cards in your graveyard (Deathcap Cultivator;
+    /// lane PB).
+    LpPbDelirium,
+    /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
+    /// two or more Gates).
+    LpPbControlSubtypeAtLeast(&'static str, u8),
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -4357,6 +5104,9 @@ pub enum EmblemKind {
     /// "Swamps you control have '{T}: Add {B}{B}{B}{B}.'" (Liliana of the Dark Realms): each Swamp
     /// you control adds {B}{B}{B} more as it taps for mana.
     SwampsAddFourBlack,
+    /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
+    /// pool-grow r9, `Game::g9_keywords`)
+    G9DomriRade,
 }
 
 /// Which looked-at card may be picked.
@@ -4393,6 +5143,12 @@ pub enum Pick {
     Permanent,
     /// Lane GU: an artifact card (Muzzio, Visionary Architect).
     LpGuArtifact,
+    /// Lane PA: an Aura, creature, or planeswalker card (Ajani, Mentor of Heroes).
+    LpPaAuraCreatureOrPlaneswalker,
+    /// Lane PB: a historic card (artifact, legendary or Saga; CR 700.6) (Monumental Henge).
+    LpPbHistoric,
+    /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
+    LpPaSubtypeCreature(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4437,6 +5193,12 @@ pub enum LookRest {
     /// Lane GU: the bottom of the library in the order you choose; taking one is optional (Muzzio,
     /// Visionary Architect).
     LpGuBottomAnyOrder,
+    /// pool-grow round 10 (Stock Up): two must be taken (one at a time) if they can; the rest on
+    /// the bottom of the library in the order you choose.
+    LpPaBottomTakeTwo,
+    /// pool-grow round 10 (Pieces of the Puzzle): up to two taken (one at a time); the rest into the
+    /// graveyard.
+    LpPaGraveyardUpToTwo,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution
@@ -4640,6 +5402,45 @@ pub enum Condition {
     LpGuControlNoArtifacts,
     /// Lane GU: it's your upkeep (Scourglass: "Activate only during your upkeep.").
     LpGuYourUpkeep,
+    /// Lane PA: there is an Elf card in your graveyard and the source has a -1/-1 counter on it
+    /// (Creakwood Safewright).
+    LpPaElfCardAndSourceMinusCounter,
+    /// Lane PA: the source has a time counter on it (impending's end step trigger).
+    LpPaSourceHasTimeCounter,
+    /// Lane PB: you control a red permanent (Kederekt Parasite's intervening "if", CR 603.4).
+    LpPbControlRedPermanent,
+    /// Lane PA: a creature with this subtype died under your control this turn (Brimaz, Blight of
+    /// Oreskos: Phyrexian), as it last existed.
+    LpPaSubtypeDiedUnderYouThisTurn(&'static str),
+    /// Lane PA: the source is attached to a creature (reconfigure's unattach, CR 702.151a).
+    LpPaSourceAttachedToCreature,
+    /// Lane PA: it's the declare attackers step (Portal Mage: "enters during the declare attackers
+    /// step").
+    LpPaDuringDeclareAttackers,
+    /// Lane PB: the active player has no cards in hand (Ghirapur Orrery's intervening "if").
+    LpPbActivePlayerHandEmpty,
+    /// Lane PD: you control a legendary creature (Rivendell: "Activate only if you control a
+    /// legendary creature.").
+    LpPdControlLegendaryCreature,
+    /// Lane PB: the source is harnessed (The Soul Stone's ∞ ability).
+    LpPbHarnessed,
+    /// Lane PD: it's the enchanted player's turn (Tenuous Truce: "At the beginning of enchanted
+    /// opponent's end step").
+    LpPdEnchantedPlayersTurn,
+    /// pool-grow r1: no permanents left the battlefield this turn (Sarevok, Deathbringer).
+    GrowNoPermanentLeftThisTurn,
+    /// pool-grow round 4 (Rith, Liberated Primeval): a creature an opponent controlled was dealt
+    /// excess damage this turn (`LpPaState::excess`).
+    LpPaOpponentDealtExcessThisTurn,
+    /// pool-grow round 4 (Naktamun Lorespinner): a player has at most this many cards in hand.
+    LpPaAPlayerHandAtMost(u8),
+    /// pool-grow round 10 (Thran Quarry): you control no creatures.
+    LpPaControlNoCreatures,
+    /// Pool-grow round 12 (lane PD): a player has one or fewer cards in hand (Temple of the Dead).
+    GrPdAPlayerHandAtMostOne,
+    /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
+    /// (Oversold Cemetery).
+    GrPdCreatureCardsInYourGraveyardAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5570,6 +6371,94 @@ pub enum When {
     /// triggers only once each turn." (Losheel, Clockwork Scholar), fired by
     /// `Game::lpgu_artifact_creature_entered`.
     LpGuArtifactCreaturesYouControlEnterOnceEachTurn,
+    /// Lane PD, more than two players only: "Whenever this creature deals combat damage to an
+    /// opponent" (Hydra Omnivore), fired by `Game::mppd_hit_players` with the damage as the item's
+    /// amount and the damaged player as `about`. Never fired in a two-player game.
+    MpPdDealsCombatDamageToOpponent,
+    /// Lane PD, more than two players only: "Whenever a player attacks one or more of your
+    /// opponents" for an attacking player other than you (Jolene, the Plunder Queen; your own
+    /// attacks are `When::YouAttack`), fired by `Game::mppd_attacks_declared`. Never fired in a
+    /// two-player game.
+    MpPdOtherPlayerAttacksYourOpponents,
+    /// Lane PB, more than two players only (game/mp_pb.rs): a creature another player controls
+    /// dealt combat damage to one of your opponents (Edric), once for each such creature, the
+    /// creature in `extra`.
+    MpPbOtherCreatureHitsYourOpponent,
+    /// Lane PB, more than two players only: one or more creatures another player controls dealt
+    /// combat damage to one or more of your opponents (Nelly Borca), once a combat damage step,
+    /// `about` that player.
+    MpPbOtherPlayerHitsYourOpponent,
+    /// Lane PB, more than two players only: creatures another player controls attack one of your
+    /// opponents or their planeswalkers (Frontier Warmonger), once per declaration.
+    MpPbOtherPlayerAttacksYourOpponent,
+    /// Lane PB, more than two players only: the creature this Aura enchants dealt combat damage to
+    /// an opponent (Super State): `about` that opponent, `extra` the creature, `amount` the damage.
+    MpPbEnchantedHitsOpponent,
+    /// Lane PB, more than two players only: the beginning of combat on your turn (Hot Pursuit).
+    MpPbBeginCombatYourTurn,
+    /// Lane PB, more than two players only: this permanent entered (Stalking Leonin's secret
+    /// choice: with one opponent there is nothing to choose).
+    MpPbEnters,
+    /// Lane PB: "Whenever you cast your first spell each turn" (Vial Smasher; the spell as
+    /// `extra`, its mana value as `amount`).
+    LpPbYouCastFirstSpellEachTurn,
+    /// Lane PB: "Whenever one or more creatures attack" (Roar of Resistance), any player's attack.
+    LpPbCreaturesAttack,
+    /// "Whenever you cast a spell with mana value N or greater" (Spider Manifestation; lane PB).
+    LpPbYouCastMvAtLeast(u32),
+    /// "Whenever you cast a kicked spell" (Lullmage's Familiar; lane PB).
+    LpPbYouCastKicked,
+    /// "Whenever you cast a spell from anywhere other than your hand" (Keeper of Secrets; lane PB):
+    /// the spell's mana value as `amount`.
+    LpPbYouCastNotFromHand,
+    /// Keranos: "Reveal the first card you draw on each of your turns. Whenever you reveal a land
+    /// card this way, ..." (lane PB; the card as `extra`).
+    LpPbFirstDrawRevealedLand,
+    /// Keranos: "... Whenever you reveal a nonland card this way, ..." (lane PB).
+    LpPbFirstDrawRevealedNonland,
+    /// Cipher: the creature a card is encoded on dealt combat damage to a player (the encoded
+    /// card's trigger; lane PB).
+    LpPbEncodedCreatureHit,
+    /// "Whenever you cast a historic spell" (artifact, legendary or Saga; CR 700.6): lane PC,
+    /// Traxos, Scourge of Kroog.
+    LpPcYouCastHistoric,
+    /// "Whenever day becomes night or night becomes day" (CR 726.2; lane PC, The Celestus).
+    LpPcDayNightChanges,
+    /// Lane PB: never fires by itself; a trigger another creature is granted
+    /// (`Effect::GrantAttackTrigger`: Fire Nation Palace's firebending).
+    LpPbGrantedOnly,
+    /// Lane PB: see `LpPbExt::on_creature_ability` (Elrond, Moon-Reader).
+    LpPbCreatureAbilityActivated,
+    /// Lane PB: see `LpPbExt::counters_on_subtypes` (The Great Goblin).
+    LpPbCountersOnSubtype,
+    /// Lane PB: see `LpPbExt::another_dies_subtypes` (The Great Goblin).
+    LpPbAnotherSubtypeDies,
+    /// Lane PB: see `LpPbExt::on_nontoken_artifact` (Ultron).
+    LpPbAnotherNontokenArtifactEnters,
+    /// Lane PB: "Whenever a creature you control deals combat damage to a player", fired with that
+    /// player as `about` (Grenzo, Havoc Raiser; `LpPbExt::on_creature_hits_player`).
+    LpPbYourCreatureHitsPlayer,
+    /// "When you spend this mana to cast ..." (lane PB): the source's mana paid for a qualifying
+    /// spell (the spell as `extra`).
+    LpPbManaSpent,
+    /// pool-grow (Necklace of Girion): "Whenever a Forest you control enters" (`Game::lppa_land_entered`).
+    LpPaForestYouControlEnters,
+    /// Pool-grow round 7 (lane PC, game/gr_pc7.rs): "Whenever you attack with this creature and/or
+    /// your commander" (Ainok Strike Leader), once per declaration.
+    GrPcYouAttackWithThisOrCommander,
+    /// From its owner's graveyard: "Landfall — Whenever a land you control enters" (Bloodghast).
+    GrPcGraveyardLandYouControlEnters,
+    /// From its owner's graveyard: "Whenever another creature is put into your graveyard from the
+    /// battlefield" (Nether Traitor).
+    GrPcGraveyardAnotherCreatureToYourGraveyard,
+    /// "Whenever a Mountain you control enters, if you control at least five other Mountains"
+    /// (Valakut, the Molten Pinnacle): the Mountain as `extra`.
+    GrPcMountainYouControlEnters,
+    /// "Whenever a player sacrifices another creature" (Zodiark, Umbral God).
+    GrPcPlayerSacrificesAnotherCreature,
+    /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
+    /// with their total power as `amount`.
+    GrPcNontokenCreaturesYouControlDie,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -5753,6 +6642,10 @@ pub enum LpJEffect {
     /// combat damage to a player" trigger; 1v1: the controller's opponent), until the controller's
     /// next turn, as `Effect::Goad`.
     GoadEachCreatureOpponentControls,
+    /// "Goad all creatures you don't control." (Disrupt Decorum): every opponent's creatures, until
+    /// the controller's next turn, as `Effect::Goad`. Two players: the same as
+    /// `GoadEachCreatureOpponentControls`.
+    GoadEachCreatureOpponentsControl,
 }
 
 /// Lane K's effects ([`Effect::LaneLpK`]), resolved in game/lp_k.rs.
@@ -6562,4 +7455,1292 @@ pub enum LpGuEffect {
     /// "You may put an artifact card from your hand onto the battlefield." (Master Transmuter):
     /// `Decision::LpGuArtifactFromHand`.
     MayPutArtifactFromHand,
+}
+
+/// Lane PD's multiplayer effects ([`Effect::LaneMpPd`]), resolved in game/mp_pd.rs. With two
+/// players each runs the two-player effect its card was scripted with before (named in its doc).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPdEffect {
+    /// Cavern-Hoard Dragon: "you create a Treasure token for each artifact that player controls".
+    /// Two players: `Effect::TreasuresPerOpponentArtifact`.
+    TreasuresPerThatPlayersArtifact { def: usize },
+    /// Nature's Will: "tap all lands that player controls". Two players:
+    /// `Effect::TapOpponentsLands`.
+    TapThatPlayersLands,
+    /// Carpet of Flowers: "add X mana of any one color, where X is the number of [subtype]s target
+    /// opponent controls" (the opponent chosen as it resolves). Two players:
+    /// `Effect::AddManaOneColorPerOpponentSubtypeOnceEachTurn`.
+    AddManaOneColorPerChosenOpponentSubtype(&'static str),
+    /// Hydra Omnivore: "it deals that much damage to each other opponent" (the item's amount, to
+    /// each opponent but `about`). Only ever on the stack with more than two players. (Named
+    /// without "Damage" so the card's frozen effect tags, from before it had this, don't move.)
+    ThatMuchToEachOtherOpponent,
+    /// Sewer Nemesis: "Whenever the chosen player casts a spell, that player mills a card." (an
+    /// opponent chose with mode 0). Two players: `Effect::Mill { who: Who::EachOpponent, n: 1 }`.
+    ChosenOpponentCasterMills,
+}
+
+/// Lane PD's effects for DonSpider's The Goat ([`Effect::LaneLpPd`]), resolved in game/lp_pd.rs.
+/// Control changes are `Game::lppd_give_control` (CR 108.4, 302.6, 506.4) and
+/// `Game::lppd_exchange_control` (CR 701.12b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPdEffect {
+    /// "Target player gains control of target permanent you control." (Donate, Bazaar Trader,
+    /// Harmless Offering, Zedruu; Wrong Turn's creature need not be yours).
+    GiveControl { player: u8, perm: u8 },
+    /// "Target opponent gains control of another target permanent you control. If they do, you
+    /// draw a card." (Stiltzkin, Moogle Merchant)
+    GiveControlThenDraw { player: u8, perm: u8, n: u8 },
+    /// "The player to your right gains control of this artifact." (Bucknard's Everfull Purse,
+    /// Hithlain Rope): the previous player in turn order (CR 101.4: turns pass to the left).
+    SourceToPlayerOnRight,
+    /// "Target opponent gains control of this artifact and puts a charge counter on it." (Jinxed
+    /// Choker)
+    SourceToTargetWithCounter(u8),
+    /// Pumpkin Bombs: "put a fuse counter on this artifact. It deals damage equal to the number of
+    /// fuse counters on it to target opponent. They gain control of this artifact."
+    FuseCounterDamageThenGive(u8),
+    /// Yes Man: "Target opponent gains control of Yes Man. When they do, you draw two cards and put
+    /// a quest counter on Yes Man."
+    GiveSourceDrawTwoQuest(u8),
+    /// "Exchange control of" the two targets (Vedalken Plotter, Legerdemain, Role Reversal,
+    /// Shifting Grift).
+    Exchange { a: u8, b: u8 },
+    /// Modify Memory: the exchange, then "If you control neither creature, draw three cards."
+    ExchangeDrawIfNeither { a: u8, b: u8, n: u8 },
+    /// Reins of Power: "Untap all creatures you control and all creatures target opponent controls.
+    /// You and that opponent each gain control of all creatures the other controls until end of
+    /// turn. Those creatures gain haste until end of turn."
+    SwapCreaturesUntilEot(u8),
+    /// Rust Elemental: "sacrifice another artifact. If you can't, tap this creature and you lose 4
+    /// life." (`Decision::SacrificeAnotherPermanent`, limited to artifacts by `LpPdExt`)
+    SacrificeAnotherArtifactElseTapLose(i32),
+    /// Zedruu: "you gain X life and draw X cards, where X is the number of permanents you own that
+    /// your opponents control."
+    GainAndDrawPerOwnedOpponentsControl,
+    /// Taunt from the Rampart: "Goad all creatures your opponents control. Until your next turn,
+    /// those creatures can't block."
+    GoadOpponentsCreaturesCantBlock,
+    /// Jinxed Choker: "this artifact deals damage to you equal to the number of charge counters on
+    /// it."
+    DamageYouPerCounter,
+    /// Jinxed Choker: "remove one from it" (a charge counter; nothing if there's none).
+    RemoveCounter,
+    /// Pendant of Prosperity: "This artifact's owner draws a card, then that player may put a land
+    /// card from their hand onto the battlefield."
+    OwnerDrawsMayPutLand,
+    /// Yes Man's leaves-the-battlefield trigger: "its owner creates a tapped 1/1 white Soldier
+    /// creature token for each quest counter on it".
+    OwnerTappedTokensPerQuest { def: usize },
+    /// Contested War Zone: "that creature's controller gains control of this land" (the creature in
+    /// this slot).
+    SourceToControllerOf(u8),
+    /// Nine Lives: "When this enchantment leaves the battlefield, you lose the game." (its controller
+    /// as it left, unless they can't lose)
+    YouLoseTheGame,
+    /// Kefnet's Monument: "target creature ... doesn't untap during its controller's next untap
+    /// step" (not tapped by this).
+    SkipNextUntap(u8),
+    /// Communal Brewing: put a kind counter on the source, then each target player draws a card
+    /// and the source gets another kind counter for each card drawn this way.
+    KindCounterSelfThenEachTargetDraws,
+    /// The Second Doctor: "each player may draw a card. Each opponent who does can't attack you or
+    /// permanents you control during their next turn." Step `k` (0..=MAX_SEATS) first settles
+    /// step k-1's player, then asks the k-th player in turn order from you
+    /// (`Decision::MayDrawCard`).
+    DoctorMayDraw(u8),
+    /// Sokrates, Athenian Teacher: until end of turn, the creature in this slot gains "If this
+    /// creature would deal combat damage to a player, prevent that damage. This creature's
+    /// controller and that player each draw half that many cards, rounded down."
+    SokraticDialogue(u8),
+    /// Cultural Exchange: the players in slots 0 and 1; `Decision::ExchangeCreaturesPick`.
+    CulturalExchange,
+    /// Amass [subtype] X (CR 701.44a), X from the activation (Barad-dûr: "{X}{X}{B}, {T}: Amass
+    /// Orcs X."): `Effect::Amass` with the item's X.
+    AmassX { subtype: &'static str, def: usize },
+    /// Archway of Innovation: "The next spell you cast this turn has improvise."
+    NextSpellImprovise,
+    /// "exchange control of this [permanent] and target permanent [slot]" (Conjured Currency).
+    ExchangeSourceWith(u8),
+    /// "Draw cards equal to the sacrificed creature's power." (Life's Legacy; the item's `extra`.)
+    DrawSacrificedPower,
+    /// "Draw two cards. If the sacrificed creature was legendary, draw three cards instead."
+    /// (Nasty End)
+    DrawTwoThreeIfSacrificedLegendary,
+    /// "When this enters, you may exile [slot]. When this leaves the battlefield, return the exiled
+    /// card" as two abilities (Fiend Hunter, Leonin Relic-Warder): as `ExileUntilSourceLeaves`,
+    /// except that if the source already left, the card is exiled for good (the leaves trigger
+    /// came and went first; CR 610.3c is only for "until").
+    ExileReturnWhenLeaves(u8),
+    /// Rocco: "search your library for a creature card with mana value X or less, put it onto the
+    /// battlefield", X as the source was cast (CR 107.3m).
+    SearchCreatureMvAtMostSourceX,
+    /// Judgment Bolt: the source deals damage to the controller of the creature in `slot` equal to
+    /// the permanents with `subtype` you control (Equipment).
+    DamageSlotControllerPerYourSubtype { slot: u8, subtype: &'static str },
+    /// Aurelia, the Law Above: stop here unless at least `n` creatures are attacking ("whenever a
+    /// player attacks with N or more creatures", from `When::PlayerAttacks`).
+    GateAttackersAtLeast(u8),
+    /// Planar Incision: exile the permanent in `slot`, then return it under its owner's control
+    /// with a +1/+1 counter on it (CR 610.3).
+    BlinkToOwnerWithCounter(u8),
+    /// Legions to Ashes / Echoing Calm: `exile` (else destroy) the permanent in `slot`, and every
+    /// other permanent with its name, tokens of its controller only if `tokens_of_controller`
+    /// (Legions to Ashes), else every other permanent of its types among enchantments (Echoing
+    /// Calm: all enchantments with that name).
+    AndSameName {
+        slot: u8,
+        exile: bool,
+        tokens_of_controller: bool,
+    },
+    /// Roiling Terrain: destroy the land in `slot`, then deal damage to its controller equal to
+    /// the land cards in that player's graveyard.
+    DestroyLandDamagePerGraveyardLands(u8),
+    /// Spell Stutter: counter the spell in `slot` unless its controller pays {n} plus {1} for each
+    /// permanent of `subtype` you control.
+    CounterUnlessPaysPlusPerSubtype { slot: u8, n: u8, subtype: &'static str },
+    /// Gateway Plaza: "sacrifice it unless you pay {N}" (`Decision::PayUpkeep`, CR 118.12).
+    SacrificeUnlessPay(u8),
+    /// Keening Stone: "Target player mills X cards, where X is the number of cards in that
+    /// player's graveyard."
+    MillPerGraveyard(u8),
+    /// Contested War Zone: "Attacking creatures get +N/+0 until end of turn." (anyone's)
+    PumpAllAttackers(i32),
+    /// "Target opponent may [do the rest]" (Tataru Taru's draw): `Decision::May` for the player in
+    /// this slot; no skips the rest of the ability.
+    TargetMay(u8),
+    /// Valley Floodcaller: "[subtypes] you control get +1/+1 until end of turn. Untap them."
+    PumpUntapYourSubtypes(&'static [&'static str]),
+    /// Tataru Taru: "create a tapped Treasure token" (the intervening "if it isn't that player's
+    /// turn" and "only once each turn" are checked as it triggers).
+    CreateTapped { def: usize },
+    /// Kataki, War's Wage: the active player's artifacts each ask "sacrifice this artifact unless
+    /// you pay {1}" (`Decision::PayUpkeep`, one at a time).
+    KatakiUpkeep,
+    /// Shield Sphere: "put a -0/-1 counter on it" (CR 122.1a; `LpPdState::toughness_counters`).
+    MinusToughnessCounterSelf,
+    /// Ratadrabik of Urborg: "create a token that's a copy of that creature [the item's `extra`,
+    /// as it last existed: CR 608.2h], except it's not legendary and it's a 2/2 black Zombie in
+    /// addition to its other colors and types." (CR 707.9b)
+    RatadrabikCopy,
+    /// Tenuous Truce: "you and that player [the enchanted player] each draw a card."
+    YouAndEnchantedPlayerDraw,
+    /// "Return target creature card [slot] from your graveyard to the battlefield with N additional
+    /// +1/+1 counters on it" (Prison Break: 1), or only if it has `only_subtype` (Heroic Return: "If
+    /// a Hero enters this way, it enters with two additional +1/+1 counters on it.").
+    ReanimateWithCounters {
+        slot: u8,
+        n: i32,
+        only_subtype: Option<&'static str>,
+    },
+    /// "Return target creature card [slot] from your graveyard to the battlefield. Then if the gift
+    /// was promised and that creature isn't legendary, create a token that's a copy of that
+    /// creature, except it's 1/1." (Coiling Rebirth's kicked half; the gift is its kicker)
+    ReanimateThenOneOneCopyIfNonlegendary(u8),
+    /// "If you have a full party, you may cast a spell with mana value N or less from your hand
+    /// without paying its mana cost." (Coveted Prize: 4; CR 700.8)
+    MayCastFromHandFreeIfFullParty(u32),
+    /// "Return target creature card [slot] from your graveyard to the battlefield. That creature
+    /// gains haste. Return it to your hand at the beginning of the next end step." (Cauldron Dance)
+    ReanimateHasteReturnAtEnd(u8),
+    /// "Converge — Search your library for a creature, instant, or sorcery card with mana value
+    /// less than or equal to the number of colors of mana spent to cast this spell" (converge is
+    /// an ability word, CR 207.2c; the mana is spent as costs are paid, CR 601.2h), held as `LpPaState::found` (Bring to Light).
+    ConvergeSearchCreatureInstantSorcery,
+    /// "exile that card, then shuffle. You may cast that card without paying its mana cost." The
+    /// held card (`LpPaState::found`) is exiled and offered in a one-spell free-cast window
+    /// (CR 608.2g).
+    ExileFoundMayCastFree,
+    /// Emergent Sequence: the held land (`LpPaState::found`) enters tapped, becomes a 0/0 green and
+    /// blue Fractal creature that's still a land, with a +1/+1 counter for each land that entered
+    /// under your control this turn (itself included).
+    FoundLandBecomesFractal,
+    /// "The next time a source of your choice would deal damage to you this turn, prevent half that
+    /// damage, rounded down." (Dark Sphere): `Decision::ChooseDamageSource` with the
+    /// `HALF_DAMAGE_SHIELD` trigger number (CR 615.7).
+    PreventHalfNextFromChosenSource,
+    /// "Target creature [slot] becomes the color or colors of your choice until end of turn."
+    /// (Scuttlemutt), as `Decision::LpPdColorsOfChoice`, one color at a time (CR 105.3).
+    ColorsOfChoiceEot(u8),
+    /// Verdant Mastery's placing, after its search held the cards (`SearchTo::LpPdHold`): one to an
+    /// opponent if the alternative cost was paid, two onto your battlefield tapped, the rest to
+    /// your hand, each chosen by you (`Decision::LpPdVerdantPlace`).
+    VerdantPlace,
+}
+
+/// Lane PB's multiplayer effects ([`Effect::MpPb`]), resolved in game/mp_pb.rs. Each is reached
+/// only in games of more than two players.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MpPbEffect {
+    /// Edric, Spymaster of Trest: the controller of the creature in `extra` may draw a card.
+    ExtraControllerMayDraw,
+    /// Nelly Borca: you and the player `about` (whose creatures dealt the damage) each draw a card.
+    YouAndThatPlayerDraw,
+    /// Frontier Warmonger: the attacking creatures that attack one of your opponents or a
+    /// planeswalker they control gain menace until end of turn.
+    MenaceAttackersAtYourOpponents,
+    /// Super State: the creature in `extra` deals `amount` damage to each opponent other than
+    /// `about`.
+    ExtraDamagesEachOtherOpponent,
+    /// Hot Pursuit: "if two or more players have lost the game, gain control of all goaded and/or
+    /// suspected creatures until end of turn. Untap them. They gain haste until end of turn."
+    HotPursuitSteal,
+    /// Stalking Leonin: secretly choose an opponent (remembered for this object).
+    ChooseOpponentForSource,
+    /// Stalking Leonin: "Exile target creature that's attacking you if it's controlled by the
+    /// chosen player." Two players: exiles the target (the chosen player is the only opponent).
+    ExileSlotIfChosenPlayers(u8),
+    /// Extort (CR 702.101a): each opponent loses 1 life and you gain life equal to the total life
+    /// lost this way; replaces the two-player drain that follows it. Two players: does nothing.
+    ExtortDrain,
+    /// Mob Verdict (secret council, CR 701.38 [CR?]): each player votes for another player, then
+    /// 2 damage to each opponent and each creature they control per vote they got, and a card per
+    /// vote you got.
+    MobVerdict,
+}
+
+/// Lane PB's playgroup effects ([`Effect::LaneLpPb`]), resolved in game/lp_pb.rs: DonSpider's The
+/// Lich King (NL 138) and Spr3adsh33t's Wheel of Snakes (NL 82). Every "each player" and "each
+/// opponent" runs over the players still in the game, in turn order from the controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPbEffect {
+    /// "Each player discards their hand, then draws cards equal to the greatest number of cards a
+    /// player discarded this way." (Windfall, Jace's Archivist; CR 701.9)
+    DiscardHandsDrawGreatest,
+    /// "Each player discards all the cards in their hand, then draws that many cards."
+    /// (Incendiary Command)
+    DiscardHandsDrawThatMany,
+    /// "Each player shuffles the cards from their hand into their library, then draws that many
+    /// cards." (Molten Psyche)
+    ShuffleHandsDrawThatMany,
+    /// Molten Psyche's metalcraft: if you control three or more artifacts as it resolves, damage
+    /// to each opponent equal to the number of cards that player has drawn this turn.
+    MetalcraftDamagePerCardsDrawn,
+    /// "Each player shuffles their hand and graveyard into their library, then draws seven cards."
+    /// (Day's Undoing, Echo of Eons, Memory)
+    ShuffleHandsAndGraveyardsDrawSeven,
+    /// Day's Undoing: "If it's your turn, end the turn." (CR 723)
+    EndTheTurnIfYours,
+    /// Hour of Devastation: all creatures lose indestructible until end of turn (those on the
+    /// battlefield as it resolves, CR 611.2c), then 5 damage to each creature and each
+    /// non-Bolas planeswalker.
+    HourOfDevastation,
+    /// Iron Maiden: damage to the active player equal to the cards in their hand minus 4.
+    DamageActivePlayerHandMinusFour,
+    /// Phyrexian Tyranny: the player who drew (the controller with `you`, else "that player")
+    /// loses 2 life unless they pay {2} (`Decision::PayToStop`).
+    LoseTwoUnlessPayTwo { you: bool },
+    /// Kederekt Parasite: "you may": `Decision::May`, and the rest only if `Yes`.
+    YouMay,
+    /// Waste Not: by the discarded card (slot 0): a creature card, a 2/2 black Zombie (`zombie`);
+    /// a land card, {B}{B}; otherwise, draw a card.
+    WasteNot { zombie: usize },
+    /// Forced Fruition: "that player draws seven cards."
+    ThatPlayerDrawsSeven,
+    /// Fevered Visions: the active player draws a card; if they're your opponent with four or
+    /// more cards in hand, 2 damage to them.
+    FeveredVisions,
+    /// Throne of the God-Pharaoh: each opponent loses life equal to the number of tapped
+    /// creatures you control.
+    EachOpponentLosesPerTappedCreature,
+    /// Folio of Fancies: each opponent mills cards equal to the number of cards in their hand.
+    EachOpponentMillsHandSize,
+    /// Vial Smasher: an opponent chosen at random (CR 705-style random choice, not a player's) is
+    /// dealt damage equal to the mana value of the spell in slot 0, or a planeswalker they control
+    /// (`Decision::Pick`, `No` for the player).
+    VialSmasher,
+    /// Reality Shift: exile the creature in slot 0; its controller manifests the top card of
+    /// their library (CR 701.40a).
+    ExileThenControllerManifests(u8),
+    /// Nicol Bolas, Planeswalker's −9: 7 damage to the player or planeswalker in slot 0; that
+    /// player (the planeswalker's controller) discards seven cards, then sacrifices seven
+    /// permanents of their choice.
+    BolasUltimate(u8),
+    /// Xyris: you and the player dealt the combat damage each draw that many cards.
+    YouAndDamagedPlayerDrawAmount,
+    /// Wheel and Deal: the player in slot `n` discards their hand, then draws seven cards.
+    SlotPlayerWheels(u8),
+    /// Commit: the spell or nonland permanent in `slot` goes into its owner's library second from
+    /// the top (a spell leaves the stack).
+    SecondFromTop(u8),
+    /// Biomass Mutation: creatures you control (as it resolves) have base power and toughness
+    /// X/X until end of turn (layer 7b, CR 613.4b).
+    YourCreaturesBaseXEot,
+    /// Roar of Resistance: creatures attacking your opponents and/or planeswalkers they control
+    /// get +2/+0 until end of turn.
+    AttackersAtYourOpponentsGetTwo,
+    /// Axebane Guardian: add `count` mana in any combination of colors (a mana ability, CR 605).
+    AddAnyColorsPerCount(ManaCount),
+    /// Kydele: add {C} for each `count` (a mana ability, CR 605).
+    AddColorlessPerCount(ManaCount),
+    /// Glimmerpost: you gain 1 life for each permanent with this subtype on the battlefield.
+    GainLifePerSubtypeOnBattlefield(&'static str),
+    /// Persist: return the creature card in `slot` from your graveyard to the battlefield with a
+    /// -1/-1 counter on it (CR 122.1).
+    ReanimateWithMinusCounter(u8),
+    /// Return the creature card in `slot` from your graveyard to the battlefield; if it has
+    /// `subtype`, put `counters` +1/+1 counters on it (Defy Death: Angel, 2) and create `tokens`
+    /// (def, n) (Return Upon the Tide: Elf, two Elf Warriors).
+    ReanimateIfSubtype {
+        slot: u8,
+        subtype: &'static str,
+        counters: i32,
+        tokens: Option<(usize, u8)>,
+    },
+    /// Yidris: "as you cast spells from your hand this turn, they gain cascade" (CR 702.85): until
+    /// the end of this turn, each spell you cast from your hand gets the source's cascade trigger
+    /// (`LpPbExt::cascade_trigger`).
+    CascadeYourHandSpellsThisTurn,
+    /// Well of Ideas, at the beginning of each draw step: the active player draws one more card,
+    /// or two more if it's the controller.
+    WellOfIdeasDraw,
+    /// Sire of Insanity: each player discards their hand.
+    EachPlayerDiscardsHand,
+    /// Crimson Honor Guard: the source deals `n` damage to the active player unless they control
+    /// a commander.
+    DamageActivePlayerUnlessCommander(i32),
+    /// Havoc Festival: the active player loses half their life, rounded up.
+    ActivePlayerLosesHalfLife,
+    /// The source deals the trigger's `amount` damage to the target in `slot` (Keeper of Secrets:
+    /// the spell's mana value).
+    SourceDamageSlotAmount(u8),
+    /// Parasitic Impetus: the enchanted creature's controller loses `n` life and you gain `n`.
+    EnchantedControllerLosesYouGain(i32),
+    /// Predatory Impetus: "Enchanted creature ... must be blocked if able" (CR 509.1c), set as it
+    /// attacks, the only time it matters (as Vinebred Brawler's `MustBeBlockedThisTurnSelf`).
+    EnchantedMustBeBlocked,
+    /// "... X ..., where X is the number of `sub`s you control" (the Hondens, Go-Shintai, Sanctums,
+    /// Gates Ablaze): X = `mult` times that count, counted on resolution, then `e` runs with it.
+    /// `Draw`, `GainLife`, `Discard`, `Mill` and `Counters` take X as their `n`,
+    /// `AddManaOneColor` as its amount; any other effect reads X as the item's `x` (`DrawX`,
+    /// `DamageX`, and the lane-PB X effects below).
+    PerSubtypeYouControl {
+        sub: &'static str,
+        mult: u8,
+        e: &'static Effect,
+    },
+    /// "Destroy target creature with toughness X or less" (Go-Shintai of Hidden Cruelty), X the
+    /// item's `x`, checked on resolution.
+    DestroySlotToughnessAtMostX(u8),
+    /// "Each opponent loses X life and you gain X life" (Sanctum of Stone Fangs), X the item's
+    /// `x`.
+    EachOpponentLosesXYouGainX,
+    /// "Return all enchantment cards from your graveyard to the battlefield" (Resurgent Belief);
+    /// Auras with nothing to enchant stay in the graveyard (CR 303.4g).
+    ReturnAllEnchantmentCardsFromGraveyard,
+    /// "Create a `def` token for each `sub` you control" (Honden of Life's Web, Go-Shintai of
+    /// Shared Purpose: Shrines).
+    CreateTokensPerSubtype { def: usize, sub: &'static str },
+    /// Join forces (Minds Aglow): "Starting with you, each player may pay any amount of mana.
+    /// Each player draws X cards, where X is the total amount of mana paid this way." Asked as
+    /// `Decision::PayAnyAmountForTokens` with `def` = `LPPB_JOIN_FORCES_DRAW`.
+    JoinForcesDraw,
+    /// Khorvath's Fury: "For each player, choose friend or foe. Each friend discards all cards
+    /// from their hand, then draws that many cards plus one. [It] deals damage to each foe equal
+    /// to the number of cards in their hand." (`Decision::LpPbAsk`, `LpPbWhy::FriendOrFoe`)
+    FriendOrFoeFury,
+    /// Sycorax Commander: "each opponent faces a villainous choice" (CR 701.56): discard their
+    /// hand and draw that many minus one, or take damage equal to the cards in their hand.
+    VillainousDiscardOrDamage,
+    /// Mogis: "deals `n` damage to that player unless they sacrifice a creature of their choice"
+    /// (the active player, at their upkeep).
+    ActivePlayerSacrificesCreatureOrDamage(i32),
+    /// Wheel of Misfortune: each player secretly chooses a number (`Decision::ChooseNumber`, APNAP
+    /// order, unseen by the others), then the highest deals damage and the not-lowest wheel.
+    SecretNumbersWheel,
+    /// Diminishing Returns: "Each player shuffles their hand and graveyard into their library.
+    /// You exile the top ten cards of your library."
+    ShuffleHandGraveyardExileTen,
+    /// "Then each player draws up to `n` cards": each chooses 0 to `n` (`Decision::ChooseNumber`,
+    /// APNAP), then they draw.
+    EachPlayerDrawsUpTo(u8),
+    /// Cipher (CR 702.99a): "Then you may exile this spell card encoded on a creature you
+    /// control." (`Decision::LpPbAsk`, `LpPbWhy::CipherOnto`; a copy isn't a card and isn't asked.)
+    Cipher,
+    /// Cipher's granted trigger resolving (CR 702.99a): its controller may cast a copy of the
+    /// encoded card (the source, in exile) without paying its mana cost.
+    CastCipherCopy,
+    /// "Search your library and/or graveyard for a [subtype] card and put it onto the battlefield.
+    /// If you search your library this way, shuffle." (Sanctum of All): one `Decision::LookPick`
+    /// over both zones; the library is shuffled only if the card came from it, or nothing was found
+    /// (then both were searched).
+    SubtypeFromLibraryOrGraveyard(&'static [&'static str]),
+    /// "You may tap any number of untapped [subtype]s you control. Draw a card for each [subtype]
+    /// tapped this way." (Guild Summit; `Decision::LpPbAsk`, `LpPbWhy::TapToDraw`, one at a time.)
+    TapAnyNumberOfSubtypeDraw(&'static str),
+    /// "If you control `n` or more [subtype]s with different names, you win the game." (Maze's End)
+    WinIfSubtypeDifferentNames(&'static str, u8),
+    /// Nine-Fingers Keene: "look at the top nine cards of your library. You may put a Gate card from
+    /// among them onto the battlefield. Then if you control nine or more Gates, put the rest into
+    /// your hand. Otherwise, put the rest on the bottom of your library in a random order."
+    /// (`Decision::LpPbAsk`, `LpPbWhy::KeeneGate`)
+    KeeneLook,
+    /// Dance of the Manse: return each target card (every slot) to the battlefield together; if X
+    /// is `min_x` or more, each is a 4/4 creature in addition to its other types (for as long as it
+    /// stays, as Storm of Souls).
+    ReturnTargetsAnimatedIfX { min_x: u8 },
+    /// Shuffle the controller's library (after a search that included it).
+    ShuffleYourLibrary,
+    /// Exile the top card of your library; you may play it until the end of your next turn
+    /// (CR 611.2c), or, with `creature_subtype`, cast it only if it's a creature card of that
+    /// subtype (Rundvelt Hordemaster, The Great Goblin).
+    ExileTopPlayableUntilYourNextTurn { creature_subtype: Option<&'static str> },
+    /// Scouring Swarm: a tapped token copy of the source if seven or more land cards are in your
+    /// graveyard, else a tapped `insect` token.
+    SwarmToken { insect: usize },
+    /// The Soul Stone: harness the source (its ∞ abilities work from now on).
+    Harness,
+    /// Ultron: a token copy of the artifact in `extra`; if the token isn't a creature, it becomes a
+    /// 2/2 Robot Villain creature in addition to its other types.
+    TokenCopyOfExtraRobot,
+    /// "Target [slot `to`] becomes a copy of [slot `of`] until end of turn", with "it's an artifact
+    /// in addition" or "it isn't legendary" (Saheeli, Sublime Artificer; Shuri).
+    SlotBecomesCopyEot {
+        to: u8,
+        of: u8,
+        artifact: bool,
+        nonlegendary: bool,
+    },
+    /// Lane PD (game/pd_vote.rs): council's dilemma, Redhorn Pass or Mines of Moria; starting with
+    /// you, each player votes (`LpPbWhy::VoteRedhornOrMoria`). Followed by `PdRedhornSearch` and
+    /// `PdMoriaReturn`, which read the votes.
+    PdVoteRedhornOrMoria,
+    /// "For each Redhorn Pass vote, search your library for a basic land card and put it onto the
+    /// battlefield tapped. If you search your library this way, shuffle."
+    PdRedhornSearch,
+    /// "For each Mines of Moria vote, return a card from your graveyard to your hand."
+    PdMoriaReturn,
+    /// Secret council: each player secretly votes for a player (`LpPbWhy::SecretVotePlayer`); the
+    /// votes are revealed together once all are in. Followed by `PdSecretCouncilDraw` and one
+    /// `PdSecretCouncilPut` per seat.
+    PdSecretCouncilVote,
+    /// Círdan: "Each player draws a card for each vote they received."
+    PdSecretCouncilDraw,
+    /// Círdan: "Each player who received no votes may put a permanent card from their hand onto
+    /// the battlefield": the `n`th player in turn order from the controller
+    /// (`Decision::PermanentsFromHandUpTo`).
+    PdSecretCouncilPut(u8),
+    /// Grenzo: "Exile the top card of that player's library. Until end of turn, you may cast that
+    /// card and you may spend mana as though it were mana of any color to cast that spell."
+    ExileThatPlayersTopCastThisTurnAnyColor,
+    /// Aminatou, the Fateshifter's −6: "Choose left or right. Each player gains control of all
+    /// nonland permanents other than Aminatou controlled by the next player in the chosen
+    /// direction." Asks `LpPbWhy::LeftOrRight` at 3+ seats (Yes = left); two seats go left.
+    AminatouRotate,
+    /// pool-grow r1 (Quietus Spike): `who` loses half their life, rounded up (CR 107.1a).
+    GrowLoseHalfLife(Who),
+    /// pool-grow r1 (Sunblast Angel): "destroy all tapped creatures."
+    GrowDestroyAllTappedCreatures,
+    /// pool-grow r1 (Thrasios): "reveal the top card of your library. If it's a land card, put it
+    /// onto the battlefield tapped. Otherwise, draw a card." (CR 701.20, 121.1)
+    GrowRevealTopLandTappedElseDraw,
+    /// pool-grow r1 (Ziatora): after `MaySacrificeAnother`, the reflexive trigger `n` ("when you
+    /// do", CR 603.12) with the sacrificed creature's last-known power as its amount.
+    GrowReflexiveSacrificedPower(u8),
+    /// pool-grow r1 (Ruthless Technomancer): after `MaySacrificeAnother`, create `def` tokens
+    /// equal to the sacrificed creature's last-known power ("If you do").
+    GrowTokensPerSacrificedPower { def: usize },
+    /// Season of Gathering's {P}: put a +1/+1 counter on a creature you control (chosen as it
+    /// resolves, `LpPbWhy::GrowCounterOnto`); it gains vigilance and trample until end of turn.
+    GrowCounterOntoVigilanceTrample,
+    /// Season of Gathering's {P}{P}: choose artifact or enchantment
+    /// (`LpPbWhy::GrowArtifactOrEnchantment`), then destroy all permanents of that type.
+    GrowDestroyAllChosenArtifactOrEnchantment,
+    /// Season of Gathering's {P}{P}{P}: draw cards equal to the greatest power among creatures you
+    /// control.
+    GrowDrawGreatestPower,
+    /// Scavenger's Talent level 3: you may sacrifice three other nonland permanents
+    /// (`LpPbWhy::GrowTalentSacrifice`); if you do, return a creature card from your graveyard to
+    /// the battlefield with a finality counter (`LpPbWhy::GrowTalentReturn`).
+    GrowTalentSacrificeThreeReturn,
+    /// Melee (CR 702.121a): the source gets +1/+1 until end of turn for each opponent you attacked
+    /// this combat.
+    GrowMelee,
+    /// Tifa, Martial Artist: untap all creatures you control; if it's the first combat phase of your
+    /// turn, there is an additional combat phase after this phase (CR 500.8).
+    GrowUntapCreaturesExtraCombatIfFirst,
+    /// Wedding Ring: the player in target slot `n` creates a token that's a copy of the source
+    /// (CR 707.2; last known information if it left).
+    GrowTargetPlayerCopiesSource(u8),
+    /// pool-grow round 5 (game/grow5.rs).
+    G5(G5Effect),
+    /// pool-grow round 9 (game/grow9.rs).
+    G9(G9Effect),
+    /// pool-grow round 13 (game/grow13.rs).
+    G13(G13Effect),
+}
+
+/// pool-grow round 13's effects (game/grow13.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G13Effect {
+    /// Ashcoat: other creatures of this subtype you control get +X/+X until end of turn, X the
+    /// number of them you control (this one included).
+    PumpOthersPerSubtype(&'static str),
+    /// Ashcoat: return up to `n` creature cards of this subtype from your graveyard to your hand.
+    ReturnSubtypeCreaturesUpTo(&'static str, u8),
+    /// Big Apple, 3 a.m.: a token (`def`) for each opponent you have.
+    TokensPerOpponent(usize),
+    /// Blast Zone: X charge counters (`kind_counters`) on the source.
+    KindCountersSelfX,
+    /// Blast Zone: destroy each nonland permanent with mana value equal to the source's charge
+    /// counters (as it last existed).
+    DestroyMvEqualCounters,
+    /// Bloodbond March: each player returns all cards named as the trigger's spell (`extra`) from
+    /// their graveyard to the battlefield.
+    ReturnSpellNameFromGraveyards,
+    /// Doran: the creature (`extra`) gets +X/+X until end of turn, X the difference between its
+    /// power and toughness.
+    PumpDifference,
+    /// Doubling Chant: for each creature you control, a creature card with the same name from your
+    /// library onto the battlefield, the player's picks; then shuffle.
+    DoublingChant,
+    /// Echoing Return: the card in this slot and every other card with its name from your graveyard
+    /// to your hand.
+    ReturnSameNameToHand(u8),
+    /// Rat King, Verminister: the card in this slot and every other card with its name from your
+    /// graveyard to the battlefield tapped.
+    ReturnSameNameTapped(u8),
+    /// Edge of Autumn: a basic land onto the battlefield tapped if you control this many lands or
+    /// fewer.
+    SearchBasicTappedIfLandsAtMost(u8),
+    /// Empower Jace `n` (Reality Fracture): `n` loyalty counters on a Jace token you control, or
+    /// first a Jace token (`def`) if you control none.
+    EmpowerJace { n: u8, def: usize },
+    /// Fix What's Broken: each artifact and creature card with mana value X from your graveyard to
+    /// the battlefield.
+    ReanimateArtifactsCreaturesMvX,
+    /// Recruit: draw a card, then discard a card; a nonland card discarded makes this token.
+    Recruit(usize),
+    /// Hall of Echoes: the "legend rule" doesn't apply to your permanents this turn.
+    NoLegendRuleThisTurn,
+    /// Jaws of Defeat: the player in slot `player` loses life equal to the difference between the
+    /// power and toughness of the creature in slot `creature`.
+    LoseLifeDifference { creature: u8, player: u8 },
+    /// Karumonix: look at the top five, reveal any number of Rat cards into your hand, the rest on
+    /// the bottom in a random order.
+    KarumonixLook,
+    /// Kindred Dominance: choose a creature type; destroy all creatures that aren't of that type.
+    KindredDominance,
+    /// Minn: put a permanent card with mana value at most the dead Illusion's power (`amount`)
+    /// from your hand onto the battlefield.
+    PermanentFromHandMvAtMostAmount,
+    /// Pair o' Dice Lost: roll two d6, return cards with total mana value X or less from your
+    /// graveyard to your hand; exile the spell.
+    PairODice,
+    /// Persistent Marshstalker: return the source from your graveyard tapped and attacking.
+    ReturnSelfAttacking,
+    /// Plague of Vermin: the life auction, then Rat tokens (`def`).
+    PlagueOfVermin(usize),
+    /// Remembrance: search for a card named as the creature that died (`extra`), into your hand.
+    SearchSameNameAsExtra,
+    /// Spelunking: you may put a land card from your hand onto the battlefield; a Cave gains 4.
+    SpelunkingLand,
+    /// The Theorist's −6: X +1/+1 counters on each creature you control, X your hand size.
+    CountersPerCardInHand,
+    /// Emrakul, the Exigent Doom: the land in this slot gains "{T}: Add {C}{C}" until the source card
+    /// (exiled as the cost) is cast from exile, which its owner may do.
+    EmrakulGrant(u8),
+    /// Talon Gates of Madara: put the source from your hand onto the battlefield.
+    PutSelfFromHand,
+    /// Rat King, Verminister's disappear: if a permanent left the battlefield under your control
+    /// this turn, a token (`def`) and a +1/+1 counter on the source.
+    Disappear(usize),
+    /// Mudflat Village: {B}, spendable only on creature spells (game/restricted_mana.rs).
+    AddBlackForCreatures,
+}
+
+/// pool-grow round 9's effects (game/grow9.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G9Effect {
+    /// Alibou: X damage to the target in this slot and scry X, X the tapped artifacts you control
+    /// as it resolves.
+    AlibouDamageScry(u8),
+    /// Craterclaw Colossus: creatures you control get +X/+0 and gain these keywords until end of
+    /// turn, X the artifacts you control.
+    PumpYoursPerArtifactGrant(crate::Keywords),
+    /// Grand Warlord Radha: one mana of {R} or {G} for each attacking creature you control, kept
+    /// until end of turn.
+    RadhaMana,
+    /// Savage Ventmaw: {R}{R}{R}{G}{G}{G}, kept until end of turn.
+    VentmawMana,
+    /// Damage to the trigger's player (`StackItem::about`, the caster): `n`, or the number of
+    /// noncreature spells they've cast this turn (Magebane Lizard).
+    DamageCaster { n: u8, per_noncreature: bool },
+    /// Nullstone Gargoyle: counter the trigger's spell (`StackItem::extra`).
+    CounterExtraSpell,
+    /// Inspirit: `n` charge counters (`Object::kind_counters`) on the permanent in the slot.
+    KindCountersOn(u8, u8),
+    /// Domri Rade's +1: stop here unless the top card of your library is a creature card.
+    StopUnlessTopCreature,
+    /// Domri Rade's +1: put the top card of your library into your hand (not a draw).
+    TopToHand,
+    /// Cactusfolk Sureshot: other creatures you control with power `.0` or greater gain these
+    /// keywords until end of turn.
+    GrantOthersPowerAtLeast(i32, crate::Keywords),
+}
+
+/// pool-grow round 5's effects (game/grow5.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum G5Effect {
+    /// Serenity: destroy all artifacts and enchantments; they can't be regenerated.
+    DestroyArtifactsEnchantmentsNoRegen,
+    /// Orim's Chant: the player in `slot` can't cast spells this turn; if kicked, creatures can't
+    /// attack this turn.
+    CantCastKickedNoAttacks(u8),
+    /// Stubborn Denial: counter the spell in `slot` unless its controller pays {1}; ferocious (you
+    /// control a creature with power 4 or greater): counter it.
+    StubbornDenial(u8),
+    /// Sarkhan's ultimates: search your library for any number of creature cards with this subtype
+    /// and put them onto the battlefield (`LpPbWhy::G5Pick`), then shuffle.
+    SubtypeCreaturesToBattlefield(&'static str),
+    /// Primevals' Glorious Rebirth: return all legendary permanent cards from your graveyard to the
+    /// battlefield.
+    ReturnLegendaryPermanents,
+    /// Sivitri's +1: until your next turn, creatures can't attack you or planeswalkers you control
+    /// unless their controller pays 2 life for each of those creatures (CR 508.1g-h).
+    LifeAttackTaxUntilYourNextTurn,
+    /// Kyodai: the permanent in `slot` gains indestructible for as long as you control the source.
+    IndestructibleWhileYouControlSource(u8),
+    /// Dragonlord Kolaghan: the trigger's `about` player loses this much life.
+    AboutPlayerLosesLife(u8),
+    /// Majestic Genesis: reveal the top X cards (X: the greatest mana value of a commander you own
+    /// on the battlefield or in the command zone), put any number of permanent cards from among
+    /// them onto the battlefield, the rest on the bottom in a random order.
+    MajesticGenesis,
+    /// Battle Angels of Tyr: about the player it dealt combat damage to: draw a card if they have
+    /// more cards in hand than each other player, then a Treasure if more lands, then 3 life if
+    /// more life. The Treasure is token def `.0`.
+    BattleAngels(usize),
+    /// Dragon Arch: you may put a multicolored creature card from your hand onto the battlefield.
+    MayPutMulticoloredCreatureFromHand,
+    /// Zurgo and Ojutai: you may return one of the Dragons you control that dealt combat damage to
+    /// a player this turn to its owner's hand.
+    MayBounceDragonThatHit,
+    /// Gandalf the Grey: put the source on top of its owner's library.
+    SourceOnTopOfLibrary,
+    /// Aetherspouts: for each attacking creature, its owner puts it on their choice of the top or
+    /// bottom of their library.
+    AttackersTopOrBottom,
+    /// Show and Tell: each player may put an artifact, creature, enchantment, or land card from
+    /// their hand onto the battlefield (all at once, after everyone chose).
+    ShowAndTell,
+    /// Intuition: search for three cards; the opponent in `slot` chooses one for your hand, the
+    /// rest go to your graveyard; then shuffle.
+    Intuition(u8),
+    /// Angel's Grace: this turn you can't lose and your opponents can't win; damage that would
+    /// reduce your life total below 1 reduces it to 1 instead.
+    AngelsGrace,
+    /// Flare of Fortitude: your life total can't change this turn (the hexproof and indestructible
+    /// are `Effect::GrantAllPermanentsYouControl`).
+    LifeLockedThisTurn,
+    /// Archangel of Strife: each player chooses war (`Yes`) or peace (`No`), in APNAP order.
+    WarOrPeace,
+    /// Patriarch's Bidding: each player chooses a creature type; each player returns all creature
+    /// cards of a chosen type from their graveyard to the battlefield.
+    PatriarchsBidding,
+    /// Helga: add X mana of color `.0` (X: the source's power), spendable only as `.1` allows.
+    AddSourcePowerRestricted(u8, RestrictedManaUse),
+    /// Lorehold: the miracle cast window (`LpNsEffect::MiracleCastWindow`) for the card in
+    /// `extra`, which has miracle only by the source's grant.
+    MiracleCastWindowExtra,
+    /// Desolation of Smaug: `.0` damage from the source to each creature without subtype `.1`.
+    DamageEachCreatureExceptSubtype(u8, &'static str),
+    /// Lightstall Inquisitor: each opponent exiles a card from their hand; they may play it for as
+    /// long as it remains exiled, a spell for {1} more, a land entering tapped.
+    InquisitorExile,
+}
+
+/// `Decision::PayAnyAmountForTokens`'s `def` for join forces' draw (no token is created).
+pub const LPPB_JOIN_FORCES_DRAW: usize = usize::MAX;
+
+/// Pool-grow round 3's effects ([`Effect::GrowPd`], lane PD), resolved in game/gr_pd.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowPdEffect {
+    /// Exponential Growth: double the power of the creature in `slot` X times, until end of turn.
+    DoublePowerXTimes(u8),
+    /// Mindbreak Trap: exile the spell in `slot` (not a counter: an uncounterable spell goes too).
+    ExileSpell(u8),
+    /// Reject Imperfection: counter the spell in `slot`; if its mana value was at most `mv`,
+    /// proliferate.
+    CounterProliferateIfMvAtMost(u8, u32),
+    /// Hunter's Insight: "Whenever [the creature in `slot`] deals combat damage to a player ... this
+    /// turn, draw that many cards": trigger `trigger` (a `When::Never` one) of the source.
+    SlotCombatDamageTrigger { slot: u8, trigger: usize },
+    /// Leafkin Avenger: add {G} for each creature you control with power at least this.
+    AddGreenPerCreaturePowerAtLeast(i32),
+    /// Obscuring Haze: prevent all damage dealt this turn by creatures your opponents control.
+    PreventDamageByOpponentsCreaturesThisTurn,
+    /// Firemane Commando's second trigger: the attacking player (`StackItem::about`) draws a card if
+    /// none of their attackers attacked you.
+    AttackerDrawsIfNoneAttackedYou,
+    /// Heartwood Storyteller: each opponent of the caster (`StackItem::about`, else you) may draw a
+    /// card, in turn order.
+    OpponentsOfCasterMayDraw,
+    /// Elspeth Resplendent's −3: look at the top seven; you may put a permanent card with mana value
+    /// 3 or less onto the battlefield with a shield counter; the rest on the bottom in a random order.
+    ElspethLook,
+    /// Grafted Exoskeleton's trigger: sacrifice the permanent it was unattached from
+    /// (`StackItem::extra`, its zone-change count in `amount`).
+    SacrificeUnattached,
+    /// Necrogen Rotpriest: the player a toxic creature hit (`StackItem::about`) gets a poison counter.
+    PoisonAboutPlayer,
+    /// Gluntch, the Bestower: choose a player to put two +1/+1 counters on a creature they control, a
+    /// second to draw a card, a third to create two Treasures (`def`).
+    Gluntch { treasure: usize },
+    /// Master of Ceremonies: each opponent chooses money, friends or secrets.
+    Ceremonies { treasure: usize, citizen: usize },
+    /// Tivit's council's dilemma: starting with you, each player votes evidence or bribery (you may
+    /// vote an additional time); investigate per evidence vote, a Treasure per bribery vote.
+    TivitVote { clue: usize, treasure: usize },
+    /// Mnemonic Betrayal: "Exile all opponents' graveyards. You may cast spells from among those
+    /// cards this turn, and mana of any type can be spent to cast them. At the beginning of the next
+    /// end step, if any of those cards remain exiled, return them to their owners' graveyards."
+    ExileOpponentsGraveyardsCastThisTurn,
+    /// Serra Paragon's granted trigger: exile the card (`StackItem::extra`, still the card that went
+    /// to the graveyard: zcc `amount`) and its controller gains 2 life.
+    ParagonExileGainTwo,
+    /// Transmute Artifact: sacrifice an artifact; if you do, search for an artifact card, put onto
+    /// the battlefield if its mana value is at most the sacrificed one's, else you may pay {X} (the
+    /// difference) to put it there, or it goes to the graveyard; then shuffle.
+    TransmuteArtifact,
+    // ---- pool-grow round 8 (lane PD) ----
+    /// Ajani's Chosen: "If that enchantment is an Aura, you may attach it to the token." (the
+    /// entering enchantment is the trigger's `extra`; the token the last created).
+    MayAttachEnteredAuraToCreated,
+    /// "Prevent the next `n` damage that would be dealt to any target this turn." (Barrenton Medic)
+    PreventNextToAnyTarget { slot: u8, n: i32 },
+    /// "This gets +X/+0 until end of turn, where X is the sacrificed creature's power." (Dina)
+    PumpSelfBySacrificedPower,
+    /// "Creatures your opponents control get +P/+T until end of turn." (Doomwake Giant: −1/−1)
+    OpponentsCreaturesGet(i32, i32),
+    /// "Choose up to one creature. Destroy the rest." (Duneblast)
+    KeepOneDestroyRest,
+    /// Gerrard's Hourglass Pendant: the artifact, creature, enchantment and land cards in your
+    /// graveyard put there from the battlefield this turn return tapped.
+    ReturnPermanentsDiedThisTurnTapped,
+    /// The source deals the trigger's `amount` to the target in `slot` (The Sensational She-Hulk).
+    DamageAmountToTarget(u8),
+    /// Karn, the Great Creator's +1: until your next turn, the noncreature artifact in `slot` is an
+    /// artifact creature with power and toughness each equal to its mana value.
+    ArtifactBecomesCreatureMv(u8),
+    /// Karn's −2: a face-up artifact card you own in exile to your hand (no sideboard: the
+    /// "outside the game" half finds nothing).
+    ExiledArtifactToHand,
+    /// Death: return the creature card in `slot` to the battlefield; you lose life equal to its
+    /// mana value.
+    ReanimateLoseManaValue(u8),
+    /// "You get an experience counter." (Meren of Clan Nel Toth; CR 122.1)
+    ExperienceCounter,
+    /// Meren: the creature card in `slot` returns to the battlefield if its mana value is at most
+    /// your experience counters, else to your hand.
+    ReanimateIfExperienceElseHand(u8),
+    /// "Target player draws X cards and loses X life, where X is the number of artifacts you
+    /// control." (Monumental Corruption)
+    DrawLosePerYourArtifact(u8),
+    /// Oswald Fiddlebender: search for an artifact card with mana value 1 plus the sacrificed
+    /// artifact's (the `extra`), onto the battlefield.
+    SearchArtifactOneMoreThanSacrificed,
+    /// Seedtime: an extra turn if an opponent cast a blue spell this turn.
+    ExtraTurnIfOpponentCastBlue,
+    /// The Tomb of Aclazotz: you may cast a creature spell from your graveyard this turn; it enters
+    /// with a finality counter.
+    TombCreatureFromGraveyardThisTurn,
+    /// Tezzeret, Cruel Captain's 0: untap the permanent in `slot`; a +1/+1 counter if it's an
+    /// artifact creature.
+    UntapCounterIfArtifactCreature(u8),
+    /// Tezzeret's emblem: three +1/+1 counters on the artifact in `slot`; if it's not a creature,
+    /// it becomes a 0/0 Robot artifact creature.
+    ThreeCountersRobot(u8),
+    /// Tragic Slip: −1/−1, or −13/−13 if a creature died this turn (morbid).
+    TragicSlip(u8),
+    /// Vivien on the Hunt's +2: you may sacrifice a creature; if you do, search for a creature card
+    /// with mana value 1 plus the sacrificed one's, onto the battlefield.
+    MaySacrificeCreatureSearchOneMore,
+    /// Vivien's +1: mill five, then the creature cards milled this way into your hand.
+    MillFiveCreaturesToHand,
+    /// Yenna: a nonlegendary token copy of the enchantment in `slot`; if it's an Aura, untap the
+    /// source, then scry 2.
+    YennaCopy(u8),
+    /// Innocent Blood: "Each player sacrifices a creature of their choice." Each player chooses in
+    /// turn order (CR 101.4), then all the chosen creatures are sacrificed together (CR 701.21a).
+    EachPlayerSacrificesCreatureTogether,
+    // ---- round 12 (game/gr_pd12.rs) ----
+    /// Aclazotz: "each opponent discards a card. For each opponent who can't, you draw a card."
+    OpponentsDiscardDrawPerCant,
+    /// Aclazotz: a `def` token if the discarded card in `slot` is a land card.
+    TokenIfSlotLand { slot: u8, def: usize },
+    /// Alandra: the source and the creatures you control of this subtype get +X/+X until end of
+    /// turn, X the cards in your hand.
+    PumpSelfAndSubtypeHandSize(&'static str),
+    /// Recruit: draw a card, then discard a card; if a nonland card was discarded, a `def` token
+    /// (Bard's Company, The Queen of Dale).
+    Recruit { def: usize },
+    /// Barrowgoyf: you may mill the trigger's `amount`; then you may put a creature card milled
+    /// this way into your hand.
+    MayMillAmountTakeCreature,
+    /// Black Sun's Zenith: X −1/−1 counters on each creature.
+    MinusCountersEachCreatureX,
+    /// Blood Tribute: the player in `slot` loses half their life, rounded up; kicked, you gain the
+    /// life lost.
+    LosesHalfGainIfKicked(u8),
+    /// Bubbling Muck: until end of turn, a Swamp tapped for mana adds an additional {B}.
+    SwampsAddExtraBlackThisTurn,
+    /// Chthonian Nightmare: pay energy equal to the creature card in `slot`'s mana value, return the
+    /// source to its owner's hand, and return that card to the battlefield.
+    ReanimatePayingEnergy(u8),
+    /// Counterbalance: reveal your top card; counter the triggering spell (`extra`) if its mana
+    /// value is the same.
+    CounterbalanceReveal,
+    /// Court of Ambition: each opponent loses 3 life unless they discard a card; if you're the
+    /// monarch, 6 unless two.
+    CourtOfAmbition,
+    /// Dreadhorde Invasion: the attacking creature in `slot` gains lifelink until end of turn if
+    /// it's a token with power 6 or greater.
+    LifelinkIfTokenPowerSix(u8),
+    /// Faramir: choose an opponent; at their next end step, the source's trigger `trigger` fires.
+    FaramirChoose { trigger: u8 },
+    /// Faramir's delayed trigger: draw a card if `about` didn't attack you that turn, else three
+    /// `def` tokens.
+    FaramirResolve { def: usize },
+    /// Fascination: each player mills X cards.
+    EachPlayerMillsX,
+    /// Flash of Insight: look at the top X cards, one into your hand, the rest on the bottom.
+    LookXTakeOne,
+    /// Ghastly Conscription: the creature cards in the graveyard of the player in `slot` are
+    /// exiled face down, shuffled, then manifested (CR 701.40).
+    ManifestCreatureCardsFrom(u8),
+    /// Great Unclean One: each opponent loses 2 life, then a `def` token per opponent with less
+    /// life than you.
+    GreatUncleanOne { def: usize },
+    /// Invoke Despair: the opponent in `slot` sacrifices a creature, an enchantment and a
+    /// planeswalker in turn; for each they can't, they lose 2 life and you draw a card.
+    InvokeDespair(u8),
+    /// Jace, Wielder of Mysteries' −8: you win if your library has no cards in it.
+    WinIfLibraryEmpty,
+    /// Jace, the Perfected Mind's −2: the player in `slot` mills three; draw three if a graveyard
+    /// has twenty or more cards, else one.
+    JaceMillThenDraw(u8),
+    /// Jace, the Perfected Mind's −X: the player in `slot` mills three times X.
+    MillThreeTimesX(u8),
+    /// Killing Wave: for each creature, its controller sacrifices it unless they pay X life.
+    KillingWave,
+    /// Leveler, Paradigm Shift: exile all cards from your library.
+    ExileYourLibrary,
+    /// Mirko Vosk: the damaged player reveals until they reveal this many land cards; all into
+    /// their graveyard.
+    ThatPlayerRevealsUntilLands(u8),
+    /// Psychic Rebuttal: counter the spell in `slot`; with spell mastery, you may copy it.
+    CounterMasteryMayCopy(u8),
+    /// Psychic Spiral: shuffle your graveyard into your library; the player in `slot` mills that
+    /// many.
+    ShuffleGraveyardTargetMillsThatMany(u8),
+    /// Sea Gate Restoration: draw your hand size plus one; no maximum hand size for the rest of the
+    /// game.
+    DrawHandPlusOneNoMaxHandSize,
+    /// Thought Lash: exile your top card; prevent the next 1 damage to you this turn.
+    PreventNextOneToYou,
+    /// Thought Lash's cumulative upkeep (exile the top card per age counter) and its "doesn't
+    /// pay" trigger.
+    ThoughtLashUpkeep,
+    /// Teferi, Temporal Pilgrim's −12: the opponent in `slot` returns a permanent they control to
+    /// its owner's hand, then shuffles each nonland permanent they control into its owner's
+    /// library.
+    TeferiUltimate(u8),
+    /// Unstoppable Slasher: the damaged player loses half their life, rounded up.
+    ThatPlayerLosesHalfLife,
+    /// Unstoppable Slasher: if it had no counters, it returns tapped with two stun counters.
+    ReturnTappedStunnedIfNoCounters,
+    /// Urborg: the creature in `slot` loses first strike until end of turn.
+    LosesFirstStrikeEot(u8),
+    /// Zenos yae Galvus: choose a creature an opponent controls; other creatures get −2/−2 until
+    /// end of turn; when the chosen one leaves, the source's trigger `trigger` fires.
+    ZenosChoose { trigger: u8 },
+    /// Zenos's leaves trigger: transform it; as it becomes Shinryu, choose an opponent.
+    ZenosTransform,
+    /// Infernal Darkness: "Cumulative upkeep—Pay {B} and 1 life." (an age counter, then
+    /// `Decision::PayUpkeep` for {B} per age counter; the life is paid with it).
+    CumulativeUpkeepBlackAndLife,
+}
+
+/// Pool-grow round 2's effects ([`Effect::GrowPc`], lane PC), resolved in game/gr_pc.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowPcEffect {
+    /// Chain Reaction: X damage to each creature, X the creatures on the battlefield.
+    DamageEachCreaturePerCreature,
+    /// The creature in `slot` gains infect until end of turn (Tainted Strike).
+    GainsInfectEot(u8),
+    /// Tap all creatures your opponents control (Cryptic Command).
+    TapOpponentsCreatures,
+    /// A loyalty counter on each planeswalker you control (Brokers Ascendancy).
+    LoyaltyEachPlaneswalkerYouControl,
+    /// Create a `def` token and put `n` +1/+1 counters on it (Additive Evolution's Fractal).
+    TokenWithCounters { def: usize, n: u8 },
+    /// Destiny Spinner: the land in `slot` becomes an X/X Elemental creature with trample and
+    /// haste until end of turn, X the enchantments you control. It's still a land.
+    LandBecomesElementalPerEnchantment(u8),
+    /// Eshki, Temur's Roar's cast trigger (the creature spell is the trigger's `extra`).
+    EshkiCast,
+    /// Reveal from the top until a creature card (onto the battlefield tapped and attacking: Raph &
+    /// Mikey) or a land card (tapped: The Regalia); the rest on the bottom in a random order.
+    RevealUntilOntoBattlefield { creature: bool },
+    /// Monstrous Vortex: discover X, X the triggering spell's mana value.
+    DiscoverSpellManaValue,
+    /// Mana Sculpt: counter the spell in `slot`; if you control a Wizard, {C} equal to the mana
+    /// spent to cast it at the beginning of your next main phase.
+    CounterThenSpentIfWizard(u8),
+    /// Belladonna Took: count this ability's resolution this turn; the first gains 1 life, the
+    /// second draws a card, the third puts a +1/+1 counter on each creature you control.
+    BelladonnaResolution,
+    /// Doors of Durin, after "you may reveal": the top card, if a creature card, onto the
+    /// battlefield tapped and attacking; until your next turn it gains trample if you control a
+    /// Dwarf and hexproof if you control an Elf.
+    DoorsOfDurinReveal,
+    /// Fynn, the Fangbearer: the player its trigger's creature hit (`StackItem::about`, recorded as
+    /// the combat damage was dealt) gets two poison counters.
+    FynnPoison,
+    /// "Choose a creature type" as this resolves (`Decision::ChooseCreatureType`), then: 0 Kindred
+    /// Charge (hasty token copies of each creature you control of that type, exiled at the next end
+    /// step), 1 Orcrist (a `def` token, its Treasure, for each creature you control of that type).
+    ChooseTypeThen { kind: u8, def: usize },
+    /// March of the World Ooze: if the triggering spell's controller isn't the active player, create
+    /// a `def` token.
+    TokenIfCastOffTurn { def: usize },
+    /// Rhino's Rampage: the creatures in slots 0 and 1 fight; if damage beyond lethal (CR 120.4a) is
+    /// dealt to the one in slot 1, the source's trigger `n` (reflexive, CR 603.12).
+    FightReflexiveOnExcess(u8),
+    /// Everything Comes to Dust: exile all creatures except those that share a creature type with a
+    /// creature that convoked it, all artifacts and all enchantments.
+    ExileAllButConvokersKin,
+    /// Winnowing: for each player, you choose a creature that player controls (`Decision::PickOneOf`,
+    /// in turn order); then each player sacrifices all other creatures they control that don't share
+    /// a creature type with their chosen one.
+    Winnowing,
+    // ---- round 6 (game/gr_pc6.rs) ----
+    /// Add {G} for each creature you control (Evendo's 12+ ability, Itlimoc).
+    AddGreenPerCreatureYouControl,
+    /// Pit of Offerings: exile the target cards (up to three), remembered by the source for its
+    /// mana ability.
+    PitExile,
+    /// Rite of Flame: add {R} for each card named like the source in each graveyard.
+    RedPerNamesakeInGraveyards,
+    /// "Add an amount of {B} equal to the sacrificed creature's mana value" (Sacrifice); with
+    /// `red_too`, "X mana in any combination of {B} and/or {R}" (Burnt Offering). The sacrificed
+    /// creature is the stack entry's `extra`.
+    ManaPerSacrificedMv { red_too: bool },
+    /// Twitching Doll: a `def` token for each counter on the source, every kind, as it last existed.
+    TokensPerCounterOnSource { def: usize },
+    /// "Target creature loses [keywords] until end of turn." (Emerald Charm: flying)
+    LoseKeywordsEot { slot: u8, keywords: Keywords },
+    /// "You may sacrifice a permanent. If you do, ..." (Witherbloom Charm): the rest only if one is
+    /// sacrificed.
+    MaySacrificePermanent,
+    /// Shallow Grave: the top creature card of your graveyard onto the battlefield; it gains haste
+    /// and is exiled at the beginning of the next end step.
+    ShallowGrave,
+    /// Stinging Study: draw X and lose X life, X the mana value of a commander you own on the
+    /// battlefield or in the command zone (you choose one if there are two).
+    StingingStudy,
+    /// Animist's Awakening: reveal the top X; lands onto the battlefield tapped, the rest on the
+    /// bottom in a random order; with spell mastery, untap those lands.
+    AnimistsAwakening,
+    /// Anticausal Vestige: you may put a permanent card with mana value at most the number of lands
+    /// you control from your hand onto the battlefield tapped.
+    PermanentFromHandMvAtMostLandsTapped,
+    /// Norwood Priestess: you may put a green creature card from your hand onto the battlefield.
+    GreenCreatureFromHand,
+    /// Ouroboroid: X +1/+1 counters on each creature you control, X the source's power.
+    CountersOnYourCreaturesSourcePower,
+    /// Cavalier of Flame: X damage to each opponent and each planeswalker they control, X the land
+    /// cards in your graveyard.
+    DamageOpponentsAndTheirPlaneswalkersPerLandCard,
+    /// Codie, Vociferous Codex: "When you next cast a spell this turn, ..." (its `When::Never`
+    /// trigger, put on the stack by game/gr_pc6.rs as that spell is cast).
+    CodieNextSpell,
+    /// Codie's delayed trigger: exile from the top until an instant or sorcery card with lesser mana
+    /// value than the spell (the item's `amount`); you may cast it free this turn; the rest on the
+    /// bottom in a random order.
+    CodieExileUntilLesser,
+    /// Eladamri, Korvecdal: reveal a card from your hand or the top card of your library; a creature
+    /// card revealed this way onto the battlefield.
+    RevealCreatureFromHandOrTop,
+    /// Finale of Promise: you may cast the target cards free, exiled instead of going to a graveyard;
+    /// with X 10 or more, each spell cast this way is copied twice.
+    FinaleCast,
+    /// Stensian Sanguinist: when the creature in this slot deals combat damage to a player this
+    /// combat, the source becomes prepared (game/prepare.rs).
+    PrepareSourceWhenSlotHitsPlayer(u8),
+    // ---- round 7 (game/gr_pc7.rs) ----
+    /// Afterlife Insurance: creatures you control gain afterlife 1 until end of turn (the source's
+    /// trigger `trigger` makes the Spirit).
+    AfterlifeYourCreaturesEot { trigger: u8 },
+    /// Ainok Strike Leader: creature tokens you control gain these keywords until end of turn.
+    GrantCreatureTokensEot(Keywords),
+    /// Body of Research: create a `def` token with X +1/+1 counters, X the cards in your library.
+    TokenWithCountersPerLibraryCard { def: usize },
+    /// Call the Coppercoats, Will of the Mardu: create a `def` token for each creature the target
+    /// players (every player slot) control.
+    TokensPerCreatureTargetPlayersControl { def: usize },
+    /// Dragon's Approach: you may exile this spell and four cards named like it from your
+    /// graveyard; if you do, a Dragon creature card from your library onto the battlefield.
+    ExileNamesakesForDragon,
+    /// Endrek Sahr: create X `def` tokens, X the mana value of the spell that triggered this.
+    TokensPerSpellManaValue { def: usize },
+    /// Feign Death: the card in `slot` returns tapped under its owner's control with a +1/+1
+    /// counter.
+    ReturnTappedWithCounter(u8),
+    /// Gaius van Baelsar: each player sacrifices a creature token (1) or an enchantment (2) of their
+    /// choice.
+    EachPlayerSacrificesKind(u8),
+    /// Indoraptor's enrage: a random opponent; the source deals damage equal to its power to them
+    /// unless they sacrifice a nontoken creature.
+    IndoraptorEnrage,
+    /// Infernal Genesis: the active player mills a card, then creates X `def` tokens, X its mana
+    /// value.
+    MillThenTokensPerManaValue { def: usize },
+    /// Knollspine Dragon: you may discard your hand and draw cards equal to the damage dealt to the
+    /// player in `slot` this turn.
+    DiscardHandDrawDamageToSlot(u8),
+    /// Meathook Massacre II: each player sacrifices X creatures, X the source's.
+    EachPlayerSacrificesSourceX,
+    /// Meathook Massacre II: you may pay 3 life; if you do, the creature card (`extra`) returns under
+    /// your control with a finality counter.
+    MeathookYours,
+    /// Meathook Massacre II: the creature's controller (`about`) may pay 3 life; if they don't, the
+    /// card (`extra`) returns under your control with a finality counter.
+    MeathookTheirs,
+    /// Moseo: return the card in `slot` (mana value at most the life you gained this turn).
+    ReanimateMvAtMostLifeGained(u8),
+    /// Omenpath Journey: search for up to five land cards with different names and exile them.
+    OmenpathSearch,
+    /// Omenpath Journey: a random card exiled with the source onto the battlefield tapped.
+    OmenpathPut,
+    /// River's Rebuke: return all nonland permanents the player in `slot` controls to their owners'
+    /// hands.
+    BounceNonlandTargetPlayerControls(u8),
+    /// Silverquill: the casualty copy of the spell in `extra` (new targets may be chosen).
+    CasualtyCopy,
+    /// Temporal Extortion: any player may pay half their life, rounded up; if one does, counter the
+    /// source spell.
+    TemporalExtortion,
+    /// Tinybones, the Pickpocket: you may cast the card in `slot`, spending mana as though it were
+    /// mana of any type.
+    CastFromGraveyardAnyMana(u8),
+    /// Valakut Awakening: put any number of cards from your hand on the bottom, then draw that many
+    /// plus one.
+    HandToBottomDrawPlusOne,
+    /// Valakut, the Molten Pinnacle: the trigger's "if" checked again on resolution (CR 603.4).
+    ValakutCheck,
+    /// Veilstone Amulet: creatures you control can't be the targets of spells or abilities your
+    /// opponents control this turn.
+    VeilstoneShield,
+    /// Veteran Explorer: the `k`th player in turn order (from the active player) may search for up
+    /// to two basic land cards and put them onto the battlefield.
+    EachPlayerSearchTwoBasics(u8),
+    /// Zodiark: each player sacrifices half the non-God creatures they control, rounded down.
+    ZodiarkSacrificeHalf,
+    /// Altar of the Wretched: you may sacrifice a nontoken creature; if you do, draw X then mill X,
+    /// X its power.
+    AltarSacrificeDrawMill,
+    /// Craft: return the source from exile transformed (Wretched Bonemass).
+    CraftReturnTransformed,
+    // ---- round 11 (game/gr_pc11.rs) ----
+    /// Breakthrough: draw four cards, then choose X cards in your hand and discard the rest.
+    DrawFourKeepX,
+    /// Mind into Matter: draw X cards, then you may put a permanent card with mana value X or less
+    /// from your hand onto the battlefield tapped.
+    DrawXPutPermanentTapped,
+    /// Final Fortune: take an extra turn after this one; at the beginning of that turn's end step,
+    /// the source's `trigger` (you lose the game) triggers.
+    ExtraTurnThenLose { trigger: u8 },
+    /// Apple of Eden: exile the hand of the player in `slot` face down; you may play those cards
+    /// this turn, with mana of any type (its `When::Never` triggers 0 and 1 draw and return them).
+    AppleExileHand(u8),
+    /// Apple of Eden: the owner of the card played (`StackItem::extra`) draws a card.
+    AppleOwnerDraws,
+    /// Apple of Eden: the exiled cards still in exile return to their owners' hands.
+    AppleReturn,
+    /// Commandeer: gain control of the spell in `slot`; you may choose new targets for it.
+    GainControlOfSpell(u8),
+    /// Sudden Substitution: exchange control of the spell in slot 0 and the creature in slot 1; the
+    /// spell's controller may choose new targets for it.
+    ExchangeSpellAndCreature,
+    /// Remand: counter the spell in `slot`; if it's countered this way, it goes to its owner's
+    /// hand instead of the graveyard.
+    CounterToHand(u8),
+    /// Disrupting Shoal: counter the spell in `slot` if its mana value is X.
+    CounterIfManaValueX(u8),
+    /// Subtlety: the owner of the spell in `slot` puts it on the top or bottom of their library.
+    TuckSpell(u8),
+    /// Tishana's Tidebinder: counter the ability in `slot`; its artifact, creature or planeswalker
+    /// source loses all abilities while the Tidebinder remains.
+    TidebinderCounter(u8),
+    /// Volatile Stormdrake: exchange control of it and the creature in `slot`; if you do, get
+    /// {E}{E}{E}{E}, then sacrifice that creature unless you pay energy equal to its mana value.
+    StormdrakeExchange(u8),
+    /// Hidden Strings: you may tap or untap the permanent in `slot`.
+    MayTapOrUntap(u8),
+    /// Captain Howler: the creature in `slot` gets +2/+0 for each card discarded (the trigger's
+    /// amount); the source's `trigger` draws whenever it deals combat damage to a player this turn.
+    PumpPerDiscardDrawOnHit { slot: u8, trigger: u8 },
+    /// Inti: you may discard a card; when you do, the source's `trigger` triggers.
+    MayDiscardReflexive { trigger: u8 },
+    /// Inti: exile the top card of your library; you may play it until your next end step.
+    ExileTopPlayableUntilNextEndStep,
+    /// Demonic Counsel: search for a Demon card, or with delirium any card, to your hand.
+    DemonOrDeliriumAny,
+    /// Praetor's Grasp: search the library of the player in `slot` for a card, exile it face
+    /// down; you may play it for as long as it remains exiled.
+    PraetorsGrasp(u8),
+    /// Necrodominance: you may pay any amount of life; draw that many cards.
+    PayAnyLifeDraw,
+}
+
+/// Lane PC's effects ([`Effect::LaneLpPc`]), resolved in game/lp_pc.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LpPcEffect {
+    /// "Exile each creature you control. Return those cards to the battlefield under their owner's
+    /// control at the beginning of the next end step." (Ghostway; CR 603.7 delayed trigger, as
+    /// `Effect::Flicker`).
+    ExileYourCreaturesReturnAtEnd,
+    /// "At the beginning of each combat, any opponent may sacrifice a creature of their choice. If
+    /// a player does, tap this creature and put a +1/+1 counter on it." (Desecration Demon): the
+    /// opponents are asked `Decision::May` in turn order from the active player (CR 101.4),
+    /// starting with the `n`th, until one sacrifices.
+    AnyOpponentMaySacrifice(u8),
+    /// Desecration Demon: `player` accepted; they sacrifice a creature (`Decision::SacrificeCreatures`),
+    /// then the Demon taps and gets a +1/+1 counter.
+    OpponentSacrificesThenTapCounter(u8),
+    /// "Whenever this creature attacks, defending player may have you draw a card. If they do,
+    /// untap this creature and remove it from combat." (Shakedown Heavy; CR 506.4)
+    DefendingPlayerMayHaveYouDraw,
+    /// Shakedown Heavy: the defending player said yes.
+    DrawUntapRemoveFromCombat,
+    /// "At the beginning of your upkeep, exile two cards from your graveyard. If you can't,
+    /// sacrifice Egon and draw a card." (Egon, God of Death): the player picks the two
+    /// (`Decision::ExileFromGraveyard`, not optional).
+    ExileTwoFromGraveyardElseSacrificeDraw,
+    /// "Cumulative upkeep—Sacrifice a creature." (Phyrexian Soulgorger, CR 702.24a): an age
+    /// counter, then `Decision::May` to sacrifice that many creatures
+    /// (`Decision::SacrificeCreatures`); `No`, or too few creatures, sacrifices this.
+    CumulativeUpkeepSacrificeCreature,
+    /// Phyrexian Soulgorger's upkeep paid: sacrifice this many creatures.
+    SacrificeCreaturesForUpkeep(u8),
+    /// Phyrexian Soulgorger's upkeep not paid: sacrifice it.
+    SacrificeSelf,
+    /// "Whenever this creature blocks, remove an ice counter from it." (Woolly Razorback)
+    RemoveKindCounterSelf,
+    /// "Target player discards all the cards in their hand, then draws that many cards."
+    /// (Collective Defiance; CR 701.9 discard)
+    TargetPlayerDiscardsHandDrawsThatMany(u8),
+    /// "Tap all creatures target player controls." (Naya Charm)
+    TapAllCreaturesTargetPlayerControls(u8),
+    /// "If it's night, it becomes day. Otherwise, it becomes night." (The Celestus; CR 726.2)
+    ToggleDayNight,
+    /// "Airbend up to one target creature." (Airbender Ascension): exile it; while it remains
+    /// exiled, its owner may cast it for {2} rather than its mana cost (the keyword action's
+    /// reminder text; Avatar: The Last Airbender). A token exiled this way ceases to exist (CR
+    /// 111.7).
+    AirbendSlot(u8),
+    /// "Choose up to one target creature, then airbend all other creatures." (Avatar's Wrath)
+    AirbendAllCreaturesExceptSlot(u8),
+    /// "Until your next turn, your opponents can't cast spells from anywhere other than their
+    /// hands." (Avatar's Wrath; as Drannith Magistrate's, CR 611.2b duration)
+    OpponentsCastOnlyFromHandUntilYourNextTurn,
+    /// "Put a fate counter on target permanent." (Oblivion Stone; `LpPcState::fate`)
+    FateCounterSlot(u8),
+    /// "Destroy each nonland permanent without a fate counter on it, then remove all fate
+    /// counters from all permanents." (Oblivion Stone)
+    DestroyNonlandWithoutFateThenClear,
+    /// Arena of Glory's "{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a
+    /// creature spell, it gains haste until end of turn.": exerts the source (CR 701.43a; a mana
+    /// ability's cost, CR 605.1a) and remembers the two {R} (`LpPcState::haste_red`). Runs after
+    /// the ability's `AddMana`.
+    ExertSelfHasteRed,
+    /// Grip of Chaos's trigger: reselect the single target of the stack entry it triggered on (at
+    /// `StackItem::amount`, its source in `extra`) at random among all legal targets (CR 115.7).
+    GripReselect,
+    /// Risky Move: "At the beginning of each player's upkeep, that player gains control of this
+    /// enchantment." Then its "When you gain control of this enchantment from another player"
+    /// trigger.
+    RiskyMoveUpkeep,
+    /// Risky Move's "choose a creature you control and an opponent. Flip a coin. If you lose the
+    /// flip, that opponent gains control of that creature." (CR 705)
+    RiskyMoveFlip,
+    /// Wild Evocation: the active player reveals a card at random from their hand: a land onto the
+    /// battlefield, otherwise cast without paying its mana cost if able.
+    WildEvocationReveal,
+    /// Join forces (Collective Voyage): starting with you, each player may pay any amount of mana
+    /// (`Decision::PayAnyAmountForTokens`); then each player searches for up to that total of
+    /// basic land cards, onto the battlefield tapped, and shuffles.
+    JoinForcesBasics,
+    /// Ludevic, Necro-Alchemist: the active player ("that player") may draw a card.
+    ActivePlayerMayDraw,
+    /// Hive Mind: each player other than the caster of the spell in `extra` copies it, and may
+    /// choose new targets for their copy (CR 707.10c).
+    EachOtherPlayerCopiesSpell,
+    /// Curse of Verbosity: you draw a card; the attacking player does the same if they're your
+    /// opponent.
+    YouAndAttackingOpponentDraw,
+    /// Karazikar: you and the attacking (active) player each draw a card and lose 1 life.
+    YouAndAttackerDrawLoseOne,
+    /// Aeon Engine: reverse the game's turn order (`LpPcState::reversed`, CR 101.4).
+    ReverseTurnOrder,
+    /// Possibility Storm: the caster (`about`) exiles the spell in `extra`, then exiles from the top
+    /// until a card that shares a card type with it, which they may cast free; then everything
+    /// exiled this way goes to the bottom in a random order.
+    PossibilityStormExile,
+    /// Chaos Wand: the target opponent (slot 0) exiles from the top until an instant or sorcery
+    /// card; you may cast it free; the rest go to the bottom of that library in a random order.
+    ChaosWandExile,
+    /// Rashmi: reveal your top card; cast it free if it's a spell with mana value less than the
+    /// triggering spell's (`amount`), else (or if not cast) put it into your hand.
+    RashmiReveal,
+    /// Ian Malcolm: the player who drew their second card (`about`) exiles their top card, linked.
+    IanExileTop,
+    /// Share the Spoils: exile the top card of each player's library, linked.
+    SpoilsExileEachTop,
+    /// Share the Spoils' "When they do": the player who played a linked card (`about`) exiles
+    /// their top card, linked.
+    SpoilsExileTop,
+    /// Struggle for Project Purity's Brotherhood: each opponent draws a card; you draw one for each
+    /// card drawn this way.
+    OpponentsDrawYouDrawThatMany,
+    /// Struggle for Project Purity's Enclave: the attacking player gets twice `amount` rad
+    /// counters; the source's trigger `rad` is their rad trigger (as Nuclear Fallout's).
+    AttackerGetsTwiceRad { rad: u8 },
+    /// Warp World (game/lp_pc_l.rs): each player shuffles the permanents they own into their
+    /// library and reveals that many; artifact, creature and land cards enter together, then
+    /// enchantment cards, then the rest go to the bottom in the order their owner chooses.
+    WarpWorld,
+    /// Warp World's next step: an Aura's host, the enchantments entering, a bottom order.
+    WarpWorldNext,
+    /// Collision of Realms: each player shuffles the creatures they own into their library; each
+    /// who shuffled in a nontoken creature reveals until a creature card, which enters, the rest
+    /// to the bottom in a random order.
+    CollisionOfRealms,
+    /// Order of Succession: "Choose left or right" (`Decision::May`: `Yes` left, `No` right;
+    /// two players: not asked, both directions are the one opponent); then the picks, left.
+    OrderOfSuccessionChoose,
+    /// Order of Succession's picks in direction `left`: starting with you, each player chooses a
+    /// creature controlled by the next player that way (`Decision::PickOneOf`); then each gains
+    /// control of the creature they chose.
+    OrderOfSuccession { left: bool },
+    /// Order of Succession's next pick, or the control changes once all have chosen.
+    OrderOfSuccessionNext,
+    /// Thieves' Auction: exile all nontoken permanents; starting with you, each player in turn
+    /// picks one of the exiled cards (`Decision::PickOneOf`) to put onto the battlefield tapped
+    /// under their control, until all have been chosen.
+    ThievesAuction,
+    /// Thieves' Auction's next pick.
+    ThievesAuctionNext,
+    /// Lane PA (game/pa_ctl.rs): you control the player in slot 0 during that player's next turn
+    /// (CR 722: Mindslaver); with `extra_turn`, after that turn that player takes an extra turn
+    /// (Emrakul, the Promised End).
+    PaControlTargetNextTurn { extra_turn: bool },
+    /// Eon Frolicker: the target opponent (slot 0) takes an extra turn after this one; until your
+    /// next turn, you and planeswalkers you control have protection from that player.
+    ExtraTurnForOpponentProtectionFrom,
+    /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
+    /// second's next turn, and the second controls the first during the first's next turn (CR 722).
+    ControlEachOthersNextTurn,
 }

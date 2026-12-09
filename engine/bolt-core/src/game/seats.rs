@@ -89,13 +89,43 @@ impl Game {
     fn live_from(&self, from: PlayerId, skip: usize) -> SeatList {
         let n = self.n_players();
         let mut out = SeatList::new();
+        let back = self.lppc.reversed; // Aeon Engine (game/lp_pc.rs)
         for k in skip..n {
-            let q = (from + k) % n;
+            let q = if back { (from + n - k) % n } else { (from + k) % n };
             if !self.has_left(q) {
                 out.push(q);
             }
         }
         out
+    }
+
+    /// Whether the active player has left the game during their turn: the turn continues to its
+    /// completion without an active player (CR 800.4j), so their turn-based actions (draw,
+    /// declare attackers, discard to hand size) don't happen. Never true in a two-player game.
+    #[inline]
+    pub fn no_active_player(&self) -> bool {
+        self.has_left(self.active)
+    }
+
+    /// CR 800.4m: "until [their] next turn" effects for a player who left last until that turn
+    /// would have begun. A turn just went from `from`'s to `to`'s in the normal order: each left
+    /// seat the turn order passed in between would have begun a turn by now (one who left on their
+    /// own turn: a round later). Extra turns pass nobody. Effects kept as a turn number (`next_turn_of`) already end there:
+    /// the turns after a left seat move up one. This ends those kept per player.
+    pub(crate) fn mpmc_passed_left_seats(&mut self, from: PlayerId, to: PlayerId) {
+        let n = self.n_players();
+        let back = self.lppc.reversed; // Aeon Engine (game/lp_pc.rs)
+        for k in 1..n {
+            let q = if back { (from + n - k) % n } else { (from + k) % n };
+            if q == to {
+                break;
+            }
+            if self.has_left(q) {
+                self.until_your_next_turn.retain(|e| e.3 != q);
+                self.lppa.combat_damage_draws.retain(|e| e.4 != q);
+                self.control_until_your_next_turn.retain(|e| e.3 != q);
+            }
+        }
     }
 
     /// The players still in the game.
@@ -203,8 +233,9 @@ impl Game {
         match self.pending {
             Pending::Mulligan(_) | Pending::Bottom(..) => self.after_keep(q),
             Pending::DeclareAttackers(_) => {
-                self.combat = None;
-                self.give_priority(q); // goes to the next player; the turn ends once all pass
+                // CR 800.4j: no attackers; the turn goes on (CR 508.8: on to end of combat).
+                self.combat = Some(Combat::default());
+                self.give_priority(q);
             }
             Pending::DeclareBlockers(_) => {
                 if self.multi_combat_now() && self.multi_next_blockers() {
@@ -252,7 +283,15 @@ impl Game {
                 self.placements[*w] = 1;
                 self.pending = Pending::GameOver;
             }
-            _ => self.remove_left_players(&who),
+            _ => {
+                self.remove_left_players(&who);
+                if self.lppc.chaos_game {
+                    self.lppc_players_left(&who); // Share the Spoils (game/lp_pc.rs)
+                    self.lpl_turn_control_left(&who); // Cruel Entertainment (game/lp_pc_l.rs)
+                    self.lppc.pa_extra_after_control.retain(|q| !who.contains(q));
+                    // Emrakul (game/pa_ctl.rs)
+                }
+            }
         }
     }
 
@@ -305,6 +344,8 @@ impl Game {
         for x in back {
             if self.obj(x).zone == Zone::Battlefield && !self.battlefield.contains(&x) {
                 self.battlefield.push(x);
+                self.lppa_watch_enter(x); // lane PA (game/lp_pa.rs)
+                self.resync_static_source(x);
             }
         }
         let owned: Vec<ObjId> = (0..self.objects.len())
@@ -331,6 +372,18 @@ impl Game {
                 c.attackers.clear();
                 c.blocks.clear();
                 c.at_planeswalker.clear();
+            }
+        }
+        if gone(self.active) {
+            // CR 800.4j: the turn goes on with no attacking player. Their attackers left with them;
+            // any still here changed control and are removed from combat (CR 506.4).
+            if let Some(c) = self.combat.as_mut() {
+                c.attackers.clear();
+                c.blocks.clear();
+                c.at_planeswalker.clear();
+                c.attacked.clear();
+                c.unblocked_damage.clear();
+                c.blockers_left.clear();
             }
         }
         let heir = if gone(self.active) {
@@ -388,7 +441,7 @@ impl Game {
     pub(crate) fn win_game(&mut self, p: PlayerId) {
         let losers: Vec<PlayerId> = self
             .opponents(p)
-            .filter(|&q| !self.permanents(q).any(|c| self.cant_lose_from(c)) && !self.players[q].lost)
+            .filter(|&q| !self.g5_cant_lose(q) && !self.players[q].lost)
             .collect();
         if losers.is_empty() {
             return;
@@ -411,10 +464,22 @@ impl Game {
     /// right before `p`'s (two players: `1 - p`).
     pub fn prev_seat(&self, p: PlayerId) -> PlayerId {
         let n = self.n_players();
+        let back = self.lppc.reversed; // Aeon Engine (game/lp_pc.rs)
         (1..n)
-            .map(|k| (p + n - k) % n)
+            .map(|k| if back { (p + k) % n } else { (p + n - k) % n })
             .find(|&q| !self.has_left(q))
             .unwrap_or(p)
+    }
+
+    /// How many seats after `from` `to` comes in turn order (0 for `from` itself); reversed by
+    /// Aeon Engine (CR 101.4).
+    pub(crate) fn turn_dist(&self, from: PlayerId, to: PlayerId) -> usize {
+        let n = self.n_players();
+        if self.lppc.reversed {
+            (from + n - to) % n
+        } else {
+            (to + n - from) % n
+        }
     }
 }
 
@@ -559,9 +624,9 @@ impl Game {
     /// next one, once this run (and any decision it asks) is done. Two players: the opponent, once.
     pub(crate) fn effect_each_opponent(&mut self, p: PlayerId, e: Effect) -> Option<PlayerId> {
         let opps: Vec<PlayerId> = self.opponents(p).collect();
-        let n = self.n_players();
-        let dist = |x: PlayerId| (x + n - p) % n; // turn order after `p`
-        let at = match self.opponent_cursor.take() {
+        let cursor = self.opponent_cursor.take();
+        let dist = |x: PlayerId| self.turn_dist(p, x); // turn order after `p`
+        let at = match cursor {
             Some(prev) => opps
                 .iter()
                 .position(|&q| dist(q) > dist(prev))
@@ -665,7 +730,28 @@ impl Game {
     /// time). Returns whether it was queued (the caller then does nothing now).
     pub(crate) fn split_each_opponent(&mut self, p: PlayerId, e: Effect) -> bool {
         use Effect as E;
-        let each = Who::EachOpponent;
+        // `Who::NonActivePlayers` (an "each player" discard or sacrifice, APNAP: CR 101.4) splits the
+        // same way, over the players other than the active one.
+        let nonactive = matches!(
+            e,
+            E::Discard {
+                who: Who::NonActivePlayers,
+                ..
+            } | E::SacrificeCreatures {
+                who: Who::NonActivePlayers,
+                ..
+            } | E::SacrificePermanents {
+                who: Who::NonActivePlayers,
+                ..
+            } | E::SacrificeCreatureOrPlaneswalkerElseDiscard {
+                who: Who::NonActivePlayers
+            }
+        );
+        let each = if nonactive {
+            Who::NonActivePlayers
+        } else {
+            Who::EachOpponent
+        };
         let for_seat = |q: PlayerId| -> Option<Effect> {
             let w = Who::Seat(q as u8);
             Some(match e {
@@ -685,7 +771,7 @@ impl Game {
                 _ => return None,
             })
         };
-        let opps: Vec<PlayerId> = self.opponents(p).collect();
+        let opps: Vec<PlayerId> = self.opponents(if nonactive { self.active } else { p }).collect();
         let Some(first) = opps.first() else { return false };
         if for_seat(*first).is_none() || self.resolving.is_none() {
             return false;
@@ -741,6 +827,13 @@ pub enum AfterChoice {
     },
     /// "As a Siege enters, choose an opponent to protect it" (CR 310.11a [CR?]): the battle, zcc.
     Protector(ObjId, u32),
+    /// Lane PD's choices (game/mp_pd.rs).
+    MpPd(super::mp_pd::MpPdChoice),
+    LpPd(super::lp_pd::LpPdChoice),
+    /// "As this enters, choose a player" (Saskia, game/mp_pa.rs): the permanent, zcc.
+    MpPaChosenPlayer(ObjId, u32),
+    /// Lane PC's choices (game/mp_pc.rs), asked with `Decision::ChoosePlayer`.
+    MpPc(super::mp_pc::MpPcChoice),
 }
 
 impl Game {
@@ -795,6 +888,10 @@ impl Game {
                 self.protectors.retain(|e| e.0 != b);
                 self.protectors.push((b, zcc, q));
             }
+            AfterChoice::MpPd(c) => self.mppd_after_choice(q, c),
+            AfterChoice::LpPd(c) => self.lppd_after_choice(q, c),
+            AfterChoice::MpPaChosenPlayer(card, zcc) => self.mppa_player_chosen(card, zcc, q),
+            AfterChoice::MpPc(c) => self.mppc_chosen(q, c),
         }
     }
 }
@@ -880,6 +977,7 @@ impl Game {
                 v.push(self.obj(s).controller);
             }
         }
+        v.extend(self.lppa_goaders(id)); // Baeloth Barrityl (game/lp_pa.rs)
         v
     }
 
@@ -905,7 +1003,11 @@ impl Game {
         let mut goad_ok: Vec<(ObjId, PlayerId)> = Vec::new();
         for q in self.opponents(p) {
             self.as_defender(q, |g| {
-                if g.attack_tax(q, false) == 0 && g.lptax_attack_pips(p, false) == 0 {
+                // Crawlspace full at `q`: a goaded creature can't attack them (CR 508.1d).
+                if g.attack_tax(q, false) == 0
+                    && g.lptax_attack_pips(p, false) == 0
+                    && !g.lppb_attack_you_full(q)
+                {
                     for c in g.attack_candidates(p) {
                         if g.is_goaded(c) && !g.goaders(c).contains(&q) {
                             goad_ok.push((c, q));
@@ -921,8 +1023,11 @@ impl Game {
                     .filter(|&w| g.types_of(w).planeswalker)
                     .filter(|&w| !g.lpcl_cant_be_attacked(w))
                     .collect();
-                let battles = g.battles_protected_by(p, q);
+                let mut battles = g.battles_protected_by(p, q);
+                battles.retain(|&b| !g.lppd_battle_barred(p, b)); // lane PD (game/lp_pd.rs)
                 let (at_player, at_walker) = (g.attack_tax_payable(p, false), g.attack_tax_payable(p, true));
+                // Crawlspace (game/lp_pb.rs): no third attacker at `q` (CR 508.1c).
+                let at_player = at_player && !g.lppb_attack_you_full(q);
                 for c in g.attack_candidates(p) {
                     // CR 701.15b: a goaded creature that can attack another player must.
                     if goad_ok.iter().any(|e| e.0 == c) && !goad_ok.contains(&(c, q)) {
@@ -940,9 +1045,13 @@ impl Game {
                     }
                     v.extend(battles.iter().map(|&b| Action::AttackPlaneswalker(c, b)));
                 }
+                // CR 508.1d: with Crawlspace full at `q`, only what's still possible is required.
+                let can_still =
+                    at_player || !walkers.is_empty() || !battles.is_empty() || !g.lppb_attack_you_full(q);
                 if g.lptax_attack_free(p, &walkers, &battles)
+                    && can_still
                     && g.attack_candidates(p)
-                        .any(|c| g.def_of(c).must_attack || forced || g.is_goaded(c))
+                        .any(|c| g.def_of(c).must_attack || forced || g.is_goaded(c) || g.mpmb_must_attack(c))
                 {
                     finish = false;
                 }
@@ -1020,7 +1129,7 @@ impl Game {
             }
             self.defender_probe.set(Some(q));
             if self.block_actions(q) != [Action::FinishBlocks] {
-                self.pending = Pending::DeclareBlockers(q);
+                self.pending = Pending::DeclareBlockers(self.lppa_block_declarer(q));
                 return true;
             }
         }
@@ -1091,8 +1200,8 @@ impl Game {
 
     /// Myriad resolving (CR 702.116a): for each opponent other than the defending player, in turn
     /// order, the controller may create a token copy of the source tapped and attacking them
-    /// (`Decision::MyriadCopy`), exiled at end of combat. Multiplayer approximation: the copy
-    /// attacks the player, never one of their planeswalkers.
+    /// (`Decision::MyriadCopy`), exiled at end of combat; if they control a planeswalker, the
+    /// controller then chooses the player or one of them (`Decision::MaMyriadAttack`, game/mp_ma.rs).
     pub(super) fn myriad_copies(&mut self, item: &StackItem) {
         let (p, src) = (item.controller, item.source);
         let Some(d) = item.about else {
@@ -1118,18 +1227,19 @@ impl Game {
 
     /// One myriad copy of `src` for `p`, tapped and attacking `q` (put onto the battlefield
     /// attacking: not declared, CR 508.4).
-    pub(super) fn myriad_copy(&mut self, p: PlayerId, src: ObjId, q: PlayerId) {
+    /// Returns the copy, if one was made.
+    pub(super) fn myriad_copy(&mut self, p: PlayerId, src: ObjId, q: PlayerId) -> Option<ObjId> {
         if self.combat.is_none() || self.has_left(q) {
-            return;
+            return None;
         }
-        if let Some(id) = self.token_copy_of(p, src) {
-            let o = self.obj_mut(id);
-            o.tapped = true;
-            o.exile_end_combat = true;
-            if let Some(c) = self.combat.as_mut() {
-                c.attackers.push(id);
-                c.attacked.push((id, q));
-            }
+        let id = self.token_copy_of(p, src)?;
+        let o = self.obj_mut(id);
+        o.tapped = true;
+        o.exile_end_combat = true;
+        if let Some(c) = self.combat.as_mut() {
+            c.attackers.push(id);
+            c.attacked.push((id, q));
         }
+        Some(id)
     }
 }

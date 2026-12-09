@@ -84,9 +84,10 @@ pub fn script(name: &str) -> Option<Script> {
         "Diluvian Primordial" => s(
             &["When this creature enters, for each opponent, you may cast up to one target instant or sorcery card from that player's graveyard without paying its mana cost. If a spell cast this way would be put into a graveyard, exile it instead."],
             |d, _| {
-                // 1v1: one opponent, so up to one target.
+                // Per opponent, up to one target (lane PD's per-player slots; one in a 1v1 game).
                 let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::Opponent) };
-                let cast = up_to(vec![card], vec![lpp(LpPEffect::MayCastSlotFreeExiledAfter(0))]);
+                let effects = per_slot(card, |k| lpp(LpPEffect::MayCastSlotFreeExiledAfter(k)));
+                let cast = up_to(per_player(card, bolt_core::LpPdSlot::EachUpTo), effects);
                 d.triggers.push(Trigger { when: When::Enters, ability: cast });
             },
         ),

@@ -470,10 +470,59 @@ impl Game {
         Ok(self.g.players[player].poison)
     }
 
+    /// Player `player`'s emblems (CR 114), for the service's view only (not in `observation()`):
+    /// (the card number of what made it, the kind of emblem), in the order they were made.
+    fn emblems(&self, player: usize) -> PyResult<Vec<(i64, String)>> {
+        self.seat(player)?;
+        let g = &self.g;
+        let card = |c: ObjId| {
+            let o = g.obj(c);
+            o.printed_def.unwrap_or(o.def) as i64
+        };
+        let mut v: Vec<(i64, String)> = g
+            .emblems
+            .iter()
+            .filter(|e| e.0 == player)
+            .map(|&(_, kind, src)| (card(src), format!("{kind:?}")))
+            .collect();
+        let tamiyo = g
+            .lppa
+            .cast_from_hand_free_emblems
+            .iter()
+            .filter(|e| e.0 == player);
+        v.extend(tamiyo.map(|&(_, src)| (card(src), "CastFromHandFree".to_string())));
+        Ok(v)
+    }
+
     /// Who must act now (a seat), or None when the game is over.
     fn to_act(&self) -> Option<i64> {
         let (_, p) = pending(&self.g.pending);
         (p >= 0).then_some(p)
+    }
+
+    /// While "DeclareBlockers" is pending: the defending seat whose creatures block. It's the seat
+    /// to act, except under Odric, Master Tactician, whose controller declares for them.
+    fn blocking_seat(&self) -> Option<i64> {
+        match self.g.pending {
+            Pending::DeclareBlockers(p) => Some(self.g.block_side(p) as i64),
+            _ => None,
+        }
+    }
+
+    /// Who answers now: `to_act()`, except during a turn another player controls (CR 722.2,
+    /// Cruel Entertainment), when it's the controller. `to_act()` stays the seat the choice belongs
+    /// to (its observation is the one to decide from); route the question to `chooser()`.
+    fn chooser(&self) -> Option<i64> {
+        self.g.chooser().map(|p| p as i64)
+    }
+
+    /// The player controlling `player`'s turn right now (CR 722), or None.
+    fn controlled_by(&self, player: usize) -> PyResult<Option<i64>> {
+        self.seat(player)?;
+        Ok(match self.g.lppc.turn_controlled {
+            Some((c, k)) if c == player => Some(k as i64),
+            _ => None,
+        })
     }
 
     /// The kind of choice pending, e.g. "Priority" or "DeclareBlockers".
@@ -759,6 +808,8 @@ impl Game {
                     }
                     // Myriad: the player this copy would attack (seat, 0-based).
                     D::MyriadCopy { to, .. } => e.set_item("player", *to)?,
+                    // Portal Mage (lane PA): the attacker whose attack may be reselected.
+                    D::LpPaReselectAttack { attacker } => e.set_item("card", one(*attacker))?,
                     D::ChooseCreatureType { card, options } => {
                         e.set_item("card", one(*card))?;
                         e.set_item("options", options.clone())?;
@@ -812,6 +863,11 @@ impl Game {
                         e.set_item("cost", cost_text(cost))?;
                         e.set_item("card", one(*source))?;
                     }
+                    // The Unagi's ward—waterbend: the artifacts and creatures tapped to help pay it.
+                    D::PayWithObjects {
+                        cost: bolt_core::game::s16::ObjectsCost::GrPcWaterbend,
+                        ..
+                    } => e.set_item("waterbend", true)?,
                     D::PayWard { cost, against } | D::PayOrCountered { cost, against } => {
                         e.set_item("cost", cost_text(cost))?;
                         e.set_item("card", one(*against))?;
@@ -876,6 +932,9 @@ impl Game {
                         e.set_item("left", *need as usize - chosen.len())?;
                     }
                     D::SacrificeCreatures { left } => e.set_item("left", *left)?,
+                    D::GrowSacrificeArtifactsForCost { chosen, x, .. } => {
+                        e.set_item("left", *x as usize - chosen.len())?;
+                    }
                     D::Search { what, .. } => e.set_item("what", format!("{what:?}"))?,
                     D::PutPicksOntoBattlefield { cards, left, .. } => {
                         e.set_item("cards", objs(cards))?;
@@ -928,6 +987,65 @@ impl Game {
                     D::LetDrawOrMill { x, .. } => e.set_item("x", *x)?,
                     // Jinnie Fay: how many tokens the event would create (public).
                     D::LpJnTokensInstead { tokens, .. } => e.set_item("n", tokens.len())?,
+                    // Lane PB: what the choice is for, and the player it's about (public).
+                    D::LpPbAsk { player, why, .. } => {
+                        e.set_item("why", format!("{why:?}"))?;
+                        e.set_item("player", *player)?;
+                        // Pool-grow r5: what a `G5Pick` is for, Patriarch's Bidding's types and
+                        // the card Aetherspouts asks about (all public).
+                        if let (bolt_core::game::LpPbWhy::G5Pick, Some(k)) = (why, g.lppb.g5.pick.as_ref()) {
+                            use bolt_core::game::grow5::G5PickKind;
+                            e.set_item("g5", format!("{:?}", k.kind))?;
+                            if k.kind == G5PickKind::ChooseType {
+                                e.set_item("options", k.options.clone())?;
+                            }
+                            if k.kind == G5PickKind::TopOrBottom {
+                                let next = k
+                                    .cards
+                                    .iter()
+                                    .find(|c| !k.chosen.contains(c) && !k.bottom.contains(c));
+                                if let Some(&c) = next {
+                                    e.set_item("card", one(c))?;
+                                }
+                            }
+                        }
+                        // Pool-grow r13: what a `G13Pick` is for, Kindred Dominance's types, Pair
+                        // o' Dice Lost's total and Plague of Vermin's life paid so far (all public).
+                        if let (bolt_core::game::LpPbWhy::G13Pick, Some(k)) = (why, g.lppb.g13.pick.as_ref())
+                        {
+                            use bolt_core::game::grow13::G13PickKind;
+                            e.set_item("g13", format!("{:?}", k.kind))?;
+                            match k.kind {
+                                G13PickKind::ChooseType => e.set_item("options", k.options.clone())?,
+                                G13PickKind::GraveyardToHand if k.budget > 0 => e.set_item("x", k.budget)?,
+                                G13PickKind::PayLife => e.set_item(
+                                    "paid",
+                                    k.paid[..(g.n_players as usize).min(k.paid.len())].to_vec(),
+                                )?,
+                                _ => {}
+                            }
+                        }
+                    }
+                    // Scuttlemutt (lane PD): the creature, and the color (WUBRG index) asked now.
+                    D::LpPdColorsOfChoice { target, next, .. } => {
+                        e.set_item("card", one(*target))?;
+                        e.set_item("x", *next)?;
+                    }
+                    // Verdant Mastery (lane PD): the revealed lands left to place (public), the
+                    // stage (0 an opponent's card, 1 which opponent, 2 yours) and the card given.
+                    D::LpPdVerdantPlace {
+                        cards, card, stage, ..
+                    } => {
+                        e.set_item("cards", objs(cards))?;
+                        e.set_item("stage", *stage)?;
+                        if let Some(c) = card {
+                            e.set_item("card", one(*c))?;
+                        }
+                    }
+                    // Notion Thief (lane MA): the player whose draw is being replaced (public).
+                    D::MaNotionThief { player, .. } => e.set_item("player", *player)?,
+                    // Myriad (lane MA): the player the copy attacks unless a planeswalker is picked.
+                    D::MaMyriadAttack { player, .. } => e.set_item("player", *player)?,
                     _ => {}
                 }
                 d.set_item("decision", e)?;
@@ -1083,6 +1201,15 @@ impl Game {
                 )?;
                 let blocks: Vec<(i64, i64)> = c.blocks.iter().map(|&(b, a)| (id(b), id(a))).collect();
                 e.set_item("blocks", blocks)?;
+                if g.n_players() > 2 {
+                    // More than two seats: the player attacked this combat (combat-lite; under
+                    // multi_combat the next seat, see "attacked"), and each attacker's own
+                    // defending player (attacker id, seat), empty under combat-lite. Absent in
+                    // two-player games.
+                    e.set_item("defender", g.defender())?;
+                    let attacked: Vec<(i64, usize)> = c.attacked.iter().map(|&(a, q)| (id(a), q)).collect();
+                    e.set_item("attacked", attacked)?;
+                }
                 d.set_item("combat", e)?;
             }
             None => d.set_item("combat", py.None())?,
@@ -1208,7 +1335,7 @@ fn token_info(set: &str) -> PyResult<Vec<TokenInfo>> {
         .defs
         .iter()
         .enumerate()
-        .skip(cs.oracle.len())
+        .filter(|&(i, _)| cs.is_token(i))
         .map(|(i, d)| {
             let colors: String = "WUBRG"
                 .chars()
@@ -1302,7 +1429,7 @@ fn card_effects(set: &str) -> PyResult<Vec<CardEffects>> {
             for a in abilities {
                 collect_ability(a, &mut effects, &mut targets);
             }
-            let supported = cs.supported.get(i).copied().unwrap_or(true);
+            let supported = cs.is_token(i) || cs.supported.get(i).copied().unwrap_or(true);
             (d.name.clone(), supported, effects, targets, format!("{d:?}"))
         })
         .collect())

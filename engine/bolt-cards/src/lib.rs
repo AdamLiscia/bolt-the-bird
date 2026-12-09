@@ -22,6 +22,10 @@ const TDM_ORACLE: &str = include_str!("../../../assets/TDM_oracle.json");
 const BLC_ORACLE: &str = include_str!("../../../assets/BLC_oracle.json");
 /// The Commander pool: every known card across sets (`scripts/make_cmd_set.py`).
 const CMD_ORACLE: &str = include_str!("../../../assets/CMD_oracle.json");
+/// Cards grown into the Commander pool after its tokens (pool-grow): same format as
+/// `CMD_oracle.json`, append-only. They take card numbers after the last token, so every card and
+/// token number already in use keeps its place.
+const CMD_ORACLE_EXT: &str = include_str!("../../../assets/CMD_oracle_ext.json");
 
 /// The sets the engine knows, by code.
 pub const SETS: &[&str] = &["FDN", "TDM", "BLC"];
@@ -32,18 +36,76 @@ pub struct CardSet {
     pub code: &'static str,
     pub oracle: Vec<Oracle>,
     pub defs: Arc<Vec<CardDef>>,
+    /// Whether each card number is fully implemented: the base cards, then (only when the set has
+    /// grown cards) `false` for each token and the grown cards' flags, so it's indexed by card number.
     pub supported: Vec<bool>,
+    /// How many cards come before the tokens (`assets/{SET}_oracle.json`); `oracle` continues with
+    /// the grown cards (`assets/{SET}_oracle_ext.json`), which are numbered after the tokens.
+    pub base: usize,
+    /// How many tokens follow the base cards.
+    pub n_tokens: usize,
+    /// The card number of each grown card (`oracle[base..]`, in order).
+    pub grown_numbers: Vec<usize>,
+    /// The card numbers of the grown tokens, ascending.
+    pub grown_tokens: Vec<usize>,
 }
 
 impl CardSet {
-    fn load(code: &'static str, json: &str) -> CardSet {
-        let oracle: Vec<Oracle> =
+    fn load(code: &'static str, json: &str, ext: &str) -> CardSet {
+        let mut oracle: Vec<Oracle> =
             serde_json::from_str(json).unwrap_or_else(|e| panic!("assets/{code}_oracle.json: {e}"));
-        let tokens = scripts::Tokens::starting_at(oracle.len());
+        // The extension region (pool-grow): grown cards and grown tokens in append order, numbered
+        // from the first number after the existing tokens.
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(ext).unwrap_or_else(|e| panic!("assets/{code}_oracle_ext.json: {e}"));
+        let base = oracle.len();
+        let mut tokens = scripts::Tokens::starting_at(base);
+        let n_tokens = scripts::token_defs().len();
+        let grown: Vec<Result<Oracle, usize>> = rows
+            .into_iter()
+            .enumerate()
+            .map(|(i, v)| match v.get("token").and_then(|k| k.as_str()) {
+                Some(key) => {
+                    let slot = scripts::GROWN_TOKENS
+                        .iter()
+                        .position(|&k| k == key)
+                        .unwrap_or_else(|| panic!("assets/{code}_oracle_ext.json: unknown token {key}"));
+                    tokens.grown[slot] = base + n_tokens + i;
+                    Err(slot)
+                }
+                None => Ok(serde_json::from_value(v)
+                    .unwrap_or_else(|e| panic!("assets/{code}_oracle_ext.json row {i}: {e}"))),
+            })
+            .collect();
         let built: Vec<(CardDef, bool)> = oracle.iter().map(|o| definition(o, &tokens)).collect();
-        let supported = built.iter().map(|b| b.1).collect();
+        let mut supported: Vec<bool> = built.iter().map(|b| b.1).collect();
         let mut defs: Vec<CardDef> = built.into_iter().map(|b| b.0).collect();
         defs.extend(scripts::token_defs());
+        let (mut grown_numbers, mut grown_tokens) = (Vec::new(), Vec::new());
+        if !grown.is_empty() {
+            supported.resize(base + n_tokens, false);
+            for row in grown {
+                let number = defs.len();
+                match row {
+                    Ok(o) => {
+                        let (d, ok) = definition(&o, &tokens);
+                        defs.push(d);
+                        supported.push(ok);
+                        oracle.push(o);
+                        grown_numbers.push(number);
+                    }
+                    Err(slot) => {
+                        let key = scripts::GROWN_TOKENS[slot];
+                        defs.push(
+                            scripts::grown_token_def(key)
+                                .unwrap_or_else(|| panic!("no definition for {key}")),
+                        );
+                        supported.push(false);
+                        grown_tokens.push(number);
+                    }
+                }
+            }
+        }
         // Nesting Dragon's Egg: "When this token dies, create a 2/2 red Dragon ...". Wired here because a
         // row in `token_defs` can't name another token (it doesn't know where the tokens start).
         defs[tokens.dragon_egg].triggers.push(bolt_core::Trigger {
@@ -62,26 +124,62 @@ impl CardSet {
             oracle,
             defs: Arc::new(defs),
             supported,
+            base,
+            n_tokens,
+            grown_numbers,
+            grown_tokens,
         }
     }
 
-    /// Number of real cards (tokens follow them in `defs`).
+    /// Number of base cards: the first token's number (`Tokens::starting_at(card_count())`). Grown cards
+    /// (pool-grow) aren't counted: they're numbered after the tokens.
     pub fn card_count(&self) -> usize {
-        self.oracle.len()
+        self.base
     }
 
-    /// Model index of a card by exact name.
+    /// The card number of `oracle[k]`: base cards keep their place, grown cards follow the tokens.
+    pub fn card_number(&self, k: usize) -> usize {
+        if k < self.base {
+            k
+        } else {
+            self.grown_numbers[k - self.base]
+        }
+    }
+
+    /// Whether card number `c` is a token (an existing one, or one grown after them).
+    pub fn is_token(&self, c: usize) -> bool {
+        (self.base..self.base + self.n_tokens).contains(&c) || self.grown_tokens.binary_search(&c).is_ok()
+    }
+
+    /// The oracle entry of card number `c`, or None for a token or a number past the pool.
+    pub fn oracle_of(&self, c: usize) -> Option<&Oracle> {
+        if c < self.base {
+            self.oracle.get(c)
+        } else {
+            let k = self.grown_numbers.binary_search(&c).ok()?;
+            self.oracle.get(self.base + k)
+        }
+    }
+
+    /// Whether card number `c` is a fully implemented card (never a token).
+    pub fn is_supported(&self, c: usize) -> bool {
+        self.supported.get(c).copied().unwrap_or(false)
+    }
+
+    /// Card number of a card by exact name.
     pub fn index_of(&self, name: &str) -> Option<usize> {
-        self.oracle.iter().position(|o| o.name == name)
-    }
-
-    /// Names of the cards the engine fully implements, in model order.
-    pub fn supported_names(&self) -> Vec<&str> {
         self.oracle
             .iter()
-            .zip(&self.supported)
-            .filter(|(_, &ok)| ok)
-            .map(|(o, _)| o.name.as_str())
+            .position(|o| o.name == name)
+            .map(|k| self.card_number(k))
+    }
+
+    /// Names of the cards the engine fully implements, by card number.
+    pub fn supported_names(&self) -> Vec<&str> {
+        (0..self.oracle.len())
+            .map(|k| (k, self.card_number(k)))
+            .filter(|&(_, c)| self.is_supported(c))
+            .map(|(k, _)| self.oracle[k].name.as_str())
             .collect()
     }
 }
@@ -93,10 +191,10 @@ pub fn set(code: &str) -> Option<&'static CardSet> {
     static BLC: OnceLock<CardSet> = OnceLock::new();
     static CMD: OnceLock<CardSet> = OnceLock::new();
     match code {
-        "FDN" => Some(FDN.get_or_init(|| CardSet::load("FDN", ORACLE))),
-        "TDM" => Some(TDM.get_or_init(|| CardSet::load("TDM", TDM_ORACLE))),
-        "BLC" => Some(BLC.get_or_init(|| CardSet::load("BLC", BLC_ORACLE))),
-        "CMD" => Some(CMD.get_or_init(|| CardSet::load("CMD", CMD_ORACLE))),
+        "FDN" => Some(FDN.get_or_init(|| CardSet::load("FDN", ORACLE, "[]"))),
+        "TDM" => Some(TDM.get_or_init(|| CardSet::load("TDM", TDM_ORACLE, "[]"))),
+        "BLC" => Some(BLC.get_or_init(|| CardSet::load("BLC", BLC_ORACLE, "[]"))),
+        "CMD" => Some(CMD.get_or_init(|| CardSet::load("CMD", CMD_ORACLE, CMD_ORACLE_EXT))),
         _ => None,
     }
 }
@@ -361,6 +459,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         filter_mana: None,
         harmonize: false,
         omen: None,
+        prepare: bolt_core::card::Prepare::default(),
         flash_sorceries_and_dragons: false,
         subtype_enters_with_counter: None,
         enters_tapped_unless: None,
@@ -624,6 +723,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         lp_q: Default::default(),
         lp_v: Default::default(),
         lp_mill: Default::default(),
+        mp_pb: Default::default(),
         lp_tax: Default::default(),
         lp_dk: Default::default(),
         lp_cl: Default::default(),
@@ -631,8 +731,19 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         lp_ns: Default::default(),
         lp_hz: Default::default(),
         lp_gu: Default::default(),
+        lp_pd: Default::default(),
+        mp_pa: Default::default(),
+        lp_pa: Default::default(),
+        lp_pb: Default::default(),
+        mp_pc: Default::default(),
+        lp_pc: Default::default(),
+        gr_pc: Default::default(),
+        gr_pd: Default::default(),
+        mp_mb: Default::default(),
     };
     def.color_identity = color_identity(o);
+    // The Kindred card type (CR 308), which `Types` doesn't keep (Rendmaw counts it; lane PA).
+    def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
     def.phyrexian = phyrexian;
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
@@ -799,8 +910,8 @@ pub fn singleton_problems(set: &CardSet, cards: &[usize]) -> Vec<String> {
     }
     let mut out: Vec<String> = seen
         .into_iter()
-        .filter(|&(c, n)| n > 1 && !any_number_allowed(&set.oracle[c]))
-        .map(|(c, _)| set.oracle[c].name.clone())
+        .filter_map(|(c, n)| set.oracle_of(c).filter(|o| n > 1 && !any_number_allowed(o)))
+        .map(|o| o.name.clone())
         .collect();
     out.sort();
     out
@@ -862,7 +973,7 @@ pub fn commander_deck_problems_for(set: &CardSet, commanders: &[usize], deck: &[
         out.push(format!("{} commanders, not one or two", commanders.len()));
         return out;
     }
-    let cs: Vec<&Oracle> = commanders.iter().map(|&c| &set.oracle[c]).collect();
+    let cs: Vec<&Oracle> = commanders.iter().filter_map(|&c| set.oracle_of(c)).collect();
     let with_background = matches!(cs[..], [a, b] if background_pair(a, b));
     for c in &cs {
         let ok = can_be_commander(c) || (with_background && is_background(c));
@@ -896,7 +1007,7 @@ pub fn commander_deck_problems_for(set: &CardSet, commanders: &[usize], deck: &[
     }
     let mut outside: Vec<&str> = deck
         .iter()
-        .map(|&d| &set.oracle[d])
+        .filter_map(|&d| set.oracle_of(d))
         .filter(|o| color_identity(o).iter().zip(allowed).any(|(&has, ok)| has && !ok))
         .map(|o| o.name.as_str())
         .collect();
@@ -911,6 +1022,52 @@ pub fn commander_deck_problems_for(set: &CardSet, commanders: &[usize], deck: &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grown_cards_are_numbered_after_the_tokens_and_leave_every_old_number_alone() {
+        // pool-grow: an empty extension is the set as it was; grown cards take numbers after the
+        // tokens, and every base card and token keeps its number and definition.
+        let base = CardSet::load("CMD", CMD_ORACLE, "[]");
+        let cmd = set("CMD").unwrap();
+        // The live set (with whatever is grown) keeps the base's numbers and definitions.
+        assert_eq!(&cmd.supported[..base.base], &base.supported[..]);
+        for (i, d) in base.defs.iter().enumerate() {
+            assert_eq!(format!("{:?}", cmd.defs[i]), format!("{d:?}"), "card {i}");
+        }
+        // Two copies of pool cards under new names stand in for grown cards.
+        let rows: Vec<serde_json::Value> = serde_json::from_str(CMD_ORACLE).unwrap();
+        let renamed = |from: &str, to: &str| {
+            let mut v = rows.iter().find(|r| r["name"] == from).unwrap().clone();
+            v["name"] = serde_json::Value::String(to.into());
+            v
+        };
+        let ext = serde_json::to_string(&[
+            renamed("Grizzly Bears", "Grown Bears"),
+            renamed("Lightning Bolt", "Grown Bolt"),
+        ])
+        .unwrap();
+        let grown = CardSet::load("CMD", CMD_ORACLE, &ext);
+        let first = base.defs.len();
+        assert_eq!(grown.defs.len(), first + 2);
+        for (i, d) in base.defs.iter().enumerate() {
+            assert_eq!(format!("{:?}", grown.defs[i]), format!("{d:?}"), "card {i}");
+        }
+        assert_eq!(grown.index_of("Grown Bears"), Some(first));
+        assert_eq!(grown.index_of("Grown Bolt"), Some(first + 1));
+        assert_eq!(grown.index_of("Grizzly Bears"), base.index_of("Grizzly Bears"));
+        assert_eq!(grown.oracle_of(first + 1).unwrap().name, "Grown Bolt");
+        assert!(grown.oracle_of(base.base).is_none() && grown.is_token(base.base));
+        assert!(!grown.is_token(first));
+        assert_eq!(&grown.supported[..base.base], &base.supported[..]);
+        assert!(
+            grown.supported[base.base..first].iter().all(|&s| !s),
+            "tokens aren't deck cards"
+        );
+        assert_eq!(grown.supported.len(), first + 2);
+        assert!(grown.supported[first], "a vanilla creature needs no script");
+        assert!(!grown.supported[first + 1], "no script under the new name");
+        assert_eq!(grown.card_number(grown.oracle.len() - 1), first + 1);
+    }
 
     #[test]
     fn all_cards_load_in_model_order() {
@@ -1007,49 +1164,88 @@ mod tests {
     #[test]
     fn every_playgroup_script_matches_its_card_text() {
         let t = set("CMD").unwrap();
-        for &name in scripts::PG_B_SCRIPTED
-            .iter()
-            .chain(scripts::PG_C_SCRIPTED)
-            .chain(scripts::PG_D1_SCRIPTED)
-            .chain(scripts::PG_D2_SCRIPTED)
-            .chain(scripts::PG_D3_SCRIPTED)
-            .chain(scripts::PG_M_SCRIPTED)
-            .chain(scripts::PG_D4_SCRIPTED)
-            .chain(scripts::PG_S13_SCRIPTED)
-            .chain(scripts::PG_S15_SCRIPTED)
-            .chain(scripts::PG_S16_SCRIPTED)
-            .chain(scripts::PG_LP_S_SCRIPTED)
-            .chain(scripts::PG_T7_SCRIPTED)
-            .chain(scripts::PG_LP_T_SCRIPTED)
-            .chain(scripts::PG_LP_E_SCRIPTED)
-            .chain(scripts::PG_LP_K_SCRIPTED)
-            .chain(scripts::PG_LP_H_SCRIPTED)
-            .chain(scripts::PG_LP_B_SCRIPTED)
-            .chain(scripts::PG_LP_W_SCRIPTED)
-            .chain(scripts::PG_LP_C_SCRIPTED)
-            .chain(scripts::PG_LP_D_SCRIPTED)
-            .chain(scripts::PG_LP_J_SCRIPTED)
-            .chain(scripts::PG_LP_R_SCRIPTED)
-            .chain(scripts::PG_LP_G_SCRIPTED)
-            .chain(scripts::PG_LP_P_SCRIPTED)
-            .chain(scripts::PG_LP_N_SCRIPTED)
-            .chain(scripts::PG_LP_F_SCRIPTED)
-            .chain(scripts::PG_LP_X_SCRIPTED)
-            .chain(scripts::PG_LP_A_SCRIPTED)
-            .chain(scripts::PG_LP_O_SCRIPTED)
-            .chain(scripts::PG_LP_U_SCRIPTED)
-            .chain(scripts::PG_LP_Q_SCRIPTED)
-            .chain(scripts::PG_LP_V_SCRIPTED)
-            .chain(scripts::PG_LP_LIFE_SCRIPTED)
-            .chain(scripts::PG_LP_MILL_SCRIPTED)
-            .chain(scripts::PG_LP_TAX_SCRIPTED)
-            .chain(scripts::PG_LP_DK_SCRIPTED)
-            .chain(scripts::PG_LP_CL_SCRIPTED)
-            .chain(scripts::PG_LP_JN_SCRIPTED)
-            .chain(scripts::PG_LP_NS_SCRIPTED)
-            .chain(scripts::PG_LP_HZ_SCRIPTED)
-            .chain(scripts::PG_LP_GU_SCRIPTED)
-        {
+        // A list of lists: one 70-deep `.chain` overflows the trait solver (E0275).
+        let lists: &[&[&str]] = &[
+            scripts::PG_B_SCRIPTED,
+            scripts::PG_C_SCRIPTED,
+            scripts::PG_D1_SCRIPTED,
+            scripts::PG_D2_SCRIPTED,
+            scripts::PG_D3_SCRIPTED,
+            scripts::PG_M_SCRIPTED,
+            scripts::PG_D4_SCRIPTED,
+            scripts::PG_S13_SCRIPTED,
+            scripts::PG_S15_SCRIPTED,
+            scripts::PG_S16_SCRIPTED,
+            scripts::PG_LP_S_SCRIPTED,
+            scripts::PG_T7_SCRIPTED,
+            scripts::PG_LP_T_SCRIPTED,
+            scripts::PG_LP_E_SCRIPTED,
+            scripts::PG_LP_K_SCRIPTED,
+            scripts::PG_LP_H_SCRIPTED,
+            scripts::PG_LP_B_SCRIPTED,
+            scripts::PG_LP_W_SCRIPTED,
+            scripts::PG_LP_C_SCRIPTED,
+            scripts::PG_LP_D_SCRIPTED,
+            scripts::PG_LP_J_SCRIPTED,
+            scripts::PG_LP_R_SCRIPTED,
+            scripts::PG_LP_G_SCRIPTED,
+            scripts::PG_LP_P_SCRIPTED,
+            scripts::PG_LP_N_SCRIPTED,
+            scripts::PG_LP_F_SCRIPTED,
+            scripts::PG_LP_X_SCRIPTED,
+            scripts::PG_LP_A_SCRIPTED,
+            scripts::PG_LP_O_SCRIPTED,
+            scripts::PG_LP_U_SCRIPTED,
+            scripts::PG_LP_Q_SCRIPTED,
+            scripts::PG_LP_V_SCRIPTED,
+            scripts::PG_LP_LIFE_SCRIPTED,
+            scripts::PG_LP_MILL_SCRIPTED,
+            scripts::PG_LP_TAX_SCRIPTED,
+            scripts::PG_LP_DK_SCRIPTED,
+            scripts::PG_LP_CL_SCRIPTED,
+            scripts::PG_LP_JN_SCRIPTED,
+            scripts::PG_LP_NS_SCRIPTED,
+            scripts::PG_LP_HZ_SCRIPTED,
+            scripts::PG_LP_GU_SCRIPTED,
+            scripts::PG_LP_PD_SCRIPTED,
+            scripts::PG_PD_VOTE_SCRIPTED,
+            scripts::PG_P3_LANDS_SCRIPTED,
+            scripts::PG_P3_ROCKS_SCRIPTED,
+            scripts::PG_P3_INTERACT_SCRIPTED,
+            scripts::PG_LP_PA_SCRIPTED,
+            scripts::PG_P3_SEARCH_SCRIPTED,
+            scripts::PG_P3_LANDS2_SCRIPTED,
+            scripts::PG_LP_PB_SCRIPTED,
+            scripts::PG_P3_DORKS_SCRIPTED,
+            scripts::PG_P3_GAINLANDS_SCRIPTED,
+            scripts::PG_P3_REANIMATE_SCRIPTED,
+            scripts::PG_P3_STAPLES_SCRIPTED,
+            scripts::PG_P3_EXHAUST_SCRIPTED,
+            scripts::PG_P3_WIZARDS_SCRIPTED,
+            scripts::PG_P3_YCOMB_SCRIPTED,
+            scripts::PG_P3_MARISI_SCRIPTED,
+            scripts::PG_P3_RECONFIG_SCRIPTED,
+            scripts::PG_P3_CHAOS_SCRIPTED,
+            scripts::PG_P3_CHURCH_SCRIPTED,
+            scripts::PG_P3_MECH_SCRIPTED,
+            scripts::PG_LP_PC_SCRIPTED,
+            scripts::PG_P3_MISC_SCRIPTED,
+            scripts::PG_P3_CHAOS2_SCRIPTED,
+            scripts::PG_P3_MANA_SCRIPTED,
+            scripts::PG_P3_WIDE_SCRIPTED,
+            scripts::PG_P3_WIDE_PA_SCRIPTED,
+            scripts::PG_P3_FINAL_SCRIPTED,
+            scripts::PG_P4_INPOOL_SCRIPTED,
+            scripts::PG_P3_CTL_PA_SCRIPTED,
+            scripts::PG_GROW_R2_PC_SCRIPTED,
+            scripts::PG_GROW_R3_PD_SCRIPTED,
+            scripts::PG_GROW_R6_PC_SCRIPTED,
+            scripts::PG_GROW_R7_PC_SCRIPTED,
+            scripts::PG_GROW_R8_PD_SCRIPTED,
+            scripts::PG_GROW_R11_PC_SCRIPTED,
+            scripts::PG_GROW_R12_PD_SCRIPTED,
+        ];
+        for &name in lists.iter().copied().flatten() {
             let i = t
                 .index_of(name)
                 .unwrap_or_else(|| panic!("{name} is not in the CMD pool"));
