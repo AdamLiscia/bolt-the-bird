@@ -44,6 +44,18 @@ off by default (--search-frac 0: none of it runs, the run is the PPO above byte 
   top_prior95_share and worker_rss_mb, appended after the usual keys.
 - --init-state: start from another run's state.pt (weights and Adam moments), counters reset.
 Nothing new is saved: checkpoints and state.pt are unchanged; the new arrays live only within an iteration.
+
+Multiplayer (phase 3b; off unless --seat-mix is given, and then 2-seat games play exactly as without it):
+- --seat-mix "2:0.4,3:0.2,4:0.4": each iteration's --games are split by seat count (bolt.play_ppo.split_games);
+  each game deals its seat count's decks from the deck file (distinct decks). 2-seat games use league() as
+  always; 3+ seat games use league_seats() (the network in one seat against past checkpoints / rules / smart in the
+  others, rotated, or every seat the network). Commander only.
+- Reward is win-only per seat (+1 winner, -1 every other seat, 0 draw or timeout); GAE per (game, seat).
+- Rows add won_<label><n> per 3+ seat league label (the network's seats: 1 a win, 1/n a draw or timeout) and
+  "won_by_seat" {n: win rate per absolute seat, over the network's seats}; 2-seat labels are unchanged.
+- --max-objects stays the 2-seat cap; --max-objects-mp (default 512) caps 3+ seat positions.
+- The lookahead (--search-frac) is 2-player only and refused with 3+ seats. Evaluations stay 1v1.
+- --multi-combat: 3+ seat games use the engine's per-attacker combat (AttackPlayer moves, phase 1c).
 """
 
 import argparse
@@ -65,8 +77,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from bolt.backup import upload_quietly  # noqa: E402
 from bolt.play_data import concat, finite_rows, within  # noqa: E402
-from bolt.play_net import load_into, pad_optimizer  # noqa: E402
-from bolt.play_ppo import WeightBoard, gae, league, ppo_step  # noqa: E402
+from bolt.play_net import load_into, pad_optimizer, pad_optimizer_state  # noqa: E402
+from bolt.play_ppo import WeightBoard, gae, league, league_seats, parse_seat_mix, ppo_step, split_games  # noqa: E402
 from bolt.play_runner import Stopped, run_parallel  # noqa: E402
 
 # One deck per line (card numbers of BOLT_PLAY_SET): lines 0-511 train, 512-1023 evaluate. In Commander
@@ -186,17 +198,22 @@ class GameLog:
 
     def write(self, it: int, phase: str, pairs: list, jobs: list, seats, results: list, decks=None) -> None:
         """`pairs`: each game's deck indices into `decks` (default the training decks; keys are deck-file lines in
-        Commander, where every deck both trains and evaluates)."""
+        Commander, where every deck both trains and evaluates). A 3+ seat game's line also has "decks" (every
+        seat's) and "placements"; deck_a / deck_b are its first two seats."""
         self.rotate()
         with open(self.path, "a") as f:
-            for (a, b), job, r in zip(pairs, jobs, results, strict=True):
+            for idx, job, r in zip(pairs, jobs, results, strict=True):
                 res = r["result"]
+                a, b = idx[0], idx[1]
+                ok = ("p0", "p1") if len(idx) == 2 else tuple(f"p{k}" for k in range(len(idx)))
+                more = {} if len(idx) == 2 else {"decks": [self.deck(k, decks) for k in idx],
+                                                 "placements": r.get("placements")}  # fmt: skip
                 f.write(json.dumps({"iter": it, "phase": phase, "deck_a": self.deck(a, decks), "deck_b": self.deck(b, decks),
-                                    "seed": job[2], "first": job[3], "seats": list(seats),
-                                    "result": res if res in ("p0", "p1") else "draw", "turn": r.get("turn"),
+                                    "seed": job[-2], "first": job[-1], "seats": list(seats),
+                                    "result": res if res in ok else "draw", "turn": r.get("turn"),
                                     "moves": r.get("moves"), "timeout": res == "timeout",
                                     "error": res == "error", "engine": self.engine, "deck_file_sha": self.deck_sha,
-                                    **r.get("summary", {})}) + "\n")  # fmt: skip
+                                    **more, **r.get("summary", {})}) + "\n")  # fmt: skip
 
 
 PLAY_SET = os.environ.get("BOLT_PLAY_SET", "FDN").upper()
@@ -219,7 +236,7 @@ def resume_into(net, opt, s, lr=None):
     if names is None and net.config.get("set_name"):
         names = legacy_names(PLAY_SET, s["model"]["card.weight"].shape[0] - 2)
     rows = load_into(net, s["model"], names)
-    opt.load_state_dict(s["opt"])
+    opt.load_state_dict(pad_optimizer_state(s["opt"], net))  # a state saved before the multiplayer inputs
     pad_optimizer(opt, net, rows)
     if lr is not None:
         for group in opt.param_groups:
@@ -227,11 +244,11 @@ def resume_into(net, opt, s, lr=None):
 
 
 def pending_kind(globals_row) -> str:
-    """The pending decision's kind from an encoded globals row (its pending one-hot)."""
-    from bolt.play_encoding import GLOBAL_NAMES, PENDING
+    """The pending decision's kind from an encoded globals row (its pending one-hot; with 3+ seats possibly one of
+    the multiplayer decisions, bolt.play_ppo.pending_kinds)."""
+    from bolt.play_ppo import pending_kinds
 
-    at = GLOBAL_NAMES.index(f"pending_{PENDING[0]}")
-    return PENDING[int(np.argmax(globals_row[at : at + len(PENDING)]))]
+    return pending_kinds(np.asarray(globals_row, dtype=np.float32))[0]
 
 
 def by_kind_row(kinds: dict) -> dict:
@@ -348,6 +365,13 @@ def parser() -> argparse.ArgumentParser:
         default=256,
         help="drop positions with more objects than this from the update, whole (0 keeps all)",
     )
+    ap.add_argument("--seat-mix", default=None,
+                    help='multiplayer: games per seat count, e.g. "2:0.4,3:0.2,4:0.4" (Commander only; off: 1v1 only)')  # fmt: skip
+    ap.add_argument("--multi-combat", action="store_true",
+                    help="with --seat-mix: 3+ seat games use per-attacker combat (commander_seats multi_combat, phase "
+                         "1c: AttackPlayer moves); off: combat-lite. 2-seat games and evaluations are unaffected")  # fmt: skip
+    ap.add_argument("--max-objects-mp", type=int, default=512,
+                    help="with --seat-mix: --max-objects for positions of 3+ seat games (0 keeps all)")  # fmt: skip
     ap.add_argument("--resume", action="store_true")
     ap.add_argument(
         "--overlap-update",
@@ -432,8 +456,29 @@ def xi_play_stats(results: list) -> dict:
             "search_ms_p95": round(float(np.percentile(ms, 95)), 1) if ms else None, "worker_rss_mb": rss}  # fmt: skip
 
 
+def won_n(results: list, seats, n: int) -> tuple[list, dict]:
+    """A 3+ seat matchup's scores for the network's seats, one per (game, net seat): 1 a win, 1/n a draw or timeout,
+    0 otherwise; and the same split by absolute seat ({seat: [scores]})."""
+    out, by_seat = [], {}
+    for x in results:
+        res = x["result"]
+        for k, s in enumerate(seats):
+            if s != "net":
+                continue
+            w = 1.0 if res == f"p{k}" else 1.0 / n if res in ("draw", "timeout") else 0.0
+            out.append(w)
+            by_seat.setdefault(k, []).append(w)
+    return out, by_seat
+
+
 def main():
     a = parser().parse_args()
+    mix = parse_seat_mix(a.seat_mix) if a.seat_mix else None
+    if mix and max(mix) > 2:
+        if not COMMANDER:
+            raise SystemExit("--seat-mix with 3+ seats needs BOLT_PLAY_FORMAT=commander")
+        if a.search_frac:
+            raise SystemExit("--search-frac is 2-player only (a negamax search): not with 3+ seats in --seat-mix")
     if a.eval_smart_ms is None:
         a.eval_smart_ms = a.smart_ms or None
     if os.environ.get("BOLT_THREADS"):  # farm.py --job-threads (the 12-thread nights)
@@ -480,6 +525,8 @@ def main():
         resume_into(net, opt, s, lr=a.lr)
         print(f"started from {a.init_state} (its iteration {s['state']['iter']}), counters reset", flush=True)
     decks = deck_sets()[0]
+    if mix and len(decks) < max(mix):
+        raise SystemExit(f"--seat-mix: {max(mix)} seats need at least that many decks, {DECKS} has {len(decks)}")
     game_log = GameLog(ROOT / "results" / f"games_{a.name}.jsonl", decks)
     # The KL leash's reference: --ref, else the one this run had (resume), else --init; loaded on today's pool
     state["ref"] = a.ref or state.get("ref") or a.init
@@ -533,18 +580,37 @@ def main():
         all_results = []  # every game's result, for the lookahead stats (--search-frac)
         dropped_error = 0  # decisions of games an engine error ended, dropped before GAE (run_games)
         loops = 0  # games ended by the per-turn move cap (run_games' TURN_MOVES), counted in timeouts too
-        for k, (seats, n) in enumerate(league(a.games, past, self_only=a.self_play)):
+        if mix is None:  # 1v1 only: exactly as before
+            plan = [(seats, n, 2) for seats, n in league(a.games, past, self_only=a.self_play)]
+        else:
+            plan = []
+            for n_seats, n_games in split_games(a.games, mix).items():
+                if n_seats == 2:
+                    plan += [(seats, n, 2) for seats, n in league(n_games, past, self_only=a.self_play)]
+                else:
+                    plan += [(seats, n, n_seats) for seats, n in league_seats(n_games, past, n_seats, a.self_play)]
+        by_seat: dict = {}  # 3+ seats: n -> absolute seat -> the network's scores there
+        for k, (seats, n, n_seats) in enumerate(plan):
+            if not n and mix is not None:  # (1v1 only: unchanged, an empty matchup still draws its opponent)
+                continue
             jobs, pairs = [], []
             for i in range(n):
-                d1, d2 = rng.sample(range(len(decks)), 2)
-                jobs.append((decks[d1], decks[d2], 20_000_000 + it * 10_000 + k * 1_000 + i, i % 2))
-                pairs.append((d1, d2))
+                if mix is None:
+                    d1, d2 = rng.sample(range(len(decks)), 2)
+                    jobs.append((decks[d1], decks[d2], 20_000_000 + it * 10_000 + k * 1_000 + i, i % 2))
+                    pairs.append((d1, d2))
+                else:  # its own seed range: more matchups an iteration than the 1v1 layout leaves room for
+                    ds = rng.sample(range(len(decks)), n_seats)
+                    jobs.append((*(decks[d] for d in ds), 30_000_000 + it * 100_000 + k * 1_000 + i, i % n_seats))
+                    pairs.append(tuple(ds))
             opp = load_net(ck / rng.choice(past)) if "opp" in seats else None
             record = tuple(i for i, s in enumerate(seats) if s == "net")
             # Commander games vary a lot in length: small chunks (4 a worker) keep every worker busy to the end
             chunk = max(1, -(-len(jobs) // (4 * a.workers))) if COMMANDER else 20
             smart = (1, 2, a.smart_ms) if a.smart_ms else (1, 2)
             source = {} if net_source is None else {"net_source": net_source}
+            if a.multi_combat and n_seats > 2:
+                source["multi_combat"] = True
             if xi is not None:
                 source["search_train"] = xi
             r = run_parallel(net if net_source is None else None, jobs, workers=a.workers, chunk=chunk, seats=seats,
@@ -557,10 +623,16 @@ def main():
             parts.append(part)
             other = [s for s in seats if s != "net"]
             label = other[0] if other else "self"
-            me = seats.index("net")
-            w = [1.0 if x["result"] == f"p{me}" else 0.5 if x["result"] in ("draw", "timeout") else 0.0
-                 for x in r["results"]]  # fmt: skip
-            won.setdefault(label, []).extend(w)
+            if n_seats == 2:
+                me = seats.index("net")
+                w = [1.0 if x["result"] == f"p{me}" else 0.5 if x["result"] in ("draw", "timeout") else 0.0
+                     for x in r["results"]]  # fmt: skip
+                won.setdefault(label, []).extend(w)
+            else:
+                w, per = won_n(r["results"], seats, n_seats)
+                won.setdefault(f"{label}{n_seats}", []).extend(w)
+                for seat, ws in per.items():
+                    by_seat.setdefault(n_seats, {}).setdefault(seat, []).extend(ws)
             for x in r["results"]:
                 if x["result"] in ends:
                     ends[x["result"]] += 1
@@ -575,6 +647,9 @@ def main():
             if missing:
                 raise RuntimeError(f"iteration {it}: lookahead arrays {missing} missing after concat")
             won["_xi"] = xi_play_stats(all_results)
+        if by_seat:
+            won["_by_seat"] = {str(n_): [round(float(np.mean(v[s])), 3) if v.get(s) else None for s in range(n_)]
+                               for n_, v in sorted(by_seat.items())}  # fmt: skip
         return arr, won, ends, dropped_error, loops, time.time() - t
 
     # --overlap-update: iteration it + 1's games play (in a thread, its workers on the newest weights `board` has)
@@ -621,7 +696,7 @@ def main():
             n_all = len(arr["action"])
             # Positions over --max-objects are dropped whole, never truncated (2026-11-27: Scute Swarm boards of
             # 213-559 permanents made the update grow 185 -> 344 s). Advantages were computed per game beforehand.
-            keep = within(arr, a.max_objects)
+            keep = within(arr, a.max_objects, a.max_objects_mp if mix else None)
             dropped_big = n_all - len(keep)
             # Rows with anything non-finite are dropped too (2026-11-27: a non-finite loss ended iteration 30)
             finite = finite_rows(arr)
@@ -638,6 +713,7 @@ def main():
                 adv = (adv - adv[keep].mean()) / (adv[keep].std() + 1e-6)
             ret = arr["ret"]
             xi_stats = won.pop("_xi", None)
+            won_by_seat = won.pop("_by_seat", None)
             beta = distill_coef(a, it) if xi is not None else 0.0
             if xi is not None:  # searched rows: out of the surrogate (after standardization), value target mixed
                 adv, ret = xi_targets(arr, adv, ret, a.value_mix)
@@ -732,6 +808,8 @@ def main():
                    **{k: round(v / max(1, steps), 4) for k, v in sums.items()},
                    "by_kind": by_kind_row(kinds),
                    "play_s": round(t1 - t0), "update_s": round(time.time() - t1), "time": time.strftime("%H:%M:%S")}  # fmt: skip
+            if won_by_seat:  # 3+ seats (--seat-mix): appended after the usual keys
+                row["won_by_seat"] = won_by_seat
             if xi is not None:  # appended after the usual keys, as --overlap-update's are
                 row.update({"distill_coef": round(beta, 4), "value_mix": a.value_mix,
                             "searched_share": round(float((arr["searched"][keep] > 0).mean()), 4) if n else 0.0,
