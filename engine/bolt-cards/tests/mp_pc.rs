@@ -635,6 +635,37 @@ fn expropriate_asks_every_player_to_vote_in_turn_order() {
 }
 
 #[test]
+fn expropriate_with_no_pick_to_make_still_finishes_resolving() {
+    // The farm's r7 panic (12-08): when the last vote asks nothing more (every vote time, or a
+    // money voter owns no permanent), the spell must go on resolving, not leave the game on a
+    // decision that isn't there (game.rs `decision_answers`: "a decision").
+    {
+        let money_seat: Option<usize> = None; // every vote time: no pick follows
+        let mut g = game4(false);
+        let c = hand(&mut g, 0, "Expropriate");
+        act(&mut g, Action::Cast(c));
+        let mut votes = 0;
+        settle(&mut g, &mut |g: &Game| match (&g.pending, &g.decision) {
+            (Pending::Decide(p), Some(Decision::ExpropriateVote { .. })) => {
+                votes += 1;
+                if Some(*p) == money_seat {
+                    Action::No
+                } else {
+                    Action::Yes // time
+                }
+            }
+            (Pending::Decide(_), d) => panic!("no pick expected: {d:?}"),
+            _ => first(g),
+        });
+        assert_eq!(votes, 4);
+        assert!(g.decision.is_none() || !matches!(g.pending, Pending::Decide(_)));
+        let _ = g.legal_actions(); // panicked before the fix
+        assert_eq!(g.obj(c).zone, Zone::Exile, "Expropriate exiled itself");
+        assert_eq!(g.extra_turns.iter().filter(|&&p| p == 0).count(), 4);
+    }
+}
+
+#[test]
 fn sower_of_discord_links_the_two_chosen_players() {
     let mut g = game4(false);
     let sower = hand(&mut g, 0, "Sower of Discord");
