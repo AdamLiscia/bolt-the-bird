@@ -98,13 +98,17 @@ def _caps(n):
     return (80, 6000) if n <= 2 else (max(80, 40 * n), max(6000, 1500 * n))
 
 
-def _positions(be, decks, n, want, seed):
-    """[(n, game, move, obs, me)]: every STRIDE-th multi-choice decision of seeded rules games, PER_GAME a game."""
+def _positions(be, decks, n, want, seed, hashes=None):
+    """[(n, game, move, obs, me)]: every STRIDE-th multi-choice decision of seeded rules games, PER_GAME a game.
+    `hashes` (a dict, --attribute only): (n, game) -> per-move sha1 of (seat to act, its observation, move taken)."""
+    import hashlib
+
     out, s = [], 0
     turns, moves = _caps(n)
     while len(out) < want and s < 10 * want:
         g = _new_game(be, decks, n, s, seed * 100_000 + 1000 * n + s)
         multi, taken, m = 0, 0, 0
+        hs = hashes.setdefault((n, s), []) if hashes is not None else None
         try:
             while not g.is_over() and m < moves and g.turn <= turns and taken < PER_GAME and len(out) < want:
                 who = g.to_act()
@@ -113,7 +117,10 @@ def _positions(be, decks, n, want, seed):
                         out.append((n, s, m, g.observation(who), who))
                         taken += 1
                     multi += 1
-                g.step(g.baseline())
+                i = g.baseline()
+                if hs is not None:
+                    hs.append(hashlib.sha1((_canon(g.observation(who)) + f"|{who}|{i}").encode()).hexdigest()[:16])
+                g.step(i)
                 m += 1
         except Exception as e:  # an engine error ends the game; the other side must hit it too
             out.append((n, s, m, {"engine_error": repr(e)}, -1))
@@ -147,6 +154,13 @@ def _np(t):
     return t.detach().cpu().numpy()
 
 
+def _named(e, names):
+    """An event with its card's name added (for --attribute's traces)."""
+    if isinstance(e, dict) and isinstance(e.get("card"), int) and 0 <= e["card"] < len(names):
+        return {**e, "name": names[e["card"]]}
+    return e
+
+
 def side_main(task: dict) -> dict:
     be, torch, pe = _side_imports(task)
     from bolt import effect_tags
@@ -169,6 +183,25 @@ def side_main(task: dict) -> dict:
         return out
 
     names = list(be.card_names(SET))
+    if task["mode"] == "trace":  # --attribute: each (n, game, move): the state where the two sides first differ
+        got = []
+        for n, s, stop in task["at"]:
+            turns, moves = _caps(n)
+            g = _new_game(be, decks, n, s, task["seed"] * 100_000 + 1000 * n + s)
+            info = {"n": n, "game": s, "move": stop, "decks": [names[c] for d in
+                    [decks[(7 * s + 13 * k + n) % len(decks)] for k in range(n)] for c in d[0]]}  # fmt: skip
+            try:
+                for _m in range(stop):
+                    g.step(g.baseline())
+                who = g.to_act()
+                info.update(over=g.is_over(), turn=g.turn, who=who, obs=g.observation(who), chose=g.baseline(),
+                            legal=[str(x)[:120] for x in g.legal_actions()][:30],
+                            events=[str(_named(e, names))[:240] for e in g.events()[-25:]])  # fmt: skip
+            except Exception as e:  # noqa: BLE001
+                info["error"] = repr(e)
+            got.append(info)
+        out["trace"] = got
+        return out
     pool = sorted({c for cmd, cards in decks for c in (*cmd, *cards)})
     rows = effect_tags.rows(SET, names)
     out.update(
@@ -177,9 +210,12 @@ def side_main(task: dict) -> dict:
         supported=int(sum(bool(x) for x in be.supported_mask(SET))),
         pool_tags={c: (names[c], rows[c]) for c in pool},
     )
-    own = []
+    if task.get("attribute"):
+        out["all_tags"] = [rows[c] for c in range(len(names))]
+    own, hashes = [], ({} if task.get("attribute") else None)
     for n in sorted(set(ENC_SEATS) | set(LOGIT_SEATS)):
-        own += _positions(be, decks, n, task["positions"], task["seed"])
+        own += _positions(be, decks, n, task["positions"], task["seed"], hashes if n > 2 else None)
+    out["hashes"] = hashes
     out["positions"] = own
     if task.get("eval_from"):  # the candidate evaluates the base's positions
         with open(task["eval_from"], "rb") as f:
@@ -270,6 +306,10 @@ def check_pool(rep, b, c):
     eg = "; ".join(f"{k} {b['pool_tags'][k][0]}: {b['pool_tags'][k][1]} -> {c['pool_tags'].get(k)}" for k in diff[:5])
     rep.check(not diff, "effect_tags", f"{len(diff)} of {len(b['pool_tags'])} pool cards' tag rows differ"
               + (f" ({eg})" if diff else ""))  # fmt: skip
+    if b.get("all_tags") is not None:  # --attribute: every moved row, pool or not
+        for k, (x, y) in enumerate(zip(b["all_tags"], c["all_tags"], strict=False)):
+            if x != y:
+                rep.line("ATTR", "tag row", f"{k} {nb[k]}{' (pool)' if k in b['pool_tags'] else ''}: {x} -> {y}")
 
 
 def check_positions(rep, b, c):
@@ -354,6 +394,75 @@ def check_encoder(rep, b, c):
                   + ("all equal" if d is None else f"differ: {d}"))  # fmt: skip
 
 
+def attribute(rep, a, b, c, python, tmp):
+    """--attribute: (1) every 3+ seat encoder / logit difference on the same (base) position is put down to the moved
+    tag rows when that position encodes one of their cards, else UNEXPLAINED; (2) every 3+ seat game whose two
+    sides' move sequences differ is traced to its first different move (seat, legal moves, last events) on both."""
+    import numpy as np
+
+    moved = {k for k, (x, y) in enumerate(zip(b["all_tags"], c["all_tags"], strict=False)) if x != y}
+    names = b["names"]
+    unexplained = 0
+    for n in ENC_SEATS:
+        eb, ec = b["enc"].get(n), c["enc"].get(n)
+        if n == 2 or eb is None or ec is None:
+            continue
+        diffs = []
+        for i, (x, y) in enumerate(zip(eb["encs"], ec["encs"], strict=True)):
+            fields = [k for k in sorted(set(x) | set(y)) if _canon(x.get(k)) != _canon(y.get(k))]
+            if fields:
+                diffs.append((i, fields, sorted(names[q] for q in set(x.get("card", [])) & moved)))
+        for path in a.ckpts:
+            lb, lc = b["ckpts"][path].get("logits", {}).get(n), c["ckpts"][path].get("logits", {}).get(n)
+            if not lb or not lc:
+                continue
+            for i, ((xb, vb), (xc, vc)) in enumerate(zip(lb, lc, strict=True)):
+                d = (
+                    0.0
+                    if xb.shape != xc.shape
+                    else float(np.max(np.abs(xb.astype("float64") - xc.astype("float64")), initial=0))
+                )
+                if (d > LOGIT_TOL or abs(vb - vc) > LOGIT_TOL) and not any(i == j for j, _f, _t in diffs):
+                    diffs.append((i, [f"logits only ({Path(path).name})"], []))
+        tagged = [d for d in diffs if d[2]]
+        rest = [d for d in diffs if not d[2]]
+        unexplained += len(rest)
+        rep.line("ATTR", f"encoder/logits {n}p", f"{len(diffs)} positions differ: {len(tagged)} encode a moved-tag card, "
+                 f"{len(rest)} do not")  # fmt: skip
+        for i, fields, tags in diffs:
+            rep.line("ATTR", f"  {n}p pos {i}", f"fields {fields}; moved-tag cards: {tags or 'NONE (unexplained)'}")
+    # game-level divergence (the positions check's "N/300 identical")
+    at = []
+    for key in sorted(set(b["hashes"] or {}) | set(c["hashes"] or {})):
+        hb, hc = b["hashes"].get(key, []), c["hashes"].get(key, [])
+        if hb != hc:
+            m = next((j for j, (u, v) in enumerate(zip(hb, hc, strict=False)) if u != v), min(len(hb), len(hc)))
+            at.append([key[0], key[1], m])
+    rep.line(
+        "ATTR", "games", f"{len(at)} games at 3+ seats differ between the sides; tracing each to its first difference"
+    )
+    if at:
+        task = {"mode": "trace", "decks": a.decks, "seed": a.seed, "at": at}
+        tb = run_side("trace_base", a.base_src, a.base_py, task, python, tmp)["trace"]
+        tc = run_side("trace_cand", a.cand_src, a.cand_py, task, python, tmp)["trace"]
+        for x, y in zip(tb, tc, strict=True):
+            keys = sorted(k for k in set(x.get("obs", {})) | set(y.get("obs", {}))
+                          if _canon(x.get("obs", {}).get(k)) != _canon(y.get("obs", {}).get(k)))  # fmt: skip
+            same_move = x.get("chose") == y.get("chose") and x.get("who") == y.get("who")
+            how = "OBS ONLY, same move" if same_move and set(keys) <= {"vote"} else "PLAY DIFFERS"
+            rep.line("ATTR", f"  {x['n']}p game {x['game']} move {x['move']} [{how}]",
+                     f"decks {x['decks']}; turn {x.get('turn')}/{y.get('turn')}; seat {x.get('who')}/{y.get('who')}; "
+                     f"chose {x.get('chose')}/{y.get('chose')}; obs keys differ {keys}; "
+                     f"legal only base {sorted(set(x.get('legal', [])) - set(y.get('legal', [])))[:4]}; "
+                     f"only cand {sorted(set(y.get('legal', [])) - set(x.get('legal', [])))[:4]}")  # fmt: skip
+            rep.line("ATTR", "    base events", " || ".join(x.get("events", [])[-6:]) or x.get("error", ""))
+            rep.line("ATTR", "    cand events", " || ".join(y.get("events", [])[-6:]) or y.get("error", ""))
+        if a.attr_out:
+            Path(a.attr_out).write_text(json.dumps({"base": tb, "cand": tc}, default=repr, indent=1))
+    rep.line("ATTR", "summary", f"{unexplained} encoder/logit positions not on a moved-tag card; {len(at)} games to "
+             "attribute by their first difference (above)")  # fmt: skip
+
+
 def check_speed(rep, a, python, tmp):
     for n in SPEED_SEATS:
         ratios = []
@@ -397,13 +506,27 @@ def main():
     ap.add_argument("--min-speed-ratio", type=float, default=0.85)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--python", default=sys.executable, help="interpreter for the two sides (needs torch)")
+    ap.add_argument(
+        "--attribute",
+        action="store_true",
+        help="also attribute 3+ seat differences: moved tag rows, and each differing game's first difference",
+    )
+    ap.add_argument("--attr-out", help="--attribute: write the traced states here (JSON)")
+    ap.add_argument("--no-speed", action="store_true", help="skip the speed rounds")
     a = ap.parse_args()
     a.decks = str(Path(a.decks).expanduser().resolve())
     a.ckpts = [str(Path(p).expanduser().resolve()) for p in a.ckpts]
     rep = Report()
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="p2check_") as tmp:
-        task = {"mode": "check", "decks": a.decks, "positions": a.positions, "seed": a.seed, "ckpts": a.ckpts}
+        task = {
+            "mode": "check",
+            "decks": a.decks,
+            "positions": a.positions,
+            "seed": a.seed,
+            "ckpts": a.ckpts,
+            "attribute": a.attribute,
+        }
         b = run_side("base", a.base_src, a.base_py, task, a.python, tmp)
         c = run_side("cand", a.cand_src, a.cand_py, {**task, "eval_from": str(Path(tmp) / "base_out.pkl")},
                      a.python, tmp)  # fmt: skip
@@ -413,8 +536,11 @@ def main():
         check_positions(rep, b, c)
         check_ckpts(rep, b, c, a.ckpts)
         check_encoder(rep, b, c)
+        if a.attribute:
+            attribute(rep, a, b, c, a.python, tmp)
         del b, c
-        check_speed(rep, a, a.python, tmp)
+        if not a.no_speed:
+            check_speed(rep, a, a.python, tmp)
     print(f"{'FAIL: ' + ', '.join(rep.fails) if rep.fails else 'ALL PASS'} ({time.time() - t0:.0f} s)")
     return 1 if rep.fails else 0
 
