@@ -26137,34 +26137,38 @@ impl Game {
                 a,
             ) => {
                 if self.n_players() > 2 {
-                    return self.mppc_expropriate_voted(voter, next, time, money, a == Action::Yes);
-                }
-                // The asked player is the voter; the spell's controller is the one who asked first.
-                let caster = if next.is_some() {
-                    voter
+                    // Not `return`: when the last vote asks nothing more (every vote time, or no
+                    // money voter owns a permanent) the spell must go on resolving below, or the
+                    // game is left on a decision that isn't there.
+                    self.mppc_expropriate_voted(voter, next, time, money, a == Action::Yes);
                 } else {
-                    self.prev_seat(voter)
-                };
-                if a == Action::Yes {
-                    time += 1;
-                } else {
-                    money.push(voter);
-                }
-                if let Some(q) = next {
-                    self.ask(
-                        q,
-                        Decision::ExpropriateVote {
-                            voter: q,
-                            next: None,
-                            time,
-                            money,
-                        },
-                    );
-                } else {
-                    for _ in 0..time {
-                        self.extra_turns.push(caster);
+                    // The asked player is the voter; the spell's controller is the one who asked first.
+                    let caster = if next.is_some() {
+                        voter
+                    } else {
+                        self.prev_seat(voter)
+                    };
+                    if a == Action::Yes {
+                        time += 1;
+                    } else {
+                        money.push(voter);
                     }
-                    self.expropriate_next_pick(caster, money);
+                    if let Some(q) = next {
+                        self.ask(
+                            q,
+                            Decision::ExpropriateVote {
+                                voter: q,
+                                next: None,
+                                time,
+                                money,
+                            },
+                        );
+                    } else {
+                        for _ in 0..time {
+                            self.extra_turns.push(caster);
+                        }
+                        self.expropriate_next_pick(caster, money);
+                    }
                 }
             }
             (Decision::SylvanDraw, Action::Yes) => {
