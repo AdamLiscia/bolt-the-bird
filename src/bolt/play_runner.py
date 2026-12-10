@@ -11,6 +11,7 @@ probability and the value estimate. `run_parallel` splits the jobs across worker
 that dies (the engine's rare memory corruption) has its share rerun in a fresh process.
 """
 
+import json
 import math
 import multiprocessing as mp
 import os
@@ -277,7 +278,7 @@ def _forward(net, encs, chunk=256):
 
 def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 2), record=None,
               max_turns=None, game_offset=0, max_moves=None, label_with=None, opp_net=None, progress=0,
-              skip=(), game_s=None, search=None, search_train=None):  # fmt: skip
+              skip=(), game_s=None, search=None, search_train=None, loop_sink=None):  # fmt: skip
     """jobs: (deck_a, deck_b, seed, first), a Commander deck being (commanders, cards). Returns
     {"results": [{"result", "turn"}], "steps": [...]}. smart=(rollouts, candidates[, ms]): the smart seat's
     search, ms capping its time per move.
@@ -295,6 +296,10 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     default SearchConfig(): about a second a decision), seeded per move like the smart seat. It is never recorded unless named in
     `record`. Each game's result carries "search_ms": the milliseconds of each searched decision; search time
     is allowed on top of game_s, like smart moves'.
+
+    loop_sink (lane LS hook, default None = off, and then nothing here changes): a callable given
+    (game index, [loop-found event dicts]) once per game after play, for a games-side loop log. With it,
+    each game's engine tracks loops passively for both seats (no offers, no change to any move or record).
 
     search_train (training with lookahead, train_ppo_play --search-frac; None = off, and then nothing here changes):
     a SearchTrain. At each recorded "net" decision with more than one legal move and at most its max_objects
@@ -326,6 +331,8 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
     for gi, (a, b, s, f) in enumerate(jobs):
         _beat(gi)
         games.append(None if gi in skip else new_game(a, b, s, f))
+        if loop_sink is not None and games[-1] is not None and hasattr(games[-1], "enable_loops"):
+            games[-1].enable_loops([], [0, 1])
     # what each game did, for the game log: [[turn, card], ...] cast or played per player, and the rest
     track = [{"cards": [[], []], "kinds": [[], []], "cmd_turn": [None, None], "cmd_casts": [0, 0],
               "max_permanents": [0, 0], "cmd": _commander_cards(g) if g is not None else [set(), set()],
@@ -551,6 +558,10 @@ def run_games(net, jobs, seats=("net", "rules"), sample=True, seed=0, smart=(1, 
         r["summary"] = end_summary(games[gi], r, track[gi], max_moves, max_turns)
         if r["summary"]["end_reason"] in ("loop", "move_cap", "turn_cap"):  # loops name themselves
             r["summary"]["last_actions"] = [list(x) for x in last[gi]]
+    if loop_sink is not None:
+        for gi, g in enumerate(games):
+            if g is not None and getattr(g, "loops_enabled", False):
+                loop_sink(game_offset + gi, [json.loads(js) | {"seat": s} for s, js in g.loop_found()])
     if slow:  # games stopped for time, or ended by an engine error, leave no samples
         for st in steps:
             gi = st["game"] - game_offset

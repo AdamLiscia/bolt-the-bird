@@ -691,6 +691,30 @@ before.
 **Archive** (`GET /v1/game/{id}/archive`, `/v1/archive`): a 3+ seat record adds `seats`, `pilots` and
 `placements`; `decks`, `life` and `poison` have one entry per seat.
 
+### Loop shortcuts (CR 732) and "activate N times" (lane LS, additive, 2026-12-09; off by default)
+
+Only with `BOLT_LOOPS=1` on the service (`GET /v1/health` then lists `"loops"` in `features`); off, no game
+JSON changes and the loop routes answer 404 `{"loops": "off"}`. The full shape, with examples, is
+`~/bolt-handoff/merger/lane_ls/api_shape.md`; in short:
+
+- `state.loops` (human seats): `offers` (loops repeatable from this exact position: `loop_id`, stable `key` /
+  `key_text`, `cards`, per-iteration `delta` + `delta_text`, `unbounded`, `choices`), `activate_n` (legal-action
+  indices "activate N times" takes), `recording`, `batch`, `proposal` (an opponent's view of a proposed
+  shortcut, CR 732.2), `last_result`. `state.loops_found`: this game's loop-found events (latest 20;
+  `?since_seq=K` on `GET /v1/game/{id}` for newer only).
+- `POST /v1/game/{id}/loop/repeat` `{seat, version, loop_id, n: 1-1000 | "max_safe" | "until_dead"}`,
+  `POST /v1/game/{id}/loop/record` `{seat, version, op: start | done | cancel}`,
+  `POST /v1/game/{id}/loop/activate` `{seat, version, action_index, n: 1-1000 | "max_safe"}`: each returns the
+  state plus `loop_result` (`done`, `status` done | stopped | waiting, `stopped.reason` / `text`, `delta`, `total`).
+- Every iteration is played through the engine's normal moves and state-based actions; a step that can't be
+  matched, or one that would lose you the game, is undone and the batch stops saying why. Opponents get one
+  real priority window per batch (a pass accepts; anything else ends the batch); Bolt seats answer it with
+  their pilot.
+- `POST /v1/game` takes optional `deck_key_a` / `deck_key_b` (and `key` per seat in `decks`): NL's deck keys,
+  used in loop keys and loop-found events.
+- `GET /v1/loops?since=<seq>` → `{"events": [...], "next": seq}`: every loop-found event (human and Bolt seats),
+  from the service's append-only `logs/loops_found.jsonl` (`BOLT_LOOPS_LOG`), `seq` increasing across restarts.
+
 ## Versioning
 
 Breaking changes get `/v2`; additive fields can appear in v1 at any time, so ignore fields you don't
