@@ -21,6 +21,7 @@ mod d4;
 mod poison;
 // The untapped mana sources, memoized for one `legal_actions` call: game/source_memo.rs.
 mod source_memo;
+mod subtype_depth;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -5097,8 +5098,19 @@ impl Game {
         self.def_of(id).subtypes.iter().any(|x| x == s) || o.extra_subtypes.contains(&s)
     }
 
+    /// How many times `has_subtype` on this thread stopped at its recursion limit and answered from
+    /// printed and base characteristics (game/subtype_depth.rs). Tests and diagnostics.
+    pub fn subtype_recursion_backstop_trips() -> u64 {
+        subtype_depth::trips()
+    }
+
     /// Whether `id` has creature type `s` (CR 205.3).
     pub fn has_subtype(&self, id: ObjId, s: &str) -> bool {
+        // The backstop (game/subtype_depth.rs): nested past its limit, only a loop of statics that
+        // read each other's subtypes gets here; answer from printed and base characteristics.
+        let Some(_level) = subtype_depth::Level::enter() else {
+            return self.has_base_subtype(id, s);
+        };
         const NOT_CREATURE_TYPES: [&str; 8] = [
             "Plains",
             "Island",
@@ -5166,7 +5178,7 @@ impl Game {
             return true; // Thran Portal: the chosen basic land type
         }
         self.has_base_subtype(id, s)
-            || self.statics_on(id).any(|st| st.subtype == Some(s))
+            || self.statics_on_giving(id, Some(s)).next().is_some()
             || (matches!(s, "Plains" | "Island" | "Swamp" | "Mountain" | "Forest")
                 && self.every_basic_type(id))
     }
@@ -5195,12 +5207,26 @@ impl Game {
 
     /// Static abilities on the battlefield that apply to `id` right now (CR 604.2, 611.3).
     fn statics_on(&self, id: ObjId) -> impl Iterator<Item = Static> + '_ {
+        self.statics_on_giving(id, None)
+    }
+
+    /// `statics_on`, only the statics that give subtype `sub` when it's Some. `has_subtype` asks
+    /// this way: a static that doesn't change subtypes (layer 4) has no say in them, and working out
+    /// whether it applies can read subtypes itself (Cloud, Planet's Champion's "as long as Cloud is
+    /// equipped" asks its attachments whether they're Equipment; Sting asks the creature in the
+    /// block whether it's a Goblin), which recursed without end (CR 613.8; lane BR, seeds 55411018
+    /// and 60003000). Leaving them out changes no answer: every static here is evaluated without
+    /// side effects, and the ones left out never had the subtype asked for.
+    fn statics_on_giving<'a>(&'a self, id: ObjId, sub: Option<&'a str>) -> impl Iterator<Item = Static> + 'a {
         let o = self.obj(id);
         let on_battlefield = o.zone == Zone::Battlefield;
         let creature = self.types_of(id).creature;
         self.static_sources
             .iter()
             .filter(move |_| on_battlefield)
+            .filter(move |&&src| {
+                sub.is_none_or(|t| self.def_of(src).statics.iter().any(|s| s.subtype == Some(t)))
+            })
             .filter(move |&&src| !self.lost_abilities(src))
             .flat_map(move |&src| {
                 let so = self.obj(src);
@@ -5209,6 +5235,9 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(move |s| {
+                        if sub.is_some_and(|t| s.subtype != Some(t)) {
+                            return false;
+                        }
                         let mine = so.controller == o.controller;
                         let applies = match s.scope {
                             Scope::This => src == id,
@@ -5332,6 +5361,11 @@ impl Game {
                                         .is_some_and(|t| self.has_base_subtype(id, t))
                             }
                         };
+                        if !applies {
+                            // The condition only matters where the scope does; reading it anyway
+                            // asked other objects' characteristics for nothing (and could recurse).
+                            return false;
+                        }
                         let condition_ok = match s.condition {
                             None => true,
                             Some(StaticCondition::Threshold) => {
