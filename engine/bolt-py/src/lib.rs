@@ -207,6 +207,14 @@ impl Game {
         Ok(p)
     }
 
+    /// A copy for a pilot to think on: the loop tracker (lane LS) stays with the real game, so a copy
+    /// never runs a loop batch or reports a loop.
+    fn copy_without_loops(&self) -> Self {
+        let mut c = Clone::clone(self);
+        c.loops = None;
+        c
+    }
+
     /// Adds a move's events to the log (unless a search copy, or the log is full).
     fn keep(&mut self, ev: Vec<bolt_core::Event>) {
         if !self.no_log && self.log.len() < MAX_LOG {
@@ -793,7 +801,7 @@ impl Game {
     #[pyo3(signature = (keep_log = true))]
     fn clone(&self, keep_log: bool) -> Self {
         if keep_log {
-            return Clone::clone(self);
+            return self.copy_without_loops();
         }
         self.search_copy()
     }
@@ -814,7 +822,7 @@ impl Game {
     }
 
     fn __copy__(&self) -> Self {
-        Clone::clone(self)
+        self.copy_without_loops()
     }
 
     /// What `player` can see: everything public, plus their own hand.

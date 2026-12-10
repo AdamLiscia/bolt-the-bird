@@ -121,12 +121,18 @@ pub fn signature(g: &Game, seat: PlayerId) -> Signature {
         if c.token && o.zone == Zone::Battlefield {
             return; // tokens are counted, not matched (a growing quantity)
         }
-        let flags = (o.since_turn == g.turn) as u8
-            | (o.used_once as u8) << 1
-            | (o.activated_turn == Some(g.turn)) as u8 * 4
-            | ((o.loyalty_turn == g.turn) as u8) << 3
-            | (o.transformed as u8) << 4
-            | ((o.filter_used_turn == g.turn) as u8) << 5;
+        let bits = [
+            o.since_turn == g.turn,
+            o.used_once,
+            o.activated_turn == Some(g.turn),
+            o.loyalty_turn == g.turn,
+            o.transformed,
+            o.filter_used_turn == g.turn,
+        ];
+        let flags = bits
+            .iter()
+            .enumerate()
+            .fold(0u8, |f, (i, &b)| f | ((b as u8) << i));
         let attached = o.attached_to.map(|(h, _)| g.obj(h).def);
         objs.push(SigObj { c, attached, flags });
     };
@@ -162,6 +168,8 @@ pub struct Quant {
     pub energy: Vec<i64>,
     /// Floating mana per seat: W U B R G C, and mana of a choice of colors.
     pub pool: Vec<[i64; 7]>,
+    /// Mana kept apart from the pool, spendable only on some things (Food Chain's, Dragon mana).
+    pub restricted: Vec<i64>,
     pub library: Vec<i64>,
     pub graveyard: Vec<i64>,
     pub spells_cast: Vec<i64>,
@@ -192,6 +200,24 @@ pub fn measure(g: &Game) -> Quant {
             pool[i] += 1;
         }
         q.pool.push(pool);
+        let now = |turn: u32, step: crate::game::Step| turn == g.turn && step == g.step;
+        let mut r = 0i64;
+        let (n, turn, step) = g.creature_spell_mana[p];
+        if now(turn, step) {
+            r += n as i64;
+        }
+        let (by_color, turn, step) = g.creature_color_mana[p];
+        if now(turn, step) {
+            r += by_color.iter().map(|&x| x as i64).sum::<i64>();
+        }
+        r += g
+            .rmana
+            .pool
+            .iter()
+            .filter(|e| e.0 == p && now(e.4, e.5))
+            .map(|e| e.3 as i64)
+            .sum::<i64>();
+        q.restricted.push(r);
         q.library.push(pl.library.len() as i64);
         q.graveyard.push(pl.graveyard.len() as i64);
         q.spells_cast.push(g.spells_cast[p] as i64);
@@ -252,6 +278,7 @@ impl Quant {
                 .zip(&before.pool)
                 .map(|(a, b)| std::array::from_fn(|i| a[i] - b[i]))
                 .collect(),
+            restricted: sub_vec(&self.restricted, &before.restricted),
             library: sub_vec(&self.library, &before.library),
             graveyard: sub_vec(&self.graveyard, &before.graveyard),
             spells_cast: sub_vec(&self.spells_cast, &before.spells_cast),
@@ -268,6 +295,7 @@ impl Quant {
             && z(&self.poison)
             && z(&self.energy)
             && self.pool.iter().all(|p| p.iter().all(|&x| x == 0))
+            && z(&self.restricted)
             && z(&self.library)
             && z(&self.graveyard)
             && self.perms.is_empty()
@@ -288,6 +316,7 @@ impl Quant {
             && self.energy.get(seat).is_none_or(|&x| x >= 0)
             && self.pool.get(seat).is_none_or(|p| p.iter().all(|&x| x >= 0))
             && self.library.get(seat).is_none_or(|&x| x >= 0)
+            && self.restricted.get(seat).is_none_or(|&x| x >= 0)
             && self
                 .perms
                 .iter()
@@ -331,6 +360,11 @@ impl Quant {
                     .map(|(c, _)| *c)
                     .collect();
                 parts.push(format!("{} mana ({})", signed(total), cols.join("")));
+            }
+        }
+        if let Some(&r) = self.restricted.get(seat) {
+            if r != 0 {
+                parts.push(format!("{} restricted mana", signed(r)));
             }
         }
         for ((name, c), d) in &self.perms {
@@ -413,6 +447,7 @@ impl Quant {
             ("poison", &self.poison),
             ("energy", &self.energy),
             ("library", &self.library),
+            ("restricted_mana", &self.restricted),
             ("graveyard", &self.graveyard),
             ("spells_cast", &self.spells_cast),
             ("commander_casts", &self.commander_casts),
