@@ -8,6 +8,7 @@ pub mod card;
 pub mod effect;
 pub mod fuzz;
 pub mod game;
+pub mod loops;
 pub mod mana;
 pub mod rng;
 pub mod rollout;

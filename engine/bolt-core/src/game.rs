@@ -3344,6 +3344,11 @@ pub struct Game {
     /// "Untap this" activations of mana sources this turn, per (source, ability, turn, count, pool
     /// size at the last one): see [`MAX_MANA_NEUTRAL_UNTAPS`].
     pub neutral_untaps: Vec<(ObjId, usize, u32, u8, usize)>,
+    /// Lane LS (CR 732 loop shortcuts, `crate::loops`): true only while a loop or "activate N times"
+    /// batch is replaying, set and cleared around the batch by `loops::Loops::run`. Then
+    /// [`MAX_FREE_ACTIVATIONS`] and [`MAX_MANA_NEUTRAL_UNTAPS`] don't filter the legal actions (the
+    /// batch's own iteration cap and safety stops bound it). Always false otherwise.
+    pub loop_batch: bool,
     /// The last turn an effect untapped a mana source each player controls (Dramatic Reversal,
     /// Palinchron, Devoted Druid's own ability). For the rest of that turn the player is offered
     /// TapForMana moves even with automatic payment: an untap loop makes mana only if what it
@@ -3978,6 +3983,7 @@ impl Game {
             chain_copies: Vec::new(),
             free_activations: Vec::new(),
             neutral_untaps: Vec::new(),
+            loop_batch: false,
             mana_untapped_turn: [None; MAX_SEATS],
             block_resets: (0, 0, 0),
             spells_cast_last_turn: [0; MAX_SEATS],
@@ -8099,6 +8105,12 @@ impl Game {
         }
     }
 
+    /// The random number generator's state, read without drawing from it (lane LS: a loop shortcut
+    /// is offered only for cycles that consume no randomness, CR 732).
+    pub fn rng_state(&self) -> u64 {
+        self.rng.state()
+    }
+
     pub fn is_over(&self) -> bool {
         self.result.is_some()
     }
@@ -10321,10 +10333,10 @@ impl Game {
     pub fn legal_actions(&self) -> Vec<Action> {
         let _memo = source_memo::Scope::enter(self);
         let mut v = self.legal_actions_unfiltered();
-        if !self.free_activations.is_empty() {
+        if !self.free_activations.is_empty() && !self.loop_batch {
             v.retain(|&a| !self.free_activation_spent(a));
         }
-        if !self.neutral_untaps.is_empty() {
+        if !self.neutral_untaps.is_empty() && !self.loop_batch {
             v.retain(|&a| !self.neutral_untap_spent(a));
         }
         if self.lppd.arbiter_refused.is_some() {
