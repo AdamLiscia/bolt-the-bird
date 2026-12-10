@@ -1274,6 +1274,22 @@ impl Loops {
         Ok(())
     }
 
+    /// The batch in progress, as JSON: `{seat, loop_id, asked, done, waiting_on, delta_text}`.
+    pub fn batch_json(&self) -> Option<String> {
+        let b = self.batch.as_ref()?;
+        let loop_id = b
+            .loop_idx
+            .map_or("null".into(), |i| format!("\"L{}\"", self.loops[i].id));
+        let text = b.delta.as_ref().map_or("null".into(), |d| js(&d.text(b.seat)));
+        Some(format!(
+            "{{\"seat\":{},\"loop_id\":{loop_id},\"asked\":{},\"done\":{},\"waiting_on\":{},\"delta_text\":{text}}}",
+            b.seat,
+            b.asked.json(),
+            b.done,
+            b.waiting_on.map_or("null".into(), |q| q.to_string()),
+        ))
+    }
+
     /// Whether a batch is waiting on `who`'s priority window.
     pub fn waiting_on(&self) -> Option<PlayerId> {
         self.batch.as_ref().and_then(|b| b.waiting_on)

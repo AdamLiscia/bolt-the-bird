@@ -6,7 +6,7 @@
 #![allow(dead_code)]
 
 use bolt_cards::set;
-use bolt_core::loops::{at_anchor, measure, BatchStatus, Count, Loops};
+use bolt_core::loops::{at_anchor, BatchStatus, Count, Loops};
 use bolt_core::{Action, Game, ObjId, Pending, Step, Target, Zone};
 
 fn cid(name: &str) -> usize {

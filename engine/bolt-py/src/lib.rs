@@ -156,9 +156,33 @@ pub struct Game {
     log: Vec<bolt_core::Event>,
     /// A search copy: `step` keeps no log (`determinized`, `clone(keep_log=False)`).
     no_log: bool,
+    /// Lane LS: the loop-shortcut tracker (CR 732), `None` unless `enable_loops` switched it on.
+    /// Off, `step` is exactly what it was. Search copies never carry it.
+    loops: Option<Box<bolt_core::loops::Loops>>,
 }
 
 const MAX_LOG: usize = 200_000;
+
+/// A batch size from Python: an int, "max_safe" or "until_dead".
+fn loop_count(n: &Bound<'_, PyAny>) -> PyResult<bolt_core::loops::Count> {
+    use bolt_core::loops::Count;
+    if let Ok(k) = n.extract::<i64>() {
+        if !(1..=bolt_core::loops::MAX_ITERATIONS as i64).contains(&k) {
+            return Err(PyValueError::new_err(format!(
+                "n must be 1-{}",
+                bolt_core::loops::MAX_ITERATIONS
+            )));
+        }
+        return Ok(Count::N(k as u32));
+    }
+    match n.extract::<String>()?.as_str() {
+        "max_safe" => Ok(Count::MaxSafe),
+        "until_dead" => Ok(Count::UntilDead),
+        other => Err(PyValueError::new_err(format!(
+            "n must be an int, max_safe or until_dead, not {other}"
+        ))),
+    }
+}
 
 impl Game {
     fn search_copy(&self) -> Self {
@@ -167,6 +191,7 @@ impl Game {
             legal: self.legal.clone(),
             log: Vec::new(),
             no_log: true,
+            loops: None,
         }
     }
 
@@ -180,6 +205,32 @@ impl Game {
             )));
         }
         Ok(p)
+    }
+
+    /// Adds a move's events to the log (unless a search copy, or the log is full).
+    fn keep(&mut self, ev: Vec<bolt_core::Event>) {
+        if !self.no_log && self.log.len() < MAX_LOG {
+            self.log.extend(ev);
+        }
+    }
+
+    fn loops_for(
+        loops: &mut Option<Box<bolt_core::loops::Loops>>,
+        seat: usize,
+    ) -> PyResult<&mut bolt_core::loops::Loops> {
+        match loops.as_deref_mut() {
+            Some(t) if t.offers_to(seat) => Ok(t),
+            _ => Err(PyValueError::new_err("loops are off for this seat")),
+        }
+    }
+
+    /// Runs the started batch; its committed iterations' events go to the log.
+    fn run_batch(&mut self) -> String {
+        let mut ev = Vec::new();
+        let r = self.loops.as_mut().expect("loops on").run(&mut self.g, &mut ev);
+        self.keep(ev);
+        self.refresh();
+        r.json()
     }
 
     fn refresh(&mut self) {
@@ -252,6 +303,7 @@ impl Game {
             legal: Vec::new(),
             log: Vec::new(),
             no_log: false,
+            loops: None,
         };
         g.refresh();
         Ok(g)
@@ -319,6 +371,7 @@ impl Game {
             legal: Vec::new(),
             log: Vec::new(),
             no_log: false,
+            loops: None,
         };
         g.refresh();
         Ok(g)
@@ -392,6 +445,7 @@ impl Game {
             legal: Vec::new(),
             log: Vec::new(),
             no_log: false,
+            loops: None,
         };
         g.refresh();
         Ok(g)
@@ -408,15 +462,150 @@ impl Game {
             .legal
             .get(i)
             .ok_or_else(|| PyIndexError::new_err(format!("{i} is not a legal action index")))?;
+        if let Some(t) = self.loops.as_mut() {
+            // A loop batch waiting on this seat's priority window (CR 732.2): a pass accepts it and
+            // the batch goes on; anything else ends it before the move is made.
+            if t.waiting_on().is_some() && t.waiting_on() == self.g.chooser() {
+                let mut ev = Vec::new();
+                if a == Action::PassPriority {
+                    t.window_pass(&mut self.g, &mut ev);
+                    self.keep(ev);
+                    self.refresh();
+                    return Ok(self.g.is_over());
+                }
+                t.opponent_acted(&self.g, &mut ev);
+                if !self.no_log && self.log.len() < MAX_LOG {
+                    self.log.extend(ev);
+                }
+            }
+            t.before(&self.g, a);
+        }
         let ev = self
             .g
             .apply(a)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
-        if !self.no_log && self.log.len() < MAX_LOG {
-            self.log.extend(ev);
+        if let Some(t) = self.loops.as_mut() {
+            t.after(&self.g, &ev);
         }
+        self.keep(ev);
         self.refresh();
         Ok(self.g.is_over())
+    }
+
+    // ---- Lane LS: loop shortcuts (CR 732) and "activate N times". All off until enable_loops. ----
+
+    /// Switch loop shortcuts on: `offer_seats` (people) are offered loops and "activate N times";
+    /// `watch_seats` (Bolt) only have their loops detected and reported (`loop_found`).
+    fn enable_loops(&mut self, offer_seats: Vec<usize>, watch_seats: Vec<usize>) -> PyResult<()> {
+        for &s in offer_seats.iter().chain(&watch_seats) {
+            self.seat(s)?;
+        }
+        self.loops = Some(Box::new(bolt_core::loops::Loops::new(&offer_seats, &watch_seats)));
+        Ok(())
+    }
+
+    #[getter]
+    fn loops_enabled(&self) -> bool {
+        self.loops.is_some()
+    }
+
+    /// The loops `seat` can repeat from here, as a JSON list (lane LS api_shape.md, `loops.offers`).
+    /// HOOK(bolt-loops): a Bolt seat's offers, for when Bolt learns to take shortcuts.
+    fn loop_offers(&self, seat: usize) -> String {
+        let Some(t) = self.loops.as_ref() else {
+            return "[]".into();
+        };
+        let v: Vec<String> = t.offers(&self.g, seat).iter().map(|l| l.json()).collect();
+        format!("[{}]", v.join(","))
+    }
+
+    /// The indices into `legal_actions()` that "activate N times" accepts for `seat` now.
+    fn loop_activatable(&self, seat: usize) -> Vec<usize> {
+        match self.loops.as_ref() {
+            Some(t) if t.offers_to(seat) => t.activatable(&self.g, seat, &self.legal),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Repeat loop `loop_id` (the number in "L3") `n` times: an int, "max_safe" or "until_dead".
+    /// Returns the result as JSON (`status` "waiting" while an opponent's window is open).
+    fn loop_repeat(&mut self, seat: usize, loop_id: u32, n: &Bound<'_, PyAny>) -> PyResult<String> {
+        let count = loop_count(n)?;
+        let t = Self::loops_for(&mut self.loops, seat)?;
+        t.start_repeat(&self.g, seat, loop_id, count)
+            .map_err(PyValueError::new_err)?;
+        Ok(self.run_batch())
+    }
+
+    /// Activate `legal_actions()[index]` `n` times (an int or "max_safe"), letting it resolve each time.
+    fn loop_activate(&mut self, seat: usize, index: usize, n: &Bound<'_, PyAny>) -> PyResult<String> {
+        let count = loop_count(n)?;
+        let a = *self
+            .legal
+            .get(index)
+            .ok_or_else(|| PyIndexError::new_err(format!("{index} is not a legal action index")))?;
+        let t = Self::loops_for(&mut self.loops, seat)?;
+        t.start_activate(&self.g, seat, a, count)
+            .map_err(PyValueError::new_err)?;
+        Ok(self.run_batch())
+    }
+
+    /// "Show me a loop": `op` start, done or cancel. Returns JSON: `{"ok": true}` (start, cancel),
+    /// `{"ok": true, "offer": {...}}` (done) or `{"ok": false, "stopped": {"reason", "text"}}`.
+    fn loop_record(&mut self, seat: usize, op: &str) -> PyResult<String> {
+        let g = &self.g;
+        let t = self.loops.as_deref_mut().filter(|t| t.offers_to(seat));
+        let t = t.ok_or_else(|| PyValueError::new_err("loops are off for this seat"))?;
+        let refused = |r: &str, why: &str| {
+            format!(
+                "{{\"ok\":false,\"stopped\":{{\"reason\":\"{r}\",\"text\":{}}}}}",
+                bolt_core::loops::js(why)
+            )
+        };
+        Ok(match op {
+            "start" => match t.record_start(g, seat) {
+                Ok(()) => "{\"ok\":true}".into(),
+                Err(why) => refused("not_at_anchor", &why),
+            },
+            "cancel" => {
+                t.record_cancel(seat);
+                "{\"ok\":true}".into()
+            }
+            "done" => match t.record_done(g, seat) {
+                Ok(i) => format!("{{\"ok\":true,\"offer\":{}}}", t.loops[i].json()),
+                Err((r, why)) => refused(r, &why),
+            },
+            _ => return Err(PyValueError::new_err("op must be start, done or cancel")),
+        })
+    }
+
+    /// How many moves `seat` has recorded so far, or None when it isn't recording.
+    fn loop_recording(&self, seat: usize) -> Option<usize> {
+        self.loops.as_ref()?.recording(seat)
+    }
+
+    /// The batch in progress as JSON (`{seat, loop_id, asked, done, waiting_on, delta_text}`), or None.
+    fn loop_batch(&self) -> Option<String> {
+        self.loops.as_ref()?.batch_json()
+    }
+
+    /// `seat`'s last batch result as JSON, or None.
+    fn loop_last_result(&self, seat: usize) -> Option<String> {
+        Some(self.loops.as_ref()?.last_result.get(&seat)?.json())
+    }
+
+    /// Loop-found events from index `since` on, as `(seat, json)` (once per seat and cycle of cards).
+    #[pyo3(signature = (since = 0))]
+    fn loop_found(&self, since: usize) -> Vec<(usize, String)> {
+        match self.loops.as_ref() {
+            Some(t) => t
+                .found
+                .iter()
+                .skip(since)
+                .map(|f| (f.seat, f.json.clone()))
+                .collect(),
+            None => Vec::new(),
+        }
     }
 
     /// The index in `legal_actions()` the rules-based baseline player would choose.

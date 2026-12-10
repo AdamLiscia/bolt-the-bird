@@ -6,13 +6,14 @@ Foundations only. Every request needs the header X-Bolt-Key. Games live in memor
 to Nerd Leagues or any database: NL calls this; this never calls NL.
 """
 
+import hashlib
 import json
 import os
 import re
 import secrets
 import threading
 import time
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
 from importlib.metadata import version as pkg_version
 from pathlib import Path
@@ -312,6 +313,7 @@ class SeatDeck(BaseModel):
     deck: list[Card]
     commander: str | list[str] | None = None  # a name, or two for partners
     name: str | None = None  # for the game archive only
+    key: str | None = None  # NL's stable deck key (lane LS: loop keys and loop-found events)
 
 
 class GameBody(BaseModel):
@@ -330,6 +332,8 @@ class GameBody(BaseModel):
     commander_b: str | list[str] | None = None
     deck_name_a: str | None = None  # for the game archive only
     deck_name_b: str | None = None
+    deck_key_a: str | None = None  # NL's stable deck keys (lane LS: loop keys and loop-found events)
+    deck_key_b: str | None = None
     starting_life: int = 40
     auto_command_zone: list[bool] = [False, False]  # per seat: always move the commander there
     strict: bool = True  # False (casual tables): a deck within 2 of 100 cards is a warning, not a problem
@@ -360,6 +364,49 @@ class ActBody(BaseModel):
     action_index: int
     version: int
     frames: bool = False
+
+
+class LoopRepeatBody(BaseModel):
+    """Lane LS: repeat a loop the view offers (`state.loops.offers`)."""
+
+    seat: int
+    version: int
+    loop_id: str  # "L3"
+    n: int | str  # 1-1000, "max_safe" or "until_dead"
+    frames: bool = False
+
+
+class LoopRecordBody(BaseModel):
+    seat: int
+    version: int
+    op: str  # start, done or cancel
+    frames: bool = False
+
+
+class LoopActivateBody(BaseModel):
+    seat: int
+    version: int
+    action_index: int  # one of state.loops.activate_n
+    n: int | str  # 1-1000 or "max_safe"
+    frames: bool = False
+
+
+LOOPS_LOG = "logs/loops_found.jsonl"  # BOLT_LOOPS_LOG overrides it
+LOOPS_FOUND_IN_VIEW = 20  # state["loops_found"] keeps the latest this many
+
+
+def loop_key(key_names: str, deck_key: str | None) -> tuple[str, str]:
+    """The stable loop key (lane LS api_shape.md): the cycle's sorted card names, `|`-joined, `#`, the deck key;
+    and its first 16 hex of sha1."""
+    text = f"{key_names}#{deck_key or ''}"
+    return hashlib.sha1(text.encode()).hexdigest()[:16], text
+
+
+def seat_word(q: int | None, viewer: int) -> str | None:
+    """A seat as `viewer` reads it, the way the view's labels name players: "you" or "player N"."""
+    if q is None:
+        return None
+    return "you" if q == viewer else f"player {q + 1}"
 
 
 MAX_FRAMES = 40
@@ -406,9 +453,19 @@ def bot_move(rec, kit: Kit, model_lock: threading.Lock) -> int:
         return int(kit.net(collate([encode(g.observation(who), who)]))[0][0].argmax())
 
 
-def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = None) -> FastAPI:
+def create_app(
+    kit: Kit,
+    key: str,
+    max_games: int = 20,
+    archive: str | None = None,
+    loops: bool | None = None,
+    loops_log: str | None = None,
+) -> FastAPI:
     if not key:
         raise ValueError("a non-empty key is required (BOLT_KEY)")
+    # Lane LS: loop shortcuts (CR 732) for human seats, passive loop detection for bot seats. Off unless
+    # BOLT_LOOPS=1 (or loops=True): then nothing about games changes.
+    loops_on = os.environ.get("BOLT_LOOPS") == "1" if loops is None else loops
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -521,6 +578,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             features.append("seats")
         if engine_multi_combat():
             features.append("multi_combat")
+        if loops_on:
+            features.append("loops")
         return {"ok": True, "api": "v1", "sets": SETS, "models": kit.models, "features": features,
                 "engine": f"bolt-engine {pkg_version('bolt-engine')}", "games_live": len(games),
                 "games_active": active_games(), "games_limit": max_games}  # fmt: skip
@@ -769,6 +828,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         obs = g.observation(who)
         a = actions(obs, who)[i]
         secret = secret_label(obs, who)  # a secret choice (lane MD): hidden from the other seats until revealed
+        waiting = loop_batch(rec)  # lane LS: a loop batch waiting on this seat's window (CR 732.2)
         g.step(i)
         rec["moves"] += 1
         rec["version"] += 1
@@ -782,7 +842,120 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             entry["_secret"] = secret
         rec["events"].append(entry)
         engine_events(rec, obs["turn"])
+        if waiting is not None and waiting.get("waiting_on") == who:
+            loop_logged(rec, waiting["seat"], json.loads(g.loop_last_result(waiting["seat"]) or "null"))
+        loops_collect(rec, gid)
         remember(rec, gid)
+
+    # ---- Lane LS: loop shortcuts (CR 732), "activate N times", loop-found events ----------------------
+    loops_log_path = Path(loops_log or os.environ.get("BOLT_LOOPS_LOG") or LOOPS_LOG)
+    loops_lock = threading.Lock()
+    loop_events: list[dict] = []  # every loop-found event this service has written, seq ascending
+    if loops_on and loops_log_path.exists():
+        for line in loops_log_path.read_text().splitlines():
+            with suppress(ValueError):
+                loop_events.append(json.loads(line))
+
+    def loops_enable(rec, n: int, deck_keys: list[str | None]):
+        """Switch loops on for a new game (BOLT_LOOPS): offers for the people, detection for the bots."""
+        if not loops_on:
+            return
+        bots = [s for s in range(n) if s not in rec["humans"]]
+        rec["game"].enable_loops(sorted(rec["humans"]), bots)
+        rec.update(loops=True, deck_keys=deck_keys, loop_found_n=0, loops_found=[], loop_last={}, loop_rec_since={})
+
+    def loop_batch(rec) -> dict | None:
+        if not rec.get("loops"):
+            return None
+        b = rec["game"].loop_batch()
+        return None if b is None else json.loads(b)
+
+    def loop_logged(rec, seat: int, result: dict | None):
+        """Keep `seat`'s batch result for its view, and log a finished batch."""
+        if result is None:
+            return
+        rec["loop_last"][seat] = result
+        if result["status"] == "waiting":
+            return
+        what = "Activated an ability" if result.get("source") == "activation" else "Repeated a loop"
+        label = f"{what} \u00d7{result['done']}"
+        if result.get("total_text") and result["done"]:
+            label += f" ({result['total_text']})"
+        if result.get("stopped"):
+            label += f": {result['stopped']['text']}"
+        rec["events"].append({"n": len(rec["events"]), "turn": rec.get("turn", 0), "kind": "Loop", "seat": seat,
+                              "label": label, "loop_id": result.get("loop_id"), "done": result["done"],
+                              "stopped": result.get("stopped")})  # fmt: skip
+
+    def loops_collect(rec, gid: str):
+        """New loop-found events from the engine: into the game's view, the JSONL and GET /loops."""
+        if not rec.get("loops"):
+            return
+        g = rec["game"]
+        new = g.loop_found(rec["loop_found_n"])
+        if not new:
+            return
+        rec["loop_found_n"] += len(new)
+        for seat, js in new:
+            f = json.loads(js)
+            deck_key = rec["deck_keys"][seat] if seat < len(rec["deck_keys"]) else None
+            k, text = loop_key(f["key_names"], deck_key)
+            decks = rec.get("decks") or []
+            ev = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "game_id": gid, "seat": seat,
+                  "pilot": "human" if seat in rec["humans"] else "bolt", "deck_key": deck_key,
+                  "deck_label": decks[seat].get("name") if seat < len(decks) else None,
+                  "key": k, "key_text": text, "source": f["source"], "cards": f["cards"], "delta": f["delta"],
+                  "delta_text": f["delta_text"], "unbounded": f["unbounded"], "turn": f["turn"]}  # fmt: skip
+            with loops_lock:
+                ev = {"seq": (loop_events[-1]["seq"] + 1) if loop_events else 1, **ev}
+                loop_events.append(ev)
+                try:
+                    loops_log_path.parent.mkdir(parents=True, exist_ok=True)
+                    with loops_log_path.open("a") as fh:
+                        fh.write(json.dumps(ev) + "\n")
+                except OSError as e:  # losing a log line must never fail a game request
+                    print(f"loops log: {e}", flush=True)
+            rec["loops_found"].append(ev)
+
+    def offer_view(rec, seat: int, o: dict) -> dict:
+        k, text = loop_key(o.pop("key_names"), rec["deck_keys"][seat] if seat < len(rec["deck_keys"]) else None)
+        o.pop("seat", None)
+        return {"loop_id": o.pop("loop_id"), "key": k, "key_text": text, **o}
+
+    def loops_view(rec, s: dict, seat: int, since_seq: int | None = None):
+        """`state["loops"]` (human seats) and `state["loops_found"]` (lane LS api_shape.md)."""
+        if not rec.get("loops"):
+            return
+        g = rec["game"]
+        found = rec["loops_found"]
+        if since_seq is not None:
+            found = [e for e in found if e["seq"] > since_seq]
+        s["loops_found"] = found[-LOOPS_FOUND_IN_VIEW:]
+        if seat not in rec["humans"]:
+            return
+        mine = not s.get("over") and s.get("to_act") == seat
+        b = loop_batch(rec)
+        offers = [offer_view(rec, seat, o) for o in json.loads(g.loop_offers(seat))] if mine else []
+        n_rec = g.loop_recording(seat)
+        out = {
+            "offers": offers,
+            "activate_n": list(g.loop_activatable(seat)) if mine else [],
+            "recording": None if n_rec is None else {"since_version": rec["loop_rec_since"].get(seat), "steps": n_rec},
+            "batch": None,
+            "proposal": None,
+            "last_result": rec["loop_last"].get(seat),
+        }
+        if b is not None:
+            if b["seat"] == seat:
+                out["batch"] = {**b, "waiting_on_view": seat_word(b["waiting_on"], seat)}
+            if b.get("waiting_on") == seat:
+                asked = b["asked"] if isinstance(b["asked"], int) else b["asked"].replace("_", " ")
+                out["proposal"] = {
+                    "by": b["seat"], "by_view": seat_word(b["seat"], seat), "loop_id": b["loop_id"], "asked": b["asked"],
+                    "delta_text": b["delta_text"],
+                    "text": f"Player {b['seat'] + 1} proposes to repeat a loop ({asked}): pass to accept, or respond",
+                }  # fmt: skip
+        s["loops"] = out
 
     def trim(frames: list) -> list:
         half = MAX_FRAMES // 2
@@ -915,7 +1088,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             return {"winner": None, "outcome": "timeout"}
         return None
 
-    def view(rec, gid: str, seat: int | None = None, spectate: bool = False) -> dict:
+    def view(rec, gid: str, seat: int | None = None, spectate: bool = False, since_seq: int | None = None) -> dict:
         seat = rec["human"] if seat is None else seat
         s = state(rec["game"], seat, version=rec["version"], game_id=gid, spectate=spectate)
         if seat in rec["humans"] and s.get("to_act") in rec["humans"] and s["to_act"] != seat:
@@ -923,6 +1096,8 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
         end = finished(rec)
         if end:
             s.update(over=True, to_act=None, legal_actions=[], result=end)
+        if rec.get("loops") and not spectate:
+            loops_view(rec, s, seat, since_seq)
         return s
 
     def get(gid: str) -> dict:
@@ -1021,6 +1196,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                         "cards": [[c.name, c.qty] for c in body.deck_a]},
                        {"name": body.deck_name_b, "commanders": commander_names(body.commander_b) if commander else [],
                         "cards": [[c.name, c.qty] for c in body.deck_b]}]}  # fmt: skip
+            loops_enable(rec, 2, [body.deck_key_a, body.deck_key_b])
             with games_lock:
                 if len(games) >= max_games:  # another game was made meanwhile
                     raise ApiError(429, "too many games", limit=max_games)
@@ -1104,6 +1280,7 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
                    "lock": game_lock, "decks": [
                        {"name": sd.name, "commanders": commander_names(sd.commander),
                         "cards": [[c.name, c.qty] for c in sd.deck]} for sd in body.decks]}  # fmt: skip
+            loops_enable(rec, n, [sd.key for sd in body.decks])
             with games_lock:
                 if len(games) >= max_games:
                     raise ApiError(429, "too many games", limit=max_games)
@@ -1120,10 +1297,10 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             return out
 
     @router.get("/game/{gid}")
-    def show(gid: str, seat: int | None = None, spectate: bool = False):
+    def show(gid: str, seat: int | None = None, spectate: bool = False, since_seq: int | None = None):
         with locked(gid) as rec:
             if not spectate:
-                return view(rec, gid, seat_of(rec, seat))
+                return view(rec, gid, seat_of(rec, seat), since_seq=since_seq)
             # Read-only view of any seat, the bot's included (a streamer showing Bolt's hand). The caller
             # holds the service key and decides who may see it; nothing here can act for that seat.
             n = rec.get("seats", 2)
@@ -1166,6 +1343,113 @@ def create_app(kit: Kit, key: str, max_games: int = 20, archive: str | None = No
             if frames is not None:
                 out["frames"] = trim(frames)
             return out
+
+    def loops_off():
+        return JSONResponse({"loops": "off"}, status_code=404)
+
+    def loop_request(rec, gid: str, seat: int, version: int, need_turn: bool = True) -> dict:
+        """Checks a loop request like /act does; returns the seat's current view."""
+        if seat not in rec["humans"]:
+            raise ApiError(409, "not a human seat in this game", state=view(rec, gid))
+        cur = view(rec, gid, seat)
+        if cur["over"] or version != rec["version"] or (need_turn and cur["to_act"] != seat):
+            raise ApiError(409, "stale version, game over, or not that seat's turn", state=cur)
+        return cur
+
+    def loop_after(rec, gid: str, seat: int, frames: list | None, result: dict | None) -> dict:
+        """After a batch or record call: log it, let bots (an opponent's window) move, answer with the view."""
+        rec["version"] += 1
+        engine_events(rec, rec.get("turn", 0))
+        loop_logged(rec, seat, result)
+        loops_collect(rec, gid)
+        remember(rec, gid)
+        snapshot(rec, gid, frames, seat)
+        advance(rec, gid, frames, seat)
+        archive_if_over(rec, gid)
+        out = view(rec, gid, seat)
+        if result is not None and result.get("status") == "waiting":  # the window may have closed meanwhile
+            last = rec["game"].loop_last_result(seat)
+            result = json.loads(last) if last else result
+        out["loop_result"] = result
+        if frames is not None:
+            out["frames"] = trim(frames)
+        return out
+
+    def batch_n(n: int | str):
+        if isinstance(n, int) or (isinstance(n, str) and n.isdigit()):
+            k = int(n)
+            if not 1 <= k <= 1000:
+                raise ApiError(422, "n must be 1-1000, max_safe or until_dead")
+            return k
+        if n not in ("max_safe", "until_dead"):
+            raise ApiError(422, "n must be 1-1000, max_safe or until_dead")
+        return n
+
+    @router.post("/game/{gid}/loop/repeat")
+    def loop_repeat(gid: str, body: LoopRepeatBody):
+        if not loops_on:
+            return loops_off()
+        with locked(gid) as rec:
+            if not rec.get("loops"):
+                return loops_off()
+            loop_request(rec, gid, body.seat, body.version)
+            if not re.fullmatch(r"L\d+", body.loop_id):
+                raise ApiError(422, "loop_id is like L3 (from state.loops.offers)")
+            try:
+                r = rec["game"].loop_repeat(body.seat, int(body.loop_id[1:]), batch_n(body.n))
+            except ValueError as e:
+                raise ApiError(422, str(e), state=view(rec, gid, body.seat)) from None
+            return loop_after(rec, gid, body.seat, [] if body.frames else None, json.loads(r))
+
+    @router.post("/game/{gid}/loop/activate")
+    def loop_activate(gid: str, body: LoopActivateBody):
+        if not loops_on:
+            return loops_off()
+        with locked(gid) as rec:
+            if not rec.get("loops"):
+                return loops_off()
+            cur = loop_request(rec, gid, body.seat, body.version)
+            if body.action_index not in cur["loops"]["activate_n"]:
+                raise ApiError(422, "action_index must be one of state.loops.activate_n", state=cur)
+            n = batch_n(body.n)
+            if n == "until_dead":
+                raise ApiError(422, "activate N takes a number or max_safe", state=cur)
+            try:
+                r = json.loads(rec["game"].loop_activate(body.seat, body.action_index, n))
+            except ValueError as e:
+                raise ApiError(422, str(e), state=cur) from None
+            r["source"] = "activation"
+            return loop_after(rec, gid, body.seat, [] if body.frames else None, r)
+
+    @router.post("/game/{gid}/loop/record")
+    def loop_record(gid: str, body: LoopRecordBody):
+        if not loops_on:
+            return loops_off()
+        with locked(gid) as rec:
+            if not rec.get("loops"):
+                return loops_off()
+            if body.op not in ("start", "done", "cancel"):
+                raise ApiError(422, "op must be start, done or cancel")
+            loop_request(rec, gid, body.seat, body.version, need_turn=body.op != "cancel")
+            r = json.loads(rec["game"].loop_record(body.seat, body.op))
+            if body.op == "start" and r["ok"]:
+                rec["loop_rec_since"][body.seat] = rec["version"]
+            if r.get("offer"):
+                r["offer"] = offer_view(rec, body.seat, r["offer"])
+            rec["version"] += 1
+            loops_collect(rec, gid)
+            out = view(rec, gid, body.seat)
+            out["loop_result"] = r
+            return out
+
+    @router.get("/loops")
+    def loops_found(since: int = 0):
+        """Loop-found events with seq > `since`, oldest first (lane LS)."""
+        if not loops_on:
+            return loops_off()
+        with loops_lock:
+            new = [e for e in loop_events if e["seq"] > since]
+        return {"events": new, "next": new[-1]["seq"] if new else since}
 
     @router.get("/game/{gid}/frames")
     def seat_frames(gid: str, seat: int | None = None, since: int = 0):
