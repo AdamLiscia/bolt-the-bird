@@ -310,3 +310,26 @@ def test_too_many_moves_in_one_turn_is_a_loop_draw_with_its_last_moves(monkeypat
     )
     assert {st["game"] for st in out["steps"]} == {1}, "the loop game's samples are dropped"
     assert "last_actions" not in out["results"][1]["summary"]
+
+
+def test_a_chunk_with_two_seeds_that_kill_their_worker_leaves_out_both(tmp_path):
+    """r7's Cloud recursion, 12-11: game 11 died twice and was left out, then the chunk's next fatal seed was its
+    third crash and the whole head-to-head raised. Each such game is now left out on its own second crash."""
+    jobs = [(f"deck{s}", "other", s, 0) for s in (1, 999, 2, 999, 3)]
+    log = tmp_path / "hangs.jsonl"
+    out = run_parallel(None, jobs, workers=1, chunk=5, hang_s=30, hang_log=str(log), worker=worker,
+                       seats=("net", "net"))  # fmt: skip
+    assert [r["result"] for r in out["results"]] == ["p0", "timeout", "p0", "timeout", "p0"]
+    rows = [json.loads(x) for x in log.read_text().splitlines()]
+    assert [(r["job"], r["seed"], r["why"]) for r in rows] == [
+        (1, 999, "worker died twice"),
+        (3, 999, "worker died twice"),
+    ]
+
+
+def test_a_worker_that_dies_outside_any_game_still_ends_the_run():
+    from fake_play_worker import dies_at_once
+
+    with pytest.raises(RuntimeError, match="kept dying"):
+        run_parallel(None, [("deck1", "other", 1, 0)], workers=1, chunk=1, hang_s=30, worker=dies_at_once,
+                     seats=("net", "net"))  # fmt: skip

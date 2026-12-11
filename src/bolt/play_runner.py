@@ -905,6 +905,10 @@ def run_parallel(net, jobs, workers=6, chunk=None, seed=0, retries=2, compact=Fa
                         # died twice: the second time, leave out the game it was playing (a seed that kills
                         # its worker every time, e.g. out of memory, must not end the run)
                         leave_out(k, gi, "worker died twice")
+                        # its next game gets the same chance: a chunk with two such seeds (r7's Cloud
+                        # recursion, 12-11) leaves out both instead of raising; a run that never hit two
+                        # plays the same games as before
+                        crashes[k] = 1
                     pending.append(k)
             elif hang_s and time.time() - beats[2 * slot] > hang_s:
                 gi = int(beats[2 * slot + 1])
