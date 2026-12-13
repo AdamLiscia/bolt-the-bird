@@ -13480,5 +13480,43 @@
  },
  {
   "token": "jace_empower"
+ },
+ {
+  "name": "Seething Song",
+  "mana_cost": "{2}{R}",
+  "cmc": 3.0,
+  "type_line": "Instant",
+  "oracle_text": "Add {R}{R}{R}{R}{R}.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "R"
+  ],
+  "collector_number": "179"
+ },
+ {
+  "name": "Soul Warden",
+  "mana_cost": "{W}",
+  "cmc": 1.0,
+  "type_line": "Creature \u2014 Human Cleric",
+  "oracle_text": "Whenever another creature enters, you gain 1 life.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "24"
  }
 ]

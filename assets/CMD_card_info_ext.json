@@ -5395,5 +5395,21 @@
   "types": [
    "Planeswalker"
   ]
+ },
+ {
+  "name": "Seething Song",
+  "color": "R",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Soul Warden",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
  }
 ]
