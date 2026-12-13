@@ -299,6 +299,8 @@ def choose(net, game, me: int, cfg: SearchConfig | None = None, seed: int = 0) -
     (bool), sims (simulations run), ms, visits (per move, summed over worlds), prior, panics, and for training
     with lookahead (train_ppo_play --search-frac) `value` (the network's value of the root to `me`) and `q_root`
     (Search.q_root; None when nothing was visited)."""
+    if getattr(game, "n_players", 2) > 2:  # the backup is a 2-player negamax: stays 1v1 until max^n
+        raise ValueError(f"bolt.search is 2-player only; this game has {game.n_players} seats")
     cfg = cfg or SearchConfig()
     t = time.perf_counter()
     budget = cfg.deadline_s()

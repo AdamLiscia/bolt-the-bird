@@ -5,12 +5,17 @@ legal move becomes a token from its kind, the encoder's output for the objects i
 cards it names, its numbers and the player it targets; a head scores it against the game token.
 Softmax over the legal moves gives the policy. The value head reads the game token: a number in
 [-1, 1], the expected result (+1 win, -1 loss). No positions anywhere: objects are a set.
+
+Multiplayer (phase 3b): each object adds a relative-seat embedding (`seat`, zero at load), the appended game
+numbers (MP_GLOBAL_NAMES) go through their own zero-initialised layer (`glob_mp`) added before the game MLP's
+activation, and `player` has a row per relative seat (the new rows start as the old "opponent" row). A checkpoint
+saved before them computes exactly what it did on every 2-player position (`pad_state`).
 """
 
 import torch
 from torch import nn
 
-from bolt.play_encoding import FEATS, GLOBAL_NAMES, KINDS, ZONE
+from bolt.play_encoding import ACT_PLAYERS, FEATS, GLOBAL_NAMES, KINDS, MAX_SEATS, MP_GLOBAL_NAMES, ZONE
 
 
 class PlayNet(nn.Module):
@@ -31,16 +36,23 @@ class PlayNet(nn.Module):
         self.kind = nn.Embedding(len(KINDS) + 1, dim)
         self.slot = nn.ModuleList(nn.Linear(dim, dim) for _ in range(3))
         self.num = nn.Linear(2, dim)
-        self.player = nn.Embedding(3, dim)
+        self.player = nn.Embedding(ACT_PLAYERS, dim)
         self.policy = nn.Sequential(nn.Linear(2 * dim, dim), nn.GELU(), nn.Linear(dim, 1))
         self.value = nn.Linear(dim, 1)
+        # Multiplayer inputs, registered last so an optimizer state saved before them lines up (pad_optimizer_state)
+        self.glob_mp = nn.Linear(len(MP_GLOBAL_NAMES), dim, bias=False)
+        self.seat = nn.Embedding(1 + MAX_SEATS, dim)
+        nn.init.zeros_(self.glob_mp.weight)
+        nn.init.zeros_(self.seat.weight)
 
     def forward(self, x: dict) -> tuple[torch.Tensor, torch.Tensor]:
         """x from bolt.play_encoding.collate. Returns (logits (B, A) with -inf on padding, value (B,))."""
         # a card the player can't see (the engine's -2, encoded -1: face down, hidden in exile) is the last row
         card = torch.where(x["card"] < 0, self.card.num_embeddings - 1, x["card"])
         objs = self.card(card) + self.zone(x["zone"]) + self.feats(x["feats"])
-        g = self.glob(x["globals"])[:, None]
+        if "obj_seat" in x:
+            objs = objs + self.seat(x["obj_seat"])
+        g = self._glob(x["globals"])[:, None]
         pad = torch.cat([torch.zeros_like(x["obj_pad"][:, :1]), x["obj_pad"]], 1)
         h = self.norm(self.encoder(torch.cat([g, objs], 1), src_key_padding_mask=pad))
         hg, ho = h[:, 0], h[:, 1:]
@@ -53,6 +65,20 @@ class PlayNet(nn.Module):
         logits = self.policy(both).squeeze(-1).masked_fill(x["act_pad"], float("-inf"))
         return logits, torch.tanh(self.value(hg)).squeeze(-1)
 
+    def _glob(self, glob: torch.Tensor) -> torch.Tensor:
+        """The game MLP. The first len(GLOBAL_NAMES) numbers go through glob.0 exactly as before; any appended
+        multiplayer numbers through glob_mp, added before the activation. A 2-player batch (no appended numbers)
+        never touches glob_mp, so its output is bit-for-bit what it was."""
+        n = len(GLOBAL_NAMES)
+        h = self.glob[0](glob[:, :n])
+        extra = glob[:, n:]
+        if extra.shape[1]:
+            m = len(MP_GLOBAL_NAMES)
+            if extra.shape[1] < m:
+                extra = torch.nn.functional.pad(extra, (0, m - extra.shape[1]))
+            h = h + self.glob_mp(extra[:, :m])
+        return self.glob[2](self.glob[1](h))
+
 
 def pad_state(state: dict) -> dict:
     """A state dict saved before inputs were appended, grown to the current ones so it computes exactly what
@@ -62,7 +88,10 @@ def pad_state(state: dict) -> dict:
       which stays last;
     - zones appended to ZONE: zero rows;
     - per-object features appended to FEATS and game numbers appended to GLOBAL_NAMES: zero input weights,
-      so the new inputs add nothing until training moves them.
+      so the new inputs add nothing until training moves them;
+    - multiplayer (phase 3b): `seat` and `glob_mp` added as zeros (glob_mp grown with zero columns as
+      MP_GLOBAL_NAMES grows), and `player` grown from 3 rows to ACT_PLAYERS, each new row (a seat past the next
+      one) a copy of the old "opponent" row.
 
     A current state dict comes back unchanged."""
     state = dict(state)
@@ -80,7 +109,34 @@ def pad_state(state: dict) -> dict:
         w = state[key]
         if w.shape[1] < n:
             state[key] = torch.cat([w, w.new_zeros(w.shape[0], n - w.shape[1])], 1)
+    dim = z.shape[1]
+    pl = state["player.weight"]
+    if pl.shape[0] < ACT_PLAYERS:
+        state["player.weight"] = torch.cat([pl, pl[2:3].repeat(ACT_PLAYERS - pl.shape[0], 1)])
+    gm = state.get("glob_mp.weight")
+    if gm is None:
+        state["glob_mp.weight"] = z.new_zeros(dim, len(MP_GLOBAL_NAMES))
+    elif gm.shape[1] < len(MP_GLOBAL_NAMES):
+        state["glob_mp.weight"] = torch.cat([gm, gm.new_zeros(dim, len(MP_GLOBAL_NAMES) - gm.shape[1])], 1)
+    if "seat.weight" not in state:
+        state["seat.weight"] = z.new_zeros(1 + MAX_SEATS, dim)
     return state
+
+
+def pad_optimizer_state(opt_state: dict, net: nn.Module) -> dict:
+    """An optimizer state dict saved before parameters were added to PlayNet (they are registered last), with the
+    new parameters' indices appended to its one group: `load_state_dict` then accepts it, and Adam starts their
+    moments fresh. A current one comes back unchanged."""
+    n = len(list(net.parameters()))
+    groups = opt_state["param_groups"]
+    have = sum(len(g["params"]) for g in groups)
+    if have >= n:
+        return opt_state
+    if len(groups) != 1:
+        raise ValueError("pad_optimizer_state: one parameter group expected")
+    g = dict(groups[0])
+    g["params"] = list(g["params"]) + list(range(have, n))
+    return {**opt_state, "param_groups": [g]}
 
 
 # Checkpoints saved before card names were stored: how many of the set's cards (not tokens) their pool had.
