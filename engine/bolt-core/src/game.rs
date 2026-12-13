@@ -17832,6 +17832,8 @@ impl Game {
             .filter(|&x| x != id && self.types_of(x).land)
             .count();
         (e.enters_tapped_unless_other_lands > 0 && other_lands < e.enters_tapped_unless_other_lands as usize)
+            || (e.enters_tapped_unless_opponents > 0
+                && self.opponents(p).len() < e.enters_tapped_unless_opponents as usize)
             || e.enters_tapped_unless_other_subtype.is_some_and(|(sub, n)| {
                 self.permanents(p)
                     .filter(|&x| x != id && self.has_subtype(x, sub))

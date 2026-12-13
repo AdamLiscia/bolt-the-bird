@@ -56,7 +56,7 @@ pub fn script(name: &str) -> Option<Script> {
             dual(d, Color::Blue, Color::Black);
         }),
         "Undergrowth Stadium" => s(&["This land enters tapped unless you have two or more opponents.", "{T}: Add {B} or {G}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             dual(d, Color::Black, Color::Green);
         }),
         "Undercity Sewers" => s(SURVEIL_LAND, |d, _| surveil_land(d, Color::Blue, Color::Black)),
@@ -785,7 +785,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| d.doubles_tokens = true,
         ),
         "Spire Garden" => s(&["This land enters tapped unless you have two or more opponents.", "{T}: Add {R} or {G}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             dual(d, Color::Red, Color::Green);
         }),
         "Worldspine Wurm" => s(

@@ -1201,11 +1201,11 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![], vec![search(SearchFor::Any, SearchTo::Top), Effect::LoseLife { who: Who::You, n: 2 }])
         }),
         "Luxury Suite" => s(&[BATTLEBOND_LAND, "{T}: Add {B} or {R}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             d.mana = Some(ManaSource::of(&[Color::Black, Color::Red]));
         }),
         "Spectator Seating" => s(&[BATTLEBOND_LAND, "{T}: Add {R} or {W}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             d.mana = Some(ManaSource::of(&[Color::Red, Color::White]));
         }),
         "Talisman of Indulgence" => s(&["{T}: Add {C}.", "{T}: Add {B} or {R}. This artifact deals 1 damage to you."], |d, _| {
@@ -1341,11 +1341,11 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // ---- Damia, Sage of Stone ----
         "Rejuvenating Springs" => s(&[BATTLEBOND_LAND, "{T}: Add {G} or {U}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             d.mana = Some(ManaSource::of(&[Color::Green, Color::Blue]));
         }),
         "Morphic Pool" => s(&[BATTLEBOND_LAND, "{T}: Add {U} or {B}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black]));
         }),
         "Simic Signet" => s(&["{1}, {T}: Add {G}{U}."], |d, _| {
