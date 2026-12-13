@@ -759,11 +759,11 @@ pub fn script(name: &str) -> Option<Script> {
             d.shock_land = true;
         }),
         "Vault of Champions" => s(&["This land enters tapped unless you have two or more opponents.", "{T}: Add {W} or {B}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
         }),
         "Bountiful Promenade" => s(&["This land enters tapped unless you have two or more opponents.", "{T}: Add {G} or {W}."], |d, _| {
-            d.enters_tapped = true;
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             d.mana = Some(ManaSource::of(&[Color::Green, Color::White]));
         }),
         "Caves of Koilos" => s(&["{T}: Add {C}.", "{T}: Add {W} or {B}. This land deals 1 damage to you."], |d, _| {
@@ -1358,7 +1358,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // ---- Oloro, Ageless Ascetic (Adam), lane B ----
         "Sea of Clouds" => s(&["This land enters tapped unless you have two or more opponents.", "{T}: Add {W} or {U}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             d.mana = Some(ManaSource::of(&[Color::White, Color::Blue]));
         }),
         "Archangel of Thune" => s(&["Whenever you gain life, put a +1/+1 counter on each creature you control."], |d, _| {
@@ -1437,7 +1437,7 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].sacrifice_self = true;
         }),
         "Training Center" => s(&["This land enters tapped unless you have two or more opponents.", "{T}: Add {U} or {R}."], |d, _| {
-            d.enters_tapped = true; // a two-player game: one opponent
+            d.mana_ext.enters_tapped_unless_opponents = 2; // living opponents (MP); one in 1v1
             d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red]));
         }),
         "Blisterspit Gremlin" => s(

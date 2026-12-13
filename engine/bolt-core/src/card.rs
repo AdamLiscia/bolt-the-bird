@@ -1561,6 +1561,9 @@ pub struct ManaExt {
     pub instant_sorcery_discount_per_creature_token: bool,
     /// "This land enters tapped unless you control N or more other lands." (Haunted Ridge: 2)
     pub enters_tapped_unless_other_lands: u8,
+    /// "This land enters tapped unless you have N or more opponents." (the Battlebond lands: 2). Counts
+    /// opponents still in the game (CR 102.3, 800.4a), so it changes with eliminations.
+    pub enters_tapped_unless_opponents: u8,
     /// "As an additional cost to cast this spell, pay X life." Cast with `Action::CastX`, X up to
     /// your life total (Toxic Deluge).
     pub pay_x_life: bool,
