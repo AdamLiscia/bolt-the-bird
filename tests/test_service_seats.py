@@ -716,3 +716,30 @@ def test_a_secret_vote_stays_secret_until_revealed(kit, decks, monkeypatch, card
         assert [e["player"] for e in shown][-len(revealed) :] == revealed, "every vote, in voting order"
         assert all(e["name"] == card and ("choice" in e or "chosen_player" in e) for e in shown)
         assert "vote" not in get(f"?seat={q}")["view"]
+
+
+def test_net_seats_are_offered_only_while_the_multiplayer_network_loads(client, decks, monkeypatch):
+    """ "net" (the native multiplayer network, BOLT_MP_PLAY_NET): listed in /v1/health's mp_pilots and accepted
+    only while its checkpoint loads; it then plays its seats' turns."""
+    import torch
+
+    from bolt.play_encoding import KINDS
+
+    monkeypatch.setattr(mz, "play_net", lambda: None)
+    assert "net" not in client.get("/v1/health", headers=KEY).json()["mp_pilots"]
+    r = client.post("/v1/game", headers=KEY, json=body(decks, 3, pilots=[None, "net", "rules"]))
+    assert r.status_code == 422 and "'net' isn't available" in r.json()["error"]
+    assert "net" not in r.json()["available"]
+
+    calls = []
+
+    def net(x):  # always the Cast over a pass
+        calls.append(1)
+        kinds = x["act_kind"][0]
+        return torch.tensor([[1.0 if int(k) == KINDS.index("Cast") else 0.0 for k in kinds]]), torch.zeros(1)
+
+    monkeypatch.setattr(mz, "play_net", lambda: net)
+    assert "net" in client.get("/v1/health", headers=KEY).json()["mp_pilots"]
+    out = new(client, decks, 4, pilots=[None, "net", "net", "net"], first=1)
+    assert out["pilots"] == ["human", "net", "net", "net"] and calls, "the net seats played their turns"
+    client.delete(f"/v1/game/{out['game_id']}", headers=KEY)

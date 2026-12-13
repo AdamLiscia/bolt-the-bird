@@ -306,3 +306,44 @@ def test_two_player_games_choose_what_the_network_seat_would(monkeypatch):
         assert got == want
         g.step(got)
     assert checked >= 20
+
+
+def test_the_native_pilot_chooses_what_the_h2h_net_seat_would_at_four_seats(monkeypatch):
+    """ "net" (BOLT_MP_PLAY_NET) plays a 3+ seat table as eval_h2h_n.py judged the league network: the native
+    encoding of the seat's own view, greedy, with no merged opponents and no rules-player fallback."""
+    be = _cmd_engine()
+    if not hasattr(be.Game, "commander_seats"):
+        pytest.skip("this engine has no 3+ seat games")
+    monkeypatch.setenv("BOLT_PLAY_SET", "CMD")
+    from bolt.cmd_decks import read
+    from bolt.play_net import PlayNet
+    from bolt.play_runner import _forward
+
+    torch.manual_seed(1)
+    net = PlayNet(len(be.card_names("CMD")), dim=32, layers=2, heads=4).eval()
+    decks = read(ROOT / "handoff" / "cmd" / "playable_decks.txt")[:4]
+    g = be.Game.commander_seats([d[1] for d in decks], [d[0] for d in decks], 7, first=0, set="CMD")
+    checked = 0
+    while not g.is_over() and checked < 60 and g.turn < 12:
+        who = g.to_act()
+        obs = g.observation(who)
+        if len(obs["legal_actions"]) == 1:
+            want = 0
+        else:
+            enc = encode(obs, who, "CMD")
+            (lg,), _ = _forward(net, [enc])
+            want = int(torch.log_softmax(lg[: len(enc["act_kind"])], 0).argmax())
+            checked += 1
+        got = mz.net_pilot(g, who, 0, net=net)
+        assert got == want
+        g.step(got)
+    assert checked >= 20
+
+
+def test_the_native_pilot_needs_its_checkpoint(monkeypatch, tmp_path):
+    monkeypatch.delenv(mz.PLAY_NET_ENV, raising=False)
+    assert mz.play_net() is None
+    monkeypatch.setenv(mz.PLAY_NET_ENV, str(tmp_path / "missing.pt"))
+    assert mz.play_net() is None
+    with pytest.raises(RuntimeError, match="BOLT_MP_PLAY_NET"):
+        mz.net_pilot(Game(two_player_obs(), 0), 0, 0)

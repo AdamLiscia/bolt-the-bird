@@ -64,6 +64,12 @@ _net = None
 _net_path = None
 _net_lock = threading.Lock()
 
+# The native multiplayer pilot ("net"): a network trained on 3+ seat games (the league run, cmd_mp_3) sees the
+# table as it is, through play_encoding.encode(obs, seat), and plays greedily, exactly as eval_h2h_n.py judged it.
+PLAY_NET_ENV = "BOLT_MP_PLAY_NET"
+_play_net = None
+_play_net_path = None
+
 
 def n_players(obs: dict) -> int:
     return len(obs["players"])
@@ -245,3 +251,41 @@ def bolt_pilot(game, seat: int, seed: int, kit=None, model_lock=None, net=None) 
     if net is None:
         raise RuntimeError(f"no play network for the 'bolt' pilot (kit.net or {NET_ENV})")
     return choose(net, game.observation(seat), seat, game.baseline, model_lock)
+
+
+def play_net():
+    """The native pilot's network: the checkpoint named by BOLT_MP_PLAY_NET, on `set_name()`'s card pool, in eval
+    mode (cached per path). None when it's unset or missing (the service then refuses the "net" pilot)."""
+    global _play_net, _play_net_path
+    path = os.environ.get(PLAY_NET_ENV)
+    if not path or not Path(path).is_file():
+        return None
+    with _net_lock:
+        if _play_net is None or _play_net_path != path:
+            from bolt.play_net import load_checkpoint
+
+            net = load_checkpoint(path, set_name())
+            net.eval()
+            _play_net, _play_net_path = net, path
+        return _play_net
+
+
+def native_choose(net, obs: dict, me: int, model_lock=None) -> int:
+    """The move (index into obs's legal actions) for `me`: the argmax of the network's policy over the native
+    encoding (no merged opponents, no rules-player fallback), as play_runner.run_games(sample=False) plays."""
+    if len(obs["legal_actions"]) == 1:
+        return 0
+    enc = encode(obs, me, set_name())
+    lock = model_lock if model_lock is not None else _nolock()
+    with lock, torch.no_grad():
+        logits, _value = net(collate([enc]))
+    return int(torch.log_softmax(logits[0][: len(enc["act_kind"])], 0).argmax())
+
+
+def net_pilot(game, seat: int, seed: int, kit=None, model_lock=None, net=None) -> int:
+    """service.MP_PILOTS["net"]: the native multiplayer network's move for `seat` (the seat to act). `net`
+    overrides BOLT_MP_PLAY_NET's network (scripts and tests)."""
+    net = net if net is not None else play_net()
+    if net is None:
+        raise RuntimeError(f"no multiplayer network for the 'net' pilot ({PLAY_NET_ENV})")
+    return native_choose(net, game.observation(seat), seat, model_lock)

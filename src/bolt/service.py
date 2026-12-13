@@ -78,9 +78,20 @@ def rules_pilot(g, seat: int, seed: int, **_) -> int:
 # Who plays a non-human seat of a 3+ seat game: pilot(game, seat, seed, kit=, model_lock=) -> index into the
 # legal actions. The game may be a clone (the service thinks without holding the game's lock). "bolt" is the
 # zero-shot network seeing all opponents as one (bolt.mp_zero_shot); it needs a play network (the kit's, or the
-# checkpoint named by BOLT_MP_NET), and a request naming it is refused while there is none.
-MP_PILOTS: dict[str, Any] = {"rules": rules_pilot, "bolt": mp_zero_shot.bolt_pilot}
-NEEDS_NET = {"bolt"}
+# checkpoint named by BOLT_MP_NET), and a request naming it is refused while there is none. "net" is a network
+# trained on 3+ seat games playing the table as it is (bolt.mp_zero_shot.net_pilot, checkpoint BOLT_MP_PLAY_NET),
+# offered only while that checkpoint loads.
+MP_PILOTS: dict[str, Any] = {"rules": rules_pilot, "bolt": mp_zero_shot.bolt_pilot, "net": mp_zero_shot.net_pilot}
+NEEDS_NET = {"bolt", "net"}
+
+
+def pilot_ready(p: str, kit) -> bool:
+    """Whether 3+ seat pilot `p` can play now: those in NEEDS_NET only while their network loads."""
+    if p == "bolt":
+        return mp_zero_shot.net_for(kit) is not None
+    if p == "net":
+        return mp_zero_shot.play_net() is not None
+    return p in MP_PILOTS
 
 
 class ApiError(Exception):
@@ -582,7 +593,7 @@ def create_app(
             features.append("loops")
         return {"ok": True, "api": "v1", "sets": SETS, "models": kit.models, "features": features,
                 "engine": f"bolt-engine {pkg_version('bolt-engine')}", "games_live": len(games),
-                "games_active": active_games(), "games_limit": max_games}  # fmt: skip
+                "games_active": active_games(), "games_limit": max_games, "mp_pilots": available_pilots()}  # fmt: skip
 
     @router.get("/cards")
     def cards(set: str = "FDN"):  # noqa: A002 (the API's parameter name)
@@ -972,9 +983,8 @@ def create_app(
         return [pl.get("placement") for pl in g.observation(0)["players"]]
 
     def available_pilots() -> list[str]:
-        """The pilots a 3+ seat request may name: "bolt" only while a play network is loaded."""
-        has_net = mp_zero_shot.net_for(kit) is not None
-        return sorted(p for p in MP_PILOTS if p not in NEEDS_NET or has_net)
+        """The pilots a 3+ seat request may name: "bolt" and "net" only while their networks load."""
+        return sorted(p for p in MP_PILOTS if pilot_ready(p, kit))
 
     def think(rec, who: int) -> int | None:
         """A 3+ seat game's bot move for `who`, worked out on a clone with the game's lock released, so the
@@ -1230,7 +1240,7 @@ def create_app(
                 if p not in (None, "human"):
                     raise ApiError(422, f"pilots: seat {s} is a person (null or 'human')")
                 pilots.append("human")
-            elif (p or "rules") not in MP_PILOTS or (p in NEEDS_NET and mp_zero_shot.net_for(kit) is None):
+            elif (p or "rules") not in MP_PILOTS or not pilot_ready(p or "rules", kit):
                 raise ApiError(422, f"pilots: seat {s}: {p!r} isn't available for 3+ seats yet",
                                available=available_pilots())  # fmt: skip
             else:
