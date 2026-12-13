@@ -28921,6 +28921,18 @@
 "tags": [
 "draw"
 ]
+},
+{
+"name": "Seething Song",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Soul Warden",
+"source": "script",
+"tags": []
 }
 ]
 }
