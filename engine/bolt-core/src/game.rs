@@ -15628,7 +15628,20 @@ impl Game {
                         })
                         .collect();
                     if others.len() >= 2 {
-                        v.extend(others.into_iter().map(|c| Action::ActivateWith(id, n, c)));
+                        // Only a first victim that leaves some second one with the mana still
+                        // payable; if the mana is payable without all of them, every one does.
+                        let all_ok = self.mondrak_payable_without(p, id, n, &others);
+                        let firsts: Vec<ObjId> = others
+                            .iter()
+                            .copied()
+                            .filter(|&c| {
+                                all_ok
+                                    || others
+                                        .iter()
+                                        .any(|&w| w != c && self.mondrak_payable_without(p, id, n, &[c, w]))
+                            })
+                            .collect();
+                        v.extend(firsts.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     }
                 } else if a.discard_cost {
                     v.extend(
@@ -15975,6 +15988,22 @@ impl Game {
     /// (CR 107.4f, game/lp_ec.rs); `None` keeps the engine's old rule (mana when the printed cost is
     /// payable, else every pip with life).
     #[allow(clippy::too_many_arguments)]
+    /// Mondrak, Glory Dominus: whether its mana can still be paid once `gone` are sacrificed. The two
+    /// other artifacts and/or creatures are sacrificed when chosen, before the mana (audit 12-14:
+    /// a Treasure or Sol Ring named as a victim left `{1}` unpayable and the move rolled back).
+    /// Mana already floating still pays: tap a creature for mana first, then sacrifice it.
+    fn mondrak_payable_without(&self, p: PlayerId, id: ObjId, n: usize, gone: &[ObjId]) -> bool {
+        let mut g = self.clone();
+        for &c in gone {
+            if g.obj(c).zone == Zone::Battlefield {
+                g.move_to(c, Zone::Graveyard);
+            }
+        }
+        let a = g.activated_of(id, n).clone();
+        let (cost, exclude, source, _) = g.activation_bill(p, id, &a, None, 0, None);
+        g.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
+    }
+
     pub(super) fn activation_bill(
         &self,
         p: PlayerId,
@@ -22437,6 +22466,14 @@ impl Game {
                             && !(others && c == *source)
                             && !self.cant_be_sacrificed(c)
                             && !chosen.contains(&c)
+                    })
+                    .filter(|&c| {
+                        // Mondrak: a second victim the mana can still be paid without.
+                        !artifacts || {
+                            let mut gone = chosen.clone();
+                            gone.push(c);
+                            self.mondrak_payable_without(p, *source, *n, &gone)
+                        }
                     })
                     .map(Action::Pick)
                     .collect();
