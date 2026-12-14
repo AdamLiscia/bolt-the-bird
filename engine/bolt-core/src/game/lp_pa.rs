@@ -1399,6 +1399,26 @@ impl Game {
                     }
                 }
             }
+            LpPaEffect::SearchTappedPerSlotsDestroyed { slots, what } => {
+                let n = (0..slots as usize)
+                    .filter(|&k| match item.targets.get(k) {
+                        Some(&Chosen::Object(id, zcc)) if legal.get(k).copied().unwrap_or(false) => {
+                            self.obj(id).zcc != zcc || self.obj(id).zone != Zone::Battlefield
+                        }
+                        _ => false,
+                    })
+                    .count() as u8;
+                if n > 0 {
+                    self.ask(
+                        item.controller,
+                        Decision::Search {
+                            what,
+                            to: SearchTo::Battlefield { tapped: true },
+                            left: n,
+                        },
+                    );
+                }
+            }
             LpPaEffect::RevokerChooseName => {
                 let mut seen: Vec<String> = Vec::new();
                 let mut cards = Vec::new();

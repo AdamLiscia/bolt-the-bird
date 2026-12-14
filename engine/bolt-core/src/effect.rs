@@ -4524,6 +4524,11 @@ pub enum LpPaEffect {
     /// pool-grow round 10 (Phyrexian Revoker): choose a nonland card name (`Decision::PickOneOf`
     /// among nonland permanents and commanders, one per name).
     RevokerChooseName,
+    /// 12-14 unbans (Sylvan Primordial): after the per-player `Destroy` slots `0..slots`, search for
+    /// up to X `what` cards, put them onto the battlefield tapped, where X is the number of those
+    /// slots' permanents destroyed this way (gone from the battlefield; an indestructible or
+    /// regenerated one stays and isn't counted).
+    SearchTappedPerSlotsDestroyed { slots: u8, what: SearchFor },
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

@@ -13518,5 +13518,46 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "24"
+ },
+ {
+  "name": "Griselbrand",
+  "mana_cost": "{4}{B}{B}{B}{B}",
+  "cmc": 8.0,
+  "type_line": "Legendary Creature \u2014 Demon",
+  "oracle_text": "Flying, lifelink\nPay 7 life: Draw seven cards.",
+  "power": "7",
+  "toughness": "7",
+  "keywords": [
+   "Flying",
+   "Lifelink"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "115"
+ },
+ {
+  "name": "Sylvan Primordial",
+  "mana_cost": "{5}{G}{G}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Avatar",
+  "oracle_text": "Reach\nWhen this creature enters, for each opponent, destroy target noncreature permanent that player controls. Search your library for up to X Forest cards, where X is the number of permanents destroyed this way, put those cards onto the battlefield tapped, then shuffle.",
+  "power": "6",
+  "toughness": "8",
+  "keywords": [
+   "Reach"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "136"
  }
 ]

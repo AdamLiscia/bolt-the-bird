@@ -5411,5 +5411,21 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Griselbrand",
+  "color": "B",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Sylvan Primordial",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
  }
 ]
