@@ -28933,6 +28933,22 @@
 "name": "Soul Warden",
 "source": "script",
 "tags": []
+},
+{
+"name": "Griselbrand",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Sylvan Primordial",
+"source": "script",
+"tags": [
+"removal",
+"ramp",
+"targets_opponents"
+]
 }
 ]
 }
