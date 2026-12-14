@@ -173,6 +173,9 @@ fn list(r: &Result<Vec<String>, String>) -> String {
 #[test]
 #[ignore]
 fn audit_actions() {
+    if std::env::var("AUDIT_CARDS").is_err() {
+        return; // a tool, run by hand with AUDIT_CARDS set (the gate runs ignored tests too)
+    }
     let names: Vec<String> = serde_json::from_str(
         &std::fs::read_to_string(std::env::var("AUDIT_CARDS").expect("AUDIT_CARDS")).expect("read"),
     )
@@ -260,6 +263,9 @@ fn bare(with_wastes: bool) -> Game {
 #[test]
 #[ignore]
 fn audit_mana() {
+    if std::env::var("AUDIT_MANA").is_err() {
+        return; // a tool, run by hand with AUDIT_MANA set (the gate runs ignored tests too)
+    }
     let todo: Vec<(String, String)> = serde_json::from_str(
         &std::fs::read_to_string(std::env::var("AUDIT_MANA").expect("AUDIT_MANA")).expect("read"),
     )
@@ -366,6 +372,9 @@ fn path(g: &Game, probe: ObjId, depth: u32) -> Option<Vec<String>> {
 #[test]
 #[ignore]
 fn audit_trace() {
+    if std::env::var("AUDIT_TRACE").is_err() {
+        return; // a tool, run by hand with AUDIT_TRACE set (the gate runs ignored tests too)
+    }
     let name = std::env::var("AUDIT_TRACE").expect("AUDIT_TRACE");
     let mut g = bare(true);
     let id = g.add_card(0, cid(&name).unwrap(), Zone::Battlefield);
