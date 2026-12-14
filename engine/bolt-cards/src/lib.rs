@@ -841,6 +841,25 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
             }
         }
     }
+    // A nonbasic land with basic land types has their mana abilities (CR 305.6). Most print them;
+    // Dryad Arbor's "{T}: Add {G}" is only reminder text, so it had none (12-13, Adam's 4-seat game:
+    // two of his three lands tapped for mana, and Cradle Clearcutter's prototype was never payable).
+    if def.mana.is_none() && types.land && !types.basic && scripts::script(&o.name).is_none() {
+        let colors: Vec<Color> = [
+            ("Plains", Color::White),
+            ("Island", Color::Blue),
+            ("Swamp", Color::Black),
+            ("Mountain", Color::Red),
+            ("Forest", Color::Green),
+        ]
+        .into_iter()
+        .filter(|(t, _)| def.subtypes.iter().any(|s| s == t))
+        .map(|(_, c)| c)
+        .collect();
+        if !colors.is_empty() {
+            def.mana = Some(ManaSource::of(&colors));
+        }
+    }
     let castable = types.is_permanent() || def.spell.is_some() || !def.modes.is_empty(); // lands: played
     let supported = basic_mana.is_some() || (castable && claimed && matches!(cost, Some(Some(_))));
     (def, supported)

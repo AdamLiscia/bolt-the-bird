@@ -75,6 +75,8 @@ def _label(kind: str, cards: list, nums: tuple, me: int, values: tuple) -> str:
         return f"Attack the battle {c2} with {c}"
     if kind == "CastModal" and n == 1 and " // " in c:  # a modal double-faced card's back face
         return f"Cast {c.split(' // ', 1)[1]}"
+    if kind == "CastAlternative" and (alt := alt_cost_label(c)):
+        return alt
     if kind == "CastFromGraveyardAs" and n == 5:  # KARADOR_CAST: Karador's once-each-turn creature
         return f"Cast {c} from your graveyard (Karador)"
     if kind == "CastFromGraveyardAs" and n == 6:  # YAWGMOTH_CAST: Yawgmoth's Will's permission
@@ -126,6 +128,25 @@ _ROWS = _oracle_rows()
 ORACLE = {c["name"]: c.get("oracle_text") or "" for c in _ROWS}
 BACKS = {c["name"]: c["back"]["name"] for c in _ROWS if c.get("back")}  # double-faced card -> back face name
 BATTLES = {c["name"] for c in _ROWS if c.get("type_line", "").startswith("Battle")}  # attackable like a planeswalker
+
+
+_ALT_COST = re.compile(r"^(Prototype|Warp|Morph|Cleave|Freerunning) ((?:\{[^}]+\})+)(?: \u2014 (\d+)/(\d+))?", re.M)
+
+
+def alt_cost_label(card_name: str) -> str | None:
+    """A CastAlternative label that names the cost (the page gets no oracle text): "Cast Cradle Clearcutter with
+    its prototype cost ({2}{G}, 1/3)". " with" right after the name keeps the page's log pattern
+    /^Cast (.+?)( with| \\(|$)/ finding the card. None for the rest (Phyrexian life): "(alternative cost)"."""
+    m = _ALT_COST.search(ORACLE.get(card_name, ""))
+    if not m:
+        return None
+    kw, cost, p, t = m.groups()
+    if kw == "Prototype":
+        size = f", {p}/{t}" if p else ""
+        return f"Cast {card_name} with its prototype cost ({cost}{size})"
+    if kw == "Morph":  # face down as a 2/2 for {3} (CR 702.37); the morph cost turns it face up later
+        return f"Cast {card_name} with morph, face down for {{3}} (turn it up for {cost})"
+    return f"Cast {card_name} with {kw.lower()} ({cost})"
 
 
 def mode_text(card_name: str, m: int) -> str | None:
