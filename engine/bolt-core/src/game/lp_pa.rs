@@ -1419,6 +1419,47 @@ impl Game {
                     );
                 }
             }
+            LpPaEffect::BecomeCreatureForm {
+                slot,
+                subtype,
+                pt,
+                colors,
+            } => {
+                if let Some(id) = Game::slot_object(item, legal, slot) {
+                    if self.obj(id).zone == Zone::Battlefield {
+                        let change = TypeChange {
+                            turn: u32::MAX,
+                            base_pt: Some(pt),
+                            colors: Some(colors),
+                            lose_abilities: true,
+                            creature: true,
+                            creature_form: Some(subtype),
+                            ..TypeChange::default()
+                        };
+                        self.add_type_change(id, change);
+                    }
+                }
+            }
+            LpPaEffect::DestroyEachMvAtMostX { nonland } => {
+                let x = item.x as u32;
+                let doomed: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        let t = self.types_of(c);
+                        let kind = if nonland {
+                            !t.land
+                        } else {
+                            t.artifact || t.creature || t.enchantment
+                        };
+                        kind && self.def_of(c).cost.mana_value() <= x
+                    })
+                    .collect();
+                for c in doomed {
+                    self.destroy(c);
+                }
+            }
             LpPaEffect::RevokerChooseName => {
                 let mut seen: Vec<String> = Vec::new();
                 let mut cards = Vec::new();

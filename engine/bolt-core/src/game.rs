@@ -606,6 +606,9 @@ pub struct TypeChange {
     pub treasure_form: bool,
     /// A creature in addition to its other types (layer 4; Ride the Shoopuf).
     pub creature: bool,
+    /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
+    /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
+    pub creature_form: Option<&'static str>,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -4571,6 +4574,15 @@ impl Game {
         if self.type_changes(id).any(|c| c.creature) {
             t.creature = true; // Ride the Shoopuf
         }
+        if self.type_changes(id).any(|c| c.creature_form.is_some()) {
+            // Oko's +1: "becomes a green Elk creature" (supertypes stay, CR 205.1b).
+            t = Types {
+                creature: true,
+                legendary: t.legendary,
+                snow: t.snow,
+                ..Types::default()
+            };
+        }
         if self.treasure_form(id) {
             // Vraska's -2: "loses all other card types" (supertypes stay, CR 205.1b).
             t = Types {
@@ -5138,6 +5150,9 @@ impl Game {
             }
         }
         if creature_type {
+            if let Some(only) = self.type_changes(id).filter_map(|c| c.creature_form).last() {
+                return s == only; // Oko's +1: "a green Elk creature" (no other creature types)
+            }
             if let Some(only) = self.attached_creature_type(id) {
                 return s == only; // Noggle the Mind: "loses all other creature types"
             }

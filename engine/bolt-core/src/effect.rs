@@ -4529,6 +4529,19 @@ pub enum LpPaEffect {
     /// slots' permanents destroyed this way (gone from the battlefield; an indestructible or
     /// regenerated one stays and isn't counted).
     SearchTappedPerSlotsDestroyed { slots: u8, what: SearchFor },
+    /// 12-14 wanted batch (Oko, Thief of Crowns' +1): the permanent in `slot` loses all abilities
+    /// and becomes a `colors` `subtype` creature with base power and toughness `pt`, for as long as
+    /// it stays (`TypeChange::creature_form`).
+    BecomeCreatureForm {
+        slot: u8,
+        subtype: &'static str,
+        pt: (i32, i32),
+        colors: [bool; 5],
+    },
+    /// 12-14 wanted batch: destroy each permanent with mana value X or less (the ability's X) that's
+    /// an artifact, creature or enchantment (Pernicious Deed), or, with `nonland`, each nonland
+    /// permanent (Gaze of Granite).
+    DestroyEachMvAtMostX { nonland: bool },
 }
 
 /// Lane PA: what "up to X basic land cards" counts.
