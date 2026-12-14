@@ -15054,6 +15054,10 @@ impl Game {
                 | Effect::AddManaOneColor(_)
                 | Effect::AddManaOneColorPerChosenType
                 | Effect::AddCreatureSpellOrAbilityMana(..)
+                // Audit 1 (12-14): creature-only mana is mana too (Somberwald Sage, Shaman of Forgotten
+                // Ways, Food Chain).
+                | Effect::AddCreatureSpellMana(..)
+                | Effect::AddCreatureSpellManaExtraMvPlusOne
                 // d1: Soldevi Adnate, Illuminor Szeras.
                 | Effect::AddManaExtraMv(_)
                 // Lane S: Vivi Ornitier; one-type mana (Incubation Druid, Redshift, ...).
