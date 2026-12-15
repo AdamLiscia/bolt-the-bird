@@ -28977,12 +28977,12 @@
 },
 {
 "name": "Expand the Sphere",
-"source": "text",
+"source": "script",
 "tags": []
 },
 {
 "name": "Feed the Infection",
-"source": "text",
+"source": "script",
 "tags": [
 "draw"
 ]
@@ -28990,7 +28990,10 @@
 {
 "name": "Fumigate",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Geth's Summons",
@@ -29012,17 +29015,24 @@
 {
 "name": "Phyrexian Atlas",
 "source": "script",
-"tags": []
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Phyrexian Rebirth",
 "source": "script",
-"tags": []
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Phyrexian Vindicator",
 "source": "script",
-"tags": []
+"tags": [
+"damage"
+]
 },
 {
 "name": "Staff of Compleation",
@@ -29044,7 +29054,9 @@
 {
 "name": "Trailblazer's Boots",
 "source": "script",
-"tags": []
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Vat Emergence",
@@ -30181,6 +30193,16 @@
 },
 {
 "name": "Wonder",
+"source": "script",
+"tags": []
+},
+{
+"name": "Phyrexian Horror",
+"source": "script",
+"tags": []
+},
+{
+"name": "Phyrexian Wurm",
 "source": "script",
 "tags": []
 }
