@@ -28933,6 +28933,1256 @@
 "name": "Soul Warden",
 "source": "script",
 "tags": []
+},
+{
+"name": "Griselbrand",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Sylvan Primordial",
+"source": "script",
+"tags": [
+"removal",
+"ramp",
+"targets_opponents"
+]
+},
+{
+"name": "Oko, Thief of Crowns",
+"source": "script",
+"tags": [
+"targets_yours",
+"targets_opponents"
+]
+},
+{
+"name": "Pernicious Deed",
+"source": "script",
+"tags": [
+"removal"
+]
+},
+{
+"name": "Seal of Primordium",
+"source": "script",
+"tags": []
+},
+{
+"name": "Carrion Call",
+"source": "script",
+"tags": []
+},
+{
+"name": "Expand the Sphere",
+"source": "text",
+"tags": []
+},
+{
+"name": "Feed the Infection",
+"source": "text",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Fumigate",
+"source": "script",
+"tags": []
+},
+{
+"name": "Geth's Summons",
+"source": "script",
+"tags": []
+},
+{
+"name": "Krosan Verge",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Mycosynth Fiend",
+"source": "script",
+"tags": []
+},
+{
+"name": "Phyrexian Atlas",
+"source": "script",
+"tags": []
+},
+{
+"name": "Phyrexian Rebirth",
+"source": "script",
+"tags": []
+},
+{
+"name": "Phyrexian Vindicator",
+"source": "script",
+"tags": []
+},
+{
+"name": "Staff of Compleation",
+"source": "script",
+"tags": [
+"removal",
+"draw",
+"ramp"
+]
+},
+{
+"name": "Sword of Forge and Frontier",
+"source": "script",
+"tags": [
+"ramp",
+"targets_yours"
+]
+},
+{
+"name": "Trailblazer's Boots",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vat Emergence",
+"source": "script",
+"tags": []
+},
+{
+"name": "Wurmquake",
+"source": "script",
+"tags": []
+},
+{
+"name": "Atsushi, the Blazing Sky",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Become the Avalanche",
+"source": "script",
+"tags": []
+},
+{
+"name": "Deceptive Frostkite",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dragonmaster Outcast",
+"source": "script",
+"tags": []
+},
+{
+"name": "Glorybringer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hammerhead Tyrant",
+"source": "script",
+"tags": []
+},
+{
+"name": "Harbinger of the Hunt",
+"source": "script",
+"tags": []
+},
+{
+"name": "Keiga, the Tide Star",
+"source": "script",
+"tags": []
+},
+{
+"name": "Leyline Tyrant",
+"source": "script",
+"tags": []
+},
+{
+"name": "Opportunistic Dragon",
+"source": "script",
+"tags": []
+},
+{
+"name": "Parapet Thrasher",
+"source": "script",
+"tags": []
+},
+{
+"name": "Rapacious Dragon",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Skarrgan Hellkite",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Storm's Wrath",
+"source": "script",
+"tags": [
+"removal",
+"wipe",
+"damage"
+]
+},
+{
+"name": "Stormbreath Dragon",
+"source": "script",
+"tags": []
+},
+{
+"name": "Taurean Mauler",
+"source": "script",
+"tags": []
+},
+{
+"name": "Territorial Hellkite",
+"source": "script",
+"tags": []
+},
+{
+"name": "Thunderbreak Regent",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Verix Bladewing",
+"source": "script",
+"tags": []
+},
+{
+"name": "Will of the Temur",
+"source": "script",
+"tags": []
+},
+{
+"name": "Zenith Festival",
+"source": "script",
+"tags": []
+},
+{
+"name": "Arcane Lighthouse",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bloodline Pretender",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cryptic Caves",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Dwarven Forge-Chanter",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dwarven Recruiter",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ensnaring Bridge",
+"source": "script",
+"tags": []
+},
+{
+"name": "Galvanic Blast",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gimli, Counter of Kills",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Goblin Matron",
+"source": "script",
+"tags": [
+"tutor"
+]
+},
+{
+"name": "Grinning Ignus",
+"source": "script",
+"tags": []
+},
+{
+"name": "Legion Loyalist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Magda, the Hoardmaster",
+"source": "script",
+"tags": []
+},
+{
+"name": "Magmatic Insight",
+"source": "script",
+"tags": []
+},
+{
+"name": "Rimrock Knight // Boulder Rush",
+"source": "script",
+"tags": []
+},
+{
+"name": "Seven Dwarves",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sudden Shock",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Tibalt's Trickery",
+"source": "script",
+"tags": []
+},
+{
+"name": "Trinisphere",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tyrite Sanctum",
+"source": "script",
+"tags": []
+},
+{
+"name": "Unholy Heat",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vault Robber",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Zealous Conscripts",
+"source": "script",
+"tags": []
+},
+{
+"name": "Baloth Prime",
+"source": "script",
+"tags": []
+},
+{
+"name": "Centaur Vinecrasher",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dakmor Salvage",
+"source": "script",
+"tags": []
+},
+{
+"name": "Escape to the Wilds",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Eumidian Wastewaker",
+"source": "script",
+"tags": []
+},
+{
+"name": "Evendo Brushrazer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Exploration Broodship",
+"source": "script",
+"tags": []
+},
+{
+"name": "Formless Genesis",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gaze of Granite",
+"source": "script",
+"tags": []
+},
+{
+"name": "Groundskeeper",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hammer of Purphoros",
+"source": "script",
+"tags": []
+},
+{
+"name": "Loamcrafter Faun",
+"source": "script",
+"tags": []
+},
+{
+"name": "Mountain Valley",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Multani, Yavimaya's Avatar",
+"source": "script",
+"tags": []
+},
+{
+"name": "Omnath, Locus of Rage",
+"source": "script",
+"tags": []
+},
+{
+"name": "Planetary Annihilation",
+"source": "script",
+"tags": []
+},
+{
+"name": "Rocky Tar Pit",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Satyr Wayfinder",
+"source": "script",
+"tags": []
+},
+{
+"name": "Soul of Windgrace",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sprouting Goblin",
+"source": "script",
+"tags": [
+"draw",
+"ramp"
+]
+},
+{
+"name": "Szarel, Genesis Shepherd",
+"source": "script",
+"tags": []
+},
+{
+"name": "Uurg, Spawn of Turg",
+"source": "script",
+"tags": []
+},
+{
+"name": "World Breaker",
+"source": "script",
+"tags": []
+},
+{
+"name": "Worldsoul's Rage",
+"source": "script",
+"tags": []
+},
+{
+"name": "Apex Altisaur",
+"source": "script",
+"tags": [
+"removal",
+"damage",
+"targets_opponents"
+]
+},
+{
+"name": "Bronzebeak Foragers",
+"source": "script",
+"tags": []
+},
+{
+"name": "Burning Sun's Avatar",
+"source": "script",
+"tags": [
+"damage",
+"targets_opponents"
+]
+},
+{
+"name": "Curious Altisaur",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Dinosaurs on a Spaceship",
+"source": "script",
+"tags": []
+},
+{
+"name": "Don't Move",
+"source": "script",
+"tags": []
+},
+{
+"name": "Earthshaker Dreadmaw",
+"source": "script",
+"tags": []
+},
+{
+"name": "Faith's Reward",
+"source": "script",
+"tags": []
+},
+{
+"name": "Final Showdown",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gishath, Sun's Avatar",
+"source": "script",
+"tags": []
+},
+{
+"name": "Goring Ceratops",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kinjalli's Sunwing",
+"source": "script",
+"tags": []
+},
+{
+"name": "Pantlaza, Sun-Favored",
+"source": "script",
+"tags": []
+},
+{
+"name": "Return the Favor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sawhorn Nemesis",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sunfrill Imitator",
+"source": "script",
+"tags": []
+},
+{
+"name": "Swooping Pteranodon",
+"source": "script",
+"tags": []
+},
+{
+"name": "Temple Altisaur",
+"source": "script",
+"tags": []
+},
+{
+"name": "Thrashing Brontodon",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tranquil Frillback",
+"source": "script",
+"tags": []
+},
+{
+"name": "Verdant Sun's Avatar",
+"source": "script",
+"tags": []
+},
+{
+"name": "Wakening Sun's Avatar",
+"source": "script",
+"tags": [
+"removal",
+"wipe"
+]
+},
+{
+"name": "Welcome to . . . // Jurassic Park",
+"source": "script",
+"tags": []
+},
+{
+"name": "Yidaro, Wandering Monster",
+"source": "script",
+"tags": []
+},
+{
+"name": "Zetalpa, Primal Dawn",
+"source": "script",
+"tags": []
+},
+{
+"name": "Arcane Bombardment",
+"source": "script",
+"tags": []
+},
+{
+"name": "Baral's Expertise",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bloodthirsty Adversary",
+"source": "script",
+"tags": []
+},
+{
+"name": "Crackling Spellslinger",
+"source": "script",
+"tags": []
+},
+{
+"name": "Curse of the Swine",
+"source": "script",
+"tags": []
+},
+{
+"name": "Deep Analysis",
+"source": "script",
+"tags": []
+},
+{
+"name": "Elemental Eruption",
+"source": "script",
+"tags": []
+},
+{
+"name": "Eris, Roar of the Storm",
+"source": "script",
+"tags": []
+},
+{
+"name": "Finale of Revelation",
+"source": "script",
+"tags": []
+},
+{
+"name": "Forger's Foundry",
+"source": "script",
+"tags": []
+},
+{
+"name": "Galvanic Iteration",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kaza, Roil Chaser",
+"source": "script",
+"tags": []
+},
+{
+"name": "Leyline Dowser",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lock and Load",
+"source": "script",
+"tags": []
+},
+{
+"name": "Midnight Clock",
+"source": "script",
+"tags": []
+},
+{
+"name": "Octavia, Living Thesis",
+"source": "script",
+"tags": []
+},
+{
+"name": "Pteramander",
+"source": "script",
+"tags": []
+},
+{
+"name": "Pyretic Charge",
+"source": "script",
+"tags": []
+},
+{
+"name": "Radical Idea",
+"source": "script",
+"tags": []
+},
+{
+"name": "Rousing Refrain",
+"source": "script",
+"tags": []
+},
+{
+"name": "Smoldering Stagecoach",
+"source": "script",
+"tags": []
+},
+{
+"name": "Stella Lee, Wild Card",
+"source": "script",
+"tags": []
+},
+{
+"name": "Thunderclap Drake",
+"source": "script",
+"tags": []
+},
+{
+"name": "Volcanic Torrent",
+"source": "script",
+"tags": []
+},
+{
+"name": "Winged Boots",
+"source": "script",
+"tags": []
+},
+{
+"name": "Aphotic Wisps",
+"source": "script",
+"tags": []
+},
+{
+"name": "Bladebrand",
+"source": "script",
+"tags": []
+},
+{
+"name": "Blood for the Blood God!",
+"source": "script",
+"tags": []
+},
+{
+"name": "Crash Through",
+"source": "script",
+"tags": []
+},
+{
+"name": "Creeping Bloodsucker",
+"source": "script",
+"tags": []
+},
+{
+"name": "Crimson Wisps",
+"source": "script",
+"tags": []
+},
+{
+"name": "Descent into Avernus",
+"source": "script",
+"tags": []
+},
+{
+"name": "Expedite",
+"source": "script",
+"tags": []
+},
+{
+"name": "Glittering Stockpile",
+"source": "script",
+"tags": []
+},
+{
+"name": "Mana Geyser",
+"source": "script",
+"tags": []
+},
+{
+"name": "Mechanized Warfare",
+"source": "script",
+"tags": []
+},
+{
+"name": "Mirrodin Avenged",
+"source": "script",
+"tags": []
+},
+{
+"name": "Needle Drop",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ob Nixilis, Captive Kingpin",
+"source": "script",
+"tags": []
+},
+{
+"name": "Obosh, the Preypiercer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Offer Immortality",
+"source": "script",
+"tags": []
+},
+{
+"name": "Pestilent Spirit",
+"source": "script",
+"tags": []
+},
+{
+"name": "Renegade Tactics",
+"source": "script",
+"tags": []
+},
+{
+"name": "Risk Factor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Runaway Steam-Kin",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sawblade Scamp",
+"source": "script",
+"tags": []
+},
+{
+"name": "Syphon Soul",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tor Wauki the Younger",
+"source": "script",
+"tags": []
+},
+{
+"name": "You Are Already Dead",
+"source": "script",
+"tags": []
+},
+{
+"name": "Belbe, Corrupted Observer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Devourer of Destiny",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dreg Recycler",
+"source": "script",
+"tags": []
+},
+{
+"name": "Drossclaw",
+"source": "script",
+"tags": []
+},
+{
+"name": "Emergent Woodwurm",
+"source": "script",
+"tags": []
+},
+{
+"name": "God-Pharaoh's Statue",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lampad of Death's Vigil",
+"source": "script",
+"tags": []
+},
+{
+"name": "Leechridden Swamp",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lodestone Golem",
+"source": "script",
+"tags": []
+},
+{
+"name": "Loyal Subordinate",
+"source": "script",
+"tags": []
+},
+{
+"name": "Mardu Shadowspear",
+"source": "script",
+"tags": []
+},
+{
+"name": "Night Market Lookout",
+"source": "script",
+"tags": []
+},
+{
+"name": "Oblivion Sower",
+"source": "script",
+"tags": []
+},
+{
+"name": "Okiba Reckoner Raid // Nezumi Road Captain",
+"source": "script",
+"tags": []
+},
+{
+"name": "Pulse Tracker",
+"source": "script",
+"tags": []
+},
+{
+"name": "Shadowgrange Archfiend",
+"source": "script",
+"tags": []
+},
+{
+"name": "Shepherd of Rot",
+"source": "script",
+"tags": []
+},
+{
+"name": "Staff of Nin",
+"source": "script",
+"tags": []
+},
+{
+"name": "Thornbow Archer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Thrull Parasite",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ulamog's Crusher",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vicious Conquistador",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ward of Bones",
+"source": "script",
+"tags": []
+},
+{
+"name": "Wondrous Crucible",
+"source": "script",
+"tags": []
+},
+{
+"name": "Alisaie Leveilleur",
+"source": "script",
+"tags": []
+},
+{
+"name": "Alphinaud Leveilleur",
+"source": "script",
+"tags": []
+},
+{
+"name": "Astrologian's Planisphere",
+"source": "script",
+"tags": []
+},
+{
+"name": "Blue Mage's Cane",
+"source": "script",
+"tags": []
+},
+{
+"name": "Contaminated Aquifer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Demolition Field",
+"source": "script",
+"tags": []
+},
+{
+"name": "Desolate Mire",
+"source": "script",
+"tags": []
+},
+{
+"name": "Emet-Selch of the Third Seat",
+"source": "script",
+"tags": []
+},
+{
+"name": "Estinien Varlineau",
+"source": "script",
+"tags": []
+},
+{
+"name": "Eye of Nidhogg",
+"source": "script",
+"tags": []
+},
+{
+"name": "Final Judgment",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hildibrand Manderville // Gentleman's Rise",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hraesvelgr of the First Brood",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hypnotic Sprite // Mesmeric Glare",
+"source": "script",
+"tags": []
+},
+{
+"name": "Idyllic Beachfront",
+"source": "script",
+"tags": []
+},
+{
+"name": "Jill, Shiva's Dominant // Shiva, Warden of Ice",
+"source": "script",
+"tags": []
+},
+{
+"name": "Krile Baldesion",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lethal Scheme",
+"source": "script",
+"tags": []
+},
+{
+"name": "Memories Returning",
+"source": "script",
+"tags": []
+},
+{
+"name": "Murderous Rider // Swift End",
+"source": "script",
+"tags": []
+},
+{
+"name": "Observed Stasis",
+"source": "script",
+"tags": []
+},
+{
+"name": "Reaper's Scythe",
+"source": "script",
+"tags": []
+},
+{
+"name": "Restoration Magic",
+"source": "script",
+"tags": []
+},
+{
+"name": "Summon: Good King Mog XII",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sunlit Marsh",
+"source": "script",
+"tags": []
+},
+{
+"name": "Syphon Mind",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Lunar Whale",
+"source": "script",
+"tags": []
+},
+{
+"name": "White Auracite",
+"source": "script",
+"tags": []
+},
+{
+"name": "Afterlife from the Loam",
+"source": "script",
+"tags": []
+},
+{
+"name": "Amphin Mutineer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Crawling Sensation",
+"source": "script",
+"tags": []
+},
+{
+"name": "Diviner of Mist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Floral Evoker",
+"source": "script",
+"tags": []
+},
+{
+"name": "Grapple with the Past",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hedron Crab",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kotis, Sibsig Champion",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lord of the Forsaken",
+"source": "script",
+"tags": []
+},
+{
+"name": "Memorial to Folly",
+"source": "script",
+"tags": []
+},
+{
+"name": "Millikin",
+"source": "script",
+"tags": []
+},
+{
+"name": "Necromantic Selection",
+"source": "script",
+"tags": []
+},
+{
+"name": "Necropolis Fiend",
+"source": "script",
+"tags": []
+},
+{
+"name": "Noxious Gearhulk",
+"source": "script",
+"tags": []
+},
+{
+"name": "Nyx Weaver",
+"source": "script",
+"tags": []
+},
+{
+"name": "River Kelpie",
+"source": "script",
+"tags": []
+},
+{
+"name": "Shigeki, Jukai Visionary",
+"source": "script",
+"tags": []
+},
+{
+"name": "Steward of the Harvest",
+"source": "script",
+"tags": []
+},
+{
+"name": "Stitcher's Supplier",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tasigur, the Golden Fang",
+"source": "script",
+"tags": []
+},
+{
+"name": "Teval's Judgment",
+"source": "script",
+"tags": []
+},
+{
+"name": "Welcome the Dead",
+"source": "script",
+"tags": []
+},
+{
+"name": "Will of the Sultai",
+"source": "script",
+"tags": []
+},
+{
+"name": "Wonder",
+"source": "script",
+"tags": []
 }
 ]
 }
