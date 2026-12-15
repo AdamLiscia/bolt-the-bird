@@ -346,3 +346,243 @@ fn pernicious_deed_destroys_artifacts_creatures_enchantments_up_to_x() {
     assert_eq!(g.obj(big).zone, Zone::Battlefield, "MV 6 stays");
     assert_eq!(g.obj(forest).zone, Zone::Battlefield, "lands stay");
 }
+
+// ---- Corrupting Influence ----
+
+#[test]
+fn fumigate_gains_a_life_per_creature_destroyed() {
+    let mut g = game4();
+    for p in 0..4 {
+        put(&mut g, p, "Grizzly Bears");
+    }
+    let f = hand(&mut g, 0, "Fumigate");
+    let before = life(&g)[0];
+    cast_with(&mut g, f, first);
+    settle(&mut g);
+    assert!((0..4).all(|p| named(&g, p, "Grizzly Bears").is_empty()));
+    assert_eq!(life(&g)[0], before + 4);
+}
+
+#[test]
+fn phyrexian_rebirth_makes_one_x_x_colorless_artifact_horror() {
+    let mut g = game2();
+    for _ in 0..2 {
+        put(&mut g, 0, "Grizzly Bears");
+    }
+    put(&mut g, 1, "Colossal Dreadmaw");
+    let r = hand(&mut g, 0, "Phyrexian Rebirth");
+    cast_with(&mut g, r, first);
+    settle(&mut g);
+    let horror: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(horror.len(), 1);
+    let h = horror[0];
+    assert_eq!((g.power(h), g.toughness(h)), (3, 3), "three destroyed");
+    assert!(g.types_of(h).artifact && g.types_of(h).creature);
+    assert_eq!(g.colors_of(h), [false; 5], "colorless");
+    assert!(g.has_subtype(h, "Horror"));
+}
+
+#[test]
+fn feed_the_infection_hits_only_opponents_with_three_poison() {
+    let mut g = game4();
+    g.players[1].poison = 3;
+    g.players[2].poison = 2;
+    for _ in 0..5 {
+        top(&mut g, 0, "Plains");
+    }
+    let f = hand(&mut g, 0, "Feed the Infection");
+    let hand0 = g.players[0].hand.len();
+    cast_with(&mut g, f, first);
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand0 - 1 + 3, "draw three");
+    assert_eq!(life(&g), vec![37, 37, 40, 40]);
+}
+
+#[test]
+fn phyrexian_atlas_taps_for_any_color_and_drains_poisoned_opponents() {
+    let mut g = game4();
+    g.players[3].poison = 4;
+    let atlas = put(&mut g, 0, "Phyrexian Atlas");
+    only_lands(&mut g, 0, "Plains", 0);
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, elves, first);
+    settle(&mut g);
+    assert!(g.obj(atlas).tapped, "paid {{G}} with the Atlas");
+    assert_eq!(g.obj(elves).zone, Zone::Battlefield);
+    assert_eq!(life(&g), vec![40, 40, 40, 39]);
+}
+
+#[test]
+fn phyrexian_vindicator_prevents_and_redirects_to_a_target_the_player_picks() {
+    let mut g = game4();
+    let v = put(&mut g, 0, "Phyrexian Vindicator");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let mut offered = vec![];
+    let mut answers = vec![Target::Object(v), Target::Player(2)].into_iter();
+    act(&mut g, Action::Cast(bolt));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            offered.push(l.clone());
+            if let Some(t) = answers.next() {
+                return Action::Target(t);
+            }
+        }
+        l[0]
+    });
+    assert_eq!(g.obj(v).zone, Zone::Battlefield);
+    assert_eq!(g.obj(v).damage, 0, "prevented");
+    assert!(
+        !offered[1].contains(&Action::Target(Target::Object(v))),
+        "any other target"
+    );
+    assert_eq!(life(&g), vec![40, 40, 37, 40]);
+}
+
+/// Seat 0 attacks with Bears wearing Trailblazer's Boots; whether seat 1 (with a Colossal
+/// Dreadmaw, and a Command Tower if `nonbasic`) may block it.
+fn boots_blockable(nonbasic: bool) -> bool {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let boots = put(&mut g, 0, "Trailblazer's Boots");
+    let zcc = g.obj(bears).zcc;
+    g.objects[boots.0 as usize].attached_to = Some((bears, zcc));
+    put(&mut g, 1, "Colossal Dreadmaw");
+    if nonbasic {
+        put(&mut g, 1, "Command Tower");
+    }
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    // With no legal block at all, the engine skips declaring blockers.
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        if g.step == Step::Main2 {
+            assert_eq!(g.players[1].life, 38, "unblocked: the Bears hit");
+            return false;
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    g.legal_actions()
+        .iter()
+        .any(|x| matches!(x, Action::Block { attacker, .. } if *attacker == bears))
+}
+
+#[test]
+fn trailblazers_boots_make_the_equipped_creature_unblockable_against_a_nonbasic_land() {
+    assert!(boots_blockable(false), "only basics: blockable");
+    assert!(!boots_blockable(true), "a nonbasic land: unblockable");
+}
+
+#[test]
+fn wurmquake_makes_x_x_wurms_plus_one_per_poisoned_opponent() {
+    let mut g = game4();
+    g.players[1].poison = 3;
+    g.players[3].poison = 9; // 10 would lose the game
+    let w = hand(&mut g, 0, "Wurmquake");
+    cast_with(&mut g, w, first);
+    settle(&mut g);
+    let wurms: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(wurms.len(), 3, "one, plus one for each of two poisoned opponents");
+    for &x in &wurms {
+        assert_eq!((g.power(x), g.toughness(x)), (6, 6), "six mana spent");
+        assert!(g.keywords(x).has(Keywords::TRAMPLE));
+        assert_eq!(g.def_of(x).toxic, 1);
+    }
+    assert!(g.def_of(w).flashback.is_some());
+}
+
+#[test]
+fn geths_summons_offers_only_poisoned_opponents_graveyards() {
+    let mut g = game4();
+    g.players[1].poison = 3;
+    let mine = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 1, "Colossal Dreadmaw");
+    let clean = graveyard(&mut g, 2, "Llanowar Elves");
+    let s = hand(&mut g, 0, "Geth's Summons");
+    let mut offered: Vec<Vec<Action>> = vec![];
+    let mut answers = vec![Target::Object(mine), Target::Object(theirs)].into_iter();
+    act(&mut g, Action::Cast(s));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            offered.push(l.clone());
+            if let Some(t) = answers.next() {
+                if l.contains(&Action::Target(t)) {
+                    return Action::Target(t);
+                }
+            }
+            if l.contains(&Action::No) {
+                return Action::No;
+            }
+        }
+        l[0]
+    });
+    assert!(
+        offered
+            .iter()
+            .all(|o| !o.contains(&Action::Target(Target::Object(clean)))),
+        "no poison: not offered"
+    );
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+    assert_eq!(g.obj(theirs).controller, 0, "under your control");
+    assert_eq!(g.obj(clean).zone, Zone::Graveyard);
+}
+
+/// Casts Expand the Sphere over a top six with `lands` lands; returns how many proliferate
+/// decisions it asked.
+fn expand(lands: usize) -> (Game, usize, usize) {
+    let mut g = game2();
+    let mut tops = vec![];
+    for i in 0..6 {
+        tops.push(top(&mut g, 0, if i < lands { "Forest" } else { "Grizzly Bears" }));
+    }
+    let x = hand(&mut g, 0, "Expand the Sphere");
+    put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[b.0 as usize].counters = 1; // something to proliferate
+    let mut proliferates = 0;
+    act(&mut g, Action::Cast(x));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::Proliferate { .. })) {
+            proliferates += 1;
+        }
+        if matches!(g.decision, Some(Decision::PutFromAmong { .. })) {
+            for a in &l {
+                if let Action::Pick(c) = a {
+                    assert_eq!(g.def_of(*c).name, "Forest", "only lands offered");
+                    return *a;
+                }
+            }
+        }
+        if l.contains(&Action::No) && matches!(g.decision, Some(Decision::Proliferate { .. })) {
+            return l
+                .iter()
+                .copied()
+                .find(|a| matches!(a, Action::Pick(_)))
+                .unwrap_or(Action::No);
+        }
+        l[0]
+    });
+    let fetched = tops
+        .iter()
+        .filter(|&&c| g.obj(c).zone == Zone::Battlefield && g.obj(c).tapped)
+        .count();
+    (g, proliferates, fetched)
+}
+
+#[test]
+fn expand_the_sphere_puts_two_lands_tapped_and_proliferates_for_each_one_short() {
+    let (_, n, fetched) = expand(1);
+    assert_eq!(fetched, 1, "the one land, tapped");
+    assert!(n >= 1, "one short: proliferate once (asked {n})");
+    let (_, n2, fetched2) = expand(3);
+    assert_eq!(fetched2, 2, "up to two");
+    assert_eq!(n2, 0, "none short: no proliferate");
+    let (_, n0, fetched0) = expand(0);
+    assert_eq!(fetched0, 0);
+    assert!(n0 >= 2, "two short: proliferate twice (asked {n0})");
+}

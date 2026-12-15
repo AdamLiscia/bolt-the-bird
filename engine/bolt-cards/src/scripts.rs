@@ -1764,6 +1764,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "illusion_minn", // Minn, Wily Illusionist: a 1/1 blue Illusion, +1/+0 for each other Illusion you control
     "toy_1_1_white", // Dollmaker's Shop: "a 1/1 white Toy artifact creature token"
     "jace_empower",  // Empower Jace (Fatehold Charm): the blue Jace planeswalker token
+    // 12-14 wanted batch (f3): Phyrexian Rebirth, Wurmquake.
+    "horror_x_artifact_colorless", // "an X/X colorless Phyrexian Horror artifact creature token"
+    "wurm_x_green_trample_toxic1", // "an X/X green Phyrexian Wurm creature token with trample and toxic 1"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2021,6 +2024,31 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             let st = t.statics.last_mut().expect("just added");
             st.power = 1;
             st.scale = Some(Scale::PerYouControlSubtype("Illusion"));
+            Some(t)
+        }
+        // 12-14 wanted batch: 0/0, P/T set from X as created (`copy_base_pt`).
+        "horror_x_artifact_colorless" => {
+            let mut t = token(
+                "Phyrexian Horror",
+                "Phyrexian Horror",
+                0,
+                0,
+                Keywords::NONE,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        "wurm_x_green_trample_toxic1" => {
+            let mut t = token(
+                "Phyrexian Wurm",
+                "Phyrexian Wurm",
+                0,
+                0,
+                Keywords::TRAMPLE,
+                [false, false, false, false, true],
+            );
+            t.toxic = 1;
             Some(t)
         }
         "toy_1_1_white" => {

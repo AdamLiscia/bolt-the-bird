@@ -296,6 +296,9 @@ pub struct Filter {
     pub lppa_power_at_most_your_creatures: bool,
     /// Lane PA: creatures with power at most the first target's (Spawnbroker), in `Game::slot_ok`.
     pub lppa_power_at_most_first_target: bool,
+    /// 12-14 wanted batch (Geth's Summons' corrupted): only cards whose owner has at least this many
+    /// poison counters (0: no check), in `Game::filter_extras_ok`.
+    pub lppa_owner_poison_at_least: i32,
     /// pool-grow round 4 (The Lord of Pain): "another target player", a player other than the
     /// trigger's `about` player (the caster), in `Game::slot_ok`.
     pub lppa_not_about: bool,
@@ -479,6 +482,7 @@ impl Filter {
         lppa_about_controls: false,
         lppa_power_at_most_your_creatures: false,
         lppa_power_at_most_first_target: false,
+        lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
     };
@@ -4542,6 +4546,21 @@ pub enum LpPaEffect {
     /// an artifact, creature or enchantment (Pernicious Deed), or, with `nonland`, each nonland
     /// permanent (Gaze of Granite).
     DestroyEachMvAtMostX { nonland: bool },
+    /// 12-14 wanted batch (Fumigate): destroy all creatures; you gain 1 life for each destroyed.
+    DestroyAllCreaturesGainPerDestroyed,
+    /// 12-14 wanted batch (Phyrexian Rebirth): destroy all creatures, then create one `def` token
+    /// that's X/X, X the number destroyed.
+    DestroyAllCreaturesThenTokenXxX { def: usize },
+    /// 12-14 wanted batch (Feed the Infection, Phyrexian Atlas): each opponent with at least
+    /// `poison` poison counters loses `n` life.
+    EachPoisonedOpponentLoses { poison: u8, n: u8 },
+    /// 12-14 wanted batch (Wurmquake): a `def` token that's X/X, X the mana spent to cast the
+    /// source spell, then one more for each opponent with at least `poison` poison counters.
+    TokensManaSpentXxXPerPoisonedOpponent { def: usize, poison: u8 },
+    /// 12-14 wanted batch (Expand the Sphere): look at the top `n` cards, put up to `up_to` land
+    /// cards from among them onto the battlefield tapped and the rest on the bottom in a random
+    /// order; proliferate once for each land fewer than `up_to` put this way.
+    TopLandsTappedProliferateShort { n: u8, up_to: u8 },
 }
 
 /// Lane PA: what "up to X basic land cards" counts.

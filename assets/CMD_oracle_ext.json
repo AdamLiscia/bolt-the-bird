@@ -18246,5 +18246,11 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "170"
+ },
+ {
+  "token": "horror_x_artifact_colorless"
+ },
+ {
+  "token": "wurm_x_green_trample_toxic1"
  }
 ]

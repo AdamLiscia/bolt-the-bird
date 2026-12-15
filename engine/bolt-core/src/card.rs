@@ -3931,6 +3931,11 @@ pub struct LpPaExt {
     /// pool-grow round 10 (Veyran, Voice of Duality): records which triggers casting or copying an
     /// instant or sorcery caused (`TriggerDoubler::LpPaInstantSorceryCastOrCopy`).
     pub veyran: bool,
+    /// 12-14 wanted batch (Phyrexian Vindicator): damage that would be dealt to it is prevented, and
+    /// its `When::Never` trigger 0 deals that much damage to any other target (`Game::deal_damage`).
+    pub prevent_damage_redirect: bool,
+    /// 12-14 wanted batch (Trailblazer's Boots): the equipped creature has nonbasic landwalk.
+    pub equipped_nonbasic_landwalk: bool,
 }
 
 /// A card's multiplayer pieces from phase 2 lane PA (see [`CardDef::mp_pa`]), read in

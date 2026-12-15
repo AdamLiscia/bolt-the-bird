@@ -7495,6 +7495,7 @@ impl Game {
     fn put_among_ok(&self, c: ObjId, noncreature_nonland: bool, max_mv: Option<u32>) -> bool {
         let d = self.def_of(c);
         d.types.is_permanent()
+            && (self.lppa.expand_sphere.is_none() || d.types.land) // Expand the Sphere: lands only
             && (!noncreature_nonland || (!d.types.creature && !d.types.land))
             && max_mv.is_none_or(|m| d.cost.mana_value() <= m)
     }
@@ -11004,6 +11005,11 @@ impl Game {
     /// The filter restrictions lane d3 added (color, nonartifact, spell mana value and types, what a
     /// spell or ability targets). Each is off by default, so filters without them pass.
     fn filter_extras_ok(&self, f: &Filter, controller: PlayerId, id: ObjId) -> bool {
+        if f.lppa_owner_poison_at_least > 0
+            && self.players[self.obj(id).owner].poison < f.lppa_owner_poison_at_least
+        {
+            return false; // Geth's Summons' corrupted
+        }
         if f.lp_pd_check != crate::effect::LpPdCheck::None && !self.lppd_target_ok(f, controller, id) {
             return false; // lane PD (game/lp_pd.rs)
         }
@@ -17431,6 +17437,11 @@ impl Game {
                 && self
                     .permanents(self.obj(blocker).controller)
                     .any(|x| self.types_of(x).land && self.has_subtype(x, "Island")))
+            || (self.lppa_nonbasic_landwalk(attacker)
+                && self.permanents(self.obj(blocker).controller).any(|x| {
+                    let t = self.types_of(x);
+                    t.land && !t.basic
+                }))
             || (self
                 .permanents(self.obj(attacker).controller)
                 .any(|x| self.def_of(x).small_creatures_unblockable && !self.lost_abilities(x))
@@ -25364,6 +25375,10 @@ impl Game {
             ) => {
                 cards.retain(|&k| k != c);
                 self.move_to(c, Zone::Battlefield);
+                if let Some((put, up_to)) = self.lppa.expand_sphere {
+                    self.obj_mut(c).tapped = true; // Expand the Sphere: "onto the battlefield tapped"
+                    self.lppa.expand_sphere = Some((put + 1, up_to));
+                }
                 let left = if left == u8::MAX { left } else { left - 1 };
                 let more = left > 0
                     && cards
@@ -25382,6 +25397,7 @@ impl Game {
                     );
                 } else {
                     self.put_among_rest(p, cards, rest_to_hand);
+                    self.lppa_expand_done();
                 }
             }
             (
@@ -25391,6 +25407,7 @@ impl Game {
                 Action::No,
             ) => {
                 self.put_among_rest(p, cards, rest_to_hand);
+                self.lppa_expand_done();
             }
             (Decision::ReturnDifferentNames { mut names }, Action::Pick(c)) => {
                 names.push(self.def_of(c).name.clone());
@@ -41602,6 +41619,9 @@ impl Game {
             }
             if amount > 0 && self.lpq_damage_replaced(id, amount) {
                 return; // Phyrexian Hydra, Sekki (game/lp_q.rs)
+            }
+            if amount > 0 && self.lppa_vindicator_prevents(id, amount) {
+                return; // Phyrexian Vindicator (game/lp_pa.rs)
             }
             // Vigor: damage to another creature you control becomes +1/+1 counters.
             let controller = self.obj(id).controller;

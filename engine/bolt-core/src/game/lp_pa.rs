@@ -37,6 +37,10 @@ pub type RiaShield = (ObjId, u32, PlayerId, usize, u32, u8, Option<Step>);
 /// Lane PA's playgroup state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct LpPaState {
+    /// Expand the Sphere's look, while its `Decision::PutFromAmong` is open: (lands put so far,
+    /// up to how many). Only land cards may be put, tapped; at the end, proliferate once per land
+    /// short of the most (`Game::lppa_expand_done`).
+    pub expand_sphere: Option<(u8, u8)>,
     /// (card, Maralen, Maralen's zone-change count, turn): a card exiled with Maralen that turn.
     pub maralen: Vec<(ObjId, ObjId, u32, u32)>,
     /// (Maralen, its zone-change count, turn): a spell was cast with that Maralen's permission
@@ -426,6 +430,64 @@ impl Game {
             }
             _ => false,
         }
+    }
+
+    /// Expand the Sphere's look is over: proliferate once per land short, next in the resolution.
+    pub(super) fn lppa_expand_done(&mut self) {
+        if let Some((put, up_to)) = self.lppa.expand_sphere.take() {
+            if let Some(r) = self.resolving.as_mut() {
+                for _ in put..up_to {
+                    r.remaining.push_front(Effect::Proliferate);
+                }
+            }
+        }
+    }
+
+    /// Trailblazer's Boots: `id` is equipped by a permanent granting nonbasic landwalk.
+    pub(super) fn lppa_nonbasic_landwalk(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield
+            && self.battlefield.iter().any(|&a| {
+                self.def_of(a).lp_pa.equipped_nonbasic_landwalk
+                    && self.obj(a).attached_to == Some((id, o.zcc))
+                    && !self.lost_abilities(a)
+            })
+    }
+
+    /// Destroys every creature (they may regenerate); the number that left the battlefield.
+    fn lppa_destroy_all_creatures(&mut self) -> i32 {
+        let all: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&c| self.types_of(c).creature)
+            .collect();
+        let mut n = 0;
+        for c in all {
+            self.destroy(c);
+            if self.obj(c).zone != Zone::Battlefield {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// Phyrexian Vindicator: damage that would be dealt to `id` is prevented; "When damage is
+    /// prevented this way, this creature deals that much damage to any other target" (CR 603.12).
+    pub(super) fn lppa_vindicator_prevents(&mut self, id: ObjId, amount: i32) -> bool {
+        if self.obj(id).zone != Zone::Battlefield
+            || !self.def_of(id).lp_pa.prevent_damage_redirect
+            || self.lost_abilities(id)
+        {
+            return false;
+        }
+        let p = self.obj(id).controller;
+        self.triggered.push(StackItem {
+            kind: StackKind::Trigger(0),
+            amount,
+            ..Game::casting(id, p)
+        });
+        true
     }
 
     pub(super) fn lppa_effect(&mut self, item: &StackItem, legal: &[bool], e: LpPaEffect) {
@@ -1458,6 +1520,65 @@ impl Game {
                     .collect();
                 for c in doomed {
                     self.destroy(c);
+                }
+            }
+            LpPaEffect::DestroyAllCreaturesGainPerDestroyed => {
+                let n = self.lppa_destroy_all_creatures();
+                if n > 0 {
+                    self.gain_life(p, n);
+                }
+            }
+            LpPaEffect::DestroyAllCreaturesThenTokenXxX { def } => {
+                let n = self.lppa_destroy_all_creatures();
+                self.create_token(p, def);
+                for t in self.last_created.clone() {
+                    self.obj_mut(t).copy_base_pt = Some((n, n));
+                }
+            }
+            LpPaEffect::EachPoisonedOpponentLoses { poison, n } => {
+                for q in self.opponents(p) {
+                    if self.players[q].poison >= poison as i32 {
+                        self.lose_life(q, n as i32);
+                    }
+                }
+            }
+            LpPaEffect::TokensManaSpentXxXPerPoisonedOpponent { def, poison } => {
+                let x = self.obj(src).mana_spent as i32;
+                let extra = self
+                    .opponents(p)
+                    .into_iter()
+                    .filter(|&q| self.players[q].poison >= poison as i32)
+                    .count();
+                for _ in 0..1 + extra {
+                    self.create_token(p, def);
+                    for t in self.last_created.clone() {
+                        self.obj_mut(t).copy_base_pt = Some((x, x));
+                    }
+                }
+            }
+            LpPaEffect::TopLandsTappedProliferateShort { n, up_to } => {
+                let cards: Vec<ObjId> = self.players[p]
+                    .library
+                    .iter()
+                    .rev()
+                    .take(n as usize)
+                    .copied()
+                    .collect();
+                self.lppa.expand_sphere = Some((0, up_to));
+                if up_to > 0 && cards.iter().any(|&c| self.def_of(c).types.land) {
+                    self.ask(
+                        p,
+                        Decision::PutFromAmong {
+                            cards,
+                            left: up_to,
+                            noncreature_nonland: false,
+                            max_mv: None,
+                            rest_to_hand: false,
+                        },
+                    );
+                } else {
+                    self.put_among_rest(p, cards, false);
+                    self.lppa_expand_done();
                 }
             }
             LpPaEffect::RevokerChooseName => {
