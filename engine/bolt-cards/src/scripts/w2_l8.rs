@@ -186,6 +186,14 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].lpa_only_if = Some(Condition::OpponentControlsMoreLands);
             },
         ),
+        // As Dryad of the Ilysian Grove's second ability.
+        "Prismatic Omen" => s(&["Lands you control are every basic land type in addition to their other types."], |d, _| {
+            d.lands_every_basic_type = true;
+        }),
+        // As Sharding Sphinx's trigger, drawing instead.
+        "Research Thief" => s(&["Whenever an artifact creature you control deals combat damage to a player, draw a card."], |d, _| {
+            on(d, When::YourArtifactCreatureDealsCombatDamageToPlayer, vec![], vec![draw(1)]);
+        }),
         _ => None,
     }
 }
@@ -213,4 +221,6 @@ pub const W2_L8_SCRIPTED: &[&str] = &[
     "Foundry Street Denizen",
     "Angelfire Ignition",
     "Weathered Wayfarer",
+    "Prismatic Omen",
+    "Research Thief",
 ];

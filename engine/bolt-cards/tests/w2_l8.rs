@@ -509,3 +509,31 @@ fn weathered_wayfarer_fetches_only_when_behind_on_lands() {
     run(&mut g, first);
     assert_eq!(hand_len(&g, 0), n + 1);
 }
+
+#[test]
+fn prismatic_omen_makes_your_lands_every_basic_type() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Plains");
+    g.manual_mana[0] = true;
+    assert!(!g.legal_actions().contains(&Action::TapForMana(p, 4)));
+    put(&mut g, 0, "Prismatic Omen");
+    act(&mut g, Action::TapForMana(p, 4));
+    assert!(g.players[0].pool[0].colors[4], "a Plains taps for green");
+}
+
+#[test]
+fn research_thief_draws_when_an_artifact_creature_connects() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Research Thief");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let n = hand_len(&g, 0);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(r));
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g)[1], 40 - 5);
+    assert_eq!(hand_len(&g, 0), n + 1, "the Thief, not the Bears");
+}
