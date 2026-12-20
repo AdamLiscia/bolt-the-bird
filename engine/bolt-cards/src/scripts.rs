@@ -1767,6 +1767,19 @@ pub const GROWN_TOKENS: &[&str] = &[
     // 12-14 wanted batch (f3): Phyrexian Rebirth, Wurmquake.
     "horror_x_artifact_colorless", // "an X/X colorless Phyrexian Horror artifact creature token"
     "wurm_x_green_trample_toxic1", // "an X/X green Phyrexian Wurm creature token with trample and toxic 1"
+    // Cards week 12-20, lane WB: Omnath, Locus of Rage; Hammer of Purphoros; Verix Bladewing.
+    "elemental_5_5_red_green", // "a 5/5 red and green Elemental creature token"
+    "golem_3_3_enchantment_artifact", // "a 3/3 colorless Golem enchantment artifact creature token"
+    "karox_bladewing",         // "Karox Bladewing, a legendary 4/4 red Dragon creature token with flying"
+    // Cards week 12-20, lane WB: Faerie Formation; Elemental Eruption.
+    "faerie_1_1_blue_flying", // "a 1/1 blue Faerie creature token with flying"
+    "dragon_elemental_4_4_red_flying_prowess", // "a 4/4 red Dragon Elemental creature token with flying and prowess"
+    // Cards week 12-20, lane WB: Urza's Factory.
+    "assembly_worker_2_2_artifact", // "a 2/2 colorless Assembly-Worker artifact creature token"
+    // Cards week 12-20, lane WB: the Vibranium makers (The Great Mound, Vibranium Mining Mech);
+    // Falcon and Redwing.
+    "vibranium",             // "a Vibranium token" (an indestructible Powerstone)
+    "bird_1_1_white_flying", // "1/1 white Bird creature tokens with flying"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2080,6 +2093,100 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             loyalty(&mut t, -1, Ability::new(vec![], vec![Effect::Surveil { n: 1 }]));
             loyalty(&mut t, -3, Ability::new(vec![], vec![draw(1)]));
             Some(t)
+        }
+        // Omnath, Locus of Rage's landfall token.
+        "elemental_5_5_red_green" => Some(token(
+            "Elemental",
+            "Elemental",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, true, true],
+        )),
+        // Hammer of Purphoros: "a 3/3 colorless Golem enchantment artifact creature token".
+        // "It's an artifact with indestructible and "{T}: Add {C}. This mana can't be spent to cast a
+        // nonartifact spell."" (The Great Mound): the Powerstone's mana.
+        "vibranium" => {
+            let mut d = artifact_token("Vibranium");
+            d.mana = Some(ManaSource {
+                colorless: true,
+                ..ManaSource::default()
+            });
+            d.zones.mana_not_for_nonartifact_spells = true;
+            d.keywords = Keywords::INDESTRUCTIBLE;
+            Some(d)
+        }
+        // Falcon and Redwing: "1/1 white Bird creature tokens with flying".
+        "bird_1_1_white_flying" => Some(token(
+            "Bird",
+            "Bird",
+            1,
+            1,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
+        // Urza's Factory: "a 2/2 colorless Assembly-Worker artifact creature token".
+        "assembly_worker_2_2_artifact" => {
+            let mut t = token(
+                "Assembly-Worker",
+                "Assembly-Worker",
+                2,
+                2,
+                Keywords::NONE,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        "golem_3_3_enchantment_artifact" => {
+            let mut t = token("Golem", "Golem", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.enchantment = true;
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Verix Bladewing: "Karox Bladewing, a legendary 4/4 red Dragon creature token with flying".
+        "karox_bladewing" => {
+            let mut t = token(
+                "Karox Bladewing",
+                "Dragon",
+                4,
+                4,
+                Keywords::FLYING,
+                [false, false, false, true, false],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Faerie Formation: "a 1/1 blue Faerie creature token with flying".
+        "faerie_1_1_blue_flying" => Some(token(
+            "Faerie",
+            "Faerie",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Elemental Eruption: "a 4/4 red Dragon Elemental creature token with flying and prowess"
+        // (prowess as the Otter's).
+        "dragon_elemental_4_4_red_flying_prowess" => {
+            let mut d = token(
+                "Dragon Elemental",
+                "Dragon Elemental",
+                4,
+                4,
+                Keywords::FLYING,
+                [false, false, false, true, false],
+            );
+            on(
+                &mut d,
+                When::YouCastNoncreature,
+                vec![],
+                vec![Effect::PumpSelf {
+                    power: 1,
+                    toughness: 1,
+                }],
+            );
+            Some(d)
         }
         _ => None,
     }
@@ -2620,6 +2727,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| wanted_d::script(name))
         .or_else(|| wanted_core::script(name))
         .or_else(|| week_wa::script(name))
+        .or_else(|| week_wb::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -2869,6 +2977,8 @@ mod wanted_core;
 pub use wanted_core::WANTED_CORE_SCRIPTED;
 mod week_wa;
 pub use week_wa::WEEK_WA_SCRIPTED;
+mod week_wb;
+pub use week_wb::WEEK_WB_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6651,6 +6761,7 @@ mod one_script_per_card {
             ("wanted_d", WANTED_D_SCRIPTED),
             ("wanted_core", WANTED_CORE_SCRIPTED),
             ("week_wa", WEEK_WA_SCRIPTED),
+            ("week_wb", WEEK_WB_SCRIPTED),
         ]
     }
 
