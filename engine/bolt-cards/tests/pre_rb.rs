@@ -282,7 +282,7 @@ fn target_or_yes(x: ObjId) -> impl FnMut(&Game) -> Action {
 //   tap-a-creature cost can't tap itself), Lim-Dûl's Vault, Arcane Adaptation, Raise the Palisade,
 //   Rukarumel, Wash Out (choose a type/color then a mass effect), Stick Together (parties).
 // - Self-inclusive subtype lords: Kinsbaile Cavalier, Cloudshredder Sliver; Feline Sovereign
-//   (protection from a subtype); Rin and Seri (Dog/Cat spell triggers, two new tokens).
+//   (protection from a subtype). (Rin and Seri: scripted in w2_l1, cards push 2.)
 // - Equipment conditions: Champion's Helm, Hero's Heirloom (equipped creature is legendary),
 //   Colossus Hammer (static loses flying), Wrecking Ball Arm (power-2-or-less block limit),
 //   Explorer's Scope, Risen Reef (top card: land may enter tapped, else stays/hand), Conformer

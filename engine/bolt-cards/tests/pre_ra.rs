@@ -275,7 +275,7 @@ fn second_draw(g: &mut Game) {
 // Mercurial Chemister (damage equal to the discarded card's mana value), Arashi, the Sky Asunder
 // and Tornado Elemental (X / 6 damage to each creature with flying only; Tornado also assigns as
 // though unblocked), Dread Cacodemon (destroy all creatures your opponents control, then tap your
-// other creatures), Hunted Horror (a 3/3 green Centaur token with protection from black), Elderfang
+// other creatures), Elderfang
 // Venom (a scope for attacking Elves you control), Miara, Thorn of the Glade (pay {1} and 1 life as
 // one cost), Eyeblight Massacre (non-Elf -2/-2; only the X version exists), Shaman of the Pack
 // (target opponent loses life per Elf you control), Rhys the Exiled (life per Elf you control; a
@@ -307,8 +307,8 @@ fn second_draw(g: &mut Game) {
 // Novijen (counters on each creature that entered this turn; only the green version exists),
 // Harbinger of the Tides (flash for {2} more), Fertilid (a target player searches for a basic
 // land), Roots of Wisdom (a land-or-Elf return, else draw).
-// Lane RE caps (existing recipes copied): Kazandu Tuskcaller and Acorn Catapult use the shared
-// `elephant_3` and `squirrel` tokens, which carry no color (as for Generous Gift and Chatterstorm).
+// (Kazandu Tuskcaller and Acorn Catapult now make the green `elephant_3_3_green` and
+// `squirrel_1_1_green` tokens: cards push 2, lane L1.)
 
 #[test]
 fn every_lane_pre_ra_card_is_supported() {
@@ -1491,7 +1491,11 @@ fn kazandu_tuskcaller_makes_elephants_by_level() {
     let e = tokens(&g, 0, "Elephant");
     assert_eq!(e.len(), 1);
     assert_eq!((g.power(e[0]), g.toughness(e[0])), (3, 3));
-    // The shared `elephant_3` token (Generous Gift's) carries no color yet: a listed cap.
+    assert_eq!(
+        g.def_of(e[0]).colors,
+        [false, false, false, false, true],
+        "a green Elephant"
+    );
     let mut g = game_with(2, 7);
     let k = put(&mut g, 0, "Kazandu Tuskcaller");
     for _ in 0..6 {
@@ -1619,7 +1623,13 @@ fn acorn_catapult_gives_the_damaged_player_or_controller_a_squirrel() {
     act(&mut g, Action::Activate(c, 0));
     run(&mut g, pick(vec![Target::Player(1)]));
     assert_eq!(life(&g)[1], 39);
-    assert_eq!(tokens(&g, 1, "Squirrel").len(), 1);
+    let sq = tokens(&g, 1, "Squirrel");
+    assert_eq!(sq.len(), 1);
+    assert_eq!(
+        g.def_of(sq[0]).colors,
+        [false, false, false, false, true],
+        "a green Squirrel"
+    );
     g.objects[c.0 as usize].tapped = false;
     let bear = put(&mut g, 1, "Grizzly Bears");
     act(&mut g, Action::Activate(c, 0));

@@ -329,8 +329,7 @@ fn every_lane_week_wa_card_is_supported() {
     // the Black Rose, Liliana's Standard Bearer, Sidar Jabari, Vodalian Wave-Knight, Coralhelm
     // Commander (no level-gated keywords or lord), Locthwain Lancer (no nontoken-Knight-dies
     // trigger), Knights' Charge (no return-all-Knights), Quandrix Command (no shuffle-three mode),
-    // Knight of the Last Breath (no sacrifice-another-nontoken cost), Silverwing Squadron (missing
-    // Knight token), Syr Elenora (no power-only hand-size P/T).
+    // Knight of the Last Breath (no sacrifice-another-nontoken cost), Syr Elenora (no power-only hand-size P/T).
     // Batch 5 parks (NL 1339, 1334), counter-kind and Villain engine pieces not in bolt-core:
     // Agent's Toolkit, Ajani Unyielding, Angelic Sleuth, Aven Courier, Aven Mimeomancer, Bant
     // Panorama, Bribe Taker, Contractual Safeguard, Crystalline Giant, Declaration in Stone, Denry

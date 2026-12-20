@@ -1722,7 +1722,7 @@ impl Tokens {
 }
 
 /// How many tokens pool-grow can add (`Tokens::grown`).
-pub const MAX_GROWN_TOKENS: usize = 64;
+pub const MAX_GROWN_TOKENS: usize = 128;
 
 /// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
 /// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
@@ -1814,6 +1814,35 @@ pub const GROWN_TOKENS: &[&str] = &[
     "spider_2_4_black_reach",       // Penumbra Spider
     "gargoyle_3_4_artifact_flying", // Gargoyle Castle
     "kithkin_soldier_1_1_white",    // Gwyllion Hedge-Mage
+    // Cards push 2, lane L1: the colour fixes (White Sun's Zenith, Hordeling Outburst, Kazandu
+    // Tuskcaller, Acorn Catapult).
+    "cat_2_2_white",      // "2/2 white Cat creature tokens"
+    "goblin_1_1_red",     // "1/1 red Goblin creature tokens"
+    "elephant_3_3_green", // "a 3/3 green Elephant creature token"
+    "squirrel_1_1_green", // "a 1/1 green Squirrel creature token"
+    // Cards push 2, lane L1: token parks (Finale of Glory, God-Eternal Oketra, Maja, Hunted Horror,
+    // Rin and Seri).
+    "soldier_2_2_white_vigilance", // "2/2 white Soldier creature tokens with vigilance"
+    "zombie_warrior_4_4_black_vigilance", // "a 4/4 black Zombie Warrior creature token with vigilance"
+    "human_warrior_1_1_white",     // "a 1/1 white Human Warrior creature token"
+    "centaur_3_3_green_pro_black", // "3/3 green Centaur creature tokens with protection from black"
+    "cat_1_1_green",               // "a 1/1 green Cat creature token"
+    // Cards push 2, lane L1: other lanes' token parks (Hunting Pack, Myr Sire).
+    "beast_4_4_green",            // "a 4/4 green Beast creature token"
+    "phyrexian_myr_1_1_artifact", // "a 1/1 colorless Phyrexian Myr artifact creature token"
+    // Cards push 2, lane L1: lane L7's token parks (Pentavus, Regal Caracal).
+    "pentavite_1_1_artifact_flying", // "a 1/1 colorless Pentavite artifact creature token with flying"
+    "cat_1_1_white_lifelink",        // "1/1 white Cat creature tokens with lifelink"
+    "sliver_1_1_colorless",          // Thrumming Hivepool: "two 1/1 colorless Sliver creature tokens"
+    // Cards push 2, lane L1: lane L5's token park (Mabel, Heir to Cragflame).
+    "cragflame", // "Cragflame, a legendary colorless Equipment artifact token"
+    // Cards push 2, lane L1: lanes L2 and L3's token parks (Dwarven Mine, Bovine Intervention,
+    // Conqueror's Pledge).
+    "dwarf_1_1_red",         // "a 1/1 red Dwarf creature token"
+    "ox_2_2_white",          // "a 2/2 white Ox creature token"
+    "kor_soldier_1_1_white", // "1/1 white Kor Soldier creature tokens"
+    // Cards push 2, lane L1: lane L8's token park (Tuktuk the Explorer).
+    "tuktuk_the_returned", // "a legendary 5/5 colorless Goblin Golem artifact creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2434,6 +2463,161 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [true, false, false, false, false],
         )),
+        "cat_2_2_white" => Some(token(
+            "Cat",
+            "Cat",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        "goblin_1_1_red" => Some(token(
+            "Goblin",
+            "Goblin",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        "elephant_3_3_green" => Some(token(
+            "Elephant",
+            "Elephant",
+            3,
+            3,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        "squirrel_1_1_green" => Some(token(
+            "Squirrel",
+            "Squirrel",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        "soldier_2_2_white_vigilance" => Some(token(
+            "Soldier",
+            "Soldier",
+            2,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
+        "zombie_warrior_4_4_black_vigilance" => Some(token(
+            "Zombie Warrior",
+            "Zombie Warrior",
+            4,
+            4,
+            Keywords::VIGILANCE,
+            [false, false, true, false, false],
+        )),
+        "human_warrior_1_1_white" => Some(token(
+            "Human Warrior",
+            "Human Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        "centaur_3_3_green_pro_black" => {
+            // Protection from black: a static on itself, as Karmic Guide's.
+            let mut d = token(
+                "Centaur",
+                "Centaur",
+                3,
+                3,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            static_on(&mut d, Scope::This, false, Keywords::NONE);
+            d.statics.last_mut().expect("just added").protection = [false, false, true, false, false];
+            Some(d)
+        }
+        "cat_1_1_green" => Some(token(
+            "Cat",
+            "Cat",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        "beast_4_4_green" => Some(token(
+            "Beast",
+            "Beast",
+            4,
+            4,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        "phyrexian_myr_1_1_artifact" => {
+            let mut t = token("Phyrexian Myr", "Phyrexian Myr", 1, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        "pentavite_1_1_artifact_flying" => {
+            let mut t = token("Pentavite", "Pentavite", 1, 1, Keywords::FLYING, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        "cat_1_1_white_lifelink" => Some(token(
+            "Cat",
+            "Cat",
+            1,
+            1,
+            Keywords::LIFELINK,
+            [true, false, false, false, false],
+        )),
+        "sliver_1_1_colorless" => Some(token("Sliver", "Sliver", 1, 1, Keywords::NONE, [false; 5])),
+        // Mabel, Heir to Cragflame: "Cragflame, a legendary colorless Equipment artifact token with
+        // 'Equipped creature gets +1/+1 and has vigilance, trample, and haste' and equip {2}".
+        "cragflame" => {
+            let mut d = artifact_token("Cragflame");
+            d.subtypes = vec!["Equipment".to_string()];
+            d.types.legendary = true;
+            let kw = Keywords::VIGILANCE.with(Keywords::TRAMPLE).with(Keywords::HASTE);
+            attached(&mut d, false, 1, 1, kw);
+            equip(&mut d, "{2}");
+            Some(d)
+        }
+        "dwarf_1_1_red" => Some(token(
+            "Dwarf",
+            "Dwarf",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        "ox_2_2_white" => Some(token(
+            "Ox",
+            "Ox",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        "kor_soldier_1_1_white" => Some(token(
+            "Kor Soldier",
+            "Kor Soldier",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Tuktuk the Explorer: "Tuktuk the Returned, a legendary 5/5 colorless Goblin Golem artifact
+        // creature token".
+        "tuktuk_the_returned" => {
+            let mut t = token(
+                "Tuktuk the Returned",
+                "Goblin Golem",
+                5,
+                5,
+                Keywords::NONE,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            t.types.legendary = true;
+            Some(t)
+        }
         _ => None,
     }
 }
@@ -2986,6 +3170,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pre_ra::script(name))
         .or_else(|| pre_rc::script(name))
         .or_else(|| nl_na::script(name))
+        .or_else(|| w2_l1::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -3261,6 +3446,8 @@ mod pre_rc;
 pub use pre_rc::PRE_RC_SCRIPTED;
 mod nl_na;
 pub use nl_na::NL_NA_SCRIPTED;
+mod w2_l1;
+pub use w2_l1::W2_L1_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7056,6 +7243,7 @@ mod one_script_per_card {
             ("pre_ra", PRE_RA_SCRIPTED),
             ("pre_rc", PRE_RC_SCRIPTED),
             ("nl_na", NL_NA_SCRIPTED),
+            ("w2_l1", W2_L1_SCRIPTED),
         ]
     }
 
