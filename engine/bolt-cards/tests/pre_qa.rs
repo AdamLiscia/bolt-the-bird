@@ -271,6 +271,34 @@ fn second_draw(g: &mut Game) {
 // Scaleguard (attacks-with-a-counter trigger), Enduring Scalelord (counters on another creature,
 // Hydras included), Grip of Phyresis, Manifold Insights, Mirrorweave (every other creature, not
 // only yours), Necroplasm (destroy by MV = +1/+1 counters), Sublime Exhalation (undaunted).
+// Round 3 (Draconic Domination, Planar Portal, Growing Threat, Endless Punishment, Reap the Tides,
+// Eldrazi Unbound). Kept parked from other lanes: Fractured Identity, Fractured Powerstone, Ichor
+// Elixir, Nettlecyst, Apex of Power, Combustible Gearhulk, Leechridden Swamp, Witch's Clinic,
+// Oblivion Sower, Stonecoil Serpent, Compulsive Research, Wickerbough Elder, Noxious Gearhulk,
+// Territorial Hellkite. Lane QA parks: Boneyard Scourge (graveyard trigger), Crosis (choose a
+// color, discard that color), Curse of Bounty, Deathbringer Regent (cast-from-hand + creature
+// count), Fortunate Few, Intet, Monastery Siege and Palace Siege (Khans/Dragons choice), Orator of
+// Ojutai (reveal a Dragon cost), Spellbound Dragon (discarded card's MV), Taigam, Wasitora
+// (sacrifice-else-token), Bloodline Pretender (chosen-type enters trigger), Duplicant, Excise the
+// Imperfect (incubate by MV), Keskit, Moira and Teshar, Path of the Schemer (vote), Phyrexian
+// Scriptures, Phyrexian Triniform (encore), Scrap Trawler, Shimmer Myr (artifact-only flash),
+// Vulpine Harvester, Yawgmoth's Vile Offering, Bag of Devouring, Chaos Channeler and Ebony Fly
+// (dice), Danse Macabre, Dead Man's Chest, Death Tyrant, Dire Fleet Daredevil, Fiend of the
+// Shadows, Fiendlash, Gonti, Hellish Rebuke, Izzet Chemister, Lorcan, Persistent Constrictor
+// (their-upkeep target in their control), Phthisis and Suspended Sentence (suspend with a
+// self-exile), Pontiff of Blight (granted extort), Tectonic Giant, Barbflare Gremlin, Enchanter's
+// Bane, Fear of Burning Alive, Florian, Gleeful Arsonist (damage to that player by power), Grab
+// the Prize (discarded card's type), Harsh Mentor (artifact abilities too), Kardur, Mask of
+// Griselbrand (pay X life), Rakdos, Rampaging Ferocidon (any creature enters), Sadistic Shell
+// Game, Spiked Corridor (Room), Star Athlete, Séance Board, Abstruse Archaic, Arcane Lighthouse,
+// Calamity of the Titans, Endbringer (self-only untap on others' turns), Forge of Heroes, Geode
+// Golem, Investigator's Journal, Matter Reshaper, Metalwork Colossus, Myriad Construct, Omarthis
+// (manifest), Perilous Vault (nonland-only exile all), Ruins of Oran-Rief (colorless filter),
+// Scaretiller, Sea Gate Wreckage (empty-hand gate), Transmogrifying Wand (untapped Ox),
+// Ugin's Mastery, Elder Deep-Fiend (emerge), Murkfiend Liege (color lords + untap), Scourge of
+// Fleets, Shipbreaker Kraken (fixed monstrosity), Slinn Voda and Whelming Wave (several excepted
+// subtypes), Sphinx of Uthuun (opponent splits the piles), Stormtide Leviathan, Stumpsquall Hydra,
+// Trench Behemoth, Tromokratis, Niv-Mizzet Dracogenius (damage to any player, you included).
 #[test]
 fn every_lane_pre_qa_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_QA_SCRIPTED {
@@ -1044,4 +1072,40 @@ fn mirrorpool_copies_a_creature_you_control() {
     run(&mut g, pick(vec![Target::Object(bear)]));
     assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
     assert_eq!(g.obj(m).zone, Zone::Graveyard);
+}
+
+#[test]
+fn teneb_may_pay_to_reanimate_from_any_graveyard() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Teneb, the Harvester");
+    let bear = graveyard(&mut g, 1, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(t));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| {
+        g.step == Step::Main2 || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_))
+    });
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        [Action::Target(Target::Object(bear)), Action::Yes]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.players[1].life, 34);
+    assert_eq!(named(&g, 0, "Grizzly Bears"), vec![bear], "under our control");
+}
+
+#[test]
+fn dark_dweller_oracle_sacrifices_for_a_card() {
+    let mut g = game2();
+    let o = put(&mut g, 0, "Dark-Dweller Oracle");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let top = top_cards(&g, 0, 1)[0];
+    act(&mut g, Action::ActivateWith(o, 0, bear));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(top).zone, Zone::Exile);
 }

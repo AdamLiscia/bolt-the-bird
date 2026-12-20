@@ -507,7 +507,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 let all = Effect::GrantAllPermanentsYouControl(Keywords::INDESTRUCTIBLE);
-                activated(d, "{5}", false, vec![], vec![all.clone()]);
+                activated(d, "{5}", false, vec![], vec![all]);
                 let n = activated(d, "{5}", false, vec![], vec![all]);
                 d.activated[n].from_graveyard = true;
                 d.activated[n].exile_self = true;
@@ -558,6 +558,20 @@ pub fn script(name: &str) -> Option<Script> {
                 let copy = Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false };
                 let n = activated(d, "{4}{C}", true, vec![YOUR_CREATURE], vec![copy]);
                 d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Teneb, the Harvester" => s(
+            &["Whenever Teneb deals combat damage to a player, you may pay {2}{B}. If you do, put target creature card from a graveyard onto the battlefield under your control."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{2}{B}").expect("cost"));
+                on(d, When::DealsCombatDamageToPlayer, vec![graveyard_cards(true, Controller::Any)], vec![pay, Effect::Reanimate(0)]);
+            },
+        ),
+        "Dark-Dweller Oracle" => s(
+            &["{1}, Sacrifice a creature: Exile the top card of your library. You may play that card this turn."],
+            |d, _| {
+                let n = activated(d, "{1}", false, vec![], vec![Effect::ExileTopToPlayThisTurn(1)]);
+                d.activated[n].sacrifice_creature = true;
             },
         ),
         _ => None,
@@ -625,4 +639,6 @@ pub const PRE_QA_SCRIPTED: &[&str] = &[
     "Kaervek the Merciless",
     "Loyal Apprentice",
     "Mirrorpool",
+    "Teneb, the Harvester",
+    "Dark-Dweller Oracle",
 ];
