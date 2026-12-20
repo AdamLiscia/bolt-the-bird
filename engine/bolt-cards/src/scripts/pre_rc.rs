@@ -267,6 +267,27 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![card], vec![pay, Effect::Bounce(0)]);
             },
         ),
+        // Printed a Zombie: "Zombie creatures you control" are it and the other Zombies.
+        "Undead Warchief" => s(
+            &["Zombie spells you cast cost {1} less to cast.", "Zombie creatures you control get +2/+1."],
+            |d, _| {
+                d.mana_ext.subtype_spell_discount = Some(("Zombie", 1));
+                anthem(d, Scope::This, 2, 1, Keywords::NONE);
+                anthem(d, Scope::OtherYourSubtype("Zombie"), 2, 1, Keywords::NONE);
+            },
+        ),
+        "Trostani Discordant" => s(
+            &[
+                "Other creatures you control get +1/+1.",
+                "When Trostani enters, create two 1/1 white Soldier creature tokens with lifelink.",
+                "At the beginning of your end step, each player gains control of all creatures they own.",
+            ],
+            |d, t| {
+                anthem(d, Scope::OtherYourCreatures, 1, 1, Keywords::NONE);
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.soldier_lifelink, n: 2 }]);
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::CreaturesToOwners]);
+            },
+        ),
         _ => None,
     }
 }
@@ -312,4 +333,6 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Archon of Redemption",
     "Binding Mummy",
     "Eternal Taskmaster",
+    "Undead Warchief",
+    "Trostani Discordant",
 ];

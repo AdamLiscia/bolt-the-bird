@@ -732,3 +732,34 @@ fn eternal_taskmaster_enters_tapped_and_pays_to_regrow() {
     });
     assert!(g.players[0].hand.contains(&card));
 }
+
+#[test]
+fn undead_warchief_pumps_zombies_and_discounts_them() {
+    let mut g = game_with(2, 0);
+    let w = put(&mut g, 0, "Undead Warchief");
+    let servant = put(&mut g, 0, "Wayward Servant");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((g.power(w), g.toughness(w)), (3, 2));
+    assert_eq!((g.power(servant), g.toughness(servant)), (4, 3));
+    assert_eq!(g.power(bears), 2);
+    // Cemetery Reaper ({1}{B}{B}) for two Swamps.
+    for _ in 0..2 {
+        put(&mut g, 0, "Swamp");
+    }
+    let reaper = hand(&mut g, 0, "Cemetery Reaper");
+    assert!(g.legal_actions().contains(&Action::Cast(reaper)));
+}
+
+#[test]
+fn trostani_discordant_makes_soldiers_and_pumps_the_others() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Trostani Discordant");
+    cast_with(&mut g, t, first);
+    let soldiers = tokens(&g, 0, "Soldier");
+    assert_eq!(soldiers.len(), 2);
+    assert_eq!(g.power(soldiers[0]), 2);
+    assert_eq!(g.power(bears), 3);
+    let trostani = named(&g, 0, "Trostani Discordant")[0];
+    assert_eq!(g.power(trostani), 1, "others only");
+}
