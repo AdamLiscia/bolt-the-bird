@@ -1122,3 +1122,93 @@ fn treason_of_isengard_stacks_a_spell_and_amasses_two() {
     assert_eq!(army.len(), 1);
     assert_eq!(g.power(army[0]), 2);
 }
+
+#[test]
+fn bloodbraid_challenger_escapes_from_the_graveyard() {
+    let mut g = game2();
+    let b = graveyard(&mut g, 0, "Bloodbraid Challenger");
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Plains");
+    }
+    let escape = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Cast(x) | Action::CastAlternative(x) if *x == b))
+        .expect("escape");
+    act(&mut g, escape);
+    run(&mut g, first);
+    assert_eq!(g.obj(b).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].graveyard.len(), 0, "three others exiled");
+}
+
+#[test]
+fn great_oak_guardian_pumps_and_untaps_a_players_creatures() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let o = hand(&mut g, 0, "Great Oak Guardian");
+    cast_with(&mut g, o, pick(vec![Target::Player(0)]));
+    assert_eq!(g.power(b), 4);
+    assert!(!g.obj(b).tapped);
+}
+
+#[test]
+fn treebeard_makes_food_and_grows_a_halfling_or_treefolk_on_life_gain() {
+    let mut g = game2();
+    let gaffer = put(&mut g, 0, "The Gaffer");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Treebeard, Gracious Host");
+    cast_with(&mut g, t, first);
+    assert_eq!(tokens(&g, 0, "Food").len(), 2);
+    put(&mut g, 0, "Jaddi Offshoot");
+    g.players[0].lands_played = 0;
+    let f = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(f));
+    let offered = std::cell::Cell::new(false);
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(bears))) {
+            offered.set(true);
+        }
+        pick(vec![Target::Object(gaffer)])(g)
+    });
+    assert!(!offered.get(), "a Bear is no Halfling or Treefolk");
+    assert_eq!(g.power(gaffer), 3);
+}
+
+#[test]
+fn corsairs_of_umbar_makes_a_goblin_unblockable_and_amasses_three() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Corsairs of Umbar");
+    let h = hand(&mut g, 0, "Hordeling Outburst");
+    cast_with(&mut g, h, first);
+    let gob = tokens(&g, 0, "Goblin")[0];
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, |g: &Game| {
+        assert!(
+            !object_targets(g).contains(&bears),
+            "a Bear is no Goblin, Orc or Pirate"
+        );
+        pick(vec![Target::Object(gob)])(g)
+    });
+    assert!(g.keywords(gob).has(Keywords::UNBLOCKABLE));
+    attack(&mut g, c, 1);
+    let army: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.is_token(x) && g.power(x) == 3)
+        .collect();
+    assert_eq!(army.len(), 1, "a 0/0 Army with three counters");
+}
+
+#[test]
+fn slobad_makes_an_artifact_indestructible_for_another() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Slobad, Goblin Tinkerer");
+    let ball = put(&mut g, 0, "Crystal Ball");
+    let lantern = put(&mut g, 0, "Seer's Lantern");
+    act(&mut g, Action::ActivateWith(s, 0, ball));
+    run(&mut g, pick(vec![Target::Object(lantern)]));
+    assert_eq!(g.obj(ball).zone, Zone::Graveyard);
+    assert!(g.keywords(lantern).has(Keywords::INDESTRUCTIBLE));
+}

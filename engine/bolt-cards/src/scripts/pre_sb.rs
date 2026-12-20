@@ -13,6 +13,13 @@ const NONLAND_PERMANENT: Filter = Filter {
     nonland_permanents: true,
     ..Filter::ANY
 };
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    ..Filter::ANY
+};
 const ENCHANTMENT: Filter = Filter {
     players: false,
     creatures: false,
@@ -507,6 +514,46 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(up_to(vec![card], vec![Effect::ToLibrary(0, true), amass]));
             },
         ),
+        // ---- Batch 8 ----
+        "Bloodbraid Challenger" => s(&["Cascade", "Escape—{3}{R}{G}, Exile three other cards from your graveyard."], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+            // As pg_d1's escape cards: (cost, cards exiled, counters it escapes with).
+            d.mana_ext.escape = Some((ManaCost::parse("{3}{R}{G}").expect("cost"), 3, 0));
+        }),
+        "Great Oak Guardian" => s(
+            &["When this creature enters, creatures target player controls get +2/+2 until end of turn. Untap them."],
+            |d, _| on(d, When::Enters, vec![Filter::PLAYER], vec![Effect::PumpUntapPlayersCreatures { slot: 0, n: 2 }]),
+        ),
+        "Treebeard, Gracious Host" => s(
+            &[
+                "Trample, ward {2}",
+                "When Treebeard enters, create two Food tokens.",
+                "Whenever you gain life, put that many +1/+1 counters on target Halfling or Treefolk.",
+            ],
+            |d, t| {
+                d.keywords = d.keywords.with(Keywords::TRAMPLE);
+                d.ward = ManaCost::parse("{2}");
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 2 }]);
+                let kin = Filter { subtypes_any: &["Halfling", "Treefolk"], ..PERMANENT };
+                on(d, When::YouGainLife, vec![kin], vec![Effect::CountersAmount(0)]);
+            },
+        ),
+        "Corsairs of Umbar" => s(
+            &[
+                "{2}{U}: Target Goblin, Orc, or Pirate can't be blocked this turn.",
+                "Whenever this creature deals combat damage to a player, amass Orcs 3.",
+            ],
+            |d, t| {
+                let kin = Filter { subtypes_any: &["Goblin", "Orc", "Pirate"], ..CREATURE };
+                activated(d, "{2}{U}", false, vec![kin], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+                let amass = Effect::Amass { subtype: "Orc", n: 3, def: t.orc_army };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![amass]);
+            },
+        ),
+        "Slobad, Goblin Tinkerer" => s(&["Sacrifice an artifact: Target artifact gains indestructible until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![ARTIFACT], vec![Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE }]);
+            d.activated[n].sacrifice_artifact = true;
+        }),
         _ => None,
     }
 }
@@ -580,4 +627,9 @@ pub const PRE_SB_SCRIPTED: &[&str] = &[
     "Siege-Gang Lieutenant",
     "Entreat the Dead",
     "Treason of Isengard",
+    "Bloodbraid Challenger",
+    "Great Oak Guardian",
+    "Treebeard, Gracious Host",
+    "Corsairs of Umbar",
+    "Slobad, Goblin Tinkerer",
 ];
