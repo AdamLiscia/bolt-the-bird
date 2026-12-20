@@ -328,6 +328,116 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpell { storm: true }]);
             },
         ),
+        // ---- Terra (NL 428) and Triggers (NL 640) ----
+        "Geothermal Bog" => s(&["This land enters tapped."], |d, _| tapped_dual(d, Color::Black, Color::Red)),
+        "Sacred Peaks" => s(&["This land enters tapped."], |d, _| tapped_dual(d, Color::Red, Color::White)),
+        // As Thrill of Possibility's discard cost, with flashback.
+        "Laughing Mad" => s(
+            &["As an additional cost to cast this spell, discard a card.", "Draw two cards.", "Flashback {3}{R}"],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::Discard);
+                d.flashback = ManaCost::parse("{3}{R}");
+                spell(d, vec![], vec![draw(2)]);
+            },
+        ),
+        "Priest of Ancient Lore" => s(&["When this creature enters, you gain 1 life and draw a card."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, draw(1)])
+        }),
+        "For the Emperor!" => s(&["Creatures you control get +2/+2 and gain vigilance and lifelink until end of turn."], |d, _| {
+            let keywords = Keywords::VIGILANCE.with(Keywords::LIFELINK);
+            let pump = Effect::PumpAll { who: Who::You, power: 2, toughness: 2 };
+            spell(d, vec![], vec![pump, Effect::GrantAll { who: Who::You, keywords }]);
+        }),
+        // The O-Ring family: exiled until the source leaves the battlefield.
+        "Banisher Priest" => s(
+            &["When this creature enters, exile target creature an opponent controls until this creature leaves the battlefield."],
+            |d, _| on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::ExileUntilSourceLeaves(0)]),
+        ),
+        "Prison Realm" => s(
+            &[
+                "When this enchantment enters, exile target creature or planeswalker an opponent controls until this enchantment leaves the battlefield.",
+                "When this enchantment enters, scry 1.",
+            ],
+            |d, _| {
+                let target = CREATURE_OR_PLANESWALKER.controlled_by(Controller::Opponent);
+                on(d, When::Enters, vec![target], vec![Effect::ExileUntilSourceLeaves(0)]);
+                on(d, When::Enters, vec![], vec![Effect::Scry { n: 1 }]);
+            },
+        ),
+        "Journey to Oblivion" => s(
+            &[
+                "This spell costs {1} less to cast for each creature in your party.",
+                "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+            ],
+            |d, _| {
+                d.reduction = Some(Reduction::LpPdPerPartyMember);
+                on(d, When::Enters, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0)]);
+            },
+        ),
+        "Static Net" => s(
+            &[
+                "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+                "When this enchantment enters, you gain 2 life and create a tapped Powerstone token.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0)]);
+                on(d, When::Enters, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }, Effect::LaneLpPa(LpPaEffect::TokenTapped(t.powerstone))]);
+            },
+        ),
+        "Phyrexia's Core" => s(&["{T}: Add {C}.", "{1}, {T}, Sacrifice an artifact: You gain 1 life."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            let n = activated(d, "{1}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+            d.activated[n].sacrifice_artifact = true;
+        }),
+        // As the Keyrunes.
+        "Thunder Totem" => s(
+            &["{T}: Add {W}.", "{1}{W}{W}: This artifact becomes a 2/2 white Spirit artifact creature with flying and first strike until end of turn."],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::White]));
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 2,
+                    toughness: 2,
+                    subtypes: &["Spirit"],
+                    keywords: Keywords::FLYING.with(Keywords::FIRST_STRIKE),
+                    colors: Some([true, false, false, false, false]),
+                    artifact: true,
+                    all_creature_types: false,
+                };
+                activated(d, "{1}{W}{W}", false, vec![], vec![animate]);
+            },
+        ),
+        "Sleeper Dart" => s(
+            &["When this artifact enters, draw a card.", "{T}, Sacrifice this artifact: Target creature doesn't untap during its controller's next untap step."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![draw(1)]);
+                let skip = Effect::LaneLpPd(bolt_core::LpPdEffect::SkipNextUntap(0));
+                let n = activated(d, "", true, vec![CREATURE], vec![skip]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Claim Jumper's fetch: a search that finds nothing covers "you may".
+        "Knight of the White Orchid" => s(
+            &["When this creature enters, if an opponent controls more lands than you, you may search your library for a Plains card, put it onto the battlefield, then shuffle."],
+            |d, _| white_orchid(d, false),
+        ),
+        "Space Marine Scout" => s(
+            &["Concealed Position \u{2014} When this creature enters, if an opponent controls more lands than you, you may search your library for a Plains card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| white_orchid(d, true),
+        ),
+        "Knight Paladin" => s(
+            &["Rapid-fire Battle Cannon \u{2014} When this Vehicle enters, it deals 4 damage to each opponent.", "Crew 1"],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![damage(4, Recipient::EachOpponent)]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 1;
+            },
+        ),
+        "Angel of Invention" => s(&["Fabricate 2", "Other creatures you control get +1/+1."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::Fabricate { n: 2, servo: t.servo }]);
+            static_on(d, Scope::OtherYourCreatures, false, Keywords::NONE);
+            let s = d.statics.last_mut().expect("just added");
+            (s.power, s.toughness) = (1, 1);
+        }),
         _ => None,
     }
 }
@@ -338,6 +448,23 @@ fn two_mana_wb(d: &mut CardDef) {
         ManaCost::parse("{1}").expect("a mana cost"),
         [ManaSource::of(&[Color::White]), ManaSource::of(&[Color::Black])],
     ));
+}
+
+/// "When this creature enters, if an opponent controls more lands than you, you may search your
+/// library for a Plains card, put it onto the battlefield [tapped], then shuffle."
+fn white_orchid(d: &mut CardDef, tapped: bool) {
+    let plains = SearchFor::LandTypes {
+        types: land_types(&["Plains"]),
+        basic: false,
+    };
+    let fetch = search(plains, SearchTo::Battlefield { tapped });
+    conditional(
+        d,
+        When::Enters,
+        Condition::OpponentControlsMoreLands,
+        vec![],
+        vec![fetch],
+    );
 }
 
 /// A two-type land that enters tapped ("({T}: Add {a} or {b}.)" is reminder text).
@@ -384,4 +511,20 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "Tegwyll, Duke of Splendor",
     "Faerie Formation",
     "Elemental Eruption",
+    "Geothermal Bog",
+    "Sacred Peaks",
+    "Laughing Mad",
+    "Priest of Ancient Lore",
+    "For the Emperor!",
+    "Banisher Priest",
+    "Prison Realm",
+    "Journey to Oblivion",
+    "Static Net",
+    "Phyrexia's Core",
+    "Thunder Totem",
+    "Sleeper Dart",
+    "Knight of the White Orchid",
+    "Space Marine Scout",
+    "Knight Paladin",
+    "Angel of Invention",
 ];
