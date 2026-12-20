@@ -1794,6 +1794,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Lane TA's token parks (Federation Fleet, Landing Party).
     "officer_1_1_red", // Captain Janeway, M'Ress, Shuttlecraft Galileo, Worf, Son of Mogh
     "tribble_1_1_white_cant_block", // Tribble Cluster
+    // Precon lane PB (Deep Clue Sea).
+    "tentacle_1_1_blue",        // Nadir Kraken
+    "detective_2_2_white_blue", // Detective of the Month
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2303,6 +2306,24 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             );
             Some(d)
         }
+        // Nadir Kraken: "a 1/1 blue Tentacle creature token".
+        "tentacle_1_1_blue" => Some(token(
+            "Tentacle",
+            "Tentacle",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Detective of the Month: "a 2/2 white and blue Detective creature token".
+        "detective_2_2_white_blue" => Some(token(
+            "Detective",
+            "Detective",
+            2,
+            2,
+            Keywords::NONE,
+            [true, true, false, false, false],
+        )),
         _ => None,
     }
 }
