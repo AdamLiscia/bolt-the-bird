@@ -248,7 +248,26 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 
 // Parked (need bolt-core pieces; see the lane report). Kept parked from earlier lanes: Lethal
 // Scheme, Sublime Epiphany, Syphon Mind, Midnight Clock, Curse of Vitality, Fell the Mighty,
-// Magmaquake.
+// Magmaquake. Lane QB parks: Murderous Rider, Brazen Borrower, Picklock Prankster (the CMD rows
+// lack the adventure half), Glen Elendra Liege (no other-creatures-of-a-color scope), Bloodsworn
+// Steward and Dancer's Chakrams (no commander-creatures scope), Astrologian's Planisphere (third
+// draw trigger), Blue Mage's Cane, Reaper's Scythe (soul counters per player who lost life),
+// Ardbert (counters on each legendary creature), Estinien (second-main draw per player hit),
+// Krile (return by matching mana value), Emet-Selch, Urianger, Torrential Gearhulk (no instant-only
+// graveyard target), Observed Stasis, Eye of Nidhogg, Hildibrand (cast from graveyard as an
+// adventure), Summon: Good King Mog XII, Alela, Blightwing Bandit, Nymris (no first-spell-on-an-
+// opponent's-turn trigger), Fact or Fiction (opponent splits piles), Faerie Bladecrafter (gain X
+// = its power), Halo Forager, Keep Watch (draw per attacking creature), Malleable Impostor,
+// Misleading Signpost, Nettling Nuisance, Nightmare Unmaking, Oona, Quickling (return another or
+// sacrifice), Shadow Puppeteers, Tegwyll's Scouring (flash by tapping three fliers), Theoretical
+// Duplication, Thrilling Encore, Anowon (non-Vampire sacrifice), Bloodhusk Ritualist (discard per
+// kick), Consuming Vapors (gain the sacrificed creature's toughness), Dark Impostor, Drana (-0/-X),
+// Kheru Mind-Eater, Licia (cost per life gained), Mathas (bounty counters), Skeletal Scrying (exile
+// X as a cost), Vein Drinker, Akoum Hellkite (Mountain-only 2 damage), Clan Defiance, Demanding
+// Dragon (damage unless sacrifice), Dragonkin Berserker (boast), Dream Pillager, Flameblast Dragon
+// (pay {X}{R} on attack), Foe-Razer Regent (whenever a creature you control fights), Harbinger of
+// the Hunt (each other creature with flying), Hoard-Smelter Dragon, Hunter's Prowess, Loaming
+// Shaman, Mordant Dragon, Provoke the Trolls, Sarkhan, the Dragonspeaker, Thundermaw Hellkite.
 #[test]
 fn every_lane_pre_qb_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_QB_SCRIPTED {
@@ -271,7 +290,7 @@ fn taplands_enter_tapped_and_tap_for_two_colors() {
         act(&mut g, Action::PlayLand(l));
         settle(&mut g);
         assert!(g.obj(l).tapped, "{land}");
-        let m = g.def_of(l).mana.clone().expect(land);
+        let m = g.def_of(l).mana.expect(land);
         assert_eq!(m.colors.iter().filter(|&&c| c).count(), 2, "{land}");
     }
 }
