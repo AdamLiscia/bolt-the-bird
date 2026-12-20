@@ -817,3 +817,19 @@ fn lilianas_reaver_makes_them_discard_and_a_tapped_zombie() {
     assert_eq!(z.len(), 1);
     assert!(g.obj(z[0]).tapped);
 }
+
+#[test]
+fn consumed_by_greed_takes_the_biggest_and_regrows_with_the_gift() {
+    let mut g = game2();
+    let small = put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 1, "Isperia, Supreme Judge");
+    let card = graveyard(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Consumed by Greed");
+    let n1 = g.players[1].hand.len();
+    act(&mut g, Action::CastKicked(c));
+    run(&mut g, pick(vec![Target::Player(1), Target::Object(card)]));
+    assert!(named(&g, 1, "Isperia, Supreme Judge").is_empty());
+    assert_eq!(named(&g, 1, "Grizzly Bears"), vec![small]);
+    assert!(g.players[0].hand.contains(&card));
+    assert_eq!(g.players[1].hand.len(), n1 + 1, "the gift");
+}

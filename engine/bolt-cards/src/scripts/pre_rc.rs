@@ -315,6 +315,21 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![discard, Effect::LaneLpPa(LpPaEffect::TokenTapped(t.zombie))]);
             },
         ),
+        // Gift a card on an instant, as Wear Down (blc_c): "kicked" for nothing to promise it.
+        "Consumed by Greed" => s(
+            &[
+                "Gift a card",
+                "Target opponent sacrifices a creature with the greatest power among creatures they control. If the gift was promised, return target creature card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                d.kicker = Some(ManaCost::default());
+                let sac = Effect::SacrificeGreatestPower(Who::TargetPlayer(0));
+                spell(d, vec![opponent], vec![sac]);
+                let card = graveyard_cards(true, Controller::You);
+                d.kicked_spell = Some(Ability::new(vec![opponent, card], vec![Effect::GiftCard, sac, Effect::Bounce(1)]));
+            },
+        ),
         _ => None,
     }
 }
@@ -366,4 +381,5 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Lazotep Chancellor",
     "Unholy Grotto",
     "Liliana's Reaver",
+    "Consumed by Greed",
 ];
