@@ -8047,5 +8047,582 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Acclaimed Contender",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Arvad the Cursed",
+  "color": "WB",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Aryel, Knight of Windgrace",
+  "color": "WB",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Benthic Biomancer",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Branching Evolution",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Bygone Marvels",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Chivalric Alliance",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Cold-Eyed Selkie",
+  "color": "UG",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Conjurer's Mantle",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Coralhelm Commander",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Corpse Knight",
+  "color": "WB",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Deeproot Elite",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Deeproot Historian",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Deeproot Waters",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Elenda and Azor",
+  "color": "WUB",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Emperor Mihail II",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Exsanguinator Cavalry",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Fell the Mighty",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Foulmire Knight // Profane Insight",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Fractured Powerstone",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Haakon, Stromgald Scourge",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Hakbal of the Surging Soul",
+  "color": "UG",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Herald of Hoofbeats",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Herald of Secret Streams",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Hero of Bladehold",
+  "color": "W",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Ichor Elixir",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Josu Vess, Lich Knight",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Knight Exemplar",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Knight of the Last Breath",
+  "color": "WB",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Knights of the Black Rose",
+  "color": "WB",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Knights' Charge",
+  "color": "WB",
+  "rarity": "rare",
+  "types": [
+   "Enchantment"
+  ]
+ },
+ {
+  "name": "Kopala, Warden of Waves",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Kumena, Tyrant of Orazca",
+  "color": "UG",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Liliana's Standard Bearer",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Llanowar Reborn",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Locthwain Lancer",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Master of the Pearl Trident",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Maul of the Skyclaves",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Merfolk Cave-Diver",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Merfolk Mistbinder",
+  "color": "UG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Merfolk Skydiver",
+  "color": "UG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Merfolk Sovereign",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Merrow Reejerey",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Mist Dancer",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Nicanzil, Current Conductor",
+  "color": "UG",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Order of Midnight // Alter Fate",
+  "color": "B",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Path of the Enigma",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Quandrix Command",
+  "color": "UG",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Ravenform",
+  "color": "U",
+  "rarity": "common",
+  "types": [
+   "Sorcery"
+  ]
+ },
+ {
+  "name": "Ruinous Intrusion",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Seafloor Oracle",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Sidar Jabari of Zhalfir",
+  "color": "WUB",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Sigiled Sword of Valeron",
+  "color": "",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Silverwing Squadron",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Singer of Swift Rivers",
+  "color": "UG",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Smitten Swordmaster // Curry Favor",
+  "color": "B",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Surgespanner",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Svyelun of Sea and Sky",
+  "color": "U",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Syr Elenora, the Discerning",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Thassa, God of the Sea",
+  "color": "U",
+  "rarity": "mythic",
+  "types": [
+   "Enchantment",
+   "Creature"
+  ]
+ },
+ {
+  "name": "Thieving Skydiver",
+  "color": "U",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Thriving Moor",
+  "color": "",
+  "rarity": "common",
+  "types": [
+   "Land"
+  ]
+ },
+ {
+  "name": "Tishana, Voice of Thunder",
+  "color": "UG",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Topography Tracker",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Tributary Instructor",
+  "color": "G",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Valiant Knight",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Vodalian Wave-Knight",
+  "color": "WU",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Wintermoor Commander",
+  "color": "WB",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Worthy Knight",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Xerex Strobe-Knight",
+  "color": "U",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Xolatoyac, the Smiling Flood",
+  "color": "UG",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Zegana, Utopian Speaker",
+  "color": "UG",
+  "rarity": "rare",
+  "types": [
+   "Creature"
+  ]
  }
 ]

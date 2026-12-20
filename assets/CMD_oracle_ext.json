@@ -20105,5 +20105,1436 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "82"
+ },
+ {
+  "name": "Acclaimed Contender",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "When this creature enters, if you control another Knight, look at the top five cards of your library. You may reveal a Knight, Aura, Equipment, or legendary artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "166"
+ },
+ {
+  "name": "Arvad the Cursed",
+  "mana_cost": "{3}{W}{B}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Vampire Knight",
+  "oracle_text": "Deathtouch, lifelink\nOther legendary creatures you control get +2/+2.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Lifelink",
+   "Deathtouch"
+  ],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "317"
+ },
+ {
+  "name": "Aryel, Knight of Windgrace",
+  "mana_cost": "{2}{W}{B}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Knight",
+  "oracle_text": "Vigilance\n{2}{W}, {T}: Create a 2/2 white Knight creature token with vigilance.\n{B}, {T}, Tap X untapped Knights you control: Destroy target creature with power X or less.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Vigilance"
+  ],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "336"
+ },
+ {
+  "name": "Benthic Biomancer",
+  "mana_cost": "{U}",
+  "cmc": 1.0,
+  "type_line": "Creature \u2014 Merfolk Wizard Mutant",
+  "oracle_text": "{1}{U}: Adapt 1. (If this creature has no +1/+1 counters on it, put a +1/+1 counter on it.)\nWhenever one or more +1/+1 counters are put on this creature, draw a card, then discard a card.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Adapt"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "145"
+ },
+ {
+  "name": "Branching Evolution",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "285"
+ },
+ {
+  "name": "Bygone Marvels",
+  "mana_cost": "{G}{G}",
+  "cmc": 2.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Descend 8 \u2014 When you cast this spell, if there are eight or more permanent cards in your graveyard, copy this spell twice. You may choose new targets for the copies.\nReturn target permanent card from your graveyard to your hand. Exile Bygone Marvels.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Descend"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "89"
+ },
+ {
+  "name": "Chivalric Alliance",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever you attack with two or more creatures, draw a card.\n{2}, Discard a card: Create a 2/2 white and blue Knight creature token with vigilance.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "11"
+ },
+ {
+  "name": "Cold-Eyed Selkie",
+  "mana_cost": "{1}{G/U}{G/U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Merfolk Rogue",
+  "oracle_text": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever this creature deals combat damage to a player, you may draw that many cards.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Landwalk",
+   "Islandwalk"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "218"
+ },
+ {
+  "name": "Conjurer's Mantle",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature gets +1/+1 and has vigilance.\nWhenever equipped creature attacks, look at the top six cards of your library. You may reveal a card that shares a creature type with that creature from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nEquip {1}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "12"
+ },
+ {
+  "name": "Coralhelm Commander",
+  "mana_cost": "{U}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Merfolk Soldier",
+  "oracle_text": "Level up {1} ({1}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 2-3\n3/3\nFlying\nLEVEL 4+\n4/4\nFlying\nOther Merfolk creatures you control get +1/+1.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Flying",
+   "Level Up"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "leveler",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "148"
+ },
+ {
+  "name": "Corpse Knight",
+  "mana_cost": "{W}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Zombie Knight",
+  "oracle_text": "Whenever another creature you control enters, each opponent loses 1 life.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "321"
+ },
+ {
+  "name": "Deeproot Elite",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Merfolk Warrior",
+  "oracle_text": "Whenever another Merfolk you control enters, put a +1/+1 counter on target Merfolk you control.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "237"
+ },
+ {
+  "name": "Deeproot Historian",
+  "mana_cost": "{3}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Merfolk Druid",
+  "oracle_text": "Merfolk and Druid cards in your graveyard have retrace. (You may cast cards with retrace from your graveyard by discarding a land card in addition to paying their other costs.)",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "91"
+ },
+ {
+  "name": "Deeproot Waters",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever you cast a Merfolk spell, create a 1/1 blue Merfolk creature token with hexproof. (A creature with hexproof can't be the target of spells or abilities your opponents control.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "152"
+ },
+ {
+  "name": "Elenda and Azor",
+  "mana_cost": "{3}{W}{U}{B}",
+  "cmc": 6.0,
+  "type_line": "Legendary Creature \u2014 Vampire Knight Sphinx",
+  "oracle_text": "Flying, ward {2}\nWhenever Elenda and Azor attacks, you may pay {X}{W}{U}{B}. If you do, draw X cards.\nAt the beginning of each end step, you may pay 4 life. If you do, create a number of 1/1 black Vampire Knight creature tokens with lifelink equal to the number of cards you've drawn this turn.",
+  "power": "6",
+  "toughness": "6",
+  "keywords": [
+   "Flying",
+   "Ward"
+  ],
+  "colors": [
+   "B",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "6"
+ },
+ {
+  "name": "Emperor Mihail II",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Merfolk Noble",
+  "oracle_text": "You may look at the top card of your library any time.\nYou may cast Merfolk spells from the top of your library.\nWhenever you cast a Merfolk spell, you may pay {1}. If you do, create a 1/1 blue Merfolk creature token.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "155"
+ },
+ {
+  "name": "Exsanguinator Cavalry",
+  "mana_cost": "{2}{B}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Vampire Knight",
+  "oracle_text": "Menace, lifelink\nWhenever a Knight you control deals combat damage to a player, put a +1/+1 counter on that creature and create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [
+   "Lifelink",
+   "Menace"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "26"
+ },
+ {
+  "name": "Fell the Mighty",
+  "mana_cost": "{4}{W}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Destroy all creatures with power greater than target creature's power.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "65"
+ },
+ {
+  "name": "Foulmire Knight // Profane Insight",
+  "mana_cost": "{B}",
+  "cmc": 1.0,
+  "type_line": "Creature \u2014 Zombie Knight",
+  "oracle_text": "Deathtouch",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Deathtouch"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "adventure",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "249",
+  "omen": {
+   "name": "Profane Insight",
+   "mana_cost": "{2}{B}",
+   "type_line": "Instant \u2014 Adventure",
+   "oracle_text": "You draw a card and you lose 1 life. (Then exile this card. You may cast the creature later from exile.)"
+  }
+ },
+ {
+  "name": "Fractured Powerstone",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Artifact",
+  "oracle_text": "{T}: Add {C}.\n{T}: Roll the planar die. Activate only as a sorcery.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "357"
+ },
+ {
+  "name": "Haakon, Stromgald Scourge",
+  "mana_cost": "{1}{B}{B}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Zombie Knight",
+  "oracle_text": "You may cast this card from your graveyard, but not from anywhere else.\nAs long as Haakon is on the battlefield, you may cast Knight spells from your graveyard.\nWhen Haakon dies, you lose 2 life.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "252"
+ },
+ {
+  "name": "Hakbal of the Surging Soul",
+  "mana_cost": "{2}{G}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Merfolk Scout",
+  "oracle_text": "At the beginning of combat on your turn, each Merfolk creature you control explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on the exploring creature, then put the card back or put it into your graveyard.)\nWhenever Hakbal attacks, you may put a land card from your hand onto the battlefield. If you don't, draw a card.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Explore"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "3"
+ },
+ {
+  "name": "Herald of Hoofbeats",
+  "mana_cost": "{3}{U}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Horsemanship (This creature can't be blocked except by creatures with horsemanship.)\nOther Knights you control have horsemanship.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Horsemanship"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "22"
+ },
+ {
+  "name": "Herald of Secret Streams",
+  "mana_cost": "{3}{U}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Merfolk Warrior",
+  "oracle_text": "Creatures you control with +1/+1 counters on them can't be blocked.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "158"
+ },
+ {
+  "name": "Hero of Bladehold",
+  "mana_cost": "{2}{W}{W}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)\nWhenever this creature attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking.",
+  "power": "3",
+  "toughness": "4",
+  "keywords": [
+   "Battle Cry"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "119"
+ },
+ {
+  "name": "Ichor Elixir",
+  "mana_cost": "{4}",
+  "cmc": 4.0,
+  "type_line": "Artifact",
+  "oracle_text": "If you would roll one or more planar dice, instead roll that many planar dice plus one and ignore one.\n{T}: Add {C}{C}.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "46"
+ },
+ {
+  "name": "Josu Vess, Lich Knight",
+  "mana_cost": "{2}{B}{B}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Zombie Knight",
+  "oracle_text": "Kicker {5}{B} (You may pay an additional {5}{B} as you cast this spell.)\nMenace\nWhen Josu Vess enters, if he was kicked, create eight 2/2 black Zombie Knight creature tokens with menace.",
+  "power": "4",
+  "toughness": "5",
+  "keywords": [
+   "Menace",
+   "Kicker"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "253"
+ },
+ {
+  "name": "Knight Exemplar",
+  "mana_cost": "{1}{W}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "First strike (This creature deals combat damage before creatures without first strike.)\nOther Knight creatures you control get +1/+1 and have indestructible. (Damage and effects that say \"destroy\" don't destroy them.)",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "First strike"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "192"
+ },
+ {
+  "name": "Knight of the Last Breath",
+  "mana_cost": "{5}{W}{B}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Giant Knight",
+  "oracle_text": "{3}, Sacrifice another nontoken creature: Create a 1/1 white and black Spirit creature token with flying.\nAfterlife 3 (When this creature dies, create three 1/1 white and black Spirit creature tokens with flying.)",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Afterlife"
+  ],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "331"
+ },
+ {
+  "name": "Knights of the Black Rose",
+  "mana_cost": "{3}{W}{B}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "When this creature enters, you become the monarch.\nWhenever an opponent becomes the monarch, if you were the monarch as the turn began, that player loses 2 life and you gain 2 life.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "332"
+ },
+ {
+  "name": "Knights' Charge",
+  "mana_cost": "{1}{W}{B}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever a Knight you control attacks, each opponent loses 1 life and you gain 1 life.\n{6}{W}{B}, Sacrifice this enchantment: Return all Knight creature cards from your graveyard to the battlefield.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "333"
+ },
+ {
+  "name": "Kopala, Warden of Waves",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Merfolk Wizard",
+  "oracle_text": "Spells your opponents cast that target a Merfolk you control cost {2} more to cast.\nAbilities your opponents activate that target a Merfolk you control cost {2} more to activate.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "160"
+ },
+ {
+  "name": "Kumena, Tyrant of Orazca",
+  "mana_cost": "{1}{G}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Merfolk Shaman",
+  "oracle_text": "Tap another untapped Merfolk you control: Kumena can't be blocked this turn.\nTap three untapped Merfolk you control: Draw a card.\nTap five untapped Merfolk you control: Put a +1/+1 counter on each Merfolk you control.",
+  "power": "2",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "274"
+ },
+ {
+  "name": "Liliana's Standard Bearer",
+  "mana_cost": "{2}{B}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Zombie Knight",
+  "oracle_text": "Flash\nWhen this creature enters, draw X cards, where X is the number of creatures that died under your control this turn.",
+  "power": "3",
+  "toughness": "1",
+  "keywords": [
+   "Flash"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "255"
+ },
+ {
+  "name": "Llanowar Reborn",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped.\n{T}: Add {G}.\nGraft 1 (This land enters with a +1/+1 counter on it. Whenever a creature enters, you may move a +1/+1 counter from this land onto it.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Graft"
+  ],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "G"
+  ],
+  "collector_number": "341"
+ },
+ {
+  "name": "Locthwain Lancer",
+  "mana_cost": "{4}{B}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Menace\nWhenever a nontoken Knight you control dies, each opponent loses 1 life and you draw a card.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "Menace"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "27"
+ },
+ {
+  "name": "Master of the Pearl Trident",
+  "mana_cost": "{U}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Merfolk",
+  "oracle_text": "Other Merfolk creatures you control get +1/+1 and have islandwalk. (They can't be blocked as long as defending player controls an Island.)",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "162"
+ },
+ {
+  "name": "Maul of the Skyclaves",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+2 and has flying and first strike.(It deals combat damage before creatures without first strike.)\nEquip {2}{W}{W}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "223"
+ },
+ {
+  "name": "Merfolk Cave-Diver",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Merfolk Scout",
+  "oracle_text": "Whenever a creature you control explores, this creature gets +1/+0 until end of turn and can't be blocked this turn.",
+  "power": "2",
+  "toughness": "4",
+  "keywords": [
+   "Explore"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "65"
+ },
+ {
+  "name": "Merfolk Mistbinder",
+  "mana_cost": "{G}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Merfolk Shaman",
+  "oracle_text": "Other Merfolk you control get +1/+1.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "276"
+ },
+ {
+  "name": "Merfolk Skydiver",
+  "mana_cost": "{G}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Merfolk Mutant",
+  "oracle_text": "Flying\nWhen this creature enters, put a +1/+1 counter on target creature you control.\n{3}{G}{U}: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Flying",
+   "Proliferate"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "277"
+ },
+ {
+  "name": "Merfolk Sovereign",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Merfolk Noble",
+  "oracle_text": "Other Merfolk creatures you control get +1/+1.\n{T}: Target Merfolk creature can't be blocked this turn.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "164"
+ },
+ {
+  "name": "Merrow Reejerey",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Merfolk Soldier",
+  "oracle_text": "Other Merfolk creatures you control get +1/+1.\nWhenever you cast a Merfolk spell, you may tap or untap target permanent.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "165"
+ },
+ {
+  "name": "Mist Dancer",
+  "mana_cost": "{4}{U}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Merfolk Wizard",
+  "oracle_text": "Flying\nOther Merfolk you control get +1/+0 and have flying.\nEncore {5}{U}{U} ({5}{U}{U}, Exile this card from your graveyard: For each opponent, create a token copy that attacks that opponent this turn if able. They gain haste. Sacrifice them at the beginning of the next end step. Activate only as a sorcery.)",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Flying",
+   "Encore"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "76"
+ },
+ {
+  "name": "Nicanzil, Current Conductor",
+  "mana_cost": "{G}{U}",
+  "cmc": 2.0,
+  "type_line": "Legendary Creature \u2014 Merfolk Scout",
+  "oracle_text": "Whenever a creature you control explores a land card, you may put a land card from your hand onto the battlefield tapped.\nWhenever a creature you control explores a nonland card, put a +1/+1 counter on Nicanzil.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [
+   "Explore"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "236"
+ },
+ {
+  "name": "Order of Midnight // Alter Fate",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Flying\nThis creature can't block.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "adventure",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "261",
+  "omen": {
+   "name": "Alter Fate",
+   "mana_cost": "{1}{B}",
+   "type_line": "Sorcery \u2014 Adventure",
+   "oracle_text": "Return target creature card from your graveyard to your hand. (Then exile this card. You may cast the creature later from exile.)"
+  }
+ },
+ {
+  "name": "Path of the Enigma",
+  "mana_cost": "{4}{U}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Target player draws four cards.\nWill of the Planeswalkers \u2014 Starting with you, each player votes for planeswalk or chaos. If planeswalk gets more votes, planeswalk. If chaos gets more votes or the vote is tied, chaos ensues.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Will of the Planeswalkers"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "23"
+ },
+ {
+  "name": "Quandrix Command",
+  "mana_cost": "{1}{G}{U}",
+  "cmc": 3.0,
+  "type_line": "Instant",
+  "oracle_text": "Choose two \u2014\n\u2022 Return target creature or planeswalker to its owner's hand.\n\u2022 Counter target artifact or enchantment spell.\n\u2022 Put two +1/+1 counters on target creature.\n\u2022 Target player shuffles up to three target cards from their graveyard into their library.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "325"
+ },
+ {
+  "name": "Ravenform",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Exile target artifact or creature. Its controller creates a 1/1 blue Bird creature token with flying.\nForetell {U} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Foretell"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "167"
+ },
+ {
+  "name": "Ruinous Intrusion",
+  "mana_cost": "{3}{G}",
+  "cmc": 4.0,
+  "type_line": "Instant",
+  "oracle_text": "Exile target artifact or enchantment. Put X +1/+1 counters on target creature you control, where X is the mana value of the permanent exiled this way.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "255"
+ },
+ {
+  "name": "Seafloor Oracle",
+  "mana_cost": "{2}{U}{U}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Merfolk Wizard",
+  "oracle_text": "Whenever a Merfolk you control deals combat damage to a player, draw a card.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "170"
+ },
+ {
+  "name": "Sidar Jabari of Zhalfir",
+  "mana_cost": "{1}{W}{U}{B}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Knight",
+  "oracle_text": "Eminence \u2014 Whenever you attack with one or more Knights, if Sidar Jabari is in the command zone or on the battlefield, draw a card, then discard a card.\nFlying, first strike\nWhenever Sidar Jabari deals combat damage to a player, return target Knight creature card from your graveyard to the battlefield.",
+  "power": "4",
+  "toughness": "3",
+  "keywords": [
+   "Flying",
+   "First strike",
+   "Eminence"
+  ],
+  "colors": [
+   "B",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "5"
+ },
+ {
+  "name": "Sigiled Sword of Valeron",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature gets +2/+0, has vigilance, and is a Knight in addition to its other types.\nWhenever equipped creature attacks, create a 2/2 white Knight creature token with vigilance that's attacking.\nEquip {3}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "377"
+ },
+ {
+  "name": "Silverwing Squadron",
+  "mana_cost": "{5}{W}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Flying, vigilance\nSilverwing Squadron's power and toughness are each equal to the number of creatures you control.\nWhenever this creature attacks, create a number of 2/2 white Knight creature tokens with vigilance equal to the number of opponents you have.",
+  "power": "*",
+  "toughness": "*",
+  "keywords": [
+   "Flying",
+   "Vigilance"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "207"
+ },
+ {
+  "name": "Singer of Swift Rivers",
+  "mana_cost": "{1}{G}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Merfolk Shaman",
+  "oracle_text": "Flash\nWhen this creature enters, put a shield counter on another target creature you control. (If it would be dealt damage or destroyed, remove a shield counter from it instead.)\nYou may cast Merfolk spells as though they had flash.",
+  "power": "3",
+  "toughness": "2",
+  "keywords": [
+   "Flash"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "98"
+ },
+ {
+  "name": "Smitten Swordmaster // Curry Favor",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Lifelink",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [
+   "Lifelink"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "adventure",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "268",
+  "omen": {
+   "name": "Curry Favor",
+   "mana_cost": "{B}",
+   "type_line": "Sorcery \u2014 Adventure",
+   "oracle_text": "You gain X life and each opponent loses X life, where X is the number of Knights you control."
+  }
+ },
+ {
+  "name": "Surgespanner",
+  "mana_cost": "{2}{U}{U}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Merfolk Wizard",
+  "oracle_text": "Whenever this creature becomes tapped, you may pay {1}{U}. If you do, return target permanent to its owner's hand.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "174"
+ },
+ {
+  "name": "Svyelun of Sea and Sky",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Merfolk God",
+  "oracle_text": "Svyelun has indestructible as long as you control at least two other Merfolk.\nWhenever Svyelun attacks, draw a card.\nOther Merfolk you control have ward {1}. (Whenever another Merfolk you control becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)",
+  "power": "3",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "175"
+ },
+ {
+  "name": "Syr Elenora, the Discerning",
+  "mana_cost": "{3}{U}{U}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Human Knight",
+  "oracle_text": "Syr Elenora's power is equal to the number of cards in your hand.\nWhen Syr Elenora enters, draw a card.\nSpells your opponents cast that target Syr Elenora cost {2} more to cast.",
+  "power": "*",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "64"
+ },
+ {
+  "name": "Thassa, God of the Sea",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Legendary Enchantment Creature \u2014 God",
+  "oracle_text": "Indestructible\nAs long as your devotion to blue is less than five, Thassa isn't a creature. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)\nAt the beginning of your upkeep, scry 1.\n{1}{U}: Target creature you control can't be blocked this turn.",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "Indestructible",
+   "Scry"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "176"
+ },
+ {
+  "name": "Thieving Skydiver",
+  "mana_cost": "{1}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Merfolk Rogue",
+  "oracle_text": "Kicker {X}. X can't be 0. (You may pay an additional {X} as you cast this spell.)\nFlying\nWhen this creature enters, if it was kicked, gain control of target artifact with mana value X or less. If that artifact is an Equipment, attach it to this creature.",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [
+   "Kicker",
+   "Flying"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "118"
+ },
+ {
+  "name": "Thriving Moor",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped. As it enters, choose a color other than black.\n{T}: Add {B} or one mana of the chosen color.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "collector_number": "582"
+ },
+ {
+  "name": "Tishana, Voice of Thunder",
+  "mana_cost": "{5}{G}{U}",
+  "cmc": 7.0,
+  "type_line": "Legendary Creature \u2014 Merfolk Shaman",
+  "oracle_text": "Tishana's power and toughness are each equal to the number of cards in your hand.\nYou have no maximum hand size.\nWhen Tishana enters, draw a card for each creature you control.",
+  "power": "*",
+  "toughness": "*",
+  "keywords": [],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "291"
+ },
+ {
+  "name": "Topography Tracker",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Merfolk Scout",
+  "oracle_text": "When this creature enters, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")\nIf a creature you control would explore, instead it explores, then it explores again.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Explore"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "95"
+ },
+ {
+  "name": "Tributary Instructor",
+  "mana_cost": "{3}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Merfolk Shaman",
+  "oracle_text": "Mentor (Whenever this creature attacks, put a +1/+1 counter on target attacking creature with lesser power.)\nWhenever a creature you control with a +1/+1 counter on it dies, draw a card.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Mentor"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "96"
+ },
+ {
+  "name": "Valiant Knight",
+  "mana_cost": "{3}{W}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Other Knights you control get +1/+1.\n{3}{W}{W}: Knights you control gain double strike until end of turn.",
+  "power": "3",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "214"
+ },
+ {
+  "name": "Vodalian Wave-Knight",
+  "mana_cost": "{2}{W}{U}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Merfolk Knight",
+  "oracle_text": "Whenever you draw a card, put a +1/+1 counter on each other Merfolk and/or Knight you control.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "43"
+ },
+ {
+  "name": "Wintermoor Commander",
+  "mana_cost": "{W}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Deathtouch\nWintermoor Commander's toughness is equal to the number of Knights you control.\nWhenever this creature attacks, another target Knight you control gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)",
+  "power": "2",
+  "toughness": "*",
+  "keywords": [
+   "Deathtouch"
+  ],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "345"
+ },
+ {
+  "name": "Worthy Knight",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Whenever you cast a Knight spell, create a 1/1 white Human creature token.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "217"
+ },
+ {
+  "name": "Xerex Strobe-Knight",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Human Knight",
+  "oracle_text": "Flying, vigilance\n{T}: Create a 2/2 white and blue Knight creature token with vigilance. Activate only if you've cast two or more spells this turn.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Flying",
+   "Vigilance"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "85"
+ },
+ {
+  "name": "Xolatoyac, the Smiling Flood",
+  "mana_cost": "{4}{G}{U}",
+  "cmc": 6.0,
+  "type_line": "Legendary Creature \u2014 Salamander Serpent",
+  "oracle_text": "Whenever Xolatoyac enters or attacks, put a flood counter on target land. That land is an Island in addition to its other types for as long as it has a flood counter on it.\nAt the beginning of your end step, untap each permanent you control with a counter on it.",
+  "power": "6",
+  "toughness": "6",
+  "keywords": [],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "8"
+ },
+ {
+  "name": "Zegana, Utopian Speaker",
+  "mana_cost": "{2}{G}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Merfolk Wizard",
+  "oracle_text": "When Zegana enters, if you control another creature with a +1/+1 counter on it, draw a card.\n{4}{G}{U}: Adapt 4. (If this creature has no +1/+1 counters on it, put four +1/+1 counters on it.)\nEach creature you control with a +1/+1 counter on it has trample.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Adapt"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "298"
  }
 ]
