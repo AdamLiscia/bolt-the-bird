@@ -216,6 +216,11 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::Attacks, vec![], vec![find]);
             },
         ),
+        // The graveyard ability as Renew's (`renew`).
+        "Mother Bear" => s(
+            &["{3}{G}{G}, Exile this card from your graveyard: Create two 2/2 green Bear creature tokens. Activate only as a sorcery."],
+            |d, t| renew(d, "{3}{G}{G}", vec![], vec![Effect::CreateToken { who: Who::You, def: t.bear, n: 2 }]),
+        ),
         _ => None,
     }
 }

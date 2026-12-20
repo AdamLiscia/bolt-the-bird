@@ -768,3 +768,13 @@ fn primeval_herald_fetches_a_basic_tapped_on_enter_and_attack() {
     }
     assert_eq!(lands(&g), n + 1, "on attacking");
 }
+
+#[test]
+fn mother_bear_exiles_from_the_graveyard_for_two_bears() {
+    let mut g = game2();
+    let m = graveyard(&mut g, 0, "Mother Bear");
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(m).zone, Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Bear").len(), 2);
+}
