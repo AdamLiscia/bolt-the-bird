@@ -262,6 +262,10 @@ fn every_lane_w2_l4_card_is_supported() {
     // Oreskos (needs token "1/1 white Cat Soldier creature token with vigilance"), Aryel, Knight of
     // Windgrace (needs token "2/2 white Knight creature token with vigilance"; tap X Knights cost),
     // Reef Worm (needs tokens Fish 3/3 / Whale 6/6 / Kraken 9/9 with nested death triggers).
+    // Second shift: Helm of Awakening (spell_discount_all is "spells you cast" only, no all-players
+    // discount), Kazuul's Toll Collector (no "attach target Equipment to the source" effect), Nettle
+    // Guard (no Valiant trigger), Fall of the Hammer (no target filter for "another" than slot 0's
+    // object; slot 1 offers the same creature).
     for name in bolt_cards::scripts::W2_L4_SCRIPTED {
         supported(name);
     }
