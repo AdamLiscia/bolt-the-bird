@@ -278,6 +278,23 @@ fn opponent_attacks(g: &mut Game, attacker: ObjId, walker: Option<ObjId>, f: imp
 // Archmage, Lord Windgrace, Otrimi, Saheeli Radiant Creator, Satya, Quintorius, Szarekh, Bright-Palm,
 // Yuma, The Swarmlord, Arahbo, Estrid, Kadena, Sevinne, Gonti. Kept parked from week_wa: Daxos the
 // Returned.
+// Parked deck cards (Token Triumph, First Flight, Eternal Might, Wretched Ranks): Angler Turtle,
+// Aven Gagglemaster, Cartographer's Hawk, Ever-Watching Threshold, Gideon Jura, Inspired Sphinx
+// (draws per opponent), Kangee's Lieutenant (encore), Kangee and Steel-Plume Marshal (attacking
+// fliers pump), Staggering Insight (granted trigger), Tide Skimmer, Windreader Sphinx, Winged Words,
+// Bad Moon, Cemetery Recruitment, Consuming Corruption and Tendrils of Corruption (X = Swamps
+// damage + life), Death Baron, Diregraf Colossus, Endless Ranks of the Dead, Headless Rider
+// (nontoken-only), Kalitas, Lord of the Accursed, Lord of the Undead (anyone's Zombies, others),
+// Necrotic Hex (each player sacrifices six at once), Noxious Ghoul, Razorlash Transmogrant,
+// Soulless One, Syphon Flesh, Undead Butler (reflexive target), Vengeful Dead, Citywide Bust,
+// Holdout Settlement (two mana abilities), Karametra's Favor (granted mana ability), Maja (Human
+// Warrior token), Mentor of the Meek, Voice of Many, Commence the Endgame, Corpse Augur, Crowded
+// Crypt, Eternal Skylord (Zombie-token scope), Forgotten Creation (skulk), Gate to the Afterlife,
+// Gempalm Polluter, God-Eternal Oketra (Zombie Warrior token), God-Pharaoh's Gift, Hashaton,
+// Liliana Death's Majesty (reanimate as black), Lost Monarch of Ifnir, Murderous Rider (dies to
+// library bottom), On Wings of Gold, Priest of the Crossing, Prophet of the Scarab, Renewed
+// Solidarity, Rot Hulk, Vizier of Many Faces and Angel of Sanctions (embalm), Wizened Mentor,
+// Zombie Master.
 #[test]
 fn every_lane_pre_rc_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_RC_SCRIPTED {
