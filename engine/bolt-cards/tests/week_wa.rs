@@ -331,6 +331,19 @@ fn every_lane_week_wa_card_is_supported() {
     // trigger), Knights' Charge (no return-all-Knights), Quandrix Command (no shuffle-three mode),
     // Knight of the Last Breath (no sacrifice-another-nontoken cost), Silverwing Squadron (missing
     // Knight token), Syr Elenora (no power-only hand-size P/T).
+    // Batch 5 parks (NL 1339, 1334), counter-kind and Villain engine pieces not in bolt-core:
+    // Agent's Toolkit, Ajani Unyielding, Angelic Sleuth, Aven Courier, Aven Mimeomancer, Bant
+    // Panorama, Bribe Taker, Contractual Safeguard, Crystalline Giant, Declaration in Stone, Denry
+    // Klin, Exotic Pets, Family's Favor, Gavel of the Righteous, Kros, Littjara Mirrorlake, Midnight
+    // Clock, Oracle's Vault, Perrie, Planar Outburst, Power Conduit, Primal Empathy, Resourceful
+    // Defense, Skyboon Evangelist, Skyship Plunderer, Slippery Bogbonder, Storm of Forms, Together
+    // Forever, Wickerbough Elder (removes any counter, not a -1/-1 one), Wingspan Mentor; Age of
+    // Ultron, Archnemesis, Baron Strucker, Batroc, Damocles Base, Doctor Doom, Doom's Time Platform,
+    // Endless Ranks of HYDRA, Extract Power, Glorious Purpose, Helmut Zemo, Iron Monger, Kang
+    // Dynasty, Kang Prime, Killmonger, Klaw, Lady Loki, Lethal Scheme, Living Laser, Loki's Scepter,
+    // Loki, Madame Hydra, Molecule Man, Progenitor's Icon, Puppet Master, Red Ghost, Stilt-Man,
+    // Superior Foes of Spider-Man, Syphon Mind, The Frightful Four, Titan of Littjara, Titania,
+    // Tri-Sentinel, Typhoid Mary, Ultron, Villainous Hideout.
     for &name in bolt_cards::scripts::WEEK_WA_SCRIPTED {
         supported(name);
     }
@@ -1550,4 +1563,194 @@ fn tributary_instructor_draws_when_a_countered_creature_dies() {
         assert_eq!(g.obj(bears).zone, Zone::Graveyard);
         assert_eq!(lib(&g, 0), cards - want, "counter {counter}");
     }
+}
+
+// ---- Batch 5: Bedecked Brokers (NL 1339), Doom Prevails (NL 1334) ----
+
+/// Answers `target` when offered, else picks `pick` for a proliferate, else `Yes`.
+fn target_then_proliferate(target: ObjId, pick: ObjId) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        [
+            Action::Target(Target::Object(target)),
+            Action::Pick(pick),
+            Action::Yes,
+        ]
+        .into_iter()
+        .find(|a| l.contains(a))
+        .unwrap_or(l[0])
+    }
+}
+
+#[test]
+fn bant_charm_tucks_a_creature_and_offers_only_legal_modes() {
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Bant Charm");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::CastModal(c, 1)));
+    assert!(!legal.contains(&Action::CastModal(c, 0)), "no artifact");
+    assert!(!legal.contains(&Action::CastModal(c, 2)), "no instant spell");
+    act(&mut g, Action::CastModal(c, 1));
+    run(&mut g, pick(vec![Target::Object(angel)]));
+    assert_eq!(g.obj(angel).zone, Zone::Library);
+    assert_eq!(g.players[1].library[0], angel, "the bottom");
+}
+
+#[test]
+fn brokers_charm_bites_with_the_extra_power_or_draws_two() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let ogre = put(&mut g, 1, "Prowler, Clawed Thief"); // 2/3
+    let c = hand(&mut g, 0, "Brokers Charm");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, pick(vec![Target::Object(mine), Target::Object(ogre)]));
+    assert_eq!(g.obj(ogre).zone, Zone::Graveyard, "3 damage from a 3/2");
+    assert_eq!(g.power(mine), 3, "until end of turn");
+    let cards = lib(&g, 0);
+    let c = hand(&mut g, 0, "Brokers Charm");
+    act(&mut g, Action::CastModal(c, 2));
+    settle(&mut g);
+    assert_eq!(lib(&g, 0), cards - 2);
+}
+
+#[test]
+fn jenara_grows_itself() {
+    let mut g = game2();
+    let j = put(&mut g, 0, "Jenara, Asura of War");
+    put(&mut g, 0, "Plains");
+    put(&mut g, 0, "Plains");
+    act(&mut g, Action::Activate(j, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(j).counters, 1);
+}
+
+#[test]
+fn urban_evolution_draws_three_and_allows_a_second_land() {
+    let mut g = game2();
+    let cards = lib(&g, 0);
+    let u = hand(&mut g, 0, "Urban Evolution");
+    cast_with(&mut g, u, first);
+    assert_eq!(lib(&g, 0), cards - 3);
+    let (a, b) = (hand(&mut g, 0, "Forest"), hand(&mut g, 0, "Forest"));
+    act(&mut g, Action::PlayLand(a));
+    settle(&mut g);
+    assert!(g.legal_actions().contains(&Action::PlayLand(b)));
+}
+
+#[test]
+fn vivid_meadow_enters_tapped_and_makes_white() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Vivid Meadow");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert!(g.obj(l).tapped);
+    assert_eq!(
+        g.def_of(l).gr_pd.charge_free_color,
+        Some(bolt_core::Color::White as u8)
+    );
+}
+
+#[test]
+fn roalesk_counters_another_creature_and_proliferates_twice_on_dying() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let r = cast_at(&mut g, 0, "Roalesk, Apex Hybrid", Target::Object(bears));
+    assert_eq!(g.obj(bears).counters, 2);
+    assert_eq!(g.obj(r).counters, 0, "another creature");
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, target_then_proliferate(r, bears));
+    assert_eq!(g.obj(r).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).counters, 4);
+}
+
+#[test]
+fn avenging_huntbonder_gives_another_attacker_a_double_strike_counter() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Avenging Huntbonder");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(h));
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    let offered = object_targets(&g);
+    assert!(
+        offered.contains(&bears) && !offered.contains(&h),
+        "another attacker"
+    );
+    let before = life(&g)[1];
+    to_end_of_turn_from_combat(&mut g, true);
+    assert!(g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+    assert_eq!(life(&g)[1], before - 6 - 4, "both deal damage twice");
+}
+
+#[test]
+fn park_heights_maverick_proliferates_when_it_dies() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Park Heights Maverick");
+    assert_eq!(g.def_of(p).not_blocked_by_power_at_most, Some(2));
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    cast_at(&mut g, 0, "Merfolk Skydiver", Target::Object(bears));
+    let m = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, m, target_then_proliferate(p, bears));
+    assert_eq!(g.obj(bears).counters, 2);
+}
+
+#[test]
+fn the_squadron_sinister_pumps_other_villains_and_both_have_mayhem() {
+    let mut g = game2();
+    let sq = put(&mut g, 0, "The Squadron Sinister");
+    let tomb = put(&mut g, 0, "Tombstone, Career Criminal");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((g.power(tomb), g.toughness(tomb)), (4, 4));
+    assert!(g.keywords(tomb).has(Keywords::FLYING.with(Keywords::HASTE)));
+    assert_eq!(g.power(sq), 5, "other Villains");
+    assert_eq!(g.power(bears), 2);
+    assert!(g.def_of(sq).lp_pb.mayhem.is_some());
+    let a = put(&mut g, 0, "Abomination, World Ravager");
+    assert!(g.def_of(a).lp_pb.mayhem.is_some());
+}
+
+#[test]
+fn kang_drains_on_your_second_draw() {
+    let mut g = game2();
+    put(&mut g, 0, "Kang, Temporal Tyrant");
+    let before = life(&g);
+    let u = hand(&mut g, 0, "Urban Evolution");
+    cast_with(&mut g, u, first);
+    assert_eq!(life(&g)[1], before[1] - 1);
+    assert_eq!(life(&g)[0], before[0] + 1);
+}
+
+#[test]
+fn prowler_connives_when_another_villain_enters() {
+    for (name, connives) in [("Tombstone, Career Criminal", true), ("Grizzly Bears", false)] {
+        let mut g = game2();
+        put(&mut g, 0, "Prowler, Clawed Thief");
+        let c = hand(&mut g, 0, name);
+        let (cards, yard) = (lib(&g, 0), g.players[0].graveyard.len());
+        cast_with(&mut g, c, first);
+        let n = usize::from(connives);
+        assert_eq!(lib(&g, 0), cards - n, "{name}");
+        assert_eq!(g.players[0].graveyard.len(), yard + n, "{name}");
+    }
+}
+
+#[test]
+fn tombstone_returns_a_villain_card() {
+    let mut g = game2();
+    let prowler = graveyard(&mut g, 0, "Prowler, Clawed Thief");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Tombstone, Career Criminal");
+    act(&mut g, Action::Cast(t));
+    while object_targets(&g).is_empty() {
+        act(&mut g, Action::PassPriority);
+    }
+    let offered = object_targets(&g);
+    assert!(offered.contains(&prowler) && !offered.contains(&bears));
+    run(&mut g, pick(vec![Target::Object(prowler)]));
+    assert_eq!(g.obj(prowler).zone, Zone::Hand);
+    assert_eq!(g.def_of(t).lp_f.spell_discount_subtypes, &["Villain"]);
 }

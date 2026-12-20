@@ -5,7 +5,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpOEffect, LpPaEffect, LpVEffect};
+use bolt_core::{LpOEffect, LpPaEffect, LpPdCheck, LpVEffect};
 
 /// Extort (CR 702.101), as lane V's: "Whenever you cast a spell, you may pay {W/B}. If you do,
 /// each opponent loses 1 life and you gain that much life."
@@ -78,6 +78,24 @@ fn foretell(d: &mut CardDef, cost: &str) {
     let n = activated(d, "{2}", false, vec![], vec![]);
     d.activated[n].foretell = true;
     d.activated[n].your_turn_only = true;
+}
+
+/// "target enchantment" (as pg_grow_r1_pb.rs).
+const ENCHANTMENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    enchantments: true,
+    ..Filter::ANY
+};
+
+/// The Vivid lands (as pg_grow_r3_pd.rs): enter tapped with two charge counters; `c` costs none.
+fn vivid(d: &mut CardDef, c: Color) {
+    d.enters_tapped = true;
+    d.zones.enters_with_kind_counters = 2;
+    d.mana = Some(ManaSource::of(&Color::ALL));
+    d.mana_ext.colored_removes_kind_counter = true;
+    d.gr_pd.charge_free_color = Some(c as u8);
 }
 
 fn lose_each(n: i32) -> Effect {
@@ -746,6 +764,136 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![], vec![draw(1)]);
             },
         ),
+        // ---- Batch 5: Bedecked Brokers (NL 1339), Doom Prevails (NL 1334) ----
+        // Modes as Abrade; Dispel's instant check; Jade-Cast Sentinel's bottom of the library.
+        "Bant Charm" => s(
+            &[
+                "Choose one —",
+                "• Destroy target artifact.",
+                "• Put target creature on the bottom of its owner's library.",
+                "• Counter target instant spell.",
+            ],
+            |d, _| {
+                let instant = Filter { lp_pd_check: LpPdCheck::InstantSpell, ..SPELL };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![CREATURE], vec![Effect::ToLibrary(0, false)]),
+                        Ability::new(vec![instant], vec![Effect::Counter(0)]),
+                    ],
+                )
+            },
+        ),
+        // The bite as Burnwillow Clearing's, after the +1/+0.
+        "Brokers Charm" => s(
+            &[
+                "Choose one —",
+                "• Target creature you control gets +1/+0 until end of turn. It deals damage equal to its power to target creature or planeswalker an opponent controls.",
+                "• Destroy target enchantment.",
+                "• Draw two cards.",
+            ],
+            |d, _| {
+                let theirs = Filter { players: false, ..Filter::ANY }.controlled_by(Controller::Opponent);
+                let bite = vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, Effect::Bite { from: 0, to: 1 }];
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![YOUR_CREATURE, theirs], bite),
+                        Ability::new(vec![ENCHANTMENT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![], vec![draw(2)]),
+                    ],
+                )
+            },
+        ),
+        "Jenara, Asura of War" => s(&["{1}{W}: Put a +1/+1 counter on Jenara."], |d, _| {
+            activated(d, "{1}{W}", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
+        }),
+        // As Escape to the Wilds' extra land.
+        "Urban Evolution" => s(&["Draw three cards. You may play an additional land this turn."], |d, _| {
+            spell(d, vec![], vec![draw(3), Effect::ExtraLandThisTurn]);
+        }),
+        "Vivid Meadow" => s(
+            &[
+                "This land enters tapped with two charge counters on it.",
+                "{T}: Add {W}.",
+                "{T}, Remove a charge counter from this land: Add one mana of any color.",
+            ],
+            |d, _| vivid(d, Color::White),
+        ),
+        "Roalesk, Apex Hybrid" => s(
+            &[
+                "When Roalesk enters, put two +1/+1 counters on another target creature you control.",
+                "When Roalesk dies, proliferate, then proliferate again.",
+            ],
+            |d, _| {
+                let other = Filter { other: true, ..YOUR_CREATURE };
+                on(d, When::Enters, vec![other], vec![Effect::Counters { slot: 0, n: 2 }]);
+                on(d, When::Dies, vec![], vec![Effect::Proliferate, Effect::Proliferate]);
+            },
+        ),
+        // Keyword counters as Renew's flying counter.
+        "Avenging Huntbonder" => s(
+            &["Whenever this creature attacks, put a double strike counter on another target attacking creature."],
+            |d, _| {
+                let other = Filter { attacking: true, other: true, ..CREATURE };
+                on(d, When::Attacks, vec![other], vec![Effect::KeywordCounter { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]);
+            },
+        ),
+        // Dethrone as Scourge of the Throne's; Questing Beast's evasion.
+        "Park Heights Maverick" => s(
+            &[
+                "Dethrone",
+                "This creature can't be blocked by creatures with power 2 or less.",
+                "Whenever this creature deals combat damage to a player or dies, proliferate.",
+            ],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![Effect::StopUnlessOpponentHasMostLife, Effect::CountersSelf { n: 1 }]);
+                d.not_blocked_by_power_at_most = Some(2);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::Proliferate]);
+                on(d, When::Dies, vec![], vec![Effect::Proliferate]);
+            },
+        ),
+        // Mayhem as Chameleon, Master of Disguise's.
+        "Abomination, World Ravager" => s(&["Mayhem {4}{R}"], |d, _| {
+            d.lp_pb.mayhem = ManaCost::parse("{4}{R}");
+        }),
+        "The Squadron Sinister" => s(
+            &["Other Villains you control get +2/+2 and have flying and haste.", "Mayhem {3}{U}{R}"],
+            |d, _| {
+                lord(d, "Villain");
+                let st = d.statics.last_mut().expect("the Villain static");
+                (st.power, st.toughness, st.keywords) = (2, 2, Keywords::FLYING.with(Keywords::HASTE));
+                d.lp_pb.mayhem = ManaCost::parse("{3}{U}{R}");
+            },
+        ),
+        // Connive as Ledger Shredder's.
+        "Kang, Temporal Tyrant" => s(
+            &[
+                "Whenever Kang attacks, he connives.",
+                "Whenever you draw your second card each turn, each opponent loses 1 life and you gain 1 life.",
+            ],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![Effect::ConniveSelf]);
+                let drain = vec![lose_each(1), Effect::GainLife { who: Who::You, n: 1 }];
+                on(d, When::YouDrawSecond, vec![], drain);
+            },
+        ),
+        "Prowler, Clawed Thief" => s(&["Whenever another Villain you control enters, Prowler connives."], |d, _| {
+            on(d, When::AnotherYouControlEntersWithSubtype("Villain"), vec![], vec![Effect::ConniveSelf]);
+        }),
+        // Stonybrook Banneret's subtype discount.
+        "Tombstone, Career Criminal" => s(
+            &[
+                "When Tombstone enters, return target Villain card from your graveyard to your hand.",
+                "Villain spells you cast cost {1} less to cast.",
+            ],
+            |d, _| {
+                let villain = Filter { subtype: Some("Villain"), ..graveyard_cards(true, Controller::You) };
+                on(d, When::Enters, vec![villain], vec![Effect::Bounce(0)]);
+                d.lp_f.spell_discount_subtypes = &["Villain"];
+            },
+        ),
         _ => None,
     }
 }
@@ -834,4 +982,18 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Exsanguinator Cavalry",
     "Wintermoor Commander",
     "Tributary Instructor",
+    // Batch 5: Bedecked Brokers (NL 1339), Doom Prevails (NL 1334).
+    "Bant Charm",
+    "Brokers Charm",
+    "Jenara, Asura of War",
+    "Urban Evolution",
+    "Vivid Meadow",
+    "Roalesk, Apex Hybrid",
+    "Avenging Huntbonder",
+    "Park Heights Maverick",
+    "Abomination, World Ravager",
+    "The Squadron Sinister",
+    "Kang, Temporal Tyrant",
+    "Prowler, Clawed Thief",
+    "Tombstone, Career Criminal",
 ];
