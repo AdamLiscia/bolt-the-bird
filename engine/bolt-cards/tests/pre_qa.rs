@@ -987,3 +987,61 @@ fn soul_of_new_phyrexia_protects_from_battlefield_and_graveyard() {
     assert!(g.keywords(bear).has(Keywords::INDESTRUCTIBLE));
     assert_eq!(g.obj(s).zone, Zone::Exile);
 }
+
+#[test]
+fn mage_ring_network_releases_its_storage() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mage-Ring Network");
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(m).kind_counters, 1);
+    g.objects[m.0 as usize].kind_counters = 3;
+    g.objects[m.0 as usize].tapped = false;
+    let pool = g.players[0].pool.len();
+    act(&mut g, Action::Activate(m, 3)); // X = 3
+    settle(&mut g);
+    assert_eq!(g.obj(m).kind_counters, 0);
+    assert_eq!(g.players[0].pool.len(), pool + 3);
+}
+
+#[test]
+fn kaervek_punishes_an_opponents_spell() {
+    let mut g = game2();
+    put(&mut g, 0, "Kaervek the Merciless");
+    turn_of(&mut g, 4, 1);
+    let bear = hand(&mut g, 1, "Grizzly Bears");
+    cast_with(&mut g, bear, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g), vec![40, 38]);
+}
+
+#[test]
+fn loyal_apprentice_makes_a_hasty_thopter_with_your_commander() {
+    for commander in [false, true] {
+        let mut g = game2();
+        put(&mut g, 0, "Loyal Apprentice");
+        if commander {
+            let c = put(&mut g, 0, "Bello, Bard of the Brambles");
+            g.commanders[0] = Some(c);
+        }
+        advance(&mut g, |g| {
+            g.step == Step::DeclareAttackers || g.step == Step::Main2
+        });
+        let t = tokens(&g, 0, "Thopter");
+        assert_eq!(t.len(), commander as usize);
+        if commander {
+            assert!(g.keywords(t[0]).has(Keywords::HASTE));
+        }
+    }
+}
+
+#[test]
+fn mirrorpool_copies_a_creature_you_control() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mirrorpool");
+    put(&mut g, 0, "Unstable Obelisk"); // {C}
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(m, 1));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+    assert_eq!(g.obj(m).zone, Zone::Graveyard);
+}

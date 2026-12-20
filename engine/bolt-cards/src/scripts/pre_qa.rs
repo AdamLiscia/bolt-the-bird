@@ -513,6 +513,53 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].exile_self = true;
             },
         ),
+        // Storage counters are the land's own kind, as Crucible of the Spirit Dragon; "any number"
+        // from 1 to 10, one ability each.
+        "Mage-Ring Network" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}: Put a storage counter on this land.",
+                "{T}, Remove any number of storage counters from this land: Add {C} for each storage counter removed this way.",
+            ],
+            |d, _| {
+                colorless(d);
+                activated(d, "{1}", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                for x in 1..=10u8 {
+                    let n = activated(d, "", true, vec![], vec![Effect::AddColorless(x)]);
+                    d.activated[n].remove_kind_counters = x as i32;
+                }
+            },
+        ),
+        // The triggering spell is the trigger's `extra` (as Passionate Archaeologist).
+        "Kaervek the Merciless" => s(
+            &["Whenever an opponent casts a spell, Kaervek deals damage equal to that spell's mana value to any target."],
+            |d, _| on(d, When::OpponentCasts, vec![Filter::ANY], vec![Effect::DamageEqualExtrasManaValue(0)]),
+        ),
+        "Loyal Apprentice" => s(
+            &["Lieutenant \u{2014} At the beginning of combat on your turn, if you control your commander, create a 1/1 colorless Thopter artifact creature token with flying. That token gains haste until end of turn."],
+            |d, t| {
+                let thopter = Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 };
+                conditional(d, When::BeginCombatYourTurn, Condition::ControlCommander, vec![], vec![thopter, Effect::GrantCreated(Keywords::HASTE)]);
+            },
+        ),
+        "Mirrorpool" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {C}.",
+                "{2}{C}, {T}, Sacrifice this land: Copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+                "{4}{C}, {T}, Sacrifice this land: Create a token that's a copy of target creature you control.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                colorless(d);
+                let yours = Filter { spell_instant_or_sorcery: true, controller: Controller::You, ..SPELL };
+                let n = activated(d, "{2}{C}", true, vec![yours], vec![Effect::CopyTargetSpellYouControl { slot: 0, permanent: false }]);
+                d.activated[n].sacrifice_self = true;
+                let copy = Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false };
+                let n = activated(d, "{4}{C}", true, vec![YOUR_CREATURE], vec![copy]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -574,4 +621,8 @@ pub const PRE_QA_SCRIPTED: &[&str] = &[
     "Molimo, Maro-Sorcerer",
     "Sharktocrab",
     "Soul of New Phyrexia",
+    "Mage-Ring Network",
+    "Kaervek the Merciless",
+    "Loyal Apprentice",
+    "Mirrorpool",
 ];
