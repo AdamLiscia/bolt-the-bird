@@ -383,6 +383,42 @@ pub fn script(name: &str) -> Option<Script> {
             let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, ..Filter::ANY };
             spell(d, vec![nonland; 6], (0..6).map(Effect::Bounce).collect());
         }),
+        "Soul-Guide Lantern" => s(
+            &[
+                "When this artifact enters, exile target card from a graveyard.",
+                "{T}, Sacrifice this artifact: Exile each opponent's graveyard.",
+                "{1}, {T}, Sacrifice this artifact: Draw a card.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![graveyard_cards(false, Controller::Any)], vec![Effect::Exile(0)]);
+                let n = activated(d, "", true, vec![], vec![Effect::ExileGraveyard { who: Who::EachOpponent }]);
+                d.activated[n].sacrifice_self = true;
+                let n = activated(d, "{1}", true, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Abzan Charm" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Exile target creature with power 3 or greater.",
+                "\u{2022} You draw two cards and you lose 2 life.",
+                "\u{2022} Distribute two +1/+1 counters among one or two target creatures.",
+            ],
+            |d, _| {
+                let big = Filter { creature_min_power: Some(3), ..CREATURE };
+                let mut split = up_to(vec![CREATURE; 2], vec![Effect::DividedCounters]);
+                split.min_targets = Some(1);
+                split.divide = 2;
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![big], vec![Effect::Exile(0)]),
+                        Ability::new(vec![], vec![draw(2), Effect::LoseLife { who: Who::You, n: 2 }]),
+                        split,
+                    ],
+                )
+            },
+        ),
         _ => None,
     }
 }
@@ -434,4 +470,6 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Kilo, Apogee Mind",
     "Surge Conductor",
     "Aether Gale",
+    "Soul-Guide Lantern",
+    "Abzan Charm",
 ];

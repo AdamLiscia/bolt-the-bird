@@ -827,3 +827,35 @@ fn pick_then_yes(x: ObjId) -> impl FnMut(&Game) -> Action {
         }
     }
 }
+
+#[test]
+fn soul_guide_lantern_exiles_a_card_then_graveyards_or_cantrips() {
+    let mut g = game2();
+    let dead = graveyard(&mut g, 1, "Grizzly Bears");
+    let other = graveyard(&mut g, 1, "Murder");
+    let l = hand(&mut g, 0, "Soul-Guide Lantern");
+    cast_with(&mut g, l, pick(vec![Target::Object(dead)]));
+    assert_eq!(g.obj(dead).zone, Zone::Exile);
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(other).zone, Zone::Exile);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+}
+
+#[test]
+fn abzan_charm_exiles_big_draws_or_distributes() {
+    let mut g = game2();
+    let small = put(&mut g, 1, "Grizzly Bears");
+    let big = put(&mut g, 1, "Murder of Crows");
+    let c = hand(&mut g, 0, "Abzan Charm");
+    act(&mut g, Action::CastModal(c, 0));
+    assert!(!object_targets(&g).contains(&small), "power 2");
+    run(&mut g, pick(vec![Target::Object(big)]));
+    assert_eq!(g.obj(big).zone, Zone::Exile);
+    let size = g.players[0].hand.len();
+    let c = hand(&mut g, 0, "Abzan Charm");
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), size + 2);
+    assert_eq!(life(&g)[0], 38);
+}
