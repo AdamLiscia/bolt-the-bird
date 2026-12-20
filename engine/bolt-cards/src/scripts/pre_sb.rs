@@ -63,6 +63,24 @@ fn cycling(d: &mut CardDef, cost: &str) {
     d.activated[n].from_hand_discard = true;
 }
 
+/// "Foretell {cost}", as pg_d1's.
+fn foretell(d: &mut CardDef, cost: &str) {
+    d.mana_ext.foretell = ManaCost::parse(cost);
+    let n = activated(d, "{2}", false, vec![], vec![]);
+    d.activated[n].foretell = true;
+    d.activated[n].your_turn_only = true;
+}
+
+/// "[Type]cycling {cost}": search for a card with that land type, as Elvish Aberration.
+fn typecycling(d: &mut CardDef, land: &'static str, cost: &str) {
+    let find = SearchFor::LandTypes {
+        types: land_types(&[land]),
+        basic: false,
+    };
+    let n = activated(d, cost, false, vec![], vec![search(find, SearchTo::Hand)]);
+    d.activated[n].from_hand_discard = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -298,16 +316,6 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever another creature you control enters, creatures you control get +1/+1 until end of turn."],
             |d, _| on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]),
         ),
-        "Generous Ent" => s(&["When this creature enters, create a Food token.", "Forestcycling {1}"], |d, t| {
-            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
-            // Landcycling (CR 702.29e), as Elvish Aberration.
-            let forest = SearchFor::LandTypes {
-                types: land_types(&["Forest"]),
-                basic: false,
-            };
-            let n = activated(d, "{1}", false, vec![], vec![search(forest, SearchTo::Hand)]);
-            d.activated[n].from_hand_discard = true;
-        }),
         "Arboreal Grazer" => s(&["When this creature enters, you may put a land card from your hand onto the battlefield tapped."], |d, _| {
             on(d, When::Enters, vec![], vec![Effect::MayPutLandFromHandTapped]);
         }),
@@ -351,6 +359,51 @@ pub fn script(name: &str) -> Option<Script> {
                     draw(1),
                 ];
                 spell(d, vec![YOUR_CREATURE], effects);
+            },
+        ),
+        // ---- Batch 4 ----
+        "Demon Bolt" => s(&["Demon Bolt deals 4 damage to target creature or planeswalker.", "Foretell {R}"], |d, _| {
+            spell(d, vec![CREATURE_OR_PLANESWALKER], vec![damage(4, Recipient::Target(0))]);
+            foretell(d, "{R}");
+        }),
+        "Foundation Breaker" => s(&["When this creature enters, you may destroy target artifact or enchantment.", "Evoke {1}{G}"], |d, _| {
+            may(d, When::Enters, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+            evoke(d, "{1}{G}");
+        }),
+        "Orchard Strider" => s(&["When this creature enters, create two Food tokens.", "Basic landcycling {1}{G}"], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 2 }]);
+            // As Ash Barrens.
+            let n = activated(d, "{1}{G}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Eagles of the North" => s(
+            &["When this creature enters, creatures you control get +1/+0 and gain first strike until end of turn.", "Plainscycling {1}"],
+            |d, _| {
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 0 };
+                on(d, When::Enters, vec![], vec![pump, Effect::GrantAll { who: Who::You, keywords: Keywords::FIRST_STRIKE }]);
+                typecycling(d, "Plains", "{1}");
+            },
+        ),
+        "Generous Ent" => s(&["When this creature enters, create a Food token.", "Forestcycling {1}"], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+            typecycling(d, "Forest", "{1}");
+        }),
+        // The 2/2 Cat slot (as Jetmir's), as the Zenith cycle's shuffle.
+        "White Sun's Zenith" => s(&["Create X 2/2 white Cat creature tokens. Shuffle White Sun's Zenith into its owner's library."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateTokensX { def: t.cat_2 }]);
+            d.shuffle_on_resolve = true;
+        }),
+        "Herald of Anguish" => s(
+            &[
+                "Improvise",
+                "At the beginning of your end step, each opponent discards a card.",
+                "{1}{B}, Sacrifice an artifact: Target creature gets -2/-2 until end of turn.",
+            ],
+            |d, _| {
+                d.mana_ext.improvise = true;
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::Discard { who: Who::EachOpponent, n: 1 }]);
+                let n = activated(d, "{1}{B}", false, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -2, toughness: -2 }]);
+                d.activated[n].sacrifice_artifact = true;
             },
         ),
         _ => None,
@@ -410,4 +463,10 @@ pub const PRE_SB_SCRIPTED: &[&str] = &[
     "Mycosynth Wellspring",
     "Wall of Blossoms",
     "Rile",
+    "Demon Bolt",
+    "Foundation Breaker",
+    "Orchard Strider",
+    "Eagles of the North",
+    "White Sun's Zenith",
+    "Herald of Anguish",
 ];

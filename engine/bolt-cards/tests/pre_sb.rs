@@ -859,3 +859,90 @@ fn rile_pings_your_creature_grants_trample_and_draws() {
     assert!(g.keywords(a).has(Keywords::TRAMPLE));
     assert_eq!(g.players[0].hand.len(), hand0 + 1);
 }
+
+#[test]
+fn demon_bolt_is_foretold_then_hits_a_creature_for_four() {
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Demon Bolt");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Exile, "foretold for {{2}}");
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Cast(c));
+    run(&mut g, pick(vec![Target::Object(angel)]));
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+}
+
+#[test]
+fn foundation_breaker_evoked_destroys_an_artifact() {
+    let mut g = game2();
+    let ball = put(&mut g, 1, "Crystal Ball");
+    let c = hand(&mut g, 0, "Foundation Breaker");
+    act(&mut g, Action::CastAlternative(c));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(ball))) {
+            Action::Target(Target::Object(ball))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(ball).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard, "evoked");
+}
+
+#[test]
+fn orchard_strider_makes_two_foods_or_cycles_for_a_basic() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Orchard Strider");
+    cast_with(&mut g, o, first);
+    assert_eq!(tokens(&g, 0, "Food").len(), 2);
+    let o2 = hand(&mut g, 0, "Orchard Strider");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(o2, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(o2).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before, "a Plains for the Strider");
+}
+
+#[test]
+fn eagles_of_the_north_pump_and_give_first_strike() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Eagles of the North");
+    cast_with(&mut g, e, first);
+    assert_eq!(g.power(b), 3);
+    assert!(g.keywords(b).has(Keywords::FIRST_STRIKE));
+    let e2 = hand(&mut g, 0, "Eagles of the North");
+    act(&mut g, Action::Activate(e2, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(e2).zone, Zone::Graveyard, "plainscycled");
+}
+
+#[test]
+fn white_suns_zenith_makes_x_cats_and_shuffles_back() {
+    let mut g = game2();
+    let z = hand(&mut g, 0, "White Sun's Zenith");
+    act(&mut g, Action::CastX(z, 3));
+    settle(&mut g);
+    let cats = tokens(&g, 0, "Cat");
+    assert_eq!(cats.len(), 3);
+    assert_eq!((g.power(cats[0]), g.toughness(cats[0])), (2, 2));
+    assert_eq!(g.obj(z).zone, Zone::Library);
+}
+
+#[test]
+fn herald_of_anguish_makes_opponents_discard_and_shrinks_for_an_artifact() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Herald of Anguish");
+    let ball = put(&mut g, 0, "Crystal Ball");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(h, 0, ball));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(ball).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    let hand1 = g.players[1].hand.len();
+    through_end_step(&mut g, first);
+    assert_eq!(g.players[1].hand.len(), hand1 - 1);
+}
