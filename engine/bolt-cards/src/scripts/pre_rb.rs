@@ -467,6 +467,17 @@ pub fn script(name: &str) -> Option<Script> {
             // Altar: the automatic payer doesn't use it, so the life is never skipped.
             activated(d, "", true, vec![], vec![Effect::AddColorless(1), Effect::GainLife { who: Who::You, n: 1 }]);
         }),
+        "Elena, Turk Recruit" => s(
+            &[
+                "When Elena enters, return target non-Assassin historic card from your graveyard to your hand.",
+                "Whenever you cast a historic spell, put a +1/+1 counter on Elena.",
+            ],
+            |d, _| {
+                let card = Filter { grpd_historic_cards: true, not_subtype: Some("Assassin"), ..graveyard_cards(false, Controller::You) };
+                on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+                on(d, When::LpPcYouCastHistoric, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -520,4 +531,5 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Selesnya Charm",
     "Disciple of Griselbrand",
     "Pristine Talisman",
+    "Elena, Turk Recruit",
 ];

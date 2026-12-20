@@ -1016,3 +1016,31 @@ fn pristine_talisman_adds_colorless_and_gains_one() {
     assert_eq!(g.players[0].pool.len(), 1);
     assert!(g.players[0].pool[0].colors == [false; 5]);
 }
+
+#[test]
+fn elena_returns_a_non_assassin_historic_card_and_grows_on_historic_spells() {
+    let mut g = game2();
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let shadow = graveyard(&mut g, 0, "Universal Automaton"); // a changeling: an Assassin
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Elena, Turk Recruit");
+    act(&mut g, Action::Cast(e));
+    let mut offered = Vec::new();
+    run(&mut g, |g: &Game| {
+        if offered.is_empty() {
+            offered = object_targets(g);
+        }
+        let t = Action::Target(Target::Object(ring));
+        if g.legal_actions().contains(&t) {
+            t
+        } else {
+            first(g)
+        }
+    });
+    assert!(offered.contains(&ring));
+    assert!(!offered.contains(&shadow), "changeling is an Assassin");
+    assert!(!offered.contains(&bears), "not historic");
+    assert_eq!(g.obj(ring).zone, Zone::Hand);
+    cast_with(&mut g, ring, first);
+    assert_eq!(g.obj(e).counters, 1);
+}
