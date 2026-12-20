@@ -462,6 +462,11 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].amount_from_victim_toughness = true;
             },
         ),
+        "Pristine Talisman" => s(&["{T}: Add {C}. You gain 1 life."], |d, _| {
+            // A mana ability (it resolves at once, CR 605.3a), activated at priority as Ashnod's
+            // Altar: the automatic payer doesn't use it, so the life is never skipped.
+            activated(d, "", true, vec![], vec![Effect::AddColorless(1), Effect::GainLife { who: Who::You, n: 1 }]);
+        }),
         _ => None,
     }
 }
@@ -514,4 +519,5 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Serra Avatar",
     "Selesnya Charm",
     "Disciple of Griselbrand",
+    "Pristine Talisman",
 ];
