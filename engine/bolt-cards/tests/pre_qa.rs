@@ -253,7 +253,24 @@ fn second_draw(g: &mut Game) {
     settle(g);
 }
 
-// Parked (need bolt-core pieces; see the lane report).
+// Parked (need bolt-core pieces; see the lane report). Kept parked from other lanes: Tasigur,
+// Leyline Tyrant, Parapet Thrasher, Formless Genesis, Crawling Sensation, Lord of the Forsaken,
+// Millikin, Necropolis Fiend, Noxious Gearhulk, Teval's Judgment, Will of the Sultai, Wonder.
+// Lane QA parks: Glissa's Retriever (up to X targets after a reflexive exile), Noxious Assault
+// (delayed "whenever a creature blocks this turn"), Deceptive Frostkite and Will of the Temur (copy
+// with an "except" type/P/T), Opportunistic Dragon, Territorial Hellkite (random opponent),
+// Glorybringer (plain exert), Stormbreath Dragon (fixed monstrosity N; damage per that player's
+// hand), Hammerhead Tyrant (target MV <= the cast spell's), Become the Avalanche (+X/+X by hand
+// size), Baloth Prime (enters with N stun counters), Centaur Vinecrasher, Eumidian Wastewaker and
+// Amphin Mutineer (encore), Evendo Brushrazer, Exploration Broodship, Groundskeeper (basic land
+// card graveyard target), Loamcrafter Faun, Multani and Uurg (land cards in your graveyard scale),
+// Planetary Annihilation, Soul of Windgrace, Szarel, Worldsoul's Rage, Afterlife from the Loam,
+// Diviner of Mist, Kotis, Necromantic Selection, River Kelpie, Shigeki, Steward of the Harvest,
+// Welcome the Dead, Ancient Excavation (discard per card drawn), Bane of the Living (morph X), Brave
+// the Sands (extra block), Cauldron of Souls, Crystalline Crawler (converge enters-with), Elite
+// Scaleguard (attacks-with-a-counter trigger), Enduring Scalelord (counters on another creature,
+// Hydras included), Grip of Phyresis, Manifold Insights, Mirrorweave (every other creature, not
+// only yours), Necroplasm (destroy by MV = +1/+1 counters), Sublime Exhalation (undaunted).
 #[test]
 fn every_lane_pre_qa_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_QA_SCRIPTED {
