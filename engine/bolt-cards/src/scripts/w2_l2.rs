@@ -162,6 +162,123 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // For Mirrodin! as Hexplate Wallbreaker; the scale as Blackblade Reforged's.
+        "Kemba's Banner" => s(
+            &["For Mirrodin!", "Equipped creature gets +1/+1 for each creature you control.", "Equip {2}{W}"],
+            |d, t| {
+                let rebel = Effect::CreateToken { who: Who::You, def: t.rebel, n: 1 };
+                on(d, When::Enters, vec![], vec![rebel, Effect::AttachToCreated]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerCreatureYouControl);
+                equip(d, "{2}{W}");
+            },
+        ),
+        // The optional second target as Relic Crush's.
+        "Mabel's Mettle" => s(
+            &["Target creature gets +2/+2 until end of turn. Up to one other target creature gets +1/+1 until end of turn."],
+            |d, _| {
+                let mut a = Ability::new(
+                    vec![CREATURE, CREATURE],
+                    vec![Effect::Pump { slot: 0, power: 2, toughness: 2 }, Effect::Pump { slot: 1, power: 1, toughness: 1 }],
+                );
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+            },
+        ),
+        // The fetch as Sundering Eruption's.
+        "Price of Freedom" => s(
+            &[
+                "Destroy target artifact or land an opponent controls. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+                "Draw a card.",
+            ],
+            |d, _| {
+                let what = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    artifacts: true,
+                    lands: true,
+                    controller: Controller::Opponent,
+                    ..Filter::ANY
+                };
+                spell(d, vec![what], vec![Effect::DestroyControllerMayFetchBasicTapped(0), draw(1)]);
+            },
+        ),
+        // The landfall modes as Retreat to Coralhelm's.
+        "Elven Raft-Steerer" => s(
+            &[
+                "Landfall — Whenever a land you control enters, choose one —",
+                "• Tap target creature an opponent controls.",
+                "• Untap target creature you control.",
+            ],
+            |d, _| {
+                let theirs = Filter { controller: Controller::Opponent, ..CREATURE };
+                on_modal(
+                    d,
+                    When::LandYouControlEnters,
+                    None,
+                    vec![Ability::new(vec![theirs], vec![Effect::Tap(0)]), Ability::new(vec![YOUR_CREATURE], vec![Effect::UntapTarget(0)])],
+                )
+            },
+        ),
+        // As Ghostly Dancers' eerie (the engine has no Rooms, so none unlocks).
+        "Entity Tracker" => s(
+            &["Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, draw a card."],
+            |d, _| on(d, When::EnchantmentYouControlEnters, vec![], vec![draw(1)]),
+        ),
+        // As Steel of the Godhead.
+        "Favor of the Overbeing" => s(
+            &[
+                "Enchant creature",
+                "As long as enchanted creature is green, it gets +1/+1 and has vigilance.",
+                "As long as enchanted creature is blue, it gets +1/+1 and has flying.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 1, 1, Keywords::VIGILANCE);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::AttachedIsColor(4));
+                attached(d, false, 1, 1, Keywords::FLYING);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::AttachedIsColor(1));
+            },
+        ),
+        // The target as Go-Shintai of Life's Origin's; the trigger as Erinis's, optional.
+        "Silent Sentinel" => s(
+            &["Whenever this creature attacks, you may return target enchantment card from your graveyard to the battlefield."],
+            |d, _| {
+                let card = Filter { lppb_enchantment_cards: true, ..graveyard_cards(false, Controller::You) };
+                may(d, When::Attacks, vec![card], vec![Effect::Reanimate(0)]);
+            },
+        ),
+        // Energy as Chthonian Nightmare's and Demon of Dark Schemes' cost.
+        "Whirler Virtuoso" => s(
+            &[
+                "When this creature enters, you get {E}{E}{E} .",
+                "Pay {E}{E}{E}: Create a 1/1 colorless Thopter artifact creature token with flying.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::Energy(3)]);
+                let n = activated(d, "", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 }]);
+                d.activated[n].lppa_energy = 3;
+            },
+        ),
+        // Madness as Stensia Masquerade's; the lord as Legion Lieutenant's.
+        "Markov Baron" => s(&["Convoke", "Other Vampires you control get +1/+1.", "Madness {2}{B}"], |d, _| {
+            d.mana_ext.convoke = true;
+            lord(d, "Vampire");
+            d.mana_ext.madness = Some(ManaCost::parse("{2}{B}").expect("cost"));
+            on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+        }),
+        // Cascade as Maelstrom Colossus; the sacrifice as Goblin Engineer's.
+        "Ingenuity Engine" => s(
+            &["Cascade", "{1}, {T}, Sacrifice an artifact: Return target artifact you control to its owner's hand."],
+            |d, _| {
+                on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+                let yours = Filter { controller: Controller::You, ..ARTIFACT };
+                let n = activated(d, "{1}", true, vec![yours], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_artifact = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -189,4 +306,14 @@ pub const W2_L2_SCRIPTED: &[&str] = &[
     "Thopter Fabricator",
     "Meteor Sword",
     "Elvenking's Halls",
+    "Kemba's Banner",
+    "Mabel's Mettle",
+    "Price of Freedom",
+    "Elven Raft-Steerer",
+    "Entity Tracker",
+    "Favor of the Overbeing",
+    "Silent Sentinel",
+    "Whirler Virtuoso",
+    "Markov Baron",
+    "Ingenuity Engine",
 ];

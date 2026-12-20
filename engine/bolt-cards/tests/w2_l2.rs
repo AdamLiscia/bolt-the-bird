@@ -236,6 +236,22 @@ fn attack(g: &mut Game, attacker: ObjId, q: usize, mut answer: impl FnMut(&Game)
 #[test]
 fn every_lane_w2_l2_card_is_supported() {
     // Parked (each needs a bolt-core piece, or a token lanes L2-L8 may not grow):
+    // Krenko, Tin Street Kingpin, Goblin War Party (red Goblin token: shared `goblin` is
+    // colorless; needs goblin_1_1_red), Sai, Master Thopterist (no player-chosen "sacrifice two
+    // artifacts" cost), Eris, Roar of the Storm (no reduction per distinct instant/sorcery mana
+    // value), Bloodsworn Steward and Guardian Augmenter (no commander-creatures scope), Stoneshock
+    // Giant (monstrosity is X-only), Cloudpost (no {C}-per-count mana), Massive Raid (creature-count
+    // damage hits objects only), Gisa and Geralf (graveyard cast is creature- or Dragon-only),
+    // Crowded Crypt (no tokens per kind counter), Deadly Tempest (no per-player life loss for
+    // destroyed creatures), Darksteel Angel (no standalone -1/-1 counter prevention), Dwarven Mine
+    // (needs dwarf_1_1_red), Rampart Architect (needs wall_1_3_white_defender), Finale of Glory and
+    // Decree of Justice (shared Soldier is colorless; needs soldier_2_2_white_vigilance /
+    // soldier_1_1_white), Firja's Retribution (needs angel_warrior_4_4_white_flying_vigilance),
+    // Rin and Seri (shared Cat is colorless; needs cat_1_1_green and dog_1_1_white), Myr
+    // Galvanizer (no untap-each-other-subtype), Improvised Arsenal and Bloodforged Battle-Axe (no
+    // token copy of the source), Obsessive Skinner (no delirium trigger condition), Fists of Flame
+    // (no pump per card drawn), Dauntless Dismantler (no destroy-all by mana value X), Vines of
+    // Vastwood (no opponents-can't-target grant). Not yet triaged: the rest of w2_l2.json.
     for name in bolt_cards::scripts::W2_L2_SCRIPTED {
         supported(name);
     }
@@ -483,4 +499,139 @@ fn elvenkings_halls_puts_two_counters_on_an_elf() {
     run(&mut g, pick(vec![Target::Object(elf)]));
     assert_eq!(g.obj(elf).counters, 2);
     assert_eq!(g.obj(h).zone, Zone::Graveyard);
+}
+
+#[test]
+fn kembas_banner_makes_a_rebel_and_counts_creatures() {
+    let mut g = game2();
+    put(&mut g, 0, "Grizzly Bears");
+    let b = hand(&mut g, 0, "Kemba's Banner");
+    cast_with(&mut g, b, first);
+    let rebel = tokens(&g, 0, "Rebel");
+    assert_eq!(rebel.len(), 1);
+    assert_eq!(
+        (g.power(rebel[0]), g.toughness(rebel[0])),
+        (4, 4),
+        "2/2 + two creatures"
+    );
+}
+
+#[test]
+fn mabels_mettle_pumps_one_or_two() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Llanowar Elves");
+    let m = hand(&mut g, 0, "Mabel's Mettle");
+    cast_with(&mut g, m, pick(vec![Target::Object(a), Target::Object(b)]));
+    assert_eq!((g.power(a), g.toughness(a)), (4, 4));
+    assert_eq!((g.power(b), g.toughness(b)), (2, 2));
+}
+
+#[test]
+fn price_of_freedom_destroys_and_draws() {
+    let mut g = game2();
+    let rock = put(&mut g, 1, "Mind Stone");
+    let mine = put(&mut g, 0, "Mind Stone");
+    let p = hand(&mut g, 0, "Price of Freedom");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Cast(p));
+    assert!(!object_targets(&g).contains(&mine), "an opponent's");
+    run(&mut g, pick(vec![Target::Object(rock)]));
+    assert_eq!(g.obj(rock).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before); // -1 cast, +1 draw
+}
+
+#[test]
+fn elven_raft_steerer_untaps_on_landfall() {
+    let mut g = game2();
+    put(&mut g, 0, "Elven Raft-Steerer");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bear.0 as usize].tapped = true;
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Mode(1)) {
+            Action::Mode(1)
+        } else {
+            pick(vec![Target::Object(bear)])(g)
+        }
+    });
+    assert!(!g.obj(bear).tapped);
+}
+
+#[test]
+fn entity_tracker_draws_when_an_enchantment_enters() {
+    let mut g = game2();
+    put(&mut g, 0, "Entity Tracker");
+    let e = hand(&mut g, 0, "Coastal Piracy");
+    let before = g.players[0].hand.len();
+    cast_with(&mut g, e, first);
+    assert_eq!(g.players[0].hand.len(), before); // -1 cast, +1 draw
+}
+
+#[test]
+fn favor_of_the_overbeing_checks_the_creatures_colors() {
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let f = hand(&mut g, 0, "Favor of the Overbeing");
+    cast_with(&mut g, f, pick(vec![Target::Object(elf)]));
+    assert_eq!((g.power(elf), g.toughness(elf)), (2, 2));
+    assert!(g.keywords(elf).has(Keywords::VIGILANCE));
+    assert!(!g.keywords(elf).has(Keywords::FLYING), "green, not blue");
+}
+
+#[test]
+fn silent_sentinel_returns_an_enchantment_when_attacking() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Silent Sentinel");
+    let e = graveyard(&mut g, 0, "Coastal Piracy");
+    attack(&mut g, s, 1, |g| {
+        let l = g.legal_actions();
+        [Action::Yes, Action::Target(Target::Object(e))]
+            .into_iter()
+            .find(|a| l.contains(a))
+    });
+    assert_eq!(g.obj(e).zone, Zone::Battlefield);
+}
+
+#[test]
+fn whirler_virtuoso_turns_energy_into_a_thopter() {
+    let mut g = game2();
+    let w = hand(&mut g, 0, "Whirler Virtuoso");
+    cast_with(&mut g, w, first);
+    assert_eq!(g.players[0].energy, 3);
+    let w = named(&g, 0, "Whirler Virtuoso")[0];
+    act(&mut g, Action::Activate(w, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].energy, 0);
+    assert_eq!(tokens(&g, 0, "Thopter").len(), 1);
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Activate(x, _) if *x == w)),
+        "no energy left"
+    );
+}
+
+#[test]
+fn markov_baron_pumps_other_vampires() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Markov Baron");
+    let v = put(&mut g, 0, "Markov Baron");
+    assert_eq!((g.power(v), g.toughness(v)), (3, 3));
+    assert_eq!((g.power(b), g.toughness(b)), (3, 3));
+    assert!(g.def_of(b).mana_ext.convoke && g.def_of(b).mana_ext.madness.is_some());
+}
+
+#[test]
+fn ingenuity_engine_sacrifices_an_artifact_to_bounce_one() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Ingenuity Engine");
+    let fodder = put(&mut g, 0, "Mind Stone");
+    let keep = put(&mut g, 0, "Jalum Tome");
+    act(&mut g, Action::ActivateWith(e, 0, fodder));
+    run(&mut g, pick(vec![Target::Object(keep)]));
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard);
+    assert_eq!(g.obj(keep).zone, Zone::Hand);
 }
