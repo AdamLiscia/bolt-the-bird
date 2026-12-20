@@ -383,3 +383,153 @@ fn golgari_findbroker_returns_a_permanent_card() {
     cast_with(&mut g, c, pick(vec![Target::Object(ring)]));
     assert!(g.players[0].hand.contains(&ring));
 }
+
+#[test]
+fn monk_realist_destroys_an_enchantment() {
+    let mut g = game2();
+    let pride = put(&mut g, 1, "Pride of the Perfect");
+    let c = hand(&mut g, 0, "Monk Realist");
+    cast_with(&mut g, c, pick(vec![Target::Object(pride)]));
+    assert_eq!(g.obj(pride).zone, Zone::Graveyard);
+}
+
+#[test]
+fn shadowmage_infiltrator_may_draw_on_combat_damage() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let s = put(&mut g, 0, "Shadowmage Infiltrator");
+        assert!(g.keywords(s).has(Keywords::FEAR));
+        let before = g.players[0].hand.len();
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            step(&mut g);
+        }
+        act(&mut g, Action::Attack(s));
+        act(&mut g, Action::FinishAttacks);
+        while g.step != Step::Main2 {
+            let a = match g.pending {
+                Pending::Decide(_) => {
+                    if yes {
+                        Action::Yes
+                    } else {
+                        Action::No
+                    }
+                }
+                Pending::Priority(_) => Action::PassPriority,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(life(&g)[1], 39);
+        assert_eq!(g.players[0].hand.len(), before + usize::from(yes), "yes={yes}");
+    }
+}
+
+#[test]
+fn nephalia_drownyard_mills_three() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Nephalia Drownyard");
+    let lib = g.players[1].library.len();
+    act(&mut g, Action::Activate(l, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[1].library.len(), lib - 3);
+    assert!(g.obj(l).tapped);
+}
+
+#[test]
+fn havenwood_battleground_sacrifices_for_two_green() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Havenwood Battleground");
+    let d = g.def_of(l);
+    assert!(d.enters_tapped);
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    let pool = &g.players[0].pool;
+    assert_eq!(pool.len(), 2);
+    assert!(pool.iter().all(|m| m.colors[4]));
+}
+
+#[test]
+fn vows_of_flight_and_wildness_pump_grant_and_stop_attacks_on_you() {
+    for (name, n, k) in [
+        ("Vow of Flight", 4, Keywords::FLYING),
+        ("Vow of Wildness", 5, Keywords::TRAMPLE),
+    ] {
+        let mut g = game2();
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let v = hand(&mut g, 0, name);
+        cast_with(&mut g, v, pick(vec![Target::Object(bears)]));
+        assert_eq!((g.power(bears), g.toughness(bears)), (n, n), "{name}");
+        assert!(g.keywords(bears).has(k), "{name}");
+        turn_of(&mut g, 4, 1);
+        let mut guard = 0;
+        while g.step != Step::Main2 {
+            guard += 1;
+            assert!(guard < 200, "{name}: stuck at {:?}", g.pending);
+            if matches!(g.pending, Pending::DeclareAttackers(_)) {
+                assert!(!g.legal_actions().contains(&Action::Attack(bears)), "{name}");
+            }
+            step(&mut g);
+        }
+        assert_eq!(life(&g)[0], 40, "{name}: never attacked");
+    }
+}
+
+#[test]
+fn celestial_force_gains_three_each_upkeep() {
+    let mut g = game2();
+    put(&mut g, 0, "Celestial Force");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(life(&g)[0], 43, "an opponent's upkeep");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(life(&g)[0], 46, "your upkeep");
+    assert_eq!(life(&g)[1], 40);
+}
+
+#[test]
+fn unnerve_makes_each_opponent_discard_two() {
+    let mut g = game_n(3);
+    for p in 1..3 {
+        for _ in 0..3 {
+            hand(&mut g, p, "Grizzly Bears");
+        }
+    }
+    let before: Vec<usize> = (0..3).map(|p| g.players[p].hand.len()).collect();
+    let u = hand(&mut g, 0, "Unnerve");
+    cast_with(&mut g, u, first);
+    assert_eq!(g.players[0].hand.len(), before[0]);
+    assert_eq!(g.players[1].hand.len(), before[1] - 2);
+    assert_eq!(g.players[2].hand.len(), before[2] - 2);
+}
+
+#[test]
+fn grixis_panorama_fetches_a_grixis_basic_tapped() {
+    let mut g = game2();
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let swamp = g.add_card(0, cid("Swamp"), Zone::Library);
+    let l = put(&mut g, 0, "Grixis Panorama");
+    act(&mut g, Action::Activate(l, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Pick(forest)));
+        if l.contains(&Action::Pick(swamp)) {
+            Action::Pick(swamp)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    assert_eq!(g.obj(swamp).zone, Zone::Battlefield);
+    assert!(g.obj(swamp).tapped);
+}
+
+#[test]
+fn pride_of_the_perfect_gives_elves_two_power() {
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Pride of the Perfect");
+    assert_eq!((g.power(elf), g.toughness(elf)), (3, 1));
+    assert_eq!(g.power(bear), 2);
+}

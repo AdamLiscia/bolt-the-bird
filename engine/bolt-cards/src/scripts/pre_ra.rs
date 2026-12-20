@@ -12,6 +12,32 @@ const GRAVEYARD_INSTANT_OR_SORCERY: Filter = Filter {
     ..graveyard_cards(false, Controller::You)
 };
 
+/// As week_wa's: an enchantment.
+const ENCHANTMENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    enchantments: true,
+    ..Filter::ANY
+};
+
+/// As week_wa's Vow of Torment: Enchant creature, +2/+2 or +3/+3, a keyword, can't attack you or
+/// your planeswalkers.
+fn vow(d: &mut CardDef, n: i32, keyword: Keywords) {
+    d.aura = true;
+    d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+    attached(d, false, n, n, keyword);
+    d.lp_o.enchanted_cant_attack_you = true;
+}
+
+/// As week_wa's Dwarven Ruins: enters tapped, {T}: `color`, {T}, sacrifice: two `color`.
+fn sac_land(d: &mut CardDef, color: Color) {
+    d.enters_tapped = true;
+    d.mana = Some(ManaSource::of(&[color]));
+    let n = activated(d, "", true, vec![], vec![Effect::AddMana { color, n: 2 }]);
+    d.activated[n].sacrifice_self = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -74,6 +100,60 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
             },
         ),
+        // ---- batch 2 ----
+        // As Viridian Corrupter's, for an enchantment.
+        "Monk Realist" => s(&["When this creature enters, destroy target enchantment."], |d, _| {
+            on(d, When::Enters, vec![ENCHANTMENT], vec![Effect::Destroy(0)]);
+        }),
+        // Fear is a keyword line; the draw is optional.
+        "Shadowmage Infiltrator" => s(
+            &["Whenever this creature deals combat damage to a player, you may draw a card."],
+            |d, _| may(d, When::DealsCombatDamageToPlayer, vec![], vec![draw(1)]),
+        ),
+        // As Glarb's mill ability, for {1}{U}{B}.
+        "Nephalia Drownyard" => s(&["{T}: Add {C}.", "{1}{U}{B}, {T}: Target player mills three cards."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            activated(d, "{1}{U}{B}", true, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 3 }]);
+        }),
+        "Havenwood Battleground" => s(
+            &["This land enters tapped.", "{T}: Add {G}.", "{T}, Sacrifice this land: Add {G}{G}."],
+            |d, _| sac_land(d, Color::Green),
+        ),
+        "Vow of Flight" => s(
+            &["Enchant creature", "Enchanted creature gets +2/+2, has flying, and can't attack you or planeswalkers you control."],
+            |d, _| vow(d, 2, Keywords::FLYING),
+        ),
+        "Vow of Wildness" => s(
+            &["Enchant creature", "Enchanted creature gets +3/+3, has trample, and can't attack you or planeswalkers you control."],
+            |d, _| vow(d, 3, Keywords::TRAMPLE),
+        ),
+        // "Each upkeep": every player's.
+        "Celestial Force" => s(&["At the beginning of each upkeep, you gain 3 life."], |d, _| {
+            on(d, When::Upkeep { your_turn_only: false }, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);
+        }),
+        // As pg_d2's "each opponent discards two cards" mode, without the life loss.
+        "Unnerve" => s(&["Each opponent discards two cards."], |d, _| {
+            spell(d, vec![], vec![Effect::Discard { who: Who::EachOpponent, n: 2 }]);
+        }),
+        // As Seething Landscape's search, with a {1} cost and no cycling.
+        "Grixis Panorama" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}, Sacrifice this land: Search your library for a basic Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let what = SearchFor::LandTypes { types: [false, true, true, true, false], basic: true };
+                let n = activated(d, "{1}", true, vec![], vec![search(what, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // A lord for +2/+0; the enchantment is no Elf, so "other" changes nothing.
+        "Pride of the Perfect" => s(&["Elves you control get +2/+0."], |d, _| {
+            lord(d, "Elf");
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness) = (2, 0);
+        }),
         _ => None,
     }
 }
@@ -90,4 +170,14 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Elderfang Ritualist",
     "Foul Orchard",
     "Golgari Findbroker",
+    "Monk Realist",
+    "Shadowmage Infiltrator",
+    "Nephalia Drownyard",
+    "Havenwood Battleground",
+    "Vow of Flight",
+    "Vow of Wildness",
+    "Celestial Force",
+    "Unnerve",
+    "Grixis Panorama",
+    "Pride of the Perfect",
 ];
