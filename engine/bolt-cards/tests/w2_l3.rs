@@ -552,3 +552,129 @@ fn three_tree_mascot_filters_any_color() {
     let g = game2();
     assert_eq!(g.defs[cid("Three Tree Mascot")].filter_mana, Some([true; 5]));
 }
+
+/// The names offered as `Action::Pick` now.
+fn pick_names(g: &Game) -> Vec<String> {
+    let mut v: Vec<String> = g
+        .legal_actions()
+        .iter()
+        .filter_map(|a| match a {
+            Action::Pick(c) => Some(g.def_of(*c).name.clone()),
+            _ => None,
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn aqueous_form_makes_the_creature_unblockable() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let a = hand(&mut g, 0, "Aqueous Form");
+    cast_with(&mut g, a, pick(vec![Target::Object(bear)]));
+    assert!(g.keywords(bear).has(Keywords::UNBLOCKABLE));
+    attack_with(&mut g, &[bear]);
+    assert_eq!(life(&g)[1], 38);
+}
+
+#[test]
+fn eclipsed_flamekin_may_take_an_elemental_island_or_mountain() {
+    let mut g = game2();
+    let e = hand(&mut g, 0, "Eclipsed Flamekin");
+    for name in ["Sol Ring", "Mountain", "Volley Veteran", "Island"] {
+        g.add_card(0, cid(name), Zone::Library);
+    }
+    act(&mut g, Action::Cast(e));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(pick_names(&g), ["Island", "Mountain"]);
+}
+
+#[test]
+fn ingenious_smith_finds_an_artifact_and_grows_once_a_turn() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Ingenious Smith");
+    for name in ["Grizzly Bears", "Sol Ring", "Island", "Plains"] {
+        g.add_card(0, cid(name), Zone::Library);
+    }
+    act(&mut g, Action::Cast(s));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(pick_names(&g), ["Sol Ring"]);
+    run(&mut g, first);
+    for _ in 0..2 {
+        let r = hand(&mut g, 0, "Sol Ring");
+        cast_with(&mut g, r, first);
+    }
+    assert_eq!(g.obj(s).counters, 1, "only once each turn");
+}
+
+#[test]
+fn adaptive_omnitool_pumps_per_artifact() {
+    let mut g = game2();
+    let tool = put(&mut g, 0, "Adaptive Omnitool");
+    put(&mut g, 0, "Sol Ring");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(tool, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!((g.power(bear), g.toughness(bear)), (4, 4), "two artifacts");
+}
+
+#[test]
+fn footfall_crater_grants_its_land_a_trample_haste_ability() {
+    let mut g = game2();
+    let land = put(&mut g, 0, "Mountain");
+    let f = hand(&mut g, 0, "Footfall Crater");
+    cast_with(&mut g, f, pick(vec![Target::Object(land)]));
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let grant = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Activate(x, _) if *x == f))
+        .expect("the granted ability");
+    act(&mut g, grant);
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    let k = g.keywords(bear);
+    assert!(k.has(Keywords::TRAMPLE) && k.has(Keywords::HASTE));
+    assert!(g.obj(land).tapped);
+}
+
+#[test]
+fn word_of_seizing_steals_untaps_and_hastes() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    g.objects[bear.0 as usize].tapped = true;
+    let w = hand(&mut g, 0, "Word of Seizing");
+    cast_with(&mut g, w, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).controller, 0);
+    assert!(!g.obj(bear).tapped);
+    assert!(g.keywords(bear).has(Keywords::HASTE));
+    assert!(g.defs[cid("Word of Seizing")].split_second);
+}
+
+#[test]
+fn solar_transformer_gives_three_energy_and_spends_one_for_color() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Solar Transformer");
+    cast_with(&mut g, s, first);
+    assert!(g.obj(s).tapped, "enters tapped");
+    assert_eq!(g.players[0].energy, 3);
+    assert_eq!(g.defs[cid("Solar Transformer")].activated[0].lppa_energy, 1);
+}
+
+#[test]
+fn mace_of_the_valiant_charges_on_creatures_entering() {
+    let mut g = game2();
+    let mace = put(&mut g, 0, "Mace of the Valiant");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(mace, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert!(g.keywords(bear).has(Keywords::VIGILANCE));
+    assert_eq!(g.power(bear), 2);
+    let b2 = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b2, first);
+    assert_eq!((g.power(bear), g.toughness(bear)), (3, 3));
+}

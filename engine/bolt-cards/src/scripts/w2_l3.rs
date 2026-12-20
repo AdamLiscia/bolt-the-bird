@@ -256,6 +256,118 @@ pub fn script(name: &str) -> Option<Script> {
             d.changeling = true;
             devotee(d, &Color::ALL);
         }),
+        "Aqueous Form" => s(
+            &["Enchant creature", "Enchanted creature can't be blocked.", "Whenever enchanted creature attacks, scry 1."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 0, 0, Keywords::UNBLOCKABLE);
+                on(d, When::EnchantedAttacks, vec![], vec![Effect::Scry { n: 1 }]);
+            },
+        ),
+        // As Eclipsed Elf.
+        "Eclipsed Flamekin" => s(
+            &["When this creature enters, look at the top four cards of your library. You may reveal an Elemental, Island, or Mountain card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let look = Effect::LookAtTop {
+                    n: 4,
+                    pick: Pick::SubtypesAny(&["Elemental", "Island", "Mountain"]),
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::BottomRandom,
+                };
+                on(d, When::Enters, vec![], vec![look]);
+            },
+        ),
+        "Ingenious Smith" => s(
+            &[
+                "When this creature enters, look at the top four cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+                "Whenever one or more artifacts you control enter, put a +1/+1 counter on this creature. This ability triggers only once each turn.",
+            ],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 4, pick: Pick::LpGuArtifact, chosen_to: LookTo::Hand, rest_to: LookRest::BottomRandom };
+                on(d, When::Enters, vec![], vec![look]);
+                on(d, When::OneOrMoreArtifactsYouControlEnter, vec![], vec![Effect::OnlyOnceEachTurn, Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        // The scaled bonus as Staff of Titania.
+        "Adaptive Omnitool" => s(
+            &[
+                "Equipped creature gets +1/+1 for each artifact you control.",
+                "Whenever equipped creature attacks, look at the top six cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+                "Equip {3}",
+            ],
+            |d, _| {
+                d.statics.push(Static {
+                    subtype: None,
+                    lose_abilities: false,
+                    base_pt: None,
+                    protection: [false; 5],
+                    scale: Some(Scale::PerArtifactYouControl),
+                    scope: Scope::Attached,
+                    your_turn_only: false,
+                    condition: None,
+                    power: 1,
+                    toughness: 1,
+                    keywords: Keywords::NONE,
+                    set_colors: None,
+                    becomes_land: false,
+                });
+                let look = Effect::LookAtTop { n: 6, pick: Pick::LpGuArtifact, chosen_to: LookTo::Hand, rest_to: LookRest::BottomRandom };
+                on(d, When::EquippedAttacks, vec![], vec![look]);
+                equip(d, "{3}");
+            },
+        ),
+        // The granted ability as Underworld Connections; cycling as Titanoth Rex.
+        "Footfall Crater" => s(
+            &["Enchant land", "Enchanted land has \"{T}: Target creature gains trample and haste until end of turn.\"", "Cycling {1}"],
+            |d, _| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                let grant = Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE.with(Keywords::HASTE) };
+                let n = activated(d, "", false, vec![CREATURE], vec![grant]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+                let n = activated(d, "{1}", false, vec![], vec![draw(1)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        // As Involuntary Employment, for any permanent; split second as Wipe Away.
+        "Word of Seizing" => s(
+            &["Split second", "Untap target permanent and gain control of it until end of turn. It gains haste until end of turn."],
+            |d, _| {
+                d.split_second = true;
+                let any = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+                let effects = vec![Effect::UntapTarget(0), Effect::GainControlUntilEot(0), Effect::Grant { slot: 0, keywords: Keywords::HASTE }];
+                spell(d, vec![any], effects);
+            },
+        ),
+        // Energy as Chthonian Nightmare and Demon of Dark Schemes.
+        "Solar Transformer" => s(
+            &["This artifact enters tapped.", "When this artifact enters, you get {E}{E}{E} .", "{T}: Add {C}.", "{T}, Pay {E}: Add one mana of any color."],
+            |d, _| {
+                d.enters_tapped = true;
+                on(d, When::Enters, vec![], vec![Effect::Energy(3)]);
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaAnyColor]);
+                d.activated[n].lppa_energy = 1;
+            },
+        ),
+        // Charge counters are its own kind (as Chitterspitter's acorns).
+        "Mace of the Valiant" => s(
+            &[
+                "Equipped creature gets +1/+1 for each charge counter on this Equipment and has vigilance.",
+                "Whenever a creature you control enters, put a charge counter on this Equipment.",
+                "Equip {3}",
+            ],
+            |d, _| {
+                attached(d, false, 0, 0, Keywords::VIGILANCE);
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerKindCounter);
+                on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::KindCounterSelf(1)]);
+                equip(d, "{3}");
+            },
+        ),
         _ => None,
     }
 }
@@ -290,4 +402,12 @@ pub const W2_L3_SCRIPTED: &[&str] = &[
     "Outnumber",
     "Volley Veteran",
     "Three Tree Mascot",
+    "Aqueous Form",
+    "Eclipsed Flamekin",
+    "Ingenious Smith",
+    "Adaptive Omnitool",
+    "Footfall Crater",
+    "Word of Seizing",
+    "Solar Transformer",
+    "Mace of the Valiant",
 ];
