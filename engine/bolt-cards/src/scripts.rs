@@ -1797,6 +1797,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Precon lane PB (Deep Clue Sea).
     "tentacle_1_1_blue",        // Nadir Kraken
     "detective_2_2_white_blue", // Detective of the Month
+    // Precon lane RE: lane RA's token parks.
+    "pegasus_1_1_white_flying",     // Storm Herd
+    "spider_2_4_black_reach",       // Penumbra Spider
+    "gargoyle_3_4_artifact_flying", // Gargoyle Castle
+    "kithkin_soldier_1_1_white",    // Gwyllion Hedge-Mage
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2323,6 +2328,39 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             2,
             Keywords::NONE,
             [true, true, false, false, false],
+        )),
+        // Storm Herd: "1/1 white Pegasus creature tokens with flying".
+        "pegasus_1_1_white_flying" => Some(token(
+            "Pegasus",
+            "Pegasus",
+            1,
+            1,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
+        // Penumbra Spider: "a 2/4 black Spider creature token with reach".
+        "spider_2_4_black_reach" => Some(token(
+            "Spider",
+            "Spider",
+            2,
+            4,
+            Keywords::REACH,
+            [false, false, true, false, false],
+        )),
+        // Gargoyle Castle: "a 3/4 colorless Gargoyle artifact creature token with flying".
+        "gargoyle_3_4_artifact_flying" => {
+            let mut t = token("Gargoyle", "Gargoyle", 3, 4, Keywords::FLYING, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Gwyllion Hedge-Mage: "a 1/1 white Kithkin Soldier creature token".
+        "kithkin_soldier_1_1_white" => Some(token(
+            "Kithkin Soldier",
+            "Kithkin Soldier",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
         )),
         _ => None,
     }

@@ -43439,5 +43439,17 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "738"
+ },
+ {
+  "token": "pegasus_1_1_white_flying"
+ },
+ {
+  "token": "spider_2_4_black_reach"
+ },
+ {
+  "token": "gargoyle_3_4_artifact_flying"
+ },
+ {
+  "token": "kithkin_soldier_1_1_white"
  }
 ]
