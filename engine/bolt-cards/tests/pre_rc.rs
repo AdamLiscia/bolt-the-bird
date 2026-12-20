@@ -833,3 +833,33 @@ fn consumed_by_greed_takes_the_biggest_and_regrows_with_the_gift() {
     assert!(g.players[0].hand.contains(&card));
     assert_eq!(g.players[1].hand.len(), n1 + 1, "the gift");
 }
+
+#[test]
+fn marchesas_decree_crowns_you_and_taxes_attackers() {
+    let mut g = game2();
+    let decree = hand(&mut g, 0, "Marchesa's Decree");
+    cast_with(&mut g, decree, first);
+    assert_eq!(g.monarch.map(|m| m.0), Some(0));
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let before = life(&g);
+    opponent_attacks(&mut g, bears, None, first);
+    assert_eq!(life(&g)[1], before[1] - 1);
+}
+
+#[test]
+fn marchesas_decree_four_players_taxes_the_attackers_controller() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Marchesa's Decree");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let before = life(&g);
+    turn_of(&mut g, 4, 2);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::AttackPlayer(bears, 0));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    let after = life(&g);
+    assert_eq!(after[2], before[2] - 1);
+    assert_eq!((after[1], after[3]), (before[1], before[3]));
+}

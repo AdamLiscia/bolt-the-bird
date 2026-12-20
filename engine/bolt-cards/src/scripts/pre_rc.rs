@@ -330,6 +330,18 @@ pub fn script(name: &str) -> Option<Script> {
                 d.kicked_spell = Some(Ability::new(vec![opponent, card], vec![Effect::GiftCard, sac, Effect::Bounce(1)]));
             },
         ),
+        // Riddlekeeper's trigger: its `about` (more than two players) is the attacker's controller,
+        // "that creature's controller" (game/lp_n.rs); two players, the one opponent.
+        "Marchesa's Decree" => s(
+            &[
+                "When this enchantment enters, you become the monarch.",
+                "Whenever a creature attacks you or a planeswalker you control, that creature's controller loses 1 life.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::BecomeMonarch]);
+                on(d, When::LpNCreatureAttacksYou, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -382,4 +394,5 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Unholy Grotto",
     "Liliana's Reaver",
     "Consumed by Greed",
+    "Marchesa's Decree",
 ];
