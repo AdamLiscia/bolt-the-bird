@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpClEffect, LpNsEffect};
+use bolt_core::{LpClEffect, LpNsEffect, LpPaEffect};
 
 const NONLAND_PERMANENT: Filter = Filter {
     players: false,
@@ -79,6 +79,15 @@ fn typecycling(d: &mut CardDef, land: &'static str, cost: &str) {
     };
     let n = activated(d, cost, false, vec![], vec![search(find, SearchTo::Hand)]);
     d.activated[n].from_hand_discard = true;
+}
+
+/// "Delirium — This creature gets +P/+T as long as there are four or more card types among cards
+/// in your graveyard." (lane PB's delirium condition, as Deathcap Cultivator)
+fn delirium_pump(d: &mut CardDef, power: i32, toughness: i32) {
+    static_on(d, Scope::This, false, Keywords::NONE);
+    let st = d.statics.last_mut().expect("the static");
+    (st.power, st.toughness) = (power, toughness);
+    st.condition = Some(StaticCondition::LpPbDelirium);
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -440,6 +449,46 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{3}{W}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.soldier, n: 1 }]);
             },
         ),
+        // ---- Batch 6 ----
+        "Gnarlwood Dryad" => s(
+            &["Delirium — This creature gets +2/+2 as long as there are four or more card types among cards in your graveyard."],
+            |d, _| delirium_pump(d, 2, 2),
+        ),
+        "Grim Flayer" => s(
+            &[
+                "Whenever this creature deals combat damage to a player, surveil 3.",
+                "Delirium — This creature gets +2/+2 as long as there are four or more card types among cards in your graveyard.",
+            ],
+            |d, _| {
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::Surveil { n: 3 }]);
+                delirium_pump(d, 2, 2);
+            },
+        ),
+        "Skyship Stalker" => s(
+            &[
+                "{R}: This creature gets +1/+0 until end of turn.",
+                "{R}: This creature gains first strike until end of turn.",
+                "{R}: This creature gains haste until end of turn.",
+            ],
+            |d, _| {
+                activated(d, "{R}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
+                activated(d, "{R}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::FIRST_STRIKE }]);
+                activated(d, "{R}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::HASTE }]);
+            },
+        ),
+        "Siege-Gang Lieutenant" => s(
+            &[
+                "Lieutenant — At the beginning of combat on your turn, if you control your commander, create two 1/1 red Goblin creature tokens. Those tokens gain haste until end of turn.",
+                "{2}, Sacrifice a Goblin: This creature deals 1 damage to any target.",
+            ],
+            |d, t| {
+                // Lieutenant as pg_d2's; the hasty tokens as Tolarian Kraken's channel (lane PA).
+                let goblins = Effect::LaneLpPa(LpPaEffect::TokensWithHasteEot { def: t.goblin, n: 2 });
+                conditional(d, When::BeginCombatYourTurn, Condition::ControlCommander, vec![], vec![goblins]);
+                let n = activated(d, "{2}", false, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+                d.activated[n].sacrifice_subtype = Some("Goblin");
+            },
+        ),
         _ => None,
     }
 }
@@ -507,4 +556,8 @@ pub const PRE_SB_SCRIPTED: &[&str] = &[
     "Mask of Memory",
     "Abundant Growth",
     "Prava of the Steel Legion",
+    "Gnarlwood Dryad",
+    "Grim Flayer",
+    "Skyship Stalker",
+    "Siege-Gang Lieutenant",
 ];

@@ -1005,3 +1005,80 @@ fn prava_pumps_tokens_on_your_turn_and_makes_soldiers() {
         "not on the opponent's turn"
     );
 }
+
+/// Puts a land, a creature, an instant and an artifact into seat 0's graveyard (delirium).
+fn delirium(g: &mut Game) {
+    for name in ["Plains", "Grizzly Bears", "Lightning Bolt", "Crystal Ball"] {
+        graveyard(g, 0, name);
+    }
+}
+
+#[test]
+fn gnarlwood_dryad_and_grim_flayer_grow_with_delirium() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Gnarlwood Dryad");
+    let f = put(&mut g, 0, "Grim Flayer");
+    assert_eq!((g.power(d), g.power(f)), (1, 2));
+    delirium(&mut g);
+    assert_eq!((g.power(d), g.toughness(d)), (3, 3));
+    assert_eq!((g.power(f), g.toughness(f)), (4, 4));
+}
+
+#[test]
+fn grim_flayer_surveils_three_on_combat_damage() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Grim Flayer");
+    let mut decided = 0;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(f));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => {
+                decided += 1;
+                first(&g)
+            }
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(life(&g)[1], 38);
+    assert!(decided >= 1, "the surveil asked");
+}
+
+#[test]
+fn skyship_stalker_firebreathes_and_gains_first_strike_and_haste() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Skyship Stalker");
+    for i in 0..3 {
+        act(&mut g, Action::Activate(s, i));
+        settle(&mut g);
+    }
+    assert_eq!(g.power(s), 4);
+    assert!(g.keywords(s).has(Keywords::FIRST_STRIKE) && g.keywords(s).has(Keywords::HASTE));
+}
+
+#[test]
+fn siege_gang_lieutenant_makes_hasty_goblins_with_your_commander_and_flings_them() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Siege-Gang Lieutenant");
+    let cmd = g.commanders[0].expect("Bello");
+    cast_with(&mut g, cmd, first);
+    while g.step != Step::BeginCombat || !g.items.is_empty() || !g.triggered.is_empty() {
+        step(&mut g);
+    }
+    let goblins = tokens(&g, 0, "Goblin");
+    assert_eq!(goblins.len(), 2);
+    assert!(g.keywords(goblins[0]).has(Keywords::HASTE));
+    let fling = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Activate(x, 0) | Action::ActivateWith(x, 0, _) if *x == s))
+        .expect("the fling");
+    act(&mut g, fling);
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 39);
+}
