@@ -89,6 +89,14 @@ fn life(g: &Game) -> Vec<i32> {
     (0..g.n_players()).map(|p| g.players[p].life).collect()
 }
 
+/// Kills `victim` with player 0's Murder, answering the dies trigger with `f`.
+fn murder(g: &mut Game, victim: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    let m = hand(g, 0, "Murder");
+    act(g, Action::Cast(m));
+    act(g, Action::Target(Target::Object(victim)));
+    run(g, |g: &Game| f(g));
+}
+
 fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
     g.permanents(p)
         .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
@@ -339,4 +347,67 @@ fn return_to_nature_exiles_a_graveyard_card() {
     act(&mut g, Action::CastModal(r, 2));
     run(&mut g, pick(vec![Target::Object(dead)]));
     assert_eq!(g.obj(dead).zone, Zone::Exile);
+}
+
+#[test]
+fn malakir_bloodwitch_drains_each_opponent_per_vampire() {
+    let mut g = multi(3);
+    put(&mut g, 0, "Dusk Legion Zealot");
+    let w = hand(&mut g, 0, "Malakir Bloodwitch");
+    cast_with(&mut g, w, first);
+    assert_eq!(life(&g), vec![44, 38, 38], "two Vampires, two opponents");
+    assert!(g.keywords(w).has(Keywords::FLYING));
+}
+
+#[test]
+fn skeletal_vampire_makes_bats_and_sacrifices_them() {
+    let mut g = game_with(2, 8);
+    let v = hand(&mut g, 0, "Skeletal Vampire");
+    cast_with(&mut g, v, first);
+    let bats = tokens(&g, 0, "Bat");
+    assert_eq!(bats.len(), 2);
+    act(&mut g, Action::ActivateWith(v, 0, bats[0]));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Bat").len(), 3);
+    let bat = tokens(&g, 0, "Bat")[0];
+    act(&mut g, Action::ActivateWith(v, 1, bat));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Bat").len(), 2);
+    murder(&mut g, v, first);
+    assert_eq!(g.obj(v).zone, Zone::Battlefield, "regenerated");
+}
+
+#[test]
+fn rakish_heir_grows_a_vampire_that_connects() {
+    let mut g = game2();
+    put(&mut g, 0, "Rakish Heir");
+    let z = put(&mut g, 0, "Dusk Legion Zealot");
+    attack(&mut g, z, 1);
+    assert_eq!(g.power(z), 2);
+    assert_eq!(life(&g)[1], 39);
+}
+
+#[test]
+fn runehorn_hellkite_wheels_from_the_graveyard() {
+    let mut g = game2();
+    for _ in 0..10 {
+        g.add_card(0, cid("Plains"), Zone::Library);
+        g.add_card(1, cid("Plains"), Zone::Library);
+    }
+    let r = graveyard(&mut g, 0, "Runehorn Hellkite");
+    act(&mut g, Action::Activate(r, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(r).zone, Zone::Exile);
+    assert_eq!(g.players[0].hand.len(), 7);
+    assert_eq!(g.players[1].hand.len(), 7);
+}
+
+#[test]
+fn unleash_fury_doubles_power() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let u = hand(&mut g, 0, "Unleash Fury");
+    cast_with(&mut g, u, pick(vec![Target::Object(b)]));
+    assert_eq!(g.power(b), 4);
+    assert_eq!(g.toughness(b), 2);
 }

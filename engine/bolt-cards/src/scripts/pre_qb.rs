@@ -135,6 +135,54 @@ pub fn script(name: &str) -> Option<Script> {
                 )
             },
         ),
+        // ---- Vampiric Bloodlust ----
+        // X counted on resolution; you gain the total lost (DrainX).
+        "Malakir Bloodwitch" => s(
+            &[
+                "Flying, protection from white",
+                "When this creature enters, each opponent loses life equal to the number of Vampires you control. You gain life equal to the life lost this way.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                static_on(d, Scope::This, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").protection = [true, false, false, false, false];
+                on(d, When::Enters, vec![], vec![Effect::LaneLpPb(bolt_core::LpPbEffect::PerSubtypeYouControl { sub: "Vampire", mult: 1, e: &Effect::DrainX })]);
+            },
+        ),
+        "Skeletal Vampire" => s(
+            &[
+                "When this creature enters, create two 1/1 black Bat creature tokens with flying.",
+                "{3}{B}{B}, Sacrifice a Bat: Create two 1/1 black Bat creature tokens with flying.",
+                "Sacrifice a Bat: Regenerate this creature.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.bat, n: 2 }]);
+                let n = activated(d, "{3}{B}{B}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.bat, n: 2 }]);
+                d.activated[n].sacrifice_subtype = Some("Bat");
+                let n = activated(d, "", false, vec![], vec![Effect::RegenerateSelf]);
+                d.activated[n].sacrifice_subtype = Some("Bat");
+            },
+        ),
+        // As Stromkirk Captain's lane-V line.
+        "Rakish Heir" => s(
+            &["Whenever a Vampire you control deals combat damage to a player, put a +1/+1 counter on it."],
+            |d, _| {
+                let when = When::LpVYourSubtypeDealsCombatDamageToPlayerIt("Vampire");
+                on(d, when, vec![], vec![Effect::LaneLpV(bolt_core::LpVEffect::CounterOnExtra)]);
+            },
+        ),
+        // ---- Draconic Destruction ----
+        "Runehorn Hellkite" => s(
+            &["{5}{R}, Exile this card from your graveyard: Each player discards their hand, then draws seven cards."],
+            |d, _| {
+                let n = activated(d, "{5}{R}", false, vec![], vec![Effect::EachPlayerDiscardsHandThenDraws(7)]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].exile_self = true;
+            },
+        ),
+        "Unleash Fury" => s(&["Double the power of target creature until end of turn."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::DoublePower(0)])
+        }),
         _ => None,
     }
 }
@@ -152,4 +200,9 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Lingering Souls",
     "Sweltering Suns",
     "Return to Nature",
+    "Malakir Bloodwitch",
+    "Skeletal Vampire",
+    "Rakish Heir",
+    "Runehorn Hellkite",
+    "Unleash Fury",
 ];
