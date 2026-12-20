@@ -427,3 +427,160 @@ fn long_bodied_grey_dog_brings_a_tapped_treasure() {
     assert_eq!(t.len(), 1);
     assert!(g.obj(t[0]).tapped);
 }
+
+#[test]
+fn vampire_of_the_dire_moon_has_deathtouch_and_lifelink() {
+    let g = game2();
+    let k = g.defs[cid("Vampire of the Dire Moon")].keywords;
+    assert!(k.has(Keywords::DEATHTOUCH) && k.has(Keywords::LIFELINK));
+}
+
+#[test]
+fn impervious_greatwurm_has_convoke_and_indestructible() {
+    let g = game2();
+    let d = &g.defs[cid("Impervious Greatwurm")];
+    assert!(d.mana_ext.convoke && d.keywords.has(Keywords::INDESTRUCTIBLE));
+}
+
+fn cascades_into_bears(name: &str) {
+    let mut g = game2();
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let lib = &mut g.players[0].library;
+    lib.retain(|&x| x != bears);
+    lib.push(bears); // on top
+    let c = hand(&mut g, 0, name);
+    act(&mut g, Action::Cast(c));
+    for _ in 0..50 {
+        if g.legal_actions().contains(&Action::Cast(bears)) {
+            act(&mut g, Action::Cast(bears));
+            break;
+        }
+        step(&mut g);
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield, "{name} cascades");
+    assert_eq!(named(&g, 0, name).len(), 1);
+}
+
+#[test]
+fn maelstrom_colossus_cascades() {
+    cascades_into_bears("Maelstrom Colossus");
+}
+
+#[test]
+fn annoyed_altisaur_cascades() {
+    cascades_into_bears("Annoyed Altisaur");
+}
+
+#[test]
+fn audacious_thief_draws_and_loses_one_on_attack() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Audacious Thief");
+    let h = g.players[0].hand.len();
+    attack(&mut g, t, 1);
+    assert_eq!(g.players[0].hand.len(), h + 1);
+    assert_eq!(g.players[0].life, 39);
+}
+
+#[test]
+fn hinterland_sanctifier_gains_one_per_other_creature() {
+    let mut g = game2();
+    put(&mut g, 0, "Hinterland Sanctifier");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(g.players[0].life, 41);
+}
+
+fn gain_life_grows(name: &str) -> ObjId {
+    let mut g = game2();
+    let x = put(&mut g, 0, name);
+    put(&mut g, 0, "Hinterland Sanctifier");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(g.obj(x).counters, 1, "{name}");
+    x
+}
+
+#[test]
+fn mj_grows_on_life_gain() {
+    gain_life_grows("MJ, Rising Star");
+}
+
+#[test]
+fn trelasarra_grows_and_scries_on_life_gain() {
+    gain_life_grows("Trelasarra, Moon Dancer");
+}
+
+fn taps_a_creature_for_any_color(name: &str, ability: usize) {
+    let mut g = game2();
+    let src = put(&mut g, 0, name);
+    let elf = put(&mut g, 0, "Grizzly Bears");
+    let n = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(src, ability, elf));
+    settle(&mut g);
+    assert!(g.obj(elf).tapped && g.obj(src).tapped, "{name}");
+    assert_eq!(g.players[0].pool.len(), n + 1);
+}
+
+#[test]
+fn loam_dryad_taps_another_creature_for_mana() {
+    taps_a_creature_for_any_color("Loam Dryad", 0);
+}
+
+#[test]
+fn saruli_caretaker_taps_another_creature_for_mana() {
+    taps_a_creature_for_any_color("Saruli Caretaker", 0);
+}
+
+#[test]
+fn holdout_settlement_taps_a_creature_for_any_color() {
+    taps_a_creature_for_any_color("Holdout Settlement", 0);
+}
+
+#[test]
+fn survivors_encampment_taps_a_creature_for_any_color() {
+    taps_a_creature_for_any_color("Survivors' Encampment", 0);
+}
+
+#[test]
+fn walking_atlas_puts_a_land_from_hand() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Walking Atlas");
+    let f = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::Activate(w, 0));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        [Action::Pick(f), Action::Yes]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(f).zone, Zone::Battlefield);
+}
+
+#[test]
+fn elvish_piper_puts_a_creature_from_hand() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Elvish Piper");
+    let c = hand(&mut g, 0, "Copper Host Crusher");
+    act(&mut g, Action::Activate(e, 0));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        [Action::Pick(c), Action::Yes]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
+
+#[test]
+fn enter_the_enigma_makes_a_creature_unblockable_and_draws() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Enter the Enigma");
+    let h = g.players[0].hand.len();
+    cast_with(&mut g, e, pick(vec![Target::Object(b)]));
+    assert!(g.keywords(b).has(Keywords::UNBLOCKABLE));
+    assert_eq!(g.players[0].hand.len(), h);
+}

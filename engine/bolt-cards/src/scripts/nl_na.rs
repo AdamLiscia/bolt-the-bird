@@ -83,6 +83,47 @@ pub fn script(name: &str) -> Option<Script> {
         "Long-Bodied Grey Dog" => s(&["When this creature enters, create a tapped Treasure token."], |d, t| {
             on(d, When::Enters, vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);
         }),
+        // Keywords only (deathtouch, lifelink).
+        "Vampire of the Dire Moon" => s(&[], |_, _| {}),
+        "Impervious Greatwurm" => s(&["Convoke"], |d, _| d.mana_ext.convoke = true),
+        "Maelstrom Colossus" | "Annoyed Altisaur" => s(&["Cascade"], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+        }),
+        "Audacious Thief" => s(&["Whenever this creature attacks, you draw a card and you lose 1 life."], |d, _| {
+            on(d, When::Attacks, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
+        }),
+        "Hinterland Sanctifier" => s(&["Whenever another creature you control enters, you gain 1 life."], |d, _| {
+            on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+        }),
+        "MJ, Rising Star" => s(&["Whenever you gain life, put a +1/+1 counter on MJ."], |d, _| {
+            on(d, When::YouGainLife, vec![], vec![Effect::CountersSelf { n: 1 }]);
+        }),
+        "Trelasarra, Moon Dancer" => s(&["Whenever you gain life, put a +1/+1 counter on Trelasarra and scry 1."], |d, _| {
+            on(d, When::YouGainLife, vec![], vec![Effect::CountersSelf { n: 1 }, Effect::Scry { n: 1 }]);
+        }),
+        // As Springleaf Drum / Jaspera Sentinel.
+        "Loam Dryad" | "Saruli Caretaker" => s(&["{T}, Tap an untapped creature you control: Add one mana of any color."], |d, _| {
+            let n = activated(d, "", true, vec![], vec![Effect::AddManaAnyColor]);
+            d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+        }),
+        "Holdout Settlement" | "Survivors' Encampment" => s(
+            &["{T}: Add {C}.", "{T}, Tap an untapped creature you control: Add one mana of any color."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaAnyColor]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+            },
+        ),
+        // As Sakura-Tribe Scout.
+        "Walking Atlas" => s(&["{T}: You may put a land card from your hand onto the battlefield."], |d, _| {
+            activated(d, "", true, vec![], vec![Effect::MayPutLandFromHand]);
+        }),
+        "Elvish Piper" => s(&["{G}, {T}: You may put a creature card from your hand onto the battlefield."], |d, _| {
+            activated(d, "{G}", true, vec![], vec![Effect::MayPutCreatureFromHand]);
+        }),
+        "Enter the Enigma" => s(&["Target creature can't be blocked this turn.", "Draw a card."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }, draw(1)]);
+        }),
         _ => None,
     }
 }
