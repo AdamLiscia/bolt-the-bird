@@ -53,6 +53,15 @@ fn vow(d: &mut CardDef, keyword: Keywords) {
     d.lp_o.enchanted_cant_attack_you = true;
 }
 
+/// "This land enters tapped.", "{T}: Add {c}.", "{T}, Sacrifice this land: Add {c}{c}." (the
+/// sacrifice ability at priority, as Crystal Vein's).
+fn sac_land(d: &mut CardDef, color: Color) {
+    d.enters_tapped = true;
+    d.mana = Some(ManaSource::of(&[color]));
+    let n = activated(d, "", true, vec![], vec![Effect::AddMana { color, n: 2 }]);
+    d.activated[n].sacrifice_self = true;
+}
+
 fn lose_each(n: i32) -> Effect {
     Effect::LoseLife {
         who: Who::EachOpponent,
@@ -401,6 +410,126 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EnchantedCreatureDies, vec![controller], vec![Effect::ReturnSelfToHand, plaguebearer]);
             },
         ),
+        // Crystal Vein's sacrifice ability, at priority (the automatic payer taps it for one).
+        "Dwarven Ruins" => s(
+            &["This land enters tapped.", "{T}: Add {R}.", "{T}, Sacrifice this land: Add {R}{R}."],
+            |d, _| sac_land(d, Color::Red),
+        ),
+        "Ebon Stronghold" => s(
+            &["This land enters tapped.", "{T}: Add {B}.", "{T}, Sacrifice this land: Add {B}{B}."],
+            |d, _| sac_land(d, Color::Black),
+        ),
+        // As Big Score (blc_b).
+        "Pirate's Pillage" => s(
+            &[
+                "As an additional cost to cast this spell, discard a card.",
+                "Draw two cards and create two Treasure tokens.",
+            ],
+            |d, t| {
+                d.extra_cost = Some(ExtraCost::Discard);
+                spell(d, vec![], vec![draw(2), Effect::CreateToken { who: Who::You, def: t.treasure, n: 2 }]);
+            },
+        ),
+        // Wild Ride's pump, with flashback.
+        "Reckless Charge" => s(
+            &["Target creature gets +3/+0 and gains haste until end of turn.", "Flashback {2}{R}"],
+            |d, _| {
+                let effects = vec![Effect::Pump { slot: 0, power: 3, toughness: 0 }, Effect::Grant { slot: 0, keywords: Keywords::HASTE }];
+                spell(d, vec![CREATURE], effects);
+                d.flashback = ManaCost::parse("{2}{R}");
+            },
+        ),
+        // As Roamer's Routine.
+        "Reverberate" => s(
+            &["Copy target instant or sorcery spell. You may choose new targets for the copy."],
+            |d, _| {
+                let spell_is = Filter { spell_instant_or_sorcery: true, ..SPELL };
+                spell(d, vec![spell_is], vec![Effect::CopyTargetSpell(0)]);
+            },
+        ),
+        // As lane d1's Spectacle impulse, plus Treasures.
+        "Inspired Tinkering" => s(
+            &[
+                "Exile the top three cards of your library. Until the end of your next turn, you may play those cards.",
+                "Create three Treasure tokens.",
+            ],
+            |d, t| {
+                spell(d, vec![], vec![Effect::ExileTopToPlayAll(3), Effect::CreateToken { who: Who::You, def: t.treasure, n: 3 }]);
+            },
+        ),
+        "Wall of Blood" => s(&["Pay 1 life: This creature gets +1/+1 until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+            d.activated[n].life = 1;
+        }),
+        "Patriar's Seal" => s(
+            &["{T}: Add one mana of any color.", "{1}, {T}: Untap target legendary creature you control."],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                let legendary = Filter { legendary_only: true, ..YOUR_CREATURE };
+                activated(d, "{1}", true, vec![legendary], vec![Effect::UntapTarget(0)]);
+            },
+        ),
+        // Siege-Gang Commander's "Sacrifice a Goblin" (itself included), at priority as Crystal Vein's.
+        "Skirk Prospector" => s(&["Sacrifice a Goblin: Add {R}."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::AddMana { color: Color::Red, n: 1 }]);
+            d.activated[n].sacrifice_subtype = Some("Goblin");
+        }),
+        // Buyback as Fanning the Flames'.
+        "Searing Touch" => s(&["Buyback {4}", "Searing Touch deals 1 damage to any target."], |d, _| {
+            d.kicker = ManaCost::parse("{4}");
+            d.zones.buyback_mana = true;
+            spell(d, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+        }),
+        // Spire of Industry's life-cost colored mana; Scavenger Grounds' "Sacrifice a Desert".
+        "Ramunap Ruins" => s(
+            &[
+                "{T}: Add {C}.",
+                "{T}, Pay 1 life: Add {R}.",
+                "{2}{R}{R}, {T}, Sacrifice a Desert: This land deals 2 damage to each opponent.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::of(&[Color::Red]) });
+                d.mana_ext.colored_life_cost = true;
+                let n = activated(d, "{2}{R}{R}", true, vec![], vec![damage(2, Recipient::EachOpponent)]);
+                d.activated[n].sacrifice_subtype = Some("Desert");
+            },
+        ),
+        "Ifnir Deadlands" => s(
+            &[
+                "{T}: Add {C}.",
+                "{T}, Pay 1 life: Add {B}.",
+                "{2}{B}{B}, {T}, Sacrifice a Desert: Put two -1/-1 counters on target creature an opponent controls. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::of(&[Color::Black]) });
+                d.mana_ext.colored_life_cost = true;
+                let two = Effect::LaneLpPa(LpPaEffect::MinusCounters { slot: 0, n: 2 });
+                let n = activated(d, "{2}{B}{B}", true, vec![OPP_CREATURE], vec![two]);
+                d.activated[n].sacrifice_subtype = Some("Desert");
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // Cycling with a life cost (lane b's cycling, Griselbrand's life). Swampwalk from the oracle.
+        "Street Wraith" => s(&["Cycling\u{2014}Pay 2 life."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+            d.activated[n].life = 2;
+        }),
+        // Aftermath as Dusk // Dawn's (blc_b); Fame as Wild Ride.
+        "Claim // Fame" => s(
+            &[
+                "Return target creature card with mana value 2 or less from your graveyard to the battlefield.",
+                "Split: Aftermath",
+                "Split: Target creature gets +2/+0 and gains haste until end of turn.",
+            ],
+            |d, _| {
+                let card = Filter { max_mana_value: Some(2), ..graveyard_cards(true, Controller::You) };
+                spell(d, vec![card], vec![Effect::Reanimate(0)]);
+                let fame = vec![Effect::Pump { slot: 0, power: 2, toughness: 0 }, Effect::Grant { slot: 0, keywords: Keywords::HASTE }];
+                omen(d, Ability::new(vec![CREATURE], fame));
+                d.aftermath = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -449,4 +578,18 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Vow of Torment",
     "Underworld Connections",
     "Nurgle's Rot",
+    "Dwarven Ruins",
+    "Ebon Stronghold",
+    "Pirate's Pillage",
+    "Reckless Charge",
+    "Reverberate",
+    "Inspired Tinkering",
+    "Wall of Blood",
+    "Patriar's Seal",
+    "Skirk Prospector",
+    "Searing Touch",
+    "Ramunap Ruins",
+    "Ifnir Deadlands",
+    "Street Wraith",
+    "Claim // Fame",
 ];

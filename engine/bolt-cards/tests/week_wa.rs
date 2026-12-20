@@ -307,6 +307,17 @@ fn every_lane_week_wa_card_is_supported() {
     // Glittering Stockpile, Mana Geyser, Mechanized Warfare, Needle Drop, Ob Nixilis, Captive
     // Kingpin, Obosh, Pestilent Spirit, Risk Factor, Runaway Steam-Kin, Syphon Soul,
     // Tor Wauki the Younger.
+    // Batch 3 parked: Return the Favor, Curse of Vitality, Curse of Fool's Wisdom, Trespasser's
+    // Curse, Curse of the Restless Dead, Curse of Thirst, Curse of the Forsaken, Curse of
+    // Misfortunes, Curse of Exhaustion, Eriette of the Charmed Apple, Spirit Link, Vampiric Link,
+    // Soul Link, Hateful Eidolon, Clawing Torment, Realmbreaker's Grasp, Daxos the Returned, Dead
+    // Man's Chest, Glistening Oil, Screams from Within, Killian, Ink Duelist, Lurrus of the
+    // Dream-Den, Rune of Mortality, Spellbook Vendor, Starfield Mystic, Starnheim Courser, Unholy
+    // Indenture, Ghoulish Impetus, Lord Skitter's Blessing, Apex of Power, Behold the Beyond,
+    // Crippling Fear, Cruelclaw's Heist, Erebos's Intervention, Final Parting, Fury Storm, Generator
+    // Servant, Gogo, Mysterious Mime, Increasing Vengeance, March of Wretched Sorrow, Marshland
+    // Bloodcaster, Marvin, Murderous Mimic, Megaton's Fate, Mount Doom, Overmaster, Path of the
+    // Pyromancer, Plunge into Darkness, Rowan, Scion of War, Snort, Sorceress's Schemes.
     for &name in bolt_cards::scripts::WEEK_WA_SCRIPTED {
         supported(name);
     }
@@ -945,4 +956,217 @@ fn nurgles_rot_returns_to_hand_and_makes_a_plaguebearer_when_the_creature_dies()
     let p = tokens(&g, 0, "Plaguebearer of Nurgle");
     assert_eq!(p.len(), 1);
     assert_eq!((g.power(p[0]), g.toughness(p[0])), (1, 3));
+}
+
+#[test]
+fn dwarven_ruins_and_ebon_stronghold_enter_tapped_and_sacrifice_for_two() {
+    for (name, color) in [("Dwarven Ruins", 3), ("Ebon Stronghold", 2)] {
+        let mut g = game2();
+        let l = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(l));
+        assert!(g.obj(l).tapped, "{name} enters tapped");
+        assert!(g.def_of(l).mana.unwrap().colors[color]);
+        let l = put(&mut g, 0, name);
+        act(&mut g, Action::Activate(l, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(l).zone, Zone::Graveyard);
+        let pool = &g.players[0].pool;
+        assert_eq!(pool.len(), 2, "{name}");
+        assert!(pool.iter().all(|m| m.colors[color]), "{name}");
+    }
+}
+
+#[test]
+fn pirates_pillage_discards_then_draws_two_and_makes_two_treasures() {
+    let mut g = game2();
+    let p = hand(&mut g, 0, "Pirate's Pillage");
+    let fodder = hand(&mut g, 0, "Grizzly Bears");
+    let cards = lib(&g, 0);
+    act(&mut g, Action::CastWith(p, fodder));
+    settle(&mut g);
+    assert_eq!(
+        g.obj(fodder).zone,
+        Zone::Graveyard,
+        "the discard, the player's pick"
+    );
+    assert_eq!(lib(&g, 0), cards - 2);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
+}
+
+#[test]
+fn reckless_charge_pumps_hastes_and_flashes_back() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = cast_at(&mut g, 0, "Reckless Charge", Target::Object(bears));
+    assert_eq!(g.power(bears), 5);
+    assert!(g.keywords(bears).has(Keywords::HASTE));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    act(&mut g, Action::CastFlashback(c));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.power(bears), 8);
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+}
+
+#[test]
+fn reverberate_copies_a_spell_on_the_stack() {
+    let mut g = game2();
+    let before = life(&g);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    let r = hand(&mut g, 0, "Reverberate");
+    act(&mut g, Action::Cast(r));
+    run(&mut g, pick(vec![Target::Object(bolt), Target::Player(1)]));
+    assert_eq!(life(&g)[1], before[1] - 6, "the Bolt and its copy");
+}
+
+#[test]
+fn inspired_tinkering_exiles_three_to_play_and_makes_three_treasures() {
+    let mut g = game2();
+    let top = top_cards(&g, 0, 3);
+    let c = hand(&mut g, 0, "Inspired Tinkering");
+    cast_with(&mut g, c, first);
+    for x in &top {
+        assert_eq!(g.obj(*x).zone, Zone::Exile);
+    }
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 3);
+    // They're Plains: one may be played this turn.
+    assert!(g.legal_actions().contains(&Action::PlayLand(top[0])));
+}
+
+#[test]
+fn wall_of_blood_pays_life_to_grow() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wall of Blood");
+    let before = life(&g);
+    for _ in 0..3 {
+        act(&mut g, Action::Activate(w, 0));
+        settle(&mut g);
+    }
+    assert_eq!((g.power(w), g.toughness(w)), (3, 5));
+    assert_eq!(life(&g)[0], before[0] - 3);
+}
+
+#[test]
+fn patriars_seal_untaps_only_a_legendary_creature_you_control() {
+    let mut g = game2();
+    let seal = put(&mut g, 0, "Patriar's Seal");
+    let bello = put(&mut g, 0, "Bello, Bard of the Brambles");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Ms. Bumbleflower");
+    for x in [bello, bears, theirs] {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    act(&mut g, Action::Activate(seal, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bello));
+    assert!(!offered.contains(&bears), "not legendary");
+    assert!(!offered.contains(&theirs), "not yours");
+    act(&mut g, Action::Target(Target::Object(bello)));
+    settle(&mut g);
+    assert!(!g.obj(bello).tapped);
+    assert!(g.def_of(seal).mana.unwrap().colors == [true; 5]);
+}
+
+#[test]
+fn skirk_prospector_sacrifices_a_goblin_for_red() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Skirk Prospector");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::ActivateWith(s, 0, bears)),
+        "not a Goblin"
+    );
+    act(&mut g, Action::ActivateWith(s, 0, s));
+    settle(&mut g);
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].pool.len(), 1);
+    assert!(g.players[0].pool[0].colors[3]);
+}
+
+#[test]
+fn searing_touch_pings_and_returns_with_buyback() {
+    let mut g = game2();
+    let before = life(&g);
+    let t = hand(&mut g, 0, "Searing Touch");
+    act(&mut g, Action::CastKicked(t));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], before[1] - 1);
+    assert_eq!(g.obj(t).zone, Zone::Hand, "bought back");
+    cast_with(&mut g, t, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], before[1] - 2);
+    assert_eq!(g.obj(t).zone, Zone::Graveyard, "no buyback");
+}
+
+#[test]
+fn ramunap_ruins_sacrifices_a_desert_to_hit_each_opponent() {
+    let mut g = multi(4);
+    let r = put(&mut g, 0, "Ramunap Ruins");
+    let m = g.def_of(r).mana.unwrap();
+    assert!(m.colorless && m.colors[3] && g.def_of(r).mana_ext.colored_life_cost);
+    let before = life(&g);
+    act(&mut g, Action::ActivateWith(r, 0, r));
+    settle(&mut g);
+    assert_eq!(g.obj(r).zone, Zone::Graveyard, "itself, a Desert");
+    assert_eq!(life(&g)[0], before[0]);
+    for q in 1..4 {
+        assert_eq!(life(&g)[q], before[q] - 2, "seat {q}");
+    }
+}
+
+#[test]
+fn ifnir_deadlands_puts_two_minus_counters_on_an_opponents_creature() {
+    let mut g = game2();
+    let i = put(&mut g, 0, "Ifnir Deadlands");
+    let m = g.def_of(i).mana.unwrap();
+    assert!(m.colorless && m.colors[2] && g.def_of(i).mana_ext.colored_life_cost);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Serra Angel");
+    act(&mut g, Action::ActivateWith(i, 0, i));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&theirs) && !offered.contains(&mine));
+    act(&mut g, Action::Target(Target::Object(theirs)));
+    settle(&mut g);
+    assert_eq!((g.power(theirs), g.toughness(theirs)), (2, 2));
+}
+
+#[test]
+fn street_wraith_cycles_for_two_life() {
+    let mut g = game2();
+    let w = hand(&mut g, 0, "Street Wraith");
+    assert!(g.keywords(w).has(Keywords::SWAMPWALK));
+    let (before, n) = (life(&g), g.players[0].hand.len());
+    act(&mut g, Action::Activate(w, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(w).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), n, "discarded, then drew");
+    assert_eq!(life(&g)[0], before[0] - 2);
+}
+
+#[test]
+fn claim_returns_a_cheap_creature_and_fame_is_cast_from_the_graveyard() {
+    let mut g = game2();
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    let c = hand(&mut g, 0, "Claim // Fame");
+    assert!(
+        !g.legal_actions().contains(&Action::CastOmen(c)),
+        "Fame: only from the graveyard"
+    );
+    act(&mut g, Action::Cast(c));
+    let offered = object_targets(&g);
+    assert!(
+        offered.contains(&bears) && !offered.contains(&angel),
+        "mana value 2 or less"
+    );
+    act(&mut g, Action::Target(Target::Object(bears)));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    act(&mut g, Action::CastOmen(c));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.power(bears), 4);
+    assert!(g.keywords(bears).has(Keywords::HASTE));
+    assert_eq!(g.obj(c).zone, Zone::Exile, "aftermath: then exile it");
 }
