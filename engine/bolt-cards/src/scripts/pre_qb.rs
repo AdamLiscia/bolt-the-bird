@@ -371,6 +371,18 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![], vec![Effect::GrantAll { who: Who::You, keywords: k }]);
             },
         ),
+        "Kilo, Apogee Mind" => s(&["Whenever Kilo becomes tapped, proliferate."], |d, _| {
+            on(d, When::BecomesTapped, vec![], vec![Effect::Proliferate])
+        }),
+        // As Ultron's trigger (lane PB).
+        "Surge Conductor" => s(&["Whenever another nontoken artifact you control enters, proliferate."], |d, _| {
+            d.lp_pb.on_nontoken_artifact = true;
+            on(d, When::LpPbAnotherNontokenArtifactEnters, vec![], vec![Effect::Proliferate]);
+        }),
+        "Aether Gale" => s(&["Return six target nonland permanents to their owners' hands."], |d, _| {
+            let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, ..Filter::ANY };
+            spell(d, vec![nonland; 6], (0..6).map(Effect::Bounce).collect());
+        }),
         _ => None,
     }
 }
@@ -419,4 +431,7 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Necrogenesis",
     "Murder of Crows",
     "Ankle Shanker",
+    "Kilo, Apogee Mind",
+    "Surge Conductor",
+    "Aether Gale",
 ];

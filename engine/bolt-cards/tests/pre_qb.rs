@@ -765,3 +765,65 @@ fn ankle_shanker_gives_the_team_first_strike_and_deathtouch() {
     let k = g.keywords(b);
     assert!(k.has(Keywords::FIRST_STRIKE) && k.has(Keywords::DEATHTOUCH));
 }
+
+#[test]
+fn kilo_proliferates_when_it_becomes_tapped() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kilo, Apogee Mind");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[b.0 as usize].counters = 1;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(k));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, pick_then_yes(b));
+    assert_eq!(g.obj(b).counters, 2);
+}
+
+#[test]
+fn surge_conductor_proliferates_on_a_nontoken_artifact() {
+    let mut g = game2();
+    put(&mut g, 0, "Surge Conductor");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    g.objects[b.0 as usize].counters = 1;
+    let c = hand(&mut g, 0, "Lux Cannon");
+    cast_with(&mut g, c, pick_then_yes(b));
+    assert_eq!(g.obj(b).counters, 2);
+}
+
+#[test]
+fn aether_gale_returns_six_nonland_permanents() {
+    let mut g = game2();
+    let mut v = Vec::new();
+    for _ in 0..6 {
+        v.push(put(&mut g, 1, "Grizzly Bears"));
+    }
+    let a = hand(&mut g, 0, "Aether Gale");
+    act(&mut g, Action::Cast(a));
+    let mut next = v.clone().into_iter();
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        while let Some(x) = next.next() {
+            if l.contains(&Action::Target(Target::Object(x))) {
+                return Action::Target(Target::Object(x));
+            }
+        }
+        l[0]
+    });
+    assert!(v.iter().all(|&x| g.obj(x).zone == Zone::Hand));
+}
+
+/// Proliferate's choice: pick `x`, then done.
+fn pick_then_yes(x: ObjId) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(x)) {
+            Action::Pick(x)
+        } else if l.contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            l[0]
+        }
+    }
+}
