@@ -222,6 +222,46 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastNoncreature, vec![], vec![Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE }]);
             },
         ),
+        // ---- Round 4 ----
+        "Wall of Blossoms" => s(&["When this creature enters, draw a card."], |d, _| {
+            on(d, When::Enters, vec![], vec![draw(1)])
+        }),
+        "Rustvale Bridge" => s(&["This land enters tapped.", "{T}: Add {R} or {W}."], |d, _| {
+            tapland(d, Color::Red, Color::White)
+        }),
+        "Silverbluff Bridge" => s(&["This land enters tapped.", "{T}: Add {U} or {R}."], |d, _| {
+            tapland(d, Color::Blue, Color::Red)
+        }),
+        "Doomed Necromancer" => s(
+            &["{B}, {T}, Sacrifice this creature: Return target creature card from your graveyard to the battlefield."],
+            |d, _| {
+                let n = activated(d, "{B}", true, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Dauntless Escort" => s(&["Sacrifice this creature: Creatures you control gain indestructible until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::GrantAll { who: Who::You, keywords: Keywords::INDESTRUCTIBLE }]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Bloodbraid Elf" => s(&["Cascade"], |d, _| on(d, When::CastThisSpell, vec![], vec![Effect::Cascade])),
+        "Cackling Counterpart" => s(
+            &["Create a token that's a copy of target creature you control.", "Flashback {5}{U}{U}"],
+            |d, _| {
+                d.flashback = ManaCost::parse("{5}{U}{U}");
+                spell(d, vec![YOUR_CREATURE], vec![Effect::CopyToken { slot: Some(0), haste_and_sacrifice: false, extra_subtype: None }]);
+            },
+        ),
+        "Enthusiastic Mechanaut" => s(&["Artifact spells you cast cost {1} less to cast."], |d, _| {
+            d.lp_gu.artifact_spell_discount = 1;
+        }),
+        "Worm Harvest" => s(&["Create a 1/1 black and green Worm creature token for each land card in your graveyard.", "Retrace"], |d, t| {
+            spell(d, vec![], vec![Effect::LaneLpPa(bolt_core::LpPaEffect::TokensPerLandCardInYourGraveyard(t.worm_black_green))]);
+            d.mana_ext.retrace = true;
+        }),
+        "Debtors' Knell" => s(
+            &["At the beginning of your upkeep, put target creature card from a graveyard onto the battlefield under your control."],
+            |d, _| on(d, When::Upkeep { your_turn_only: true }, vec![graveyard_cards(true, Controller::Any)], vec![Effect::Reanimate(0)]),
+        ),
         _ => None,
     }
 }
@@ -246,4 +286,14 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Unleash Fury",
     "Sage's Nouliths",
     "Thancred Waters",
+    "Wall of Blossoms",
+    "Rustvale Bridge",
+    "Silverbluff Bridge",
+    "Doomed Necromancer",
+    "Dauntless Escort",
+    "Bloodbraid Elf",
+    "Cackling Counterpart",
+    "Enthusiastic Mechanaut",
+    "Worm Harvest",
+    "Debtors' Knell",
 ];

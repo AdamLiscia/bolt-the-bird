@@ -479,3 +479,102 @@ fn thancred_waters_guards_another_legend_and_toughens_on_noncreature_spells() {
     cast_with(&mut g, a, first);
     assert!(g.keywords(t).has(Keywords::INDESTRUCTIBLE));
 }
+
+#[test]
+fn wall_of_blossoms_draws_on_entry() {
+    let mut g = game2();
+    let size = g.players[0].hand.len();
+    let w = hand(&mut g, 0, "Wall of Blossoms");
+    cast_with(&mut g, w, first);
+    assert_eq!(g.players[0].hand.len(), size + 1);
+}
+
+#[test]
+fn bridges_enter_tapped_indestructible_two_colors() {
+    for land in ["Rustvale Bridge", "Silverbluff Bridge"] {
+        let mut g = game2();
+        let l = hand(&mut g, 0, land);
+        act(&mut g, Action::PlayLand(l));
+        settle(&mut g);
+        assert!(g.obj(l).tapped, "{land}");
+        assert!(g.keywords(l).has(Keywords::INDESTRUCTIBLE), "{land}");
+        let m = g.def_of(l).mana.expect(land);
+        assert_eq!(m.colors.iter().filter(|&&c| c).count(), 2, "{land}");
+    }
+}
+
+#[test]
+fn doomed_necromancer_sacrifices_to_reanimate() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Doomed Necromancer");
+    let dead = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(n, 0));
+    run(&mut g, pick(vec![Target::Object(dead)]));
+    assert_eq!(g.obj(n).zone, Zone::Graveyard);
+    assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn dauntless_escort_makes_your_team_indestructible() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Dauntless Escort");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(e, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(e).zone, Zone::Graveyard);
+    assert!(g.keywords(b).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn bloodbraid_elf_cascades() {
+    let mut g = game2();
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let e = hand(&mut g, 0, "Bloodbraid Elf");
+    act(&mut g, Action::Cast(e));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield, "cast free");
+    assert_eq!(named(&g, 0, "Bloodbraid Elf").len(), 1);
+}
+
+#[test]
+fn cackling_counterpart_copies_your_creature_and_flashes_back() {
+    let mut g = game_with(2, 8);
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Cackling Counterpart");
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+    assert!(g.def_of(c).flashback.is_some());
+    assert!(g.legal_actions().contains(&Action::CastFlashback(c)));
+}
+
+#[test]
+fn enthusiastic_mechanaut_discounts_artifacts() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Enthusiastic Mechanaut");
+    assert_eq!(g.def_of(m).lp_gu.artifact_spell_discount, 1);
+    assert!(g.keywords(m).has(Keywords::FLYING));
+}
+
+#[test]
+fn worm_harvest_makes_a_worm_per_land_card_in_your_graveyard() {
+    let mut g = game2();
+    graveyard(&mut g, 0, "Forest");
+    graveyard(&mut g, 0, "Swamp");
+    let w = hand(&mut g, 0, "Worm Harvest");
+    cast_with(&mut g, w, first);
+    assert_eq!(tokens(&g, 0, "Worm").len(), 2);
+    assert!(g.def_of(w).mana_ext.retrace);
+}
+
+#[test]
+fn debtors_knell_steals_a_creature_card_each_upkeep() {
+    let mut g = game2();
+    put(&mut g, 0, "Debtors' Knell");
+    graveyard(&mut g, 1, "Grizzly Bears");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1);
+}
