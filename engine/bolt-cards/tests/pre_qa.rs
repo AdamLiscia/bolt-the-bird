@@ -523,3 +523,121 @@ fn shivan_gorge_pings_each_opponent() {
     settle(&mut g);
     assert_eq!(life(&g), vec![40, 39, 39]);
 }
+
+#[test]
+fn unstable_obelisk_destroys_any_permanent() {
+    let mut g = game2();
+    let o = put(&mut g, 0, "Unstable Obelisk");
+    let land = named(&g, 1, "Forest")[0];
+    act(&mut g, Action::Activate(o, 0));
+    run(&mut g, pick(vec![Target::Object(land)]));
+    assert_eq!(g.obj(land).zone, Zone::Graveyard);
+    assert_eq!(g.obj(o).zone, Zone::Graveyard);
+}
+
+#[test]
+fn dreamstone_hedron_makes_three_and_cracks_for_three_cards() {
+    let d = &set("CMD").unwrap().defs[cid("Dreamstone Hedron")];
+    assert_eq!(d.mana_amount, 3);
+    let mut g = game2();
+    let h = put(&mut g, 0, "Dreamstone Hedron");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(h, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), before + 3);
+    assert_eq!(g.obj(h).zone, Zone::Graveyard);
+}
+
+#[test]
+fn fireshrieker_grants_double_strike() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Fireshrieker");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    attach(&mut g, f, bear);
+    assert!(g.keywords(bear).has(Keywords::DOUBLE_STRIKE));
+}
+
+#[test]
+fn scytheclaw_germ_halves_the_hit_players_life() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Scytheclaw");
+    cast_with(&mut g, s, first);
+    let germ = tokens(&g, 0, "Phyrexian Germ");
+    assert_eq!(germ.len(), 1);
+    assert_eq!(g.power(germ[0]), 1);
+    g.objects[germ[0].0 as usize].since_turn = 0;
+    attack(&mut g, germ[0], 1);
+    assert_eq!(g.players[1].life, 19, "40 - 1, then half of 39 rounded up");
+}
+
+#[test]
+fn blood_pact_targets_a_player() {
+    let mut g = game2();
+    let b = hand(&mut g, 0, "Blood Pact");
+    let before = g.players[1].hand.len();
+    cast_with(&mut g, b, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[1].hand.len(), before + 2);
+    assert_eq!(g.players[1].life, 38);
+}
+
+#[test]
+fn rain_of_thorns_can_choose_all_three_modes() {
+    let mut g = game2();
+    let art = put(&mut g, 1, "Darksteel Ingot");
+    let land = named(&g, 1, "Forest")[0];
+    let r = hand(&mut g, 0, "Rain of Thorns");
+    assert_eq!(g.def_of(r).modes.len(), 7);
+    act(&mut g, Action::CastModal(r, 4)); // artifact and land (bits 0 and 2)
+    run(&mut g, pick(vec![Target::Object(art), Target::Object(land)]));
+    assert_eq!(g.obj(land).zone, Zone::Graveyard);
+    assert_eq!(g.obj(art).zone, Zone::Battlefield, "indestructible");
+}
+
+#[test]
+fn bituminous_blast_cascades_and_deals_four() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let mine = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let b = hand(&mut g, 0, "Bituminous Blast");
+    act(&mut g, Action::Cast(b));
+    for _ in 0..60 {
+        let l = g.legal_actions();
+        if l.contains(&Action::Cast(mine)) {
+            act(&mut g, Action::Cast(mine));
+        } else if l.contains(&Action::Target(Target::Object(bear))) {
+            act(&mut g, Action::Target(Target::Object(bear)));
+        } else if g.items.is_empty() && g.triggered.is_empty() {
+            break;
+        } else {
+            step(&mut g);
+        }
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield, "cascaded into");
+    let t = hand(&mut g, 0, "Throes of Chaos");
+    assert!(
+        g.def_of(t).mana_ext.retrace,
+        "Throes of Chaos: cascade as the Blast, plus retrace"
+    );
+}
+
+#[test]
+fn throes_of_chaos_cascades() {
+    let mut g = game2();
+    let mine = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let t = hand(&mut g, 0, "Throes of Chaos");
+    act(&mut g, Action::Cast(t));
+    for _ in 0..60 {
+        if g.legal_actions().contains(&Action::Cast(mine)) {
+            act(&mut g, Action::Cast(mine));
+        } else if g.items.is_empty() && g.triggered.is_empty() {
+            break;
+        } else {
+            step(&mut g);
+        }
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield, "cascaded into");
+    assert_eq!(g.obj(t).zone, Zone::Graveyard);
+}

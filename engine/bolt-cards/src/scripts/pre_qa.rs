@@ -4,6 +4,15 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::LpPbEffect;
+
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    ..Filter::ANY
+};
 
 /// Outlast {cost} (CR 702.107): {cost}, {T}: put a +1/+1 counter on this creature, as a sorcery.
 fn outlast(d: &mut CardDef, cost: &str) {
@@ -227,6 +236,66 @@ pub fn script(name: &str) -> Option<Script> {
             colorless(d);
             activated(d, "{2}{R}", true, vec![], vec![damage(1, Recipient::EachOpponent)]);
         }),
+        // ---- Round 3: artifacts and spells ----
+        "Unstable Obelisk" => s(&["{T}: Add {C}.", "{7}, {T}, Sacrifice this artifact: Destroy target permanent."], |d, _| {
+            colorless(d);
+            let n = activated(d, "{7}", true, vec![PERMANENT], vec![Effect::Destroy(0)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Dreamstone Hedron" => s(&["{T}: Add {C}{C}{C}.", "{3}, {T}, Sacrifice this artifact: Draw three cards."], |d, _| {
+            colorless(d);
+            d.mana_amount = 3;
+            let n = activated(d, "{3}", true, vec![], vec![draw(3)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Fireshrieker" => s(&["Equipped creature has double strike.", "Equip {2}"], |d, _| {
+            attached(d, false, 0, 0, Keywords::DOUBLE_STRIKE);
+            equip(d, "{2}");
+        }),
+        // Living weapon as Kaldra Compleat; the half-life trigger as Quietus Spike.
+        "Scytheclaw" => s(
+            &[
+                "Living weapon",
+                "Equipped creature gets +1/+1.",
+                "Whenever equipped creature deals combat damage to a player, that player loses half their life, rounded up.",
+                "Equip {3}",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.germ, n: 1 }, Effect::AttachToCreated]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                let half = Effect::LaneLpPb(LpPbEffect::GrowLoseHalfLife(Who::OpponentThatPlayer));
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![half]);
+                equip(d, "{3}");
+            },
+        ),
+        "Blood Pact" => s(&["Target player draws two cards and loses 2 life."], |d, _| {
+            let p = Who::TargetPlayer(0);
+            spell(d, vec![Filter::PLAYER], vec![Effect::Draw { who: p, n: 2 }, Effect::LoseLife { who: p, n: 2 }]);
+        }),
+        // Every nonempty set of the three modes, one mode each (bit i: mode i), as Casualties of War.
+        "Rain of Thorns" => s(
+            &["Choose one or more \u{2014}", "\u{2022} Destroy target artifact.", "\u{2022} Destroy target enchantment.", "\u{2022} Destroy target land."],
+            |d, _| {
+                let none = Filter { players: false, creatures: false, planeswalkers: false, ..Filter::ANY };
+                let kinds = [ARTIFACT, Filter { enchantments: true, ..none }, Filter { lands: true, ..none }];
+                let sets = (1u32..8).map(|m| {
+                    let chosen: Vec<Filter> = (0..3).filter(|i| m & (1 << i) != 0).map(|i| kinds[i]).collect();
+                    let effects = (0..chosen.len() as u8).map(Effect::Destroy).collect();
+                    Ability::new(chosen, effects)
+                });
+                modes(d, sets.collect());
+            },
+        ),
+        "Throes of Chaos" => s(&["Cascade", "Retrace"], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+            // The spell itself does nothing on resolution.
+            spell(d, vec![], vec![]);
+            d.mana_ext.retrace = true;
+        }),
+        "Bituminous Blast" => s(&["Cascade", "Bituminous Blast deals 4 damage to target creature."], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+            spell(d, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
+        }),
         _ => None,
     }
 }
@@ -252,4 +321,12 @@ pub const PRE_QA_SCRIPTED: &[&str] = &[
     "Memorial to Genius",
     "Mortuary Mire",
     "Shivan Gorge",
+    "Unstable Obelisk",
+    "Dreamstone Hedron",
+    "Fireshrieker",
+    "Scytheclaw",
+    "Blood Pact",
+    "Rain of Thorns",
+    "Throes of Chaos",
+    "Bituminous Blast",
 ];
