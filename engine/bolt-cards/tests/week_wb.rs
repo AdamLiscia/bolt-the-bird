@@ -248,6 +248,10 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 // Fate, Rejoin the Fight, Tragic Arrogance, Combustible Gearhulk), card naming (Nevermore, Runed
 // Halo, Exclusion Ritual), protection from multicolored (Basri's Lieutenant, Stonecoil Serpent) and
 // the rest listed in the lane report.
+// Algebra (NL 471) and Quandrix Unlimited (NL 1317): the X-spell triggers and costs, commander
+// references, Fractal-with-counters makers (Deekah, Fractal Harness, Oversimplify, Primo, Zimone),
+// prepare cards, Elusive Otter (Grove's Bounty targets; the engine's distribution doesn't) and the
+// rest listed in the lane report.
 #[test]
 fn every_lane_week_wb_card_is_supported() {
     for &name in bolt_cards::scripts::WEEK_WB_SCRIPTED {
